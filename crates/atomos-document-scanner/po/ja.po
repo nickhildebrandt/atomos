@@ -30,10 +30,6 @@ msgstr ""
 msgid "_Page Size"
 msgstr "ページサイズ(_P)"
 
-#. Combo box value for automatic paper size
-msgid "Automatic"
-msgstr "自動"
-
 #. Label beside page delay scale
 msgid "_Delay in Seconds"
 msgstr "遅延 (秒単位)(_D)"
@@ -61,34 +57,6 @@ msgstr "圧縮率"
 #. Radio button for no crop
 msgid "_None"
 msgstr "なし(_N)"
-
-#. Radio button for cropping page to A4 size
-msgid "A_4"
-msgstr "A4(_4)"
-
-#. Radio button for cropping page to A5 size
-msgid "A_5"
-msgstr "A5(_5)"
-
-#. Radio button for cropping page to A6 size
-msgid "A_6"
-msgstr "A6(_6)"
-
-#. Radio button for cropping page to US letter size
-msgid "_Letter"
-msgstr "US レター(_L)"
-
-#. Radio button for cropping to page to US legal size
-msgid "Le_gal"
-msgstr "US リーガル(_G)"
-
-#. Radio button for cropping page to 4x6 inch
-msgid "4×6"
-msgstr "4×6"
-
-#. Radio button for cropping page to A3
-msgid "A_3"
-msgstr "A3(_3)"
 
 #. Radio button for cropping to custom page size
 msgid "_Custom"
@@ -498,9 +466,9 @@ msgstr "%d dpi (ドラフト)"
 msgid "%d dpi (high resolution)"
 msgstr "%d dpi (高解像度)"
 
-#. Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)
-msgid "%d dpi"
-msgstr "%d dpi"
+#. Combo box value for automatic paper size
+msgid "Automatic"
+msgstr "自動"
 
 msgid "Minimum size"
 msgstr "最小サイズ"

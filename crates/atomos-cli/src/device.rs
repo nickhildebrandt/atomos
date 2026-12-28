@@ -41,6 +41,7 @@ use atomos_image::sector;
 use atomos_image::sparse::Extent;
 use atomos_mounts::Mount;
 use atomos_output::{Output, Route};
+use atomos_quantity_notation::{Notation, Rounding, Stored};
 use atomos_syscall::fs::{Mode, OFlags};
 
 use crate::admission::{Admitted, Disk, EspExclusive, WholeDiskExclusive, reopened};
@@ -651,10 +652,11 @@ impl Device {
             .len();
         if self.bytes < size {
             anyhow::bail!(
-                "{} holds {} bytes and the disk laid out for it {size}: it does not fit, and \
-                 nothing has been written",
+                "{} holds {} and the disk laid out for it {}: it does not fit, and nothing has \
+                 been written",
                 self.path.display(),
-                self.bytes
+                Stored(self.bytes).exactly(&Notation::ENGLISH),
+                Stored(size).exactly(&Notation::ENGLISH)
             );
         }
         let moved = Moved {
@@ -939,7 +941,7 @@ fn named(sys: &Path, device: &Path) -> String {
 
 /// A disk as a person recognises it: who made it, what it is called, how
 /// large it is, its serial and whether it comes out -- `SanDisk Cruzer
-/// Blade, 28.7 GiB, serial 4C530001, removable`. What the kernel does not
+/// Blade, 30.8 GB, serial 4C530001, removable`. What the kernel does not
 /// know is left out rather than guessed.
 fn said(sys: &Path, holds: u64) -> String {
     let read = |at: &Path| {
@@ -959,7 +961,9 @@ fn said(sys: &Path, holds: u64) -> String {
     if !maker.is_empty() {
         parts.push(maker.join(" "));
     }
-    parts.push(atomos_output::size(holds));
+    // What a disk holds rounds down, as every line of an install says it:
+    // never more room than it has.
+    parts.push(Stored(holds).written_rounded(Rounding::Down, &Notation::ENGLISH));
     match serial_of(sys) {
         Some(KernelSerial::Disk(serial)) => parts.push(format!("serial {serial}")),
         Some(KernelSerial::Bridge(serial)) => {
@@ -1347,7 +1351,7 @@ pub(crate) mod tests {
             bytes,
             sector,
             name: "sdx".to_owned(),
-            said: "a test's, 1 MiB, removable".to_owned(),
+            said: "a test's, 1.0\u{a0}MB, removable".to_owned(),
         }
     }
 
@@ -1448,7 +1452,7 @@ pub(crate) mod tests {
         );
         assert!(
             other.starts_with(&format!(
-                "--yes=sdy names another disk than {}, which is sdx (a test's, 1 MiB, removable)",
+                "--yes=sdy names another disk than {}, which is sdx (a test's, 1.0\u{a0}MB, removable)",
                 directory.path().join("device").display()
             )),
             "{other}"
@@ -1497,16 +1501,16 @@ pub(crate) mod tests {
         let sys = directory.path().join("8:0");
         std::fs::create_dir_all(sys.join("device")).expect("made");
         // Nothing the kernel says of it but its size.
-        assert_eq!(said(&sys, 30 << 30), "30.0 GiB, not removable");
+        assert_eq!(said(&sys, 30 << 30), "32.2\u{a0}GB, not removable");
         std::fs::write(sys.join("device/vendor"), "SanDisk \n").expect("written");
         std::fs::write(sys.join("device/model"), " Cruzer   Blade\n").expect("written");
         std::fs::write(sys.join("removable"), "1\n").expect("written");
         assert_eq!(
             said(&sys, 30 << 30),
-            "SanDisk Cruzer Blade, 30.0 GiB, removable"
+            "SanDisk Cruzer Blade, 32.2\u{a0}GB, removable"
         );
         std::fs::write(sys.join("device/vendor"), "  \n").expect("written");
-        assert_eq!(said(&sys, 1 << 30), "Cruzer Blade, 1.0 GiB, removable");
+        assert_eq!(said(&sys, 1 << 30), "Cruzer Blade, 1.0\u{a0}GB, removable");
         // Its serial: the device's, or the nearest above it with one -- a
         // USB stick's -- or its own, as a virtio disk shows it.
         let usb = directory.path().join("usb1/1-2");
@@ -1516,16 +1520,22 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(sys.join("device")).expect("removed");
         std::os::unix::fs::symlink(usb.join("host0/target0/0:0:0:0"), sys.join("device"))
             .expect("a link");
-        assert_eq!(said(&sys, 1 << 30), "1.0 GiB, serial 4C530001, removable");
+        assert_eq!(
+            said(&sys, 1 << 30),
+            "1.0\u{a0}GB, serial 4C530001, removable"
+        );
         // A disk that does not come out: the serial is its USB bridge's.
         std::fs::write(sys.join("removable"), "0\n").expect("written");
         assert_eq!(
             said(&sys, 1 << 30),
-            "1.0 GiB, its USB bridge's serial 4C530001, not removable"
+            "1.0\u{a0}GB, its USB bridge's serial 4C530001, not removable"
         );
         std::fs::write(sys.join("removable"), "1\n").expect("written");
         std::fs::write(sys.join("serial"), "virtio-1\n").expect("written");
-        assert_eq!(said(&sys, 1 << 30), "1.0 GiB, serial virtio-1, removable");
+        assert_eq!(
+            said(&sys, 1 << 30),
+            "1.0\u{a0}GB, serial virtio-1, removable"
+        );
         std::fs::remove_file(sys.join("serial")).expect("removed");
         // In use where it, or a partition of it, is mounted.
         std::fs::write(sys.join("dev"), "8:0\n").expect("written");
@@ -1938,7 +1948,7 @@ pub(crate) mod tests {
             (
                 8 * 4096,
                 sector::Size::Bytes4096,
-                "sdx: a test's, 1 MiB, removable".to_owned()
+                "sdx: a test's, 1.0\u{a0}MB, removable".to_owned()
             )
         );
         // Its partitions within the first two blocks and its end from the
@@ -1984,7 +1994,14 @@ pub(crate) mod tests {
                 .expect_err("refused")
                 .as_ref(),
         );
-        assert!(small.contains("it does not fit"), "{small}");
+        assert!(
+            small.contains(&format!(
+                "{} holds 8.2\u{a0}kB (8192 bytes) and the disk laid out for it 16.4\u{a0}kB \
+                 (16384 bytes): it does not fit",
+                device.display()
+            )),
+            "{small}"
+        );
         assert!(
             std::fs::read(&device)
                 .expect("there")

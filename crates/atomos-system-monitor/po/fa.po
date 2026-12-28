@@ -46,21 +46,6 @@ msgstr "دورهٔ به‌روز رسانی به ثانیه"
 msgid "_Chart Data Points"
 msgstr "نقطه‌های دادهٔ _نمودار"
 
-msgid "Memory and Swap"
-msgstr "حافظه و مبادله"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "نمایش حافظه و مبادله در IEC"
-
-msgid "Network"
-msgstr "شبکه"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_نمایش سرعت شبکه برحسب بیت"
-
-msgid "Show Network _Totals in Bits"
-msgstr "نمایش مجموع شبکه بر حسب بیت"
-
 msgid "Processes"
 msgstr "فرایندها"
 
@@ -72,9 +57,6 @@ msgstr "اخطار پیش از پایان یا _توقّف اجباری فرای
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_تقسیم استفاده بر تعداد پردازنده"
-
-msgid "Show Memory in IEC"
-msgstr "نمایش حافظه در IEC"
 
 msgid "File Systems"
 msgstr "سامانه پرونده‌ها"
@@ -166,8 +148,14 @@ msgstr "_پایان فرایند…"
 msgid "More Actions"
 msgstr "کنش‌های بیش‌تر"
 
+msgid "Memory and Swap"
+msgstr "حافظه و مبادله"
+
 msgid "Swap"
 msgstr "مبادله"
+
+msgid "Network"
+msgstr "شبکه"
 
 msgid "Receiving"
 msgstr "دریافتی"
@@ -587,10 +575,6 @@ msgstr "شئ"
 msgid "CPU%d"
 msgstr "پردازندهٔ %Id"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/ث"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "انباره %s"
@@ -598,8 +582,8 @@ msgstr "انباره %s"
 msgid "not available"
 msgstr "موجود نیست"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -773,12 +757,6 @@ msgstr "حالت سولاریس برای درصد پردازنده"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "اگر درست باشد، پایشگر سامانه در «حالت سولاریس» اجرا می‌شود که در آن مصرف پردازندهٔ یک تکلیف، بر تعداد کل پردازنده‌ها تقسیم می‌شود. در غیر این‌صورت در «حالت ایریکس» عمل می‌کند."
 
-msgid "Show memory in IEC"
-msgstr "نمایش حافظه در IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "به/از کار انداختن تازه‌سازی نرم"
 
@@ -833,28 +811,10 @@ msgstr "نمایش نمودار پردازنده به شکل پشته‌ای"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "اگر درست باشد، پایشگر سامانه نمودار پردازنده را به‌جای نمودار خطی، به شکل نمودار پشته‌ای نمایش می‌دهد."
 
-msgid "Show memory and swap in IEC"
-msgstr "نمایش حافظه و مبادله در IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "نمایش حافظه در مقیاس لگاریتمی"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "نمایش ترافیک شبکه بر حسب بیت"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "نمایش مجموع شبکه بر حسب بیت"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

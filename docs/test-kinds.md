@@ -113,6 +113,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-bus-launch | no -- one line, the launcher's work run, which `atomos-bus`'s unit tests hold | yes | no -- it reads nothing of its own: its arguments and systemd's variables are read by `atomos-bus`'s launcher, whose property tests hold them | no -- it parses nothing: `atomos-bus`'s fuzz targets read what its launcher reads |
 | atomos-systemd-client | yes | yes | yes | yes |
 | atomos-textdomain | yes | yes | yes | no -- it reads nothing a person or a file hands it: it hands two strings to the C library, and what it reads back of a locale is the C library's own compiled data, each convention a character or a day held against the locale's source by its oracle |
+| atomos-quantity-notation | yes | yes | yes | yes |
 | atomos-crc | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |

@@ -57,6 +57,10 @@ pub struct Window {
     pub(super) page_list: TemplateChild<gtk::ListView>,
     #[template_child]
     pub(super) crop_button: TemplateChild<gtk::MenuButton>,
+    /// The crop menu's choices: None, then the catalogue's papers, put in
+    /// as the window is built, then Custom.
+    #[template_child]
+    pub(super) crop_papers: TemplateChild<gio::Menu>,
     /// The window's settings.
     #[property(get, set, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,
@@ -115,6 +119,7 @@ impl Default for Window {
             device_drop_down: TemplateChild::default(),
             page_list: TemplateChild::default(),
             crop_button: TemplateChild::default(),
+            crop_papers: TemplateChild::default(),
             settings: OnceCell::default(),
             scanning: Cell::default(),
             service: RefCell::default(),

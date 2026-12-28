@@ -46,21 +46,6 @@ msgstr "Azilal n lqem s tsinin (_U)"
 msgid "_Chart Data Points"
 msgstr "Agazen n yisefka n udlif (_C)"
 
-msgid "Memory and Swap"
-msgstr "Takatut d Usefrak"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Sken takatut d uskar deg IEC"
-
-msgid "Network"
-msgstr "Aẓeṭṭa"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Sken arured n uzeṭṭa s yibiten"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Sken _Isemdayen n uzeṭṭa s yibiten"
-
 msgid "Processes"
 msgstr "Akala"
 
@@ -72,9 +57,6 @@ msgstr ""
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "Bḍu aseqdec n CPU s umḍan n CPU (_D)"
-
-msgid "Show Memory in IEC"
-msgstr "Sken takatut deg IEC"
 
 msgid "File Systems"
 msgstr "Inagrawen n yifuyla"
@@ -166,8 +148,14 @@ msgstr "_Taggara n ukala…"
 msgid "More Actions"
 msgstr "Ugar n tigawin"
 
+msgid "Memory and Swap"
+msgstr "Takatut d Usefrak"
+
 msgid "Swap"
 msgstr "Swap"
+
+msgid "Network"
+msgstr "Aẓeṭṭa"
 
 msgid "Receiving"
 msgstr "Armas"
@@ -585,10 +573,6 @@ msgstr "Tɣawsa"
 msgid "CPU%d"
 msgstr "CPU %d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Takatut tuffirt %s"
@@ -596,8 +580,8 @@ msgstr "Takatut tuffirt %s"
 msgid "not available"
 msgstr "ulac"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -771,12 +755,6 @@ msgstr "Askar Solaris i ufmiḍi n CPU"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "MA yella TRUE, system-monitor tetteddu deg \"uskar Solaris\" anida aseqdec n ukala n temsekrit tebḍa ɣef umḍan asemday n CPUs. Neɣ, iteddu ɣef \"uskar Irix\"."
 
-msgid "Show memory in IEC"
-msgstr "Sken takatut deg IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Rmed/Sens asmiren n umzay"
 
@@ -831,28 +809,10 @@ msgstr "Sken adlef n CPU am udlef n temnaḍt yersen d tibursatin"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Ma yella TRUE, system-monitor yeskanay adlif CPU am udlis n temnaḍt yersen d tibursatin deg wadeg n udlif imzireg."
 
-msgid "Show memory and swap in IEC"
-msgstr "Sken takatut d uskar deg IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Sken takatut deg tfesna alguritmik"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Sken asiweḍ n uzeṭṭa s yibiten"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Sken isemdayen n uzeṭṭa s yibiten"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

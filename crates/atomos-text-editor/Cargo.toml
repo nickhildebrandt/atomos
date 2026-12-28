@@ -54,6 +54,9 @@ atomos-journal = { workspace = true }
 # The desktop's one matching: the open popover's search, and what of a row
 # it highlights (decision 0205).
 atomos-matching = { workspace = true }
+# A file's size, the zoom and a document's counts written for a person by
+# the one writer of a quantity (§5d rule 53).
+atomos-quantity-notation = { workspace = true }
 # The actions the installed apps offer on files, read, offered in the main
 # menu for the file shown and run (decision 0329).
 atomos-shell-interface = { workspace = true }

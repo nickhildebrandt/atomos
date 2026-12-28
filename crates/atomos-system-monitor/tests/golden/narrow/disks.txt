@@ -45,7 +45,7 @@ Window AtomosSystemMonitorWindow [named]
                           GridCell GtkColumnViewCellWidget
                             Label GtkLabel "ext4" [named]
                           GridCell GtkColumnViewCellWidget
-                            Label GtkLabel "107.4\u{a0}GB" [named]
+                            Label GtkLabel "107\u{a0}GB" [named]
                           GridCell GtkColumnViewCellWidget
                             Label GtkLabel "37.6\u{a0}GB" [named]
                           GridCell GtkColumnViewCellWidget
@@ -63,9 +63,9 @@ Window AtomosSystemMonitorWindow [named]
                           GridCell GtkColumnViewCellWidget
                             Label GtkLabel "vfat" [named]
                           GridCell GtkColumnViewCellWidget
-                            Label GtkLabel "536.9\u{a0}MB" [named]
+                            Label GtkLabel "537\u{a0}MB" [named]
                           GridCell GtkColumnViewCellWidget
-                            Label GtkLabel "494.9\u{a0}MB" [named]
+                            Label GtkLabel "495\u{a0}MB" [named]
                           GridCell GtkColumnViewCellWidget
                             Generic GtkBox
                               Label GtkLabel "41.9\u{a0}MB" [named]
@@ -81,12 +81,12 @@ Window AtomosSystemMonitorWindow [named]
                           GridCell GtkColumnViewCellWidget
                             Label GtkLabel "zfs" [named]
                           GridCell GtkColumnViewCellWidget
-                            Label GtkLabel "429.5\u{a0}GB" [named]
+                            Label GtkLabel "429\u{a0}GB" [named]
                           GridCell GtkColumnViewCellWidget
-                            Label GtkLabel "300.6\u{a0}GB" [named]
+                            Label GtkLabel "301\u{a0}GB" [named]
                           GridCell GtkColumnViewCellWidget
                             Generic GtkBox
-                              Label GtkLabel "128.8\u{a0}GB" [named]
+                              Label GtkLabel "129\u{a0}GB" [named]
                               Meter GtkLevelBar
                                 None GtkGizmo
                                   None GtkGizmo

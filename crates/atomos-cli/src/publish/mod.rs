@@ -1980,7 +1980,7 @@ mod tests {
         );
         let alerts = crate::brake::alerts(&file, &crate::brake::now());
         assert!(
-            alerts[0].starts_with("gw: 1 publications by nick blocked until approved"),
+            alerts[0].starts_with("gw: 1 publication by nick blocked until approved"),
             "{alerts:?}"
         );
     }

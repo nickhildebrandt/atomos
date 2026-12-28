@@ -299,10 +299,6 @@ msgstr "_Degea"
 msgid "No Font Set"
 msgstr "Nyns eus Font Gorrys"
 
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr ""
-
 msgid "Print version information and exit"
 msgstr ""
 

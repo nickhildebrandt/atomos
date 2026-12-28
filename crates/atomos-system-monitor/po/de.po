@@ -46,21 +46,6 @@ msgstr "_Aktualisierungsintervall in Sekunden"
 msgid "_Chart Data Points"
 msgstr "_Diagrammpunkte"
 
-msgid "Memory and Swap"
-msgstr "Speicher und Auslagerungsspeicher"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Speicher und Auslagerungsspeicher in IEC anzeigen"
-
-msgid "Network"
-msgstr "Netzwerk"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Netzwerkgeschwindigkeit in Bits anzeigen"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Netzwerk-_Gesamtverkehr in Bits anzeigen"
-
 msgid "Processes"
 msgstr "Prozesse"
 
@@ -72,9 +57,6 @@ msgstr "Vor dem Beenden oder erzwungenen _Anhalten von Prozessen warnen"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Prozessorauslastung durch die Anzahl an Prozessoren dividieren"
-
-msgid "Show Memory in IEC"
-msgstr "Speicher in IEC anzeigen"
 
 msgid "File Systems"
 msgstr "Dateisysteme"
@@ -166,8 +148,14 @@ msgstr "Prozess bee_nden …"
 msgid "More Actions"
 msgstr "Weitere Aktionen"
 
+msgid "Memory and Swap"
+msgstr "Speicher und Auslagerungsspeicher"
+
 msgid "Swap"
 msgstr "Auslagerungsspeicher"
+
+msgid "Network"
+msgstr "Netzwerk"
 
 msgid "Receiving"
 msgstr "Empfangen"
@@ -594,10 +582,6 @@ msgstr "Objekt"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Zwischenspeicher %s"
@@ -605,8 +589,8 @@ msgstr "Zwischenspeicher %s"
 msgid "not available"
 msgstr "Nicht verfügbar"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -780,12 +764,6 @@ msgstr "Solaris-Modus für die CPU-Prozentanzeige"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Falls dieser Schlüssel WAHR ist, so verwendet die Systemüberwachung den »Solaris-Modus«, in welchem die CPU-Last eines Auftrags durch die Gesamtanzahl der Prozessoren dividiert wird. Bei FALSCH wird der »Irix-Modus« verwendet."
 
-msgid "Show memory in IEC"
-msgstr "Speicher in IEC anzeigen"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Sanfte Auffrischung aktivieren bzw. deaktivieren"
 
@@ -840,28 +818,10 @@ msgstr "Prozessorauslastung als Flächendiagramm anzeigen"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Wenn gesetzt, zeigt die Systemüberwachung die Prozessorauslastung als Flächendiagramm anstelle eines Liniendiagramms."
 
-msgid "Show memory and swap in IEC"
-msgstr "Speicher und Auslagerungsspeicher in IEC anzeigen"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Speicher auf logarithmischer Skala anzeigen"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Netzwerkverkehr in Bits anzeigen"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Netzwerkgesamtverkehr in Bits anzeigen"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

@@ -22,6 +22,9 @@ atomos-catalogue = { workspace = true }
 # A timeline that could not be written on, said with the cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
+# The bytes a step has moved, written for a person by the one writer of a
+# quantity (§5d rule 53).
+atomos-quantity-notation = { workspace = true }
 # How wide the terminal is, as the kernel says (TIOCGWINSZ; decision
 # 0125), through the leaf beneath atomos-syscall, so that every tool -- the
 # CI's driver among them -- shows its work while atomos-syscall does not

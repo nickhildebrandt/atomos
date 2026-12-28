@@ -46,21 +46,6 @@ msgstr "更新間隔秒數(_U)"
 msgid "_Chart Data Points"
 msgstr "圖表資料點大小(_C)"
 
-msgid "Memory and Swap"
-msgstr "記憶體與交換空間"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "以 IEC 單位顯示記憶體與交換空間"
-
-msgid "Network"
-msgstr "網路"
-
-msgid "_Show Network Speed in Bits"
-msgstr "以位元單位顯示網路速度(_S)"
-
-msgid "Show Network _Totals in Bits"
-msgstr "以位元單位顯示總網路流量(_T)"
-
 msgid "Processes"
 msgstr "程序"
 
@@ -72,9 +57,6 @@ msgstr "結束或強行終止程序前進行警告(_F)"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "將 CPU 使用量除以 CPU 數量均分(_D)"
-
-msgid "Show Memory in IEC"
-msgstr "以 IEC 單位顯示記憶體"
 
 msgid "File Systems"
 msgstr "檔案系統"
@@ -166,8 +148,14 @@ msgstr "結束程序(_E)…"
 msgid "More Actions"
 msgstr "更多動作"
 
+msgid "Memory and Swap"
+msgstr "記憶體與交換空間"
+
 msgid "Swap"
 msgstr "交換空間"
+
+msgid "Network"
+msgstr "網路"
 
 msgid "Receiving"
 msgstr "接收中"
@@ -582,10 +570,6 @@ msgstr "物件"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "快取 %s"
@@ -593,8 +577,8 @@ msgstr "快取 %s"
 msgid "not available"
 msgstr "無法使用"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -768,12 +752,6 @@ msgstr "使用 Solaris 模式顯示 CPU 百分比"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "若設為「True」，《system-monitor》會以「Solaris 模式」運作，即每個工作的 CPU 使用量會除以 CPU 總數量來均分。否則會以「Irix 模式」運作。"
 
-msgid "Show memory in IEC"
-msgstr "以 IEC 單位顯示記憶體"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "啟用/停用平滑更新"
 
@@ -828,28 +806,10 @@ msgstr "將 CPU 圖表顯示為堆疊區域圖"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "若設為「True」，《系統監控》會將 CPU 圖表顯示為堆疊區域圖表而非折線圖。"
 
-msgid "Show memory and swap in IEC"
-msgstr "以 IEC 單位顯示記憶體與交換空間"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "以對數尺度顯示記憶體"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "以位元單位顯示網路流量"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "以位元單位顯示總網路流量"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

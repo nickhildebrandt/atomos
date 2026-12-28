@@ -14,7 +14,7 @@
 //! humidity, pressure, dew point, ultraviolet index, fog and cloud, each
 //! `None` where MET gives none. "Feels like" is shown, as upstream showed
 //! it (`:260`), only where it differs from the temperature -- here as the
-//! reader reads them, in whole degrees.
+//! reader reads them, in whole degrees with their unit.
 
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
@@ -23,7 +23,7 @@ use crate::condition::Symbol;
 use crate::days;
 use crate::forecast::Forecast;
 use crate::text::{self, Text};
-use crate::units::{self, Units, whole};
+use crate::units::{self, Units};
 
 /// The details of a moment, each where MET gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -98,9 +98,9 @@ impl Details {
 }
 
 impl Current {
-    /// Today's low and high, each with its unit: "7 °C / 19 °C"
-    /// (`src/misc/util.ts:99-111`); none where the forecast does not hold
-    /// today.
+    /// Today's low and high, each with its unit: "7 °C / 19 °C", a
+    /// no-break space before each unit (`src/misc/util.ts:99-111`); none
+    /// where the forecast does not hold today.
     #[must_use]
     pub fn range(&self, units: Units) -> Option<Text> {
         let (low, high) = (self.low?, self.high?);
@@ -110,14 +110,13 @@ impl Current {
         ))
     }
 
-    /// "Feels like 2°", where the apparent temperature reads otherwise than
-    /// the temperature in whole degrees; none where it reads the same or
-    /// MET gives none.
+    /// "Feels like 2 °C", where the apparent temperature reads otherwise
+    /// than the temperature in whole degrees; none where it reads the same
+    /// or MET gives none.
     #[must_use]
     pub fn feels_like(&self, units: Units) -> Option<Text> {
         let apparent = self.apparent_temperature?;
-        let read = |celsius: f64| whole(units.system.temperature(celsius), units.radix);
-        (read(apparent) != read(self.temperature)).then(|| units.feels_like(apparent))
+        (!units.read_alike(apparent, self.temperature)).then(|| units.feels_like(apparent))
     }
 
     /// The condition's text; none without a period.

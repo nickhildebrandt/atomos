@@ -227,7 +227,7 @@ impl Window {
     }
 
     /// Binds the window to its settings: the page shown, whose processes,
-    /// the tree, the units, the columns kept, the readings' intervals; the
+    /// the tree, the columns kept, the readings' intervals; the
     /// Resources page binds its own.
     fn bind_settings(&self) {
         let imp = self.imp();
@@ -250,14 +250,6 @@ impl Window {
                 keys::SHOW_DEPENDENCIES,
                 &*imp.processes_page,
                 "dependencies",
-            )
-            .get()
-            .build();
-        settings
-            .bind(
-                keys::PROCESS_MEMORY_IN_IEC,
-                &*imp.processes_page,
-                "memory-in-iec",
             )
             .get()
             .build();
@@ -639,7 +631,7 @@ impl Window {
             imp.sampler.borrow().clone(),
             imp.processes_page.selected_process(),
         ) {
-            let dialog = ProcessProperties::new(sampler, &value, imp.processes_page.units());
+            let dialog = ProcessProperties::new(sampler, &value);
             dialog.present(Some(self));
             imp.properties.set(Some(&dialog));
         }

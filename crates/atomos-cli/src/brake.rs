@@ -566,11 +566,11 @@ pub(crate) mod tests {
         .expect("said");
         assert!(held.held_back);
         assert!(
-            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publications by ada (20261202T0000Z)")),
+            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publication by ada (20261202T0000Z)")),
             "{held:?}"
         );
         assert!(
-            matches!(&held.said[1], Said::Note(note) if note.starts_with("gw counts 1 administrator grants by ada (bert), needing the recovery key")),
+            matches!(&held.said[1], Said::Note(note) if note.starts_with("gw counts 1 administrator grant by ada (bert), needing the recovery key")),
             "{held:?}"
         );
         assert!(
@@ -589,7 +589,7 @@ pub(crate) mod tests {
         .expect("said");
         assert!(held.held_back);
         assert!(
-            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publications by ada (20261203T0000Z), needing four eyes")),
+            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publication by ada (20261203T0000Z), needing four eyes")),
             "{held:?}"
         );
         assert!(
@@ -677,7 +677,7 @@ pub(crate) mod tests {
         // Shown: both machines, the blocked one alerting.
         let text = shown(&file, &super::now()).expect("shown");
         assert!(
-            text.contains("== gw\nALERT: 1 publications by ada blocked"),
+            text.contains("== gw\nALERT: 1 publication by ada blocked"),
             "{text}"
         );
         assert!(text.contains("== nas\n"), "{text}");

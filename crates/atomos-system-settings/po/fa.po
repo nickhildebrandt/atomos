@@ -131,10 +131,6 @@ msgstr "سطح باتری"
 msgid "Battery"
 msgstr "باتری"
 
-#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
-msgid "%d %%"
-msgstr "‏⁦%Id٪⁩"
-
 msgid "Charging"
 msgstr "در حال شارژ شدن"
 

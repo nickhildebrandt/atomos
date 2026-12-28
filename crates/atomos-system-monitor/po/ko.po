@@ -46,21 +46,6 @@ msgstr "초 단위 업데이트 주기(_U)"
 msgid "_Chart Data Points"
 msgstr "데이터 포인트 차트(_C)"
 
-msgid "Memory and Swap"
-msgstr "메모리 및 스왑"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "IEC 방식 메모리 및 스왑 정보 표시"
-
-msgid "Network"
-msgstr "네트워크"
-
-msgid "_Show Network Speed in Bits"
-msgstr "네트워크 속도 비트 단위로 표시(_S)"
-
-msgid "Show Network _Totals in Bits"
-msgstr "네트워크 사용 총량을 비트 단위로 표시(_T)"
-
 msgid "Processes"
 msgstr "프로세스"
 
@@ -72,9 +57,6 @@ msgstr "프로세스를 끝내거나 강제 중단 전 경고(_F)"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "CPU 사용량을 CPU 개수로 나누기(_D)"
-
-msgid "Show Memory in IEC"
-msgstr "IEC 방식 메모리 정보 표시"
 
 msgid "File Systems"
 msgstr "파일시스템"
@@ -166,8 +148,14 @@ msgstr "프로세스 중단(_E)…"
 msgid "More Actions"
 msgstr "더 많은 동작"
 
+msgid "Memory and Swap"
+msgstr "메모리 및 스왑"
+
 msgid "Swap"
 msgstr "스왑"
+
+msgid "Network"
+msgstr "네트워크"
 
 msgid "Receiving"
 msgstr "받기"
@@ -580,10 +568,6 @@ msgstr "개체"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/초"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "캐시 %s"
@@ -591,8 +575,8 @@ msgstr "캐시 %s"
 msgid "not available"
 msgstr "사용 불가능"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -766,12 +750,6 @@ msgstr "CPU 사용량 백분율을 솔라리스 모드로 보기"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "참이면 시스템 감시 프로그램은 “솔라리스 모드”로 동작하며, 작업의 CPU 사용량을 CPU의 전체 개수로 나눕니다. 거짓이면 “아이릭스 모드”로 동작합니다."
 
-msgid "Show memory in IEC"
-msgstr "IEC 방식 메모리 정보 표시"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "부드럽게 재생하기 켜기/끄기"
 
@@ -826,28 +804,10 @@ msgstr "CPU 차트를 누적 영역 차트로 표시"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "참이면 시스템 보기에서 CPU 차트를 선 차트가 아닌 누적 영역 차트로 표시합니다."
 
-msgid "Show memory and swap in IEC"
-msgstr "IEC 방식 메모리 및 스왑 정보 표시"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "로그 스케일로 메모리 정보를 표시합니다"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "네트워크 통신량을 비트 단위로 표시"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "네트워크 총량을 비트 단위로 표시"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

@@ -46,21 +46,6 @@ msgstr "सेकेन्डमा अन्तराल अद्यावध�
 msgid "_Chart Data Points"
 msgstr "चार्ट डेटा बिन्दुहरू"
 
-msgid "Memory and Swap"
-msgstr "स्मृति र स्वाप"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "आईईसीमा स्मृति र स्वाप देखाउनुहोस्"
-
-msgid "Network"
-msgstr "सञ्जाल"
-
-msgid "_Show Network Speed in Bits"
-msgstr "बिट्समा सञ्जाल गति देखाउनुहोस्"
-
-msgid "Show Network _Totals in Bits"
-msgstr "बिट्समा सञ्जाल योग देखाउनुहोस्"
-
 msgid "Processes"
 msgstr "प्रक्रिया"
 
@@ -72,9 +57,6 @@ msgstr ""
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "सीपीयू गणना द्वारा सीपीयू प्रयोग विभाजन गर्नुहोस्"
-
-msgid "Show Memory in IEC"
-msgstr "आईईसीमा स्मृति देखाउनुहोस्"
 
 msgid "File Systems"
 msgstr "फाइल प्रणाली"
@@ -166,8 +148,14 @@ msgstr ""
 msgid "More Actions"
 msgstr ""
 
+msgid "Memory and Swap"
+msgstr "स्मृति र स्वाप"
+
 msgid "Swap"
 msgstr "स्वाप"
+
+msgid "Network"
+msgstr "सञ्जाल"
 
 msgid "Receiving"
 msgstr "पत्र प्राप्त गर्दै"
@@ -582,10 +570,6 @@ msgstr "वस्तु"
 msgid "CPU%d"
 msgstr "सीपीयू (CPU) %d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "क्यास %s"
@@ -593,8 +577,8 @@ msgstr "क्यास %s"
 msgid "not available"
 msgstr "उपलब्ध छैन"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -768,12 +752,6 @@ msgstr "सीपीयू (CPU) प्रतिशतका लागि सो
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "ठीक भएमा, प्रणाली मोनिटर 'सोलारिस मोड' मा सञ्चालन हुन्छ जहाँ कार्यको सीपीयू (CPU) प्रयोगलाई सीपीयू (CPUs) को कूल सङ्ख्याले भाग गरिन्छ । अन्यथा यो 'Irix mode' मा सञ्चालन हुन्छ ।."
 
-msgid "Show memory in IEC"
-msgstr "आईईसीमा स्मृति देखाउनुहोस्"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "महिन ताजा पार्ने सक्षम/अक्षम पार्नुहोस्"
 
@@ -828,28 +806,10 @@ msgstr "सीपीयू चार्ट स्ट्याक्ड क्ष
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "यदि सही छ भने, प्रणाली-मनिटरले रेखा चार्टको सट्टा सीपीयू चार्ट स्ट्याक्ड क्षेत्र चार्टको रूपमा देखाउँछ।"
 
-msgid "Show memory and swap in IEC"
-msgstr "आईईसीमा स्मृति र स्वाप देखाउनुहोस्"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "लघुगणक स्केलमा स्मृति देखाउनुहोस्"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "सञ्जाल ट्राफिक बिटमा देखाउनुहोस्"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "बिट्समा सञ्जाल योग देखाउनुहोस्"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

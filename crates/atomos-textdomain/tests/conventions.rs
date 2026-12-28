@@ -12,10 +12,12 @@
 
 use std::path::Path;
 
+use atomos_quantity_notation::{Measurement, Numbers};
 use atomos_textdomain::{Conventions, Unread, Weekday, conventions, conventions_of};
 
 /// Set in a test run again, to the conventions it must read there:
-/// `<radix>\t<separator>\t<weekday>`, the separator empty for none.
+/// `<radix>\t<separator>\t<measurement>\t<weekday>`, the separator empty
+/// for none.
 const AGAIN: &str = "ATOMOS_TEXTDOMAIN_TEST_AGAIN";
 
 /// Set in a test run again where it must find no locale by its name.
@@ -27,11 +29,13 @@ const SOURCES: &str = "/usr/share/i18n/locales";
 /// The conventions as [`AGAIN`] writes them.
 fn written(conventions: &Conventions) -> String {
     format!(
-        "{}\t{}\t{:?}",
-        conventions.radix,
+        "{}\t{}\t{:?}\t{:?}",
+        conventions.numbers.radix,
         conventions
+            .numbers
             .group_separator
             .map_or_else(String::new, String::from),
+        conventions.measurement,
         conventions.first_weekday
     )
 }
@@ -230,8 +234,11 @@ fn stated(name: &str) -> Conventions {
     )
     .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
     Conventions {
-        radix,
-        group_separator,
+        numbers: Numbers {
+            radix,
+            group_separator,
+        },
+        measurement: Measurement::of_locale(name),
         first_weekday: origin.weekday().wrapping_add(first - 1),
     }
 }
@@ -280,8 +287,11 @@ fn each_locale_s_conventions_are_those_its_glibc_source_states() {
         assert_eq!(
             stated,
             Conventions {
-                radix,
-                group_separator,
+                numbers: Numbers {
+                    radix,
+                    group_separator,
+                },
+                measurement: Measurement::of_locale(source),
                 first_weekday
             },
             "{source}: glibc's source states what the test expects of it"

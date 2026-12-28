@@ -46,21 +46,6 @@ msgstr "_Thời gian cập nhật tính bằng giây"
 msgid "_Chart Data Points"
 msgstr "_Các điểm dữ liệu đồ thị"
 
-msgid "Memory and Swap"
-msgstr "Bộ nhớ và Tráo đổi"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Hiển thị lịch sử bộ nhớ và tráo đổi trong IEC"
-
-msgid "Network"
-msgstr "Mạng"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Hiển thị tốc độ mạng theo bít"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Hiển thị _tổng lưu lượng mạng theo bít"
-
 msgid "Processes"
 msgstr "Tiến trình"
 
@@ -72,9 +57,6 @@ msgstr ""
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Chia tiêu dùng CPU theo số CPU"
-
-msgid "Show Memory in IEC"
-msgstr "Hiển thị bộ nhớ trong IEC"
 
 msgid "File Systems"
 msgstr "Hệ thống tập tin"
@@ -166,8 +148,14 @@ msgstr ""
 msgid "More Actions"
 msgstr ""
 
+msgid "Memory and Swap"
+msgstr "Bộ nhớ và Tráo đổi"
+
 msgid "Swap"
 msgstr "Tráo đổi"
+
+msgid "Network"
+msgstr "Mạng"
 
 msgid "Receiving"
 msgstr "Nhận"
@@ -575,10 +563,6 @@ msgstr "Đối tượng"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/g"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Nhớ đệm %s"
@@ -586,8 +570,8 @@ msgstr "Nhớ đệm %s"
 msgid "not available"
 msgstr "không sẵn sàng"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -761,12 +745,6 @@ msgstr "Chế độ Solaris cho phần trăm CPU"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Nếu ĐÚNG thì bộ theo dõi hệ thống chạy trong “chế độ Solaris”, trong đó tiêu dùng bộ xử lý trung tâm của tác vụ được chia cho tổng số CPU. Không thì nó chạy trong “chế độ Irix”."
 
-msgid "Show memory in IEC"
-msgstr "Hiển thị bộ nhớ trong IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Bật/tắt cập nhật mịn"
 
@@ -821,28 +799,10 @@ msgstr "Hiển thị đồ thị CPU là dạng biểu đồ vùng chồng"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Nếu chọn, theo dõi hệ thống sẽ hiển thị đồ thị CPU dạng biểu đồ vùng xếp chồng thay cho kiểu đường."
 
-msgid "Show memory and swap in IEC"
-msgstr "Hiển thị sử bộ nhớ và tráo đổi trong IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Hiển thị bộ nhớ trong thang logarit"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Hiện lưu lượng mạng theo bit"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Hiện tổng lưu lượng mạng theo bit"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

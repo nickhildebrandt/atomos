@@ -58,6 +58,9 @@ atomos-picture = { workspace = true }
 # The `PulseAudio` native protocol's packets (decision 0241), which the
 # sound server's connection writes and reads on the main loop.
 atomos-pulseaudio = { workspace = true }
+# The battery's level, written by the one writer of a share (§5d rule 53),
+# as the top bar writes it.
+atomos-quantity-notation = { workspace = true }
 # The person's picture and XKB's list opened without waiting on a pipe and
 # asked what each is once open, so that what is read is what was asked
 # about (decision 0241); and the tests' pipe in its place.

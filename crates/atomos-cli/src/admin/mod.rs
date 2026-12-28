@@ -36,12 +36,16 @@ use anyhow::{Context as _, Error};
 use atomos_config::edit::{
     self, Document, Operation, Path as At, Placement, Replacement, Scalar, Value,
 };
+use atomos_gettext::Message;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::rights::Grants;
 use atomos_vault::administrator::{self, Administrator, Appointment, Day, PrivateKey, PublicKey};
 use atomos_vault::project;
 
 use crate::vault::{self, Asking};
+
+/// How often a recovery key was used.
+const USED: Message = Message::counted("used %s time", "used %s times");
 
 /// The project's file whose path is `project`, as atomos reads it: its
 /// administrators' list among the rest.
@@ -447,8 +451,8 @@ pub(crate) fn list(project: &Path, output: &Output) -> Result<(), Error> {
         summary.row([
             String::new(),
             format!(
-                "used {} time(s), {unacknowledged} not acknowledged",
-                recovery.used.len()
+                "{}, {unacknowledged} not acknowledged",
+                USED.english_counted(recovery.used.len() as u64)
             ),
         ]);
     }

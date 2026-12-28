@@ -22,6 +22,11 @@ name = "minijinja"
 source = "crates.io"
 version = "2.24.0"
 
+[dependencies]
+# The template engine's limits said in the one writer's binary
+# units (§5d rule 53).
+atomos-quantity-notation = { workspace = true }
+
 [dev-dependencies]
 # An error a test reports, said with every cause under it
 # (§5d rule 39).

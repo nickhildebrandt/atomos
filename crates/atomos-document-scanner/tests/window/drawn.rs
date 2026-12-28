@@ -20,13 +20,13 @@ use atomos_document_scanner::keys;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::preferences::Preferences;
 use atomos_document_scanner::window::Window;
-use atomos_document_scanner_model::page::{CropChoice, PaperSize};
+use atomos_document_scanner_model::page::CropChoice;
 
 use super::editing::with_pages;
 use super::service::{
     PAPER_DPI, ScanService, Script, Shade, Step, capabilities, key_shown, refusal, source,
 };
-use super::{act, dialog_of, golden, idle, opened, registered, said, select, settled};
+use super::{act, catalogued, dialog_of, golden, idle, opened, registered, said, select, settled};
 
 /// The tests of this module.
 pub(crate) fn drawn_tests() -> Vec<Test> {
@@ -77,13 +77,13 @@ fn two_pages(service: &ScanService) -> Window {
     select(&window, 0);
     act(&window, "win.rotate-right", None);
     select(&window, 1);
-    act(&window, "win.crop", Some(&"A5".to_variant()));
+    act(&window, "win.crop", Some(&"iso_a5_148x210mm".to_variant()));
     assert_eq!(
         window
             .pages()
             .get(1)
             .map(atomos_document_scanner_model::page::Page::crop_choice),
-        Some(CropChoice::Paper(PaperSize::A5))
+        Some(CropChoice::Paper(catalogued("iso_a5_148x210mm")))
     );
     idle(&window);
     window

@@ -36,6 +36,7 @@ use atomos_document_scanner_model::page::{self, CropChoice, Page};
 use atomos_document_scanner_model::pixels::Rectangle;
 use atomos_document_scanner_model::scanner::{Key, Refusal, Request, Scanner};
 use atomos_journal::Priority;
+use atomos_quantity_notation::paper;
 use atomos_scanner_interface::service::{self, Scan};
 
 use crate::drafting::{Drafted, Drafts};
@@ -224,6 +225,15 @@ impl Window {
             }
         ));
         self.add_action(&scan_type);
+        self.add_crop();
+        self.set_scan_type(ScanType::Single);
+        self.update_actions();
+    }
+
+    /// The crop action, its state the crop of the page selected, and the
+    /// crop menu's papers between None and Custom: the one catalogue's, in
+    /// its order, each by its name in the person's language (§5d rule 53).
+    fn add_crop(&self) {
         let crop = gio::SimpleAction::new_stateful(
             "crop",
             Some(glib::VariantTy::STRING),
@@ -240,8 +250,12 @@ impl Window {
             }
         ));
         self.add_action(&crop);
-        self.set_scan_type(ScanType::Single);
-        self.update_actions();
+        let notation = atomos_desktop_kit::numbers::notation();
+        for (position, paper) in (1..).zip(paper::PAPERS) {
+            let item = gio::MenuItem::new(Some(&paper.titled(&notation)), None);
+            item.set_action_and_target_value(Some("win.crop"), Some(&paper.name.to_variant()));
+            self.imp().crop_papers.insert_item(position, &item);
+        }
     }
 
     /// The text or image choice, kept in the settings.

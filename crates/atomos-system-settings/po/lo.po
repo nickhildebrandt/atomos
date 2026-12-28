@@ -130,10 +130,6 @@ msgstr "ລະດັບແບັດເຕີຣີ"
 msgid "Battery"
 msgstr "ແບັດເຕີຣີ"
 
-#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
-msgid "%d %%"
-msgstr "%d %%"
-
 msgid "Charging"
 msgstr "ກຳລັງສາກ"
 

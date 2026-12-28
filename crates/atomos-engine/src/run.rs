@@ -15,6 +15,7 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_gettext::Message;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
@@ -1183,6 +1184,9 @@ pub fn run(
     )
 }
 
+/// A count of the paths a step changed.
+const CHANGED: Message = Message::counted("%s path changed", "%s paths changed");
+
 /// Run every step of a plan, saying to `progress` as each begins and ends: by
 /// its place in the plan, counting from nought.
 ///
@@ -1308,7 +1312,10 @@ pub fn watched(
         let (summary, took, paths) = (&step.summary, started.elapsed(), changed.len());
         let kept_or_not = if kept.is_ok() { "kept" } else { "not kept" };
         tracing::info!("step {position} of {total}, {summary:?}: ran in {took:.1?}");
-        tracing::debug!("step {position}: {key}, {paths} path(s) changed, {kept_or_not}");
+        tracing::debug!(
+            "step {position}: {key}, {}, {kept_or_not}",
+            CHANGED.english_counted(paths as u64)
+        );
         // Not a warning in the log as well: the command says it once, last,
         // where it says the result's other warnings.
         if let Err(error) = kept {

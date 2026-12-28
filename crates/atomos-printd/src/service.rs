@@ -1653,7 +1653,13 @@ fn described_attributes(description: &Description) -> Vec<Attribute> {
             ));
         }
     }
-    if let Some((x, y)) = description.media.default.as_deref().and_then(media_size) {
+    if let Some((x, y)) = description
+        .media
+        .default
+        .as_deref()
+        .and_then(atomos_quantity_notation::paper::read)
+        .and_then(|(x, y)| Some((i32::try_from(x).ok()?, i32::try_from(y).ok()?)))
+    {
         let dimension = |name: &str, value| Attribute::new(name, vec![Value::Integer(value)]);
         attributes.push(Attribute::new(
             "media-col-default",
@@ -1675,42 +1681,6 @@ fn described_attributes(description: &Description) -> Vec<Attribute> {
     attributes
 }
 
-/// The size, in hundredths of a millimetre, a medium's self-describing
-/// name (PWG 5101.1 section 5) says: its last part, a width and a height
-/// in millimetres or inches -- `iso_a4_210x297mm` is 21000 by 29700,
-/// `na_letter_8.5x11in` 21590 by 27940.
-#[must_use]
-pub fn media_size(name: &str) -> Option<(i32, i32)> {
-    let size = name.rsplit('_').next()?;
-    let (size, per_unit) = if let Some(size) = size.strip_suffix("mm") {
-        (size, 100)
-    } else {
-        (size.strip_suffix("in")?, 2540)
-    };
-    let (width, height) = size.split_once('x')?;
-    Some((hundredths(width, per_unit)?, hundredths(height, per_unit)?))
-}
-
-/// `decimal` -- digits, and at most four after a point -- of a unit of
-/// `per_unit` hundredths of a millimetre, in hundredths, rounded; none
-/// where it is not such a number, or not a positive size.
-fn hundredths(decimal: &str, per_unit: i64) -> Option<i32> {
-    let (whole, fraction) = decimal.split_once('.').unwrap_or((decimal, ""));
-    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
-    if whole.is_empty()
-        || whole.len() > 5
-        || fraction.len() > 4
-        || !digits(whole)
-        || !digits(fraction)
-    {
-        return None;
-    }
-    let scale = 10_i64.pow(u32::try_from(fraction.len()).ok()?);
-    let number: i64 = format!("{whole}{fraction}").parse().ok()?;
-    let size = (number * per_unit + scale / 2) / scale;
-    i32::try_from(size).ok().filter(|size| *size > 0)
-}
-
 #[cfg(test)]
 mod tests {
     use std::str::FromStr as _;
@@ -1718,12 +1688,8 @@ mod tests {
     use atomos_cryptography::tls::Fingerprint;
     use atomos_ipp::message::Value;
     use atomos_ipp::printer::{Choices, Description, State};
-    use proptest::prelude::*;
 
-    use super::{
-        Places, Service, bounded, job_number, job_uuid, media_size, printer_attributes,
-        printer_name,
-    };
+    use super::{Places, Service, bounded, job_number, job_uuid, printer_attributes, printer_name};
     use crate::directory::Entry;
     use crate::jobs::{self, Job, PATIENCE};
     use crate::printers::{Described, Network, Standing};
@@ -1781,64 +1747,6 @@ mod tests {
             .find(|attribute| attribute.name == name)?
             .values
             .first()
-    }
-
-    /// Verifies: PWG 5101.1 section 5 (a medium's size read from its
-    /// self-describing name, in hundredths of a millimetre, as
-    /// `media-col`'s `media-size` holds it). Technique: equivalence
-    /// partitioning and boundary value analysis. Oracle: the PWG's table
-    /// of sizes for the named ones.
-    #[test]
-    fn a_medium_s_size_is_read_from_its_name() {
-        assert_eq!(media_size("iso_a4_210x297mm"), Some((21000, 29700)));
-        assert_eq!(media_size("na_letter_8.5x11in"), Some((21590, 27940)));
-        assert_eq!(media_size("na_index-4x6_4x6in"), Some((10160, 15240)));
-        assert_eq!(media_size("iso_a5_148x210mm"), Some((14800, 21000)));
-        assert_eq!(media_size("oe_a2plus_17x24in"), Some((43180, 60960)));
-        assert_eq!(media_size("jpn_hagaki_100x148mm"), Some((10000, 14800)));
-        assert_eq!(media_size("custom_x_0.0002x1in"), Some((1, 2540)));
-        assert_eq!(media_size("custom_x_99999x1mm"), Some((9_999_900, 100)));
-        for refused in [
-            "",
-            "a4",
-            "iso_a4_210x297",
-            "iso_a4_210x297cm",
-            "iso_a4_x297mm",
-            "iso_a4_210xmm",
-            "iso_a4_210mm",
-            "iso_a4_0x297mm",
-            "custom_x_0.0001x1in",
-            "iso_a4_.5x297mm",
-            "iso_a4_210.12345x297mm",
-            "iso_a4_100000x1mm",
-            "iso_a4_-210x297mm",
-            "iso_a4_2a0x297mm",
-            "iso_a4_210x2.9.7mm",
-        ] {
-            assert_eq!(media_size(refused), None, "{refused}");
-        }
-    }
-
-    proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: PWG 5101.1 section 5, for every size the names hold.
-        /// Technique: property based. Oracle: the size written into the
-        /// name, scaled.
-        #[test]
-        fn every_size_a_name_says_is_read(
-            width in 1_i32..=99_999,
-            height in 1_i32..=99_999,
-            hundredths in 0_i32..100,
-        ) {
-            prop_assert_eq!(
-                media_size(&format!("custom_any_{width}x{height}mm")),
-                Some((width * 100, height * 100))
-            );
-            prop_assert_eq!(
-                media_size(&format!("custom_any_{width}.{hundredths:02}x1in")),
-                Some((width * 2540 + (hundredths * 254 + 5) / 10, 2540))
-            );
-        }
     }
 
     /// Verifies: RFC 8011 section 5.4 and PWG 5100.7 (a printer's pages

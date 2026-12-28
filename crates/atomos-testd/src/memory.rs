@@ -25,6 +25,8 @@
 
 use std::time::Duration;
 
+use atomos_quantity_notation::{Memory, Rounding};
+
 use crate::answer::{Answer, output_within};
 
 /// How long systemd is given to say every unit's peak.
@@ -35,9 +37,6 @@ pub(crate) const KIND: &str = "memory-peak";
 
 /// The command that says one unit's peak, the unit's name after it.
 const SHOWING_ONE: &[&str] = &["systemctl", "show", "--property=Id,MemoryPeak", "--"];
-
-/// A mebibyte, which the answer says the bytes in as well.
-const MEBIBYTE: u64 = 1 << 20;
 
 /// `memory-peak` asked with `fields`: none where they are not a unit and a
 /// number of bytes.
@@ -77,10 +76,13 @@ fn peak(showing: &[&str], unit: &str, most: &str) -> Answer {
              memory is not counted"
         ));
     };
+    // What it took rounded up, what it may rounded down: never less taken
+    // or more allowed than the bytes say (§5d rule 53).
+    let english = &atomos_quantity_notation::Notation::ENGLISH;
     let said = format!(
-        "{unit} took {bytes} bytes ({} MiB) at its most, of {most} ({} MiB) it may",
-        bytes.div_ceil(MEBIBYTE),
-        most / MEBIBYTE
+        "{unit} took {bytes} bytes ({}) at its most, of {most} ({}) it may",
+        Memory(bytes).written_rounded(Rounding::Up, english),
+        Memory(most).written_rounded(Rounding::Down, english)
     );
     if bytes <= most {
         Answer::Measured(said)
@@ -337,8 +339,8 @@ mod tests {
         assert_eq!(
             peak(&shown, "k3s.service", "2147483648"),
             Answer::Measured(
-                "k3s.service took 1073741824 bytes (1024 MiB) at its most, of 2147483648 \
-                 (2048 MiB) it may"
+                "k3s.service took 1073741824 bytes (1\u{a0}GiB) at its most, of 2147483648 \
+                 (2\u{a0}GiB) it may"
                     .to_owned()
             )
         );
@@ -351,7 +353,9 @@ mod tests {
             panic!("a byte above the most");
         };
         assert!(
-            why.ends_with("(1023 MiB) it may: the image's requirements say less than it takes"),
+            why.ends_with(
+                "(1023\u{a0}MiB) it may: the image's requirements say less than it takes"
+            ),
             "{why}"
         );
     }

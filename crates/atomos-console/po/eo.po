@@ -299,10 +299,6 @@ msgstr "_Fermi"
 msgid "No Font Set"
 msgstr "Neniu fonto agordita"
 
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr ""
-
 msgid "Print version information and exit"
 msgstr ""
 

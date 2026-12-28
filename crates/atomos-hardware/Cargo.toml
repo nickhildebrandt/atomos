@@ -15,6 +15,13 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A count of disks and of processors with its noun in its plural, by the
+# one message type (§5d rule 53, the coordinator's R9-2).
+atomos-gettext = { workspace = true }
+# What an image needs and what a machine has, written for a person by the
+# one writer of a quantity: memory in binary units, a disk in decimal ones,
+# what is needed rounded up and what is had down (§5d rule 53).
+atomos-quantity-notation = { workspace = true }
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).
 hex = { workspace = true }

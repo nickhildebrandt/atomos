@@ -46,21 +46,6 @@ msgstr "_Atnaujinimo intervalas sekundėmis"
 msgid "_Chart Data Points"
 msgstr "_Diagramos duomenų taškai"
 
-msgid "Memory and Swap"
-msgstr "Atmintis ir mainų sritis"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Rodyti atmintį ir mainų sritį su priešdėliais"
-
-msgid "Network"
-msgstr "Tinklas"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Rodyti tinklo spartą bitais"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Rodyti _suminį tinklo srautą bitais"
-
 msgid "Processes"
 msgstr "Procesai"
 
@@ -72,9 +57,6 @@ msgstr "Perspėti prieš užbaigiant arba _priverstinai nutraukiant procesus"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Dalyti procesoriaus naudojimą iš procesorių skaičiaus"
-
-msgid "Show Memory in IEC"
-msgstr "Rodyti atmintį su priešdėliais"
 
 msgid "File Systems"
 msgstr "Failų sistemos"
@@ -166,8 +148,14 @@ msgstr "Baigti proc_esą…"
 msgid "More Actions"
 msgstr "Daugiau veiksmų"
 
+msgid "Memory and Swap"
+msgstr "Atmintis ir mainų sritis"
+
 msgid "Swap"
 msgstr "Mainų sritis"
+
+msgid "Network"
+msgstr "Tinklas"
 
 msgid "Receiving"
 msgstr "Gaunama"
@@ -594,10 +582,6 @@ msgstr "Objektas"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Podėlis %s"
@@ -605,8 +589,8 @@ msgstr "Podėlis %s"
 msgid "not available"
 msgstr "neprieinama"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -780,12 +764,6 @@ msgstr "CPU procentų „Solaris“ veiksena"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Jeigu TEIGIAMA, system-monitor veikia „Solaris veiksenoje“, kur užduoties CPU naudojimas yra padalintas iš viso CPU skaičiaus. Priešingu atveju programa veikia „Irix veiksenoje“."
 
-msgid "Show memory in IEC"
-msgstr "Rodyti atmintį su priešdėliais"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Įjungti/išjungti tolygų atnaujinimą"
 
@@ -840,28 +818,10 @@ msgstr "Rodyti CPU grafiką kaip juostinę diagramą"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Jei TEIGIAMA, system-monitor rodys CPU grafiką kaip juostinę diagramą vietoj linijinės."
 
-msgid "Show memory and swap in IEC"
-msgstr "Rodyti atmintį ir mainų sritį su priešdėliais"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Rodyti atmintį logaritmine skale"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Rodyti tinklo srautą bitais"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Rodyti tinklo srautą bitais"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

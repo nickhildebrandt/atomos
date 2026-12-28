@@ -131,10 +131,6 @@ msgstr ""
 msgid "Battery"
 msgstr "電池"
 
-#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
-msgid "%d %%"
-msgstr ""
-
 msgid "Charging"
 msgstr "充電"
 

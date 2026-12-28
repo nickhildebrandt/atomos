@@ -33,6 +33,8 @@
 
 use std::time::Duration;
 
+use atomos_quantity_notation::{Memory, Notation, Rounding};
+
 /// A hundredth of a second: the unit of `/proc/stat` and of
 /// `/proc/self/stat`'s times (`USER_HZ`).
 const TICK: f64 = 0.01;
@@ -180,7 +182,7 @@ pub fn machine() -> String {
         .ok()
         .and_then(|text| crate::machine::total_memory(&text))
         .map_or(String::from("memory unknown"), |bytes| {
-            format!("{} GiB", bytes >> 30)
+            Memory(bytes).written_rounded(Rounding::Down, &Notation::ENGLISH)
         });
     format!("{model}, {processors} processors, {memory}")
 }

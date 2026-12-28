@@ -46,21 +46,6 @@ msgstr "_Uppfærslutíðni í sekúndum:"
 msgid "_Chart Data Points"
 msgstr "_Gagnapunktar grafs"
 
-msgid "Memory and Swap"
-msgstr "Vinnsluminni og diskminnisnotkun"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Birta vinnsluminni og diskminni í IEC"
-
-msgid "Network"
-msgstr "Netkerfi"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Birta nethraða í bitum"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Birta _heildarnetumferð í bitum"
-
 msgid "Processes"
 msgstr "Ferli"
 
@@ -72,9 +57,6 @@ msgstr ""
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Deila notkun örgjörva með fjölda örgjörva"
-
-msgid "Show Memory in IEC"
-msgstr "Birta minni í IEC"
 
 msgid "File Systems"
 msgstr "Skráakerfi"
@@ -166,8 +148,14 @@ msgstr ""
 msgid "More Actions"
 msgstr ""
 
+msgid "Memory and Swap"
+msgstr "Vinnsluminni og diskminnisnotkun"
+
 msgid "Swap"
 msgstr "Diskminni"
+
+msgid "Network"
+msgstr "Netkerfi"
 
 msgid "Receiving"
 msgstr "Tekið á móti"
@@ -582,10 +570,6 @@ msgstr "Hlutur"
 msgid "CPU%d"
 msgstr "Örgjörvi %d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/sek."
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Skyndiminni %s"
@@ -593,8 +577,8 @@ msgstr "Skyndiminni %s"
 msgid "not available"
 msgstr "ekki tiltækt"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -768,12 +752,6 @@ msgstr "Sýna örgjörvaprósentu á Solaris sniði"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Lætur kerfisvaktarann keyra í 'Solaris ham‘ þar sem örgjörvanotkun ferlis er deilt með fjölda örgjörva. Annars keyrir hann í 'Irix ham‘."
 
-msgid "Show memory in IEC"
-msgstr "Birta minni í IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Virkja/afvirkja samfelldan aflestur"
 
@@ -828,28 +806,10 @@ msgstr "Birta örgjörvagraf sem stöfluð svæði"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Lætur kerfisvaktarann birta örgjörvagrafið sem stöfluð svæði í staðinn fyrir línurit."
 
-msgid "Show memory and swap in IEC"
-msgstr "Birta vinnsluminni og diskminni í IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Birta minni á lógaritmískum kvarða"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Birta netumferð í bitum"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Birta heildarnetumferð í bitum"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

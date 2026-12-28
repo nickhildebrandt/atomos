@@ -35,18 +35,7 @@
                 <property name="title" translatable="yes" comments="Label beside page size combo box">_Page Size</property>
                 <property name="use-underline">True</property>
                 <property name="model">
-                  <object class="GtkStringList">
-                    <items>
-                      <item translatable="yes" comments="Combo box value for automatic paper size">Automatic</item>
-                      <item>A6</item>
-                      <item>A5</item>
-                      <item>A4</item>
-                      <item>A3</item>
-                      <item>Letter</item>
-                      <item>Legal</item>
-                      <item>4×6</item>
-                    </items>
-                  </object>
+                  <object class="GtkStringList" id="paper_sizes"/>
                 </property>
               </object>
             </child>

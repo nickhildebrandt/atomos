@@ -41,6 +41,9 @@ atomos-error = { workspace = true }
 # does, which `cargo xtask frametrace` gives its grammar. No crate of the
 # product, so that the driver still builds while the product does not.
 atomos-frametrace = { workspace = true }
+# A count of cores and jobs with its noun in its plural, by the one message
+# type (§5d rule 53, the coordinator's R9-2): a leaf.
+atomos-gettext = { workspace = true }
 # The intake's one rule (roadmap M24.9), by which the release tier judges
 # the toolchain's pin against a new stable release: a leaf the product
 # decides by too.
@@ -48,6 +51,10 @@ atomos-intake = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }
+# The plan's memory, a sweep's sizes and a comparison's shares, written by
+# the one writer of a quantity for a person (§5d rule 53): on atomos-gettext
+# alone, so that the driver builds while the product does not.
+atomos-quantity-notation = { workspace = true }
 # The secrets stage's scan of one file and its list's rows (decision
 # 0059), a leaf on regex alone.
 atomos-secret-patterns = { workspace = true }

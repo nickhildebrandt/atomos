@@ -172,7 +172,7 @@ fn hourly_view() {
     assert_eq!(report.place(), "Oslo, Norway");
     assert_eq!(report.updated(), "Updated 5 minutes ago.");
     assert!(
-        report.temperature().ends_with('\u{b0}'),
+        report.temperature().ends_with("\u{a0}\u{b0}C"),
         "{}",
         report.temperature()
     );
@@ -236,6 +236,12 @@ fn details() {
     ] {
         assert!(!value.is_empty() && value != "\u{2014}", "{value:?}");
     }
+    // A pressure from 100 on has no decimal (CONTRIBUTING §5d rule 53).
+    let pressure = report.pressure();
+    assert!(
+        pressure.ends_with(" hPa") && !pressure.contains('.'),
+        "{pressure}"
+    );
     assert_eq!(report.sunrise(), "09:18");
     // Two columns side by side at the window's width; one below the
     // two-column breakpoint (R23.7).

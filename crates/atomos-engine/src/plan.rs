@@ -29,6 +29,7 @@ use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
 use atomos_cryptography::digest::Framed;
+use atomos_gettext::Message;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::instances::Instances;
 use atomos_modulekit::material::Generated;
@@ -409,6 +410,9 @@ fn wanted_once(
     Ok(())
 }
 
+/// A count of the plan's steps.
+const STEPS: Message = Message::counted("%s step", "%s steps");
+
 /// Work out everything the build will do.
 ///
 /// Every module is asked for its steps, and the order they run in is worked
@@ -513,7 +517,10 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
         .filter(|planned| planned.step.write_set() == everything)
         .count();
     let count = steps.len();
-    tracing::info!("the plan: {count} step(s), {programs} of them running a program");
+    tracing::info!(
+        "the plan: {}, {programs} of them running a program",
+        STEPS.english_counted(count as u64)
+    );
     Ok(Plan { steps })
 }
 

@@ -226,10 +226,12 @@ fn side_by_side(cells: &[(usize, &str)], widths: &[usize]) -> Vec<String> {
 
 /// A cell, escaped already, as the frame says it: its words one space
 /// apart, its lines as it broke them. Two spaces or more are the gap between two columns and never
-/// inside one, so that a person -- or a test -- reads where a cell ends.
+/// inside one, so that a person -- or a test -- reads where a cell ends. A
+/// no-break space is no gap between words: it holds a number to its unit
+/// (§5d rule 53), on the line and through the wrapping alike.
 fn spaced(cell: &str) -> String {
     cell.split('\n')
-        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .map(|line| line.split_ascii_whitespace().collect::<Vec<_>>().join(" "))
         .collect::<Vec<_>>()
         .join("\n")
 }

@@ -19,7 +19,11 @@ use atomos_config::error::{Anchor, Contradiction, Error, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
 use atomos_config::schema::networks::{Addressing, Role};
 use atomos_config::schema::{Config, at};
+use atomos_gettext::Message;
 use atomos_settings::{Address, Bond, Declared, Mode, Peer, Settings, Tunnel, Wiring, Wlan};
+
+/// A count of a pool's disks.
+const DISKS: Message = Message::counted("%s disk", "%s disks");
 
 /// The settings an image is built with: what the configuration binds itself,
 /// what the settings file binds, or both -- or nothing, when neither binds
@@ -636,7 +640,7 @@ pub(crate) fn check(
         };
         summary.row([
             pool.pool.clone(),
-            format!("{} disk(s), {how}", pool.disks.len()),
+            format!("{}, {how}", DISKS.english_counted(pool.disks.len() as u64)),
             pool.disks.join(", "),
         ]);
     }

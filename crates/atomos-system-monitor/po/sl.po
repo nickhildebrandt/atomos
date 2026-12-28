@@ -46,21 +46,6 @@ msgstr "_Časovni razmik posodabljanja v sekundah"
 msgid "_Chart Data Points"
 msgstr "_Podatkovne točke diagrama"
 
-msgid "Memory and Swap"
-msgstr "Pomnilnik in izmenjevalni prostor"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Pokaži pomnilnik in izmenjevalni prostor v IEC"
-
-msgid "Network"
-msgstr "Omrežje"
-
-msgid "_Show Network Speed in Bits"
-msgstr "Pokaži _hitrost omrežne povezave v bitih"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Pokaži _promet omrežne povezave v bitih"
-
 msgid "Processes"
 msgstr "Opravila"
 
@@ -72,9 +57,6 @@ msgstr "Opozori pred končanjem ali _vsiljeno zaustavitvijo opravila"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Razdeli uporabo CPE na število enot"
-
-msgid "Show Memory in IEC"
-msgstr "Pokaži podatke pomnilnika v IEC"
 
 msgid "File Systems"
 msgstr "Datotečni sistemi"
@@ -166,8 +148,14 @@ msgstr "_Končaj opravilo …"
 msgid "More Actions"
 msgstr "Več dejanj"
 
+msgid "Memory and Swap"
+msgstr "Pomnilnik in izmenjevalni prostor"
+
 msgid "Swap"
 msgstr "Izmenjevalni razdelek"
+
+msgid "Network"
+msgstr "Omrežje"
 
 msgid "Receiving"
 msgstr "Prejemanje"
@@ -600,10 +588,6 @@ msgstr "Predmet"
 msgid "CPU%d"
 msgstr "CPE%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Predpomnilnik %s"
@@ -611,8 +595,8 @@ msgstr "Predpomnilnik %s"
 msgid "not available"
 msgstr "ni na voljo"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -786,12 +770,6 @@ msgstr "Način Solaris za odstotek CPE"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Izbrana možnost omogoča delovanje programa v »načinu Solaris«, kjer je raba CPE razdeljena na skupno število enot procesorja. V obratnem primeru deluje v »načinu Irix«."
 
-msgid "Show memory in IEC"
-msgstr "Pokaži podatke pomnilnika v IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Omogoči/Onemogoči mehko osveževanje"
 
@@ -846,28 +824,10 @@ msgstr "Pokaže diagram delovanja CPE kot naložen diagram"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Izbrana možnost določa prikaz diagram delovanja CPE kot naložen diagram namesto črtnega diagrama."
 
-msgid "Show memory and swap in IEC"
-msgstr "Pokaži zasedenost pomnilnika in izmenjevalnega prostora v IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Pokaži podatke pomnilnika v logaritemskem sistemu"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Pokaži promet omrežne povezave v bitih"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Pokaži skupni promet omrežne povezave v bitih"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

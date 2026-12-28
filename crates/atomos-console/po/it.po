@@ -303,10 +303,6 @@ msgstr "Chiu_di"
 msgid "No Font Set"
 msgstr "Nessun tipo di carattere impostato"
 
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr ""
-
 msgid "Print version information and exit"
 msgstr ""
 

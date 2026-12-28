@@ -53,6 +53,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # The priority a failure is written to the journal with.
 atomos-journal = { workspace = true }
+# The resolutions offered, written by the one writer of a resolution and
+# a count (§5d rule 53).
+atomos-quantity-notation = { workspace = true }
 # The scan service's client (decision 0224): the scanners listed, a key
 # confirmed, and a scan's pages read from the descriptors it hands over.
 atomos-scanner-interface = { workspace = true }

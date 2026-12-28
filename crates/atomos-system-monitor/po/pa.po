@@ -46,21 +46,6 @@ msgstr "ਅੱਪਡੇਟ ਅੰਤਰਾਲ ਸਕਿੰਟਾਂ 'ਚ(_U):"
 msgid "_Chart Data Points"
 msgstr "ਚਾਰਟ ਡਾਟਾ ਪੁਆਇੰਟ(_C)"
 
-msgid "Memory and Swap"
-msgstr "ਮੈਮੋਰੀ ਅਤੇ ਸਵੈਪ"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "IEC ਵਿੱਚ ਮੈਮੋਰੀ ਅਤੇ ਸਵੈਪ ਵੇਖੋ"
-
-msgid "Network"
-msgstr "ਨੈੱਟਵਰਕ"
-
-msgid "_Show Network Speed in Bits"
-msgstr "ਨੈੱਟਵਰਕ ਸਪੀਡ ਬਿੱਟ ਵਿੱਚ ਵੇਖੋ(_S)"
-
-msgid "Show Network _Totals in Bits"
-msgstr "ਨੈੱਟਵਰਕ ਕੁੱਲ ਬਿੱਟ ਵਿੱਚ ਵੇਖੋ(_T)"
-
 msgid "Processes"
 msgstr "ਪਰੋਸੈੱਸ"
 
@@ -72,9 +57,6 @@ msgstr "ਪਰੋਸੈੱਸ ਸਮਾਪਤ (end) ਜਾਂ ਰੁਕਣ ਲ�
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "CPU ਵਰਤੋਂ ਨੂੰ CPU ਗਿਣਤੀ ਨਾਲ ਵੰਡੋ(_D)"
-
-msgid "Show Memory in IEC"
-msgstr "IEC ਵਿੱਚ ਮੈਮੋਰੀ ਵੇਖੋ"
 
 msgid "File Systems"
 msgstr "ਫਾਇਲ ਸਿਸਟਮ"
@@ -166,8 +148,14 @@ msgstr "…ਪਰੋਸੈੱਸ ਸਮਾਪਤ(_E)"
 msgid "More Actions"
 msgstr "ਹੋਰ ਕਾਰਵਾਈਆਂ"
 
+msgid "Memory and Swap"
+msgstr "ਮੈਮੋਰੀ ਅਤੇ ਸਵੈਪ"
+
 msgid "Swap"
 msgstr "ਸਵੈਪ"
+
+msgid "Network"
+msgstr "ਨੈੱਟਵਰਕ"
 
 msgid "Receiving"
 msgstr "ਲਏ ਜਾ ਰਹੇ"
@@ -585,10 +573,6 @@ msgstr "ਆਬਜੈਕਟ"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/ਸ"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "ਕੈਸ਼ %s"
@@ -596,8 +580,8 @@ msgstr "ਕੈਸ਼ %s"
 msgid "not available"
 msgstr "ਉਪਲੱਬਧ ਨਹੀਂ"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -771,12 +755,6 @@ msgstr "CPU ਫੀਸਦੀ ਲਈ ਸਲੋਰਸ ਮੋਡ"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "ਜੇ ਠੀਕ ਹੈ ਤਾਂ ਸਿਸਟਮ-ਮਾਨੀਟਰ “ਸਲੋਰਸ ਢੰਗ“ ਵਿੱਚ ਚੱਲੇਗਾ, ਜਿੱਥੇ ਕਿ CPU ਵਰਤੋਂ ਦਾ ਕੰਮ ਕੁੱਲ CPU ਦੀ ਗਿਣਤੀ ਮੁਤਾਬਕ ਵੰਡਿਆ ਜਾਂਦਾ ਹੈ। ਨਹੀਂ ਤਾਂ ਇਹ “Irix ਢੰਗ“ ਵਿੱਚ ਚੱਲਦਾ ਹੈ।"
 
-msgid "Show memory in IEC"
-msgstr "IEC ਵਿੱਚ ਮੈਮੋਰੀ ਵੇਖੋ"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "ਸਮੂਥ ਤਾਜ਼ਾ ਸਮਰੱਥ/ਅਸਮਰੱਥ"
 
@@ -831,28 +809,10 @@ msgstr "CPU ਚਾਰਟ ਨੂੰ ਸਟੈਕ ਕੀਤੇ ਖੇਤਰ ਚਾ
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "ਜੇ ਸਹੀ ਦੀ ਚੋਣ ਕੀਤੀ ਤਾਂ ਸਿਸਟਮ-ਮਾਨੀਟਰ CPU ਚਾਰਟ ਨੂੰ ਰੇਖਾ ਚਾਰਟ ਦੀ ਬਜਾਏ ਸਟੈਕ ਖੇਤਰ ਚਾਰਟ ਵਜੋਂ ਵੇਖਾਏਗਾ।"
 
-msgid "Show memory and swap in IEC"
-msgstr "IEC ਵਿੱਚ ਮੈਮੋਰੀ ਅਤੇ ਸਵੈਪ ਵੇਖੋ"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "ਲਾਗਰਿਥਮਿਕ ਸਕੇਲ ਵਿੱਚ ਮੈਮੋਰੀ ਵੇਖੋ"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "ਨੈੱਟਵਰਕ ਸਪੀਡ ਬਿੱਟ ਵਿੱਚ ਵੇਖੋ"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "ਬਿੱਟ ਵਿੱਚ ਕੁੱਲ ਨੈੱਟਵਰਕ ਵੇਖਾਓ"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

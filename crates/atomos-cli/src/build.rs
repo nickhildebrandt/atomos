@@ -17,7 +17,8 @@ use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
 use atomos_output::timeline::Timed;
-use atomos_output::{Output, Route, Summary, size};
+use atomos_output::{Output, Route, Summary};
+use atomos_quantity_notation::{Notation, Stored};
 
 use crate::cache::Caching;
 use crate::program::{Inputs, Wanted, Where};
@@ -1159,11 +1160,6 @@ fn said_run(((step, why), more): (&(String, atomos_engine::miss::Miss), usize)) 
     [steps, why.to_string()]
 }
 
-/// A size as a person reads it, and as a script compares it.
-fn sized(bytes: u64) -> String {
-    format!("{} ({bytes} bytes)", size(bytes))
-}
-
 /// What a build says when it is done: what it stood on, what it did, what it
 /// made, and the record of it beside the image.
 fn summary(
@@ -1197,9 +1193,16 @@ fn summary(
     summary.row(["Fetched", &crate::fetching::summary(built.fetched)]);
     summary.row([
         "Root filesystem",
-        &format!("{} paths, {}", built.entries, sized(built.root)),
+        &format!(
+            "{} paths, {}",
+            built.entries,
+            Stored(built.root).exactly(&Notation::ENGLISH)
+        ),
     ]);
-    summary.row(["Boot image", &sized(built.bytes)]);
+    summary.row([
+        "Boot image",
+        &Stored(built.bytes).exactly(&Notation::ENGLISH),
+    ]);
     summary.row([
         "Secure Boot",
         &format!("signed with the db key in {}", kept_in.display()),
@@ -1221,23 +1224,23 @@ fn summary(
 fn files_said(named: &placing::Named, built: &atomos_engine::build::Built) -> Vec<[String; 3]> {
     let mut rows = vec![[
         "uki".to_owned(),
-        sized(built.bytes),
+        Stored(built.bytes).exactly(&Notation::ENGLISH),
         named.uki().display().to_string(),
     ]];
     rows.extend([
         [
             "system".to_owned(),
-            sized(built.system.image.len() as u64),
+            Stored(built.system.image.len() as u64).exactly(&Notation::ENGLISH),
             named.system().display().to_string(),
         ],
         [
             "verity".to_owned(),
-            sized(built.system.verity.partition.len() as u64),
+            Stored(built.system.verity.partition.len() as u64).exactly(&Notation::ENGLISH),
             named.verity().display().to_string(),
         ],
         [
             "loader".to_owned(),
-            sized(built.system.loader.len() as u64),
+            Stored(built.system.loader.len() as u64).exactly(&Notation::ENGLISH),
             named.loader().display().to_string(),
         ],
     ]);
@@ -1323,7 +1326,7 @@ mod tests {
 
     use super::{
         Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
-        sized, testable, version_asked, why_ran,
+        testable, version_asked, why_ran,
     };
 
     /// The rows of the table titled `title` in a transcript of the page
@@ -2168,8 +2171,8 @@ mod tests {
         ]
         .map(|(what, file)| (what.to_owned(), file.to_owned()));
         assert_eq!(what(&rows), every);
-        assert_eq!(rows[0][1], sized(built.bytes));
-        assert_eq!(rows[1][1], sized(atomos_image::verity::BLOCK as u64));
+        assert_eq!(rows[0][1], "1 byte");
+        assert_eq!(rows[1][1], "4.1\u{a0}kB (4096 bytes)");
     }
 
     #[test]
@@ -2277,9 +2280,18 @@ mod tests {
     }
 
     #[test]
-    fn a_size_is_said_for_a_person_and_in_bytes_for_a_script() {
-        assert_eq!(sized(286_882_304), "273.6 MiB (286882304 bytes)");
-        assert_eq!(sized(0), "0 B (0 bytes)");
+    fn a_file_s_size_is_said_in_decimal_units_and_in_bytes_for_a_script() {
+        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
+            .expect("a configuration");
+        let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
+        let built = Built {
+            bytes: 286_882_304,
+            ..built()
+        };
+        assert_eq!(
+            files_said(&named, &built)[0][1],
+            "287\u{a0}MB (286882304 bytes)"
+        );
     }
 
     #[test]

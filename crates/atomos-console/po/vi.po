@@ -293,10 +293,6 @@ msgstr "Đó_ng"
 msgid "No Font Set"
 msgstr "Chưa đặt phông chữ"
 
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr ""
-
 msgid "Print version information and exit"
 msgstr ""
 

@@ -314,10 +314,6 @@ msgstr "_Затвори"
 msgid "No Font Set"
 msgstr "Фонт није постављен"
 
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr ""
-
 msgid "Print version information and exit"
 msgstr ""
 

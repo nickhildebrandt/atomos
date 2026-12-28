@@ -46,21 +46,6 @@ msgstr "Ĝ_isdatig-intervalo en sekundoj"
 msgid "_Chart Data Points"
 msgstr "_Grafikaj punktoj"
 
-msgid "Memory and Swap"
-msgstr "Memoro kaj permuto"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Montri memoron kaj permutmemoron en IEC"
-
-msgid "Network"
-msgstr "Reto"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Montri retan rapidon bite"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Montri retajn _sumojn bite"
-
 msgid "Processes"
 msgstr "Procezoj"
 
@@ -72,9 +57,6 @@ msgstr "Averti antaŭ ol fini aŭ _forte haltigi procezojn"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Dividi ĉefprocesoran uzon laŭ ĉefprocesora kalkulo"
-
-msgid "Show Memory in IEC"
-msgstr "Montri memoron en IEC"
 
 msgid "File Systems"
 msgstr "Dosiersistemoj"
@@ -166,8 +148,14 @@ msgstr "_Fini procezon…"
 msgid "More Actions"
 msgstr "Pliaj agoj"
 
+msgid "Memory and Swap"
+msgstr "Memoro kaj permuto"
+
 msgid "Swap"
 msgstr "Permuto"
+
+msgid "Network"
+msgstr "Reto"
 
 msgid "Receiving"
 msgstr "Ricevante"
@@ -588,10 +576,6 @@ msgstr "Objekto"
 msgid "CPU%d"
 msgstr "Ĉefprocesoro%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Kaŝmemoro %s"
@@ -599,8 +583,8 @@ msgstr "Kaŝmemoro %s"
 msgid "not available"
 msgstr "nedisponeble"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -774,12 +758,6 @@ msgstr "Solaris-a reĝimo por ĉefprocesora elcento"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Se VERA, system-monitor funkcias en “Solaris-reĝimo”, tio estas, procesora uzado de tasko estas dividita per sumo de procesoroj. Alikaze, ĝi funkcias en “Irix-reĝimo”."
 
-msgid "Show memory in IEC"
-msgstr "Montri memoron en IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Enalti/Elŝalti glatan aktualigon"
 
@@ -834,28 +812,10 @@ msgstr "Montri ĉefprocesoran diagramon kiel staplita area diagramo"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Se VERA, sistema monitoro montras la CPU-diagramon kiel staplitan arean diagramon anstataŭ linia diagramo."
 
-msgid "Show memory and swap in IEC"
-msgstr "Montri memoron kaj permuton laŭ IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Montri memoron en logaritma skalo"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Montri retan datumtrafikon bite"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Montri retajn sumojn en bitoj"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

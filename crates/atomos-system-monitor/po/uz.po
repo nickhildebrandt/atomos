@@ -45,21 +45,6 @@ msgstr "_Yangilanish oralig’ini soniyalar ichida"
 msgid "_Chart Data Points"
 msgstr "_Chart ma’lumotlar nuqtalari"
 
-msgid "Memory and Swap"
-msgstr "Xotira va Svap"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "IECda Xotira va almashtirishni ko’rsatish"
-
-msgid "Network"
-msgstr "Tarmoq"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Tarmoq tezligini bitlarda ko’rsatish"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Bitlarda tarmoq _jami ko’rsatish"
-
 msgid "Processes"
 msgstr "Jarayonlar"
 
@@ -71,9 +56,6 @@ msgstr "Tugatishdan oldin ogohlantirish yoki _Jarayonlarni majburan to’xtatish
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Protsessordan foydalanishni protsessor soniga qarab ajrating"
-
-msgid "Show Memory in IEC"
-msgstr "IECda xotirani ko’rsatish"
 
 msgid "File Systems"
 msgstr "Fayl tizimlari"
@@ -165,8 +147,14 @@ msgstr "_Jarayonni tahrirlash…"
 msgid "More Actions"
 msgstr "Ko’proq harakatlar"
 
+msgid "Memory and Swap"
+msgstr "Xotira va Svap"
+
 msgid "Swap"
 msgstr "Svap"
+
+msgid "Network"
+msgstr "Tarmoq"
 
 msgid "Receiving"
 msgstr "Qabul qilish"
@@ -581,10 +569,6 @@ msgstr "Ob’ekt"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "%s kesh"
@@ -592,8 +576,8 @@ msgstr "%s kesh"
 msgid "not available"
 msgstr "mavjud emas"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -767,12 +751,6 @@ msgstr "CPU foizi uchun Solaris rejimi"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Agar TRUE boʻlsa, tizim monitori “Solaris rejimida” ishlaydi, bunda vazifaning protsessordan foydalanishi protsessorlarning umumiy soniga boʻlinadi. Aks holda, u “Irix rejimida” ishlaydi."
 
-msgid "Show memory in IEC"
-msgstr "IECda xotirani ko’rsatish"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Silliq yangilashni yoqish/o‘chirish"
 
@@ -827,28 +805,10 @@ msgstr "CPU diagrammasini yig’ilgan maydon diagrammasi sifatida ko’rsatish"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Agar TRUE bo’lsa, tizim monitori protsessor diagrammasini chiziqli diagramma o’rniga yig’ilgan maydon diagrammasi sifatida ko’rsatadi."
 
-msgid "Show memory and swap in IEC"
-msgstr "Xotirani ko’rsatish va IECda almashtirish"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Xotirani logarifmik masshtabda ko‘rsatish"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Tarmoq trafigini bitlarda ko’rsatish"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Tarmoq yig’indisini bitlarda ko’rsatish"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

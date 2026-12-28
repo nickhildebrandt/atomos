@@ -36,6 +36,7 @@
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
+use atomos_quantity_notation::{Notation, Share};
 
 use crate::state::Notice;
 
@@ -86,17 +87,22 @@ pub struct Text {
 #[must_use]
 pub fn text(notice: Notice) -> Text {
     match notice {
-        Notice::Low { percent, saver } => Text {
-            summary: "Low Battery",
-            body: if saver {
-                format!("{percent}% battery remaining. Power Saver is on.")
-            } else {
-                format!("{percent}% battery remaining")
-            },
-            icon: Some("battery-low-symbolic"),
-            critical: false,
-            timeout: SHOWN_LONG,
-        },
+        Notice::Low { percent, saver } => {
+            // The charge by the one writer of a share (§5d rule 53), in
+            // English as the notice's words are.
+            let charge = Share::whole(f64::from(percent)).written(&Notation::ENGLISH);
+            Text {
+                summary: "Low Battery",
+                body: if saver {
+                    format!("{charge} battery remaining. Power Saver is on.")
+                } else {
+                    format!("{charge} battery remaining")
+                },
+                icon: Some("battery-low-symbolic"),
+                critical: false,
+                timeout: SHOWN_LONG,
+            }
+        }
         Notice::Critical => Text {
             summary: "Battery Almost Empty",
             body: "Connect power now".to_owned(),

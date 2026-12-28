@@ -1160,8 +1160,10 @@ mod tests {
     //! What this program reads and refuses itself: the init it puts inside
     //! an image, and the commands and caches it is handed.
 
+    use std::num::NonZeroU64;
+
     use super::{built, cache_root, cache_under, said_refused, shipped_program};
-    use crate::command_line::arguments::a_cache_size;
+    use crate::command_line::arguments::{a_cache_size, a_memory_size};
 
     /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
     /// ends the program before its words are read, and anything else lets
@@ -1435,5 +1437,38 @@ mod tests {
             assert!(why.contains("binary unit"), "{refused}: {why}");
         }
         assert!(a_cache_size("0GiB").is_err(), "nothing is no size");
+    }
+
+    #[test]
+    fn a_machine_s_memory_is_a_size_as_a_configuration_writes_one_in_mebibytes() {
+        assert_eq!(a_memory_size("4GiB").map(NonZeroU64::get), Ok(4096));
+        assert_eq!(a_memory_size("3584MiB").map(NonZeroU64::get), Ok(3584));
+        for refused in ["4096", "4GB", "0MiB"] {
+            let why = a_memory_size(refused).expect_err("not a size");
+            assert!(why.contains("binary unit"), "{refused}: {why}");
+        }
+        assert_eq!(
+            a_memory_size("1536KiB"),
+            Err(
+                "1536KiB is no whole number of mebibytes, which a machine's memory is given in"
+                    .to_owned()
+            )
+        );
+        // Through the grammar: `atomos test --memory 4GiB` gives the guest
+        // 4096 MiB, and a bare count is refused as a usage error, exit 2.
+        let asked = |memory: &str| {
+            <crate::command_line::arguments::Cli as clap::Parser>::try_parse_from([
+                "atomos", "test", "gw.efi", "--memory", memory,
+            ])
+        };
+        let crate::command_line::arguments::Command::Test(test) =
+            asked("4GiB").expect("parsed").command
+        else {
+            panic!("not a test");
+        };
+        assert_eq!(test.memory.map(NonZeroU64::get), Some(4096));
+        let refused = asked("4096").expect_err("a bare count");
+        assert_eq!(refused.kind(), clap::error::ErrorKind::ValueValidation);
+        assert_eq!(refused.exit_code(), 2);
     }
 }

@@ -46,21 +46,6 @@ msgstr "Interval d'_actualitzacions en segons"
 msgid "_Chart Data Points"
 msgstr "_Punts de dades del diagrama"
 
-msgid "Memory and Swap"
-msgstr "Memòria i espai d'intercanvi"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Memòria i espai d'intercanvi en IEC"
-
-msgid "Network"
-msgstr "Xarxa"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Mostra la velocitat de la xarxa en bits"
-
-msgid "Show Network _Totals in Bits"
-msgstr "_Mostra el trànsit total de la xarxa en bits"
-
 msgid "Processes"
 msgstr "Processos"
 
@@ -72,9 +57,6 @@ msgstr "Alerta abans de _finalitzar o forçar l'aturada de processos"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Divideix l'ús de la CPU pel nombre de CPU"
-
-msgid "Show Memory in IEC"
-msgstr "Mostrar la memòria en IEC"
 
 msgid "File Systems"
 msgstr "Sistemes de fitxers"
@@ -166,8 +148,14 @@ msgstr "_Finalitza el procés…"
 msgid "More Actions"
 msgstr "Més accions"
 
+msgid "Memory and Swap"
+msgstr "Memòria i espai d'intercanvi"
+
 msgid "Swap"
 msgstr "Espai d'intercanvi"
+
+msgid "Network"
+msgstr "Xarxa"
 
 msgid "Receiving"
 msgstr "Es rep"
@@ -586,10 +574,6 @@ msgstr "Objecte"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Memòria cau %s"
@@ -597,8 +581,8 @@ msgstr "Memòria cau %s"
 msgid "not available"
 msgstr "no disponible"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -772,12 +756,6 @@ msgstr "Mode Solaris per al percentatge de CPU"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Si és «TRUE» (cert), el monitor del sistema funcionarà en «mode Solaris», en què la utilització de la CPU de les tasques es divideix pel nombre total de CPU. Si no, funcionarà en «mode Irix»."
 
-msgid "Show memory in IEC"
-msgstr "Mostra la memòria en IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Habilita/inhabilita l'actualització suau"
 
@@ -832,28 +810,10 @@ msgstr "Mostra el gràfic de la CPU com a gràfic d'àrea apilat"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Si és «TRUE» (cert), el monitor del sistema mostrarà el gràfic de la CPU com un gràfic d'àrea apilat en comptes d'un gràfic de línia."
 
-msgid "Show memory and swap in IEC"
-msgstr "Memòria i espai d'intercanvi en IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Mostra la memòria en l'escala logarítmica"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Mostra el trànsit de la xarxa en bits"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Mostra els totals de la xarxa en bits"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

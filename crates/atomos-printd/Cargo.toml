@@ -36,6 +36,9 @@ atomos-mdns = { workspace = true }
 # Who connected, named by the kernel (decision 0216), and the account the
 # user is, as the machine's accounts name it.
 atomos-peer = { workspace = true }
+# The size a medium's self-describing name says, by the one reader of
+# PWG 5101.1's names, beside the catalogue of paper sizes (§5d rule 53).
+atomos-quantity-notation = { workspace = true }
 # The kernel: the socket systemd handed it, and the wait on it.
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).

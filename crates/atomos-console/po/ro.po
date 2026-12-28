@@ -307,10 +307,6 @@ msgstr "Î_nchide"
 msgid "No Font Set"
 msgstr "Niciun tip stabilit"
 
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr ""
-
 msgid "Print version information and exit"
 msgstr ""
 

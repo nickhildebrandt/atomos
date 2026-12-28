@@ -971,7 +971,7 @@ Check gw01.settings.yaml · 1 step
 │ private  a4:bb:6d:00:1f:02  untagged, and the socket answers to this name                        │
 │ guests   a4:bb:6d:00:1f:02  tagged, on top of private                                            │
 ├─ Pools ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ data  2 disk(s), created here  S3Z8NB0KA12345, S3Z8NB0KA67890                                    │
+│ data  2 disks, created here  S3Z8NB0KA12345, S3Z8NB0KA67890                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -1224,9 +1224,9 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ Steps            0 run, 31 from the cache                                                        │
 │ Packages         239 installed by dpkg, the root's among them; each in the record by version and │
 │                  SHA-256                                                                         │
-│ Fetched          3 files, 151.2 KiB in 0.3 s, at most 3 connections at once                      │
-│ Root filesystem  20526 paths, 254.1 MiB (266403840 bytes)                                        │
-│ Boot image       46.6 MiB (48822936 bytes)                                                       │
+│ Fetched          3 files, 155 kB in 0.3 s, at most 3 connections at once                         │
+│ Root filesystem  20526 paths, 266 MB (266403840 bytes)                                           │
+│ Boot image       48.8 MB (48822936 bytes)                                                        │
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             16.5 s                                                                          │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
@@ -1278,18 +1278,18 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │                                              installation boots its UKI, which the installer     │
 │                                              lays onto the machine's disks                       │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ uki     46.6 MiB (48822936 bytes)    gw.efi                                                      │
-│ system  254.1 MiB (266403840 bytes)  gw.root.raw                                                 │
-│ verity  4.0 MiB (4239360 bytes)      gw.root-verity.raw                                          │
-│ loader  123.6 KiB (126616 bytes)     gw.loader.efi                                               │
-│ record                               gw.manifest.json                                            │
-│ sbom                                 gw.cdx.json                                                 │
+│ uki     48.8 MB (48822936 bytes)  gw.efi                                                         │
+│ system  266 MB (266403840 bytes)  gw.root.raw                                                    │
+│ verity  4.2 MB (4239360 bytes)    gw.root-verity.raw                                             │
+│ loader  127 kB (126616 bytes)     gw.loader.efi                                                  │
+│ record                            gw.manifest.json                                               │
+│ sbom                              gw.cdx.json                                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ What the image needs ───────────────────────────────────────────────────────────────────────────┐
-│ Memory         1280 MiB to boot and run, 140 MiB of it the boot's at its peak                    │
+│ Memory         1.3 GiB to boot and run, 140 MiB of it the boot's at its peak                     │
 │ Processors     1                                                                                 │
 │ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot                                  │
-│ Disks          2 of at least 20.0 GB each                                                        │
+│ Disks          2 of at least 20 GB each                                                          │
 │ Network ports  1                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
@@ -1300,7 +1300,7 @@ warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the T
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
 ┌─ Cache collected ────────────────────────────────────────────────────────────────────────────────┐
 │ Cache      /home/builder/.cache/atomos                                                           │
-│ Collected  2.1 GiB freed: 14 entries nothing uses; 38.6 GiB kept                                 │
+│ Collected  2.3 GB freed: 14 entries nothing uses; 41.4 GB kept                                   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -1823,7 +1823,7 @@ ends rather than pushing the time off the line. Its place on the route,
 ```
 
 A step that fetches says how much of how much, in words, before its time —
-`12.3 MiB of 40.1 MiB` — and there is no bar.
+`12.9 MB of 42 MB` — and there is no bar.
 
 Every line is as wide as the terminal, whatever that is: the times end at its
 right edge, and so does the summary's frame — a running step's a column
@@ -1963,7 +1963,7 @@ $ atomos scan --bill-of-materials gw.cdx.json
 │ f005724de92dc22c66ff888592ef020f83c3feb13d50e5f0de8a89f2cff2e8f8                                 │
 ...
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: the cache: nothing freed; 454.6 MiB kept
+note: the cache: nothing freed; 477 MB kept
 note: [..] urgent findings hold the scan to failing: listed in CISA's catalogue of known exploited vulnerabilities, a CVSS score of 9.0 or more, or malicious code
 ```
 
@@ -2410,8 +2410,8 @@ image's row left out:
 │ every wired segment's frames     331907 frames held 75 to 124 ms, 99 ms on average; every claim  │
 │ held 75 to 125 ms (ITU-T Y.1541  held meanwhile; 1 cannot on such a link; every claim held again │
 │ class 0)                                                                                         │
-│ every wired segment's frames     3373 of 331819 frames lost, 1.01 %; every claim held meanwhile; │
-│ lost at 1.00 % (3GPP TS 23.203   every claim held again                                          │
+│ every wired segment's frames     3373 of 331819 frames lost, 1.0%; every claim held meanwhile;   │
+│ lost at 1.0% (3GPP TS 23.203     every claim held again                                          │
 │ QCI 1)                                                                                           │
 │ every cable pulled out and       every claim held again                                          │
 │ plugged back                                                                                     │
@@ -2861,7 +2861,7 @@ that is removed.
 
 | Option | |
 | --- | --- |
-| `--memory <MiB>` | The image's memory, instead of its UKI three times and a gibibyte, or its floor's where that is more |
+| `--memory <size>` | The image's memory, a size as the configuration writes one, in whole mebibytes -- `--memory 4GiB` -- instead of what it needs at its minimum: its build's record, or its UKI three times and the rest of the system in quarters of a gibibyte, raised to its floor's where that is more. A bare number is refused (CLI-029) |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--program <name>=<path>` | Where a program of atomos's own is, as [`atomos build`](#atomos-build-config) takes it: `atomos-init` and `atomos-time`, which the prober is built with too, as every image is, `atomos-testd`, the daemon laid over it and over the image, and, for a configuration, the programs its image carries; each beside this program when not said |
@@ -3490,7 +3490,7 @@ $ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.examp
 Verify the build at build/gw.efi · 2 steps
  ✓ [1/2] Hold it to build/gw.manifest.json                                                     0.0 s
  ✓ [2/2] Hold its UKI to office/atomos.project.keys/gw/secure-boot-db.crt                      0.0 s
-note: gw counts 1 publications by ada (20261216T0900Z): the actor's 1 in the last hour of a limit of 5 and 1 in the last day of 20, the project's 1 of 10 and 1 of 40
+note: gw counts 1 publication by ada (20261216T0900Z): the actor's 1 in the last hour of a limit of 5 and 1 in the last day of 20, the project's 1 of 10 and 1 of 40
 note: Push 20261216T0900Z to gw
 note: Waiting for 20261216T0900Z: it was not reached: [..]
 note: Waiting for 20261216T0900Z: it runs 20261216T0900Z, on trial
@@ -3613,8 +3613,8 @@ $ atomos --yes approve 152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce4
 ├─ gw, 20261216T0100Z published ───────────────────────────────────────────────────────────────────┤
 │ Statement  152d42e2307544fcfac85b7c0a037b0e7ee37f30ac1b4598014797ce447f2aff                      │
 │ Signed by  ada                                                                                   │
-│ Act        1 publications: 20261216T0100Z                                                        │
-│ Act        1 administrator grants: bert                                                          │
+│ Act        1 publication: 20261216T0100Z                                                         │
+│ Act        1 administrator grant: bert                                                           │
 ├─ Approval ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Because  bert joins the team                                                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -3768,23 +3768,23 @@ what the machine has and holds it to nothing but Secure Boot.
 ```
 $ atomos doctor --image build/gw.efi
 ┌─ This machine ───────────────────────────────────────────────────────────────────────────────────┐
-│ Memory         2048 MiB                                                                          │
+│ Memory         2 GiB                                                                             │
 │ Processors     2                                                                                 │
 │ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI, Secure Boot                                     │
 │ Secure Boot    off                                                                               │
-│ Disks          vda of 21.4 GB                                                                    │
+│ Disks          vda of 21.4 GB                                                                    │
 │ Network ports  enp0s2                                                                            │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ What the image needs ───────────────────────────────────────────────────────────────────────────┐
-│ Memory         1280 MiB to boot and run, 140 MiB of it the boot's at its peak                    │
+│ Memory         1.3 GiB to boot and run, 140 MiB of it the boot's at its peak                     │
 │ Processors     1, 4 recommended                                                                  │
 │ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot                                  │
-│ Disks          2 of at least 20.0 GB each                                                        │
+│ Disks          2 of at least 20 GB each                                                          │
 │ Network ports  1                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[below-recommended-processors] acknowledged: a household's traffic, measured light enough here
 error[secure-boot-not-enforced]: Secure Boot is off: the firmware starts whatever it is given, and nothing holds the machine to atomos's signed images -- turn it on in the firmware's setup
-error[below-image-minimum]: disks: 2 disks of 20.0 GB, 20.0 GB at the minimum, and the machine has 1 disk of 21.4 GB
+error[below-image-minimum]: disks: 2 disks of 20 GB, 20 GB at the minimum, and the machine has 1 disk of 21.4 GB
 note: the machine falls short of the image's minimum, which the installer and every update refuse: it exits with 4
 ```
 
@@ -3825,8 +3825,8 @@ for a record or a scan's report that is somewhere else now.
 $ atomos cache collect --cache-size 20GiB
 ┌─ Cache collected ────────────────────────────────────────────────────────────────────────────────┐
 │ Cache      /home/builder/.cache/atomos                                                           │
-│ Collected  9.4 GiB freed: 212 entries nothing uses, 31 entries over the build machine's cap;     │
-│            19.8 GiB kept, under the build machine's cap of 20.0 GiB                              │
+│ Collected  10.1 GB freed: 212 entries nothing uses, 31 entries over the build machine's cap;     │
+│            21.3 GB kept, under the build machine's cap of 21.5 GB                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -3903,7 +3903,7 @@ it is, which part of atomos said it, and what:
 ```
  ✓ [5/6] Gather the files and values the build reads                                           0.0 s
        0.003 debug engine::plan     planned 1: apt -- "Lay the root filesystem: Debian's essential and required packages", 61d2d863…
-       0.003 info  engine::plan     the plan: 29 step(s), 17 of them running a program
+       0.003 info  engine::plan     the plan: 29 steps, 17 of them running a program
  ✓ [6/6] Derive build plan                                                                     0.0 s
 ```
 

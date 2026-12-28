@@ -46,21 +46,6 @@ msgstr "Период _освежавања у секундама"
 msgid "_Chart Data Points"
 msgstr "Тачке података _графика"
 
-msgid "Memory and Swap"
-msgstr "Меморија и разменска меморија"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Прикажи меморију и размену у IEC-у"
-
-msgid "Network"
-msgstr "Мрежа"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Прикажи брзину мреже у битовима"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Прикажи мрежне _збирове у битовима"
-
 msgid "Processes"
 msgstr "Процеси"
 
@@ -72,9 +57,6 @@ msgstr "Упозори пре окончавања или _присилног з
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Подели искоришћеност процесора бројем процесора"
-
-msgid "Show Memory in IEC"
-msgstr "Прикажи меморију у IEC-у"
 
 msgid "File Systems"
 msgstr "Системи датотека"
@@ -166,8 +148,14 @@ msgstr "_Окончај процес…"
 msgid "More Actions"
 msgstr "Више радњи"
 
+msgid "Memory and Swap"
+msgstr "Меморија и разменска меморија"
+
 msgid "Swap"
 msgstr "Размена"
+
+msgid "Network"
+msgstr "Мрежа"
 
 msgid "Receiving"
 msgstr "Примање"
@@ -604,10 +592,6 @@ msgstr "Објекат"
 msgid "CPU%d"
 msgstr "Процесор %d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Кеш %s"
@@ -615,8 +599,8 @@ msgstr "Кеш %s"
 msgid "not available"
 msgstr "није доступан"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -790,12 +774,6 @@ msgstr "Режим Солариса за проценат процесора"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Ако је ово тачно, Праћење система ће радити у „режиму Солариса“, где се оптерећење процесора задатка дели са укупним бројем процесора. У супротном, радиће у „режиму Ирикса“."
 
-msgid "Show memory in IEC"
-msgstr "Прикажи меморију у IEC-у"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Омогући/онемогући глатко освежавање"
 
@@ -850,28 +828,10 @@ msgstr "Прикажи график процесора као наслагани
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Ако је изабрано, Пратилац система ће приказати график процесора као наслагани график области уместо линијског графика."
 
-msgid "Show memory and swap in IEC"
-msgstr "Прикажи меморију и размену у ИЕЦ-у"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Прикажи меморију у логаритамској скали"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Прикажи мрежни саобраћај у битима"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Прикажи укупни мрежни саобраћај у битима"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

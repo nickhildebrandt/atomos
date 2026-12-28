@@ -75,6 +75,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_quantity_notation::{Notation, Stored};
 use atomos_syscall_process::locked::Locked;
 
 use self::lock::{Kind, opened, tried};
@@ -535,15 +536,10 @@ fn sweep_root(
         .collect();
     counted.sort();
     let said: Vec<String> = counted.into_iter().map(|(_, said)| said).collect();
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a size said to a tenth of a gigabyte"
-    )]
-    let gigabytes = |bytes: u64| bytes as f64 / 1e9;
     let mut lines = vec![format!(
-        "{name}: {:.1} GB, after removing {:.1} GB{}",
-        gigabytes(after),
-        gigabytes(before.saturating_sub(after)),
+        "{name}: {}, after removing {}{}",
+        Stored(after).written(&Notation::ENGLISH),
+        Stored(before.saturating_sub(after)).written(&Notation::ENGLISH),
         if said.is_empty() {
             String::new()
         } else {

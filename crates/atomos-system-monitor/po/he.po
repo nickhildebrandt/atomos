@@ -46,21 +46,6 @@ msgstr "מרווח _עדכון בשניות"
 msgid "_Chart Data Points"
 msgstr "_נקודות נתונים בתרשים"
 
-msgid "Memory and Swap"
-msgstr "זיכרון ותחלופה"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "הצגת היסטוריית זיכרון ותחלופה ב־IEC"
-
-msgid "Network"
-msgstr "רשת"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_הצגת מהירות הרשת בסיביות"
-
-msgid "Show Network _Totals in Bits"
-msgstr "הצגת _סך תעבורת הרשת בסיביות"
-
 msgid "Processes"
 msgstr "תהליכים"
 
@@ -72,9 +57,6 @@ msgstr "התרעה לפני סיום או _כפיית סגירת תהליכים"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_פיצול השימוש במעבד לפי מספר המעבדים"
-
-msgid "Show Memory in IEC"
-msgstr "הצגת זיכרון ב־IEC"
 
 msgid "File Systems"
 msgstr "מערכות קבצים"
@@ -166,8 +148,14 @@ msgstr "_סיום ההליך…"
 msgid "More Actions"
 msgstr "פעולות נוספות"
 
+msgid "Memory and Swap"
+msgstr "זיכרון ותחלופה"
+
 msgid "Swap"
 msgstr "תחלופה"
+
+msgid "Network"
+msgstr "רשת"
 
 msgid "Receiving"
 msgstr "מתקבל"
@@ -601,10 +589,6 @@ msgstr "פריט"
 msgid "CPU%d"
 msgstr "מעבד־%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "‫%s לשנייה"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "‏%s מטמון"
@@ -612,8 +596,8 @@ msgstr "‏%s מטמון"
 msgid "not available"
 msgstr "לא זמין"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -787,12 +771,6 @@ msgstr "Solaris mode for CPU percentage"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 
-msgid "Show memory in IEC"
-msgstr "Show memory in IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Enable/Disable smooth refresh"
 
@@ -847,28 +825,10 @@ msgstr "Show CPU chart as stacked area chart"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 
-msgid "Show memory and swap in IEC"
-msgstr "Show memory and swap in IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Show memory in logarithmic scale"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "הצגת תעבורת הרשת בסיביות"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Show network totals in bits"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

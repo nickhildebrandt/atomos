@@ -46,21 +46,6 @@ msgstr "Intervalo de act_ualización en segundos"
 msgid "_Chart Data Points"
 msgstr "_Puntos de datos del diagrama"
 
-msgid "Memory and Swap"
-msgstr "Memoria e intercambio"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Mostrar memoria e intercambio en IEC"
-
-msgid "Network"
-msgstr "Red"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Mostrar la velocidad de la red en bits"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Mostrar _totales de la red en bits"
-
 msgid "Processes"
 msgstr "Procesos"
 
@@ -72,9 +57,6 @@ msgstr "Alertar antes de finalizar o _matar procesos"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Dividir el uso de CPU entre el número de CPU"
-
-msgid "Show Memory in IEC"
-msgstr "Mostrar memoria en IEC"
 
 msgid "File Systems"
 msgstr "Sistemas de archivos"
@@ -166,8 +148,14 @@ msgstr "_Finalizar proceso…"
 msgid "More Actions"
 msgstr "Más acciones"
 
+msgid "Memory and Swap"
+msgstr "Memoria e intercambio"
+
 msgid "Swap"
 msgstr "Intercambio"
+
+msgid "Network"
+msgstr "Red"
 
 msgid "Receiving"
 msgstr "Recibiendo"
@@ -588,10 +576,6 @@ msgstr "Objeto"
 msgid "CPU%d"
 msgstr "CPU %d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Caché %s"
@@ -599,8 +583,8 @@ msgstr "Caché %s"
 msgid "not available"
 msgstr "no disponible"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -774,12 +758,6 @@ msgstr "Modo Solaris para el porcentaje de CPU"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Si es cierto, el monitor del sistema opera en el «Modo Solaris» donde el uso de CPU de una tarea se divide entre el número total de CPU. De otra forma opera en el «Modo Irix»."
 
-msgid "Show memory in IEC"
-msgstr "Mostrar memoria en IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Activar/Desactivar refresco suave"
 
@@ -834,28 +812,10 @@ msgstr "Mostrar el diagrama de la CPU como un diagrama de áreas apiladas"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Si es cierto, el monitor del sistema muestra el diagrama de la CPU como un gráfico de áreas apiladas en lugar de como un diagrama de líneas."
 
-msgid "Show memory and swap in IEC"
-msgstr "Mostrar memoria e intercambio en IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Mostrar memoria en escala logarítmica"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Mostrar el tráfico de la red en bits"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Mostrar totales de la red en bits"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

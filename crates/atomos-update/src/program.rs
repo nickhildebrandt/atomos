@@ -36,11 +36,13 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_gettext::Message;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::UNIT_MEMORY_PEAK;
 use atomos_journal::{Journal, Priority};
 use atomos_ledger::anchor::{self, Anchor as _};
 use atomos_peer::peak::{self, Peak};
+use atomos_quantity_notation::{Memory, Notation, Rounding};
 use atomos_vault::administrator::Day;
 
 use crate::braked::Clocks;
@@ -405,6 +407,15 @@ fn said_hardware(version: &str, hardware: &written::Hardware) {
     }
 }
 
+/// A count of processors.
+const PROCESSORS: Message = Message::counted("%s processor", "%s processors");
+
+/// A count of disks.
+const DISKS: Message = Message::counted("%s disk", "%s disks");
+
+/// A count of wired ports.
+const PORTS: Message = Message::counted("%s wired port", "%s wired ports");
+
 /// `hardware`: the hardware the machine has, read where it can be seen --
 /// the processor's answer to CPUID, the kernel's files -- recorded for the
 /// writer, which holds each version to it (decision 0099), and held to the
@@ -430,12 +441,11 @@ fn hardware(machine: &Machine) -> u8 {
     say(
         Priority::Info,
         format_args!(
-            "the machine has {} MiB of memory, {} processors, {} disks and {} wired ports, \
-             recorded for the writer",
-            read.memory >> 20,
-            read.cores,
-            read.disks.len(),
-            read.ports.len()
+            "the machine has {} of memory, {}, {} and {}, recorded for the writer",
+            Memory(read.memory).written_rounded(Rounding::Down, &Notation::ENGLISH),
+            PROCESSORS.english_counted(u64::from(read.cores)),
+            DISKS.english_counted(read.disks.len() as u64),
+            PORTS.english_counted(read.ports.len() as u64)
         ),
     );
     let mut held = true;

@@ -1834,13 +1834,14 @@ mod tests {
         // Short of memory: refused, whatever is acknowledged.
         let short = judged(&needs, &machine(256 * MIB));
         let refused = super::held(&super::acknowledged(&config("")), &short).expect_err("refused");
-        assert_eq!(
-            refused.to_string(),
-            format!(
-                "the machine falls short of what the image needs at the minimum -- memory: {} \
-                 MiB at the minimum, and the machine has 256 MiB -- and it would not run there",
-                needs.minimum.memory >> 20
-            )
+        let refused = refused.to_string();
+        assert!(
+            refused.starts_with(
+                "the machine falls short of what the image needs at the minimum -- memory: "
+            ) && refused.ends_with(
+                " at the minimum, and the machine has 256\u{a0}MiB -- and it would not run there"
+            ),
+            "{refused}"
         );
         // Fewer processors than recommended: held, on any machine, until
         // acknowledged -- the risk analysis never makes it a warning that
@@ -2073,7 +2074,7 @@ mod tests {
             .expect_err("a mebibyte short");
         let short = atomos_error::said(&short);
         assert!(
-            short.contains("memory: 16384 MiB at the minimum, and the machine has 16383 MiB"),
+            short.contains("memory: 16\u{a0}GiB at the minimum, and the machine has 15.9\u{a0}GiB"),
             "{short}"
         );
         let small = held(&machine(16 * GIB, vec![nvme(255_000_000_000)])).expect_err("255 GB");

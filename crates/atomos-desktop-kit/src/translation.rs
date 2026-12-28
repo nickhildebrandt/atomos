@@ -20,7 +20,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_gettext::Message;
+use atomos_gettext::{Message, Translation};
 
 /// The title of the shortcuts dialog the kit shows for every app.
 pub const SHORTCUTS: &str = "Keyboard Shortcuts";
@@ -215,15 +215,21 @@ pub struct Error {
 
 /// Binds `domain` to `directory` -- the directory the C library finds
 /// `<language>/LC_MESSAGES/<domain>.mo` under -- and its messages to UTF-8,
-/// whatever the locale's charset. An app calls it once, before its window is
-/// made; a test, with the directory it compiled the app's catalogues into.
+/// whatever the locale's charset; and beside it the domain of atomos's one
+/// writer of quantities, `atomos-quantity-notation`, whose catalogues are
+/// laid in the same directory (CONTRIBUTING §5d rule 53). An app calls it
+/// once, before its window is made; a test, with the directory it compiled
+/// the app's catalogues into.
 ///
 /// # Errors
 ///
 /// [`Error`] where the domain is empty, either holds a zero byte, or the C
 /// library refuses the binding for want of memory.
 pub fn bind(domain: &str, directory: &Path) -> Result<(), Error> {
-    atomos_textdomain::bind(domain, directory).map_err(|source| Error { source })
+    for bound in [domain, atomos_quantity_notation::DOMAIN] {
+        atomos_textdomain::bind(bound, directory).map_err(|source| Error { source })?;
+    }
+    Ok(())
 }
 
 /// `message` in the language of the locale, from `domain`; the message
@@ -279,6 +285,25 @@ pub fn counted(domain: &str, message: &Message, count: u64) -> String {
         message.english(Some(count)).to_owned()
     } else {
         looked_up
+    }
+}
+
+/// A text domain as a [`Translation`]: its messages looked up in the C
+/// library's catalogue of the domain it names, by [`message`] and
+/// [`counted`] -- what a library's writer takes to speak in the person's
+/// language, as `atomos-quantity-notation`'s [`crate::numbers::notation`]
+/// does with that crate's domain (coretech-r10, ruling E-1: one adapter,
+/// the domain its parameter).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Domain(pub &'static str);
+
+impl Translation for Domain {
+    fn text(&self, message: &Message) -> String {
+        self::message(self.0, message)
+    }
+
+    fn counted(&self, message: &Message, count: u64) -> String {
+        counted(self.0, message, count)
     }
 }
 

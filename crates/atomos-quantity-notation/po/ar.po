@@ -1,0 +1,253 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-quantity-notation\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;\n"
+
+#. %1$s is a number, %2$s its unit's symbol, such as GB; between them a no-break space, or the language's own spacing as CLDR's short unit patterns have it.
+msgctxt "quantity"
+msgid "%1$s %2$s"
+msgstr "%1$s %2$s"
+
+#. %s is a number; the language's percent pattern, as CLDR's percent format has it: English 12.5%, German 12,5 % with a no-break space.
+msgctxt "share"
+msgid "%s%%"
+msgstr "%s‎%%‎"
+
+#. %s is a count of bytes, written with the locale's digit groups.
+msgid "%s byte"
+msgid_plural "%s bytes"
+msgstr[0] "صفر بايت"
+msgstr[1] "بايت واحد"
+msgstr[2] "%s بايت"
+msgstr[3] "%s بايت"
+msgstr[4] "%s بايت"
+msgstr[5] "%s بايت"
+
+#. %1$s is a size rounded, such as 1.3 GB; %2$s its exact count of bytes, such as 1,288,490,188 bytes.
+msgctxt "exact quantity"
+msgid "%1$s (%2$s)"
+msgstr ""
+
+#. %s is how many items a folder or an archive's folder holds.
+msgid "%s item"
+msgid_plural "%s items"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "B"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "KiB"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "MiB"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "GiB"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "TiB"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "PiB"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "EiB"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "kB"
+msgstr "كيلوبايت"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "MB"
+msgstr "م.ب"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "GB"
+msgstr "غ.ب"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "TB"
+msgstr "تيرابايت"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "PB"
+msgstr "بيتابايت"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "EB"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "bit/s"
+msgstr "بت/ث"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "kbit/s"
+msgstr "كيلوبت/ث"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "Mbit/s"
+msgstr "ميغابت/ث"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "Gbit/s"
+msgstr "غيغابت/ث"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "Tbit/s"
+msgstr "تيرابت/ث"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "B/s"
+msgstr "B/ث"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "kB/s"
+msgstr "كيلوبايت/ث"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "MB/s"
+msgstr "م.ب/ث"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "GB/s"
+msgstr "غ.ب/ث"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "TB/s"
+msgstr "تيرابايت/ث"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "Hz"
+msgstr "هرتز"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "kHz"
+msgstr "ك هرتز"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "MHz"
+msgstr "م هرتز"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "GHz"
+msgstr "غ هرتز"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "THz"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "W"
+msgstr "واط"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "°C"
+msgstr "°م"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "°F"
+msgstr "°ف"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "dpi"
+msgstr "نقطة/بوصة"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "mm"
+msgstr "مم"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "in"
+msgstr "بوصة"
+
+#. %1$s is a width, %2$s a height, both numbers: a paper's size, 210 × 297.
+msgctxt "dimensions"
+msgid "%1$s × %2$s"
+msgstr ""
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "A6"
+msgstr "A6"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "A5"
+msgstr "A5"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "A4"
+msgstr "A4"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "A3"
+msgstr "A3"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "US Letter"
+msgstr "بريد أمريكي"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "US Legal"
+msgstr "أمريكي قانوني"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "10 × 15 cm (4 × 6 in)"
+msgstr ""

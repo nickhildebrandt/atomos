@@ -46,21 +46,6 @@ msgstr "_Oppdateringsintervall i sekund"
 msgid "_Chart Data Points"
 msgstr "_Diagramdatapunkt"
 
-msgid "Memory and Swap"
-msgstr "Minne og swap"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Vis minne og swap i IEC"
-
-msgid "Network"
-msgstr "Nettverk"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Vis nettverksfart i bit"
-
-msgid "Show Network _Totals in Bits"
-msgstr "_Vis nettverkstotalar i bit"
-
 msgid "Processes"
 msgstr "Prosessar"
 
@@ -72,9 +57,6 @@ msgstr "_Varsel før avslutting eller tvungen stans av prosessar"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Del CPU-bruk på CPU-talet"
-
-msgid "Show Memory in IEC"
-msgstr "Vis minne i IEC"
 
 msgid "File Systems"
 msgstr "Filsystem"
@@ -166,8 +148,14 @@ msgstr "_Avslutt prosess …"
 msgid "More Actions"
 msgstr "Fleire handlingar"
 
+msgid "Memory and Swap"
+msgstr "Minne og swap"
+
 msgid "Swap"
 msgstr "Swap"
+
+msgid "Network"
+msgstr "Nettverk"
 
 msgid "Receiving"
 msgstr "Mottek"
@@ -586,10 +574,6 @@ msgstr "Objekt"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Mellomlager %s"
@@ -597,8 +581,8 @@ msgstr "Mellomlager %s"
 msgid "not available"
 msgstr "ikkje tilgjengeleg"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -772,12 +756,6 @@ msgstr "Solaris-modus for CPU-prosent"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Viss TRUE, opererer system-monitor i «Solaris-modus» der oppgåva sin CPU-bruk vert delt på det totale talet på CPU-ar. Elles opererer han i «Irix-modus»."
 
-msgid "Show memory in IEC"
-msgstr "Vis minne i IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Bruk/ikkje bruk jamn oppfrisking"
 
@@ -832,28 +810,10 @@ msgstr "Vis CPU-diagram som stabla arealdiagram"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Viss TRUE, viser system-overvakinga CPU-diagrammet som eit stabla område-diagram i staden for eit linjediagram."
 
-msgid "Show memory and swap in IEC"
-msgstr "Vis minne og swap i IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Vis minne i logaritmisk skala"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Vis nettverkstrafikk i bit"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Vis nettverkstotalar i bit"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

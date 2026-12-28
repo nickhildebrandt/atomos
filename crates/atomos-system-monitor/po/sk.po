@@ -46,21 +46,6 @@ msgstr "_Interval aktualizácie v sekundách"
 msgid "_Chart Data Points"
 msgstr "Body údajov _grafu"
 
-msgid "Memory and Swap"
-msgstr "Pamäť a odkladací priestor"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Zobraziť pamäť a odkladací priestor v binárnych jednotkách"
-
-msgid "Network"
-msgstr "Sieť"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Zobraziť rýchlosť siete v Bitoch"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Zobraziť _sumáre siete v Bitoch"
-
 msgid "Processes"
 msgstr "Procesy"
 
@@ -72,9 +57,6 @@ msgstr "Varovať pred ukončením alebo za_bitím procesov"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Rozdeliť využitie procesora počtom jadier procesora"
-
-msgid "Show Memory in IEC"
-msgstr "Zobraziť pamäť v binárnych jednotkách"
 
 msgid "File Systems"
 msgstr "Súborové systémy"
@@ -166,8 +148,14 @@ msgstr "_Ukončiť proces…"
 msgid "More Actions"
 msgstr "Ďalšie akcie"
 
+msgid "Memory and Swap"
+msgstr "Pamäť a odkladací priestor"
+
 msgid "Swap"
 msgstr "Odkladací priestor"
+
+msgid "Network"
+msgstr "Sieť"
 
 msgid "Receiving"
 msgstr "Prijímanie"
@@ -594,10 +582,6 @@ msgstr "Objekt"
 msgid "CPU%d"
 msgstr "%d. procesor"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Vyrovnávacia pamäť %s"
@@ -605,8 +589,8 @@ msgstr "Vyrovnávacia pamäť %s"
 msgid "not available"
 msgstr "nedostupné"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -780,12 +764,6 @@ msgstr "Režim „Solaris“ pre percentuálne využitie procesora"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Pri nastavení na true, monitor systému bude pracovať v režime „Solaris“, kde je využite procesora pre každý proces rozdelené podľa celkového počtu jadier procesora. Inak predvolene pracuje v režime „Irix“."
 
-msgid "Show memory in IEC"
-msgstr "Zobraziť pamäť v binárnych jednotkách"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Povoliť/zakázať vyhladené obnovovanie"
 
@@ -840,28 +818,10 @@ msgstr "Zobrazí graf procesora ako zoskupený"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Pri nastavení na true, monitor systému zobrazí graf procesora ako zoskupený namiesto čiarového."
 
-msgid "Show memory and swap in IEC"
-msgstr "Zobraziť pamäť a odkladací priestor v binárnych jednotkách"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "Zobraziť pamäť v logaritmickej mierke"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "Zobraziť sieťovú prevádzku v bitoch"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "Zobraziť sumár siete v bitoch"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

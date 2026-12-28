@@ -18,11 +18,6 @@ pub const WORKSPACE: Message = Message::new("Workspace %d");
 /// message, translated in its catalogue.
 pub const LAUNCH_FAILED: Message = Message::new("Failed to launch “%s”");
 
-/// The battery's charge in percent, as the quick settings' battery and the
-/// system area show it: new in the port, where gnome-shell formats it by
-/// the locale's own number format (`Intl.NumberFormat`, `PowerToggle`).
-pub const BATTERY_PERCENTAGE: Message = Message::new("%d%%");
-
 /// The system area's menu button's accessible name, gnome-shell's
 /// (`QuickSettings` in `js/ui/panel.js`): told to the toggle a
 /// `GtkMenuButton` holds, which its own label does not reach.
@@ -35,17 +30,11 @@ pub const NOT_RESPONDING: Message = Message::new("“%s” Is Not Responding");
 
 /// Every message the program's code says; the templates' own are in
 /// `data/ui/`.
-pub const ALL: [Message; 5] = [
-    WORKSPACE,
-    LAUNCH_FAILED,
-    BATTERY_PERCENTAGE,
-    SYSTEM,
-    NOT_RESPONDING,
-];
+pub const ALL: [Message; 4] = [WORKSPACE, LAUNCH_FAILED, SYSTEM, NOT_RESPONDING];
 
 /// The port's comments to translators, by message: what a placeholder
 /// stands for -- upstream's own where it has one.
-const NOTES: [(Message, &str); 4] = [
+const NOTES: [(Message, &str); 3] = [
     (
         WORKSPACE,
         "Translators: A workspace's name; %d is its number, counted from 1.",
@@ -53,10 +42,6 @@ const NOTES: [(Message, &str); 4] = [
     (
         LAUNCH_FAILED,
         "Translators: Said in the overview when an app could not be started; %s is the app's name.",
-    ),
-    (
-        BATTERY_PERCENTAGE,
-        "Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example \"%d\u{a0}%%\".",
     ),
     (NOT_RESPONDING, "Translators: %s is an application name"),
 ];

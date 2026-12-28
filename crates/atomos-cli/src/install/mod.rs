@@ -17,8 +17,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
+use atomos_gettext::Message;
 use atomos_output::{Output, Summary};
 use atomos_pools::Machine;
+use atomos_quantity_notation::{Notation, Rounding, Stored};
 
 use crate::admission::{Disk, WholeDiskExclusive};
 use crate::device::Device;
@@ -285,12 +287,10 @@ pub(crate) fn install(
     // A run that would stop to ask, with nobody there to answer, is refused
     // now too (§6b).
     if targets.iter().any(|target| target.device) && !yes && !atomos_tui::attended() {
-        return Err(atomos_tui::Error::Unattended(format!(
-            "installing {} onto {} disk(s)",
-            machine,
-            targets.len()
-        ))
-        .into());
+        let onto = DISKS.english_counted(targets.len() as u64);
+        return Err(
+            atomos_tui::Error::Unattended(format!("installing {machine} onto {onto}")).into(),
+        );
     }
     let built = match given {
         Some(uki) => uki.to_path_buf(),
@@ -760,9 +760,10 @@ fn laid_out<'a>(
             .count();
         if u32::try_from(given).ok() != Some(pool.disks.value) {
             anyhow::bail!(
-                "the settings give the pool {} {given} disk(s), and its configuration says {}: \
-                 the machine creates it on exactly those it is given",
+                "the settings give the pool {} {}, and its configuration says {}: the machine \
+                 creates it on exactly those it is given",
                 pool.name.value,
+                DISKS.english_counted(given as u64),
                 pool.disks.value
             );
         }
@@ -848,7 +849,7 @@ fn installed(
             &format!(
                 "{} ({serial}), {}",
                 target.path.display(),
-                gibibytes(target.bytes)
+                Stored(target.bytes).written_rounded(Rounding::Down, &Notation::ENGLISH)
             ),
         ]);
     }
@@ -1012,7 +1013,9 @@ fn disks_of(
             .with_context(|| format!("the disk {serial} of the pool {pool}"))?;
         let said = match &admitted.disk {
             Disk::Device(device) => device.to_string(),
-            Disk::FileStandIn(_) => gibibytes(admitted.bytes),
+            Disk::FileStandIn(_) => {
+                Stored(admitted.bytes).written_rounded(Rounding::Down, &Notation::ENGLISH)
+            }
         };
         targets.push(Target {
             pool: pool.to_owned(),
@@ -1156,11 +1159,8 @@ fn drawn() -> Result<[u8; 16], Error> {
     Ok(atomos_cryptography::random::public_array::<16>()?)
 }
 
-/// A size, in gibibytes with a decimal.
-fn gibibytes(bytes: u64) -> String {
-    let tenths = bytes * 10 / (1 << 30);
-    format!("{}.{} GiB", tenths / 10, tenths % 10)
-}
+/// A count of disks.
+const DISKS: Message = Message::counted("%s disk", "%s disks");
 
 #[cfg(test)]
 mod tests {
@@ -1275,7 +1275,7 @@ mod tests {
         assert!(
             why.starts_with("this machine does not carry the image, and nothing has been written")
                 && why.contains("memory:")
-                && why.contains("and the machine has 512 MiB"),
+                && why.contains("and the machine has 512\u{a0}MiB"),
             "{why}"
         );
         // Enough memory, and fewer processors than recommended: held until
@@ -1377,7 +1377,8 @@ mod tests {
         let why = held().expect_err("8 GiB");
         assert!(
             why.starts_with("this machine does not carry the image, and nothing has been written")
-                && why.contains("memory: 16384 MiB at the minimum, and the machine has 8192 MiB")
+                && why
+                    .contains("memory: 16\u{a0}GiB at the minimum, and the machine has 8\u{a0}GiB")
                 && why.contains("NVMe"),
             "{why}"
         );
@@ -1504,7 +1505,7 @@ mod tests {
         assert!(
             refused
                 .to_string()
-                .contains("give the pool data 1 disk(s), and its configuration says 2"),
+                .contains("give the pool data 1 disk, and its configuration says 2"),
             "{}",
             atomos_error::said(refused.as_ref())
         );
@@ -1627,8 +1628,8 @@ mod tests {
         expected
             .row(["Machine", "gw"])
             .row(["Machine ID", "0123abcd"])
-            .row(["Pool data", "/dev/disk1 (S1), 8.0 GiB"])
-            .row(["Pool data", "/dev/disk2 (S2), 1.5 GiB"]);
+            .row(["Pool data", "/dev/disk1 (S1), 8.5\u{a0}GB"])
+            .row(["Pool data", "/dev/disk2 (S2), 1.6\u{a0}GB"]);
         // One entry by its disk's path, as the firmware's own Boot0005 names
         // the disk; one in the short form, and why.
         let mut written = expected.clone();
@@ -2617,7 +2618,7 @@ mod tests {
             sector: atomos_image::sector::Size::Bytes512,
             device: true,
             numbers: (254, 16 * member),
-            said: format!("vd{member}: 1.0 GiB, not removable"),
+            said: format!("vd{member}: 1.0\u{a0}GB, not removable"),
         };
         let targets = [
             target(1, Identification::BySerial),
@@ -2634,9 +2635,10 @@ mod tests {
         ];
         assert_eq!(
             super::overwritten("box", &targets),
-            "Everything on /dev/vd1 (vd1: 1.0 GiB, not removable), the disk S1 of the pool data; \
-             /dev/vd2 (vd2: 1.0 GiB, not removable), the disk S2 of the pool data; /dev/vd3 (vd3: \
-             1.0 GiB, not removable), the disk S3 of the pool data will be overwritten to install \
+            "Everything on /dev/vd1 (vd1: 1.0\u{a0}GB, not removable), the disk S1 of the pool \
+             data; /dev/vd2 (vd2: 1.0\u{a0}GB, not removable), the disk S2 of the pool data; \
+             /dev/vd3 (vd3: 1.0\u{a0}GB, not removable), the disk S3 of the pool data will be \
+             overwritten to install \
              box. No serial identifies /dev/vd2: it is the disk S2 only as --disk names it. No \
              serial identifies /dev/vd3 as the disk S3: it is that disk only as --disk names it, \
              and its USB bridge shows the serial B; udev names it ata-M_X in /dev/disk/by-id."
@@ -2645,12 +2647,13 @@ mod tests {
         expected
             .row(["Machine", "box"])
             .row(["Machine ID", "0123abcd"])
-            .row(["Pool data", "/dev/vd1 (S1), 1.0 GiB"]);
+            .row(["Pool data", "/dev/vd1 (S1), 1.0\u{a0}GB"]);
         for member in [2, 3] {
             expected.row([
                 "Pool data".to_owned(),
                 format!(
-                    "/dev/vd{member} (S{member}, named by --disk: no serial identifies it), 1.0 GiB"
+                    "/dev/vd{member} (S{member}, named by --disk: no serial identifies it), \
+                     1.0\u{a0}GB"
                 ),
             ]);
         }

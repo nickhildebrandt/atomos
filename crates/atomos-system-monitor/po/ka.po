@@ -46,21 +46,6 @@ msgstr "_განახლების ინტერვალი, წამ�
 msgid "_Chart Data Points"
 msgstr "_გრაფიკის მონაცემის წერტილები"
 
-msgid "Memory and Swap"
-msgstr "მეხსიერება და სვოპი"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "მეხსიერებისა და სვოპის ჩვენება IEC-ში"
-
-msgid "Network"
-msgstr "ქსელი"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_ქსელური ტრაფიკის ბიტებში ჩვენება"
-
-msgid "Show Network _Totals in Bits"
-msgstr "ქსელის შეჯამებების _ბიტებში ჩვენება"
-
 msgid "Processes"
 msgstr "პროცესები"
 
@@ -72,9 +57,6 @@ msgstr "გაფრთხილება პროცესების და�
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "CPU-ის დატვირთვის _CPU-ების რაოდენობაზე გაყოფა"
-
-msgid "Show Memory in IEC"
-msgstr "მეხსიერების ჩვენება IEC-ში"
 
 msgid "File Systems"
 msgstr "ფაილური სისტემები"
@@ -166,8 +148,14 @@ msgstr "_პროცესის დასრულება…"
 msgid "More Actions"
 msgstr "მეტი ქმედება"
 
+msgid "Memory and Swap"
+msgstr "მეხსიერება და სვოპი"
+
 msgid "Swap"
 msgstr "სვაპი"
+
+msgid "Network"
+msgstr "ქსელი"
 
 msgid "Receiving"
 msgstr "მიღება"
@@ -582,10 +570,6 @@ msgstr "ობიექტი"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/წმ"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "ქეში: %s"
@@ -593,8 +577,8 @@ msgstr "ქეში: %s"
 msgid "not available"
 msgstr "მიუწვდომელია"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -768,12 +752,6 @@ msgstr "Solaris-ის რეჟიმი CPU-ის პროცენტებ
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "თუ ჭეშმარიტია, სისტემის მონიტორი მუშაობს \"Solaris-ის რეჟიმში\", სადაც ამოცანის CPU-ის გამოყენება CPU-ების რაოდენობაზე ეყოფა. სხვა შემთხვევაში, ის \"Irix-ის რეჟიმში\" მუშაობს."
 
-msgid "Show memory in IEC"
-msgstr "მეხსიერების ჩვენება IEC-ში"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "გლუვი განახლების ჩართვა/გამორთვა"
 
@@ -828,28 +806,10 @@ msgstr "CPU-ის გრაფიკის შეტყუპებულად
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "თუ ჭეშმარიტია, სისტემის მონიტორი CPU-ის გრაფიკებს ხაზოვანის მაგიერ შეტყუპებულ გრაფიკს გაჩვენებთ."
 
-msgid "Show memory and swap in IEC"
-msgstr "მეხსიერებისა და სვოპის ჩვენება IEC-ში"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "მეხსირების ჩვენება ლოგარითმულ შკალაზე"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "ქსელური ტრაფიკის ბიტებში ჩვენება"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "ქსელის შეჯამებების ბიტებში ჩვენება"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

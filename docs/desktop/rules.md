@@ -617,6 +617,21 @@ Model-View-ViewModel.)*
     catalogue with `atomos_desktop_testkit::translations::compiled` and
     binding the domain to it.
   - It binds the domain back afterwards.
+- **R9.7** *(extends §5d rule 53)* A quantity a person reads -- a size, a
+  rate, a share, a temperature, a frequency, a resolution, a count of
+  items -- is written by `atomos-quantity-notation`'s kind of it through
+  `atomos_desktop_kit::numbers::notation()`, never by GLib's
+  `g_format_size` (refused by clippy's `disallowed-methods`) nor by a
+  `printf` pattern of the app's own: memory binary ("32 GiB"), what is
+  stored or sent decimal ("512 GB"), a network's rate in bits; the
+  locale's radix and digit groups; the percent pattern, the pattern of a
+  number with its unit and the units' symbols from that crate's own
+  domain, which the kit binds beside the app's and whose catalogues are
+  laid beside the app's. An app's own pattern that writes a share in a
+  sentence ("%1$s (%2$s) of %3$s") takes the share written whole, with
+  the language's own percent pattern (`Share::written`), never a `%%` of
+  its own. A value not known is the em dash (`NOT_KNOWN`), a
+  measured nought is nought.
 
 ## 10. Stylesheets and icons
 
@@ -2026,9 +2041,18 @@ own test.
   24-hour format, units, language, animations, or anything else the
   system's Settings owns (the owner: no per-app colour scheme). "Units"
   are the ones the system's Settings owns -- metric or imperial, the
-  temperature's, the clock's -- so an app's own format no system setting
-  holds, such as binary (IEC) sizes or rates in bits, is a format and may
-  be a preference (the coordinator, 2026-12-22, on the System Monitor).
+  temperature's, the clock's. **Amended 2026-12-27** (CONTRIBUTING §5d
+  rule 53, block quantities): a quantity's unit is no preference either.
+  Every app writes a quantity by one fixed rule, in the base its thing is
+  sold in -- memory in binary units (GiB), disks, files and what is
+  stored or sent in decimal ones (GB), a network's rate in bits a second
+  -- without a switch (Nick, 2026-12-27 15:26, D-20261227-1526-23,
+  answering cl1-1; it replaces the coordinator's reading of 2026-12-22
+  that binary sizes and rates in bits may be a preference). The System
+  Monitor's four switches of GNOME's (memory in IEC, network rates and
+  totals in bits) are gone; a disk's rate and a file system's size are
+  decimal by the same rule (the coordinator, 2026-12-27; the brief had
+  the disk rates follow the switches).
   View state is remembered silently where it is shown, never in
   Preferences: how a view draws what it shows -- a graph's scale, its
   curves, a chart stacked -- is the view's, in its view options. The
@@ -2193,7 +2217,7 @@ own test.
 | R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check |
 | R7.1-R7.4 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog |
 | R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle |
-| R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
+| R9.1-R9.7 | §1, §6, §7, §5d rules 32 and 53 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale; every quantity by the one writer |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named; roles and states; announcements; keyboard reach; the accessibility tree held to a golden; high contrast, dark style and large text |
 | R12.1-R12.5 | §14 | async on GLib's main context in desktop crates; `spawn_blocking` matched three ways; tasks cancelled; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker` |

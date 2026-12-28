@@ -155,7 +155,7 @@ fn a_memory_filler_refused_asks_again_and_says_what_it_held_once_stopped() {
     let said = next(&said, "its count on the way out");
     let (held, refused): (u64, usize) = said
         .strip_prefix("atomos-testd held ")
-        .and_then(|rest| rest.split_once(" chunks of 16 MiB, refused "))
+        .and_then(|rest| rest.split_once(" chunks of 16\u{a0}MiB, refused "))
         .and_then(|(held, rest)| Some((held.parse().ok()?, rest.strip_suffix(" times")?)))
         .and_then(|(held, refused)| Some((held, refused.parse().ok()?)))
         .unwrap_or_else(|| panic!("{said}"));

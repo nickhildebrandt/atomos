@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use adw::subclass::prelude::*;
 use atomos_files_model::listing::{Entry, Kind};
+use atomos_quantity_notation::Stored;
 
 use crate::format;
 
@@ -36,7 +37,7 @@ impl Item {
                 if folder {
                     String::new()
                 } else {
-                    glib::format_size(entry.size).to_string()
+                    Stored(entry.size).written(&atomos_desktop_kit::numbers::notation())
                 },
             )
             .property("modified", modified)

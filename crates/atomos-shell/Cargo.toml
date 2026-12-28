@@ -58,6 +58,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # The priority of a line the journal is told.
 atomos-journal = { workspace = true }
+# The battery's charge, written by the one writer of a share (§5d rule 53),
+# as Settings writes it.
+atomos-quantity-notation = { workspace = true }
 # The providers' interfaces, their items read from GVariants (decision
 # 0262).
 atomos-shell-interface = { workspace = true }

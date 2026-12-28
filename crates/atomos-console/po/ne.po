@@ -307,10 +307,6 @@ msgstr "बन्द गर्नुहोस्"
 msgid "No Font Set"
 msgstr "फन्ट सेट गरिएको छैन"
 
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr ""
-
 msgid "Print version information and exit"
 msgstr ""
 

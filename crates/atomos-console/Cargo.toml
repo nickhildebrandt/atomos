@@ -57,6 +57,8 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The zoom's level, written by the one writer of a share (§5d rule 53).
+atomos-quantity-notation = { workspace = true }
 # Whether the process that owns the host's service's name is still there
 # after it was checked (R22.35); and the tests' pseudo-terminals, opened as
 # the service opens them.

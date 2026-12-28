@@ -58,6 +58,9 @@ atomos-journal = { workspace = true }
 # The power service's interface and socket, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The low battery's charge, written by the one writer of a share (§5d rule
+# 53).
+atomos-quantity-notation = { workspace = true }
 # The kernel's wait, timer and the person the daemon runs as (decision
 # 0125).
 atomos-syscall = { workspace = true }

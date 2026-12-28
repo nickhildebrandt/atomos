@@ -2079,6 +2079,7 @@ at the rates that measurement assumes.
 | crates/atomos-text-editor/src/window/ | major | M22.3 | the window |
 | crates/atomos-text-editor/src/worker.rs | major | M22.3 | work on GIO's pool |
 | crates/atomos-textdomain/ | major | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | binds the C library's message domains; an error shows untranslated text |
+| crates/atomos-quantity-notation/ | major | M22.628; CONTRIBUTING §5d rule 53 | the one writer of a size, a rate, a share, a temperature and a count for a person; a fault shows a wrong figure or a wrong unit, the 33.3 GB a person reads for a 32 GiB module |
 | crates/atomos-time-record/ | major | [0207](../decisions/0207-the-time-service.md) | the time service's status record, its types, reader and writer; a fault misreports the clock's state, which the server then refuses to answer by |
 | crates/atomos-time/ | major | [0207](../decisions/0207-the-time-service.md) | the time service; its critical modules are named one by one |
 | crates/atomos-time/src/configuration.rs | major | [0207](../decisions/0207-the-time-service.md) | what the build tells the time service; a misread is refused at the start |

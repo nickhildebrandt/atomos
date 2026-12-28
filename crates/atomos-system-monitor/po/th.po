@@ -46,21 +46,6 @@ msgstr "ช่วงเวลา_ปรับข้อมูลเป็นว�
 msgid "_Chart Data Points"
 msgstr "จุดข้อมูลในแ_ผนภูมิ"
 
-msgid "Memory and Swap"
-msgstr "หน่วยความจำและพื้นที่สลับ"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "แสดงหน่วยความจำและพื้นที่สลับในหน่วย IEC"
-
-msgid "Network"
-msgstr "เครือข่าย"
-
-msgid "_Show Network Speed in Bits"
-msgstr "แ_สดงอัตราเร็วเครือข่ายในหน่วยบิต"
-
-msgid "Show Network _Totals in Bits"
-msgstr "แสดง_ยอดรวมการใช้เครือข่ายในหน่วยบิต"
-
 msgid "Processes"
 msgstr "โพรเซส"
 
@@ -72,9 +57,6 @@ msgstr "เตือนก่อน_จบหรือบังคับหย�
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_หารปริมาณการใช้ CPU ด้วยจำนวน CPU"
-
-msgid "Show Memory in IEC"
-msgstr "แสดงหน่วยความจำในหน่วย IEC"
 
 msgid "File Systems"
 msgstr "ระบบไฟล์"
@@ -166,8 +148,14 @@ msgstr "_จบโพรเซส…"
 msgid "More Actions"
 msgstr "การกระทำเพิ่มเติม"
 
+msgid "Memory and Swap"
+msgstr "หน่วยความจำและพื้นที่สลับ"
+
 msgid "Swap"
 msgstr "พื้นที่สลับ"
+
+msgid "Network"
+msgstr "เครือข่าย"
 
 msgid "Receiving"
 msgstr "กำลังรับ"
@@ -577,10 +565,6 @@ msgstr "อ็อบเจกต์"
 msgid "CPU%d"
 msgstr "ซีพียู %d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/วินาที"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "แคช %s"
@@ -588,8 +572,8 @@ msgstr "แคช %s"
 msgid "not available"
 msgstr "ไม่มีข้อมูล"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -763,12 +747,6 @@ msgstr "เปอร์เซ็นต์ซีพียูแบบ Solaris"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "ถ้าเป็นค่าจริง โปรแกรมเฝ้าสังเกตระบบจะทำงานในแบบ Solaris ซึ่งการใช้ซีพียูของงานหนึ่งๆ จะถูกหารด้วยจำนวนซีพียูทั้งหมด มิฉะนั้น ก็จะทำงานในแบบ Irix"
 
-msgid "Show memory in IEC"
-msgstr "แสดงหน่วยความจำในหน่วย IEC"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "เปิดใช้/ปิดใช้การอ่านข้อมูลแบบยืดหยุ่น"
 
@@ -823,28 +801,10 @@ msgstr "แสดงแผนภูมิ CPU เป็นแบบพื้น�
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "ถ้าเป็นค่าจริง เครื่องมือเฝ้าสังเกตระบบแสดงแผนภูมิ CPU เป็นแบบพื้นที่วางซ้อนกันแทนแบบกราฟเส้น"
 
-msgid "Show memory and swap in IEC"
-msgstr "แสดงหน่วยความจำและพื้นที่สลับในหน่วย IEC"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "แสดงหน่วยความจำเป็นมาตราส่วนลอการิทึม"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "แสดงการจราจรเครือข่ายในหน่วยบิต"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "แสดงยอดรวมการใช้เครือข่ายในหน่วยบิต"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

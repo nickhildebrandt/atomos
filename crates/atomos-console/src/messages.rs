@@ -81,9 +81,6 @@ pub const CLOSE: Message = Message::new("C_lose");
 
 /// The preferences' custom font where none is chosen.
 pub const NO_FONT: Message = Message::new("No Font Set");
-/// The zoom's level in the primary menu, `%s` the percentage (upstream's
-/// `%i%%`, its number written in the reader's digits here).
-pub const PERCENT: Message = Message::new("%s%%");
 
 /// The option `--version` (new in the port: upstream's has no text).
 pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
@@ -184,7 +181,6 @@ pub fn all() -> Vec<Message> {
         PROCESS_LIST,
         CLOSE,
         NO_FONT,
-        PERCENT,
         OPTION_VERSION,
         OPTION_DIRECTORY,
         OPTION_DIRECTORY_VALUE,
@@ -252,7 +248,6 @@ pub fn note(message: Message) -> Option<&'static str> {
         ),
         CTRL_CLICK => Some("Translators: %s is the address of the link under the pointer."),
         PASTE_BODY => Some("Translators: %s is the text being pasted."),
-        PERCENT => Some("Translators: %s is the text's size as a percentage, as in \"120%\"."),
         _ => None,
     }
 }

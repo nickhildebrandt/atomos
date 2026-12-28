@@ -62,7 +62,11 @@ pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
             // Freed before the holder ends, as a stopped holder's memory is
             // the machine's again.
             let mut held: Vec<Vec<u64>> = Vec::new();
-            let unit = format!("chunks of {} MiB", CHUNK >> 20);
+            let unit = format!(
+                "chunks of {}",
+                atomos_quantity_notation::Memory(u64::try_from(CHUNK).unwrap_or(u64::MAX))
+                    .written(&atomos_quantity_notation::Notation::ENGLISH)
+            );
             let spawn = || {
                 held.try_reserve(1)?;
                 let mut chunk = Vec::new();

@@ -419,3 +419,9 @@ crate	liblzma-sys	liblzma	-	liblzma's binding, reached only through liblzma, the
 crate	zstd-safe	zstd	-	libzstd's safe layer, reached only through zstd, the crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
 crate	zstd-sys	zstd-safe	-	libzstd's binding, reached only through zstd-safe, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
 crate	libz-sys	flate2	-	zlib's binding, Debian's zlib (decision 0039), reached only through flate2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
+# §5d rule 53: a quantity a person reads is written by
+# atomos-quantity-notation, in the base its thing is sold in and the person's
+# locale; GLib's size writer, which writes memory in decimal units by
+# default and reads the radix of the process's locale, is called nowhere.
+method	glib::format_size	-	where-depended	a size is written by atomos-quantity-notation's kind of it, Memory or Stored, in the base its thing is sold in (§5d rule 53)
+method	glib::format_size_full	-	where-depended	a size is written by atomos-quantity-notation's kind of it, Memory or Stored, in the base its thing is sold in (§5d rule 53)

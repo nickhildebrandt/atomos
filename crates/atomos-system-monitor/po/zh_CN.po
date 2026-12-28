@@ -46,21 +46,6 @@ msgstr "更新间隔秒数(_U)"
 msgid "_Chart Data Points"
 msgstr "图表数据点数(_C)"
 
-msgid "Memory and Swap"
-msgstr "内存和交换空间"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "以 IEC 标准显示内存和交换空间"
-
-msgid "Network"
-msgstr "网络"
-
-msgid "_Show Network Speed in Bits"
-msgstr "以比特为单位显示网络速度(_S)"
-
-msgid "Show Network _Totals in Bits"
-msgstr "以比特为单位显示网络总流量(_T)"
-
 msgid "Processes"
 msgstr "进程"
 
@@ -72,9 +57,6 @@ msgstr "结束或强制停止进程前警告(_F)"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "总 CPU 使用率除以 CPU 数(_D)"
-
-msgid "Show Memory in IEC"
-msgstr "以 IEC 标准显示内存"
 
 msgid "File Systems"
 msgstr "文件系统"
@@ -166,8 +148,14 @@ msgstr "结束进程(_E)…"
 msgid "More Actions"
 msgstr "更多操作"
 
+msgid "Memory and Swap"
+msgstr "内存和交换空间"
+
 msgid "Swap"
 msgstr "交换空间"
+
+msgid "Network"
+msgstr "网络"
 
 msgid "Receiving"
 msgstr "正在接收"
@@ -590,10 +578,6 @@ msgstr "对象"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "缓存 %s"
@@ -601,8 +585,8 @@ msgstr "缓存 %s"
 msgid "not available"
 msgstr "不可用"
 
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
 msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
@@ -776,12 +760,6 @@ msgstr "CPU 百分比使用 Solaris 模式"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "如果为 TRUE，系统监视器将工作在“Solaris 模式”，其中任务的 CPU 使用量将被除以总的 CPU 数目。否则它将工作在“Irix 模式”。"
 
-msgid "Show memory in IEC"
-msgstr "以 IEC 标准显示内存"
-
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Enable/Disable smooth refresh"
 msgstr "启用/禁用平滑刷新"
 
@@ -836,28 +814,10 @@ msgstr "以堆积面积图样式显示 CPU 图表"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "如果为 TRUE，系统监视器将以堆积面积图样式显示 CPU 图表，而非折线图。"
 
-msgid "Show memory and swap in IEC"
-msgstr "以 IEC 标准显示内存和交换空间"
-
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
-
 msgid "Show memory in logarithmic scale"
 msgstr "以对数尺度显示内存"
 
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
-
-msgid "Show network traffic in bits"
-msgstr "以比特为单位显示网络流量"
-
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
-
-msgid "Show network totals in bits"
-msgstr "以比特为单位显示网络总流量"
-
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
 msgstr ""
 
 msgid "CPU colors"

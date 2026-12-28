@@ -131,10 +131,6 @@ msgstr "बैटरी स्तर"
 msgid "Battery"
 msgstr "बैटरी"
 
-#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
-msgid "%d %%"
-msgstr "%d %%"
-
 msgid "Charging"
 msgstr "चार्ज हो रहा है"
 

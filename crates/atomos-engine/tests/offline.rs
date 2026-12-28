@@ -32,6 +32,7 @@ use atomos_engine::{deliver, material, outputs};
 use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
+use atomos_quantity_notation::{Notation, Stored};
 use atomos_testkit::served::Served;
 
 use common::modules::{AddsAnAccount, Writes};
@@ -478,13 +479,13 @@ fn every_stage_began_and_ended(outcome: &Outcome) {
 fn the_log_said(logged: &[String], built: &Built) {
     let line = |start: &str| logged.iter().any(|line| line.starts_with(start));
     assert!(
-        line(&format!("step 1: {} package(s), ", ROOT.len())),
+        line(&format!("step 1: {} packages, ", ROOT.len())),
         "{logged:#?}"
     );
     assert!(
         line(&format!(
-            "step 2: 1 package(s), {} bytes fetched",
-            GREETING.size()
+            "step 2: 1 package, {} fetched",
+            Stored(GREETING.size()).written(&Notation::ENGLISH)
         )),
         "{logged:#?}"
     );

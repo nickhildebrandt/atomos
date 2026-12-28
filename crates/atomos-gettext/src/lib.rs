@@ -2,8 +2,11 @@
 
 //! GNU gettext's message catalogues: a PO file read, held complete against
 //! its template and written, and the MO file the C library looks a
-//! translation up in, written; and the one [`Message`] type the desktop's
-//! code names its messages by, the template's source.
+//! translation up in, written; the one [`Message`] type the desktop's
+//! code names its messages by, the template's source; a language's plural
+//! rule evaluated ([`Catalogue::plural_form`]); and the one lookup of a
+//! message, [`Translation`], a shared library -- the writer of times, the
+//! writer of quantities -- is handed (coretech-r9, R9-1).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -46,13 +49,16 @@
 mod ellipsis;
 mod filling;
 mod message;
+mod plural;
 mod reading;
+mod translation;
 mod writing;
 
 pub use ellipsis::without_ellipsis;
 pub use filling::filled;
 pub use message::Message;
 pub use reading::{Error, read};
+pub use translation::{English, Translation};
 
 /// The separator GNU gettext puts between a message's context and its
 /// identifier in an MO file's key (`EOT`).
@@ -135,6 +141,19 @@ impl Catalogue {
         forms
             .split(';')
             .find_map(|part| part.trim().strip_prefix("nplurals=")?.trim().parse().ok())
+    }
+
+    /// The form of a plural message the language uses for `count`: what
+    /// the header's `Plural-Forms` expression (`plural=`) says for it,
+    /// evaluated as GNU gettext does; none without a header that says it,
+    /// or one that cannot be read.
+    #[must_use]
+    pub fn plural_form(&self, count: u64) -> Option<usize> {
+        let forms = self.header("Plural-Forms")?;
+        let expression = forms
+            .split(';')
+            .find_map(|part| part.trim().strip_prefix("plural="))?;
+        usize::try_from(plural::form(expression, count)?).ok()
     }
 
     /// The messages of `template` -- the catalogue every translation is made

@@ -30,10 +30,6 @@ msgstr "രണ്ടു വശവും"
 msgid "_Page Size"
 msgstr ""
 
-#. Combo box value for automatic paper size
-msgid "Automatic"
-msgstr "തനിയെ"
-
 #. Label beside page delay scale
 msgid "_Delay in Seconds"
 msgstr ""
@@ -61,34 +57,6 @@ msgstr ""
 #. Radio button for no crop
 msgid "_None"
 msgstr "ഒന്നുമില്ല (_none)"
-
-#. Radio button for cropping page to A4 size
-msgid "A_4"
-msgstr "എ 4 (A_4)"
-
-#. Radio button for cropping page to A5 size
-msgid "A_5"
-msgstr "എ 5 (A_5)"
-
-#. Radio button for cropping page to A6 size
-msgid "A_6"
-msgstr "എ 6 (A_6)"
-
-#. Radio button for cropping page to US letter size
-msgid "_Letter"
-msgstr "ലെറ്റർ (_letter)"
-
-#. Radio button for cropping to page to US legal size
-msgid "Le_gal"
-msgstr "ലീഗൽ (le_gal)"
-
-#. Radio button for cropping page to 4x6 inch
-msgid "4×6"
-msgstr "4x6"
-
-#. Radio button for cropping page to A3
-msgid "A_3"
-msgstr "എ 3 (A_3)"
 
 #. Radio button for cropping to custom page size
 msgid "_Custom"
@@ -480,9 +448,9 @@ msgstr "%d ഡിപിഐ (കരട്)"
 msgid "%d dpi (high resolution)"
 msgstr "%d ഡിപിഐ (കൂടിയ റെസൊല്യൂഷന്‍)"
 
-#. Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)
-msgid "%d dpi"
-msgstr "%d ഡിപിഐ"
+#. Combo box value for automatic paper size
+msgid "Automatic"
+msgstr "തനിയെ"
 
 msgid "Minimum size"
 msgstr ""

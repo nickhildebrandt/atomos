@@ -23,6 +23,8 @@
 use std::fmt::Write as _;
 
 use atomos_conformance::Set;
+use atomos_gettext::Message;
+use atomos_quantity_notation::{Memory, Notation, Rounding};
 
 use crate::deps;
 use crate::inputs::Inputs;
@@ -708,15 +710,15 @@ impl Plan {
         }
         let _ = writeln!(
             said,
-            "on {} cores and {} of memory, {} kept for the machine",
-            self.machine.cores,
-            gibibytes(self.machine.memory),
-            gibibytes(RESERVE.min(self.machine.memory)),
+            "on {} and {} of memory, {} kept for the machine",
+            CORES.english_counted(self.machine.cores as u64),
+            Memory(self.machine.memory).written_rounded(Rounding::Down, &Notation::ENGLISH),
+            needed(RESERVE.min(self.machine.memory)),
         );
         let _ = writeln!(
             said,
-            "\n{} jobs, started in this order as they fit:",
-            self.jobs.len()
+            "\n{}, started in this order as they fit:",
+            JOBS.english_counted(self.jobs.len() as u64)
         );
         let wide = self
             .jobs
@@ -727,12 +729,11 @@ impl Plan {
         for (index, job) in self.jobs.iter().enumerate() {
             let _ = writeln!(
                 said,
-                "  {:>2}  {:wide$}  {} core{}, {}{}{}; {}",
+                "  {:>2}  {:wide$}  {}, {}{}{}; {}",
                 index + 1,
                 job.id(),
-                job.need.cores,
-                if job.need.cores == 1 { "" } else { "s" },
-                gibibytes(job.need.memory),
+                CORES.english_counted(job.need.cores as u64),
+                needed(job.need.memory),
                 if job.need.tests {
                     ", the tests' turn"
                 } else {
@@ -766,17 +767,16 @@ impl Plan {
     }
 }
 
-/// `bytes` in gibibytes, as a person reads them: `16 GiB`, `0.25 GiB`.
-#[must_use]
-pub fn gibibytes(bytes: u64) -> String {
-    let whole = bytes / GIB;
-    let rest = bytes % GIB;
-    if rest == 0 {
-        format!("{whole} GiB")
-    } else {
-        let hundredths = (rest * 100).div_ceil(GIB);
-        format!("{whole}.{hundredths:02} GiB")
-    }
+/// A count of processors' cores.
+const CORES: Message = Message::counted("%s core", "%s cores");
+
+/// A count of a plan's jobs.
+const JOBS: Message = Message::counted("%s job", "%s jobs");
+
+/// Memory a job or the machine needs, as a person reads it: in binary
+/// units, rounded up, never said below what is held for it (§5d rule 53).
+fn needed(bytes: u64) -> String {
+    Memory(bytes).written_rounded(Rounding::Up, &Notation::ENGLISH)
 }
 
 /// What `--list` says: every stage in the order it runs, and the tiers that
@@ -805,8 +805,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, GIB, Job, OWN, Set, TARGET, Work, deps, gaps_written, gibibytes, jobs_of, listed,
-        need_of, plan,
+        Asked, CORES, GIB, Job, OWN, Set, TARGET, Work, deps, gaps_written, jobs_of, listed,
+        need_of, needed, plan,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -1288,7 +1288,7 @@ mod tests {
         )
         .said();
         assert!(
-            planned.contains("8 GiB, builds in target; the feature tier runs it"),
+            planned.contains("8\u{a0}GiB, builds in target; the feature tier runs it"),
             "{planned}"
         );
     }
@@ -1339,10 +1339,15 @@ mod tests {
     }
 
     #[test]
-    fn sizes_are_said_in_gibibytes() {
-        assert_eq!(gibibytes(16 * GIB), "16 GiB");
-        assert_eq!(gibibytes(GIB / 4), "0.25 GiB");
-        assert_eq!(gibibytes(GIB + 1), "1.01 GiB");
+    fn a_need_of_memory_is_said_in_binary_units_rounded_up_and_cores_counted() {
+        assert_eq!(needed(16 * GIB), "16\u{a0}GiB");
+        assert_eq!(needed(GIB / 4), "256\u{a0}MiB");
+        assert_eq!(needed(GIB + 1), "1.1\u{a0}GiB");
+        // A remainder past 0.99 of a gibibyte is the next tenth up, never
+        // "N.100".
+        assert_eq!(needed(2 * GIB - 1), "2.0\u{a0}GiB");
+        assert_eq!(CORES.english_counted(1), "1 core");
+        assert_eq!(CORES.english_counted(64), "64 cores");
     }
 
     #[test]
