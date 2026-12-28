@@ -273,8 +273,6 @@
 
 mod cards;
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, STOP_ANSWERED, WHOLE_PROC};
 use atomos_config::expectations::{
