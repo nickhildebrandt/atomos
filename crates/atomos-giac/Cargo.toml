@@ -29,5 +29,10 @@ atomos-error = { workspace = true }
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
+[target.'cfg(loom)'.dev-dependencies]
+# The loom models of its lock-free protocols, built by the `loom` jobs with
+# `--cfg loom` alone (decision 0435, CONTRIBUTING §7a rule 13).
+loom = { workspace = true }
+
 [lints]
 workspace = true

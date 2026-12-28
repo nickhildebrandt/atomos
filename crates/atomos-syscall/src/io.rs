@@ -8,11 +8,17 @@
 //! interrupted by a signal made again.
 
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
-use std::sync::atomic::{AtomicBool, Ordering};
+// The claim's atomic is loom's where its model runs (CONTRIBUTING §7a
+// rule 13), the standard library's everywhere else.
+#[cfg(not(all(test, loom)))]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, PoisonError};
 
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
+#[cfg(all(test, loom))]
+use loom::sync::atomic::AtomicBool;
 
 use crate::raw;
 
@@ -104,7 +110,35 @@ pub fn fcntl_setfd(file: impl AsFd, flags: FdFlags) -> Result<(), Errno> {
 pub const INHERITED_START: i32 = 3;
 
 /// Whether the process has taken its inherited descriptors.
-static INHERITED_TAKEN: AtomicBool = AtomicBool::new(false);
+#[cfg(not(all(test, loom)))]
+static INHERITED_TAKEN: Claim = Claim(AtomicBool::new(false));
+#[cfg(all(test, loom))]
+loom::lazy_static! {
+    static ref INHERITED_TAKEN: Claim = Claim(AtomicBool::new(false));
+}
+
+/// A claim one caller holds: taken once, and given back where what it was
+/// taken for could not be done, so that a later call may take it.
+///
+/// Taking it acquires and giving it back releases, so that what a caller
+/// did before it gave the claim back happens before whatever the next
+/// caller that takes it does.
+#[derive(Debug)]
+struct Claim(AtomicBool);
+
+impl Claim {
+    /// Takes the claim: whether nobody held it.
+    fn take(&self) -> bool {
+        self.0
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
+    /// Gives the claim back, what its holder did published with it.
+    fn give_back(&self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
 
 /// Held while inherited numbers are checked and marked close-on-exec, by
 /// [`take_inherited`] and [`take_inherited_number`] alike: a number found
@@ -153,10 +187,7 @@ fn taken(
     count: usize,
     mark: impl Fn(i32, FdFlags) -> Result<(), Errno>,
 ) -> Result<Vec<OwnedFd>, Errno> {
-    if INHERITED_TAKEN
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
+    if !INHERITED_TAKEN.take() {
         return Err(Errno::BUSY);
     }
     let marking = MARKING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -192,7 +223,7 @@ fn taken(
     match marked {
         Ok(numbers) => Ok(numbers.map(raw::io::inherited).collect()),
         Err(error) => {
-            INHERITED_TAKEN.store(false, Ordering::Release);
+            INHERITED_TAKEN.give_back();
             Err(error)
         }
     }
@@ -476,5 +507,70 @@ mod tests {
             super::retry_on_intr(|| Err::<(), _>(Errno::BADF)),
             Err(Errno::BADF)
         );
+    }
+
+    /// The claim on the inherited descriptors under every interleaving loom
+    /// explores of two callers, the first of which gives it back as a call
+    /// that could not mark a number does (CONTRIBUTING §7a rule 13):
+    /// compiled with `--cfg loom` alone, and run by the `loom` jobs of the
+    /// `affected` and `mechanism` stages.
+    #[cfg(loom)]
+    mod interleavings {
+        use loom::sync::Arc;
+        use loom::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        use super::super::Claim;
+
+        /// Verifies: REQ-SYSCALL-89. Technique: exhaustive. Oracle: invariant.
+        #[test]
+        fn a_claim_is_held_once_and_taken_again_only_once_given_back() {
+            loom::model(|| {
+                let claim = Arc::new(Claim(AtomicBool::new(false)));
+                // What a holder changes, relaxed, as plain memory is, so that
+                // the claim's own orderings alone order it.
+                let marked = Arc::new(AtomicUsize::new(0));
+                let holders = Arc::new(AtomicUsize::new(0));
+                let callers: Vec<_> = [true, false]
+                    .into_iter()
+                    .map(|gives_back| {
+                        let claim = Arc::clone(&claim);
+                        let marked = Arc::clone(&marked);
+                        let holders = Arc::clone(&holders);
+                        loom::thread::spawn(move || {
+                            if !claim.take() {
+                                return 0;
+                            }
+                            let others = holders.fetch_add(1, Ordering::Relaxed);
+                            assert_eq!(others, 0, "two callers hold the claim at once");
+                            let seen = marked.load(Ordering::Relaxed);
+                            marked.store(seen + 1, Ordering::Relaxed);
+                            holders.fetch_sub(1, Ordering::Relaxed);
+                            if gives_back {
+                                claim.give_back();
+                            }
+                            1
+                        })
+                    })
+                    .collect();
+                let took: Vec<usize> = callers
+                    .into_iter()
+                    .map(|caller| {
+                        caller
+                            .join()
+                            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                    })
+                    .collect();
+                let taken: usize = took.iter().sum();
+                assert!(taken >= 1, "neither of two callers took the claim");
+                assert_eq!(
+                    marked.load(Ordering::Relaxed),
+                    taken,
+                    "a caller lost what the one before it did"
+                );
+                // Held at the end by the caller that keeps it, if it took
+                // it, and free otherwise.
+                assert_eq!(claim.take(), took[1] == 0, "the claim's end");
+            });
+        }
     }
 }

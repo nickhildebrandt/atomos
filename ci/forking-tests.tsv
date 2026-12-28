@@ -296,6 +296,7 @@ atomos-ci	lib/atomos_ci	sweep::tests::the_machine_s_table_holds_a_process_as_it_
 atomos-ci	lib/atomos_ci	sweep::tests::the_members_are_what_cargo_says_and_its_faults_are_said	-	starts atomos-no-such-program, cargo
 atomos-ci	lib/atomos_ci	task::tests::a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment	-	starts git
 atomos-ci	lib/atomos_ci	task::tests::a_run_s_tree_is_named_where_its_objects_have_a_place	-	starts git
+atomos-ci	lib/atomos_ci	task::tests::the_driver_s_own_program_runs_the_loom_models_job	-	starts cargo
 atomos-ci	lib/atomos_ci	task::tests::the_entry_shows_its_task_on_the_process_s_own_streams	-	starts this test program
 atomos-ci	lib/atomos_ci	task::tests::the_fix_ends_in_one_while_anything_is_left_or_unread	-	starts git and rustfmt
 atomos-ci	lib/atomos_ci	task::tests::the_fix_writes_again_only_what_is_out_of_order	-	starts a fork of itself, never executing, git
@@ -372,7 +373,10 @@ atomos-ci	test/deps	the_real_cargo_deny_refuses_every_git_library_however_it_com
 atomos-ci	test/deps	the_real_cargo_deny_refuses_tracing_s_log_feature	-	starts cargo, git
 atomos-ci	test/deps	without_a_current_snapshot_the_advisories_are_not_judged_and_the_rest_is	-	starts cargo, git, install
 atomos-ci	test/doctests	each_compile_fail_block_fails_the_job_once_its_type_is_send	-	starts bash, cargo
+atomos-ci	test/loom	a_crate_without_models_a_failing_one_or_one_not_built_fails_the_job	-	starts cargo
 atomos-ci	test/loom	a_job_asked_to_end_is_cancelled	-	starts cargo
+atomos-ci	test/loom	crates_whose_models_pass_pass_the_job	-	starts cargo
+atomos-ci	test/loom	the_job_builds_where_its_setting_says	-	starts cargo
 atomos-ci	test/parts	a_part_s_events_open_with_what_it_is_and_hold_its_division	-	starts bash, git
 atomos-ci	test/parts	the_verdict_over_both_parts_runs_is_one_exit_code	-	starts bash, git
 atomos-ci	test/password_lists	a_job_asked_to_end_is_cancelled	-	starts sha256sum

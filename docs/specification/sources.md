@@ -273,6 +273,7 @@ entered by the block that adds it.
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
 | [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
+| [0435](../decisions/0435-loom-the-model-checker-of-interleavings.md) | - | in force | REQ-CI-6142, REQ-DEP-277 |
 
 ## Settled questions
 
@@ -1120,6 +1121,7 @@ entered by the block that adds it.
 | M0.552 | - | in force | owed: CI |
 | M0.577 | - | in force | REQ-CI-6144 |
 | M0.578 | - | in force | REQ-FORMAT-278 |
+| M0.568 | - | in force | REQ-CI-6142 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
 | M1.3 | 2026-12-22 | in force | none: writing rules into CONTRIBUTING, bookkeeping |
