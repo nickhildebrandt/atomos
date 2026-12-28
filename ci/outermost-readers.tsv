@@ -56,6 +56,7 @@ atomos_mdns::message::read	read_mdns_message	-	an mDNS datagram on a link: anybo
 atomos_reflect::mdns::Reflector::heard	reflect_mdns	-	an mDNS datagram the reflector hears on one network and may pass to another
 atomos_reflect::ssdp::Reflector::heard	reflect_ssdp	-	an SSDP datagram the reflector hears on one network and may pass to another
 atomos_network_manager::engine::lldp::read	read_lldp_frame	-	an LLDP frame on a link: the switch, or anybody on the segment
+atomos_intrusion_detection::decode::read	read_captured_frame	drive_packet_path	a frame a capture socket copies off a served network, which anyone on that network writes: the engine hands each frame to it first (`Engine::frame`), the 802.1Q tag the kernel took off beside it
 atomos_pppoe::discovery::read	read_pppoe_frame	dial_pppoe	a PPPoE access concentrator's discovery and session frames: anybody on the line's segment
 atomos_pppoe::ppp::read	read_ppp_packet	negotiate_ppp	PPP's negotiation and authentication packets from the provider's end
 atomos_acme::server::Server::handle	drive_acme_server	-	a client's requests to the ACME server; the driver hands a request's payload on as it came
