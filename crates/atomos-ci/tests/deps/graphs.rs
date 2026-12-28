@@ -327,13 +327,13 @@ impl Repository {
     }
 }
 
-/// Crates standing in for clap, `clap_builder`, regex and tss-esapi, by
-/// path, so that the real cargo-deny resolves their features and their
+/// Crates standing in for clap, `clap_builder`, regex, tss-esapi and loom,
+/// by path, so that the real cargo-deny resolves their features and their
 /// graph offline: clap's `color` on by default and handed to
 /// `clap_builder`'s, as the real crates have it, and tss-esapi depending on
 /// regex, as the real one does. Out of the workspace's members, as a crate
 /// of the registry is: cargo-deny turns on every feature of every member.
-pub(crate) const STAND_INS: [(&str, &str); 8] = [
+pub(crate) const STAND_INS: [(&str, &str); 10] = [
     (
         "stand-ins/clap_builder/Cargo.toml",
         "[package]\nname = \"clap_builder\"\nversion = \"4.6.7\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[features]\ncolor = []\n",
@@ -354,6 +354,11 @@ pub(crate) const STAND_INS: [(&str, &str); 8] = [
     ("stand-ins/clap/src/lib.rs", ""),
     ("stand-ins/regex/src/lib.rs", ""),
     ("stand-ins/tss-esapi/src/lib.rs", ""),
+    (
+        "stand-ins/loom/Cargo.toml",
+        "[package]\nname = \"loom\"\nversion = \"0.7.3\"\nedition = \"2024\"\nlicense = \"MIT\"\npublish = false\n",
+    ),
+    ("stand-ins/loom/src/lib.rs", ""),
 ];
 
 /// A dependency on the clap standing in, from a member, written `more`:
@@ -367,6 +372,7 @@ const STANDING_IN: &str = "\n[workspace.dependencies]\n\
      arguments = { package = \"clap\", path = \"stand-ins/clap\", default-features = false }\n\
      atomos-alpha = { path = \"crates/atomos-alpha\" }\n\
      clap = { path = \"stand-ins/clap\", default-features = false }\n\
+     loom = { path = \"stand-ins/loom\" }\n\
      regex = { path = \"stand-ins/regex\" }\n\
      tss-esapi = { path = \"stand-ins/tss-esapi\" }\n";
 
