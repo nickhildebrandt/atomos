@@ -1902,7 +1902,7 @@ fn the_machine_id_is_read_from_its_own_line_and_never_from_the_host_id_line() {
 fn an_absence_and_a_missing_family_are_asked_by_their_fields() {
     assert_eq!(
         about(&claim("path-absent", &["/atomos-no-such-path"])),
-        Answer::Ok
+        Answer::Ok(value("no such file or directory"))
     );
     assert!(matches!(
         about(&claim("path-absent", &["/"])),

@@ -2844,10 +2844,13 @@ fn modules() -> Vec<Expectation> {
     out
 }
 
-/// Bluetooth's address family, `AF_BLUETOOTH`: the family atomos 1.0 has
-/// none of (decision 0406), which the kernel answers `EAFNOSUPPORT` for
-/// while no module has registered it.
-pub const BLUETOOTH_FAMILY: u16 = atomos_syscall::net::AddressFamily::BLUETOOTH.raw();
+/// Bluetooth's address family, `AF_BLUETOOTH`, 31 in Linux's
+/// `include/linux/socket.h`: the family atomos 1.0 has none of (decision
+/// 0406), which the kernel answers `EAFNOSUPPORT` for while no module has
+/// registered it. A number of the kernel's, held to it where the kernel
+/// is asked (`atomos-testkit`'s Bluetooth guest), not a link to the
+/// system call crate the configuration does not depend on.
+pub const BLUETOOTH_FAMILY: u16 = 31;
 
 /// Where the kernel lists the Bluetooth controllers it drives: the class
 /// the Bluetooth stack registers as it loads, each controller a device of
