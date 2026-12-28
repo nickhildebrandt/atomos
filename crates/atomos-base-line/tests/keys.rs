@@ -152,6 +152,50 @@ fn an_input_is_linked_or_run_once_and_cited() {
     );
 }
 
+/// Verifies: REQ-BUILD-704. Technique: partition -- a switch's value
+/// naming the place of a declared input, of an undeclared one, and no
+/// input's place, each as the whole value, as one entry of a list and
+/// behind a flag. Oracle: the specification: a build is given its inputs
+/// at `/inputs/<recipe>` and nothing else there, so a path into an
+/// undeclared input's place, wherever in the value, would name nothing.
+#[test]
+fn a_switch_names_the_place_of_a_declared_input_alone() {
+    let with = |value: &str, inputs: &str| {
+        let text = text_of("xz").replacen(
+            "    switches:\n",
+            &format!(
+                "    switches:\n      - variable: ac_cv_place\n        value: {value}\n        \
+                 verified_in: [configure.ac:1]\n        reason: {{row: M24.18}}\n        \
+                 output: ac_cv_place\n"
+            ),
+            1,
+        );
+        read("xz", &format!("{text}{inputs}"))
+    };
+    with("/inputs/zlib-rs/usr", INPUTS).expect("a declared input's place");
+    with("/usr/lib", "").expect("no input's place");
+    let refused = atomos_error::said(
+        &with("/inputs/pcre2/usr", INPUTS).expect_err("an undeclared input's place"),
+    );
+    assert!(
+        refused.contains("ac_cv_place=/inputs/pcre2/usr: its value names /inputs/pcre2,"),
+        "{refused}"
+    );
+    with("/usr;/inputs/zlib-rs/usr", INPUTS).expect("a declared input's place in a list");
+    with("-I/inputs/zlib-rs/usr/include", INPUTS).expect("a declared input's place by a flag");
+    for (value, place) in [
+        ("/usr;/inputs/pcre2/usr", "/inputs/pcre2"),
+        ("-I/inputs/pcre2/usr/include", "/inputs/pcre2"),
+        ("/inputs/zlib-rs/usr;/inputs/pcre2/usr", "/inputs/pcre2"),
+    ] {
+        let refused = atomos_error::said(&with(value, INPUTS).expect_err("an undeclared place"));
+        assert!(
+            refused.contains(&format!("ac_cv_place={value}: its value names {place},")),
+            "{refused}"
+        );
+    }
+}
+
 /// Verifies: REQ-BUILD-704. Technique: state transition -- an input not
 /// built yet, then built, then one more given than declared. Oracle: the
 /// invariant that what is laid for a build is what its key holds: each
@@ -553,9 +597,13 @@ fn each_input_is_found_at_its_own_place() {
             .iter()
             .all(|(name, _)| name != "PKG_CONFIG_PATH")
     );
-    // Without inputs: no directory at all, the environment's none.
+    // Without inputs: no directory at all, the environment's none; with
+    // them, the declared inputs' places alone.
     for recipe in atomos_base_line::recipes().expect("the line's recipes") {
         let alone = plan(&recipe, &BASE);
+        let declared: Vec<String> = (recipe.inputs.iter())
+            .map(|input| format!("/inputs/{}/", input.recipe))
+            .collect();
         let searched: Vec<&str> = (alone.environment.iter())
             .filter(|(name, _)| name.starts_with("PKG_CONFIG"))
             .map(|(name, value)| {
@@ -563,12 +611,29 @@ fn each_input_is_found_at_its_own_place() {
                 value.as_str()
             })
             .collect();
-        assert_eq!(searched, [""], "{}", recipe.name);
-        assert!(
-            (alone.environment.iter()).all(|(_, value)| !value.contains("/inputs/")),
-            "{}",
-            recipe.name
-        );
+        if declared.is_empty() {
+            assert_eq!(searched, [""], "{}", recipe.name);
+        } else {
+            let places: Vec<&str> = searched.iter().flat_map(|value| value.split(':')).collect();
+            assert!(
+                places.iter().all(|place| declared
+                    .iter()
+                    .any(|input| place.starts_with(input.as_str()))),
+                "{}: {places:?}",
+                recipe.name
+            );
+        }
+        let named_places = (alone.environment.iter())
+            .flat_map(|(_, value)| value.match_indices("/inputs/").map(|(at, _)| &value[at..]));
+        for named in named_places {
+            assert!(
+                declared
+                    .iter()
+                    .any(|input| named.starts_with(input.as_str())),
+                "{}: {named}",
+                recipe.name
+            );
+        }
         let cmake = alone
             .steps
             .iter()

@@ -1,0 +1,121 @@
+# Run 4 (atomos-build3, 2026-12-28): elfutils by Clang 23.1.8 under the profile with --gc-sections, no test built; GCC 14's builds beside it; Mesa built against the planned one
+
+## The builds (attempts.txt)
+
+profile CFLAGS: -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+planned CFLAGS: -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections -fstrict-flex-arrays=2; LDFLAGS: -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+elfutils clang-l3 (clang): exit 2, 13 errors
+     11 error: array index  is past the end of the array (that has type 'struct Elf_Scn[]') [-Werror,-Warray-bounds]
+      1 error: array index  is past the end of the array (that has type 'const char[]') [-Werror,-Warray-bounds]
+      1 error: array index  is past the end of the array (that has type 'char[]') [-Werror,-Warray-bounds]
+      1 elf_newscn.c:115
+      1 elf_getshdrstrndx.c:98
+      1 elf_getshdrstrndx.c:165
+      1 elf_getshdrstrndx.c:163
+      1 elf_getshdrstrndx.c:100
+      1 dwfl_segment_report_module.c:752
+      1 dwfl_segment_report_module.c:726
+elfutils clang-l2 (clang): exit 0, 0 errors
+elfutils gcc-l2 (gcc): exit 0, 0 errors
+elfutils gcc-former (gcc): exit 0, 0 errors
+planned compiler: clang
+elfutils -O3 (clang): exit 0
+symbols libelf/libelf.so: former 120, planned 120, differing 0
+abidiff libelf/libelf.so: exit 0
+size libelf/libelf.so: former 1014688 planned 911928
+symbols libdw/libdw.so: former 296, planned 296, differing 0
+abidiff libdw/libdw.so: exit 4
+size libdw/libdw.so: former 4735888 planned 4069640
+symbols libasm/libasm.so: former 32, planned 32, differing 0
+abidiff libasm/libasm.so: exit 0
+size libasm/libasm.so: former 216896 planned 202288
+
+## Clang, level 3: every error line
+
+elf32_newphdr.c:101:6: error: array index 0 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+./elf32_newphdr.c:101:6: error: array index 0 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+elf_newscn.c:115:7: error: array index 0 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+elf32_updatenull.c:200:10: error: array index 1 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+./elf32_updatenull.c:200:10: error: array index 1 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+elf_getshdrstrndx.c:98:12: error: array index 0 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+elf_getshdrstrndx.c:100:11: error: array index 0 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+elf_getshdrstrndx.c:163:12: error: array index 0 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+elf_getshdrstrndx.c:165:11: error: array index 0 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+./elf32_offscn.c:62:20: error: array index 0 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+elf32_offscn.c:62:20: error: array index 0 is past the end of the array (that has type 'struct Elf_Scn[0]') [-Werror,-Warray-bounds]
+dwfl_segment_report_module.c:726:12: error: array index 0 is past the end of the array (that has type 'const char[0]') [-Werror,-Warray-bounds]
+dwfl_segment_report_module.c:752:23: error: array index 0 is past the end of the array (that has type 'char[0]') [-Werror,-Warray-bounds]
+
+## abidiff, the former plan (GCC, level 2, no --gc-sections) against the planned (Clang, level 2, --gc-sections): libelf.so
+
+Functions changes summary: 0 Removed, 0 Changed (66 filtered out), 0 Added functions
+Variables changes summary: 0 Removed, 0 Changed, 0 Added variable
+
+
+## abidiff, the former plan (GCC, level 2, no --gc-sections) against the planned (Clang, level 2, --gc-sections): libdw.so
+
+Functions changes summary: 0 Removed, 2 Changed (225 filtered out), 0 Added functions
+Variables changes summary: 0 Removed, 0 Changed, 0 Added variable
+
+2 functions with some indirect sub-type change:
+
+  [C] 'function Dwfl_Module* _compat_without_add_p_vaddr_dwfl_report_elf(Dwfl*, const char*, const char*, int, GElf_Addr)' at dwfl_report_elf.c:338:1 has some indirect sub-type changes:
+    Please note that the exported symbol of this function is dwfl_report_elf@ELFUTILS_0.122
+    return type changed:
+      in pointed to type 'typedef Dwfl_Module' at libdwfl.h:39:1:
+        underlying type 'struct Dwfl_Module' at libdwflP.h:169:1 changed:
+          type size hasn't changed
+          1 data member changes (15 filtered):
+            type of 'Dwfl* dwfl' changed:
+              in pointed to type 'typedef Dwfl' at libdwfl.h:36:1:
+                underlying type 'struct Dwfl' at libdwflP.h:117:1 changed:
+                  type size hasn't changed
+                  1 data member changes (5 filtered):
+                    type of 'Dwfl_Process* process' changed:
+                      in pointed to type 'typedef Dwfl_Process' at libdwflP.h:45:1:
+                        underlying type 'struct Dwfl_Process' at libdwflP.h:235:1 changed:
+                          type size hasn't changed
+                          1 data member changes (2 filtered):
+                            type of 'ebl* ebl' changed:
+                              in pointed to type 'struct ebl' at libeblP.h:38:1:
+                                type size hasn't changed
+                                1 data member changes (18 filtered):
+                                  type of 'int (* return_value_location)(Dwarf_Die*, const Dwarf_Op**)' changed:
+                                    in pointed to type 'function type int (Dwarf_Die*, const Dwarf_Op**)':
+                                      parameter 1 of type 'Dwarf_Die*' has sub-type changes:
+                                        in pointed to type 'typedef Dwarf_Die' at libdw.h:146:1:
+                                          underlying type 'struct Dwarf_Die' at libdw.h:138:1 changed:
+                                            type size hasn't changed
+                                            1 data member change:
+                                              type of 'Dwarf_CU* cu' changed:
+                                                in pointed to type 'struct Dwarf_CU' at libdwP.h:392:1:
+                                                  type size hasn't changed
+                                                  1 data member changes (4 filtered):
+                                                    type of 'Dwarf* dbg' changed:
+                                                      in pointed to type 'typedef Dwarf' at libdw.h:241:1:
+                                                        underlying type 'struct Dwarf' at libdwP.h:161:1 changed:
+                                                          type size hasn't changed
+                                                          1 data member insertion:
+                                                            'Dwarf_OOM oom_handler', at offset 5312 (in bits) at libdwP.h:291:1
+                                                          no data member changes (16 filtered);
+
+  [C] 'function void dwarf_new_oom_handler(Dwarf*)' at libdw_alloc.c:136:1 has some indirect sub-type changes:
+    return type changed:
+      entity changed from 'void' to 'typedef Dwarf_OOM' at libdw.h:245:1
+      type size changed from 0 to 64 (in bits)
+    parameter 2 of type 'typedef Dwarf_OOM' was added
+
+
+## abidiff, the former plan (GCC, level 2, no --gc-sections) against the planned (Clang, level 2, --gc-sections): libasm.so
+
+Functions changes summary: 0 Removed, 0 Changed (25 filtered out), 0 Added functions
+Variables changes summary: 0 Removed, 0 Changed, 0 Added variable
+
+
+## Mesa's libgallium (radeonsi) against the planned libelf
+
+3826:Run-time dependency libelf found: YES 0.197
+libgallium asks libelf for 12 versioned symbols; not defined by the planned libelf: 0
+elf_end@ELFUTILS_1.0 elf_errmsg@ELFUTILS_1.0 elf_errno@ELFUTILS_1.0 elf_getdata@ELFUTILS_1.0 elf_getscn@ELFUTILS_1.0 elf_getshdrnum@ELFUTILS_1.5 elf_getshdrstrndx@ELFUTILS_1.5 elf_memory@ELFUTILS_1.0 elf_ndxscn@ELFUTILS_1.0 elf_nextscn@ELFUTILS_1.0 elf_strptr@ELFUTILS_1.0 elf_version@ELFUTILS_1.0 
+ldd -r exit 0, undefined: 0
+	libelf.so.1 => <the planned elfutils>/usr/lib/libelf.so.1 (0x00007faef7f06000)

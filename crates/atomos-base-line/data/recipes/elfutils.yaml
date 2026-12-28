@@ -1,0 +1,151 @@
+# elfutils 0.197: libelf and libdw, and the eu- programs. Consumers: Mesa,
+# whose radeonsi requires libelf (mesa meson.build:2165-2175@mesa-26.3.3)
+# and whose AMD code links it wherever it is found -- radv among it
+# (src/amd/common/meson.build:225, src/amd/vulkan/meson.build:291) --
+# and the kernel's build tools
+# (objtool, resolve_btfids, pahole's DWARF reading; kernelline) -- one
+# recipe for both.
+# Compression: zlib is required (configure.ac:475-479) and zstd reads and
+# writes ELF sections compressed by it (ELFCOMPRESS_ZSTD); bzip2 and xz
+# only reach libdwfl's reading of files compressed whole
+# (m4/zip.m4:1-7), which no consumer of the line does, so they are off.
+# debuginfod is off, the server and the client library alike: the client
+# fetches debug information over the network by URLs from the environment
+# (configure.ac:985-1060), which no part of atomos does at run time.
+# Built by Clang, as every recipe is: its libraries build so, and nothing
+# of the release needs GCC (measurement 0468, run 4; the coordinator's
+# ruling of 2026-12-28). Its one departure from the profile's protection,
+# the owner's (D-20261227-1936, Nick, 2026-12-27 19:36: from its official
+# release, with an exception for -fstrict-flex-arrays): the release indexes
+# trailing arrays declared [0] past their declared size -- libelf's sections,
+# struct Elf_Scn data[0] (libelf/libelfP.h:258), libdw's lines,
+# struct Dwarf_Line_s info[0] of Dwarf_Lines (libdw/libdwP.h:353), and
+# files, struct Dwarf_Fileinfo_s info[0] of Dwarf_Files
+# (libdw/libdwP.h:318), and further [0] arrays of libdw and libdwfl --
+# which -fstrict-flex-arrays=3 makes out of bounds: 13 errors by Clang 23
+# on libelf's sections and libdwfl's [0] strings (-Werror=array-bounds,
+# its own -Werror, configure.ac:601-632; GCC 14 finds 249). Level 2 takes
+# a trailing [0] as flexible and still bounds every other array; it
+# builds, and is the strongest level that does (measurement 0468), so it
+# stands in level 3's place, every other protection of the profile kept,
+# section collection at its link among them. A test refuses the departure
+# on any other release: each new one is built under level 3 first.
+# Only libelf is shipped (Mesa's); libdw, libasm and the eu- programs are
+# what the kernel's tools build against and run at build time.
+name: elfutils
+version: "0.197"
+tag: elfutils-0.197
+released: 2026-10-19T23:57:22Z
+licence:
+  expression: (GPL-2.0-or-later OR LGPL-3.0-or-later) AND GPL-3.0-or-later
+  verified_in: ["libelf/libelf.h:1-27", "COPYING:1-674", "COPYING-GPLV2:1-339", "COPYING-LGPLV3:1-165"]
+source:
+  url: https://sourceware.org/elfutils/ftp/0.197/elfutils-0.197.tar.bz2
+  sha256: 1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904
+  size: 12225442
+  signature:
+    url: https://sourceware.org/elfutils/ftp/0.197/elfutils-0.197.tar.bz2.sig
+    over: file
+    key:
+      file: elfutils.asc
+      sha256: 059f1e41b889898872f1c8cf3c5b2835d6992fe2ac3a195c72c82148caecf1d8
+watch:
+  listing: https://sourceware.org/elfutils/ftp/
+  fixes_in: series
+build:
+  autotools:
+    switches:
+      - with: zlib
+        verified_in: ["configure.ac:475-479", "m4/zip.m4:5-18"]
+        reason: {row: M24.17}
+        conditional: ZLIB
+      - with: zstd
+        verified_in: ["configure.ac:498-500", "m4/zip.m4:5-18"]
+        reason: {row: M24.17}
+        conditional: ZSTD
+      - without: bzlib
+        verified_in: ["configure.ac:483-489", "m4/zip.m4:5-18"]
+        reason: {row: M24.17}
+        conditional: BZLIB
+      - without: lzma
+        verified_in: ["configure.ac:490-497", "m4/zip.m4:5-18"]
+        reason: {row: M24.17}
+        conditional: LZMA
+      - disable: libdebuginfod
+        verified_in: ["configure.ac:987", "configure.ac:1052"]
+        reason: {row: M24.17}
+        conditional: LIBDEBUGINFOD
+      - disable: debuginfod
+        verified_in: ["configure.ac:988", "configure.ac:1056"]
+        reason: {row: M24.17}
+        conditional: DEBUGINFOD
+inputs:
+  - link: zlib-rs
+    verified_in: ["configure.ac:475-479"]
+  - link: zstd
+    verified_in: ["configure.ac:498-500"]
+profile:
+  # Tuning row (M24.55): its departures are its row; its level is its
+  # project's release as it is. Its configure sets no level of its own:
+  # Autoconf's -O2 (configure:5475, 5481) stands, its own flags adding
+  # warnings alone (config/eu.am:132) and _FORTIFY_SOURCE where the CFLAGS
+  # name none (configure.ac:256-282). Measured (measurement 0457;
+  # basebuildplan section 5.2 names none): libdw reading DWARF,
+  # eu-readelf -w, -O3 against -O2 -- by Clang as planned (run 4) 0.27 %
+  # fewer instructions and processor time x0.996 [0.955, 1.050], its A/A
+  # twin x1.022; by GCC (runs 1 to 3) 0.12 % fewer and x0.955, x0.964 and
+  # x0.974: no resolved gain of 3 %, so no departure of its level.
+  departures:
+    - remove: -fstrict-flex-arrays=3
+      add: -fstrict-flex-arrays=2
+      measurement: 468
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:5475,5481", "config/eu.am:132"]
+check:
+  none: "a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8); its tests are built by make check alone, which the plan does not run"
+outputs:
+  runtime:
+    - file: /usr/lib/libelf-0.197.so
+      mode: "0644"
+    - link: /usr/lib/libelf.so.1
+      target: libelf-0.197.so
+  development:
+    - directory: /usr/bin
+    - file: /usr/include/dwarf.h
+      mode: "0644"
+    - directory: /usr/include/elfutils
+    - file: /usr/include/gelf.h
+      mode: "0644"
+    - file: /usr/include/libelf.h
+      mode: "0644"
+    - file: /usr/include/nlist.h
+      mode: "0644"
+    - file: /usr/lib/libasm-0.197.so
+      mode: "0644"
+    - file: /usr/lib/libasm.a
+      mode: "0644"
+    - link: /usr/lib/libasm.so
+      target: libasm.so.1
+    - link: /usr/lib/libasm.so.1
+      target: libasm-0.197.so
+    - file: /usr/lib/libdw-0.197.so
+      mode: "0644"
+    - file: /usr/lib/libdw.a
+      mode: "0644"
+    - link: /usr/lib/libdw.so
+      target: libdw.so.1
+    - link: /usr/lib/libdw.so.1
+      target: libdw-0.197.so
+    - file: /usr/lib/libelf.a
+      mode: "0644"
+    - link: /usr/lib/libelf.so
+      target: libelf.so.1
+    - file: /usr/lib/pkgconfig/libdw.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libelf.pc
+      mode: "0644"
+    - directory: /usr/share/locale
+    - directory: /usr/share/man

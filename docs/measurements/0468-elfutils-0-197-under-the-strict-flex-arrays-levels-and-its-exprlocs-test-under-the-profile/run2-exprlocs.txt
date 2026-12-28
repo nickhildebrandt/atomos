@@ -1,0 +1,65 @@
+# Run 2 (atomos-build10): what run-exprlocs-self.sh and varlocs met, per arm
+
+== up-plain: CFLAGS=[default] LDFLAGS=[] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+-- tests/run-exprlocs-self.sh.log:
+PASS run-exprlocs-self.sh (exit status: 0)
+-- functions (DW_TAG_subprogram) of libelf.so whose DW_AT_low_pc is 0: 0
+
+== up-sec: CFLAGS=[-g -O2 -ffunction-sections -fdata-sections] LDFLAGS=[] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+-- tests/run-exprlocs-self.sh.log:
+PASS run-exprlocs-self.sh (exit status: 0)
+-- functions (DW_TAG_subprogram) of libelf.so whose DW_AT_low_pc is 0: 0
+
+== up-gconly: CFLAGS=[-g -O2] LDFLAGS=[-Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+-- tests/run-exprlocs-self.sh.log:
+PASS run-exprlocs-self.sh (exit status: 0)
+-- functions (DW_TAG_subprogram) of libelf.so whose DW_AT_low_pc is 0: 0
+
+== up-gc: CFLAGS=[-g -O2 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+-- tests/run-exprlocs-self.sh.log:
+/work/up-gc/tests/varlocs: dwarf_cfi_addrframe 0x0: no matching address range
+*** failure in /work/up-gc/tests/varlocs --exprlocs -e /work/up-gc/libelf/libelf.so
+FAIL run-exprlocs-self.sh (exit status: 1)
+-- functions (DW_TAG_subprogram) of libelf.so whose DW_AT_low_pc is 0: 3 eu_tdelete eu_tfind eu_tsearch
+
+== f2: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=2 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+-- tests/run-exprlocs-self.sh.log:
+/work/f2/tests/varlocs: dwarf_cfi_addrframe 0x0: no matching address range
+*** failure in /work/f2/tests/varlocs --exprlocs -e /work/f2/libelf/libelf.so
+FAIL run-exprlocs-self.sh (exit status: 1)
+-- functions (DW_TAG_subprogram) of libelf.so whose DW_AT_low_pc is 0: 3 eu_tdelete eu_tfind eu_tsearch
+
+== f2-nogc: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=2 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+-- tests/run-exprlocs-self.sh.log:
+(the whole suite ran: see run2-build10.txt)
+-- functions (DW_TAG_subprogram) of libelf.so whose DW_AT_low_pc is 0: 0
+
+== f2: the first of them in libelf.so's DWARF (readelf --debug-dump=info), as varlocs met it
+ <1><8a743>: Abbrev Number: 14 (DW_TAG_subprogram)
+    <8a744>   DW_AT_external    : 1
+    <8a744>   DW_AT_name        : (indirect string, offset: 0x3e8a): eu_tdelete
+    <8a748>   DW_AT_decl_file   : 1
+    <8a748>   DW_AT_decl_line   : 55
+    <8a749>   DW_AT_decl_column : 7
+    <8a749>   DW_AT_prototyped  : 1
+    <8a749>   DW_AT_type        : <0x8a553>
+    <8a74d>   DW_AT_low_pc      : 0
+    <8a755>   DW_AT_high_pc     : 0x9
+    <8a75d>   DW_AT_frame_base  : 1 byte block: 9c     (DW_OP_call_frame_cfa)
+    <8a75f>   DW_AT_call_all_calls: 1
+    <8a75f>   DW_AT_sibling     : <0x8a7ca>
+
+== f2: varlocs --exprlocs -e libelf/libelf.so, its error and the last lines it printed
+tests/varlocs: dwarf_cfi_addrframe 0x0: no matching address range
+        call_value (exprloc) {entry_value(1) {reg4}}
+  [8a743] subprogram "eu_tdelete"
+    external (flag_present)
+    name (strp)
+    decl_file (implicit_const)
+    decl_line (data1)
+    decl_column (implicit_const)
+    prototyped (flag_present)
+    type (ref4)
+    low_pc (addr)
+    high_pc (data8)
+    frame_base (exprloc) {call_frame_cfa

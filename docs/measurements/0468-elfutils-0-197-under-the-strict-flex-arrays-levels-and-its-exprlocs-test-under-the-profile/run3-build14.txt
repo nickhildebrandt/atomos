@@ -1,0 +1,64 @@
+# Run 3 (atomos-build14): elfutils in the lab's chain, as its recipe plans it, and Mesa built against it
+
+plan CFLAGS: -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+elfutils under the profile unchanged: exit 2
+     32 error: array subscript cnt is outside array bounds of 'struct Elf_Scn[]' [-Werror=array-bounds=]
+     19 error: array subscript idx is outside array bounds of 'struct Elf_Scn[]' [-Werror=array-bounds=]
+      6 error: array subscript  is outside array bounds of 'struct Elf_Scn[]' [-Werror=array-bounds=]
+      5 error: array subscript <unknown> is outside array bounds of 'struct Elf_Scn[]' [-Werror=array-bounds=]
+plan errors: 62
+planned CFLAGS: -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections -fstrict-flex-arrays=2; LDFLAGS: -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed
+elfutils as planned (-O2, -fstrict-flex-arrays=2, no --gc-sections): exit 0
+elfutils -fstrict-flex-arrays=2 with --gc-sections: exit 0
+size libelf/libelf.so: no-gc 1014672 gc 1014528; text no-gc 75241 gc 75193
+size libdw/libdw.so: no-gc 4735824 gc 4712864; text no-gc 383641 gc 372793
+size libasm/libasm.so: no-gc 216880 gc 216792; text no-gc 14152 gc 13944
+size src/readelf: no-gc 2743152 gc 2742920; text no-gc 302566 gc 302502
+elfutils -O3, -fstrict-flex-arrays=2: exit 0
+
+-- make check of the plan (tests/test-suite.log):
+# TOTAL: 267
+# PASS:  258
+# SKIP:  9
+# XFAIL: 0
+# FAIL:  0
+# XPASS: 0
+# ERROR: 0
+SKIP: run-readelf-compressed.sh
+SKIP: run-backtrace-native-biarch.sh
+SKIP: run-backtrace-native-core-biarch.sh
+SKIP: run-lfs-symbols.sh
+SKIP: run-eu-search-cfi.sh
+SKIP: run-eu-search-macros.sh
+SKIP: run-eu-search-lines.sh
+SKIP: run-eu-search-die.sh
+SKIP: run-dwflst-tracker-concurrent.sh
+
+-- the chain after it (the lab's inner.log):
+== elfutils installed: 214 entries
+== spirv-headers: cmake
+ctest exit 0
+== spirv-headers installed: 101 entries
+== spirv-tools: cmake -DSPIRV-Headers_SOURCE_DIR=/usr -DSPIRV_SKIP_EXECUTABLES=ON
+== spirv-tools installed: 44 entries
+== spirv-llvm-translator: cmake -DLLVM_DIR=/opt/llvm/lib/cmake/llvm -DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=/usr
+== spirv-llvm-translator installed: 12 entries
+== vulkan-headers: cmake
+ctest exit 0
+== vulkan-headers installed: 78 entries
+== vulkan-loader: cmake -DBUILD_WSI_XCB_SUPPORT=OFF -DBUILD_WSI_XLIB_SUPPORT=OFF -DBUILD_WSI_XLIB_XRANDR_SUPPORT=OFF
+== vulkan-loader installed: 12 entries
+== mesa-clc: meson setup -Dplatforms= -Dgallium-drivers= -Dvulkan-drivers= -Dglx=disabled -Dopengl=false -Dmesa-clc=enabled -Dinstall-mesa-clc=true -Dllvm=enabled -Dshared-llvm=disabled -Dcpp_rtti=false -Dspirv-tools=enabled -Dzlib=disabled
+== mesa-clc installed: 4 entries
+== mesa: meson setup -Dplatforms=wayland -Dgallium-drivers=iris,radeonsi,virgl -Dvulkan-drivers=intel,amd -Dvulkan-layers=device-select -Degl=enabled -Dgbm=enabled -Dgles2=enabled -Dglx=disabled -Dglvnd=enabled -Dgallium-va=enabled -Dvideo-codecs=av1dec,av1enc,vp9dec,jpegdec -Dllvm=disabled -Damd-use-llvm=false -Dmesa-clc=system -Dshader-cache=enabled -Dzstd=enabled -Dexpat=enabled -Dallow-kcmp=enabled -Dintel-rt=enabled -Dbuild-tests=true
+Ok:                 78
+Expected Fail:      0
+Fail:               0
+Skipped:            0
+Timeout:            0
+meson test exit 0
+== mesa installed: 39 entries
+mesa -O2: exit 0
+mesa-shim: exit 0
+== done 2026-12-27T19:27:03Z
+inner exit 0

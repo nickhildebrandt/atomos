@@ -1,0 +1,83 @@
+gcc: gcc (Debian 14.2.0-19) 14.2.0; ld: GNU ld (GNU Binutils for Debian) 2.44
+== up-plain: CFLAGS=[default] LDFLAGS=[] ARGS=[]
+up-plain: make exit 0, 0 error lines
+up-plain: make check exit 0
+# TOTAL: 267 # PASS:  257 # SKIP:  10 # XFAIL: 0 # FAIL:  0 # XPASS: 0 # ERROR: 0
+up-plain: varlocs on libelf.so exit 127
+tests/varlocs: error while loading shared libraries: libdw.so.1: cannot open shared object file: No such file or directory
+up-plain: DW_AT_low_pc 0 in libelf.so's DWARF: 0
+== up-args: CFLAGS=[default] LDFLAGS=[] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+up-args: make exit 0, 0 error lines
+up-args: make check exit 0
+# TOTAL: 267 # PASS:  257 # SKIP:  10 # XFAIL: 0 # FAIL:  0 # XPASS: 0 # ERROR: 0
+up-args: varlocs on libelf.so exit 127
+tests/varlocs: error while loading shared libraries: libdw.so.1: cannot open shared object file: No such file or directory
+up-args: DW_AT_low_pc 0 in libelf.so's DWARF: 0
+== flex3: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+flex3: make exit 2, 249 error lines
+     70 error: array subscript cnt is outside array bounds of ‘struct Elf_Scn[]’ [-Werror=array-bounds=]
+     20 error: array subscript  is outside array bounds of ‘struct Elf_Scn[]’ [-Werror=array-bounds=]
+     19 error: array subscript idx is outside array bounds of ‘struct Elf_Scn[]’ [-Werror=array-bounds=]
+     16 error: array subscript cnt is outside array bounds of ‘struct Dwarf_Line_s[]’ [-Werror=array-bounds=]
+     14 error: array subscript <unknown> is outside array bounds of ‘struct Dwarf_Fileinfo_s[]’ [-Werror=array-bounds=]
+     13 error: array subscript <unknown> is outside array bounds of ‘struct Dwarf_Line_s[]’ [-Werror=array-bounds=]
+     18 elf_strptr.c:84
+     12 elf_end.c:159
+      9 dwarf_getsrc_file.c:87
+      7 dwfl_module_getsrc_file.c:90
+      5 dwfl_module_getsrc_file.c:46
+      5 dwfl_lineinfo.c:44
+      3 dwfl_lineinfo.c:59
+      3 dwarf_entry_breakpoints.c:79
+      3 dwarf_entry_breakpoints.c:75
+      3 ../lib/system.h:279
+      2 elf_newscn.c:66
+      2 elf_getshdrnum.c:65
+== flex2: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=2 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+flex2: make exit 0, 0 error lines
+flex2: make check exit 2
+# TOTAL: 267 # PASS:  256 # SKIP:  10 # XFAIL: 0 # FAIL:  1 # XPASS: 0 # ERROR: 0
+FAIL: run-exprlocs-self.sh
+flex2: varlocs on libelf.so exit 127
+tests/varlocs: error while loading shared libraries: libdw.so.1: cannot open shared object file: No such file or directory
+flex2: DW_AT_low_pc 0 in libelf.so's DWARF: 0
+== flex1: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=1 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+flex1: make exit 0, 0 error lines
+flex1: make check exit 2
+# TOTAL: 267 # PASS:  256 # SKIP:  10 # XFAIL: 0 # FAIL:  1 # XPASS: 0 # ERROR: 0
+FAIL: run-exprlocs-self.sh
+flex1: varlocs on libelf.so exit 127
+tests/varlocs: error while loading shared libraries: libdw.so.1: cannot open shared object file: No such file or directory
+flex1: DW_AT_low_pc 0 in libelf.so's DWARF: 0
+== f1-nogc: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=1 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+f1-nogc: make exit 0, 0 error lines
+f1-nogc: run-exprlocs-self.sh: make check exit 2
+f1-nogc: varlocs on libelf.so exit 127
+/inner-elf.sh: line 31: tests/varlocs: No such file or directory
+f1-nogc: DW_AT_low_pc 0 in libelf.so's DWARF: 0
+== f1-nosections: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=1] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+f1-nosections: make exit 0, 0 error lines
+f1-nosections: run-exprlocs-self.sh: make check exit 2
+f1-nosections: varlocs on libelf.so exit 127
+/inner-elf.sh: line 31: tests/varlocs: No such file or directory
+f1-nosections: DW_AT_low_pc 0 in libelf.so's DWARF: 0
+== f1-nozero: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -fstrict-flex-arrays=1 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+f1-nozero: make exit 0, 0 error lines
+f1-nozero: run-exprlocs-self.sh: make check exit 2
+f1-nozero: varlocs on libelf.so exit 127
+/inner-elf.sh: line 31: tests/varlocs: No such file or directory
+f1-nozero: DW_AT_low_pc 0 in libelf.so's DWARF: 0
+== f1-nocf: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -ftrivial-auto-var-init=zero -fstrict-flex-arrays=1 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+f1-nocf: make exit 0, 0 error lines
+f1-nocf: run-exprlocs-self.sh: make check exit 2
+f1-nocf: varlocs on libelf.so exit 127
+/inner-elf.sh: line 31: tests/varlocs: No such file or directory
+f1-nocf: DW_AT_low_pc 0 in libelf.so's DWARF: 0
+== up-gc: CFLAGS=[-g -O2 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+up-gc: make exit 0, 0 error lines
+up-gc: run-exprlocs-self.sh: make check exit 2
+up-gc: varlocs on libelf.so exit 127
+/inner-elf.sh: line 31: tests/varlocs: No such file or directory
+up-gc: DW_AT_low_pc 0 in libelf.so's DWARF: 0
+== done 2026-12-27T18:47:15Z
+inner exit 0

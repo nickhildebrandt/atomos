@@ -670,7 +670,7 @@ fn a_toolchain_build_says_how_its_project_builds_it() {
         ),
         (
             format!("autotools:\n  switches:\n    - variable: 1a\n      value: b\n{reason}"),
-            "1a: a variable's name is a letter or _",
+            "1a: a configure variable's name is a letter or _",
         ),
         (
             format!(
@@ -1308,6 +1308,11 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         ("cmake:\n", "set: X:BOOL\n      value: ON", 3),
         (CARGO, "enable: a,b", 4),
         (KERNEL, "enable: A/B", 7),
+        (
+            variables.as_str(),
+            "variable: --file\n      value: x.mk",
+            13,
+        ),
     ] {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(
@@ -1343,27 +1348,27 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
             "enable: A-B",
             "a kernel switch's symbol is letters, digits and _",
         ),
+        // A variable's name, of a Makefile, of configure's cache or of a
+        // CMake project, by its tool's grammar: make's and the shell's
+        // take no -, CMake's does.
+        (
+            variables.as_str(),
+            "variable: A-B\n      value: x",
+            "a makefile switch's variable is a letter or _",
+        ),
+        (
+            "autotools:\n",
+            "variable: 1a\n      value: x",
+            "a configure variable's name is a letter or _",
+        ),
+        (
+            "cmake:\n",
+            "variable: A+B\n      value: x",
+            "a cmake variable's name is a letter, digit or _",
+        ),
     ] {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(at(&refused, says), 1, "{written}");
-    }
-    // A variable's name, of a Makefile or of configure's cache, at the
-    // switch's own line.
-    for (kind, written, line) in [
-        (
-            variables.as_str(),
-            "variable: --file\n      value: x.mk",
-            13,
-        ),
-        (variables.as_str(), "variable: A-B\n      value: x", 13),
-        ("autotools:\n", "variable: 1a\n      value: x", 3),
-    ] {
-        let refused = switch(kind, written).expect_err(written);
-        assert_eq!(
-            at(&refused, "a variable's name is a letter or _"),
-            line,
-            "{written}"
-        );
     }
     // What each takes passes.
     for (kind, written) in [
@@ -1376,6 +1381,10 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         // build system's (the owner's refusals, tested apart).
         ("meson:\n", "enable: man"),
         ("cmake:\n", "set: BUILD_SHARED_LIBS\n      value: ON"),
+        (
+            "cmake:\n",
+            "variable: SPIRV-Headers_SOURCE_DIR\n      value: /inputs/spirv-headers/usr",
+        ),
         (MAKE, "enable: ssl3-method"),
         (CARGO, "enable: c-allocator"),
         (KERNEL, "enable: DEBUG_INFO_BTF"),

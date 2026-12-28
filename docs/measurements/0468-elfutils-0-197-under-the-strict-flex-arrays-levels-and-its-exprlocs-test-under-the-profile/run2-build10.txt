@@ -1,0 +1,93 @@
+gcc: gcc (Debian 14.2.0-19) 14.2.0; ld: GNU ld (GNU Binutils for Debian) 2.44
+== up-plain: CFLAGS=[default] LDFLAGS=[] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+up-plain: make exit 0, 0 error lines
+up-plain: run-exprlocs-self.sh: make check exit 0
+PASS: run-exprlocs-self.sh
+up-plain: varlocs on libelf.so exit 0
+-- last DIEs before it:
+        location (exprloc) {reg5}
+        call_value (exprloc) {entry_value(1) {reg5}}
+      [8b07b] call_site_parameter
+        location (exprloc) {reg4}
+        call_value (exprloc) {entry_value(1) {reg4}}
+      [8b082] call_site_parameter
+        location (exprloc) {reg1}
+        call_value (exprloc) {entry_value(1) {reg1}}
+up-plain: DW_AT_low_pc of 0 in libelf.so's DWARF: 0; subprograms: 794
+== up-sec: CFLAGS=[-g -O2 -ffunction-sections -fdata-sections] LDFLAGS=[] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+up-sec: make exit 0, 0 error lines
+up-sec: run-exprlocs-self.sh: make check exit 0
+PASS: run-exprlocs-self.sh
+up-sec: varlocs on libelf.so exit 0
+-- last DIEs before it:
+        location (exprloc) {reg5}
+        call_value (exprloc) {entry_value(1) {reg5}}
+      [8aef3] call_site_parameter
+        location (exprloc) {reg4}
+        call_value (exprloc) {entry_value(1) {reg4}}
+      [8aefa] call_site_parameter
+        location (exprloc) {reg1}
+        call_value (exprloc) {entry_value(1) {reg1}}
+up-sec: DW_AT_low_pc of 0 in libelf.so's DWARF: 0; subprograms: 794
+== up-gc: CFLAGS=[-g -O2 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+up-gc: make exit 0, 0 error lines
+up-gc: run-exprlocs-self.sh: make check exit 2
+FAIL: run-exprlocs-self.sh
+up-gc: varlocs on libelf.so exit 1
+tests/varlocs: dwarf_cfi_addrframe 0x0: no matching address range
+-- last DIEs before it:
+    decl_file (implicit_const)
+    decl_line (data1)
+    decl_column (implicit_const)
+    prototyped (flag_present)
+    type (ref4)
+    low_pc (addr)
+    high_pc (data8)
+    frame_base (exprloc) {call_frame_cfa up-gc: DW_AT_low_pc of 0 in libelf.so's DWARF: 0; subprograms: 794
+== up-gconly: CFLAGS=[-g -O2] LDFLAGS=[-Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+up-gconly: make exit 0, 0 error lines
+up-gconly: run-exprlocs-self.sh: make check exit 0
+PASS: run-exprlocs-self.sh
+up-gconly: varlocs on libelf.so exit 0
+-- last DIEs before it:
+        location (exprloc) {reg5}
+        call_value (exprloc) {entry_value(1) {reg5}}
+      [8b07b] call_site_parameter
+        location (exprloc) {reg4}
+        call_value (exprloc) {entry_value(1) {reg4}}
+      [8b082] call_site_parameter
+        location (exprloc) {reg1}
+        call_value (exprloc) {entry_value(1) {reg1}}
+up-gconly: DW_AT_low_pc of 0 in libelf.so's DWARF: 0; subprograms: 794
+== f2: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=2 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+f2: make exit 0, 0 error lines
+f2: run-exprlocs-self.sh: make check exit 2
+FAIL: run-exprlocs-self.sh
+f2: varlocs on libelf.so exit 1
+tests/varlocs: dwarf_cfi_addrframe 0x0: no matching address range
+-- last DIEs before it:
+    decl_file (implicit_const)
+    decl_line (data1)
+    decl_column (implicit_const)
+    prototyped (flag_present)
+    type (ref4)
+    low_pc (addr)
+    high_pc (data8)
+    frame_base (exprloc) {call_frame_cfa f2: DW_AT_low_pc of 0 in libelf.so's DWARF: 0; subprograms: 818
+== f2-nogc: CFLAGS=[-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=2 -ffunction-sections -fdata-sections] LDFLAGS=[-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed] ARGS=[--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod]
+f2-nogc: make exit 0, 0 error lines
+f2-nogc: make check exit 0
+# TOTAL: 267 # PASS:  257 # SKIP:  10 # XFAIL: 0 # FAIL:  0 # XPASS: 0 # ERROR: 0
+f2-nogc: varlocs on libelf.so exit 0
+-- last DIEs before it:
+        location (exprloc) {reg5}
+        call_value (exprloc) {entry_value(1) {reg5}}
+      [8a8c6] call_site_parameter
+        location (exprloc) {reg4}
+        call_value (exprloc) {entry_value(1) {reg4}}
+      [8a8cd] call_site_parameter
+        location (exprloc) {reg1}
+        call_value (exprloc) {entry_value(1) {reg1}}
+f2-nogc: DW_AT_low_pc of 0 in libelf.so's DWARF: 0; subprograms: 818
+== done 2026-12-27T19:03:21Z
+inner exit 0

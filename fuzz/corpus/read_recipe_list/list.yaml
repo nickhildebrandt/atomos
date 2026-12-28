@@ -112,18 +112,35 @@ mpclib3:
     libraries: [libmpc.so.3]
   development: [libmpc-dev]
 
-# Mesa from its release, and the dispatch libraries 05-mesarecipe builds
-# with it (M24.17).
+# Mesa from its release, the dispatch libraries built with it, and what it
+# is built from (M24.17): mesa-clc is Mesa's own build tool, and the
+# headers, SPIR-V tools and elfutils are inputs of its build.
+elfutils:
+  recipe: [elfutils]
+libdrm:
+  recipe: [libdrm]
 libglvnd:
-  planned:
-    row: M24.17
-    libraries: [libEGL.so.1, libGLESv2.so.2]
+  recipe: [libglvnd]
   development: [libegl-dev, libgles-dev]
+libva:
+  recipe: [libva]
 mesa:
-  planned:
-    row: M24.17
-    libraries: [libgbm.so.1]
+  recipe: [mesa, mesa-clc]
   development: [libgbm-dev]
+spirv-headers:
+  recipe: [spirv-headers]
+spirv-llvm-translator:
+  recipe: [spirv-llvm-translator]
+spirv-tools:
+  recipe: [spirv-tools]
+vulkan-headers:
+  recipe: [vulkan-headers]
+vulkan-loader:
+  recipe: [vulkan-loader]
+wayland:
+  recipe: [wayland]
+wayland-protocols:
+  recipe: [wayland-protocols]
 
 # The system recipes: Linux-PAM, and the TPM Software Stack 02-systembase
 # carries (M24.19).
