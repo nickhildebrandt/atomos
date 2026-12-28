@@ -518,8 +518,8 @@ fn said_frames(frames: &Frames) {
         "the grid resized pixel by pixel: {} frames in {:?}, the app's work per frame p50 {:?}, p95 {:?}, max {:?}",
         frames.work.len(),
         frames.span,
-        frames.work_at(50),
-        frames.work_at(95),
-        frames.work_at(100)
+        frames.work_at::<50>(),
+        frames.work_at::<95>(),
+        frames.most_work()
     );
 }

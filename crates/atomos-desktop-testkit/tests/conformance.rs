@@ -66,7 +66,10 @@ fn main() -> ExitCode {
             "a_template_s_stack_without_the_kit_s_call_is_said",
             motion_declared,
         ),
-        Test::new("work_is_read_at_its_nearest_rank", motion_ranks),
+        Test::new(
+            "work_is_read_at_a_percentile_by_the_one_definition",
+            motion_percentiles,
+        ),
         Test::new(
             "a_crossfade_s_frames_are_recorded_until_it_ends",
             motion_recorded,
@@ -2034,18 +2037,20 @@ fn motion_declared() {
     );
 }
 
-fn motion_ranks() {
+fn motion_percentiles() {
     let [one, two, three, four] = [1, 2, 3, 4].map(Duration::from_millis);
     let frames = motion::Frames {
         work: vec![four, one, three, two],
         span: Duration::ZERO,
     };
-    assert_eq!(frames.work_at(50), two);
-    assert_eq!(frames.work_at(99), four);
-    assert_eq!(frames.work_at(100), four);
-    assert_eq!(frames.work_at(0), one);
-    assert_eq!(frames.work_at(200), four);
-    assert_eq!(motion::Frames::default().work_at(99), Duration::ZERO);
+    // The median of an even count the mean of the two middle frames; the
+    // 99th percentile of four at the most (Hyndman and Fan's eighth).
+    assert_eq!(frames.work_at::<50>(), (two + three) / 2);
+    assert_eq!(frames.work_at::<99>(), four);
+    assert_eq!(frames.work_at::<1>(), one);
+    assert_eq!(frames.most_work(), four);
+    assert_eq!(motion::Frames::default().work_at::<99>(), Duration::ZERO);
+    assert_eq!(motion::Frames::default().most_work(), Duration::ZERO);
 }
 
 /// A shown content stack of two pages, the first shown.

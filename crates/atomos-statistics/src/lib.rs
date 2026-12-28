@@ -2,9 +2,10 @@
 
 //! The statistics every measurement atomos judges is said in, each defined
 //! once (decision 0343): the CI's judge of a run's time, the bench's
-//! comparison of two versions, the fluidity harness's frames and latencies
-//! and the hardware harness's claims ask it, and none has an estimator of
-//! its own.
+//! comparison of two versions, the fluidity harness's frames and latencies,
+//! the hardware harness's claims, the test daemon's read costs, the speed
+//! tests' medians and the readings that lean one way -- the compositor's pace,
+//! a picture's tones -- ask it, and none has an estimator of its own.
 //!
 //! - **A sample** ([`Sample`]) is one or more finite values, so that an
 //!   empty sample or a NaN cannot reach an estimator: each is refused, with
@@ -17,6 +18,14 @@
 //!   median-unbiased whatever the distribution, so that a percentile held
 //!   to a budget is read neither low nor high. Its median is the textbook
 //!   one, the mean of the two middle values of an even count.
+//!   Beside it stand the lower and the upper quantile
+//!   ([`Sample::lower_quantile`], [`Sample::upper_quantile`]), values of
+//!   the sample, for a reading no gate judges that must lean one way or
+//!   equal another's -- the compositor's pace of a fade, the slower middle
+//!   frame; the effect stage's order of its tests, which must equal
+//!   `ci/legacy.sh`'s -- never for a measurement a gate judges; and the
+//!   eighth found by selection where values are
+//!   too many to sort ([`Sample::quantile_of_unordered`]).
 //! - **The spread** ([`Sample::spread`]) is the median absolute deviation
 //!   scaled to a normal distribution's standard deviation.
 //! - **Two versions are compared** ([`compared`]) by the Hodges-Lehmann

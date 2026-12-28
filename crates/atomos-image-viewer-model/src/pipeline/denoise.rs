@@ -31,6 +31,8 @@
 //! filter's. The methods are three decades old and free of patents in
 //! force.
 
+use atomos_statistics::{Level, Sample};
+
 use super::Planes;
 use super::convolution::{convolved, extended};
 use crate::edit::Noise;
@@ -95,7 +97,7 @@ pub(super) fn estimated(picture: &Picture) -> Deviations {
     while width.div_ceil(step) * height.div_ceil(step) > MOST_SAMPLES {
         step += 1;
     }
-    let mut details: [Vec<f32>; 3] = Default::default();
+    let mut details: [Vec<f64>; 3] = Default::default();
     for row in (0..height).step_by(step) {
         for column in (0..width).step_by(step) {
             // A clipped pixel -- every channel black or white, a blown sky
@@ -123,7 +125,7 @@ pub(super) fn estimated(picture: &Picture) -> Deviations {
                 // A detail of exactly nothing is a flat place, not noise.
                 let magnitude = (value - smooth).abs();
                 if magnitude > 0.0 {
-                    detail.push(magnitude);
+                    detail.push(f64::from(magnitude));
                 }
             }
         }
@@ -134,13 +136,14 @@ pub(super) fn estimated(picture: &Picture) -> Deviations {
     let roots = decoding.map(f32::sqrt);
     let quantisation = (roots[129] - roots[127]) / 2.0 / 12.0_f32.sqrt();
     details.map(|mut magnitudes| {
-        // No sample left -- a photo all flat or clipped -- is the floor's.
-        let middle = magnitudes.len() / 2;
-        let median = if magnitudes.is_empty() {
-            0.0
-        } else {
-            *magnitudes.select_nth_unstable_by(middle, f32::total_cmp).1
-        };
+        // The median by the one definition, found by selection; no sample
+        // left -- a photo all flat or clipped -- is the floor's.
+        let median = Sample::quantile_of_unordered(&mut magnitudes, Level::MEDIAN).unwrap_or(0.0);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a median of `f32` details, which an `f32` holds to its precision"
+        )]
+        let median = median as f32;
         (median / GAUSSIAN_MEDIAN / NOISE_PER_SCALE[0]).max(quantisation)
     })
 }

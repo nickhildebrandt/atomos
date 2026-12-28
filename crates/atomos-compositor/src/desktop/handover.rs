@@ -50,6 +50,7 @@
 use atomos_graphics::{Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_motion::Curve;
+use atomos_statistics::{Level, Sample};
 use atomos_wayland::geometry::{Logical, Point};
 
 use super::transition::{FrameTime, Transition};
@@ -114,15 +115,17 @@ impl Times {
 
     /// The median of the times recorded, the higher of the two middle ones
     /// where there is an even number -- the slower, as a cut costs less
-    /// than a fade the screen cannot show: `None` before
+    /// than a fade the screen cannot show: the upper median
+    /// ([`Sample::upper_quantile`]), a time a frame took. `None` before
     /// [`Pace::SEVERAL`].
     fn median_us(&self) -> Option<i64> {
         if self.0.len() < Pace::SEVERAL {
             return None;
         }
-        let mut sorted: Vec<i64> = self.0.iter().copied().collect();
-        sorted.sort_unstable();
-        sorted.get(sorted.len() / 2).copied()
+        let times: Vec<i64> = self.0.iter().copied().collect();
+        Sample::of_integers(&times)
+            .ok()
+            .map(|sample| sample.upper_quantile_rounded(Level::MEDIAN))
     }
 }
 
