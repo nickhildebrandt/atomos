@@ -148,7 +148,7 @@ had no change to its decoding, `archive_ppmd7.c` none):
 What of rar-reader's `src/` the crate did not take, a unit each, and why
 (CONTRIBUTING §5d rule 47; the units are `ci/adopted/rar-reader.units`).
 
-- `rar-reader:src/blake2sp.rs` -- a BLAKE2sp written from RFC 7693, cryptography of a construction OpenSSL lacks, which atomos does not write (CONTRIBUTING §4): a RAR 5 entry's BLAKE2sp digest is handed on unchecked until Q-658 is answered
+- `rar-reader:src/blake2sp.rs` -- a BLAKE2sp written from RFC 7693, cryptography of a construction OpenSSL lacks, which atomos does not write (CONTRIBUTING §4): a RAR 5 entry's BLAKE2sp digest is handed on unchecked, as the owner decided (D-20261224-1353-2, answering Q-658: BLAKE2sp is not supported; such archives open, and atomos says their content could not be checked)
 - `rar-reader:src/crc32.rs` -- atomos's one CRC-32 is `atomos-crc`'s (decision 0234)
 - `rar-reader:src/sanitize.rs` -- a name becomes a path only in the crate that writes it
 
