@@ -72,7 +72,7 @@ impl RootGranting {
 /// The actions that grant root: each runs code as root, writes what root
 /// runs or trusts, or makes an account that becomes root. An action of a
 /// package the image lacks matches nothing and costs nothing.
-pub const ROOT_GRANTING: [RootGranting; 20] = [
+pub const ROOT_GRANTING: [RootGranting; 19] = [
     RootGranting {
         action: "org.freedesktop.systemd1.manage-units",
         prefix: false,
@@ -154,11 +154,6 @@ pub const ROOT_GRANTING: [RootGranting; 20] = [
         prefix: true,
         reason: "an image mounted by mountfsd: its file system's set-user-id \
          programs and its kernel parser reached by its author",
-    },
-    RootGranting {
-        action: "org.freedesktop.fwupd.",
-        prefix: true,
-        reason: "the firmware written: what runs beneath the kernel",
     },
     RootGranting {
         action: "org.freedesktop.packagekit.",
