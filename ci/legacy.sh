@@ -2415,10 +2415,16 @@ check_documented_transcripts() {
 # on the list.
 check_version_identity() {
     local pattern="$REPO_ROOT/ci/release-identity.ere"
-    # Shipped, and asked nothing: PID 1's arguments are the kernel's, and it
-    # never exits; it says the same line as the first it writes to the
-    # journal (atomos-init's identity()).
-    local -A unasked=([atomos-init]="PID 1, whose arguments are the kernel's")
+    # Shipped, and asked nothing: the programs ci/unasked-versions.tsv names,
+    # each with why -- the one list the release tier's effect/repeated reads
+    # too (PID 1's arguments are the kernel's, and it says the same line as
+    # the first it writes to the journal).
+    local -A unasked=()
+    local name why
+    while IFS=$'\t' read -r name why; do
+        case "$name" in '' | '#'*) continue ;; esac
+        unasked[$name]="$why"
+    done <"$REPO_ROOT/ci/unasked-versions.tsv"
     local -A package_of=()
     # shellcheck source=ci/release-flags.sh
     . "$PIPELINE_ROOT/ci/release-flags.sh"
@@ -2433,7 +2439,7 @@ check_version_identity() {
     for program in "${!unasked[@]}"; do
         if ! grep -qx "[^ ]* $program" <<<"$shipped"; then
             fail "version identity: $program is left unasked (${unasked[$program]}), and no release ships it"
-            action "take it out of check_version_identity's unasked programs"
+            action "take it out of ci/unasked-versions.tsv"
             return
         fi
     done
