@@ -5,9 +5,9 @@
 //!
 //! The fuzz targets' ways into RAR's decoders, past the headers' CRCs a
 //! whole archive puts before them: behind the feature `harness`, which no
-//! program enables (CONTRIBUTING §7, as `atomos-wayland`'s harness). Each
-//! answers what it decoded, so that a target can hold it to what it was
-//! asked.
+//! build root of the main workspace turns on (`fuzzing-only`, C-CRYPTO-3;
+//! CONTRIBUTING §7, as `atomos-wayland`'s harness). Each answers what it
+//! decoded, so that a target can hold it to what it was asked.
 
 use std::io::Cursor;
 

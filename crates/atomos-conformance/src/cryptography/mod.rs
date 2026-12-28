@@ -56,9 +56,10 @@
 //! stage's rules (`fences`): C-CRYPTO-1, the dependents of
 //! `atomos-openssl`, OpenSSL's binding, are exactly `atomos-cryptography`;
 //! and C-CRYPTO-2, `atomos-testd` alone enables and names the TLS checker's
-//! handshake. Beside them, `fuzzing`, C-CRYPTO-3: no build of the main
-//! workspace turns on a feature a crate names `fuzzing-only`, one that
-//! opens a keyed layer for the fuzz targets.
+//! handshake. Beside them, `test_surface`, C-CRYPTO-3: no build that
+//! ships turns on a crate's test-only surface -- a feature it names
+//! `fuzzing-only`, which only the fuzz targets turn on, or `testing-only`,
+//! which a test's build may.
 //!
 //! Ported from `ci/cryptography.py` (decision 0200, slice CI-5c), finding
 //! for finding: what it found is said in its words, in its order -- but its
@@ -67,7 +68,7 @@
 //! atomos's own code debts and grants (roadmap M0.86).
 
 pub(crate) mod fences;
-pub(crate) mod fuzzing;
+pub(crate) mod test_surface;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};

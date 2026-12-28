@@ -8,9 +8,9 @@
 //! compositor -- atomos-notifications' `tests/activation.rs`, which relies
 //! on [`Harness`] granting an activation token for its latest serial, the
 //! press the token was asked for, and activating the surface it is handed
-//! back with. Compiled only
-//! with the `harness` feature, a development dependency there; no program
-//! has it.
+//! back with. Compiled only with the `reference` feature, the reference
+//! compositor, a development dependency there, and the wire driver only
+//! with `harness`, the fuzz targets' alone; no program has either.
 //!
 //! - [`Harness`] is a compositor state that serves every protocol of the
 //!   crate and answers as a compositor would: it configures what asks to
@@ -30,6 +30,7 @@
 //! served.
 
 mod lock;
+#[cfg(feature = "harness")]
 pub mod wire;
 
 use std::sync::Arc;
@@ -664,6 +665,7 @@ impl SessionManagementHandler for Harness {
 /// the fuzz targets drive it: its grants for the latest serial, a drag
 /// begun, refused and ended.
 #[cfg(test)]
+#[cfg(feature = "harness")]
 mod tests {
     use atomos_wayland_server::Display;
 
