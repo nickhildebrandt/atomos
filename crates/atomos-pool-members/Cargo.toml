@@ -1,0 +1,36 @@
+[package]
+name = "atomos-pool-members"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Which partitions are the members of a pool the machine creates at its first start (Q-370), as atomos marks and lists them: atomos's member type and a member's name in its GPT entry, the list on the ESP of each member's partition GUID and of what carries its disk, and each partition's entry as sysfs shows the disk and the disk holds its table -- what `atomos-pools-model` decides a pool by and every other crate that marks or finds a member reads, linked without the pools' decisions"
+
+[package.metadata.atomos]
+domain = "machine"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# How large a disk's sectors are, as sysfs says it: the one reader of the
+# machine's hardware.
+atomos-hardware = { workspace = true }
+# A GPT's entries, read by PID 1's own reader, which finds the ESP with it,
+# and a GUID as the kernel writes it.
+atomos-init = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The property tests' configuration, one for every crate (§7).
+atomos-testkit = { workspace = true }
+# Its readers held to any input (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
