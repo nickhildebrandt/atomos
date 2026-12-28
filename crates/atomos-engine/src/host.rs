@@ -33,8 +33,8 @@
 
 use std::path::Path;
 
-use atomos_syscall::process::{Resource, getrlimit};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::limit::{Resource, getrlimit};
 use atomos_syscall_process::memory::{self, Secret};
 
 use crate::sandbox::{Failed, Probed, Step};

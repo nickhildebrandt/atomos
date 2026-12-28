@@ -190,7 +190,7 @@ fn served_without(config: &Config, origin: impl Fn() -> Origin) -> Vec<Expectati
         .iter()
         .any(|network| network.role.value == Role::Provider)
     {
-        units.push(super::RESOLVER);
+        units.push(crate::schema::dns::RESOLVER_UNIT);
     }
     units
         .into_iter()

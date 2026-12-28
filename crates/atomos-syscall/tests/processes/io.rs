@@ -20,12 +20,12 @@ use atomos_syscall::io::{
     Access, COUNTED, FdFlags, Inheritance, Kind, fcntl_getfd, fcntl_setfd, take_counted,
     take_inherited,
 };
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall::seccomp::{
     Action, Argument, Half, Instruction, SystemCall, seccomp_set_mode_filter,
 };
 use atomos_syscall::thread::set_no_new_privs;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_test_harness::Failed;
 
 use crate::{Part, Start, Test, check, ran};

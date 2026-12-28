@@ -10,10 +10,11 @@ use std::os::unix::fs::MetadataExt as _;
 use atomos_error::said;
 use atomos_syscall::fs::Mode;
 use atomos_syscall::process::{
-    ChildStatus, Resource, Rlimit, SignalSet, block_signals, chdir, dumpable, execv, geteuid,
-    getpid, getrlimit, prlimit, set_dumpable, setrlimit, setsid, sigwait, umask,
+    ChildStatus, SignalSet, block_signals, chdir, dumpable, execv, geteuid, getpid, set_dumpable,
+    setsid, sigwait, umask,
 };
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit, setrlimit};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_test_harness::Failed;
 

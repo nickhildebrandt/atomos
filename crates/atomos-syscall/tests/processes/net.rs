@@ -27,9 +27,9 @@ use atomos_syscall::net::{
     AddressFamily, RecvFlags, SocketAddrLink, SocketType, Waiting, bind, eth, getsockname, ipproto,
     packet_socket, recv, recvfrom, send, sendto, socket,
 };
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags, name_to_index};
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
 use atomos_test_harness::Failed;
