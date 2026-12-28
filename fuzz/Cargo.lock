@@ -1234,6 +1234,9 @@ name = "atomos-hardware"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-event-loop",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "hex",
  "serde",
  "thiserror",
@@ -2698,6 +2701,7 @@ dependencies = [
  "atomos-error",
  "atomos-escl-simulator",
  "atomos-etcd",
+ "atomos-event-loop",
  "atomos-hardware",
  "atomos-http",
  "atomos-image-names",

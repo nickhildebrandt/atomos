@@ -11,6 +11,7 @@ pub mod animation;
 pub mod app_memory;
 pub mod camera;
 pub mod cursor;
+pub mod delay_accounting;
 pub mod gestures;
 pub mod gpu;
 pub mod idle;
@@ -68,6 +69,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::IdleBlanked => idle::run(idle::Panel::Blanked, machine, settings),
         Claim::AttackSurface => surface::run(machine, settings),
         Claim::AppMemory => app_memory::run(machine, settings),
+        Claim::DelayAccounting => delay_accounting::run(machine, settings),
     }
 }
 
@@ -106,6 +108,7 @@ mod tests {
             (Claim::IdleBlanked, include_str!("power.rs")),
             (Claim::AttackSurface, include_str!("surface.rs")),
             (Claim::AppMemory, include_str!("app_memory.rs")),
+            (Claim::DelayAccounting, include_str!("delay_accounting.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {
