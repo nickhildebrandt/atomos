@@ -17,7 +17,7 @@
 # lists' one identity, <crate>/<lib|bin|test>/<target>/<full name> -- its
 # program's target as cargo names it, the kind and the name its artifact
 # message says (atomos_conformance::lists::identity::TestIdentity) -- and
-# its debt read by the lists' one core (lists::debt); its signature the
+# its debt read by the debt's one type (atomos_roadmap::Debt); its signature the
 # failure's cause in normal form, as the driver says it
 # (atomos_conformance::quarantine::signature). Every row has a row of
 # ci/quarantine-entries.tsv, which keeps it once it has left.

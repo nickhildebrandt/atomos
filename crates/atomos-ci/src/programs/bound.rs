@@ -438,13 +438,13 @@ mod tests {
         assert!(matches!(
             &refused,
             Error::Row {
-                source: atomos_tsv::Refused { line: 3, .. },
+                source: atomos_tsv::Refused { at, .. },
                 ..
-            }
+            } if at.line() == 3
         ));
         assert!(
             atomos_error::said(&refused)
-                .ends_with("line 3 has no column `why`: write it, a tab before it"),
+                .ends_with("line 3, column 21 has no column `why`: write it, a tab before it"),
             "{refused:?}"
         );
         // A list whose header declares other columns than its rows are

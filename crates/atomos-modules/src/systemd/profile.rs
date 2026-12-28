@@ -252,7 +252,7 @@ fn traced(trace: &str, name: &str) -> Result<Vec<Observed>, Unread> {
         let atomos_tsv::Fields {
             line,
             values: [profile, access, reached],
-        } = row.map_err(|refused| unread(refused.line, refused.misfit.to_string()))?;
+        } = row.map_err(|refused| unread(refused.line(), refused.misfit.to_string()))?;
         if [profile, access, reached]
             .iter()
             .any(|value| value.chars().any(char::is_control))
