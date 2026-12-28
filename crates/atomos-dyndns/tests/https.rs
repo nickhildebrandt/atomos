@@ -52,7 +52,7 @@ fn heard(server: &Server<impl Origin>) -> Request {
 )]
 fn provider_client(base: &str) -> atomos_https::Client {
     atomos_https::Client::new(
-        atomos_https::policy::DYNDNS
+        atomos_http_agent::policy::DYNDNS
             .plain("a test's provider on the loopback")
             .within(Timeout::Answer.duration()),
     )
@@ -246,7 +246,7 @@ fn a_provider_s_answer_longer_than_any_is_refused_and_where_it_came_from_said() 
             matches!(
                 error,
                 dyndns2::Error::Unread {
-                    why: atomos_https::Unread::Oversized { most: 4096 },
+                    why: atomos_http_agent::Unread::Oversized { most: 4096 },
                     ..
                 }
             ) && longer_than(4096, &atomos_error::said(error))
@@ -281,7 +281,7 @@ fn an_address_longer_than_any_is_refused_and_where_it_came_from_said() {
             matches!(
                 error,
                 service::Error::Unread {
-                    why: atomos_https::Unread::Oversized { most: 1024 },
+                    why: atomos_http_agent::Unread::Oversized { most: 1024 },
                     ..
                 }
             ) && longer_than(1024, &atomos_error::said(error))

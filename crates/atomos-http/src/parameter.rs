@@ -1,0 +1,665 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Parameters and challenges, as a field's value carries them (RFC 9110
+//! sections 5.6.4 to 5.6.6 and 11): a quoted string read and written, the
+//! parameters that follow a `;` -- a media type's, a `Content-Disposition`'s
+//! -- and the challenges a `WWW-Authenticate` or `Proxy-Authenticate` field
+//! lists, each an authentication scheme with a `token68` or parameters of its
+//! own. One reader of a quoted string, which the reader of a chunk's
+//! extensions finds a quoted string's end by too, so that no two readers of
+//! one differ (decision 0336).
+//!
+//! A parameter's name is compared without regard to case, as both sections
+//! say, and one given twice -- in a challenge, which section 11.2 forbids,
+//! or in a list of parameters -- is refused: a reader that takes the first
+//! and one that takes the last would read two different values from one
+//! field. A list's empty elements are passed over, as section 5.6.1 asks a
+//! recipient to.
+
+use crate::grammar;
+
+/// Why a field's value holds no parameters or challenges that read, named
+/// by the byte it fails at, the first byte 0.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unreadable {
+    /// No token where a name, a scheme or a value belongs.
+    #[error("byte {at} begins no token")]
+    Token {
+        /// The byte.
+        at: usize,
+    },
+    /// A quoted string that does not end, or holds a character it may not.
+    #[error("the quoted string at byte {at} does not end, or holds a character it may not")]
+    Quoted {
+        /// Its opening quote.
+        at: usize,
+    },
+    /// Something other than a comma, a `;` or the end after an element.
+    #[error("byte {at} stands where a separator or the end belongs")]
+    Separator {
+        /// The byte.
+        at: usize,
+    },
+    /// A parameter's name given twice.
+    #[error("the parameter {name} is given twice")]
+    Twice {
+        /// The name, as it was given the second time.
+        name: String,
+    },
+    /// A list of challenges with none in it.
+    #[error("the field holds no challenge")]
+    Empty,
+}
+
+/// A parameter (RFC 9110 sections 5.6.6 and 11.2): its name as it was
+/// given, and its value -- a token's, or a quoted string's with its quotes
+/// and escapes taken away.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Parameter {
+    /// The name.
+    pub name: String,
+    /// The value.
+    pub value: String,
+}
+
+/// A challenge (RFC 9110 section 11.3): its authentication scheme, and a
+/// `token68` or parameters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Challenge {
+    /// The scheme, as it was given.
+    pub scheme: String,
+    /// The `token68` it carries in place of parameters.
+    pub token68: Option<String>,
+    /// Its parameters, in the order given, no name twice.
+    pub parameters: Vec<Parameter>,
+}
+
+impl Challenge {
+    /// Whether its scheme is `scheme`, case aside (section 11.1).
+    #[must_use]
+    pub fn is(&self, scheme: &str) -> bool {
+        self.scheme.eq_ignore_ascii_case(scheme)
+    }
+
+    /// The value of its parameter `name`, case aside.
+    #[must_use]
+    pub fn parameter(&self, name: &str) -> Option<&str> {
+        self.parameters
+            .iter()
+            .find(|parameter| parameter.name.eq_ignore_ascii_case(name))
+            .map(|parameter| parameter.value.as_str())
+    }
+
+    /// It written as a field's value writes it: its scheme, then its
+    /// `token68` or its parameters, each value a token where it is one and
+    /// a quoted string where not. None where a part cannot be written: a
+    /// scheme or name that is no token, a `token68` of other characters,
+    /// a value holding a control character.
+    #[must_use]
+    pub fn written(&self) -> Option<String> {
+        let mut written = String::new();
+        if !grammar::token(self.scheme.as_bytes()) {
+            return None;
+        }
+        written.push_str(&self.scheme);
+        if let Some(token68) = &self.token68 {
+            if !self.parameters.is_empty()
+                || token68.is_empty()
+                || token68_end(token68.as_bytes(), 0) != token68.len()
+            {
+                return None;
+            }
+            written.push(' ');
+            written.push_str(token68);
+            return Some(written);
+        }
+        for (at, parameter) in self.parameters.iter().enumerate() {
+            written.push_str(if at == 0 { " " } else { ", " });
+            written_parameter(parameter, &mut written)?;
+        }
+        Some(written)
+    }
+}
+
+/// `value` as a quoted string (RFC 9110 section 5.6.4): in quotes, each
+/// quote and backslash escaped; none where it holds a control character
+/// other than a tab, which no quoted string carries.
+#[must_use]
+pub fn quote(value: &str) -> Option<String> {
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('"');
+    for character in value.chars() {
+        // Text alone: no control character but a tab (section 5.6.4).
+        if character.is_ascii_control() && character != '\t' {
+            return None;
+        }
+        if character == '"' || character == '\\' {
+            quoted.push('\\');
+        }
+        quoted.push(character);
+    }
+    quoted.push('"');
+    Some(quoted)
+}
+
+/// The parameters `text` lists (RFC 9110 section 5.6.6): `*( OWS ";" OWS
+/// [ parameter ] )`, each `name=value`, the value a token or a quoted
+/// string -- what follows a media type's subtype.
+///
+/// # Errors
+///
+/// [`Unreadable`]: a name or value that does not read, a quoted string
+/// that does not end, a separator missing, or a name given twice.
+pub fn parameters(text: &str) -> Result<Vec<Parameter>, Unreadable> {
+    let bytes = text.as_bytes();
+    let mut parameters: Vec<Parameter> = Vec::new();
+    let mut at = white_end(bytes, 0);
+    while at < bytes.len() {
+        if bytes[at] != b';' {
+            return Err(Unreadable::Separator { at });
+        }
+        at = white_end(bytes, at + 1);
+        // An empty parameter: the next `;`, or the end.
+        if at == bytes.len() || bytes[at] == b';' {
+            continue;
+        }
+        let (parameter, end) = parameter(text, at, false)?.ok_or(Unreadable::Token { at })?;
+        once(&parameters, &parameter)?;
+        parameters.push(parameter);
+        at = white_end(bytes, end);
+    }
+    Ok(parameters)
+}
+
+/// `parameters` written as a field's value writes them after its first
+/// part: each `;name=value`, a value a token where it is one and a quoted
+/// string where not; none where a name is no token or a value holds a
+/// control character.
+#[must_use]
+pub fn parameter_list(parameters: &[Parameter]) -> Option<String> {
+    let mut written = String::new();
+    for parameter in parameters {
+        written.push(';');
+        written_parameter(parameter, &mut written)?;
+    }
+    Some(written)
+}
+
+/// The challenges `text`, a `WWW-Authenticate` or `Proxy-Authenticate`
+/// field's value, lists (RFC 9110 section 11.6.1): one or more, each a
+/// scheme followed by a `token68` or by parameters, the list's empty
+/// elements passed over.
+///
+/// # Errors
+///
+/// [`Unreadable`]: a scheme, name or value that does not read, a quoted
+/// string that does not end, a separator missing, a name given twice in
+/// one challenge, or no challenge at all.
+pub fn challenges(text: &str) -> Result<Vec<Challenge>, Unreadable> {
+    let bytes = text.as_bytes();
+    let mut challenges: Vec<Challenge> = Vec::new();
+    let mut at = separators_end(bytes, 0);
+    while at < bytes.len() {
+        let scheme_end = token_end(bytes, at);
+        if scheme_end == at {
+            return Err(Unreadable::Token { at });
+        }
+        let mut challenge = Challenge {
+            scheme: text[at..scheme_end].to_owned(),
+            token68: None,
+            parameters: Vec::new(),
+        };
+        at = scheme_end;
+        // One space or more before what the scheme carries.
+        let carried = spaces_end(bytes, at);
+        if carried > at && carried < bytes.len() && bytes[carried] != b',' {
+            // A parameter begins with a token; a `token68` may begin with
+            // a `+` or `/`, which no token holds.
+            let first = if token_end(bytes, carried) > carried {
+                parameter(text, carried, true)?
+            } else {
+                None
+            };
+            if let Some((parameter, end)) = first {
+                challenge.parameters.push(parameter);
+                at = auth_parameters(text, end, &mut challenge)?;
+            } else {
+                let end = token68_end(bytes, carried);
+                if end == carried {
+                    return Err(Unreadable::Token { at: carried });
+                }
+                challenge.token68 = Some(text[carried..end].to_owned());
+                at = element_end(bytes, end)?;
+            }
+        } else {
+            at = element_end(bytes, at)?;
+        }
+        challenges.push(challenge);
+        at = separators_end(bytes, at);
+    }
+    if challenges.is_empty() {
+        return Err(Unreadable::Empty);
+    }
+    Ok(challenges)
+}
+
+/// The challenges `challenges` written as one field's value, a comma and a
+/// space between two; none where one cannot be written
+/// ([`Challenge::written`]).
+#[must_use]
+pub fn challenge_list(challenges: &[Challenge]) -> Option<String> {
+    let written: Option<Vec<String>> = challenges.iter().map(Challenge::written).collect();
+    Some(written?.join(", "))
+}
+
+/// The parameters after the first of `challenge`'s, which ended at `at`:
+/// each after a comma, until the element that begins the next challenge --
+/// a token that no `=` follows -- or the end. Where they end.
+fn auth_parameters(
+    text: &str,
+    mut at: usize,
+    challenge: &mut Challenge,
+) -> Result<usize, Unreadable> {
+    let bytes = text.as_bytes();
+    loop {
+        at = element_end(bytes, at)?;
+        let next = separators_end(bytes, at);
+        if next == bytes.len() {
+            return Ok(next);
+        }
+        let Some((parameter, end)) = parameter(text, next, true)? else {
+            // The next challenge's scheme.
+            return Ok(at);
+        };
+        once(&challenge.parameters, &parameter)?;
+        challenge.parameters.push(parameter);
+        at = end;
+    }
+}
+
+/// The parameter that begins at `at` -- a token, `=` and a value, a token
+/// or a quoted string -- and where it ends; none where no `=` follows the
+/// token, or, in a challenge, where no value follows the `=` (a
+/// `token68` may end in `=`). White space stands
+/// around the `=` where `spaced` says so (`BWS`, section 11.2); a list of
+/// parameters writes none there (section 5.6.6).
+fn parameter(
+    text: &str,
+    at: usize,
+    spaced: bool,
+) -> Result<Option<(Parameter, usize)>, Unreadable> {
+    let bytes = text.as_bytes();
+    let name_end = token_end(bytes, at);
+    if name_end == at {
+        return Err(Unreadable::Token { at });
+    }
+    let skip = |from: usize| if spaced { white_end(bytes, from) } else { from };
+    let equals = skip(name_end);
+    if bytes.get(equals) != Some(&b'=') {
+        return Ok(None);
+    }
+    let value_at = skip(equals + 1);
+    let name = text[at..name_end].to_owned();
+    match bytes.get(value_at) {
+        Some(b'"') => {
+            let (value, end) = unquoted(text, value_at)?;
+            Ok(Some((Parameter { name, value }, end)))
+        }
+        Some(&byte) if grammar::tchar(byte) => {
+            let end = token_end(bytes, value_at);
+            Ok(Some((
+                Parameter {
+                    name,
+                    value: text[value_at..end].to_owned(),
+                },
+                end,
+            )))
+        }
+        // A `token68` ending in `=`, where a challenge's may stand.
+        _ if spaced => Ok(None),
+        _ => Err(Unreadable::Token { at: value_at }),
+    }
+}
+
+/// Refused where `parameter`'s name is among `given`'s, case aside.
+fn once(given: &[Parameter], parameter: &Parameter) -> Result<(), Unreadable> {
+    if given
+        .iter()
+        .any(|before| before.name.eq_ignore_ascii_case(&parameter.name))
+    {
+        return Err(Unreadable::Twice {
+            name: parameter.name.clone(),
+        });
+    }
+    Ok(())
+}
+
+/// `parameter` written onto `written` as `name=value`.
+fn written_parameter(parameter: &Parameter, written: &mut String) -> Option<()> {
+    if !grammar::token(parameter.name.as_bytes()) {
+        return None;
+    }
+    written.push_str(&parameter.name);
+    written.push('=');
+    if grammar::token(parameter.value.as_bytes()) {
+        written.push_str(&parameter.value);
+    } else {
+        written.push_str(&quote(&parameter.value)?);
+    }
+    Some(())
+}
+
+/// The value of the quoted string whose opening quote stands at `at` in
+/// `text`, its escapes taken away, and where it ends.
+fn unquoted(text: &str, at: usize) -> Result<(String, usize), Unreadable> {
+    let bytes = text.as_bytes();
+    let refused = Unreadable::Quoted { at };
+    let rest = bytes
+        .get(at + 1..)
+        .and_then(quoted_end)
+        .ok_or(refused.clone())?;
+    let end = bytes.len() - rest.len();
+    // Between the quotes, both ASCII: on characters' bounds.
+    let inner = text.get(at + 1..end - 1).ok_or(refused)?;
+    let mut value = String::with_capacity(inner.len());
+    let mut escaped = false;
+    for character in inner.chars() {
+        if !escaped && character == '\\' {
+            escaped = true;
+        } else {
+            value.push(character);
+            escaped = false;
+        }
+    }
+    Ok((value, end))
+}
+
+/// What follows the quoted string whose opening quote `bytes` follow
+/// (RFC 9110 section 5.6.4): none where it does not close, or holds a
+/// byte it may not.
+pub(crate) fn quoted_end(bytes: &[u8]) -> Option<&[u8]> {
+    let mut at = 0;
+    loop {
+        match *bytes.get(at)? {
+            b'"' => return Some(&bytes[at + 1..]),
+            b'\\' => {
+                let escaped = *bytes.get(at + 1)?;
+                if !grammar::text(escaped) {
+                    return None;
+                }
+                at += 2;
+            }
+            byte if grammar::text(byte) => at += 1,
+            _ => return None,
+        }
+    }
+}
+
+/// Where the token that begins at `at` ends: `at` itself where none does.
+pub(crate) fn token_end(bytes: &[u8], at: usize) -> usize {
+    at + bytes
+        .get(at..)
+        .unwrap_or_default()
+        .iter()
+        .take_while(|&&byte| grammar::tchar(byte))
+        .count()
+}
+
+/// Where the `token68` that begins at `at` ends (section 11.2): letters,
+/// digits and `-._~+/`, then `=` as often as it stands.
+fn token68_end(bytes: &[u8], at: usize) -> usize {
+    let rest = bytes.get(at..).unwrap_or_default();
+    let body = rest
+        .iter()
+        .take_while(|&&byte| byte.is_ascii_alphanumeric() || b"-._~+/".contains(&byte))
+        .count();
+    if body == 0 {
+        return at;
+    }
+    let padding = rest[body..]
+        .iter()
+        .take_while(|&&byte| byte == b'=')
+        .count();
+    at + body + padding
+}
+
+/// Where the white space (`OWS`) that begins at `at` ends.
+pub(crate) fn white_end(bytes: &[u8], at: usize) -> usize {
+    at + bytes
+        .get(at..)
+        .unwrap_or_default()
+        .iter()
+        .take_while(|&&byte| grammar::white(byte))
+        .count()
+}
+
+/// Where the spaces that begin at `at` end (`1*SP`, section 11.3).
+fn spaces_end(bytes: &[u8], at: usize) -> usize {
+    at + bytes
+        .get(at..)
+        .unwrap_or_default()
+        .iter()
+        .take_while(|&&byte| byte == b' ')
+        .count()
+}
+
+/// Where the commas and the white space around them that begin at `at`
+/// end: a list's separators and its empty elements (section 5.6.1).
+fn separators_end(bytes: &[u8], at: usize) -> usize {
+    at + bytes
+        .get(at..)
+        .unwrap_or_default()
+        .iter()
+        .take_while(|&&byte| byte == b',' || grammar::white(byte))
+        .count()
+}
+
+/// `at`, after an element, where white space and then a comma or the end
+/// follow it.
+fn element_end(bytes: &[u8], at: usize) -> Result<usize, Unreadable> {
+    let after = white_end(bytes, at);
+    match bytes.get(after) {
+        None | Some(b',') => Ok(after),
+        Some(_) => Err(Unreadable::Separator { at: after }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Challenge, Parameter, Unreadable, challenge_list, challenges, parameter_list, parameters,
+        quote,
+    };
+
+    fn parameter(name: &str, value: &str) -> Parameter {
+        Parameter {
+            name: name.to_owned(),
+            value: value.to_owned(),
+        }
+    }
+
+    // Requirement: RFC 9110 section 11.6.1's own example -- two challenges
+    // in one field, the second with three parameters, one a token and one
+    // a quoted string with escaped quotes. Technique: the specification's
+    // example. Oracle: the specification's reading of it.
+    #[test]
+    fn the_specification_s_two_challenges_are_read_as_it_reads_them() {
+        let read = challenges(
+            r#"Basic realm="simple", Newauth realm="apps", type=1, title="Login to \"apps\"""#,
+        )
+        .expect("read");
+        assert_eq!(
+            read,
+            [
+                Challenge {
+                    scheme: "Basic".to_owned(),
+                    token68: None,
+                    parameters: vec![parameter("realm", "simple")],
+                },
+                Challenge {
+                    scheme: "Newauth".to_owned(),
+                    token68: None,
+                    parameters: vec![
+                        parameter("realm", "apps"),
+                        parameter("type", "1"),
+                        parameter("title", r#"Login to "apps""#),
+                    ],
+                },
+            ]
+        );
+        assert!(read[1].is("NEWAUTH"));
+        assert_eq!(read[1].parameter("Title"), Some(r#"Login to "apps""#));
+        assert_eq!(read[1].parameter("charset"), None);
+    }
+
+    // Requirement: a challenge carries a `token68`, or parameters, or
+    // nothing; white space stands around a parameter's `=` and a list's
+    // commas, and empty elements are passed over (sections 5.6.1, 11.2).
+    // Technique: partition of what follows a scheme. Oracle: the
+    // specification's grammar.
+    #[test]
+    fn a_scheme_carries_a_token68_parameters_or_nothing() {
+        let read =
+            challenges(", Negotiate YWJj==,, Bearer realm = \"r\" ,scope=a , Basic").expect("read");
+        assert_eq!(read.len(), 3);
+        assert_eq!(read[0].token68.as_deref(), Some("YWJj=="));
+        assert_eq!(read[0].parameters, []);
+        assert_eq!(
+            read[1].parameters,
+            [parameter("realm", "r"), parameter("scope", "a")]
+        );
+        assert_eq!(read[2].scheme, "Basic");
+        assert_eq!(read[2].token68, None);
+        let padded = challenges("Negotiate abc=").expect("a token68 that ends in =");
+        assert_eq!(padded[0].token68.as_deref(), Some("abc="));
+    }
+
+    // Requirement: a challenge's parameter given twice, case aside, is
+    // refused (section 11.2); one name in two challenges is no repeat.
+    // Technique: boundary of what a repeat is. Oracle: the specification.
+    #[test]
+    fn a_parameter_given_twice_in_a_challenge_is_refused() {
+        assert_eq!(
+            challenges(r#"Bearer realm="a", Realm="b""#),
+            Err(Unreadable::Twice {
+                name: "Realm".to_owned()
+            })
+        );
+        assert_eq!(
+            challenges(r#"Basic realm="a", Bearer realm="b""#)
+                .expect("one each")
+                .len(),
+            2
+        );
+        assert_eq!(
+            parameters(";charset=utf-8;CHARSET=latin1"),
+            Err(Unreadable::Twice {
+                name: "CHARSET".to_owned()
+            })
+        );
+    }
+
+    // Requirement: what is no list of challenges is refused, by the byte it
+    // fails at and why. Technique: partition of the ways a value fails.
+    // Oracle: the specification's grammar.
+    #[test]
+    fn what_reads_as_no_challenge_is_refused_where_it_fails() {
+        for (text, refused) in [
+            ("", Unreadable::Empty),
+            (" , ,", Unreadable::Empty),
+            ("\"Basic\"", Unreadable::Token { at: 0 }),
+            (r#"Bearer realm="never"#, Unreadable::Quoted { at: 13 }),
+            (r#"Bearer realm="a"b"#, Unreadable::Separator { at: 16 }),
+            ("Bearer realm=YWJj=", Unreadable::Separator { at: 17 }),
+            ("Bearer realm=\"a\x01\"", Unreadable::Quoted { at: 13 }),
+            ("Negotiate ab cd", Unreadable::Separator { at: 13 }),
+            ("Bearer \"x\"", Unreadable::Token { at: 7 }),
+            (r#"Bearer realm="r", "x""#, Unreadable::Token { at: 18 }),
+        ] {
+            assert_eq!(challenges(text), Err(refused.clone()), "{text:?}");
+        }
+    }
+
+    // Requirement: section 5.6.6's parameters -- `;` before each, white
+    // space around the `;` alone, empty parameters passed over. Technique:
+    // partition of a list's forms. Oracle: the specification's grammar.
+    #[test]
+    fn a_list_of_parameters_is_read_as_its_grammar_says() {
+        assert_eq!(
+            parameters(r#" ; charset="utf-8" ;; q=0.5;"#).expect("read"),
+            [parameter("charset", "utf-8"), parameter("q", "0.5")]
+        );
+        assert_eq!(parameters("").expect("none"), []);
+        assert_eq!(
+            parameters("charset=utf-8"),
+            Err(Unreadable::Separator { at: 0 })
+        );
+        assert_eq!(
+            parameters(";charset = utf-8"),
+            Err(Unreadable::Token { at: 1 })
+        );
+        assert_eq!(
+            parameters(";charset=\"utf-8"),
+            Err(Unreadable::Quoted { at: 9 })
+        );
+        // A name that is no token, and an `=` that no value follows: a
+        // list's parameter has a value, where a challenge's `token68` may
+        // end in `=`.
+        assert_eq!(parameters(";\"q\"=1"), Err(Unreadable::Token { at: 1 }));
+        assert_eq!(parameters(";q="), Err(Unreadable::Token { at: 3 }));
+        assert_eq!(parameters(";q=;"), Err(Unreadable::Token { at: 3 }));
+    }
+
+    // Requirement: what is written reads back as itself -- a value a token
+    // bare, any other quoted with its quotes and backslashes escaped -- and
+    // what cannot be written is not. Technique: partition of values.
+    // Oracle: the reader.
+    #[test]
+    fn what_is_written_reads_back_and_what_cannot_be_is_not_written() {
+        assert_eq!(quote(r#"a "b" \c"#).as_deref(), Some(r#""a \"b\" \\c""#));
+        assert_eq!(
+            quote("tab\tand caf\u{e9}").as_deref(),
+            Some("\"tab\tand caf\u{e9}\"")
+        );
+        assert_eq!(quote("line\nfeed"), None);
+        let written = vec![
+            Challenge {
+                scheme: "Bearer".to_owned(),
+                token68: None,
+                parameters: vec![
+                    parameter("realm", "https://auth.example/token"),
+                    parameter("scope", "repository:a:pull,repository:b:pull"),
+                ],
+            },
+            Challenge {
+                scheme: "Negotiate".to_owned(),
+                token68: Some("YWJj==".to_owned()),
+                parameters: Vec::new(),
+            },
+        ];
+        let text = challenge_list(&written).expect("written");
+        assert_eq!(
+            text,
+            r#"Bearer realm="https://auth.example/token", scope="repository:a:pull,repository:b:pull", Negotiate YWJj=="#
+        );
+        assert_eq!(challenges(&text).expect("read back"), written);
+        let list = [parameter("charset", "utf-8"), parameter("name", "a b")];
+        let text = parameter_list(&list).expect("written");
+        assert_eq!(text, r#";charset=utf-8;name="a b""#);
+        assert_eq!(parameters(&text).expect("read back"), list);
+        let unwritable = Challenge {
+            scheme: "Bad Scheme".to_owned(),
+            token68: None,
+            parameters: Vec::new(),
+        };
+        assert_eq!(unwritable.written(), None);
+        let both = Challenge {
+            scheme: "Negotiate".to_owned(),
+            token68: Some("abc".to_owned()),
+            parameters: vec![parameter("a", "b")],
+        };
+        assert_eq!(both.written(), None);
+        assert_eq!(parameter_list(&[parameter("a", "\u{7f}")]), None);
+        assert_eq!(parameter_list(&[parameter("a b", "c")]), None);
+    }
+}

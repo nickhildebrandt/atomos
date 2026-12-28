@@ -19,6 +19,15 @@
 //! the desk asks by its name pointed elsewhere; what is turned round and
 //! what a journal said are said unbreakable. Neither disturbed nor scanned: the other
 //! project tests disturb a router and a desk, and the gateway's scans.
+//!
+//! Roadmap M4.254, the differential of decision 0405: the document nginx
+//! is asked for with `GET` -- for the sensor's state, its offset, its
+//! calibration and its sensors, either way turned -- the prober reads by
+//! Debian's curl and again by atomos's one client, atomos-http's client
+//! machine, in the namespace curl asks from (`ask-page`); a claim of them
+//! holds only where the two read its status, its media type and its
+//! content alike, so that each of them held below is nginx read alike by
+//! both.
 
 use std::path::Path;
 
@@ -64,6 +73,9 @@ fn an_application_is_asked_as_its_people_ask_it_and_broken() {
     println!("{said}");
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
+    // The first four, and the first that cannot be broken, are each nginx
+    // read alike by curl and atomos's client (M4.254): held, they are the
+    // differential's verdict.
     let asked = [
         "tests:the-sensor-is-up",
         "tests:the-offset-is-a-half",

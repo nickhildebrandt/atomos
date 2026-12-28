@@ -877,4 +877,41 @@ mod tests {
         assert_eq!(answer, b"ok");
         assert_eq!(serving.join().expect("served"), Ok(()));
     }
+
+    // Requirement: item 3 of the brief httpsclient -- a client offers the
+    // protocols it is made offering by ALPN, and the one the server agreed
+    // is its stream's; a name ALPN's list cannot carry is refused before
+    // OpenSSL is asked. Technique: a server speaking `http/1.1` asked by a
+    // client offering it first; boundary values of a name's length.
+    // Oracle: RFC 7301 section 3.1, the stream's own word.
+    #[test]
+    fn a_client_offering_a_protocol_the_server_speaks_has_it_agreed() {
+        let server =
+            Server::self_certified_speaking("localhost", Some(b"http/1.1")).expect("a server");
+        let client = Client::trusting_only(server.certificate().as_bytes())
+            .and_then(|client| client.offering(&[b"h2", b"http/1.1"]))
+            .expect("a client");
+        let (port, serving) = serving_once(server, b"ok");
+        let mut tls = client
+            .connect("localhost", connected(port))
+            .expect("agreed");
+        assert_eq!(tls.protocol(), Some(&b"http/1.1"[..]));
+        tls.write_all(b"?\n").expect("asked");
+        let mut answer = Vec::new();
+        tls.read_to_end(&mut answer).expect("answered");
+        assert_eq!(answer, b"ok");
+        assert_eq!(serving.join().expect("served"), Ok(()));
+        for unnamed in [&b""[..], &[b'x'; 256]] {
+            let made = Client::machine()
+                .and_then(|client| client.offering(&[unnamed]))
+                .map(|_| ());
+            assert!(matches!(made, Err(Error::Unmade { .. })), "{made:?}");
+        }
+        let longest = [b'x'; 255];
+        assert!(
+            Client::machine()
+                .and_then(|client| client.offering(&[&longest]))
+                .is_ok()
+        );
+    }
 }

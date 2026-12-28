@@ -16,34 +16,35 @@
 //! [`Origin`] says when it comes ([`Greeting`]): plainly, or over TLS by
 //! atomos-cryptography's [`tls::Server`].
 //!
-//! Each request's head is read by atomos-http, the one reader of a head in
-//! atomos, held to [`Limits::STANDARD`], and its body after its length
-//! within [`Settings::largest_body`]: a body larger is answered `413
-//! Content Too Large` and the connection closed, the body unread; a body in
-//! chunks, which no client of a test's sends, is answered `411 Length
-//! Required` (RFC 9112 section 6.3) and the connection closed -- chunks are
-//! read by no second reader here. A head that does not read, a body framed
-//! no way a server may read it by, and a stream that ends inside either end
-//! the connection unanswered: no request came that an answer could be
-//! matched to.
+//! Each request is read, and each answer written, by atomos-http's server
+//! machine (decision 0395), the one a device's server reads by too
+//! ([`atomos_device_simulator::Connection`]): its head by the one reader of
+//! heads in atomos (decision 0336), held to [`Limits::STANDARD`], and its
+//! body after its length or in chunks within [`Settings::largest_body`]. A
+//! request the machine refuses is answered as it refuses it -- a body
+//! larger `413 Content Too Large`, a request of HTTP/1.0 `505`, a head,
+//! framing or host that does not read `400` -- and the connection closed;
+//! a stream that ends inside a request ends the connection unanswered: no
+//! request came that an answer could be matched to.
 //!
 //! The answer is the origin's ([`Answer`]): a status, its fields and a body,
-//! said after its length or in chunks -- and, as a test asks, paced, or cut
-//! short and then closed or reset ([`Cut`]), each fault one way, here. A `HEAD` is answered with the head alone. A
+//! said after its length or in chunks by the machine's writer of contents
+//! -- and, as a test asks, paced, or cut short, the last chunk never
+//! written, and then closed or reset ([`Cut`]), each fault one way, here. A
+//! `HEAD` is answered with the head alone. A
 //! connection is kept for the next request where the server is
 //! [`Settings::persistent`] and its client keeps it (RFC 9112 section 9.3),
 //! and closed after its answer otherwise, which the answer says. Every
 //! request the origin answers is recorded ([`Record`]) before its answer
 //! goes out, marked written once all of it went and settled once its
 //! writing is over, whole or not; one the server
-//! refuses before its origin sees it -- a body past its bound (`413`) or
-//! sent in chunks (`411`) -- is not. The server stops when it is dropped,
+//! refuses before its origin sees it is not. The server stops when it is dropped,
 //! every connection it holds ended; it can go away and come back on the
 //! same port ([`Server::away`], [`Server::back`]), which it keeps while it
 //! is away -- nobody answers there, the kernel refuses a connection, and
 //! no other server is given it (`atomos_device_simulator::port`).
 
-use std::io::{BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -53,7 +54,9 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{self, Uninterrupted};
 use atomos_device_simulator::port::{self, Kept};
-use atomos_http::{Error, Framing, Head as _, Limits, Request, Response, StatusLine, Unreceived};
+use atomos_device_simulator::{Arrived, Came, Connection};
+use atomos_http::server as machine;
+use atomos_http::{Fields, Framing, Limits, MessageLimits, Request, Response, Scheme, StatusLine};
 
 use crate::timeout::Timeout;
 
@@ -213,57 +216,102 @@ impl Answer {
         self.head.status()
     }
 
-    /// It as it goes on the wire, its head and as much of its body as is
-    /// sent; `Connection: close` among its fields where the connection is
-    /// `closing` after it.
+    /// It as the server writes it to a `GET` of HTTP/1.1, its head and as
+    /// much of its body as is sent; `Connection: close` among its fields
+    /// where the connection is `closing` after it.
+    ///
+    /// # Panics
+    ///
+    /// If the server's machine takes no such answer: an interim status, or
+    /// a field of the machine's own among its fields.
     #[must_use]
     pub fn written(&self, closing: bool) -> Vec<u8> {
-        let mut written = self.head(closing);
-        written.extend_from_slice(&self.sent());
+        // A GET of HTTP/1.1, which reads and has no content: the machine's
+        // state that answers it, to write this by.
+        let wire = self
+            .answering(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", closing)
+            .expect("an answer the server's machine takes");
+        let mut written = wire.head;
+        written.extend_from_slice(&wire.body);
         written
     }
 
-    /// Its head as it goes on the wire: its own fields, then the server's.
-    fn head(&self, closing: bool) -> Vec<u8> {
-        let head = if closing {
-            self.head.clone().with("Connection", "close")
-        } else {
-            Ok(self.head.clone())
-        };
-        let head = if self.chunked {
-            head.and_then(|head| head.with("Transfer-Encoding", "chunked"))
-        } else {
-            head.and_then(|head| head.with("Content-Length", self.body.len().to_string()))
-        };
-        head.expect("the server's own fields read").written()
-    }
-
-    /// Its body as it goes on the wire: after its length, or in chunks --
-    /// as much as is sent before a cut, the last chunk never sent then.
-    fn sent(&self) -> Vec<u8> {
-        let cut = self.cut.map(|(bytes, _)| bytes.min(self.body.len()));
-        let sent = &self.body[..cut.unwrap_or(self.body.len())];
-        if !self.chunked {
-            return sent.to_vec();
-        }
-        let mut wire = chunks(sent);
-        if cut.is_none() {
-            wire.extend_from_slice(b"0\r\n\r\n");
+    /// It written as the answer to `request`, its connection `closing`
+    /// after it: none where the server's machine answers the request
+    /// itself -- one it cannot read, or of a version it refuses -- or takes
+    /// no such answer.
+    fn answering(&self, request: &[u8], closing: bool) -> Option<Wire> {
+        let mut wire = None;
+        if let Ok(machine::Heard::Arrived(arrival)) =
+            machine::Receiving::new(limits(0), Scheme::Http).read(request)
+            && let machine::Next::Answer(to_answer) = arrival.next
+        {
+            wire = self.wire(if closing {
+                to_answer.closing()
+            } else {
+                to_answer
+            });
         }
         wire
     }
+
+    /// It written by `to_answer`, atomos-http's server machine: its head --
+    /// its own fields, then the machine's -- and its body after its length
+    /// or in chunks of [`CHUNK`] by the machine's writer of contents, as
+    /// much of it as is sent before a cut, the last chunk never sent then;
+    /// the exchange done where it was sent whole. None where the machine
+    /// takes no such answer.
+    fn wire(&self, to_answer: machine::Answer) -> Option<Wire> {
+        let framing = match (self.head.status(), self.chunked) {
+            (204, _) => Framing::Empty,
+            (_, true) => Framing::Chunked,
+            (_, false) => Framing::Length(self.body.len() as u64),
+        };
+        let mut head = Vec::new();
+        let mut sending = match to_answer.respond(&self.head, framing, &mut head).ok()? {
+            machine::Responded::Done(done) => {
+                return Some(Wire {
+                    head,
+                    body: Vec::new(),
+                    done: Some(done),
+                });
+            }
+            machine::Responded::Sending(sending) => sending,
+        };
+        let cut = self
+            .cut
+            .map_or(self.body.len(), |(bytes, _)| bytes.min(self.body.len()));
+        let mut body = Vec::new();
+        for chunk in self.body[..cut].chunks(CHUNK) {
+            sending.write(chunk, &mut body).ok()?;
+        }
+        let done = match self.cut {
+            Some(_) => None,
+            None => Some(sending.finish(&Fields::default(), &mut body).ok()?),
+        };
+        Some(Wire { head, body, done })
+    }
 }
 
-/// `bytes` in chunks of [`CHUNK`], each after its length, as they go on the
-/// wire: the last chunk not among them.
-fn chunks(bytes: &[u8]) -> Vec<u8> {
-    let mut wire = Vec::new();
-    for chunk in bytes.chunks(CHUNK) {
-        wire.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
-        wire.extend_from_slice(chunk);
-        wire.extend_from_slice(b"\r\n");
+/// An answer as the server's machine wrote it: its head, as much of its
+/// body as is sent, and the exchange done where all of it was.
+struct Wire {
+    head: Vec<u8>,
+    body: Vec<u8>,
+    done: Option<machine::Done>,
+}
+
+/// What a server reads a request within: the standard head, a body of
+/// `largest` bytes at most, a chunk's extensions and a trailer section of
+/// 16 KiB each.
+const fn limits(largest: usize) -> MessageLimits {
+    MessageLimits {
+        head: Limits::STANDARD,
+        length: largest as u64,
+        extension: 16 << 10,
+        trailers: 16 << 10,
+        interim: 0,
     }
-    wire
 }
 
 /// A request, as its origin is asked it: its head and its body.
@@ -560,17 +608,6 @@ impl<O: Origin> Drop for Letting<'_, O> {
     }
 }
 
-/// Why a request's body was not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Unread {
-    /// The server refuses it with this status: `413` for one larger than it
-    /// reads, `411` for one in chunks.
-    Refused(u16),
-    /// It is framed no way a server may read it by, or the stream ended or
-    /// failed inside it.
-    Broken,
-}
-
 impl<O: Origin> Serving<O> {
     /// What serving `origin` as `settings` say begins with: nothing heard,
     /// no connection held.
@@ -658,7 +695,7 @@ impl<O: Origin> Serving<O> {
     #[cfg(test)]
     pub(crate) fn conversed(&self, stream: &mut (impl Read + Write)) {
         let connection = self.numbered.fetch_add(1, Ordering::SeqCst) + 1;
-        self.conversation(stream, connection, false);
+        self.conversation(stream, connection, (Scheme::Http, false));
     }
 
     /// `stream` met as the origin says, its requests answered until it
@@ -682,11 +719,12 @@ impl<O: Origin> Serving<O> {
         let mut socket = Uninterrupted::new(stream, self.settings.idle.duration());
         letting.ending = match self.origin.greeting() {
             _ if stop.load(Ordering::SeqCst) => Ending::Closed,
-            Greeting::Plain => self.conversation(&mut socket, connection, false),
+            Greeting::Plain => self.conversation(&mut socket, connection, (Scheme::Http, false)),
             Greeting::Tls(server) => {
                 if let Ok(mut stream) = server.accept(socket) {
                     let resumed = stream.resumed();
-                    let ending = self.conversation(&mut stream, connection, resumed);
+                    let ending =
+                        self.conversation(&mut stream, connection, (Scheme::Https, resumed));
                     if ending == Ending::Closed {
                         stream.close();
                     }
@@ -701,51 +739,36 @@ impl<O: Origin> Serving<O> {
 
     /// Each request `stream` brings answered, until one ends it -- or the
     /// stream ends, as it does when the server stops and shuts it down.
-    /// `resumed`: whether its TLS session was.
+    /// Each request is read, and each answer written, by atomos-http's
+    /// server machine, of `scheme`; `resumed`: whether its TLS session
+    /// was.
     fn conversation(
         &self,
         stream: &mut (impl Read + Write),
-        connection: u64,
-        resumed: bool,
+        number: u64,
+        (scheme, resumed): (Scheme, bool),
     ) -> Ending {
-        // Read a byte at a time by the head's reader, which takes nothing
-        // after the head: what follows stays here for the body.
-        let mut reader = BufReader::new(stream);
+        let mut connection = Connection::new(stream);
+        let mut receiving = machine::Receiving::new(limits(self.settings.largest_body), scheme);
         loop {
-            let request = match atomos_http::receive::<Request>(&mut reader, &Limits::STANDARD) {
-                Ok(Some(request)) => request,
-                // A request of HTTP/1.0 is answered `505`, as every server
-                // of atomos answers it (the owner, D-20261226-1648), and
-                // the connection closes: nothing after it is read.
-                Err(Unreceived::Malformed(Error::Version)) => {
-                    let _ = send(
-                        reader.get_mut(),
-                        Answer::new(505).written(true),
-                        &[],
-                        None,
-                        |_| {},
-                    );
+            let Arrived {
+                request,
+                body,
+                answer: to_answer,
+            } = match connection.request(receiving) {
+                Came::Arrived(arrived) => *arrived,
+                // Refused by the machine, before the origin sees it: a
+                // request of HTTP/1.0 answered `505`, as every server of
+                // atomos answers it (the owner, D-20261226-1648), a body
+                // past the bound `413`, a head that does not read `400`.
+                Came::Refused(refused) => {
+                    let _ = send(connection.stream(), refused.answer(), &[], None, |_| {});
                     return Ending::Closed;
                 }
-                Ok(None) | Err(_) => return Ending::Closed,
+                Came::Ended => return Ending::Closed,
             };
-            let body = match body_of(&mut reader, &request, self.settings.largest_body) {
-                Ok(body) => body,
-                Err(Unread::Refused(status)) => {
-                    let _ = send(
-                        reader.get_mut(),
-                        Answer::new(status).written(true),
-                        &[],
-                        None,
-                        |_| {},
-                    );
-                    return Ending::Closed;
-                }
-                Err(Unread::Broken) => return Ending::Closed,
-            };
+            let request = request.head().clone();
             let heard = Instant::now();
-            let closing = !self.settings.persistent || closes(&request);
-            let head_only = request.method() == "HEAD";
             let answer = self.origin.answer(&Asked {
                 request: &request,
                 body: &body,
@@ -755,7 +778,7 @@ impl<O: Origin> Serving<O> {
                     request,
                     body,
                     status: answer.status(),
-                    connection,
+                    connection: number,
                     resumed,
                     written: false,
                     settled: false,
@@ -763,15 +786,25 @@ impl<O: Origin> Serving<O> {
                 });
                 record.exchanges.len() - 1
             });
-            let sent = if head_only { Vec::new() } else { answer.sent() };
-            let written = send(
-                reader.get_mut(),
-                answer.head(closing),
-                &sent,
-                answer.pace,
-                |write| self.noted(|record| record.exchanges[at].writes.push(write)),
-            )
-            .is_ok();
+            let to_answer = if self.settings.persistent {
+                to_answer
+            } else {
+                to_answer.closing()
+            };
+            let (written, done) = match answer.wire(to_answer) {
+                Some(wire) => (
+                    send(
+                        connection.stream(),
+                        wire.head,
+                        &wire.body,
+                        answer.pace,
+                        |write| self.noted(|record| record.exchanges[at].writes.push(write)),
+                    )
+                    .is_ok(),
+                    wire.done,
+                ),
+                None => (false, None),
+            };
             self.noted(|record| {
                 let exchange = &mut record.exchanges[at];
                 exchange.written = written;
@@ -783,10 +816,14 @@ impl<O: Origin> Serving<O> {
                     // Silent until the peer gives up: its close, or the
                     // server's stop, is what ends the wait.
                     let mut rest = [0_u8; 512];
-                    while matches!(reader.read(&mut rest), Ok(read) if read > 0) {}
+                    while matches!(connection.stream().read(&mut rest), Ok(read) if read > 0) {}
                     return Ending::Closed;
                 }
-                (true, None) if !closing => {}
+                (true, None) => {}
+                _ => return Ending::Closed,
+            }
+            match done.map(machine::Done::next) {
+                Some(machine::After::Next(next)) => receiving = next,
                 _ => return Ending::Closed,
             }
         }
@@ -832,31 +869,6 @@ fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
 fn shut(open: &Open) {
     for (_, kept) in locked(open).iter() {
         let _ = kept.shutdown(Shutdown::Both);
-    }
-}
-
-/// Whether `request` asks its connection closed after its answer, as RFC
-/// 9112 section 9.3 has it: `Connection: close`.
-fn closes(request: &Request) -> bool {
-    request.fields().lists("Connection", "close")
-}
-
-/// The body of `request`, read off `reader` after its length, `largest`
-/// bytes at most.
-fn body_of(reader: &mut impl Read, request: &Request, largest: usize) -> Result<Vec<u8>, Unread> {
-    match request.framing(u64::MAX) {
-        Ok(Framing::Empty) => Ok(Vec::new()),
-        Ok(Framing::Length(length)) => {
-            let length = usize::try_from(length)
-                .ok()
-                .filter(|&length| length <= largest)
-                .ok_or(Unread::Refused(413))?;
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).map_err(|_| Unread::Broken)?;
-            Ok(body)
-        }
-        Ok(Framing::Chunked) => Err(Unread::Refused(411)),
-        Err(_) => Err(Unread::Broken),
     }
 }
 
@@ -970,9 +982,10 @@ mod tests {
     }
 
     #[test]
-    fn a_body_past_the_bound_is_too_large_one_in_chunks_refused_and_a_broken_one_not_answered() {
+    fn a_body_past_the_bound_is_too_large_one_in_chunks_read_and_a_broken_one_refused() {
         // Boundary: eight bytes read, nine refused.
-        let (answer, record) = answered(b"POST / HTTP/1.1\r\nContent-Length: 9\r\n\r\n123456789");
+        let (answer, record) =
+            answered(b"POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 9\r\n\r\n123456789");
         assert!(
             answer.starts_with(
                 "HTTP/1.1 413 Content Too Large\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
@@ -980,27 +993,35 @@ mod tests {
             "{answer}"
         );
         assert_eq!(record.exchanges, []);
-        let (answer, _) = answered(b"POST / HTTP/1.1\r\nContent-Length: 8\r\n\r\n12345678");
+        let (answer, _) =
+            answered(b"POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 8\r\n\r\n12345678");
         assert!(answer.ends_with("\r\n\r\n8"), "{answer}");
-        // Chunks: a length required (RFC 9112 section 6.3), nothing read.
-        let (answer, record) =
-            answered(b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n");
-        assert!(
-            answer.starts_with("HTTP/1.1 411 Length Required\r\nConnection: close\r\n"),
-            "{answer}"
+        // Chunks: read by the server's machine, as a length is.
+        let (answer, record) = answered(
+            b"POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n\
+              3\r\nabc\r\n0\r\n\r\n",
         );
-        assert_eq!(record.exchanges, []);
-        // A body framed both ways, no head at all, and a stream that ends in
-        // the body: nothing answered, nothing heard.
+        assert!(answer.ends_with("\r\n\r\n3"), "{answer}");
+        assert_eq!(record.exchanges[0].body, b"abc");
+        // A body framed both ways, a head that is no request and one that
+        // names no host: refused 400 by the machine, nothing heard.
         for sent in [
-            "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\nabc",
+            "POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\nabc",
             "GET\r\n\r\n",
-            "POST / HTTP/1.1\r\nContent-Length: 5\r\n\r\nab",
+            "GET / HTTP/1.1\r\n\r\n",
         ] {
             let (answer, record) = answered(sent.as_bytes());
-            assert_eq!(answer, "", "{sent:?}");
+            assert_eq!(
+                answer,
+                "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+                "{sent:?}"
+            );
             assert_eq!(record.exchanges, [], "{sent:?}");
         }
+        // A stream that ends in the body: nothing answered, nothing heard.
+        let (answer, record) =
+            answered(b"POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nab");
+        assert_eq!((answer.as_str(), record.exchanges.len()), ("", 0));
     }
 
     /// An origin over TLS whose every answer is cut after two bytes of its
@@ -1035,7 +1056,7 @@ mod tests {
             )
             .expect("a handshake");
         stream
-            .write_all(b"GET / HTTP/1.1\r\n\r\n")
+            .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .expect("the request is sent");
         // No close_notify and no FIN: the client sees its connection reset,
         // never an answer that ended in order.
@@ -1071,7 +1092,8 @@ mod tests {
         let at = server.address();
         let asked = || {
             let mut stream = TcpStream::connect(at)?;
-            stream.write_all(b"POST / HTTP/1.1\r\nContent-Length: 2\r\n\r\nab")?;
+            stream
+                .write_all(b"POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 2\r\n\r\nab")?;
             let mut answer = String::new();
             stream.read_to_string(&mut answer)?;
             Ok::<_, std::io::Error>(answer)
@@ -1116,7 +1138,7 @@ mod tests {
         let stream = TcpStream::connect(server.address()).expect("the server");
         let mut client = Uninterrupted::new(stream, Timeout::Answer.duration());
         client
-            .write_all(b"GET / HTTP/1.1\r\n\r\n")
+            .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .expect("the request is sent");
         let mut answer = Vec::new();
         // Ended by the server, not by the time the client waits.
@@ -1132,8 +1154,10 @@ mod tests {
     #[test]
     fn a_kept_connection_is_answered_until_its_client_asks_it_closed() {
         let (answer, record) = answered(
-            b"GET /a HTTP/1.1\r\n\r\nHEAD /b HTTP/1.1\r\nConnection: keep-alive\r\n\r\n\
-              GET /c HTTP/1.1\r\nConnection: upgrade, Close\r\n\r\nGET /d HTTP/1.1\r\n\r\n",
+            b"GET /a HTTP/1.1\r\nHost: localhost\r\n\r\n\
+              HEAD /b HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n\
+              GET /c HTTP/1.1\r\nHost: localhost\r\nConnection: upgrade, Close\r\n\r\n\
+              GET /d HTTP/1.1\r\nHost: localhost\r\n\r\n",
         );
         assert_eq!(answer.matches("HTTP/1.1 200 OK\r\n").count(), 3, "{answer}");
         assert!(
@@ -1141,7 +1165,7 @@ mod tests {
             "a HEAD's answer is its head alone: {answer}"
         );
         assert!(
-            answer.ends_with("Connection: close\r\nContent-Length: 1\r\n\r\n0"),
+            answer.ends_with("Content-Length: 1\r\nConnection: close\r\n\r\n0"),
             "{answer}"
         );
         let targets: Vec<_> = record
@@ -1153,17 +1177,49 @@ mod tests {
         // A head of HTTP/1.0 is no request the server reads: it is
         // answered 505 and the connection closes, nothing after it
         // answered (the owner, D-20261226-1648).
-        let (answer, record) = answered(b"GET /a HTTP/1.0\r\n\r\nGET /b HTTP/1.1\r\n\r\n");
+        let (answer, record) = answered(
+            b"GET /a HTTP/1.0\r\nHost: localhost\r\n\r\nGET /b HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        );
         assert!(
             answer.starts_with("HTTP/1.1 505 HTTP Version Not Supported\r\n"),
             "{answer}"
         );
         assert_eq!(answer.matches("HTTP/1.1 ").count(), 1, "{answer}");
         assert_eq!(record.exchanges.len(), 0);
-        // The breaker: a head that is no request at all is answered
-        // nothing.
+        // The breaker: a head that is no request at all is refused 400 by
+        // the machine, nothing heard.
         let (answer, record) = answered(b"SSH-2.0-OpenSSH_9.9\r\n\r\n");
-        assert_eq!((answer.as_str(), record.exchanges.len()), ("", 0));
+        assert!(
+            answer.starts_with("HTTP/1.1 400 Bad Request\r\n"),
+            "{answer}"
+        );
+        assert_eq!(record.exchanges.len(), 0);
+    }
+
+    // Requirement: a `204` is written with no content and no framing,
+    // whatever body or chunks the origin gave it. Technique: boundary --
+    // the one status with no content an origin answers with. Oracle: RFC
+    // 9110 section 15.3.5.
+    #[test]
+    fn a_204_is_written_without_content_or_framing() {
+        let answer = Answer::new(204).with_body(b"ignored".to_vec()).chunked();
+        assert_eq!(answer.written(false), b"HTTP/1.1 204 No Content\r\n\r\n");
+    }
+
+    /// A request the server's machine answers itself -- of a version it
+    /// refuses, or no request at all -- is answered by none of a test's
+    /// answers. Technique: partition of the requests the machine takes.
+    /// Oracle: RFC 9112 section 2.6, the machine's refusal.
+    #[test]
+    fn a_request_the_machine_answers_itself_gets_no_answer_of_the_test_s() {
+        let answer = Answer::new(200).with_body(b"ok".to_vec());
+        assert!(answer.answering(b"GET / HTTP/1.0\r\n\r\n", false).is_none());
+        assert!(answer.answering(b"not a request\r\n\r\n", true).is_none());
+        assert!(
+            answer
+                .answering(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n", true)
+                .is_some()
+        );
     }
 
     #[test]
@@ -1180,8 +1236,8 @@ mod tests {
         );
         assert_eq!(
             answer.cut_after(2, Cut::Closed).written(true),
-            b"HTTP/1.1 201 Created\r\nLocation: /1\r\nConnection: close\r\n\
-              Transfer-Encoding: chunked\r\n\r\n2\r\nab\r\n"
+            b"HTTP/1.1 201 Created\r\nLocation: /1\r\nTransfer-Encoding: chunked\r\n\
+              Connection: close\r\n\r\n2\r\nab\r\n"
         );
     }
 }

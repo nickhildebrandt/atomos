@@ -24,10 +24,10 @@ use crate::{Error, Etcd};
 pub const LOOKED_AGAIN: Duration = Duration::from_secs(2);
 
 /// How long one question is given whole, its policy's
-/// ([`atomos_https::policy::QUORUM`]): etcd answers its members, its
+/// ([`atomos_http_agent::policy::QUORUM`]): etcd answers its members, its
 /// metrics, a lease and a transaction from what it holds -- one it does not
 /// answer in this long is asked again at the next look.
-pub const ANSWERED_WITHIN: Duration = atomos_https::policy::QUORUM.deadline();
+pub const ANSWERED_WITHIN: Duration = atomos_http_agent::policy::QUORUM.deadline();
 
 /// How the cluster stands for this server's voter taken.
 #[derive(Debug, Clone, PartialEq, Eq)]

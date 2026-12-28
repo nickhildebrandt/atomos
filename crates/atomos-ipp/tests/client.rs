@@ -37,7 +37,7 @@ fn simulated(device: Device, faults: Faults) -> simulator::Printer {
 
 /// A client of `simulated`, taking it by `confirmed`.
 fn client(simulated: &simulator::Printer, confirmed: Option<Fingerprint>) -> Printer {
-    let client = atomos_https::Client::for_device(atomos_https::policy::PRINTER, confirmed);
+    let client = atomos_https::Client::for_device(atomos_http_agent::policy::PRINTER, confirmed);
     Printer::new(client, &simulated.uri()).expect("an ipps address")
 }
 
@@ -185,7 +185,8 @@ fn a_printer_whose_key_nobody_confirmed_is_shown_and_never_sent_a_request() {
     let Error::Unreachable(error) = &error else {
         panic!("unreachable: {}", atomos_error::said(&error));
     };
-    let Some(tls::Error::Unconfirmed { presented, .. }) = error.device_refusal() else {
+    let Some(tls::Error::Unconfirmed { presented, .. }) = atomos_https::device_refusal(error)
+    else {
         panic!("unconfirmed: {}", atomos_error::said(error));
     };
     assert_eq!(Some(presented.key), simulated.fingerprint());
@@ -209,7 +210,7 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
         panic!("unreachable: {}", atomos_error::said(&error));
     };
     assert!(matches!(
-        error.device_refusal(),
+        atomos_https::device_refusal(error),
         Some(tls::Error::Changed { .. })
     ));
     assert_eq!(simulated.jobs(), []);
@@ -218,7 +219,7 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
 
 #[test]
 fn a_printer_reached_without_tls_or_at_no_ipps_address_is_not_asked() {
-    let client = || atomos_https::Client::for_device(atomos_https::policy::PRINTER, None);
+    let client = || atomos_https::Client::for_device(atomos_http_agent::policy::PRINTER, None);
     let plain = simulator::Printer::start(Device::office(), Faults::default());
     assert!(plain.uri().starts_with("ipp://"));
     assert_eq!(plain.certificate(), "");

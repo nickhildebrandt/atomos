@@ -9,10 +9,15 @@
 //! registry, Quay and a registry somebody runs themselves — all of which
 //! answer the same challenge with different addresses.
 //!
-//! The header's syntax is `Bearer` followed by comma-separated `key="value"`
-//! pairs, and the values are quoted because they contain commas and colons.
-//! Splitting on commas without accounting for the quotes is the mistake this
-//! module exists to not make.
+//! The header lists challenges (RFC 9110 section 11.6.1): a registry may
+//! offer `Basic` beside `Bearer`, and the values are quoted because they
+//! contain commas and colons. Splitting on commas without accounting for
+//! the quotes is the mistake this module exists to not make; it reads the
+//! header by atomos-http's one reader of challenges, which takes a quoted
+//! string apart as every other reader of a field in atomos does (decision
+//! 0336), compares names without regard to case and refuses a parameter
+//! given twice -- two readers that took the first and the last would ask
+//! two token services.
 
 use std::collections::BTreeMap;
 
@@ -26,9 +31,12 @@ pub struct Challenge {
 }
 
 /// Why a header is no challenge atomos can answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// A scheme other than `Bearer`.
+    /// A header that reads as no list of challenges.
+    #[error("the challenge does not read")]
+    Unreadable(#[source] atomos_http::Unreadable),
+    /// No challenge of the scheme `Bearer`.
     #[error("a scheme other than Bearer")]
     NotBearer,
     /// No realm: nowhere to ask for a token.
@@ -37,22 +45,31 @@ pub enum Error {
 }
 
 impl Challenge {
-    /// Read a `WWW-Authenticate` header.
+    /// Read a `WWW-Authenticate` header: its `Bearer` challenge, among
+    /// whatever others it lists. The parameters' names are kept in lower
+    /// case, as they are compared without regard to it; their values as
+    /// they arrived.
     ///
     /// # Errors
     ///
-    /// [`Error::NotBearer`] for a scheme that is not `Bearer`: a registry
-    /// asking for HTTP basic authentication is one atomos has no credentials
-    /// for, and pretending to understand the challenge would turn that into a
+    /// [`Error::Unreadable`] for a header that lists no challenges that
+    /// read -- a parameter given twice among them. [`Error::NotBearer`]
+    /// where none is `Bearer`: a registry asking for HTTP basic
+    /// authentication alone is one atomos has no credentials for, and
+    /// pretending to understand the challenge would turn that into a
     /// confusing failure later. [`Error::Realmless`] for one that names no
     /// realm.
     pub fn read(header: &str) -> Result<Self, Error> {
-        let rest = header.strip_prefix("Bearer ").ok_or(Error::NotBearer)?;
-
-        let mut parameters = BTreeMap::new();
-        for (key, value) in fields(rest) {
-            parameters.insert(key, value);
-        }
+        let bearer = atomos_http::challenges(header)
+            .map_err(Error::Unreadable)?
+            .into_iter()
+            .find(|challenge| challenge.is("Bearer"))
+            .ok_or(Error::NotBearer)?;
+        let mut parameters: BTreeMap<String, String> = bearer
+            .parameters
+            .into_iter()
+            .map(|parameter| (parameter.name.to_ascii_lowercase(), parameter.value))
+            .collect();
         let realm = parameters.remove("realm").ok_or(Error::Realmless)?;
         Ok(Self { realm, parameters })
     }
@@ -76,44 +93,6 @@ impl Challenge {
         let separator = if self.realm.contains('?') { '&' } else { '?' };
         format!("{}{separator}{}", self.realm, query.join("&"))
     }
-}
-
-/// The `key="value"` pairs, with commas inside quotes left alone.
-fn fields(rest: &str) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    let mut key = String::new();
-    let mut value = String::new();
-    let mut in_value = false;
-    let mut in_quotes = false;
-
-    for character in rest.chars() {
-        match character {
-            '"' => in_quotes = !in_quotes,
-            '=' if !in_value && !in_quotes => in_value = true,
-            ',' if !in_quotes => {
-                push(&mut out, &mut key, &mut value, &mut in_value);
-            }
-            _ if in_value => value.push(character),
-            _ => key.push(character),
-        }
-    }
-    push(&mut out, &mut key, &mut value, &mut in_value);
-    out
-}
-
-fn push(
-    out: &mut Vec<(String, String)>,
-    key: &mut String,
-    value: &mut String,
-    in_value: &mut bool,
-) {
-    let name = key.trim().to_owned();
-    if !name.is_empty() {
-        out.push((name, std::mem::take(value)));
-    }
-    key.clear();
-    value.clear();
-    *in_value = false;
 }
 
 /// Percent-escape the characters a query string cannot carry.
@@ -149,14 +128,59 @@ mod tests {
     }
 
     #[test]
-    fn an_equals_sign_inside_a_value_is_the_value_s() {
-        // Base64 ends in them, quoted or not.
+    fn an_equals_sign_inside_a_quoted_value_is_the_value_s_and_a_bare_one_is_refused() {
+        // Base64 ends in them: quoted, they are the value's; bare, they are
+        // no token (RFC 9110 section 5.6.2), and a reader that took them
+        // anyway would read what another refuses.
         let challenge = Challenge::read(
-            r#"Bearer realm="https://auth.example/token",nonce=YWJj=,service="a=b""#,
+            r#"Bearer realm="https://auth.example/token",nonce="YWJj=",service="a=b""#,
         )
         .expect("a bearer challenge");
         assert_eq!(challenge.parameters["nonce"], "YWJj=");
         assert_eq!(challenge.parameters["service"], "a=b");
+        assert_eq!(
+            Challenge::read(r#"Bearer realm="https://auth.example/token",nonce=YWJj="#),
+            Err(Error::Unreadable(atomos_http::Unreadable::Separator {
+                at: 52
+            }))
+        );
+    }
+
+    #[test]
+    fn the_bearer_challenge_is_taken_among_several_and_names_are_read_case_aside() {
+        // A registry may offer Basic beside Bearer, in one field; the
+        // scheme and the names are compared without regard to case (RFC
+        // 9110 sections 11.1 and 11.2).
+        let challenge = Challenge::read(
+            r#"Basic realm="registry", bearer Realm="https://auth.example/token", SERVICE=registry"#,
+        )
+        .expect("the bearer challenge");
+        assert_eq!(challenge.realm, "https://auth.example/token");
+        assert_eq!(challenge.parameters["service"], "registry");
+        assert_eq!(
+            challenge.token_url(),
+            "https://auth.example/token?service=registry"
+        );
+    }
+
+    #[test]
+    fn a_parameter_given_twice_is_refused() {
+        // Two readers that took the first and the last would ask two token
+        // services: neither is taken.
+        let refused = Challenge::read(
+            r#"Bearer realm="https://auth.example/token", realm="https://elsewhere.example/token""#,
+        )
+        .expect_err("given twice");
+        assert_eq!(
+            refused,
+            Error::Unreadable(atomos_http::Unreadable::Twice {
+                name: "realm".to_owned()
+            })
+        );
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the challenge does not read: the parameter realm is given twice"
+        );
     }
 
     #[test]
@@ -215,7 +239,11 @@ mod tests {
             Challenge::read(r#"Basic realm="registry""#),
             Err(Error::NotBearer)
         );
-        assert_eq!(Challenge::read("Bearer"), Err(Error::NotBearer));
+        assert_eq!(Challenge::read("Bearer"), Err(Error::Realmless));
+        assert_eq!(
+            Challenge::read(""),
+            Err(Error::Unreadable(atomos_http::Unreadable::Empty))
+        );
         assert_eq!(Error::NotBearer.to_string(), "a scheme other than Bearer");
     }
 

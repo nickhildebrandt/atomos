@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use atomos_https::policy::{ARCHIVE, PLAIN_MIRROR};
-use atomos_https::{Failure, Step};
+use atomos_http_agent::policy::{ARCHIVE, PLAIN_MIRROR};
+use atomos_http_agent::{Failure, Step};
 
 use super::controller::Ending;
 use super::files::{self, Lock};
@@ -197,7 +197,7 @@ impl Inner {
         client: &atomos_https::Client,
         task: &Task,
         (from, ranged): (u64, bool),
-    ) -> Result<atomos_https::Answer, Outcome> {
+    ) -> Result<atomos_http_agent::Answer, Outcome> {
         let budget = body_budget_at(
             task.span.end - from,
             self.settings.shared(task.shared),
@@ -213,7 +213,7 @@ impl Inner {
         // The whole file, where the host gives it in place of a range: no
         // body is longer ([`Inner::streamed`] lowers the bound to what the
         // answer's head says is to come).
-        let bound = atomos_https::Bound::new(task.wanted.size, budget);
+        let bound = atomos_http_agent::Bound::new(task.wanted.size, budget);
         request
             .call(bound)
             .map_err(|error| failure(&task.url, &error, budget))
@@ -262,7 +262,7 @@ impl Inner {
         host: &str,
         task: &Task,
         (file, path): (&mut File, &Path),
-        mut response: atomos_https::Answer,
+        mut response: atomos_http_agent::Answer,
         (whole, mut have, paced): (bool, u64, Paced),
     ) -> Result<u64, Outcome> {
         let wanted = &task.wanted;
@@ -300,17 +300,17 @@ impl Inner {
                         gained: paced.gained(floor, arrived),
                     };
                     let came = came(arrived, begun.elapsed());
-                    return Err(match atomos_https::Unread::from(error) {
-                        atomos_https::Unread::Oversized { .. } => {
+                    return Err(match atomos_http_agent::Unread::from(error) {
+                        atomos_http_agent::Unread::Oversized { .. } => {
                             Outcome::Refused(Error::NotNamed {
                                 url: task.url.clone(),
                                 why: format!("more than its {} bytes", wanted.size),
                             })
                         }
-                        atomos_https::Unread::Late { .. } => {
+                        atomos_http_agent::Unread::Late { .. } => {
                             lost(slower(floor, (arrived, asked), begun.elapsed()))
                         }
-                        unread => lost(match atomos_https::stood_still(&unread) {
+                        unread => lost(match atomos_http_agent::stood_still(&unread) {
                             Some(after) => {
                                 format!("stood still: nothing came for {after:?} after {came}")
                             }
@@ -354,7 +354,7 @@ impl Inner {
         let response = client
             .get(url)
             .within(attempt(budget).min(left))
-            .call(atomos_https::Bound::new(limit, budget))
+            .call(atomos_http_agent::Bound::new(limit, budget))
             .map_err(|error| match failure(url, &error, budget) {
                 Outcome::Refused(error) => Again::Final(error),
                 _ => Again::Again {
@@ -409,7 +409,7 @@ impl Inner {
         self: &Arc<Self>,
         host: &str,
         url: &str,
-        response: atomos_https::Answer,
+        response: atomos_http_agent::Answer,
         limit: u64,
     ) -> Result<Vec<u8>, Again> {
         let began = Instant::now();
@@ -434,12 +434,14 @@ impl Inner {
                 Ok(read) => read,
                 Err(error) => {
                     let came = came(body.len() as u64, began.elapsed());
-                    return Err(match atomos_https::Unread::from(error) {
-                        atomos_https::Unread::Oversized { .. } => Again::Final(Error::Unfetched {
-                            url: url.to_owned(),
-                            why: format!("longer than the {limit} bytes it may be"),
-                        }),
-                        unread => match atomos_https::stood_still(&unread) {
+                    return Err(match atomos_http_agent::Unread::from(error) {
+                        atomos_http_agent::Unread::Oversized { .. } => {
+                            Again::Final(Error::Unfetched {
+                                url: url.to_owned(),
+                                why: format!("longer than the {limit} bytes it may be"),
+                            })
+                        }
+                        unread => match atomos_http_agent::stood_still(&unread) {
                             Some(after) => lost(format!(
                                 "stood still: nothing came for {after:?} after {came}"
                             )),
@@ -522,19 +524,19 @@ fn rate(arrived: u64, took: Duration) -> u128 {
 
 /// How long `response`'s `Retry-After` asks to wait, at most
 /// [`RETRY_AFTER_MOST`]: none where it names nothing that reads.
-fn paused_for(response: &atomos_https::Answer) -> Option<Duration> {
+fn paused_for(response: &atomos_http_agent::Answer) -> Option<Duration> {
     let text = response.header("retry-after")?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let seconds = atomos_https::retry_after(text, now)?;
+    let seconds = atomos_http_agent::retry_after(text, now)?;
     Some(Duration::from_secs(seconds).min(RETRY_AFTER_MOST))
 }
 
 /// What a request that brought no answer comes to: a redirect refused --
 /// to plain HTTP from an HTTPS host's, or past [`REDIRECTS`] -- is the
 /// place's answer, and so is a proxy's refusal that a request made again
-/// would meet again ([`Failure::refused_by_proxy`]: a tunnel refused with a
+/// would meet again ([`atomos_https::refused_by_proxy`]: a tunnel refused with a
 /// `4xx`, a forward proxy's `407`, a request it is not asked); any other is
 /// a transfer lost.
 fn failure(url: &str, error: &Failure, budget: Duration) -> Outcome {
@@ -546,7 +548,7 @@ fn failure(url: &str, error: &Failure, budget: Duration) -> Outcome {
                 said(error, budget)
             ),
         }),
-        _ if error.refused_by_proxy() => Outcome::Refused(Error::Unfetched {
+        _ if atomos_https::refused_by_proxy(error) => Outcome::Refused(Error::Unfetched {
             url: url.to_owned(),
             why: said(error, budget),
         }),
@@ -608,7 +610,7 @@ fn verdict(
 /// included: at most [`REDIRECTS`] redirects followed, and for an HTTPS
 /// host's none to anything but HTTPS -- a plain-HTTP host's over plain HTTP
 /// too ([`PLAIN_MIRROR`]) -- and each wait for input given up once nothing
-/// has arrived for `still` ([`atomos_https::stood_still`]).
+/// has arrived for `still` ([`atomos_http_agent::stood_still`]).
 pub(super) fn client(
     most: usize,
     proxies: atomos_https::Proxies,
@@ -649,7 +651,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
-    use atomos_https::{Failure, Step};
+    use atomos_http_agent::{Failure, Step};
     use atomos_testkit::hosted::{Fault, Hosted};
     use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
@@ -800,7 +802,7 @@ mod tests {
                 (https, super::super::STILL),
             )
             .get(&address)
-            .call(atomos_https::Bound::new(0, BODY_AT_LEAST))
+            .call(atomos_http_agent::Bound::new(0, BODY_AT_LEAST))
             .expect_err("nobody listens")
         };
         let refused = asked(true);
@@ -964,7 +966,7 @@ mod tests {
         // A plain-HTTP host's client, as the scheduler makes it, trusting the
         // publisher alone.
         let client = atomos_https::Client::trusting_only(
-            atomos_https::policy::PLAIN_MIRROR,
+            atomos_http_agent::policy::PLAIN_MIRROR,
             published.pem(),
         )
         .expect("a client trusting the publisher alone");

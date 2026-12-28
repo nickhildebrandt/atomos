@@ -29,12 +29,16 @@
 //! connection waiting -- kept open while its client keeps it, closed where
 //! the client asks; every request is answered under one lock, in the order
 //! the requests came, and heard as its method and path and the `Host` and
-//! `Connection` it names. A request naming two hosts is answered 400 by the
-//! server itself, as HTTP has it (RFC 9112 section 3.2), before any device
-//! sees it. A request's body is read by its length or in chunks (RFC 9112
-//! section 7.1); an answer's is sent once the time the device takes for it
-//! passed, outside the lock, so that its wait holds no other request -- by
-//! its length or in chunks as the device is set to, cut off where the
+//! `Connection` it names. Each request is read, and each answer written, by
+//! atomos-http's server machine (decision 0395), the head by the one reader
+//! of heads (decision 0336): a request it refuses -- naming no host or two
+//! (RFC 9112 section 3.2), of HTTP/1.0 (`505`), whose head, framing or body
+//! does not read -- is answered so by the server itself, before any device
+//! sees it, and the connection closed. A request's body is read by its
+//! length or in chunks (RFC 9112 section 7.1); an answer's is sent once the
+//! time the device takes for it passed, outside the lock, so that its wait
+//! holds no other request -- by its length or in chunks as the device is
+//! set to, by the machine's writer of contents, cut off where the
 //! answer says, held in flight until the client goes or the device ends the
 //! connection, or withheld until the test lets it go
 //! ([`DeviceServer::let_go`]). TLS is atomos-cryptography's [`Server`],
@@ -49,8 +53,7 @@
 pub mod port;
 pub mod usb;
 
-use std::fmt::Write as _;
-use std::io::{BufRead, BufReader, ErrorKind, PipeReader, PipeWriter, Read, Write};
+use std::io::{ErrorKind, PipeReader, PipeWriter, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -58,6 +61,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Fingerprint, Server, Uninterrupted};
+use atomos_http::server as machine;
+use atomos_http::{Fields, Framing, Limits, MessageLimits, Response, Scheme, StatusLine};
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 
@@ -880,8 +885,26 @@ fn exchanged<S>(
     (number, ends_held): (u64, bool),
     answering: Answering<S>,
 ) {
-    let mut reader = BufReader::new(stream);
-    while let Some(request) = request(&mut reader) {
+    let mut connection = Connection::new(stream);
+    let mut receiving = machine::Receiving::new(LIMITS, Scheme::Http);
+    loop {
+        let (request, to_answer) = match connection.request(receiving) {
+            Came::Arrived(arrived) => {
+                let Arrived {
+                    request,
+                    body,
+                    answer,
+                } = *arrived;
+                (Request::heard(&request, body), answer)
+            }
+            Came::Refused(refused) => {
+                // Refused by the server itself, as HTTP has it, before any
+                // device sees it; the connection closes.
+                let _ = connection.stream.write_all(&refused.answer());
+                return;
+            }
+            Came::Ended => return,
+        };
         let (answer, chunked) = {
             let mut held = locked(shared);
             held.server
@@ -891,12 +914,7 @@ fn exchanged<S>(
             held.server
                 .connection_fields
                 .push(request.connection.clone().unwrap_or_default());
-            // Two hosts: which one is meant is no device's guess.
-            let answer = if request.hosts.len() > 1 {
-                Answer::bare(400)
-            } else {
-                answering(&mut held, &request, number)
-            };
+            let answer = answering(&mut held, &request, number);
             (answer, held.server.chunked)
         };
         changed.notify_all();
@@ -912,183 +930,262 @@ fn exchanged<S>(
                 .wait_timeout_while(locked(shared), PATIENCE, |held| !held.server.let_go)
                 .unwrap_or_else(PoisonError::into_inner);
         }
-        let written = reader
-            .get_mut()
-            .write_all(&wire(&answer, chunked, request.close))
-            .is_ok();
+        let Some(sent) = Sent::of(to_answer, &answer, chunked) else {
+            return;
+        };
+        let written = connection.stream.write_all(&sent.out).is_ok();
         if written && answer.paused {
             // Held until the device ends the connection, the client goes,
             // or the device is dropped: each ends the connection, or its
             // read.
-            while matches!(reader.read(&mut [0; 64]), Ok(1..)) {}
-            if ends_held {
-                let _ = reader.get_mut().write_all(&rest(&answer, chunked));
+            while matches!(connection.stream.read(&mut [0; 64]), Ok(1..)) {}
+            if let (true, Some(held)) = (ends_held, sent.held) {
+                let _ = connection.stream.write_all(&rest(held, &answer));
             }
         }
-        if !written || request.close || answer.cut.is_some() {
-            return;
+        match sent.done.map(machine::Done::next) {
+            Some(machine::After::Next(next)) if written && answer.cut.is_none() => {
+                receiving = next;
+            }
+            _ => return,
         }
     }
 }
 
-/// The request `stream` brings next, its body read after its length or in
-/// its chunks; none where the connection ended, brought no request line,
-/// or a body whose length or chunks do not read or that is longer than
-/// [`LONGEST_BODY`], however it is sent.
-fn request(stream: &mut impl BufRead) -> Option<Request> {
-    let mut line = String::new();
-    stream.read_line(&mut line).ok()?;
-    let mut words = line.split_whitespace();
-    let (method, path) = (words.next()?.to_owned(), words.next()?.to_owned());
-    let mut close = words.next() == Some("HTTP/1.0");
-    let mut length = 0;
-    let mut chunked = false;
-    let mut hosts = Vec::new();
-    let mut connection = None;
-    loop {
-        let mut header = String::new();
-        if stream.read_line(&mut header).ok()? == 0 || header.trim().is_empty() {
-            break;
+/// What a device reads its requests within: the standard head, a body of
+/// [`LONGEST_BODY`] at most, a chunk's extensions and a trailer section of
+/// 16 KiB each.
+const LIMITS: MessageLimits = MessageLimits {
+    head: Limits::STANDARD,
+    length: LONGEST_BODY,
+    extension: 16 * 1024,
+    trailers: 16 * 1024,
+    interim: 0,
+};
+
+/// A connection as a server of a test's reads it, by atomos-http's server
+/// machine: its stream, and what came of it that the machine has not taken
+/// yet. The one reader of a whole request for the servers of tests -- a
+/// device's here, and atomos-testkit's HTTP server.
+#[derive(Debug)]
+pub struct Connection<T> {
+    stream: T,
+    input: Vec<u8>,
+}
+
+/// A request read whole: its head as the machine read it, its body, and the
+/// machine's state that answers it.
+#[derive(Debug)]
+pub struct Arrived {
+    /// The request.
+    pub request: machine::Inbound,
+    /// Its body, whole.
+    pub body: Vec<u8>,
+    /// The machine's state that answers it.
+    pub answer: machine::Answer,
+}
+
+/// What came on a connection next.
+#[derive(Debug)]
+pub enum Came {
+    /// A request, read whole.
+    Arrived(Box<Arrived>),
+    /// A request the server's machine refused: answer it with
+    /// [`machine::Refused::answer`], and close.
+    Refused(machine::Refused),
+    /// Nothing more: the connection ended, or failed.
+    Ended,
+}
+
+impl<T: Read + Write> Connection<T> {
+    /// `stream`, nothing read of it yet.
+    #[must_use]
+    pub fn new(stream: T) -> Self {
+        Self {
+            stream,
+            input: Vec::new(),
         }
-        let Some((name, value)) = header.split_once(':') else {
-            continue;
+    }
+
+    /// The stream, which the answers are written to.
+    pub fn stream(&mut self) -> &mut T {
+        &mut self.stream
+    }
+
+    /// More of the stream taken in; false where it ended or failed.
+    fn filled(&mut self) -> bool {
+        let mut buffer = [0; 16 * 1024];
+        match self.stream.read(&mut buffer) {
+            Ok(0) | Err(_) => false,
+            Ok(came) => {
+                self.input.extend_from_slice(&buffer[..came]);
+                true
+            }
+        }
+    }
+
+    /// The request the stream brings next, read by atomos-http's server
+    /// machine from `receiving` on: its head, and its body after its
+    /// length or in its chunks -- `100 Continue` sent first where it
+    /// expects one.
+    pub fn request(&mut self, mut receiving: machine::Receiving) -> Came {
+        let arrival = loop {
+            match receiving.read(&self.input) {
+                Err(refused) => return Came::Refused(refused),
+                Ok(machine::Heard::Arrived(arrival)) => break arrival,
+                Ok(machine::Heard::Waiting(waiting)) => {
+                    receiving = waiting;
+                    if !self.filled() {
+                        return Came::Ended;
+                    }
+                }
+            }
         };
-        let value = value.trim();
-        match name.trim().to_ascii_lowercase().as_str() {
-            "content-length" => length = value.parse().ok()?,
-            "connection" => {
-                close = value.eq_ignore_ascii_case("close");
-                connection = Some(value.to_owned());
+        self.input.drain(..arrival.taken);
+        let mut content = match arrival.next {
+            machine::Next::Answer(answer) => {
+                return Came::Arrived(Box::new(Arrived {
+                    request: arrival.request,
+                    body: Vec::new(),
+                    answer,
+                }));
             }
-            "transfer-encoding" => chunked = value.eq_ignore_ascii_case("chunked"),
-            "host" => hosts.push(value.to_owned()),
-            _ => {}
-        }
-    }
-    let body = if chunked {
-        chunks(stream)?
-    } else {
-        if length > LONGEST_BODY {
-            return None;
-        }
+            machine::Next::Content(content) => content,
+            machine::Next::Expecting(expecting) => {
+                let mut out = Vec::new();
+                let content = expecting.go_on(&mut out);
+                if self.stream.write_all(&out).is_err() {
+                    return Came::Ended;
+                }
+                content
+            }
+        };
         let mut body = Vec::new();
-        stream.take(length).read_to_end(&mut body).ok()?;
-        body
-    };
-    Some(Request {
-        method,
-        path,
-        hosts,
-        connection,
-        body,
-        close,
-    })
-}
-
-/// A body sent in chunks, read to its last chunk and the trailer after it,
-/// held to RFC 9112 section 7.1: each chunk's size in hexadecimal digits
-/// alone, white space allowed before its extensions, and its data ended by
-/// CRLF. None where a size does not read so, a chunk is shorter than its
-/// size or not ended by CRLF, the connection ends before the last chunk,
-/// or the body is longer than [`LONGEST_BODY`].
-fn chunks(stream: &mut impl BufRead) -> Option<Vec<u8>> {
-    let mut body = Vec::new();
-    loop {
-        let mut line = String::new();
-        stream.read_line(&mut line).ok()?;
-        let size = line.trim().split(';').next()?.trim_end();
-        // Digits alone: `from_str_radix` would take a sign too.
-        if !size.bytes().all(|digit| digit.is_ascii_hexdigit()) {
-            return None;
-        }
-        let size = u64::from_str_radix(size, 16).ok()?;
-        if size == 0 {
-            // The trailer, to its empty line.
-            loop {
-                let mut trailer = String::new();
-                if stream.read_line(&mut trailer).ok()? == 0 || trailer.trim().is_empty() {
-                    return Some(body);
+        while !content.ended() {
+            match content.read(&self.input) {
+                Err(refused) => return Came::Refused(refused),
+                Ok(piece) => {
+                    body.extend_from_slice(&self.input[piece.content.clone()]);
+                    self.input.drain(..piece.taken);
+                    if piece.taken == 0 && !content.ended() && !self.filled() {
+                        return Came::Ended;
+                    }
                 }
             }
         }
-        if (body.len() as u64).checked_add(size)? > LONGEST_BODY {
-            return None;
-        }
-        let before = body.len();
-        stream.take(size).read_to_end(&mut body).ok()?;
-        if (body.len() - before) as u64 != size {
-            return None;
-        }
-        let mut end = [0; 2];
-        stream.read_exact(&mut end).ok()?;
-        if end != *b"\r\n" {
-            return None;
+        Came::Arrived(Box::new(Arrived {
+            request: arrival.request,
+            body,
+            answer: content.answer(),
+        }))
+    }
+}
+
+impl Request {
+    /// `request`, as a device hears it, with its `body`.
+    fn heard(request: &machine::Inbound, body: Vec<u8>) -> Self {
+        let head = request.head();
+        let fields = head.fields();
+        Self {
+            method: head.method().to_owned(),
+            path: head.target().to_owned(),
+            hosts: fields
+                .all("Host")
+                .map(|host| String::from_utf8_lossy(host).into_owned())
+                .collect(),
+            connection: fields.text("Connection").map(str::to_owned),
+            body,
+            close: fields.lists("Connection", "close"),
         }
     }
 }
 
-/// `answer` as it goes on the wire: its body after its length, or in
-/// chunks; the connection said closed after it where `close`; and its body
-/// cut off where the answer is to be, the last chunk never sent.
-fn wire(answer: &Answer, chunked: bool, close: bool) -> Vec<u8> {
-    let mut head = format!("HTTP/1.1 {} Said\r\n", answer.status);
-    if !answer.format.is_empty() {
-        let _ = write!(head, "Content-Type: {}\r\n", answer.format);
-    }
-    if let Some(location) = &answer.location {
-        let _ = write!(head, "Location: {location}\r\n");
-    }
-    if close {
-        head.push_str("Connection: close\r\n");
-    }
-    let body = &answer.body[..answer.cut.unwrap_or(usize::MAX).min(answer.body.len())];
-    if !chunked {
-        let _ = write!(head, "Content-Length: {}\r\n\r\n", answer.body.len());
-        let mut out = head.into_bytes();
-        out.extend_from_slice(body);
-        return out;
-    }
-    head.push_str("Transfer-Encoding: chunked\r\n\r\n");
-    let mut out = head.into_bytes();
-    for chunk in body.chunks(CHUNK) {
-        out.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
-        out.extend_from_slice(chunk);
-        out.extend_from_slice(b"\r\n");
-    }
-    if answer.cut.is_none() {
-        out.extend_from_slice(b"0\r\n\r\n");
-    }
-    out
+/// An answer as written by the server's machine: what goes on the wire at
+/// once, the exchange done where it was sent whole, and its body's
+/// writer, where it was cut off, to send the rest by.
+struct Sent {
+    out: Vec<u8>,
+    done: Option<machine::Done>,
+    held: Option<machine::Sending>,
 }
 
-/// What `answer`, cut off, did not send of its body: the rest of its bytes,
-/// in chunks and ended where it is `chunked`.
-fn rest(answer: &Answer, chunked: bool) -> Vec<u8> {
+impl Sent {
+    /// `answer` written by `to_answer`: its body after its length, or in
+    /// chunks of [`CHUNK`] where `chunked`; the connection said closed
+    /// after it where the request asked; and its body cut off where the
+    /// answer is to be, the last chunk never sent. None where the machine
+    /// takes no such answer -- a status no line holds.
+    fn of(to_answer: machine::Answer, answer: &Answer, chunked: bool) -> Option<Self> {
+        let line = StatusLine::new(answer.status).and_then(|line| line.with_reason("Said"));
+        let mut response = Response::new(line.ok()?);
+        if !answer.format.is_empty() {
+            response = response.with("Content-Type", &answer.format).ok()?;
+        }
+        if let Some(location) = &answer.location {
+            response = response.with("Location", location).ok()?;
+        }
+        let framing = match (answer.status, chunked) {
+            (204, _) => Framing::Empty,
+            (_, true) => Framing::Chunked,
+            (_, false) => Framing::Length(answer.body.len() as u64),
+        };
+        let mut out = Vec::new();
+        let mut sending = match to_answer.respond(&response, framing, &mut out).ok()? {
+            machine::Responded::Done(done) => {
+                return Some(Self {
+                    out,
+                    done: Some(done),
+                    held: None,
+                });
+            }
+            machine::Responded::Sending(sending) => sending,
+        };
+        let cut = answer.cut.unwrap_or(usize::MAX).min(answer.body.len());
+        for chunk in answer.body[..cut].chunks(CHUNK) {
+            sending.write(chunk, &mut out).ok()?;
+        }
+        if answer.cut.is_some() {
+            return Some(Self {
+                out,
+                done: None,
+                held: Some(sending),
+            });
+        }
+        let done = sending.finish(&Fields::default(), &mut out).ok()?;
+        Some(Self {
+            out,
+            done: Some(done),
+            held: None,
+        })
+    }
+}
+
+/// What `answer`, cut off, did not send of its body, written by `held`,
+/// its body's writer: the rest of its bytes, in chunks and ended where it
+/// is chunked. The writer takes it whole: the rest is what the length it
+/// said leaves, and chunks have none.
+fn rest(mut held: machine::Sending, answer: &Answer) -> Vec<u8> {
     let left = &answer.body[answer.cut.unwrap_or(usize::MAX).min(answer.body.len())..];
-    if !chunked {
-        return left.to_vec();
-    }
     let mut out = Vec::new();
-    for chunk in left.chunks(CHUNK) {
-        out.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
-        out.extend_from_slice(chunk);
-        out.extend_from_slice(b"\r\n");
-    }
-    out.extend_from_slice(b"0\r\n\r\n");
+    let _ = left
+        .chunks(CHUNK)
+        .try_for_each(|chunk| held.write(chunk, &mut out))
+        .and_then(|()| held.finish(&Fields::default(), &mut out));
     out
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufReader, Read as _, Write as _};
+    use std::io::{Read as _, Write as _};
     use std::net::TcpStream;
     use std::sync::{Arc, Condvar, Mutex};
 
     use atomos_cryptography::tls::Uninterrupted;
 
     use super::{
-        Answer, Bound, DeviceServer, DeviceState, LONGEST_BODY, LOOPBACK, Manner, PATIENCE,
-        Unstarted, accepting, authority, passing, request, usb,
+        Answer, Bound, Came, Connection, DeviceServer, DeviceState, LIMITS, LONGEST_BODY, LOOPBACK,
+        Manner, PATIENCE, Request, Scheme, Sent, Unstarted, accepting, authority, machine, passing,
+        usb,
     };
 
     /// A device that answers every request with its path, as text.
@@ -1099,68 +1196,263 @@ mod tests {
         .expect("a device")
     }
 
+    /// A connection's bytes as a test writes them: what the client sent,
+    /// and what the device wrote back.
+    struct Scripted<'a> {
+        sent: &'a [u8],
+        written: Vec<u8>,
+    }
+
+    impl std::io::Read for Scripted<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.sent.read(buffer)
+        }
+    }
+
+    impl std::io::Write for Scripted<'_> {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.written.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// What `sent` brings, request after request, as the device reads it:
+    /// each request, then how the reading ended -- the status a refusal is
+    /// answered with, or none where the connection ended.
+    fn read(sent: &[u8]) -> (Vec<Request>, Option<u16>) {
+        let mut connection = Connection::new(Scripted {
+            sent,
+            written: Vec::new(),
+        });
+        let mut receiving = machine::Receiving::new(LIMITS, Scheme::Http);
+        let mut requests = Vec::new();
+        loop {
+            match connection.request(receiving) {
+                Came::Arrived(arrived) => {
+                    let super::Arrived {
+                        request,
+                        body,
+                        answer: to_answer,
+                    } = *arrived;
+                    requests.push(Request::heard(&request, body));
+                    let mut out = Vec::new();
+                    let response = atomos_http::Response::new(
+                        atomos_http::StatusLine::new(204).expect("a status"),
+                    );
+                    let machine::Responded::Done(done) = to_answer
+                        .respond(&response, atomos_http::Framing::Empty, &mut out)
+                        .expect("answered")
+                    else {
+                        unreachable!("a 204 has no content")
+                    };
+                    match done.next() {
+                        machine::After::Next(next) => receiving = next,
+                        other => unreachable!("{other:?}"),
+                    }
+                }
+                Came::Refused(refused) => return (requests, Some(refused.status())),
+                Came::Ended => return (requests, None),
+            }
+        }
+    }
+
+    // Requirement: a request's body in chunks is read whole by the server's
+    // machine, its extensions and trailer passed over, and the next request
+    // read after it. Oracle: RFC 9112 section 7.1.
     #[test]
     fn a_body_in_chunks_is_read_whole_with_its_extensions_and_trailer() {
-        let sent = b"POST /ipp/print HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n\
-            4;name=value\r\nabcd\r\n2 ;x\r\nef\r\n0\r\nTrailer: x\r\n\r\nGET / HTTP/1.1\r\n\r\n";
-        let mut stream = BufReader::new(&sent[..]);
-        let first = request(&mut stream).expect("a request");
-        assert_eq!(first.body, b"abcdef");
-        assert_eq!(first.path, "/ipp/print");
-        let second = request(&mut stream).expect("the next");
-        assert_eq!(second.method, "GET");
-        assert_eq!(second.body, b"");
+        let sent = b"POST /ipp/print HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n\
+            4;name=value\r\nabcd\r\n2 ;x\r\nef\r\n0\r\nX-Checksum: x\r\n\r\nGET / HTTP/1.1\r\nHost: localhost\r\n\r\n";
+        let (requests, ending) = read(sent);
+        assert_eq!(ending, None);
+        assert_eq!(requests[0].body, b"abcdef");
+        assert_eq!(requests[0].path, "/ipp/print");
+        assert_eq!(requests[1].method, "GET");
+        assert_eq!(requests[1].body, b"");
     }
 
+    // Requirement: the one host a request names is heard as given, its
+    // white space aside, by any spelling of the field's name; a request
+    // naming none or two is refused 400 by the server itself, before any
+    // device sees it (RFC 9112 section 3.2). Oracle: the hosts read and
+    // the status refused with.
     #[test]
-    fn each_host_a_request_names_is_read_as_given_by_any_spelling() {
-        let sent = b"GET / HTTP/1.1\r\nhost:  printer.local:631 \r\nHOST: localhost\r\n\r\n\
-            GET / HTTP/1.1\r\n\r\n";
-        let mut stream = BufReader::new(&sent[..]);
+    fn the_host_a_request_names_is_read_and_none_or_two_refused() {
+        let (requests, ending) = read(b"GET / HTTP/1.1\r\nhost:  printer.local:631 \r\n\r\n");
         assert_eq!(
-            request(&mut stream).map(|request| request.hosts),
-            Some(vec!["printer.local:631".to_owned(), "localhost".to_owned()])
+            (requests[0].hosts.clone(), ending),
+            (vec!["printer.local:631".to_owned()], None)
         );
-        assert_eq!(
-            request(&mut stream).map(|request| request.hosts),
-            Some(Vec::new())
-        );
+        for sent in [
+            &b"GET / HTTP/1.1\r\nhost: printer.local:631\r\nHOST: localhost\r\n\r\n"[..],
+            b"GET / HTTP/1.1\r\n\r\n",
+        ] {
+            assert_eq!(read(sent), (Vec::new(), Some(400)), "{sent:?}");
+        }
     }
 
+    /// A stream that hands `sent` and takes no write: its client gone.
+    struct Unwritable<'a>(&'a [u8]);
+
+    impl std::io::Read for Unwritable<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.0.read(buffer)
+        }
+    }
+
+    impl std::io::Write for Unwritable<'_> {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    // Requirement: a request that expects `100-continue` is let send its
+    // body -- `100 Continue` written first -- and read whole; where the
+    // `100 Continue` cannot be written, the client is gone and no request
+    // came. Technique: scenario, and fault injection -- a stream that takes
+    // no write. Oracle: RFC 9110 section 10.1.1.
+    #[test]
+    fn a_request_expecting_to_continue_is_let_go_on_and_read_whole() {
+        let sent = b"POST /ipp/print HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\n\
+            Content-Length: 2\r\n\r\nab";
+        let mut connection = Connection::new(Scripted {
+            sent,
+            written: Vec::new(),
+        });
+        let Came::Arrived(arrived) =
+            connection.request(machine::Receiving::new(LIMITS, Scheme::Http))
+        else {
+            panic!("no request")
+        };
+        assert_eq!(arrived.body, b"ab");
+        assert_eq!(
+            connection.stream().written,
+            b"HTTP/1.1 100 Continue\r\n\r\n"
+        );
+        let mut gone = Connection::new(Unwritable(sent));
+        assert!(matches!(
+            gone.request(machine::Receiving::new(LIMITS, Scheme::Http)),
+            Came::Ended
+        ));
+    }
+
+    /// The state that answers a `GET` the server's machine read.
+    fn to_answer() -> machine::Answer {
+        let mut connection = Connection::new(Scripted {
+            sent: b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            written: Vec::new(),
+        });
+        let Came::Arrived(arrived) =
+            connection.request(machine::Receiving::new(LIMITS, Scheme::Http))
+        else {
+            panic!("no request")
+        };
+        arrived.answer
+    }
+
+    // Requirement: a `204` is written with no content and no framing, the
+    // exchange done, whatever its body and the device's chunking say.
+    // Technique: boundary -- the one status with no content a device
+    // answers with. Oracle: RFC 9110 section 15.3.5.
+    #[test]
+    fn a_204_is_written_without_content_or_framing() {
+        let answer = Answer {
+            body: b"ignored".to_vec(),
+            ..Answer::bare(204)
+        };
+        let sent = Sent::of(to_answer(), &answer, true).expect("written");
+        assert_eq!(sent.out, b"HTTP/1.1 204 Said\r\n\r\n");
+        assert!(sent.done.is_some() && sent.held.is_none());
+    }
+
+    // Requirement: an answer the server's machine does not write -- an
+    // interim status, or none a status line holds -- is never sent: the
+    // connection closes unanswered, and the device stays up for the next.
+    // Technique: partition -- interim, out of range, final. Oracle: RFC
+    // 9110 section 15: a final status is three digits, 200 to 599, after a
+    // request read whole.
+    #[test]
+    fn an_answer_the_machine_writes_not_closes_its_connection_unanswered() {
+        let device =
+            DeviceServer::start(
+                LOOPBACK,
+                (),
+                None,
+                Manner::default(),
+                |_, request, _| match request.path.as_str() {
+                    "/interim" => Answer::bare(101),
+                    "/unheard-of" => Answer::bare(1000),
+                    _ => Answer::bare(200),
+                },
+            )
+            .expect("a device");
+        let address = device.address().expect("an address");
+        let asked = |path: &str| {
+            let stream = TcpStream::connect(address).expect("a connection");
+            let mut stream = Uninterrupted::new(stream, PATIENCE);
+            stream
+                .write_all(
+                    format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                        .as_bytes(),
+                )
+                .expect("written");
+            let mut answer = Vec::new();
+            stream.read_to_end(&mut answer).expect("read");
+            answer
+        };
+        assert_eq!(asked("/interim"), b"");
+        assert_eq!(asked("/unheard-of"), b"");
+        assert!(asked("/final").starts_with(b"HTTP/1.1 200 Said\r\n"));
+        assert_eq!(device.requests().len(), 3);
+    }
+
+    // Requirement: a body too long, or whose chunks do not read, is no
+    // request: refused, as the server's machine refuses it, and the
+    // connection closed; one the connection ends inside is no request
+    // either. Technique: partition of the ways a body fails. Oracle: RFC
+    // 9112 section 7.1 and the machine's statuses.
     #[test]
     fn a_body_too_long_or_whose_chunks_do_not_read_is_no_request() {
+        let chunked = "POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n";
         let longest = format!("{:x}", LONGEST_BODY + 1);
-        for sent in [
-            format!(
-                "POST / HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
-                LONGEST_BODY + 1
+        for (sent, refused) in [
+            (
+                format!(
+                    "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n",
+                    LONGEST_BODY + 1
+                ),
+                Some(413),
             ),
             // A chunk's size that would overflow the count.
-            "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\nffffffffffffffff\r\n"
-                .to_owned(),
-            "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nab\r\n0\r\n\r\n".to_owned(),
+            (
+                format!("{chunked}1\r\na\r\nffffffffffffffff\r\n"),
+                Some(413),
+            ),
+            (format!("{chunked}zz\r\nab\r\n0\r\n\r\n"), Some(400)),
             // No size at all, and one past what 64 bits hold.
-            "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n\r\nab\r\n0\r\n\r\n".to_owned(),
-            "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n10000000000000000\r\n".to_owned(),
+            (format!("{chunked}\r\nab\r\n0\r\n\r\n"), Some(400)),
+            (format!("{chunked}10000000000000000\r\n"), Some(400)),
             // A size with a sign, which no chunk's size has.
-            "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n+2\r\nab\r\n0\r\n\r\n".to_owned(),
+            (format!("{chunked}+2\r\nab\r\n0\r\n\r\n"), Some(400)),
             // A chunk's data not ended by CRLF.
-            "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nabXY0\r\n\r\n".to_owned(),
-            "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nab".to_owned(),
-            "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab".to_owned(),
-            format!("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n{longest}\r\n"),
+            (format!("{chunked}2\r\nabXY0\r\n\r\n"), Some(400)),
+            (format!("{chunked}4\r\nab"), None),
+            (format!("{chunked}2\r\nab"), None),
+            (format!("{chunked}{longest}\r\n"), Some(413)),
+            // The last chunk, and the connection ended before its
+            // trailer's empty line.
+            (format!("{chunked}0\r\n"), None),
         ] {
-            let mut stream = BufReader::new(sent.as_bytes());
-            assert_eq!(request(&mut stream), None, "{sent:?}");
+            assert_eq!(read(sent.as_bytes()), (Vec::new(), refused), "{sent:?}");
         }
-        // The last chunk, and the connection ended before its trailer's
-        // empty line: the body is whole.
-        let mut stream =
-            BufReader::new(&b"POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n"[..]);
-        assert_eq!(
-            request(&mut stream).map(|request| request.body),
-            Some(Vec::new())
-        );
     }
 
     #[test]
@@ -1175,7 +1467,7 @@ mod tests {
             .map(|_| {
                 let stream = TcpStream::connect(address).expect("a connection");
                 let mut kept = Uninterrupted::new(stream, PATIENCE);
-                kept.write_all(b"GET /status HTTP/1.1\r\n\r\n")
+                kept.write_all(b"GET /status HTTP/1.1\r\nHost: localhost\r\n\r\n")
                     .expect("written");
                 let mut start = [0; 12];
                 kept.read_exact(&mut start).expect("an answer's start");
@@ -1188,7 +1480,7 @@ mod tests {
             let stream = TcpStream::connect(address).expect("a connection");
             let mut ninth = Uninterrupted::new(stream, PATIENCE);
             ninth
-                .write_all(b"GET /status HTTP/1.1\r\nConnection: close\r\n\r\n")
+                .write_all(b"GET /status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
                 .expect("written");
             let mut answer = Vec::new();
             ninth.read_to_end(&mut answer).expect("an answer");
@@ -1329,7 +1621,7 @@ mod tests {
         let at = device.address().expect("an address");
         let mut asked = TcpStream::connect(at).expect("connected");
         asked
-            .write_all(b"GET /here HTTP/1.1\r\nConnection: close\r\n\r\n")
+            .write_all(b"GET /here HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
             .expect("asked");
         let mut answer = String::new();
         asked.read_to_string(&mut answer).expect("answered");

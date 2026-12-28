@@ -22,6 +22,9 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # A refusal said as every library's error is said (§5d rule 22).
 atomos-error = { workspace = true }
+# The one client's driver: its policy, its requests, its bounded read and
+# its failures, which the HTTPS client below asks with (decision 0405).
+atomos-http-agent = { workspace = true }
 # The one HTTPS client (Q-237), under its register's policy for etcd,
 # presenting etcd's client certificate and taking its member by the
 # cluster's own authority alone.

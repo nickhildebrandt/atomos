@@ -145,7 +145,7 @@ pub(crate) fn status(status: u16) -> Document {
 pub(crate) fn fetcher(published: &Published) -> Fetcher {
     let url = published.url(PATH);
     Fetcher::new(
-        atomos_https::Client::trusting_only(atomos_https::policy::FORECASTS, published.pem())
+        atomos_https::Client::trusting_only(atomos_http_agent::policy::FORECASTS, published.pem())
             .expect("a client")
             .reaching(&url),
         &url,

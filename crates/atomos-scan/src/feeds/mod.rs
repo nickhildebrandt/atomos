@@ -303,12 +303,12 @@ pub fn credible(dated: Option<SystemTime>, now: SystemTime) -> Option<SystemTime
 /// The moment an HTTP date names (RFC 9110, 5.6.7): `Sun, 20 Dec 2026
 /// 17:44:58 GMT`, as a `Last-Modified` writes it -- the IMF-fixdate every
 /// sender must write, read by the one reader of HTTP dates
-/// ([`atomos_https::imf_fixdate`]). None for anything else, the obsolete
+/// ([`atomos_http_agent::imf_fixdate`]). None for anything else, the obsolete
 /// RFC 850 and asctime forms among it: a feed dated by one is undated
 /// (decision 0147).
 #[must_use]
 pub fn of_http_date(text: &str) -> Option<SystemTime> {
-    atomos_https::imf_fixdate(text)
+    atomos_http_agent::imf_fixdate(text)
         .map(|seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
@@ -479,10 +479,12 @@ mod tests {
     /// fetches from on a machine is an HTTPS one whose host the scan's
     /// policy names, so that its client reaches each with nothing handed
     /// in. The oracle is the policy's list of hosts
-    /// (`atomos_https::policy::SCAN`).
+    /// (`atomos_http_agent::policy::SCAN`).
     #[test]
     fn every_publisher_s_host_is_one_the_scan_s_policy_reaches() {
-        let atomos_https::policy::Reach::Named(named) = atomos_https::policy::SCAN.reach() else {
+        let atomos_http_agent::policy::Reach::Named(named) =
+            atomos_http_agent::policy::SCAN.reach()
+        else {
             panic!("the scan's policy names its hosts")
         };
         let Addresses {
@@ -493,7 +495,7 @@ mod tests {
             epss,
         } = Addresses::default();
         for address in [tracker, osv, nvd, kev, epss] {
-            let read = atomos_https::Address::read(&address)
+            let read = atomos_http_agent::Address::read(&address)
                 .filter(|read| read.scheme() == "https")
                 .unwrap_or_else(|| panic!("{address} is no HTTPS address"));
             assert!(
