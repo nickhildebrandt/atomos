@@ -86,6 +86,16 @@ const ALLOWLIST: &[&str] = &[
     "crates/atomos-pam/src/raw/",
 ];
 
+/// The one test-only exception (§3): atomos-wayland's differential test's
+/// binding of libwayland-server, a module of that test's tree that loads
+/// the library with `dlopen(3)` -- no dependency of a shipped crate (the
+/// coordinator's grant of 2026-12-27 under the owner's D-20261227-1526-33;
+/// roadmap M22.5). It lifts the lint in its own file, as an exception's
+/// `raw.rs` does; it is of no crate's root, so no root of
+/// [`DENY_ROOTS`] goes with it. Adding a path here is a visible diff.
+pub(crate) const TEST_ALLOWLIST: &[&str] =
+    &["crates/atomos-wayland/tests/wire_refusals/libwayland.rs"];
+
 /// The crate roots that carry `deny` in place of `forbid`: a crate that
 /// holds an exception's module cannot carry `forbid` and still hold it,
 /// `forbid` being deliberately not liftable from inside the crate (Q-004).
@@ -131,11 +141,14 @@ const LIFTED_ELSEWHERE: &str = "lifts the unsafe lint (\u{a7}3 permits that only
                                 atomos-graphics' raw module, a call into the C \
                                 library's gettext in atomos-textdomain's, one into GMP, MPFR or \
                                 MPC in atomos-multiprecision's, the call into Giac in \
-                                atomos-giac's, a call into OpenSSL in atomos-openssl's, not \
+                                atomos-giac's, a call into OpenSSL in atomos-openssl's, and \
+                                the test-only binding of libwayland-server in \
+                                atomos-wayland's tests/wire_refusals/libwayland.rs, not \
                                 here";
 
 /// What an `unsafe` outside the exceptions' modules is told.
-const OUTSIDE: &str = "uses unsafe outside the six exceptions' allowlisted modules (\u{a7}15)";
+const OUTSIDE: &str = "uses unsafe outside the six exceptions' allowlisted modules and the one \
+                       test-only module (\u{a7}3, \u{a7}15)";
 
 /// What an `unsafe` without a `// SAFETY:` comment above it is told.
 const UNJUSTIFIED: &str = "unsafe without a preceding // SAFETY: comment: state the precondition, \
@@ -506,10 +519,10 @@ fn is_crate_root(path: &str) -> bool {
     })
 }
 
-/// Whether `path` may hold `unsafe`: a file of [`ALLOWLIST`], or one under
-/// a directory of it.
+/// Whether `path` may hold `unsafe`: a file of [`ALLOWLIST`] or
+/// [`TEST_ALLOWLIST`], or one under a directory of it.
 fn is_allowlisted(path: &str) -> bool {
-    ALLOWLIST.iter().any(|entry| {
+    ALLOWLIST.iter().chain(TEST_ALLOWLIST).any(|entry| {
         if entry.ends_with('/') {
             path.starts_with(entry)
         } else {
@@ -518,11 +531,11 @@ fn is_allowlisted(path: &str) -> bool {
     })
 }
 
-/// Whether `path` may lift the lint: a file of [`ALLOWLIST`], or the
-/// `mod.rs` of a directory of it, whose inner attribute covers the files
-/// under it.
+/// Whether `path` may lift the lint: a file of [`ALLOWLIST`] or
+/// [`TEST_ALLOWLIST`], or the `mod.rs` of a directory of it, whose inner
+/// attribute covers the files under it.
 fn is_allow_site(path: &str) -> bool {
-    ALLOWLIST.iter().any(|entry| {
+    ALLOWLIST.iter().chain(TEST_ALLOWLIST).any(|entry| {
         if entry.ends_with('/') {
             path.strip_prefix(entry) == Some("mod.rs")
         } else {
@@ -692,9 +705,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ALLOWLIST, DENY_ROOTS, ID, LIFTED_ELSEWHERE, LINKED, OUTSIDE, RULE, UNDENIED, UNFORBIDDEN,
-        UNJUSTIFIED, UNLIFTED, UNUSED, check, counted, is_allow_site, is_allowlisted,
-        is_crate_root, is_justified, lexed,
+        ALLOWLIST, DENY_ROOTS, ID, LIFTED_ELSEWHERE, LINKED, OUTSIDE, RULE, TEST_ALLOWLIST,
+        UNDENIED, UNFORBIDDEN, UNJUSTIFIED, UNLIFTED, UNUSED, check, counted, is_allow_site,
+        is_allowlisted, is_crate_root, is_justified, lexed,
     };
     use crate::Tree;
 
@@ -1064,6 +1077,43 @@ mod tests {
         };
         assert_eq!(crates(ALLOWLIST), crates(DENY_ROOTS));
         assert!(DENY_ROOTS.iter().all(|root| is_crate_root(root)));
+    }
+
+    /// Verifies: REQ-CI-24. Technique: partition -- the test-only module, a
+    /// file beside it, and its crate's root. Oracle: specification (§3,
+    /// the coordinator's grant of 2026-12-27): the module of the test tree
+    /// alone may hold `unsafe` and lift the lint; its crate's root is no
+    /// exception's, so it still forbids.
+    #[test]
+    fn the_test_only_module_alone_of_its_crate_holds_unsafe_and_its_root_forbids() {
+        let module = "crates/atomos-wayland/tests/wire_refusals/libwayland.rs";
+        assert_eq!(TEST_ALLOWLIST, [module]);
+        assert!(is_allowlisted(module) && is_allow_site(module));
+        assert!(!is_crate_root(module));
+        for beside in [
+            "crates/atomos-wayland/tests/wire_refusals.rs",
+            "crates/atomos-wayland/tests/wire_refusals/other.rs",
+            "crates/atomos-wayland/src/lib.rs",
+        ] {
+            assert!(
+                !is_allowlisted(beside) && !is_allow_site(beside),
+                "{beside}"
+            );
+        }
+        assert!(!DENY_ROOTS.contains(&"crates/atomos-wayland/src/lib.rs"));
+        assert_eq!(
+            found(&[
+                (
+                    "crates/atomos-wayland/src/lib.rs",
+                    "#![forbid(unsafe_code)]\npub fn f() {}",
+                ),
+                (
+                    module,
+                    "#![allow(unsafe_code)]\n// SAFETY: LW-1 holds.\nfn g() { unsafe {} }",
+                ),
+            ]),
+            Vec::<Place>::new()
+        );
     }
 
     #[test]

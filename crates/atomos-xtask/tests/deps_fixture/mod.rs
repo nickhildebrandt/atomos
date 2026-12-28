@@ -82,6 +82,7 @@ fn test_kinds(root: &Path) {
             "atomos-cli",
             "atomos-epoch",
             "atomos-wayland",
+            "atomos-wayland-server",
         ]
         .map(|name| {
             format!(
@@ -92,6 +93,37 @@ fn test_kinds(root: &Path) {
         .concat(),
     );
     std::fs::write(&kinds, table).expect("written");
+}
+
+/// The crates the clippy stage holds to no panic a client may reach
+/// (`atomos_ci::plan::WAYLAND_PANICS`), which names them, written into the
+/// workspace at `root`.
+fn wayland(root: &Path) {
+    for (name, place, said) in [
+        (
+            "atomos-wayland",
+            "desktop/session/compositor",
+            "The protocol.",
+        ),
+        (
+            "atomos-wayland-server",
+            "desktop/libraries",
+            "The server's wire.",
+        ),
+    ] {
+        let crate_root = root.join("crates").join(name);
+        std::fs::create_dir_all(crate_root.join("src")).expect("made");
+        std::fs::write(crate_root.join("Cargo.toml"), member(name, place, said, ""))
+            .expect("written");
+        std::fs::write(
+            crate_root.join("src/lib.rs"),
+            format!(
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! {said}\n//!\n//! ```\n//! \
+                 assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n"
+            ),
+        )
+        .expect("written");
+    }
 }
 
 /// The workspace every rule and job of the deps stage passes, written
@@ -112,11 +144,11 @@ pub(crate) fn workspace(root: &Path) {
         ("deny.toml", &deny()),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-secret` | The secrets. |\n| `atomos-wayland` | The protocol. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-secret` | The secrets. |\n| `atomos-wayland` | The protocol. |\n| `atomos-wayland-server` | The server's wire. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n",
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-wayland-server\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -144,21 +176,6 @@ pub(crate) fn workspace(root: &Path) {
             "crates/atomos-secret/src/lib.rs",
             "// SPDX-License-Identifier: Apache-2.0\n\n//! The secrets.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n",
         ),
-        // The crate the clippy stage holds to no panic a client may reach
-        // (`atomos_ci::plan::WAYLAND_PANICS`), which names it.
-        (
-            "crates/atomos-wayland/Cargo.toml",
-            &member(
-                "atomos-wayland",
-                "desktop/session/compositor",
-                "The protocol.",
-                "",
-            ),
-        ),
-        (
-            "crates/atomos-wayland/src/lib.rs",
-            "// SPDX-License-Identifier: Apache-2.0\n\n//! The protocol.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n",
-        ),
         (
             "crates/atomos-cli/src/main.rs",
             "// SPDX-License-Identifier: Apache-2.0\n\n//! The program.\n\n#![forbid(unsafe_code)]\n\nfn main() {}\n",
@@ -180,7 +197,7 @@ pub(crate) fn workspace(root: &Path) {
             "# The fixture's crates, none depending on another.\n# kind: data\n\
              # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\n\
              atomos-epoch\ta leaf\natomos-secret\ta leaf\natomos-wayland\ta leaf\n\
-             atomos-xtask\ta leaf\n",
+             atomos-wayland-server\ta leaf\natomos-xtask\ta leaf\n",
         ),
         // No crate links the program's library (\u{a7}5d rule 4): the list of
         // older edges, its header alone.
@@ -194,6 +211,7 @@ pub(crate) fn workspace(root: &Path) {
         std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
         std::fs::write(path, text).expect("written");
     }
+    wayland(root);
     test_kinds(root);
     locked(root);
     features(root);

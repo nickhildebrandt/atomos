@@ -55,6 +55,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `valgrind` | Debian 13's | tests | memcheck, which the graphics crate's foreign calls run under (decision 0113) and which, with its vgdb, counts what a long-running program keeps of repeated work (atomos_testkit::retained) |
 | `xkb-data` | Debian 13's | tests | XKB's data, which the compositor's keymaps are compiled from (block D-3) |
 | `weston` | Debian 13's | tests | the headless compositor the atomos Desktop's UI tests draw on (decision 0104) |
+| `libwayland-server0` | Debian 13's | tests | libwayland-server, the reference the differential test of atomos-wayland-server loads (tests/wire_refusals; the coordinator's ruling of 2026-12-27) |
 | `locales` | Debian 13's | tests | glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9); and glibc's locale sources, /usr/share/i18n/locales, which the host's localedef compiles in atomos-textdomain's tests/conventions.rs |
 | `systemd` | Debian 13's | tests | the service manager's own programs -- systemd in test mode, systemd-analyze, systemd-tmpfiles, systemd-sysusers, systemd-escape, systemd-creds, systemd-measure, journald, journalctl, busctl and varlinkctl -- which the units, journals, credentials and interfaces atomos writes are held to; of priority important, which a minimal Debian 13 does not hold |
 | `nftables` | Debian 13's | tests | nft --check, the oracle of the rulesets atomos writes; of priority important |

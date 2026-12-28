@@ -26,7 +26,7 @@
 //! after its program closed:
 //! `interfaces` holds each interface's table, which `wayland-backend` reads
 //! its messages by; `server`, with the feature `server`, holds each
-//! interface's server side on `wayland-server`; `client`, with the feature
+//! interface's server side on `atomos-wayland-server`; `client`, with the feature
 //! `client`, its client side on `wayland-client`. The core protocol's client side is not generated:
 //! `wayland-client` holds it itself, for the display and the registry its
 //! connection hands out (`wayland_client::protocol`).

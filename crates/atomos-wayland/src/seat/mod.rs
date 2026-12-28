@@ -51,8 +51,10 @@ use atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer;
 use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::wayland::server::wl_touch::WlTouch;
-use wayland_server::backend::ClientId;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
 
 use crate::compositor::exhausted;
 use crate::locking::locked;
@@ -256,7 +258,10 @@ fn is_full(inner: &Inner, client: &ClientId) -> bool {
 
 impl<D> GlobalDispatch<WlSeat, SeatData, D> for SeatState
 where
-    D: GlobalDispatch<WlSeat, SeatData> + Dispatch<WlSeat, SeatData> + 'static,
+    D: GlobalDispatch<WlSeat, SeatData>
+        + Dispatch<WlSeat, SeatData>
+        + Make<WlSeat, SeatData>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -265,8 +270,8 @@ where
         resource: New<WlSeat>,
         global_data: &SeatData,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        let seat = data_init.init(
+    ) -> Taken {
+        let (seat, taken) = data_init.init(
             resource,
             SeatData {
                 inner: Arc::clone(&global_data.inner),
@@ -280,71 +285,31 @@ where
                 handle,
                 "a client bound the seat more often than it may",
             );
-            return;
+            return taken;
         }
         seat.capabilities(wl_seat::Capability::KEYBOARD | wl_seat::Capability::POINTER);
         if seat.version() >= wl_seat::EVENT_NAME_SINCE {
             seat.name(inner.name.clone());
         }
         inner.seats.push(seat);
+        taken
     }
 }
 
 impl<D> Dispatch<WlSeat, SeatData, D> for SeatState
 where
-    D: Dispatch<WlSeat, SeatData>
-        + Dispatch<WlKeyboard, KeyboardData>
-        + Dispatch<WlPointer, PointerData>
-        + Dispatch<WlTouch, ()>
-        + 'static,
+    D: Dispatch<WlSeat, SeatData> + 'static,
 {
     fn request(
         _state: &mut D,
-        client: &Client,
-        seat: &WlSeat,
+        _client: &Client,
+        _seat: &WlSeat,
         request: wl_seat::Request,
-        data: &SeatData,
-        handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data: &SeatData,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
-            wl_seat::Request::GetKeyboard { id } => {
-                let keyboard = data_init.init(
-                    id,
-                    KeyboardData {
-                        inner: Arc::clone(&data.inner),
-                    },
-                );
-                let mut inner = locked(&data.inner);
-                if is_full(&inner, &client.id()) {
-                    exhausted(client, handle, "a client made more keyboards than it may");
-                    return;
-                }
-                keyboard::introduce(&keyboard, &inner, &data.serials);
-                inner.keyboards.push(keyboard);
-            }
-            wl_seat::Request::GetPointer { id } => {
-                let pointer = data_init.init(
-                    id,
-                    PointerData {
-                        inner: Arc::clone(&data.inner),
-                    },
-                );
-                let mut inner = locked(&data.inner);
-                if is_full(&inner, &client.id()) {
-                    exhausted(client, handle, "a client made more pointers than it may");
-                    return;
-                }
-                pointer::introduce(&pointer, &mut inner, &data.serials);
-                inner.pointers.push(pointer);
-            }
-            wl_seat::Request::GetTouch { id } => {
-                let _touch = data_init.init(id, ());
-                seat.post_error(
-                    wl_seat::Error::MissingCapability,
-                    "the seat has never had a touch screen",
-                );
-            }
             // The destructor: the instance is forgotten below.
             wl_seat::Request::Release => {}
         }
@@ -357,15 +322,77 @@ where
     }
 }
 
+impl<D> Make<WlSeat, SeatData, D> for SeatState
+where
+    D: Dispatch<WlKeyboard, KeyboardData>
+        + Dispatch<WlPointer, PointerData>
+        + Dispatch<WlTouch, ()>
+        + 'static,
+{
+    fn make(
+        _state: &mut D,
+        client: &Client,
+        seat: &WlSeat,
+        making: wl_seat::Making,
+        data: &SeatData,
+        handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {
+            wl_seat::Making::GetKeyboard { id } => {
+                let (keyboard, taken) = data_init.init(
+                    id,
+                    KeyboardData {
+                        inner: Arc::clone(&data.inner),
+                    },
+                );
+                let mut inner = locked(&data.inner);
+                if is_full(&inner, &client.id()) {
+                    exhausted(client, handle, "a client made more keyboards than it may");
+                    return taken;
+                }
+                keyboard::introduce(&keyboard, &inner, &data.serials);
+                inner.keyboards.push(keyboard);
+                taken
+            }
+            wl_seat::Making::GetPointer { id } => {
+                let (pointer, taken) = data_init.init(
+                    id,
+                    PointerData {
+                        inner: Arc::clone(&data.inner),
+                    },
+                );
+                let mut inner = locked(&data.inner);
+                if is_full(&inner, &client.id()) {
+                    exhausted(client, handle, "a client made more pointers than it may");
+                    return taken;
+                }
+                pointer::introduce(&pointer, &mut inner, &data.serials);
+                inner.pointers.push(pointer);
+                taken
+            }
+            wl_seat::Making::GetTouch { id } => {
+                let (_touch, taken) = data_init.init(id, ());
+                seat.post_error(
+                    wl_seat::Error::MissingCapability,
+                    "the seat has never had a touch screen",
+                );
+                taken
+            }
+        }
+    }
+}
+
 /// Delegates `wl_seat`, `wl_keyboard`, `wl_pointer` and `wl_touch` to
 /// [`SeatState`] for the compositor's state type `$state`.
 #[macro_export]
 macro_rules! delegate_seat {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard: $crate::seat::KeyboardData] => $crate::seat::SeatState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer: $crate::seat::PointerData] => $crate::seat::SeatState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_touch::WlTouch: ()] => $crate::seat::SeatState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard: $crate::seat::KeyboardData] => $crate::seat::SeatState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer: $crate::seat::PointerData] => $crate::seat::SeatState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_touch::WlTouch: ()] => $crate::seat::SeatState);
     };
 }

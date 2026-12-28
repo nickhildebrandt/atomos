@@ -29,15 +29,13 @@ use std::sync::Arc;
 use atomos_display_scale::Scale;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::ClientId;
-use wayland_server::{Client, DisplayHandle, Resource};
+use atomos_wayland_server::{Client, ClientId, Descriptors, DisplayHandle, Resource};
 
 use crate::activation::{ActivationHandler, ActivationState, TokenData};
 use crate::clipboard_history::ClipboardHistoryState;
 use crate::compositor::{CompositorHandler, CompositorState};
 use crate::data_control::DataControlState;
 use crate::data_device::{DataDeviceHandler, DataDeviceState};
-use crate::descriptors::{DescriptorHandler, Descriptors};
 use crate::geometry::{Point, Size, Transform};
 use crate::output::{Identity, Mode, Output, State};
 use crate::primary_selection::PrimarySelectionState;
@@ -190,7 +188,7 @@ impl Harness {
         Ok(Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
-            descriptors: Descriptors::new(),
+            descriptors: handle.descriptors(),
             retained: Retained::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
@@ -422,12 +420,6 @@ impl DataDeviceHandler for Harness {
     fn drag_started(&mut self) {}
 
     fn drag_ended(&mut self) {}
-}
-
-impl DescriptorHandler for Harness {
-    fn descriptors(&self) -> &Descriptors {
-        &self.descriptors
-    }
 }
 
 impl RetainedHandler for Harness {

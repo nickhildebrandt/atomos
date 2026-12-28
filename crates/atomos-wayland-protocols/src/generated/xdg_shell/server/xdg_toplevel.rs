@@ -19,10 +19,13 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, ObjectId, Parsed, Permit, Resource,
+    ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
-use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
 use crate::WireString;
 use crate::wayland::server::{wl_output, wl_seat};
@@ -562,7 +565,7 @@ pub const EVENT_WM_CAPABILITIES_SINCE: u32 = 5;
 /// This event's opcode on the wire.
 pub const EVENT_WM_CAPABILITIES_OPCODE: u16 = 3;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// destroy the `xdg_toplevel`
@@ -970,6 +973,18 @@ impl Request {
     }
 }
 
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match *self {}
+    }
+}
+
 /// What the server tells a client of the object.
 #[derive(Debug)]
 pub enum Event {
@@ -1160,6 +1175,8 @@ impl std::hash::Hash for XdgToplevel {
 impl Resource for XdgToplevel {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -1182,7 +1199,7 @@ impl Resource for XdgToplevel {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -1199,8 +1216,8 @@ impl Resource for XdgToplevel {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -1216,8 +1233,9 @@ impl Resource for XdgToplevel {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        _permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -1225,20 +1243,20 @@ impl Resource for XdgToplevel {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_set_parent(display, arguments),
-            2 => read_set_title(arguments),
-            3 => read_set_app_id(arguments),
-            4 => read_show_window_menu(display, arguments),
-            5 => read_move(display, arguments),
-            6 => read_resize(display, arguments),
-            7 => read_set_max_size(arguments),
-            8 => read_set_min_size(arguments),
-            9 => Some(Request::SetMaximized),
-            10 => Some(Request::UnsetMaximized),
-            11 => read_set_fullscreen(display, arguments),
-            12 => Some(Request::UnsetFullscreen),
-            13 => Some(Request::SetMinimized),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_set_parent(display, arguments).map(Parsed::Request),
+            2 => read_set_title(arguments).map(Parsed::Request),
+            3 => read_set_app_id(arguments).map(Parsed::Request),
+            4 => read_show_window_menu(display, arguments).map(Parsed::Request),
+            5 => read_move(display, arguments).map(Parsed::Request),
+            6 => read_resize(display, arguments).map(Parsed::Request),
+            7 => read_set_max_size(arguments).map(Parsed::Request),
+            8 => read_set_min_size(arguments).map(Parsed::Request),
+            9 => Some(Parsed::Request(Request::SetMaximized)),
+            10 => Some(Parsed::Request(Request::UnsetMaximized)),
+            11 => read_set_fullscreen(display, arguments).map(Parsed::Request),
+            12 => Some(Parsed::Request(Request::UnsetFullscreen)),
+            13 => Some(Parsed::Request(Request::SetMinimized)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -1288,7 +1306,7 @@ impl Resource for XdgToplevel {
 /// `set_parent`, read from its arguments; none where they are not what its table says.
 fn read_set_parent(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Object(parent)) = arguments.next() else {
         return None;
@@ -1303,7 +1321,7 @@ fn read_set_parent(
 
 /// `set_title`, read from its arguments; none where they are not what its table says.
 fn read_set_title(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Str(Some(title))) = arguments.next() else {
         return None;
@@ -1314,7 +1332,7 @@ fn read_set_title(
 
 /// `set_app_id`, read from its arguments; none where they are not what its table says.
 fn read_set_app_id(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Str(Some(app_id))) = arguments.next() else {
         return None;
@@ -1326,7 +1344,7 @@ fn read_set_app_id(
 /// `show_window_menu`, read from its arguments; none where they are not what its table says.
 fn read_show_window_menu(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Object(seat)),
@@ -1348,7 +1366,7 @@ fn read_show_window_menu(
 /// `move`, read from its arguments; none where they are not what its table says.
 fn read_move(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Object(seat)), Some(Argument::Uint(serial))) = (
         arguments.next(),
@@ -1363,7 +1381,7 @@ fn read_move(
 /// `resize`, read from its arguments; none where they are not what its table says.
 fn read_resize(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Object(seat)),
@@ -1383,7 +1401,7 @@ fn read_resize(
 
 /// `set_max_size`, read from its arguments; none where they are not what its table says.
 fn read_set_max_size(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Int(width)), Some(Argument::Int(height))) = (
         arguments.next(),
@@ -1399,7 +1417,7 @@ fn read_set_max_size(
 
 /// `set_min_size`, read from its arguments; none where they are not what its table says.
 fn read_set_min_size(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Int(width)), Some(Argument::Int(height))) = (
         arguments.next(),
@@ -1416,7 +1434,7 @@ fn read_set_min_size(
 /// `set_fullscreen`, read from its arguments; none where they are not what its table says.
 fn read_set_fullscreen(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Object(output)) = arguments.next() else {
         return None;
@@ -1427,6 +1445,20 @@ fn read_set_fullscreen(
         Some(wl_output::WlOutput::from_id(display, output).ok()?)
     };
     Some(Request::SetFullscreen { output })
+}
+
+impl<U, D> Served<U, D> for XdgToplevel {
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _resource: &Self,
+        making: Making,
+        _data: &U,
+        _display: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {}
+    }
 }
 
 impl XdgToplevel {
@@ -1541,8 +1573,8 @@ impl XdgToplevel {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: XDG_TOPLEVEL_INTERFACE.name,
         opcode,

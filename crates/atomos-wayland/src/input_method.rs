@@ -51,10 +51,11 @@ use atomos_wayland_protocols::input_method::server::zwp_input_popup_surface_v2::
     self, ZwpInputPopupSurfaceV2,
 };
 use atomos_wayland_protocols::wayland::server::wl_keyboard::{KeyState, KeymapFormat};
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+use atomos_wayland_server::protocol::WEnum;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::{Role, exhausted, give_role};
 use crate::locking::locked;
@@ -324,6 +325,7 @@ impl<D> GlobalDispatch<ZwpInputMethodManagerV2, InputMethodGlobalData, D> for In
 where
     D: GlobalDispatch<ZwpInputMethodManagerV2, InputMethodGlobalData>
         + Dispatch<ZwpInputMethodManagerV2, InputMethodData>
+        + Make<ZwpInputMethodManagerV2, InputMethodData>
         + 'static,
 {
     fn bind(
@@ -333,8 +335,10 @@ where
         resource: New<ZwpInputMethodManagerV2>,
         global_data: &InputMethodGlobalData,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, InputMethodData::new(&global_data.inner, false));
+    ) -> Taken {
+        data_init
+            .init(resource, InputMethodData::new(&global_data.inner, false))
+            .1
     }
 
     fn can_view(client: Client, global_data: &InputMethodGlobalData) -> bool {
@@ -344,56 +348,72 @@ where
 
 impl<D> Dispatch<ZwpInputMethodManagerV2, InputMethodData, D> for InputMethodState
 where
-    D: Dispatch<ZwpInputMethodManagerV2, InputMethodData>
-        + Dispatch<ZwpInputMethodV2, InputMethodData>
-        + InputMethodHandler
-        + 'static,
+    D: Dispatch<ZwpInputMethodManagerV2, InputMethodData> + 'static,
 {
     fn request(
-        state: &mut D,
+        _state: &mut D,
         _client: &Client,
         _manager: &ZwpInputMethodManagerV2,
         request: zwp_input_method_manager_v2::Request,
+        _data: &InputMethodData,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            // The manager's destructor holds nothing.
+            zwp_input_method_manager_v2::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<ZwpInputMethodManagerV2, InputMethodData, D> for InputMethodState
+where
+    D: Make<ZwpInputMethodManagerV2, InputMethodData>
+        + Dispatch<ZwpInputMethodV2, InputMethodData>
+        + Make<ZwpInputMethodV2, InputMethodData>
+        + InputMethodHandler
+        + 'static,
+{
+    fn make(
+        state: &mut D,
+        _client: &Client,
+        _manager: &ZwpInputMethodManagerV2,
+        making: zwp_input_method_manager_v2::Making,
         data: &InputMethodData,
         _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        if let zwp_input_method_manager_v2::Request::GetInputMethod { input_method, .. } = request {
-            let mut inner = locked(&data.inner);
-            let taken = inner.method.as_ref().is_some_and(Resource::is_alive);
-            let method = data_init.init(input_method, InputMethodData::new(&data.inner, taken));
-            if taken {
-                method.unavailable();
-                return;
-            }
-            inner.method = Some(method);
-            inner.active = false;
-            inner.dones = 0;
-            inner.activated_at = 0;
-            inner.pending = Sent::default();
-            drop(inner);
-            state.input_method_arrived();
+    ) -> Taken {
+        let zwp_input_method_manager_v2::Making::GetInputMethod { input_method, .. } = making;
+        let mut inner = locked(&data.inner);
+        let taken = inner.method.as_ref().is_some_and(Resource::is_alive);
+        let (method, made) = data_init.init(input_method, InputMethodData::new(&data.inner, taken));
+        if taken {
+            method.unavailable();
+            return made;
         }
-        // Destroy, the manager's destructor, holds nothing.
+        inner.method = Some(method);
+        inner.active = false;
+        inner.dones = 0;
+        inner.activated_at = 0;
+        inner.pending = Sent::default();
+        drop(inner);
+        state.input_method_arrived();
+        made
     }
 }
 
 impl<D> Dispatch<ZwpInputMethodV2, InputMethodData, D> for InputMethodState
 where
-    D: Dispatch<ZwpInputMethodV2, InputMethodData>
-        + Dispatch<ZwpInputMethodKeyboardGrabV2, InputMethodData>
-        + Dispatch<ZwpInputPopupSurfaceV2, PopupData>
-        + InputMethodHandler
-        + 'static,
+    D: Dispatch<ZwpInputMethodV2, InputMethodData> + InputMethodHandler + 'static,
 {
     fn request(
         state: &mut D,
-        client: &Client,
-        method: &ZwpInputMethodV2,
+        _client: &Client,
+        _method: &ZwpInputMethodV2,
         request: zwp_input_method_v2::Request,
         data: &InputMethodData,
-        handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
             zwp_input_method_v2::Request::CommitString { text } if !data.inert => {
@@ -429,56 +449,6 @@ where
                     state.input_method_committed(sent);
                 }
             }
-            zwp_input_method_v2::Request::GetInputPopupSurface { id, surface } => {
-                let popup = data_init.init(
-                    id,
-                    PopupData {
-                        inner: Arc::clone(&data.inner),
-                    },
-                );
-                if data.inert {
-                    return;
-                }
-                if let Err(taken) = give_role(&surface, Role::InputPopup) {
-                    method.post_error(
-                        ROLE_ERROR,
-                        format!(
-                            "an input method's popup cannot be made of a surface: {}",
-                            atomos_error::said(&taken)
-                        ),
-                    );
-                    return;
-                }
-                let mut inner = locked(&data.inner);
-                if inner.popups.len() >= quota::INPUT_POPUPS {
-                    drop(inner);
-                    exhausted(
-                        client,
-                        handle,
-                        &format!("an input method may make {} popups", quota::INPUT_POPUPS),
-                    );
-                    return;
-                }
-                // Where it is shown, and the rectangle it is told it is shown
-                // beside, come with the drawing of popups (roadmap M22.89).
-                inner.popups.push(popup);
-            }
-            zwp_input_method_v2::Request::GrabKeyboard { keyboard } => {
-                let grab = data_init.init(keyboard, InputMethodData::new(&data.inner, data.inert));
-                if data.inert {
-                    return;
-                }
-                let mut inner = locked(&data.inner);
-                grab.keymap(
-                    KeymapFormat::XkbV1,
-                    inner.keymap.file().as_fd(),
-                    inner.keymap.size(),
-                );
-                grab.repeat_info(inner.repeat.rate, inner.repeat.delay);
-                inner.grab = Some(grab);
-                drop(inner);
-                state.keyboard_grabbed();
-            }
             // The destructor, and what an inert input method asks: passed
             // over, as the protocol says.
             zwp_input_method_v2::Request::CommitString { .. }
@@ -508,6 +478,81 @@ where
             inner.popups.clear();
             drop(inner);
             state.input_method_left();
+        }
+    }
+}
+
+impl<D> Make<ZwpInputMethodV2, InputMethodData, D> for InputMethodState
+where
+    D: Make<ZwpInputMethodV2, InputMethodData>
+        + Dispatch<ZwpInputMethodKeyboardGrabV2, InputMethodData>
+        + Dispatch<ZwpInputPopupSurfaceV2, PopupData>
+        + InputMethodHandler
+        + 'static,
+{
+    fn make(
+        state: &mut D,
+        client: &Client,
+        method: &ZwpInputMethodV2,
+        making: zwp_input_method_v2::Making,
+        data: &InputMethodData,
+        handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {
+            zwp_input_method_v2::Making::GetInputPopupSurface { id, surface } => {
+                let (popup, taken) = data_init.init(
+                    id,
+                    PopupData {
+                        inner: Arc::clone(&data.inner),
+                    },
+                );
+                if data.inert {
+                    return taken;
+                }
+                if let Err(role) = give_role(&surface, Role::InputPopup) {
+                    method.post_error(
+                        ROLE_ERROR,
+                        format!(
+                            "an input method's popup cannot be made of a surface: {}",
+                            atomos_error::said(&role)
+                        ),
+                    );
+                    return taken;
+                }
+                let mut inner = locked(&data.inner);
+                if inner.popups.len() >= quota::INPUT_POPUPS {
+                    drop(inner);
+                    exhausted(
+                        client,
+                        handle,
+                        &format!("an input method may make {} popups", quota::INPUT_POPUPS),
+                    );
+                    return taken;
+                }
+                // Where it is shown, and the rectangle it is told it is shown
+                // beside, come with the drawing of popups (roadmap M22.89).
+                inner.popups.push(popup);
+                taken
+            }
+            zwp_input_method_v2::Making::GrabKeyboard { keyboard } => {
+                let (grab, taken) =
+                    data_init.init(keyboard, InputMethodData::new(&data.inner, data.inert));
+                if data.inert {
+                    return taken;
+                }
+                let mut inner = locked(&data.inner);
+                grab.keymap(
+                    KeymapFormat::XkbV1,
+                    inner.keymap.file().as_fd(),
+                    inner.keymap.size(),
+                );
+                grab.repeat_info(inner.repeat.rate, inner.repeat.delay);
+                inner.grab = Some(grab);
+                drop(inner);
+                state.keyboard_grabbed();
+                taken
+            }
         }
     }
 }
@@ -580,11 +625,13 @@ where
 #[macro_export]
 macro_rules! delegate_input_method {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2: $crate::input_method::InputMethodGlobalData] => $crate::input_method::InputMethodState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_v2::ZwpInputMethodV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2: $crate::input_method::PopupData] => $crate::input_method::InputMethodState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2: $crate::input_method::InputMethodGlobalData] => $crate::input_method::InputMethodState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_v2::ZwpInputMethodV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_v2::ZwpInputMethodV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2: $crate::input_method::PopupData] => $crate::input_method::InputMethodState);
     };
 }
 
