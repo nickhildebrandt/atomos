@@ -212,7 +212,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Exception, Kind, Limits, Network, Output, PersonBus, PersonsOwn,
+    Capability, Device, Exception, Kind, Limits, Network, Output, Patience, PersonBus, PersonsOwn,
     ProgramManifest, Recovery, Restart, Root, Screen, Session, Slice, User,
 };
 
@@ -223,6 +223,7 @@ use crate::systemd::{
     self, Accepting, Address, Answers, Framing, Listening, Service, Stage, Starts,
 };
 use crate::systemfile::{self, SystemFile};
+use crate::tries::{SESSION_STOPPED, STOPPED, TRIED};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("desktop");
@@ -1007,6 +1008,8 @@ pub fn scan_service() -> Service {
         groups: &atomos_scand::found::MDNS_GROUPS,
     });
     program.kind = Kind::Notify;
+    program.start_patience = Some(Patience::Tried(TRIED));
+    program.stopped = STOPPED;
     program.user = User::Fixed(SCAN_SERVICE.to_owned());
     program.netlink = true;
     // No device of the machine's: a /dev of its own, with the pseudo
@@ -2124,6 +2127,11 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     // Up once it serves (`READY=1`): the shell's parts, ordered after it,
     // find its socket there.
     program.kind = Kind::Notify;
+    // A compositor that never serves is given up after its tries, and the
+    // consoles take the screen (`OnFailure=`), rather than started again
+    // for ever before a black one.
+    program.start_patience = Some(Patience::Tried(TRIED));
+    program.stopped = SESSION_STOPPED;
     program.limits.files = Some(COMPOSITOR_FILES);
     program.user = User::Fixed(person.to_owned());
     program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -2187,10 +2195,11 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     let drawing = format!("{DRAWING}.service");
     service.requires.push(drawing.clone());
     service.after.push(drawing);
-    // A session that cannot start -- its restarts past systemd's start
-    // limit -- leaves no picture of its own: the consoles are put back on
-    // the screen, with systemd's word of the failure on them, rather than
-    // the firmware's logo left standing (decision 0269).
+    // A session that cannot start -- its restarts past its start limit,
+    // whether its compositor ends at each start or never serves within
+    // its tries ([`TRIED`]) -- leaves no picture of its own: the consoles
+    // are put back on the screen, with systemd's word of the failure on
+    // them, rather than the firmware's logo left standing (decision 0269).
     service.on_failure = vec![CONSOLES_UNIT.to_owned()];
     // After the power service, which every image runs (the sleep module's):
     // the row of the boot -- the profile kept, or balanced's on battery --
@@ -2239,6 +2248,11 @@ fn greeter_session() -> Service {
     // Up once it serves (`READY=1`): the login screen, ordered after it,
     // finds its socket there.
     program.kind = Kind::Notify;
+    // A compositor that never serves is given up after its tries, and the
+    // consoles take the screen (`OnFailure=`), rather than started again
+    // for ever before a black one -- as the person's session's is.
+    program.start_patience = Some(Patience::Tried(TRIED));
+    program.stopped = SESSION_STOPPED;
     program.limits.files = Some(COMPOSITOR_FILES);
     program.user = User::Fixed(GREETER.to_owned());
     program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -2435,6 +2449,8 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
     .reaching(Network::Unix);
     program.start = vec![atomos_programs::SESSION_MANAGER.path.to_owned()];
     program.kind = Kind::Notify;
+    program.start_patience = Some(Patience::Tried(TRIED));
+    program.stopped = STOPPED;
     program.watchdog = Some("120s".to_owned());
     program.user = User::Fixed(person.to_owned());
     program
