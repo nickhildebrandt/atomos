@@ -1735,7 +1735,7 @@ fn the_pool_s_dirt_is_said_by_group_and_by_the_dataset_written() {
             .unwrap_or_else(|| panic!("{to} after {from} in {script}"));
         format!("{from}{said}")
     };
-    let before = between("was_written=", "; reserved=");
+    let before = between("was_written=", "; probe()");
     let by_group = between("by_group=", "; by_dataset=");
     let by_dataset = between("by_dataset=", "; [ \"$dirtied\"");
     let directory = tempfile::tempdir().expect("a directory");
@@ -2350,7 +2350,8 @@ fn the_bounds_of_tasks_are_asked_of_one_figure_from_the_start() {
 /// is, a stop by the unit's name never reaches the manager, as one whose
 /// `systemctl` was ended before it asked, and only a stop by a pattern does
 /// -- forgotten by `reset-failed` once failed, and listed by `list-units`,
-/// each by the names and patterns it is given; and a `PATH` with them first.
+/// each by the names and patterns it is given; `systemctl show -P Slice`
+/// saying the workload's slice of every unit; and a `PATH` with them first.
 fn managed(at: &std::path::Path) -> String {
     atomos_testkit::executable::write(
         at.join("systemctl"),
@@ -2358,6 +2359,10 @@ fn managed(at: &std::path::Path) -> String {
             #!/bin/sh
             verb=$1
             shift
+            if [ "$verb" = show ]; then
+                [ "$1 $2" = "-P Slice" ] && echo workload.slice
+                exit 0
+            fi
             for word; do
                 case "$word" in
                 -*) continue ;;
@@ -2734,6 +2739,11 @@ fn floor_prelude() -> String {
         .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
         .expect("the prelude's words")
 }
+
+/// The pool's kept places asked for their room on the full pool
+/// (REQ-TEST-918).
+#[path = "layers_rooms.rs"]
+mod rooms;
 
 /// The base's start judged by the time its machine ran (REQ-BOOT-244).
 #[path = "layers_started.rs"]

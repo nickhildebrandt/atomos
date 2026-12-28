@@ -16,7 +16,11 @@
 //! program, and its Kea, started after it in a start of its own, holds a
 //! packet socket on the interface: the unit became active before Kea's
 //! start began. The image's program runs on the new port, and every other
-//! network's Kea ran on throughout.
+//! network's Kea ran on throughout. A network whose interface systemd has
+//! again, its device upholding not the network's unit, fails at once:
+//! nothing starts the unit, and the whole [`Pace::patience`] would pass
+//! for nothing (roadmap M0.549: the flagship's breaking run of 2026-12-26
+//! waited 66.6 s for it).
 
 use atomos_ingress_definition::units::instance;
 
@@ -109,7 +113,9 @@ fn late(
 
 /// `network` back, and its Kea started again after its unit attached the
 /// program, holding a socket on it -- a stopped unit where the last look
-/// found its Kea not running, or its unit not active.
+/// found its Kea not running, or its unit not active, and at once where
+/// systemd has the network's device again and the device upholds not the
+/// network's unit, which nothing then starts.
 pub(super) fn back(network: &str, units: &mut dyn Units, pace: &Pace) -> Result<(), Failing> {
     let index = within(pace, || Ok(units.index(network)))
         .map_err(|why| why.reworded(|why| format!("{network} did not come back: {why}")))?;
@@ -119,6 +125,22 @@ pub(super) fn back(network: &str, units: &mut dyn Units, pace: &Pace) -> Result<
     let mut stopped = false;
     let (kea, attached) = within(pace, || {
         stopped = false;
+        if let Some(upheld) = units.upheld(network)?
+            && !upheld.contains(&unit)
+        {
+            return Err(Failing::new(
+                Outcome::Stopped,
+                format!(
+                    "nothing starts {unit}: systemd has the device of {network} again, which \
+                     upholds {}",
+                    if upheld.is_empty() {
+                        "nothing".to_owned()
+                    } else {
+                        upheld.into_iter().collect::<Vec<_>>().join(", ")
+                    }
+                ),
+            ));
+        }
         let Some(kea) = kea_of(units, network)? else {
             stopped = true;
             return Ok(None);
@@ -387,6 +409,64 @@ pub(crate) mod tests {
                 "the Kea of lan does not run before lan's card is taken off its bus".to_owned()
             ))
         );
+    }
+
+    /// Verifies: REQ-TEST-878. Technique: partition. Oracle:
+    /// systemd.unit(5)'s `Upholds=`.
+    #[test]
+    fn a_network_back_whose_device_upholds_not_its_unit_fails_at_once() {
+        // The breaker of ingress:late_port holds aside what starts a
+        // network's unit as its interface appears, and the claim waited its
+        // whole minute for a Kea nothing would start (66.6 s in the
+        // flagship's breaking run of 2026-12-26). Partitions: the device had
+        // again upholds nothing, another unit, the network's unit; systemd
+        // not yet having it; asking it fails.
+        let unit = "atomos-ingress@lan.service".to_owned();
+        let other = "atomos-ingress@guests.service".to_owned();
+        let said = |why: &str| {
+            format!(
+                "once lan was back at the index 9, its Kea did not start again holding a packet \
+                 socket on it: {why}"
+            )
+        };
+        for (upheld, answered) in [
+            (
+                Ok(Some(BTreeSet::new())),
+                Err(Failing::new(
+                    Outcome::Stopped,
+                    said(
+                        "nothing starts atomos-ingress@lan.service: systemd has the device of lan \
+                         again, which upholds nothing",
+                    ),
+                )),
+            ),
+            (
+                Ok(Some(BTreeSet::from([other.clone()]))),
+                Err(Failing::new(
+                    Outcome::Stopped,
+                    said(
+                        "nothing starts atomos-ingress@lan.service: systemd has the device of lan \
+                         again, which upholds atomos-ingress@guests.service",
+                    ),
+                )),
+            ),
+            (Ok(Some(BTreeSet::from([other, unit]))), Ok(())),
+            (Ok(None), Ok(())),
+            (
+                Err("no manager".to_owned()),
+                Err(Failing::new(Outcome::Otherwise, said("no manager"))),
+            ),
+        ] {
+            // However patient the claim: what nothing starts fails at the
+            // first look.
+            let mut units = machine(right(), Some(40));
+            units.upheld.insert("lan".to_owned(), upheld.clone());
+            assert_eq!(
+                late("lan", &["lan"], (&mut Attached(true), &mut units), &PATIENT).map(|_| ()),
+                answered,
+                "{upheld:?}"
+            );
+        }
     }
 
     #[test]
