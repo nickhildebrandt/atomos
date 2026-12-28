@@ -641,13 +641,6 @@ crates/atomos-network-pppoe/tests/interoperability.rs	Duration::from_millis(500)
 crates/atomos-network-pppoe/tests/interoperability.rs	Duration::from_secs(10)	the watch's interval in the settings the measurement dials with
 crates/atomos-pppoe/src/negotiation/mod.rs	Duration::from_millis(200)	the Restart timer's first period the test sets, and the time one lost request is expected to cost with it
 crates/atomos-pppoe/src/negotiation/mod.rs	Duration::from_millis(400)	the Restart timer's period after one expiry from 200 ms, which the test expects armed
-crates/atomos-pppoe/src/redial.rs	Duration::from_mins(5)	quirk Q-11's last wait after refusals in a row, which the test expects far past the last doubling
-crates/atomos-pppoe/src/redial.rs	Duration::from_nanos(1_000_000_001)	a period a nanosecond past a second, which the test spreads to the nanosecond
-crates/atomos-pppoe/src/redial.rs	Duration::from_nanos(1_190_000_001)	119 % of a second and a nanosecond, cut to the nanosecond: the value the test expects
-crates/atomos-pppoe/src/redial.rs	Duration::from_secs(10)	the period a spread is drawn around, which the test checks the spread of
-crates/atomos-pppoe/src/redial.rs	Duration::from_secs(12)	the most of a 20 % spread around 10 s: the value the test expects
-crates/atomos-pppoe/src/redial.rs	Duration::from_secs(20)	the most of a spread of a hundred percent around 10 s: the value the test expects of a spread asked past it
-crates/atomos-pppoe/src/redial.rs	Duration::from_secs(8)	the least of a 20 % spread around 10 s: the value the test expects
 crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_mins(36)	the longest redial after a DS-Lite line, its half hour and 20 % spread, which the property test bounds that wait by
 crates/atomos-network-pppoe/tests/client.rs	Duration::from_mins(30)	the redial after a DS-Lite line (Failure::Ipv6Only), which the test expects within its spread
 crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_hours(24)	a day of a session on the test's clock, after which the concentrator's ending is named
@@ -1057,10 +1050,20 @@ crates/atomos-pools-model/src/creating.rs	Duration::from_millis(10)	the first wa
 crates/atomos-pools-model/src/creating.rs	Duration::from_millis(20)	the second wait handed to the refusal waited out, said no more
 crates/atomos-pools/src/acted/import.rs	Duration::from_secs(5)	the deadline handed to the watch, which its failed read ends before it
 crates/atomos-event-loop/tests/order.rs	Duration::from_millis(9)	the moment past the eight timers' deadlines, 1 to 8 ms, that a timer of a second loop waits for before the loop under test dispatches: the order of timers all due is the subject, and nothing is judged by the clock
-crates/atomos-serving/src/backoff.rs	Duration::from_millis(10)	a backoff's first pause, the subject: the pauses are computed, never waited
-crates/atomos-serving/src/backoff.rs	Duration::from_secs(1)	a backoff's longest pause, the subject: the pauses are computed, never waited
-crates/atomos-serving/src/backoff.rs	Duration::from_secs(2)	a first pause longer than the longest, the subject: the backoff keeps the first, computed and never waited
-crates/atomos-serving/src/backoff.rs	Duration::from_millis(1)	a backoff whose first and longest pause are one, the subject: computed, never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_millis(10)	a backoff's first pause, the subject: the pauses are computed, never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_secs(1)	a backoff's longest pause, the subject: the pauses are computed, never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_secs(2)	a first pause longer than the longest, the subject: the backoff keeps the first, computed and never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_millis(1)	a backoff whose first and longest pause are one, the subject: computed, never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_secs(10)	the pause a spread is drawn around, and a backoff's first pause, which the test spreads: computed, never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_secs(8)	the lowest of a spread of 80 to 120 % around 10 s: the value the test expects, computed and never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_secs(12)	the highest of a spread of 80 to 120 % around 10 s: the value the test expects, computed and never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_secs(5)	the lowest of a spread of 50 to 100 % around 10 s, the node's: the value the test expects, computed and never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_secs(20)	the highest of a spread of nought to 200 % around 10 s: the value the test expects, computed and never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_secs(16)	a backoff's second pause, 20 s, at the lowest of its spread of 80 %: the value the test expects, computed and never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_secs(48)	a backoff's longest pause, 40 s, at the highest of its spread of 120 %: the value the test expects, computed and never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_nanos(1_000_000_001)	a pause a nanosecond past a second, which the test spreads to the nanosecond: computed, never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_nanos(1_190_000_001)	119 % of a second and a nanosecond, cut to the nanosecond: the value the test expects, computed and never waited
+crates/atomos-monotonic/src/backoff.rs	Duration::from_millis(429_496_729_500)	10 s at the highest share of the widest spread, 2^32 - 1 percent: the value the test expects, computed and never waited
 crates/atomos-serving/src/service.rs	Duration::from_secs(20)	a watchdog time of systemd's, whose half is the subject: computed, never waited
 crates/atomos-serving/src/service.rs	Duration::from_secs(10)	the half of a 20 s watchdog time, the subject: computed, never waited
 crates/atomos-serving/src/service.rs	Duration::from_micros(1)	the least watchdog time WATCHDOG_USEC can say, whose half is the subject: computed, never waited

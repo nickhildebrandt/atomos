@@ -1504,6 +1504,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-namespace",
  "atomos-peer",
  "atomos-pppoe",
@@ -1802,6 +1803,7 @@ name = "atomos-network-pppoe"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-monotonic",
  "atomos-network-plan",
  "atomos-pppoe",
  "atomos-secret",
@@ -2211,6 +2213,7 @@ dependencies = [
 name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
+ "atomos-monotonic",
  "thiserror",
 ]
 
@@ -2614,6 +2617,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",

@@ -8,7 +8,8 @@
 //!
 //! - [`accepting`]: a listening socket's connections accepted, a few at
 //!   each readiness so that a flood holds no other source, and a failure to accept -- a process out of descriptors --
-//!   waited out by the loop's own timer for the one [`Backoff`]'s pause,
+//!   waited out by the loop's own timer for the one
+//!   [`atomos_monotonic::Backoff`]'s pause,
 //!   the open connections served meanwhile, and said at each doubling;
 //! - [`Serving`]: a service's listening socket held to its [`Caps`] -- in
 //!   all and per user, typed configuration each service gives as data --,
@@ -31,9 +32,6 @@
 //! [`atomos_peer::Caller`] and its rules, at the connection or at each
 //! call --; the caps count by the user alone, which every judgement
 //! begins with.
-//!
-//! The one [`Backoff`] is the doubling backoff for every other failure
-//! tried again, where its pauses are not a protocol's own.
 //!
 //! A service holds its socket's connections as they come, and stops
 //! itself once it has one:
@@ -89,13 +87,11 @@
 #![forbid(unsafe_code)]
 
 pub mod accepting;
-mod backoff;
 mod caps;
 mod conversation;
 mod service;
 mod serving;
 
-pub use backoff::Backoff;
 pub use caps::{Caps, Place};
 pub use conversation::{Conversation, HighWater, Queued, Turn};
 pub use service::{Ended, Error, Service};

@@ -18,6 +18,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The one doubling backoff the waits before a line is dialled again are
+# values of, and the spread of a wait: arithmetic on durations, a leaf.
+atomos-monotonic = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

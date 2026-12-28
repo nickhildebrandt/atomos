@@ -2107,7 +2107,7 @@ can test.
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; and the one FNV-1a, of 64 and of 128 bits, a non-cryptographic hash the cache epochs, a cache root's file, a USB device's mark and a test's directory are named by |
-| `atomos-monotonic` | The one monotonic clock a wait is counted on (§5d rule 28): the time a wait that asks again until a bound reads, and the pauses it takes, through one seam -- the kernel's monotonic clock and a sleep in a program, a clock only its pauses move in a test, so that the test holds the bound by its cause (§5d rule 45) |
+| `atomos-monotonic` | The one monotonic clock a wait is counted on (§5d rule 28): the time a wait that asks again until a bound reads, and the pauses it takes, through one seam -- the kernel's monotonic clock and a sleep in a program, a clock only its pauses move in a test, so that the test holds the bound by its cause (§5d rule 45); and the one doubling backoff a run of failures waits by, each wait spread by a share of it the caller draws, arithmetic alone |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
@@ -3336,7 +3336,8 @@ inherited from the workspace, each by the crate it is:
   checker's handshake (Q-249), which offers what the policy refuses, is its
   `tls::audit`, behind its feature `audit`, which `atomos-testd` alone
   enables (§4).
-- `atomos-pppoe` depends on nothing of this project. It is the protocol
+- `atomos-pppoe` depends on `atomos-monotonic` alone of this project,
+  whose one backoff its waits before a dial are values of. It is the protocol
   both ends of a provider's line speak, written once: the product's client
   and the test's provider are each built on it, so that neither drifts
   from the other (decision 0145). Its negotiation automaton serves both
@@ -3344,13 +3345,15 @@ inherited from the workspace, each by the crate it is:
   out and refuses -- is its options (`negotiation::concentrator`), and the
   client's are the client's own. The waits before a line is dialled again
   are in it too (`redial`), the one rule after a refusal (quirk Q-11)
-  among them: the client waits by it, the keyring paces NetworkManager's
+  among them, each the one `Backoff` with the protocol's bounds and
+  spread: the client waits by it, the keyring paces NetworkManager's
   dials by it until the client replaces NetworkManager (decision 0032,
   amended 2026-12-27) -- a machine's program, which reaches no network
   crate -- and a provider's tests count a machine's tries by it.
 - `atomos-network-pppoe` depends on `atomos-pppoe`, on
-  `atomos-network-plan`'s methods a session admits, and on
-  `atomos-cryptography`'s secret box and CHAP's MD5. It is a pure
+  `atomos-network-plan`'s methods a session admits, on
+  `atomos-cryptography`'s secret box and CHAP's MD5, and on
+  `atomos-monotonic`'s one backoff, by which it dials a line again. It is a pure
   automaton -- events in, actions out, no socket, no clock, randomness
   handed to each step -- that the Network Manager's engine drives over
   the descriptors the reconciler hands it.
@@ -3799,8 +3802,9 @@ inherited from the workspace, each by the crate it is:
   kernel through `atomos-syscall`'s epoll, timerfd and signalfd, and
   knows nothing of Wayland, D-Bus or the networks it serves ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
 - `atomos-serving` depends on `atomos-event-loop`, `atomos-peer`,
-  `atomos-journal`, `atomos-error`, `atomos-syscall` and
-  `atomos-syscall-process`: the serving loop of the socket services on it
+  `atomos-journal`, `atomos-error`, `atomos-syscall`,
+  `atomos-syscall-process` and `atomos-monotonic`, whose one backoff it
+  accepts by and does not re-export: the serving loop of the socket services on it
   (decision 0136 point 2) -- its accepting with the one backoff, its caps
   counted by the user the kernel names, its stop signals and its word to
   the service manager -- above the loop, which knows nothing of who

@@ -29,6 +29,9 @@ atomos-error = { workspace = true }
 atomos-event-loop = { workspace = true }
 # A line's priority, and what the service manager is told (`sd_notify`).
 atomos-journal = { workspace = true }
+# The one doubling backoff a failure to accept waits by: arithmetic on
+# durations, in the leaf beside the clock a wait counts on.
+atomos-monotonic = { workspace = true }
 # The connection's peer: the user the kernel names at `connect` (decision
 # 0216), which the caps count by.
 atomos-peer = { workspace = true }
@@ -47,7 +50,7 @@ atomos-test-harness = { workspace = true }
 # How long a test waits for a connection: one of the named categories (§5d
 # rule 35).
 atomos-testkit = { workspace = true }
-# The backoff and the census held to their arithmetic over every run (§7).
+# The census held to its arithmetic over every run (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }

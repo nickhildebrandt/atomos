@@ -62,11 +62,10 @@ use atomos_event_loop::{
     EventSource, Generic, Poll, PostAction, Readiness, TimeoutAction, Timer, Token, TokenFactory,
 };
 use atomos_journal::Priority;
+use atomos_monotonic::Backoff;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-
-use crate::Backoff;
 
 /// How long the first failure in a row waits.
 pub const FIRST_PAUSE: Duration = Duration::from_millis(10);

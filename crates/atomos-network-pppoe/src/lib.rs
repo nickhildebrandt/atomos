@@ -58,7 +58,7 @@ use atomos_pppoe::ethernet::Address;
 use atomos_pppoe::negotiation;
 use atomos_pppoe::ppp::Method;
 use atomos_pppoe::ppp::lcp::PPPOE_MRU;
-use atomos_pppoe::redial::{REFUSED, SPREAD, Waits};
+use atomos_pppoe::redial::{REFUSED, SPREAD};
 
 use crate::authentication::{Credentials, Policy};
 use crate::discovery::{Discovery, Outcome, Wanted};
@@ -72,11 +72,11 @@ pub use link::Watch;
 /// ordinary hang-up, dialled again at once (quirk Q-10).
 pub const STABLE: Duration = Duration::from_secs(60);
 
-/// The waits before dialling again after a failure.
-const RETRY: Waits = Waits {
-    first: Duration::from_secs(1),
-    last: Duration::from_secs(60),
-};
+/// The waits before dialling again after a failure: a second, doubling to
+/// a minute, each spread as a refusal's is.
+const RETRY: atomos_monotonic::Backoff =
+    atomos_monotonic::Backoff::new(Duration::from_secs(1), Duration::from_secs(60))
+        .spread_by(SPREAD);
 
 /// The wait after a line refused IPv4 and offered IPv6: a DS-Lite line
 /// does not change by dialling again.
@@ -573,7 +573,7 @@ impl Backoff {
             return Duration::ZERO;
         }
         if *failure == Failure::Ipv6Only {
-            return drawn::spread(random, RETRY_IPV6_ONLY, SPREAD);
+            return SPREAD.of(RETRY_IPV6_ONLY, drawn::number(random));
         }
         let (waits, count) = if matches!(
             failure,
@@ -585,7 +585,7 @@ impl Backoff {
         } else {
             (RETRY, &mut self.failures)
         };
-        let wait = waits.after(*count, drawn::number(random));
+        let wait = waits.drawn(*count, drawn::number(random));
         *count = count.saturating_add(1);
         wait
     }
@@ -986,7 +986,7 @@ mod tests {
     use proptest::strategy::Strategy as _;
 
     use crate::authentication::Policy;
-    use crate::{Randomness, drawn, ipcp, lcp};
+    use crate::{Failure, Randomness, drawn, ipcp, lcp};
 
     /// Randomness the same every run: a counter stirred.
     struct Seeded(u64);
@@ -1152,5 +1152,62 @@ mod tests {
             );
             proptest::prop_assert_eq!(concentrator.options().handed(), handed);
         }
+    }
+
+    /// Randomness that hands out `drawn`, eight bytes at a time.
+    struct Drawn(u64);
+
+    impl Randomness for Drawn {
+        fn fill(&mut self, bytes: &mut [u8]) {
+            for (byte, drawn) in bytes.iter_mut().zip(self.0.to_be_bytes().iter().cycle()) {
+                *byte = *drawn;
+            }
+        }
+    }
+
+    /// Verifies: REQ-PPPOE-12. Technique: boundary. Oracle: the waits the
+    /// client kept before the one backoff took them (`RETRY` and
+    /// `redial::Waits` of dialrefused, 34d7b02d5e9), recorded before they
+    /// were deleted. The first eight failures in a row wait a second
+    /// doubling to a minute, the first eight refusals half a minute
+    /// doubling to five, each at the lowest, the stated and the highest
+    /// share of its spread of a fifth.
+    #[test]
+    fn the_first_eight_waits_after_failures_and_refusals_are_the_old_waits() {
+        let refusal = Failure::AuthenticationRefused {
+            method: Method::Pap,
+            message: String::new(),
+        };
+        let waits = |failure: &Failure, drawn: u64| -> Vec<u128> {
+            let mut backoff = super::Backoff::default();
+            (0..8)
+                .map(|_| backoff.after(failure, false, &mut Drawn(drawn)).as_millis())
+                .collect()
+        };
+        let failure = Failure::NoNetwork;
+        assert_eq!(
+            waits(&failure, 20),
+            [1_000, 2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000]
+        );
+        assert_eq!(
+            waits(&failure, 0),
+            [800, 1_600, 3_200, 6_400, 12_800, 25_600, 48_000, 48_000]
+        );
+        assert_eq!(
+            waits(&failure, 40),
+            [1_200, 2_400, 4_800, 9_600, 19_200, 38_400, 72_000, 72_000]
+        );
+        assert_eq!(
+            waits(&refusal, 20),
+            [
+                30_000, 60_000, 120_000, 240_000, 300_000, 300_000, 300_000, 300_000
+            ]
+        );
+        assert_eq!(
+            waits(&refusal, 0),
+            [
+                24_000, 48_000, 96_000, 192_000, 240_000, 240_000, 240_000, 240_000
+            ]
+        );
     }
 }
