@@ -12,8 +12,8 @@ use std::sync::Arc;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_popup::{self, XdgPopup};
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base;
-use wayland_server::backend::ClientId;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 
 use crate::locking::locked;
 use crate::serial::Serial;
@@ -140,8 +140,8 @@ where
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-    use wayland_server::backend::ObjectId;
-    use wayland_server::{Display, Resource};
+    use atomos_wayland_server::ObjectId;
+    use atomos_wayland_server::{Display, Resource};
 
     use crate::xdg::PopupData;
     use crate::xdg::tests::undecided;

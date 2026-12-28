@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::wayland::interfaces::WL_SHM_POOL_INTERFACE;
 use crate::wayland::server::{wl_buffer, wl_shm};
@@ -100,38 +103,9 @@ pub const REQUEST_RESIZE_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_RESIZE_OPCODE: u16 = 2;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
-    /// create a buffer from the pool
-    ///
-    /// ```text
-    /// Create a wl_buffer object from the pool.
-    ///
-    /// The buffer is created offset bytes into the pool and has
-    /// width and height as specified.  The stride argument specifies
-    /// the number of bytes from the beginning of one row to the beginning
-    /// of the next.  The format is the pixel format of the buffer and
-    /// must be one of those advertised through the wl_shm.format event.
-    ///
-    /// A buffer will keep a reference to the pool it was created from
-    /// so it is valid to destroy the pool immediately after creating
-    /// a buffer from it.
-    /// ```
-    CreateBuffer {
-        /// buffer to create
-        id: New<wl_buffer::WlBuffer>,
-        /// buffer byte offset within the pool
-        offset: i32,
-        /// buffer width, in pixels
-        width: i32,
-        /// buffer height, in pixels
-        height: i32,
-        /// number of bytes from the beginning of one row to the beginning of the next row
-        stride: i32,
-        /// buffer pixel format
-        format: WEnum<wl_shm::Format>,
-    },
     /// destroy the pool
     ///
     /// ```text
@@ -169,9 +143,52 @@ impl Request {
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::CreateBuffer { .. } => 0,
             Self::Destroy => 1,
             Self::Resize { .. } => 2,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
+    /// create a buffer from the pool
+    ///
+    /// ```text
+    /// Create a wl_buffer object from the pool.
+    ///
+    /// The buffer is created offset bytes into the pool and has
+    /// width and height as specified.  The stride argument specifies
+    /// the number of bytes from the beginning of one row to the beginning
+    /// of the next.  The format is the pixel format of the buffer and
+    /// must be one of those advertised through the wl_shm.format event.
+    ///
+    /// A buffer will keep a reference to the pool it was created from
+    /// so it is valid to destroy the pool immediately after creating
+    /// a buffer from it.
+    /// ```
+    CreateBuffer {
+        /// buffer to create
+        id: New<wl_buffer::WlBuffer>,
+        /// buffer byte offset within the pool
+        offset: i32,
+        /// buffer width, in pixels
+        width: i32,
+        /// buffer height, in pixels
+        height: i32,
+        /// number of bytes from the beginning of one row to the beginning of the next row
+        stride: i32,
+        /// buffer pixel format
+        format: WEnum<wl_shm::Format>,
+    },
+}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::CreateBuffer { .. } => 0,
         }
     }
 }
@@ -242,6 +259,8 @@ impl std::hash::Hash for WlShmPool {
 impl Resource for WlShmPool {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -264,7 +283,7 @@ impl Resource for WlShmPool {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -281,8 +300,8 @@ impl Resource for WlShmPool {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -298,8 +317,9 @@ impl Resource for WlShmPool {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -307,9 +327,9 @@ impl Resource for WlShmPool {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => read_create_buffer(display, arguments),
-            1 => Some(Request::Destroy),
-            2 => read_resize(arguments),
+            0 => read_create_buffer(display, permit, arguments).map(Parsed::Making),
+            1 => Some(Parsed::Request(Request::Destroy)),
+            2 => read_resize(arguments).map(Parsed::Request),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -334,8 +354,9 @@ impl Resource for WlShmPool {
 /// `create_buffer`, read from its arguments; none where they are not what its table says.
 fn read_create_buffer(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (
         Some(Argument::NewId(id)),
         Some(Argument::Int(offset)),
@@ -353,9 +374,9 @@ fn read_create_buffer(
     ) else {
         return None;
     };
-    let id = New::wrap(wl_buffer::WlBuffer::from_id(display, id).ok()?);
+    let id = permit.new_object(wl_buffer::WlBuffer::from_id(display, id).ok()?);
     let format = WEnum::from(format);
-    Some(Request::CreateBuffer {
+    Some(Making::CreateBuffer {
         id,
         offset,
         width,
@@ -367,7 +388,7 @@ fn read_create_buffer(
 
 /// `resize`, read from its arguments; none where they are not what its table says.
 fn read_resize(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Int(size)) = arguments.next() else {
         return None;
@@ -375,11 +396,28 @@ fn read_resize(
     Some(Request::Resize { size })
 }
 
+impl<U, D: Make<Self, U>> Served<U, D> for WlShmPool {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
+}
+
 impl WlShmPool {}
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: WL_SHM_POOL_INTERFACE.name,
         opcode,

@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::wayland::interfaces::WL_SHM_INTERFACE;
 use crate::wayland::server::wl_shm_pool;
@@ -762,26 +765,9 @@ pub const EVENT_FORMAT_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_FORMAT_OPCODE: u16 = 0;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
-    /// create a shm pool
-    ///
-    /// ```text
-    /// Create a new wl_shm_pool object.
-    ///
-    /// The pool can be used to create shared memory based buffer
-    /// objects.  The server will mmap size bytes of the passed file
-    /// descriptor, to use as backing memory for the pool.
-    /// ```
-    CreatePool {
-        /// pool to create
-        id: New<wl_shm_pool::WlShmPool>,
-        /// file descriptor for the pool
-        fd: OwnedFd,
-        /// pool size, in bytes
-        size: i32,
-    },
     /// release the shm object
     ///
     /// ```text
@@ -802,8 +788,39 @@ impl Request {
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::CreatePool { .. } => 0,
             Self::Release => 1,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
+    /// create a shm pool
+    ///
+    /// ```text
+    /// Create a new wl_shm_pool object.
+    ///
+    /// The pool can be used to create shared memory based buffer
+    /// objects.  The server will mmap size bytes of the passed file
+    /// descriptor, to use as backing memory for the pool.
+    /// ```
+    CreatePool {
+        /// pool to create
+        id: New<wl_shm_pool::WlShmPool>,
+        /// file descriptor for the pool
+        fd: Kept<OwnedFd>,
+        /// pool size, in bytes
+        size: i32,
+    },
+}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::CreatePool { .. } => 0,
         }
     }
 }
@@ -894,6 +911,8 @@ impl std::hash::Hash for WlShm {
 impl Resource for WlShm {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -916,7 +935,7 @@ impl Resource for WlShm {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -933,8 +952,8 @@ impl Resource for WlShm {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -950,8 +969,9 @@ impl Resource for WlShm {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -959,8 +979,8 @@ impl Resource for WlShm {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => read_create_pool(display, arguments),
-            1 => Some(Request::Release),
+            0 => read_create_pool(display, permit, arguments).map(Parsed::Making),
+            1 => Some(Parsed::Request(Request::Release)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -994,8 +1014,9 @@ impl Resource for WlShm {
 /// `create_pool`, read from its arguments; none where they are not what its table says.
 fn read_create_pool(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::NewId(id)), Some(Argument::Fd(fd)), Some(Argument::Int(size))) = (
         arguments.next(),
         arguments.next(),
@@ -1003,12 +1024,25 @@ fn read_create_pool(
     ) else {
         return None;
     };
-    let id = New::wrap(wl_shm_pool::WlShmPool::from_id(display, id).ok()?);
-    Some(Request::CreatePool {
-        id,
-        fd,
-        size,
-    })
+    let id = permit.new_object(wl_shm_pool::WlShmPool::from_id(display, id).ok()?);
+    Some(Making::CreatePool { id, fd, size })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for WlShm {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl WlShm {
@@ -1032,8 +1066,8 @@ impl WlShm {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: WL_SHM_INTERFACE.name,
         opcode,

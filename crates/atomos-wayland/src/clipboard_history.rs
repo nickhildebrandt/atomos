@@ -44,8 +44,10 @@ use atomos_wayland_protocols::atomos_clipboard_history::server::atomos_clipboard
 };
 use atomos_wayland_protocols::ext_data_control::server::ext_data_control_offer_v1::ExtDataControlOfferV1;
 use atomos_wayland_protocols::ext_data_control::server::ext_data_control_source_v1::ExtDataControlSourceV1;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, ClientId, DataInit, Dispatch, DisplayHandle, GlobalDispatch, GlobalId, New, Resource,
+    Taken,
+};
 
 use crate::access::{Privilege, permits};
 use crate::data_control::{ControlOfferData, ControlSourceData, Held};
@@ -113,8 +115,8 @@ where
         resource: New<AtomosClipboardHistoryV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, HistoryData::default());
+    ) -> Taken {
+        data_init.init(resource, HistoryData::default()).1
     }
 
     fn can_view(client: Client, _global_data: &()) -> bool {
@@ -202,7 +204,7 @@ fn keep(
 #[macro_export]
 macro_rules! delegate_clipboard_history {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::atomos_clipboard_history::server::atomos_clipboard_history_v1::AtomosClipboardHistoryV1: ()] => $crate::clipboard_history::ClipboardHistoryState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_clipboard_history::server::atomos_clipboard_history_v1::AtomosClipboardHistoryV1: $crate::clipboard_history::HistoryData] => $crate::clipboard_history::ClipboardHistoryState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::atomos_clipboard_history::server::atomos_clipboard_history_v1::AtomosClipboardHistoryV1: ()] => $crate::clipboard_history::ClipboardHistoryState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_clipboard_history::server::atomos_clipboard_history_v1::AtomosClipboardHistoryV1: $crate::clipboard_history::HistoryData] => $crate::clipboard_history::ClipboardHistoryState);
     };
 }

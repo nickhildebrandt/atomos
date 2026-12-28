@@ -17,10 +17,10 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{self, XdgToplevel};
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{ResizeEdge, State};
+use atomos_wayland_server::DisconnectReason;
+use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy;
 use wayland_client::backend::protocol::Argument;
-use wayland_server::Resource as _;
-use wayland_server::backend::DisconnectReason;
 
 use common::World;
 use common::client::Event;
@@ -566,7 +566,7 @@ fn a_window_whose_client_is_gone_leaves_nothing_of_it_held() {
     world
         .handle()
         .backend_handle()
-        .kill_client(world.client.id(), DisconnectReason::ConnectionClosed);
+        .kill_client(&world.client.id(), DisconnectReason::ConnectionClosed);
     let _callback = world.connection.display().sync(&world.queue(), ());
     world.pump();
     let_go(&mut world);

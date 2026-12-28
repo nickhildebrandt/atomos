@@ -21,10 +21,13 @@ use std::ops::{BitAnd, BitOr, BitOrAssign};
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::WireString;
 use crate::every_construct::interfaces::EC_MANAGER_INTERFACE;
@@ -344,42 +347,19 @@ pub const EVENT_DONE_SINCE: u32 = 2;
 /// This event's opcode on the wire.
 pub const EVENT_DONE_OPCODE: u16 = 4;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// destroy the manager
     ///
     /// A destructor: once it is received, the object is gone.
     Destroy,
-    /// make a thing
-    ///
-    /// ```text
-    /// Every kind of argument, an object of another protocol's among them.
-    /// ```
-    CreateThing {
-        /// the new thing
-        id: New<ec_thing::EcThing>,
-        /// how large
-        size: WEnum<ec_thing::Size>,
-        /// `flags`.
-        flags: WEnum<Flags>,
-        /// a name, or none
-        name: Option<WireString>,
-        /// a title
-        title: WireString,
-        /// The `wl_surface`.
-        surface: Option<wl_surface::WlSurface>,
-        /// The `wl_output`.
-        output: wl_output::WlOutput,
-        /// `scale`.
-        scale: f64,
-    },
     /// `send_bytes`
     SendBytes {
         /// `data`.
         data: Vec<u8>,
         /// `file`.
-        file: OwnedFd,
+        file: Kept<OwnedFd>,
     },
     /// `many`
     Many {
@@ -419,11 +399,48 @@ impl Request {
     pub fn opcode(&self) -> u16 {
         match self {
             Self::Destroy => 0,
-            Self::CreateThing { .. } => 1,
             Self::SendBytes { .. } => 2,
             Self::Many { .. } => 3,
             Self::Move { .. } => 4,
             Self::Old => 5,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
+    /// make a thing
+    ///
+    /// ```text
+    /// Every kind of argument, an object of another protocol's among them.
+    /// ```
+    CreateThing {
+        /// the new thing
+        id: New<ec_thing::EcThing>,
+        /// how large
+        size: WEnum<ec_thing::Size>,
+        /// `flags`.
+        flags: WEnum<Flags>,
+        /// a name, or none
+        name: Option<WireString>,
+        /// a title
+        title: WireString,
+        /// The `wl_surface`.
+        surface: Option<wl_surface::WlSurface>,
+        /// The `wl_output`.
+        output: wl_output::WlOutput,
+        /// `scale`.
+        scale: f64,
+    },
+}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::CreateThing { .. } => 1,
         }
     }
 }
@@ -537,6 +554,8 @@ impl std::hash::Hash for EcManager {
 impl Resource for EcManager {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event<'event>;
 
     #[inline]
@@ -559,7 +578,7 @@ impl Resource for EcManager {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -576,8 +595,8 @@ impl Resource for EcManager {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -593,8 +612,9 @@ impl Resource for EcManager {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -602,12 +622,12 @@ impl Resource for EcManager {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_create_thing(display, arguments),
-            2 => read_send_bytes(arguments),
-            3 => read_many(arguments),
-            4 => read_move(arguments),
-            5 => Some(Request::Old),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_create_thing(display, permit, arguments).map(Parsed::Making),
+            2 => read_send_bytes(arguments).map(Parsed::Request),
+            3 => read_many(arguments).map(Parsed::Request),
+            4 => read_move(arguments).map(Parsed::Request),
+            5 => Some(Parsed::Request(Request::Old)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -686,8 +706,9 @@ impl Resource for EcManager {
 /// `create_thing`, read from its arguments; none where they are not what its table says.
 fn read_create_thing(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (
         Some(Argument::NewId(id)),
         Some(Argument::Int(size)),
@@ -709,7 +730,7 @@ fn read_create_thing(
     ) else {
         return None;
     };
-    let id = New::wrap(ec_thing::EcThing::from_id(display, id).ok()?);
+    let id = permit.new_object(ec_thing::EcThing::from_id(display, id).ok()?);
     let size = WEnum::from(size.cast_unsigned());
     let flags = WEnum::from(flags);
     let name = match name {
@@ -724,7 +745,7 @@ fn read_create_thing(
     };
     let output = wl_output::WlOutput::from_id(display, output).ok()?;
     let scale = f64::from(scale) / 256.0;
-    Some(Request::CreateThing {
+    Some(Making::CreateThing {
         id,
         size,
         flags,
@@ -738,7 +759,7 @@ fn read_create_thing(
 
 /// `send_bytes`, read from its arguments; none where they are not what its table says.
 fn read_send_bytes(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Array(data)), Some(Argument::Fd(file))) = (
         arguments.next(),
@@ -752,7 +773,7 @@ fn read_send_bytes(
 
 /// `many`, read from its arguments; none where they are not what its table says.
 fn read_many(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Int(first)),
@@ -789,12 +810,29 @@ fn read_many(
 
 /// `move`, read from its arguments; none where they are not what its table says.
 fn read_move(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(type_)) = arguments.next() else {
         return None;
     };
     Some(Request::Move { type_ })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for EcManager {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl EcManager {
@@ -853,8 +891,8 @@ impl EcManager {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: EC_MANAGER_INTERFACE.name,
         opcode,

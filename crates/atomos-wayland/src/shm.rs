@@ -47,8 +47,10 @@
 //!
 //! **A pool's file is a descriptor its client has the compositor keep**,
 //! counted with its DMA-BUF planes against [`crate::quota::DESCRIPTORS`]
-//! ([`crate::descriptors`]): past it, a pool ends its client with
-//! `wl_display.no_memory`, before its file is asked what it is.
+//! ([`crate::descriptors`]): the pool keeps the descriptor as its request
+//! handed it, its count with it, and a descriptor past the bound ends its
+//! client with `wl_display.no_memory` as it comes, before any pool is asked
+//! for.
 
 use std::fs::File;
 use std::os::fd::AsFd;
@@ -60,12 +62,12 @@ use atomos_syscall::fs::FileType;
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
 use atomos_wayland_protocols::wayland::server::wl_shm::{self, WlShm};
 use atomos_wayland_protocols::wayland::server::wl_shm_pool::{self, WlShmPool};
-use wayland_server::backend::GlobalId;
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+use atomos_wayland_server::protocol::WEnum;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
+use atomos_wayland_server::{GlobalId, Kept};
 
-use crate::descriptors::{DescriptorHandler, Kept};
 use crate::geometry::{Buffer, Point, Rectangle, Size};
 use crate::locking::locked;
 
@@ -356,7 +358,7 @@ pub fn read_rows(
 
 impl<D> GlobalDispatch<WlShm, (), D> for ShmState
 where
-    D: GlobalDispatch<WlShm, ()> + Dispatch<WlShm, ()> + 'static,
+    D: GlobalDispatch<WlShm, ()> + Dispatch<WlShm, ()> + Make<WlShm, ()> + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -365,65 +367,88 @@ where
         resource: New<WlShm>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        let shm = data_init.init(resource, ());
+    ) -> Taken {
+        let (shm, taken) = data_init.init(resource, ());
         for format in FORMATS {
             shm.format(format);
         }
+        taken
     }
 }
 
 impl<D> Dispatch<WlShm, (), D> for ShmState
 where
-    D: Dispatch<WlShm, ()>
-        + Dispatch<WlShmPool, std::sync::Arc<PoolData>>
-        + DescriptorHandler
-        + 'static,
+    D: Dispatch<WlShm, ()> + 'static,
 {
     fn request(
-        state: &mut D,
-        client: &Client,
-        shm: &WlShm,
+        _state: &mut D,
+        _client: &Client,
+        _shm: &WlShm,
         request: wl_shm::Request,
         _data: &(),
-        handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        let wl_shm::Request::CreatePool { id, fd, size } = request else {
+        match request {
             // Release: nothing is held for the global.
-            return;
-        };
+            wl_shm::Request::Release => {}
+        }
+    }
+}
+
+impl<D> Make<WlShm, (), D> for ShmState
+where
+    D: Dispatch<WlShmPool, std::sync::Arc<PoolData>>
+        + Make<WlShmPool, std::sync::Arc<PoolData>>
+        + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        shm: &WlShm,
+        making: wl_shm::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let wl_shm::Making::CreatePool { id, fd, size } = making;
         let Some(size) = u64::try_from(size).ok().filter(|size| *size > 0) else {
-            shm.post_error(
+            return data_init.refuse_on(
+                id,
+                &shm.id(),
                 wl_shm::Error::InvalidStride,
                 "a pool's size must be positive",
             );
-            return;
         };
-        let Some(file) = state
-            .descriptors()
-            .keep_or_end(client, handle, File::from(fd))
-        else {
-            return;
-        };
+        // The pool keeps the descriptor as the request handed it: counted
+        // against its client for as long as the pool or a buffer of it
+        // lives.
+        let file = fd.map(File::from);
         match memory(file.get()).and_then(|length| holds(Ok(length), size)) {
             Ok(()) => {
-                data_init.init(
-                    id,
-                    std::sync::Arc::new(PoolData {
-                        file,
-                        size: Mutex::new(size),
-                    }),
-                );
+                data_init
+                    .init(
+                        id,
+                        std::sync::Arc::new(PoolData {
+                            file,
+                            size: Mutex::new(size),
+                        }),
+                    )
+                    .1
             }
-            Err(error) => shm.post_error(wl_shm::Error::InvalidFd, atomos_error::said(&error)),
+            Err(error) => data_init.refuse_on(
+                id,
+                &shm.id(),
+                wl_shm::Error::InvalidFd,
+                atomos_error::said(&error),
+            ),
         }
     }
 }
 
 impl<D> Dispatch<WlShmPool, std::sync::Arc<PoolData>, D> for ShmState
 where
-    D: Dispatch<WlShmPool, std::sync::Arc<PoolData>> + Dispatch<WlBuffer, BufferData> + 'static,
+    D: Dispatch<WlShmPool, std::sync::Arc<PoolData>> + 'static,
 {
     fn request(
         _state: &mut D,
@@ -432,46 +457,9 @@ where
         request: wl_shm_pool::Request,
         data: &std::sync::Arc<PoolData>,
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
-            wl_shm_pool::Request::CreateBuffer {
-                id,
-                offset,
-                width,
-                height,
-                stride,
-                format,
-            } => {
-                let format = match format {
-                    WEnum::Value(format) if FORMATS.contains(&format) => format,
-                    _ => {
-                        pool.post_error(wl_shm::Error::InvalidFormat, "the format is not offered");
-                        return;
-                    }
-                };
-                let size = *locked(&data.size);
-                match check(offset, width, height, stride, size) {
-                    Ok((offset, stride)) => {
-                        data_init.init(
-                            id,
-                            BufferData {
-                                pool: data.clone(),
-                                layout: Layout {
-                                    offset,
-                                    size: Size::new(width, height),
-                                    stride,
-                                    format,
-                                },
-                                holds: AtomicUsize::new(0),
-                            },
-                        );
-                    }
-                    Err(error) => {
-                        pool.post_error(wl_shm::Error::InvalidStride, atomos_error::said(&error));
-                    }
-                }
-            }
             wl_shm_pool::Request::Resize { size } => {
                 let held = *locked(&data.size);
                 let Ok(size) = u64::try_from(size) else {
@@ -494,6 +482,67 @@ where
             }
             // Buffers made from the pool keep it.
             wl_shm_pool::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<WlShmPool, std::sync::Arc<PoolData>, D> for ShmState
+where
+    D: Dispatch<WlBuffer, BufferData> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        pool: &WlShmPool,
+        making: wl_shm_pool::Making,
+        data: &std::sync::Arc<PoolData>,
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let wl_shm_pool::Making::CreateBuffer {
+            id,
+            offset,
+            width,
+            height,
+            stride,
+            format,
+        } = making;
+        let format = match format {
+            WEnum::Value(format) if FORMATS.contains(&format) => format,
+            _ => {
+                return data_init.refuse_on(
+                    id,
+                    &pool.id(),
+                    wl_shm::Error::InvalidFormat,
+                    "the format is not offered",
+                );
+            }
+        };
+        let size = *locked(&data.size);
+        match check(offset, width, height, stride, size) {
+            Ok((offset, stride)) => {
+                data_init
+                    .init(
+                        id,
+                        BufferData {
+                            pool: data.clone(),
+                            layout: Layout {
+                                offset,
+                                size: Size::new(width, height),
+                                stride,
+                                format,
+                            },
+                            holds: AtomicUsize::new(0),
+                        },
+                    )
+                    .1
+            }
+            Err(error) => data_init.refuse_on(
+                id,
+                &pool.id(),
+                wl_shm::Error::InvalidStride,
+                atomos_error::said(&error),
+            ),
         }
     }
 }
@@ -548,10 +597,12 @@ fn holds(length: Result<u64, std::io::Error>, size: u64) -> Result<(), Unheld> {
 #[macro_export]
 macro_rules! delegate_shm {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm_pool::WlShmPool: std::sync::Arc<$crate::shm::PoolData>] => $crate::shm::ShmState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::shm::BufferData] => $crate::compositor::Inert);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::wayland::server::wl_shm::WlShm: ()] => $crate::shm::ShmState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_shm_pool::WlShmPool: std::sync::Arc<$crate::shm::PoolData>] => $crate::shm::ShmState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::wayland::server::wl_shm_pool::WlShmPool: std::sync::Arc<$crate::shm::PoolData>] => $crate::shm::ShmState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::shm::BufferData] => $crate::compositor::Inert);
     };
 }
 
