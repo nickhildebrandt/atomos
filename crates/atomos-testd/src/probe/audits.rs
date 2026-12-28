@@ -13,7 +13,7 @@ use std::time::Duration;
 use atomos_uri::{Authority, Host};
 
 use super::dhcp::Waiter;
-use super::{PATIENCE, Prober, itself};
+use super::{PATIENCE, Prober, again, itself};
 use crate::answer::{Answer, Ran, Said, content, output_within, value};
 
 /// A TLS server an audit names, as `tls` writes one, read by atomos-uri's
@@ -249,12 +249,9 @@ fn ssh_ran(
 ) -> Result<Ran, String> {
     let address = address.to_string();
     let ran = itself().and_then(|program| {
-        ask(
-            &[
-                "ip", "netns", "exec", namespace, &program, verb, &address, "22",
-            ],
-            PATIENCE,
-        )
+        let argv = again(namespace, &program, (verb, &[&address, "22"]));
+        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+        ask(&argv, PATIENCE)
     });
     wait(AUDIT_REFILL);
     ran
@@ -291,23 +288,14 @@ fn tls_found(
     root: Option<&Path>,
     (how, excepted): (&str, &str),
 ) -> Result<Audit, String> {
-    let program = itself()?;
     let (address, port) = (address.to_string(), port.to_string());
     let root = root.map_or_else(|| "-".to_owned(), |root| root.display().to_string());
-    let argv = [
-        "ip",
-        "netns",
-        "exec",
+    let argv = again(
         namespace,
-        &program,
-        "audit-tls",
-        &address,
-        &port,
-        name,
-        &root,
-        how,
-        excepted,
-    ];
+        &itself()?,
+        ("audit-tls", &[&address, &port, name, &root, how, excepted]),
+    );
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
     let ran = output_within(&argv, AUDITING)?;
     checked_run(&ran, TLS_CHECKER)
 }
@@ -794,5 +782,28 @@ mod tests {
             why.starts_with("ls: ") && why.contains("/atomos-nowhere"),
             "{why}"
         );
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition (each auditor, a root
+    /// trusted and none, the classical key agreement excepted and not).
+    /// Oracle: specification (the daemon's tree reads
+    /// each as the auditor meant).
+    #[test]
+    fn each_auditor_is_started_as_the_daemon_s_tree_reads_it() {
+        for (command, words) in [
+            ("audit-ssh", &["10.0.0.1", "22"][..]),
+            ("identify-ssh", &["10.0.0.1", "22"][..]),
+            (
+                "audit-tls",
+                &["10.0.0.1", "443", "site.test", "-", "page", "strict"],
+            ),
+            (
+                "audit-tls",
+                &["10.0.0.1", "4460", "time.test", "/r.pem", "nts", "excepted"],
+            ),
+        ] {
+            let argv = crate::probe::again("probe0", "/testd", (command, words));
+            assert_eq!(crate::program::tests::reached(&argv, "/testd"), [command]);
+        }
     }
 }
