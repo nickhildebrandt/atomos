@@ -410,7 +410,7 @@ const BUILT_WITHOUT_ITS_SETTINGS: &[&str] = &[
     "journal:boot_kept",
     "vault:opened_by/tpm",
     "vault:held_open/tpm",
-    "vault:sealed_in_full/tpm",
+    "vault:sealed/tpm",
 ];
 
 /// Why a network's own claim cannot hold on the gateway built without its

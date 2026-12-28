@@ -518,7 +518,7 @@ pub const ROWS: &[Row] = &[
             claims: &[
                 Claim("ssh:key/"),
                 Claim("ssh:host_key_agent"),
-                Claim("vault:sealed_in_full/tpm"),
+                Claim("vault:sealed/tpm"),
             ],
         }),
     ),
@@ -782,7 +782,7 @@ pub const ROWS: &[Row] = &[
                 refusing a changed command line, and dm-verity on every read.",
             decisions: &[Decision(61), Decision(65), Decision(102)],
             claims: &[
-                Claim("vault:sealed_in_full/tpm"),
+                Claim("vault:sealed/tpm"),
                 Claim("hardening:kernel/command_line"),
             ],
         }),
@@ -967,7 +967,7 @@ pub const ROWS: &[Row] = &[
             ],
             claims: &[
                 Claim("hardening:kernel/command_line"),
-                Claim("vault:sealed_in_full/tpm"),
+                Claim("vault:sealed/tpm"),
                 Claim("updates:slot"),
             ],
         }),
@@ -980,7 +980,7 @@ pub const ROWS: &[Row] = &[
                 key is sealed, and an NV counter holds the minimum version.",
             decisions: &[Decision(63), Decision(65), Decision(78), Decision(258)],
             claims: &[
-                Claim("vault:sealed_in_full/tpm"),
+                Claim("vault:sealed/tpm"),
                 Claim("ssh:host_key_sealed"),
                 Claim("updates:floor"),
             ],
