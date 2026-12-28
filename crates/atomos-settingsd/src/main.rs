@@ -9,7 +9,7 @@
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::message::settingsd::{SETTINGSD_ENDED, SETTINGSD_NOT_STARTED};
-use atomos_journal::notify::{Supervisor as _, Systemd};
+use atomos_journal::notify::{Supervisor as _, Systemd, last_words};
 use atomos_settingsd::program::{COMPOSITOR_SOCKET, Daemon, Error, Pace, Places};
 
 fn main() -> std::process::ExitCode {
@@ -33,11 +33,16 @@ fn main() -> std::process::ExitCode {
     let mut daemon = match places.and_then(|places| Daemon::start(places, Pace::MACHINE, journal)) {
         Ok(daemon) => daemon,
         Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &SETTINGSD_NOT_STARTED,
-                format_args!("the daemon could not start: {}", said(&error)),
-            );
+            // Its last words, after systemd is told it stops: they go by
+            // its stream and keep its unit, though it ends at once
+            // (decision 0256 §1).
+            last_words(&mut Systemd::of_the_process(), || {
+                atomos_journal::say(
+                    Priority::Error,
+                    &SETTINGSD_NOT_STARTED,
+                    format_args!("the daemon could not start: {}", said(&error)),
+                );
+            });
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -47,11 +52,13 @@ fn main() -> std::process::ExitCode {
     systemd.tell("READY=1");
     loop {
         if let Err(error) = daemon.serve_once(journal, &mut systemd) {
-            atomos_journal::say(
-                Priority::Error,
-                &SETTINGSD_ENDED,
-                format_args!("the daemon ends: {}", said(&error)),
-            );
+            last_words(&mut systemd, || {
+                atomos_journal::say(
+                    Priority::Error,
+                    &SETTINGSD_ENDED,
+                    format_args!("the daemon ends: {}", said(&error)),
+                );
+            });
             return std::process::ExitCode::FAILURE;
         }
     }

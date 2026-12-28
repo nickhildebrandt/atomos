@@ -41,7 +41,7 @@ use atomos_journal::message::login::{
     LOGIN_ATTEMPTS_UNREAD, LOGIN_ATTEMPTS_UNREAD_UNWRITTEN, LOGIN_ENDING, LOGIN_NOT_SERVING,
     LOGIN_SERVING,
 };
-use atomos_journal::notify::{Supervisor as _, Systemd};
+use atomos_journal::notify::{Supervisor as _, Systemd, last_words};
 use atomos_journal::{Priority, say};
 use atomos_login::caller;
 use atomos_login::server::{self, Daemon};
@@ -289,14 +289,24 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     );
     // Ready once the socket is bound and served, and not before: the
     // greeter's unit is ordered after this one, and connects at once.
-    Systemd::of_the_process().tell("READY=1");
+    let mut systemd = Systemd::of_the_process();
+    systemd.tell("READY=1");
     let signal = process::sigwait(&ending).map_err(Error::Signals)?;
-    say(
-        Priority::Info,
-        &LOGIN_ENDING,
-        format_args!("ending on signal {}", signal.as_raw()),
-    );
+    ended_by(&mut systemd, signal);
     Ok(())
+}
+
+/// The daemon's last words once `signal` ended it, told after its stop told
+/// `systemd`: they go by its stream and keep its unit, though it ends right
+/// after (decision 0256 §1).
+fn ended_by(systemd: &mut Systemd, signal: Signal) {
+    last_words(systemd, || {
+        say(
+            Priority::Info,
+            &LOGIN_ENDING,
+            format_args!("ending on signal {}", signal.as_raw()),
+        );
+    });
 }
 
 fn main() -> ExitCode {
@@ -312,11 +322,14 @@ fn main() -> ExitCode {
     match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            say(
-                Priority::Error,
-                &LOGIN_NOT_SERVING,
-                atomos_error::said(&error),
-            );
+            // Its last words, whether it served or not (decision 0256 §1).
+            last_words(&mut Systemd::of_the_process(), || {
+                say(
+                    Priority::Error,
+                    &LOGIN_NOT_SERVING,
+                    atomos_error::said(&error),
+                );
+            });
             ExitCode::FAILURE
         }
     }

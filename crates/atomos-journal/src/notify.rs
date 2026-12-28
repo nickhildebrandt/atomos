@@ -18,6 +18,13 @@
 //! next start: taken by `atomos-syscall`'s `take_inherited`, the one
 //! reader of `sd_listen_fds_with_names(3)`'s variables, and handed on by
 //! [`inherited`] with the names it was kept under.
+//!
+//! What a process tells of its life, it tells its own journal as well:
+//! once it told `STOPPING=1`, it may end at once, and its entries without
+//! fields of their own go by its stream, where journald keeps their unit
+//! (decision 0256 §1); before, by journald's native protocol. The journal
+//! hears it whether systemd listens or not. A program tells it stops by [`last_words`] alone, which
+//! says its last lines after (C-JOURNAL-2).
 
 use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
@@ -41,7 +48,9 @@ pub fn notify(socket: Option<&str>, state: &str) -> Result<(), io::Error> {
 
 /// Sends `state` to `socket`, as [`notify`], with `descriptors` beside it
 /// -- what systemd is to keep in the unit's store, where `state` says
-/// `FDSTORE=1` and the name they are kept under (`FDNAME=`).
+/// `FDSTORE=1` and the name they are kept under (`FDNAME=`). The process's
+/// journal hears `state` first, socket or none: `STOPPING=1` is the
+/// process's, whoever listens.
 ///
 /// # Errors
 ///
@@ -54,6 +63,7 @@ pub fn notify_with(
     state: &str,
     descriptors: &[BorrowedFd<'_>],
 ) -> Result<(), io::Error> {
+    crate::life::PROCESS.told(state);
     let Some(socket) = socket.filter(|socket| !socket.is_empty()) else {
         return Ok(());
     };
@@ -337,6 +347,38 @@ mod sealed {
     pub trait Sealed {}
 }
 
+/// Tells `supervisor` that the process stops (`STOPPING=1`), then says
+/// its last words by `saying`, and hands back what `saying` gave: the one
+/// way a program tells it stops (the repository's rule C-JOURNAL-2). Told
+/// to [`Systemd`], it is told to the process's journal as well
+/// ([`notify_with`]), which says the entries of `saying` without fields of
+/// their own, and every one after, by its stream: journald keeps their
+/// unit though the process ends right after (decision 0256 §1). A main calls it on the error it
+/// ends with, whether it told `READY=1` before or not; a service where it
+/// ends, asked to or of itself; a program whose whole work is short and
+/// ends right after it -- a timer's oneshot, an instance for one
+/// connection -- around that work, told to `Systemd::default()`, which
+/// tells the process's journal alone, as no service manager waits for its
+/// stop.
+pub fn last_words<S: Supervisor + ?Sized, T>(supervisor: &mut S, saying: impl FnOnce() -> T) -> T {
+    supervisor.tell("STOPPING=1");
+    saying()
+}
+
+/// [`last_words`] told to systemd on `socket` as [`notify`] tells it, for a
+/// program that says a stop systemd did not hear: `unheard` is handed why,
+/// first among its last words, and `saying` says the rest.
+pub fn last_words_on<T>(
+    socket: Option<&str>,
+    unheard: impl FnOnce(&io::Error),
+    saying: impl FnOnce() -> T,
+) -> T {
+    if let Err(error) = notify(socket, "STOPPING=1") {
+        unheard(&error);
+    }
+    saying()
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::{SocketAddr, UnixDatagram};
@@ -346,7 +388,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Inheritance, NotTold, OwnedFd, Supervisor, Systemd, Told, inherited, notify, notify_with,
+        Inheritance, NotTold, OwnedFd, Supervisor, Systemd, Told, inherited, last_words, notify,
+        notify_with,
     };
 
     // twin: begin
@@ -549,6 +592,19 @@ mod tests {
             proptest::prop_assert_eq!(&heard, &sequence);
             proptest::prop_assert_eq!(told.states(), sequence);
         }
+    }
+
+    /// A program's last words come after it told it stops, and what saying
+    /// them gives is handed back. Oracle: the order of the telling and the
+    /// saying, `sd_notify(3)`'s `STOPPING=1` (decision 0256 §1).
+    #[test]
+    fn last_words_are_said_after_the_stop_is_told() {
+        let mut told = Told::default();
+        let read = told.clone();
+        let (status, heard) = last_words(&mut told, || (7, read.states()));
+        assert_eq!(status, 7);
+        assert_eq!(heard, ["STOPPING=1"], "told before its last words");
+        assert_eq!(told.states(), ["STOPPING=1"]);
     }
 
     #[test]

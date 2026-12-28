@@ -36,7 +36,7 @@ use atomos_journal::message::reflect::{
     REFLECTION_IN_FORCE, REFLECTOR_CARD_ABSENT, REFLECTOR_CARDS_CHANGED, REFLECTOR_COUNTS,
     REFLECTOR_LOOP_FAILED,
 };
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketAddrAny, SocketType, sockopt};
@@ -458,31 +458,34 @@ impl Reflecting {
         E: EventSource<Ret = ()> + 'static,
     {
         self.state.watchdog = supervisor.watchdog();
-        let code = match self.looped(end, supervisor, journal) {
-            Ok(()) if self.state.restart => RESTART,
-            Ok(()) => 0,
-            Err(error) => {
-                journal.say(
-                    Priority::Error,
-                    &REFLECTOR_LOOP_FAILED,
-                    on_one_line(format_args!(
-                        "the reflector's loop failed: {}",
-                        said(&error)
-                    )),
-                );
-                1
+        let looped = self.looped(end, supervisor, journal);
+        // Its last words, after systemd is told it stops (decision 0256 §1).
+        last_words(supervisor, || {
+            let code = match looped {
+                Ok(()) if self.state.restart => RESTART,
+                Ok(()) => 0,
+                Err(error) => {
+                    journal.say(
+                        Priority::Error,
+                        &REFLECTOR_LOOP_FAILED,
+                        on_one_line(format_args!(
+                            "the reflector's loop failed: {}",
+                            said(&error)
+                        )),
+                    );
+                    1
+                }
+            };
+            // Only as it ends for good: started again, with the same table,
+            // it passes the same records anew, and a goodbye would only have
+            // the listeners forget them until they ask again.
+            if code == 0 {
+                self.say_goodbye();
             }
-        };
-        supervisor.tell("STOPPING=1");
-        // Only as it ends for good: started again, with the same table, it
-        // passes the same records anew, and a goodbye would only have the
-        // listeners forget them until they ask again.
-        if code == 0 {
-            self.say_goodbye();
-        }
-        self.state.say_counts();
-        self.state.flush(journal);
-        code
+            self.state.say_counts();
+            self.state.flush(journal);
+            code
+        })
     }
 
     fn looped<E>(
