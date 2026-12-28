@@ -202,7 +202,7 @@ const ANSWERS: &str = ".answers";
 /// [`ANSWERS`], whose count a forger's initiations would then spend.
 const COOKIES: &str = ".cookies";
 
-/// What the constant set of a link's other end's fixed address is named
+/// What the constant set of a link's other end's static address is named
 /// after its ceiling's set ([`answered`]).
 const FIXED_PEER: &str = ".fixed";
 
@@ -210,7 +210,7 @@ const FIXED_PEER: &str = ".fixed";
 /// ([`answered`]): the addresses it answered, and the count of its answers
 /// to each, over each family -- the plain one beside the counted one, as a
 /// lookup in a set whose elements carry a limit matches nothing --, the
-/// count of its cookie replies to each, and a link's other end's fixed
+/// count of its cookie replies to each, and a link's other end's static
 /// address, from the ruleset's load. The cookie replies' set has the size
 /// of the count of what arrives, not of the peers: cookie replies go to
 /// whatever address an initiation claims, and a set of the peers' size

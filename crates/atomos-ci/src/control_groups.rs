@@ -108,7 +108,7 @@
 //!
 //! The disks are not weighed: the user's service manager is delegated the
 //! `cpu`, `memory` and `pids` controllers alone on Debian 13 (its
-//! `user@.service`), never `io`, and the build machines' solid-state disks
+//! `user@.service`), never `io`, and the build hosts' solid-state disks
 //! run without a scheduler that honours an I/O weight (`none`, and
 //! `io.cost` off). What a test's machines wait for on them is measured and
 //! said on a red (atomos-testkit's `contention`).
@@ -837,7 +837,7 @@ mod tests {
     /// The driver.
     const DRIVER: u32 = 4101;
 
-    /// The processors of a build machine.
+    /// The processors of a build host.
     const PROCESSORS: NonZeroUsize = NonZeroUsize::new(64).expect("64");
 
     /// The files the kernel gives every group but the root at its making,

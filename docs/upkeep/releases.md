@@ -128,7 +128,7 @@ newest, and the way to it is the update.
   it updates.
 - **A project's machines** take a new version from their administrators,
   who build it with the newer `atomos` and publish it (`atomos publish`),
-  or write it to the installer stick of a machine that takes no push.
+  or write it to the installation medium of a machine that takes no push.
   A machine that is not updated runs on with its version, and each
   update's manifest it is handed is held to its own validity.
 - **From 1.0**, a version and the one before work together (Q-583), so a
@@ -304,7 +304,7 @@ queued to start on that day (`pipeline.py brief new ... --start
    of that ruling. A release does not wait for a day of the week.
 4. A project's machines take it when their administrators build their
    images with it and publish them (`atomos publish`), or write them to
-   the installer stick of a machine that takes no push.
+   the installation medium of a machine that takes no push.
 
 ## Checks after
 

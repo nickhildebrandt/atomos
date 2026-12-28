@@ -49,7 +49,7 @@ Each tree is built once and booted twice, in turn:
 
 A QEMU/KVM guest with one virtual processor and 2 GiB of memory, running
 the image's kernel, Debian's 6.12.122+deb13-amd64. The guest ran on a
-shared Azure build machine of 64 cores beside other lanes' work:
+shared Azure build host of 64 cores beside other lanes' work:
 atomos-build16 for before, with a load of 2.59 per core at the run's start,
 and atomos-build10 for after, at 2.16. Both are AMD EPYC 9V45 (96-core
 family 0x1a, model 0x2): atomos-build10's as recorded on 2026-12-28, and

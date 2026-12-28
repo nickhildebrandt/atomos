@@ -143,7 +143,7 @@ entries! {
                0058](../decisions/0058-the-backup-role.md), Q-454). It is raised where no other \
                machine of the machine's site has such a pool, and the machine is not the hub \
                itself -- and on every class (`instances: many`) with a pool, hub or none: a hub \
-               pulls a machine at its fixed address, and a class's devices have none, so no hub \
+               pulls a machine at its static address, and a class's machines have none, so no hub \
                ever pulls them. Nothing else copies a device's pools either, and the class's \
                finding says what that means: a device lost takes what they hold, a person's home \
                too where a pool holds one, each such home named by its path.",
@@ -167,7 +167,7 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
         remedy: "Give the site a hub: a machine of the site with a pool that `holds: backups`, \
                  which then pulls this one -- every pool of a machine it pulls \
                  encrypted:\n\n```yaml\n# the hub: a machine of the same site\npools:\n  - name: \
-                 backups\n    disks: 2\n    holds: [backups]\n```\n\nA class's devices are never \
+                 backups\n    disks: 2\n    holds: [backups]\n```\n\nA class's machines are never \
                  pulled, and nothing holds a copy of their pools: what a device's pool keeps \
                  lives on that device alone.\n\nWhere what the pool keeps is kept elsewhere as \
                  well, or is made again, acknowledge the warning in its file with that \

@@ -20,6 +20,7 @@ MBCO
 MSS
 MTPD
 MTU
+Management Server
 NAT
 NTS
 PCR
@@ -44,14 +45,18 @@ Varlink
 Wayland
 WireGuard
 XDP
+[Aa]ccount
 [Aa]cknowledgement
 [Aa]dministrator
+[Aa]dministrator's computer
+[Aa]lert
 [Aa]synchronous replication
 atomos
 atomos Desktop
 atomos Identity
 atomos Management Plane
 atomos Manual
+atomos Setup
 [Aa]uthenticated encryption
 [Aa]vailability
 [Bb]ill of materials
@@ -59,17 +64,22 @@ atomos Manual
 [Bb]ookmark
 [Bb]oot counting
 [Bb]oot loader
+[Bb]rake epoch
 [Bb]reaker
 [Bb]ridge
 [Bb]roadcast domain
+[Bb]uild host
 [Bb]uild record
 [Cc]apability
 [Cc]arrier-grade NAT
 [Cc]ertificate
 [Cc]ertificate authority
+[Cc]hoice
 [Cc]laim
+[Cc]lean installation
 [Cc]old-start card
 [Cc]ompositor
+[Cc]onfiguration
 [Cc]onnection table
 [Cc]ontainer
 [Cc]ontrol group
@@ -77,20 +87,28 @@ atomos Manual
 [Dd]ataset
 [Dd]eciding level
 [Dd]eclarative configuration
+[Dd]efer
 [Dd]erived decision
 [Dd]evelopment environment
+[Dd]evice
 [Dd]evice vault
 [Dd]igital signature
+[Dd]isk
 [Dd]omain
 [Dd]rain
 eSCL
 [Ee]mergency sheet
 [Ee]ncryption root
 [Ee]nvelope encryption
+[Ee]rase
+[Ee]xecutor
 [Ee]xpectation
 [Ff]ailure domain
 [Ff]encing token
+[Ff]ield
 [Ff]ilesystem
+[Ff]inding
+[Ff]irmware settings
 [Ff]orward secrecy
 [Ff]rame
 [Gg]ateway
@@ -102,8 +120,10 @@ eSCL
 [Ii]mage project
 [Ii]nitial file system
 [Ii]nitial value
+[Ii]nstallation medium
 [Ii]nterface
 [Kk]ernel
+[Kk]ey
 [Kk]ey agreement
 [Kk]ey stretching
 [Ll]ease
@@ -111,6 +131,7 @@ eSCL
 [Ll]ock list
 [Ll]ocked
 [Mm]achine
+[Mm]achine agent
 [Mm]achine file
 [Mm]achine setting
 [Mm]anaged project
@@ -121,11 +142,13 @@ eSCL
 [Nn]etwork
 nftables
 [Nn]once
+[Nn]otification
 [Oo]ffer of a setting
 [Pp]ackage
 [Pp]acket
 [Pp]artition
 [Pp]erimeter
+[Pp]erson
 [Pp]lacement model
 [Pp]lanned move
 [Pp]olicy routing
@@ -137,25 +160,36 @@ nftables
 [Pp]rocess
 [Pp]roject
 [Pp]roject file
+[Pp]ublish
 [Qq]uiescing
 [Qq]uorum
 [Rr]aw send
 [Rr]eachable from
+[Rr]ecovery code
 [Rr]ecovery key
+[Rr]efresh
+[Rr]einstall
+[Rr]epair
 [Rr]eplication lag
 [Rr]esilver
+[Rr]esolved
 [Rr]esolver
 [Rr]everse proxy
 [Rr]oot hash
+[Rr]outer
 [Rr]outing table
 [Ss]alt
+[Ss]anitise
+[Ss]can
 [Ss]cratch
 [Ss]creen lock
 [Ss]crub
 [Ss]ealing
+[Ss]earch for networks
 [Ss]ecret sharing
 [Ss]election
 [Ss]elf-fencing
+[Ss]ettings
 [Ss]ettings file
 [Ss]everity
 [Ss]ignature database
@@ -167,10 +201,12 @@ nftables
 [Ss]plit brain
 [Ss]tandby site
 [Ss]tateful filtering
+[Ss]tatic address
 [Ss]ubnet
 [Ss]ynchronous replication
 [Ss]ystem call
 [Ss]ystem slot
+[Tt]ext console
 [Tt]ime to live
 [Tt]runk
 [Tt]rust anchor

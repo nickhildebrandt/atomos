@@ -163,7 +163,7 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                and why -- and why a warden given those ids, the one thing that could, cannot start \
                here: most often `no_new_privs`, set in an agent's session or a unit with \
                `NoNewPrivileges=yes`, where `newuidmap` maps nothing.\n\nIt is never acknowledged: \
-               it is about this build machine, not about the configuration.",
+               it is about this build host, not about the configuration.",
         matters: "The directory is no part of any image, and a recipe builds in a namespace of the \
                   builder's own id beside it (roadmap M24.6): the build goes on. But it takes \
                   space, and it stays until something removes it -- a build that leaves something \
@@ -512,20 +512,20 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                  journal: put back every file the journal names as the repository has it, then \
                  remove the journal.";
 
-    /// The machine a build or `atomos doctor` runs on short of a
+    /// The build host a build or `atomos doctor` runs on short of a
     /// requirement of a build that warns -- room in the cache below a first
     /// build's, memory below a cold build's peak, the clock not
     /// synchronised, the archive not answering -- each by its id in the one
     /// requirements table (Q-318, M15.54): what one operation met on the
     /// machine, not the configuration (decision 0154).
-    BUILD_MACHINE_SHORT = "build-machine-short", Build, Operational, Operation, None,
-        "The machine falls short of what a build needs",
-        says: "A requirement of a build machine that warns is short here: the room on the cache's \
+    BUILD_HOST_SHORT = "build-host-short", Build, Operational, Operation, None,
+        "The build host falls short of what a build needs",
+        says: "A requirement of a build host that warns is short here: the room on the cache's \
                file system below a first build's, the memory available below a cold build's peak, \
                the clock not synchronised -- at every build's start -- or the archive not \
                answering, which `atomos doctor --for build` asks. Each is said with its id in the \
                one requirements table, what was found and what to \
-               do:\n\n```text\nwarning[build-machine-short]: build.space: the cache at \
+               do:\n\n```text\nwarning[build-host-short]: build.space: the cache at \
                /home/ada/.cache/atomos has 6.4\u{a0}GB free, and a first build of a project takes about \
                10\u{a0}GB -- free room on the cache's file system, or put the cache on another with \
                --cache or XDG_CACHE_HOME\n```\n\nA requirement that refuses -- below 2 GiB of \

@@ -21,7 +21,7 @@ use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::wireguard::{Pair, PresharedKey};
 
 /// A machine whose VPN lets a device in by the public half `{key}` stands
-/// for, reached at its public network's fixed address: an address the
+/// for, reached at its public network's static address: an address the
 /// test's namespace needs no resolver for.
 const PEERED: (&str, &str) = (
     "domain: home.arpa\nnetworks:\n  - name: external\n    internet: exposed\n  - name: vpn\n    \

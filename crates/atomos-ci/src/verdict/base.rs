@@ -581,7 +581,7 @@ pub fn target_directory_of(run: &Path) -> PathBuf {
 }
 
 /// How long the base's tree may take to be laid out: seconds on a build
-/// machine's disk, the whole tree written once.
+/// host's disk, the whole tree written once.
 pub const LAID_WITHIN: Duration = Duration::from_mins(5);
 
 /// What a failed test's red is judged by: what the change reaches of its

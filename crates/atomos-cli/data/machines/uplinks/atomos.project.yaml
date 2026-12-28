@@ -1,4 +1,4 @@
-# A router that goes out by two ways (Q-272, multi-WAN): fibre at the fixed
+# A router that goes out by two ways (Q-272, multi-WAN): fibre at the static
 # address its provider gave it first, and LTE, whose carrier hands it an
 # address and forwards to it what the internet sends there, next. The test
 # asks SSH from afar by each while the fibre is up -- each answers by the

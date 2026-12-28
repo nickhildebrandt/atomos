@@ -598,7 +598,7 @@ mod tests {
     #[test]
     fn a_file_opened_past_the_cache_is_aligned_as_its_filesystem_says_or_refused() {
         // The system's temporary directory and the build directory: on the
-        // build machines tmpfs, which says no alignment, and XFS, which does
+        // build hosts tmpfs, which says no alignment, and XFS, which does
         // -- of 512-byte sectors on the gates' machines, of 4096 on the
         // release lane's, where the 512 of old was refused (EINVAL).
         let disk = on_a_disk();
