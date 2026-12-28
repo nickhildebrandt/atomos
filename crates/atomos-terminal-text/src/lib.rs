@@ -20,11 +20,16 @@
 //!   ([`UNICODE_VERSION`]), its files in this crate's
 //!   `data/character-database/`, by the rules glibc's `wcwidth(3)` follows,
 //!   and never narrower than a terminal draws it.
+//! - **What a terminal showed**, a transcript of the documentation, is read
+//!   once, by [`transcript`]: the notation its tests hold, and its one
+//!   rendering for readers, [`transcript::rendered`], by which every page
+//!   shows a run as the terminal showed it.
 
 #![forbid(unsafe_code)]
 
 mod columns;
 mod foreign;
+pub mod transcript;
 
 pub use columns::{Advances, UNICODE_VERSION, advances, columns, width};
 pub use foreign::{Control, Foreign, Piece, Pieces, unquoted};
