@@ -20,7 +20,7 @@ use super::{
     dropped_on_the_way_out, dropped_on_the_way_out_and, request_taken, told_the_resolver, world,
 };
 use crate::schema::Config;
-use crate::schema::dns::{Forwarding, Resolution, TLS_PORT};
+use crate::schema::dns::{Forwarding, Resolution};
 use crate::schema::networks::Role;
 
 /// The names the world answers, by what each is for.
