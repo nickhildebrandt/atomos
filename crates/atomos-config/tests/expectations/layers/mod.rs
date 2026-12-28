@@ -11,6 +11,8 @@ use indoc::{formatdoc, indoc};
 
 use super::built;
 
+mod rooms;
+
 /// A machine with one pool, which holds its journal.
 const POOLED: &str = indoc! {"
     pools:
@@ -1536,7 +1538,7 @@ fn the_pool_s_dirt_is_said_by_group_and_by_the_dataset_written() {
             .unwrap_or_else(|| panic!("{to} after {from} in {script}"));
         format!("{from}{said}")
     };
-    let before = between("was_written=", "; reserved=");
+    let before = between("was_written=", "; probe()");
     let by_group = between("by_group=", "; by_dataset=");
     let by_dataset = between("by_dataset=", "; [ \"$dirtied\"");
     let directory = tempfile::tempdir().expect("a directory");
