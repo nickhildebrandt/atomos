@@ -186,7 +186,7 @@ fn time(field: &[u8]) -> Result<i64, Error> {
 mod tests {
     use std::io::Read;
 
-    use atomos_archive::tar::layout::{CHECKSUM, FLAG, MAGIC, PREFIX};
+    use atomos_archive::tar::layout::{CHECKSUM, FLAG, LINK, MAGIC, MAJOR, MINOR, PREFIX};
     use atomos_archive::tar::{Format, Header, Kind, Writer};
 
     use super::{BLOCK, Fields, GNU, number, time};
@@ -283,12 +283,13 @@ mod tests {
             gid: 1000,
             user: b"root",
             group: b"wheel",
-            device: (4, 64),
             mtime: 0o1234,
-            link: b"target",
             ..Header::file(b"name", 7)
         });
         block[PREFIX][..8].copy_from_slice(b"a/prefix");
+        block[LINK][..6].copy_from_slice(b"target");
+        block[MAJOR].copy_from_slice(b"0000004\0");
+        block[MINOR].copy_from_slice(b"0000100\0");
         block[FLAG] = b'3';
         let read = Fields::read(&summed(block)).expect("it reads");
         assert_eq!(read.name, b"a/prefix/name");
