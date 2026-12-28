@@ -3,8 +3,10 @@
 //! A FAT32 filesystem, for the one thing this project puts on one.
 //!
 //! Firmware reads exactly one filesystem, and this is it: an EFI System
-//! Partition with `/EFI/BOOT/BOOTX64.EFI` on it, and the UKIs systemd-boot
-//! finds under `/EFI/Linux/` (decision 0061). That is the whole requirement,
+//! Partition with `/EFI/BOOT/BOOTX64.EFI` on it, the UKIs under
+//! `/EFI/atomos/`, and the entries in `/loader/entries/` by which
+//! systemd-boot starts them (decision 0061, roadmap M8.32). That is the
+//! whole requirement,
 //! and it is what makes writing FAT32 a bounded piece of work rather than an
 //! adventure:
 //!
@@ -122,7 +124,7 @@ const END_OF_CHAIN: u32 = 0x0FFF_FFFF;
 #[derive(Debug, Clone, Copy)]
 pub struct File<'a> {
     /// Where it goes, in components separated by `/` —
-    /// `EFI/BOOT/BOOTX64.EFI`, `EFI/Linux/atomos_20261209T0130Z.efi`.
+    /// `EFI/BOOT/BOOTX64.EFI`, `EFI/ATOMOS/atomos_20261209T0130Z.efi`.
     pub path: &'a str,
     /// What is in it.
     pub contents: &'a [u8],
@@ -208,8 +210,9 @@ struct Directory<'a> {
     /// Subdirectories by name, in name order so that two identical inputs
     /// produce identical bytes (§13).
     directories: BTreeMap<String, Directory<'a>>,
-    /// Files by name, likewise: the caller's bytes, not a copy of them.
-    files: BTreeMap<String, &'a [u8]>,
+    /// Files by name, likewise: the caller's bytes, not a copy of them,
+    /// or the few a layout makes itself -- a boot entry's text.
+    files: BTreeMap<String, Cow<'a, [u8]>>,
 }
 
 impl<'a> Directory<'a> {
@@ -223,7 +226,7 @@ impl<'a> Directory<'a> {
         whole: &str,
         name: &str,
         rest: &[String],
-        contents: &'a [u8],
+        contents: Cow<'a, [u8]>,
     ) -> Result<(), Error> {
         let twice = || Error::Twice {
             path: whole.to_owned(),
@@ -369,7 +372,9 @@ pub fn write<'a>(
     sector: sector::Size,
 ) -> Result<Volume<'a>, Error> {
     written(
-        files.iter().map(|file| (file.path, file.contents)),
+        files
+            .iter()
+            .map(|file| (file.path, Cow::Borrowed(file.contents))),
         (first, sectors),
         sector,
     )
@@ -377,9 +382,9 @@ pub fn write<'a>(
 
 /// [`write`], of each path and what is in it: a path that need not live as
 /// long as what the volume borrows -- a version's UKI's, made where the disk
-/// is laid out.
+/// is laid out -- and contents borrowed or made there -- its boot entries'.
 pub(crate) fn written<'a, 'p>(
-    files: impl Iterator<Item = (&'p str, &'a [u8])>,
+    files: impl Iterator<Item = (&'p str, Cow<'a, [u8]>)>,
     (first, sectors): (u32, u32),
     sector: sector::Size,
 ) -> Result<Volume<'a>, Error> {
@@ -504,7 +509,7 @@ fn lay_out<'a>(
             chain(table, at, clusters);
             pieces.push(Piece {
                 at: cluster_at(data_start, at, counted),
-                bytes: Cow::Borrowed(*contents),
+                bytes: contents.clone(),
             });
         }
         written.extend(before);

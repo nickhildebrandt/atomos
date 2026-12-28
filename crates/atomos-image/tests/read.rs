@@ -18,6 +18,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use atomos_image::disk::{self, Data, Layout};
+use atomos_image::entries::{self, Kind, Version};
 use atomos_image::read::Format;
 use atomos_image::sector::Size;
 use atomos_image::sparse::Disk;
@@ -210,23 +211,45 @@ fn the_uki_on_a_disk_is_read_back_out_of_every_format_byte_for_byte() {
     assert_eq!(read::image(&path).expect("read").uki, b"");
 }
 
+/// The UKI of `version` and its two entries, beside a layout's: its
+/// system entry named with `count` -- `+3-0`, `+0-3`, or nothing -- and
+/// written as an update writes it; its UKI left out where not `uki`.
+fn a_version(version: &str, count: &str, uki: bool) -> Vec<(String, Vec<u8>)> {
+    let named = Version::new(version).expect("a moment");
+    let mut files = vec![
+        (
+            format!("{}/atomos_{version}{count}.conf", entries::ENTRIES),
+            entries::installed(named, Kind::System).into_bytes(),
+        ),
+        (
+            entries::path(named, Kind::Setup),
+            entries::installed(named, Kind::Setup).into_bytes(),
+        ),
+    ];
+    if uki {
+        files.push((disk::boot_image(version), b"MZ, the newer version".to_vec()));
+    }
+    files
+}
+
+/// `files` as the FAT writer takes them.
+fn as_files(files: &[(String, Vec<u8>)]) -> Vec<atomos_image::fat::File<'_>> {
+    files
+        .iter()
+        .map(|(path, contents)| atomos_image::fat::File { path, contents })
+        .collect()
+}
+
 #[test]
 fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
-    // Decision 0061: systemd-boot at the fallback path, each version's UKI
-    // under `EFI/Linux/`, one an update wrote with its boots counted.
+    // Decision 0061, roadmap M8.32: systemd-boot at the fallback path, each
+    // version's UKI once under `EFI/atomos/`, and its entries in
+    // `loader/entries/` -- the system's, its boots counted where an update
+    // wrote it, and atomos Setup's, which systemd-boot never starts by
+    // itself.
     let image = vec![5; 2 * atomos_image::verity::BLOCK];
     let held = atomos_image::verity::write(&image, [1; 32]).expect("held");
     let (first, newer) = (uki(), b"MZ, the newer version".to_vec());
-    let beside = [
-        atomos_image::fat::File {
-            path: "EFI/Linux/atomos_20261210T0800Z+3-0.efi",
-            contents: &newer,
-        },
-        atomos_image::fat::File {
-            path: "EFI/Linux/another.efi",
-            contents: b"MZ, not atomos's",
-        },
-    ];
     let mut layout = Layout {
         sector: Size::Bytes512,
         guid: guid(0),
@@ -249,6 +272,7 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
         disk::write(layout, &mut File::create(&path).expect("a file")).expect("a disk");
         read::image(&path).expect("read")
     };
+    let name_of = |read: read::Image| read.started.map(|started| started.name);
     // Each with the version it is and what starts it, systemd-boot at the
     // fallback path: what a disk that starts it elsewhere holds as well.
     let one = read_back(&layout, "one.qcow2");
@@ -257,62 +281,144 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
         one.started,
         Some(read::Started {
             version: "20261209T0130Z".to_owned(),
-            name: "atomos_20261209T0130Z.efi".to_owned(),
+            name: "atomos_20261209T0130Z.conf".to_owned(),
             loader: b"MZ, systemd-boot".to_vec(),
         })
     );
-    // An update not yet started, its three tries all left, beside a version
-    // that counts no boots: ranked below it, as systemd-boot 257 ranks an
-    // uncounted entry of the same version -- every UKI of atomos's says
-    // Debian's -- above a counted one. The reason the writer gives the
-    // version that runs boots to count before it puts an update in place
-    // (`atomos_update::esp::Esp::ranked_below`).
+    // An update not yet started, its three tries all left, beside the
+    // version that counts no boots, and a UKI and an entry of another's:
+    // the newer version, as systemd-boot 257 ranks the entries by the
+    // version each says, under atomos's one sort key.
+    let mut update = a_version("20261210T0800Z", "+3-0", true);
+    update.push((
+        "EFI/ATOMOS/another.efi".to_owned(),
+        b"MZ, not atomos's".to_vec(),
+    ));
+    update.push((
+        "loader/entries/another.conf".to_owned(),
+        b"title another\nefi /EFI/ATOMOS/another.efi\n".to_vec(),
+    ));
+    let beside = as_files(&update);
     layout.beside = &beside;
     let two = read_back(&layout, "two.qcow2");
-    assert!(differs(&two.uki, &first).is_none());
+    assert_eq!(two.uki, newer);
     let started = two.started.expect("started by systemd-boot");
     assert_eq!(
         (started.version.as_str(), started.name.as_str()),
-        ("20261209T0130Z", "atomos_20261209T0130Z.efi")
+        ("20261210T0800Z", "atomos_20261210T0800Z+3-0.conf")
     );
-    // An update with no tries left, which never completed a boot: ranked
-    // last, so the version before is the one the machine starts.
-    let spent = [atomos_image::fat::File {
-        path: "EFI/Linux/atomos_20261210T0800Z+0-3.EFI",
-        contents: &newer,
-    }];
-    layout.beside = &spent;
+    // An update with no tries left, which never completed a boot -- its
+    // ending in capitals, as FAT keeps any case: ranked last, so the
+    // version before is the one the machine starts.
+    let spent: Vec<(String, Vec<u8>)> = a_version("20261210T0800Z", "+0-3", true)
+        .into_iter()
+        .map(|(path, contents)| (path.replace("+0-3.conf", "+0-3.CONF"), contents))
+        .collect();
+    let beside = as_files(&spent);
+    layout.beside = &beside;
     let three = read_back(&layout, "three.qcow2");
     assert!(
         differs(&three.uki, &first).is_none(),
         "the spent update was read"
     );
     assert_eq!(
-        three.started.map(|started| started.name).as_deref(),
-        Some("atomos_20261209T0130Z.efi")
+        name_of(three).as_deref(),
+        Some("atomos_20261209T0130Z.conf")
     );
-    // A newer version marked good, counting no boots: the newest of those
-    // that count none, the one the machine starts.
-    let blessed = [atomos_image::fat::File {
-        path: "EFI/Linux/atomos_20261210T0800Z.efi",
-        contents: &newer,
-    }];
-    layout.beside = &blessed;
+    // A newer version marked good, counting no boots: the newest, the one
+    // the machine starts.
+    let blessed = a_version("20261210T0800Z", "", true);
+    let beside = as_files(&blessed);
+    layout.beside = &beside;
     let four = read_back(&layout, "four.qcow2");
     assert_eq!(four.uki, newer);
+    assert_eq!(name_of(four).as_deref(), Some("atomos_20261210T0800Z.conf"));
+}
+
+/// The disk at `name` in `place`, with the version of 20261209T0130Z in
+/// its slot and `beside` on its ESP, read back.
+fn read_beside(place: &tempfile::TempDir, beside: &[(String, Vec<u8>)], name: &str) -> read::Image {
+    let image = vec![5; 2 * atomos_image::verity::BLOCK];
+    let held = atomos_image::verity::write(&image, [1; 32]).expect("held");
+    let (first, beside) = (uki(), as_files(beside));
+    let layout = Layout {
+        sector: Size::Bytes512,
+        guid: guid(0),
+        esp: guid(1),
+        uki: &first,
+        beside: &beside,
+        system: Some(disk::System {
+            image: &image,
+            verity: &held.partition,
+            held: held.verity,
+            version: "20261209T0130Z",
+            loader: b"MZ, systemd-boot",
+        }),
+        data: Vec::new(),
+        whole: None,
+    };
+    let path = place.path().join(name);
+    disk::write(&layout, &mut File::create(&path).expect("a file")).expect("a disk");
+    read::image(&path).expect("read")
+}
+
+#[test]
+fn on_a_disk_with_a_system_in_its_slot_an_entry_systemd_boot_would_not_start_is_passed_over() {
+    // Roadmap M8.32: beside the version in its slot, a newer version whose
+    // entries systemd-boot would not start it by.
+    let place = place("passed-over");
+    let first = uki();
+    let name_of = |read: read::Image| read.started.map(|started| started.name);
+    // A newer version's atomos Setup entry alone, its UKI beside it: no
+    // system entry of it, so never the one systemd-boot is read to start.
+    let setup: Vec<(String, Vec<u8>)> = a_version("20261210T0800Z", "", true)
+        .into_iter()
+        .filter(|(path, _)| !path.ends_with("atomos_20261210T0800Z.conf"))
+        .collect();
+    let five = read_beside(&place, &setup, "five.qcow2");
+    assert!(differs(&five.uki, &first).is_none(), "Setup's was read");
+    assert_eq!(name_of(five).as_deref(), Some("atomos_20261209T0130Z.conf"));
+    // The entry systemd-boot would rank first naming a UKI that is not
+    // there: systemd-boot 257 lists no such entry, so the next is the one
+    // it starts.
+    let missing = a_version("20261210T0800Z", "+3-0", false);
+    let six = read_beside(&place, &missing, "six.qcow2");
+    assert!(differs(&six.uki, &first).is_none(), "no version's was read");
+    assert_eq!(name_of(six).as_deref(), Some("atomos_20261209T0130Z.conf"));
+    // Nor one that names no UKI at all: cut short before its `efi` line.
+    let cut: Vec<(String, Vec<u8>)> = a_version("20261210T0800Z", "+3-0", true)
+        .into_iter()
+        .map(|(path, contents)| {
+            let short = path.ends_with("+3-0.conf");
+            (
+                path,
+                if short {
+                    b"title atomos\n".to_vec()
+                } else {
+                    contents
+                },
+            )
+        })
+        .collect();
+    let seven = read_beside(&place, &cut, "seven.qcow2");
+    assert!(
+        differs(&seven.uki, &first).is_none(),
+        "a cut entry was read"
+    );
     assert_eq!(
-        four.started.map(|started| started.name).as_deref(),
-        Some("atomos_20261210T0800Z.efi")
+        name_of(seven).as_deref(),
+        Some("atomos_20261209T0130Z.conf")
     );
 }
 
 #[test]
 fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
-    // Decision 0061, stage 3: `atomos install --beside` writes `EFI/Linux`
-    // as the eight-and-three `LINUX`, with no long name, and systemd-boot
-    // under `EFI/atomos/` -- the fallback path stays the other system's.
-    // Their loader is no UKI; the version's is what the disk starts, by
-    // atomos's systemd-boot.
+    // Decision 0061, stage 3: `atomos install --beside` writes the
+    // directories it makes as eight-and-three names, with no long name, the
+    // version's UKI and its system entry, and systemd-boot under
+    // `EFI/atomos/` -- the fallback path stays the other system's. Their
+    // loader is no UKI; the version's is what the disk starts, by atomos's
+    // systemd-boot.
     let temporary = place("beside");
     let theirs = b"MZ, the other system's boot loader";
     let path = disk_file(temporary.path(), Format::Raw, theirs);
@@ -328,6 +434,13 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     shared
         .put(&disk::boot_image("20261209T0130Z"), &ours)
         .expect("the version's UKI");
+    let version = Version::new("20261209T0130Z").expect("a moment");
+    shared
+        .put(
+            &entries::path(version, Kind::System),
+            entries::installed(version, Kind::System).as_bytes(),
+        )
+        .expect("the version's system entry");
     shared
         .put(disk::BESIDE_LOADER, b"MZ, atomos's systemd-boot")
         .expect("atomos's loader");
@@ -337,7 +450,7 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
         read.started,
         Some(read::Started {
             version: "20261209T0130Z".to_owned(),
-            name: "atomos_20261209T0130Z.efi".to_owned(),
+            name: "atomos_20261209T0130Z.conf".to_owned(),
             loader: b"MZ, atomos's systemd-boot".to_vec(),
         })
     );
@@ -1269,6 +1382,13 @@ fn on_a_shared_esp_of_4096_byte_sectors_the_entry_counts_in_them() {
     shared
         .put(&disk::boot_image("20261209T0130Z"), &ours)
         .expect("the version's UKI");
+    let version = Version::new("20261209T0130Z").expect("a moment");
+    shared
+        .put(
+            &entries::path(version, Kind::System),
+            entries::installed(version, Kind::System).as_bytes(),
+        )
+        .expect("the version's system entry");
     shared
         .put(disk::BESIDE_LOADER, b"MZ, atomos's systemd-boot")
         .expect("atomos's loader");
@@ -1378,7 +1498,7 @@ fn on_an_installer_medium_the_uki_its_menu_starts_where_nobody_chooses_is_read()
         read.started,
         Some(read::Started {
             version: "20261226T0900Z".to_owned(),
-            name: "atomos_20261226T0900Z.efi".to_owned(),
+            name: "gw.conf".to_owned(),
             loader: fallback.clone(),
         })
     );

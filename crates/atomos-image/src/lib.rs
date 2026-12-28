@@ -26,6 +26,7 @@ pub mod authenticode;
 pub mod boot_order;
 pub mod btrfs;
 pub mod disk;
+pub mod entries;
 pub mod fat;
 pub mod floor;
 pub mod gpt;

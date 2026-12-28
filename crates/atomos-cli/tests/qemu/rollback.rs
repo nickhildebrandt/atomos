@@ -4,8 +4,10 @@
 //! Q-320): before the harness arms one on a real machine, the mechanism it
 //! relies on is shown on a virtual one. A boot entry of the Boot Loader
 //! Specification's first type, counted (`+1`), is written onto the ESP
-//! systemd-boot starts from, from the harness's own template; systemd-boot
-//! starts it first, once, counting it off; atomos-init refuses the kernel's
+//! systemd-boot starts from, from the harness's own template, and named in
+//! `LoaderEntryOneShot` as the harness names it -- the ESP's `loader.conf`
+//! names atomos's system entries alone as its default (roadmap M8.32);
+//! systemd-boot starts it once, counting it off; atomos-init refuses the kernel's
 //! command line it hands over -- the image's own and one parameter more,
 //! which systemd's stub takes where Secure Boot is off (decision 0102) --
 //! and, the boot being counted, starts the machine again by itself; and
@@ -20,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atomos_qemu::machine;
-use atomos_qemu::variables::{SECURE_BOOT_ENABLE_DISABLE, SETTING};
+use atomos_qemu::variables::{BOOT, Guid, SECURE_BOOT_ENABLE_DISABLE, SETTING};
 use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -145,10 +147,10 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
 
 /// The test image of [`SIGNED_CONFIGURATION`], built into `at`, on a disk
 /// around it in `at` with the trial armed on its ESP: the disk, and the
-/// entry, its placeholders filled as the harness fills them -- the sort key
-/// systemd-boot gives the UKI, its os-release's `IMAGE_ID`, else its `ID`;
-/// the UKI's path on the ESP as systemd-boot names it; and the image's own
-/// command line.
+/// entry, its placeholders filled as the harness fills them from the
+/// running version's system entry, the one systemd-boot starts
+/// (`atomos_image::entries`, roadmap M8.32) -- its `sort-key`, and the UKI
+/// its `efi` line starts -- and the image's own command line.
 fn armed(at: &Path) -> (PathBuf, String) {
     let configuration = changed_in_its_project(at, SIGNED_CONFIGURATION, |fixture| fixture);
     built(at, &configuration.display().to_string(), false, None);
@@ -170,19 +172,16 @@ fn armed(at: &Path) -> (PathBuf, String) {
         .trim()
         .to_owned()
     };
-    let released = carried(atomos_image::uki::Section::OsRelease);
-    let sort_key = released_as(&released, "IMAGE_ID")
-        .or_else(|| released_as(&released, "ID"))
-        .unwrap_or_else(|| panic!("an os-release that names the image:\n{released}"));
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
     let version = atomos_engine::manifest::version(&record)
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let running = atomos_image::entries::installed(
+        atomos_image::entries::Version::new(&version).expect("a version"),
+        atomos_image::entries::Kind::System,
+    );
     let entry = TRIAL
-        .replace("@SORT_KEY@", sort_key)
-        .replace(
-            "@UKI@",
-            &format!("/{}", atomos_image::disk::boot_image(&version)),
-        )
+        .replace("@SORT_KEY@", value_of(&running, "sort-key"))
+        .replace("@UKI@", value_of(&running, "efi"))
         .replace("@OPTIONS@", &carried(atomos_image::uki::Section::Cmdline));
     assert!(
         !entry.contains('@'),
@@ -201,23 +200,34 @@ fn armed(at: &Path) -> (PathBuf, String) {
     (disk, entry)
 }
 
-/// The value of `key` in the os-release `released`, as systemd-boot reads
-/// it: unquoted, and nothing where it is empty.
-fn released_as<'a>(released: &'a str, key: &str) -> Option<&'a str> {
-    released.lines().find_map(|line| {
-        let value = line.trim().strip_prefix(key)?.strip_prefix('=')?;
-        let unquoted = ['"', '\'']
-            .into_iter()
-            .find_map(|quote| value.strip_prefix(quote)?.strip_suffix(quote))
-            .unwrap_or(value);
-        Some(unquoted).filter(|value| !value.is_empty())
-    })
+/// The value of `key` in the entry `text`, as systemd-boot reads a line:
+/// the key, white space, then the value.
+fn value_of<'a>(text: &'a str, key: &str) -> &'a str {
+    text.lines()
+        .find_map(|line| {
+            let rest = line.strip_prefix(key)?;
+            rest.starts_with([' ', '\t']).then(|| rest.trim())
+        })
+        .unwrap_or_else(|| panic!("an entry with a {key} line:\n{text}"))
 }
+
+/// systemd-boot's vendor GUID, which its variables are named under (the
+/// Boot Loader Interface).
+const LOADER_VARIABLES: Guid = Guid::new(
+    0x4a67_b082,
+    0x0a4c,
+    0x41cf,
+    [0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f],
+);
 
 /// The firmware enrolling the build's db key in `at`, Secure Boot switched
 /// off by its owner as on the test laptop: systemd's stub then takes the
-/// entry's options for the kernel's command line.
+/// entry's options for the kernel's command line. And the trial named for
+/// the next start alone, as the harness arms it
+/// (`atomos_hardware_harness::claims::rollback::ONE_SHOT`): systemd-boot
+/// spends the variable as it starts the trial.
 fn with_secure_boot_off(at: &Path) -> Firmware {
+    use atomos_hardware_harness::claims::rollback::{ONE_SHOT, TRIAL_ID};
     enrolled_firmware(&at.join("keys"), at).changed(at, "secure-boot-off.vars.fd", |store| {
         store
             .set(
@@ -227,6 +237,14 @@ fn with_secure_boot_off(at: &Path) -> Firmware {
                 &[0],
             )
             .expect("room for the setting");
+        let named: Vec<u8> = TRIAL_ID
+            .encode_utf16()
+            .chain([0])
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        store
+            .set(ONE_SHOT, LOADER_VARIABLES, BOOT, &named)
+            .expect("room for the variable");
     })
 }
 

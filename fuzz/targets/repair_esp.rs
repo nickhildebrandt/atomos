@@ -125,54 +125,67 @@ fn repaired(data: &[u8]) {
     for path in [
         "loader/machine-id",
         "loader/loader.conf",
-        "EFI/Linux/atomos_20261213T1200Z+3-0.efi",
-        "EFI/Linux/20261213T1200Z.new",
+        "loader/entries/atomos_20261213T1200Z+3-0.conf",
+        "loader/entries/atomos_20261213T1200Z-setup.conf",
+        "EFI/atomos/atomos_20261213T1200Z.efi",
+        "EFI/atomos/20261213T1200Z.new",
         esp::ID_FILE,
         sealed_key::VAULT.sealed,
     ] {
         let _ = (volume.file(path, esp::ID_LONGEST), volume.file(path, MOST));
     }
     let _ = sealed_key::spread(&mut volume, &sealed_key::VAULT, (ID, b"a full seal"));
-    let Ok(sharing) = volume.sharing(esp::BOOT_IMAGES) else {
-        return;
-    };
     let started = [
         Started::default(),
         Started {
             version: Some("20261213T1200Z".to_owned()),
-            counted: Some("atomos_20261213T1200Z+3-0.efi".to_owned()),
+            counted: Some("atomos_20261213T1200Z+3-0.conf".to_owned()),
         },
     ];
-    for set in &sharing {
-        for name in set {
-            let _ = (long_names::short(name), long_names::usable(name));
-            let _ = long_names::entries(name);
-            let alias = long_names::alias(name, |_| false);
-            let _ = long_names::pieces(name, &alias);
-        }
-        for started in &started {
-            for name in esp::forgotten(set, started) {
-                let _ = volume.forgotten(&format!("{}/{name}", esp::BOOT_IMAGES));
+    // The entries first, as PID 1 repairs them, then the UKIs.
+    for directory in [esp::ENTRIES, esp::BOOT_IMAGES] {
+        let Ok(sharing) = volume.sharing(directory) else {
+            continue;
+        };
+        for set in &sharing {
+            for name in set {
+                let _ = (long_names::short(name), long_names::usable(name));
+                let _ = long_names::entries(name);
+                let alias = long_names::alias(name, |_| false);
+                let _ = long_names::pieces(name, &alias);
+            }
+            for started in &started {
+                for name in esp::forgotten(set, started) {
+                    let _ = volume.forgotten(&format!("{directory}/{name}"));
+                }
             }
         }
     }
-    // Read again after the repair -- each name as a start asks whether a
-    // try is left, and whether it is a UKI's alias -- and written as an
-    // update writes.
-    let _ = volume.sharing(esp::BOOT_IMAGES);
-    if let Ok(names) = volume.names(esp::BOOT_IMAGES) {
+    // Read again after the repair -- each entry's name as a start asks
+    // whether a try is left, each name whether it is an alias of atomos's
+    // -- and written as an update writes.
+    if let Ok(names) = volume.names(esp::ENTRIES) {
         let _ = esp::a_try_left(&names);
-        for name in &names {
-            let _ = (esp::alias_of_a_uki(name), esp::stray(name));
+    }
+    for directory in [esp::ENTRIES, esp::BOOT_IMAGES] {
+        let _ = volume.sharing(directory);
+        if let Ok(names) = volume.names(directory) {
+            for name in &names {
+                let _ = (esp::alias_of_atomos_s(name), esp::stray(name));
+            }
         }
     }
-    let _ = volume.put("EFI/Linux/STAGED.NEW", b"a staged UKI");
+    let _ = volume.put("EFI/atomos/STAGED.NEW", b"a staged UKI");
     let _ = volume.renamed(
-        "EFI/Linux/STAGED.NEW",
-        "EFI/Linux/atomos_20261214T0000Z+3-0.efi",
+        "EFI/atomos/STAGED.NEW",
+        "EFI/atomos/atomos_20261214T0000Z.efi",
         None,
     );
-    let _ = volume.removed("EFI/Linux/atomos_20261201T0800Z.efi");
+    let _ = volume.put(
+        "loader/entries/atomos_20261214T0000Z+3-0.conf",
+        b"title atomos\nefi /EFI/atomos/atomos_20261214T0000Z.efi\n",
+    );
+    let _ = volume.removed("EFI/atomos/atomos_20261201T0800Z.efi");
     let _ = volume.sharing(esp::BOOT_IMAGES);
 }
 

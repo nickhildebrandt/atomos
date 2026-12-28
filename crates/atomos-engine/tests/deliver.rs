@@ -765,15 +765,12 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
         atomos_image::uki::carried_in(&shipped, Section::PcrSignature, setup),
         Err(atomos_image::uki::Error::Missing(".pcrsig"))
     ));
-    // Setup's release the image's without its sort key, so that
-    // systemd-boot lists every version's system before every Setup and
-    // starts a system by default, a version on trial too.
-    assert!(sort_keyed(
+    // Setup's release the image's own, taken from the base: Setup's entry
+    // says its title and sort key (roadmap M8.32), nothing of its profile.
+    assert_eq!(
+        atomos_image::uki::carried_in(&shipped, Section::OsRelease, setup).expect("Setup's"),
         carried(&shipped, Section::OsRelease).expect("the image's")
-    ));
-    assert!(!sort_keyed(
-        atomos_image::uki::carried_in(&shipped, Section::OsRelease, setup).expect("Setup's")
-    ));
+    );
     assert_ne!(
         atomos_image::pcr::policy_of(&shipped).expect("measured"),
         atomos_image::pcr::policy(&atomos_image::pcr::measured(&shipped, setup).expect("measured"))
@@ -815,9 +812,10 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
         setup_line(&profiled).as_bytes()
     );
     assert!(atomos_image::uki::carried_in(&profiled, Section::PcrSignature, 0).is_ok());
-    assert!(!sort_keyed(
-        atomos_image::uki::carried_in(&profiled, Section::OsRelease, setup).expect("Setup's")
-    ));
+    assert_eq!(
+        atomos_image::uki::carried_in(&profiled, Section::OsRelease, setup).expect("Setup's"),
+        carried(&profiled, Section::OsRelease).expect("the image's")
+    );
 }
 
 #[test]
@@ -849,14 +847,6 @@ fn a_policy_is_given_only_to_an_image_this_atomos_built() {
         deliver::with_policy(&partial, common::policy_key()),
         Err(deliver::Error::Unbuilt(_))
     ));
-}
-
-/// Whether `release` names what systemd-boot sorts its entries by:
-/// `IMAGE_ID=` or `ID=`.
-fn sort_keyed(release: &[u8]) -> bool {
-    release
-        .split(|byte| *byte == b'\n')
-        .any(|line| line.starts_with(b"ID=") || line.starts_with(b"IMAGE_ID="))
 }
 
 /// `image` laid out again without its profiles: what no build of this

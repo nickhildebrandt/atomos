@@ -241,8 +241,9 @@ fn a_file_is_handed_on_rather_than_copied_and_the_rest_is_left_out() {
 #[test]
 fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() {
     // A date of month and day zero is none, and EDK2's FAT driver refuses
-    // to rename an entry that carries one -- as systemd-boot renames a UKI
-    // to count its tries. Created, last read and written: FAT's epoch.
+    // to rename an entry that carries one -- as systemd-boot renames a
+    // version's system entry to count its tries. Created, last read and
+    // written: FAT's epoch.
     let image = write(
         &[
             File {
@@ -250,8 +251,8 @@ fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() 
                 contents: b"MZ, the boot loader",
             },
             File {
-                path: "EFI/Linux/atomos_20261209T0130Z.efi",
-                contents: b"MZ, a version",
+                path: "loader/entries/atomos_20261209T0130Z+3-0.conf",
+                contents: b"title atomos\n",
             },
         ],
         SECTORS,
@@ -284,8 +285,9 @@ fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() 
             dated += 1;
         }
     }
-    // EFI, BOOT, BOOTX64.EFI, Linux and the UKI, and the dots of three.
-    assert_eq!(dated, 11);
+    // EFI, BOOT, BOOTX64.EFI, loader, entries and the entry, and the dots
+    // of four.
+    assert_eq!(dated, 14);
     // 1980-01-01: the year from 1980 in the top seven bits, then the month
     // in four and the day in five.
     let date = atomos_init::esp::shared::DATE;
@@ -406,11 +408,13 @@ fn two_names_that_differ_only_in_case_are_one_name_asked_for_twice() {
 #[test]
 #[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_long_names_beside_their_aliases() {
-    // Decision 0061: each version's UKI under `EFI/Linux/`, which takes a
-    // long name, two of them sharing the first six letters of their alias,
-    // beside the fallback path's 8.3 one.
+    // Decision 0061, roadmap M8.32: each version's UKI under `EFI/atomos/`,
+    // which takes a long name, two of them sharing the first six letters of
+    // their alias, beside the fallback path's 8.3 one; and a version's
+    // system entry, its count in its name, in `loader/entries/`.
     let first = b"MZ, the first version".to_vec();
     let second = vec![0x44; 9000];
+    let entry = b"title atomos, the version is 20261210T0800Z\n".to_vec();
     let image = write(
         &[
             File {
@@ -418,12 +422,16 @@ fn mtools_reads_long_names_beside_their_aliases() {
                 contents: b"MZ, the boot loader",
             },
             File {
-                path: "EFI/Linux/atomos_20261209T0130Z.efi",
+                path: "EFI/ATOMOS/atomos_20261209T0130Z.efi",
                 contents: &first,
             },
             File {
-                path: "EFI/Linux/atomos_20261210T0800Z+3-0.efi",
+                path: "EFI/ATOMOS/atomos_20261210T0800Z.efi",
                 contents: &second,
+            },
+            File {
+                path: "loader/entries/atomos_20261210T0800Z+3-0.conf",
+                contents: &entry,
             },
         ],
         SECTORS,
@@ -431,24 +439,42 @@ fn mtools_reads_long_names_beside_their_aliases() {
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let at = image_file("long", &image);
     let path = at.to_string_lossy().into_owned();
-    let listing = mtools(&["mdir", "-i", &path, "::/EFI/Linux"]);
-    for name in [
-        "atomos_20261209T0130Z.efi",
-        "atomos_20261210T0800Z+3-0.efi",
-        "ATOMOS~1 EFI",
-        "ATOMOS~2 EFI",
+    // Each dated as mtools reads a date, FAT's epoch: the files, and each
+    // directory's `.` and `..`.
+    for (directory, names, dated) in [
+        (
+            "EFI/ATOMOS",
+            &[
+                "atomos_20261209T0130Z.efi",
+                "atomos_20261210T0800Z.efi",
+                "ATOMOS~1 EFI",
+                "ATOMOS~2 EFI",
+            ][..],
+            4,
+        ),
+        (
+            "loader/entries",
+            &["atomos_20261210T0800Z+3-0.conf", "ATOMOS~1 CON"][..],
+            3,
+        ),
     ] {
-        assert!(listing.contains(name), "{name}:\n{listing}");
+        let listing = mtools(&["mdir", "-i", &path, &format!("::/{directory}")]);
+        for name in names {
+            assert!(listing.contains(name), "{name}:\n{listing}");
+        }
+        assert_eq!(
+            listing.matches("1980-01-01   0:00").count(),
+            dated,
+            "{listing}"
+        );
     }
-    // Each dated as mtools reads a date, FAT's epoch: the two UKIs, and
-    // the directory's `.` and `..`.
-    assert_eq!(listing.matches("1980-01-01   0:00").count(), 4, "{listing}");
     for (name, contents) in [
-        ("atomos_20261209T0130Z.efi", &first),
-        ("atomos_20261210T0800Z+3-0.efi", &second),
+        ("EFI/ATOMOS/atomos_20261209T0130Z.efi", &first),
+        ("EFI/ATOMOS/atomos_20261210T0800Z.efi", &second),
+        ("loader/entries/atomos_20261210T0800Z+3-0.conf", &entry),
     ] {
         let produced = atomos_testkit::run::pinned("mtype")
-            .args(["-i", &path, &format!("::/EFI/Linux/{name}")])
+            .args(["-i", &path, &format!("::/{name}")])
             .env("MTOOLS_SKIP_CHECK", "1")
             .output()
             .expect("unshare runs");

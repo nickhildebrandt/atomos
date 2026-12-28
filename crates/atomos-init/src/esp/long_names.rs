@@ -5,9 +5,10 @@
 //! alias the directory has no other of (Microsoft's FAT specification, its
 //! section on long directory entries).
 //!
-//! What a version's UKI is named under `EFI/Linux/` needs it --
-//! `atomos_20261209T0130Z.efi`, and `atomos_20261209T0130Z+3-0.efi` while its
-//! boots are counted (decision 0061) -- and what systemd-boot, the firmware
+//! What a version's UKI and its entries are named needs it --
+//! `atomos_20261209T0130Z.efi`, and `atomos_20261209T0130Z+3-0.conf` while
+//! its boots are counted (decision 0061, roadmap M8.32) -- and what
+//! systemd-boot, the firmware
 //! and every FAT reader since Windows 95 read. Both of atomos's FAT writers
 //! write long names through this, the one that writes a volume whole
 //! (`atomos_image::fat`) and the one that writes into another system's

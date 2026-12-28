@@ -110,6 +110,11 @@ thiserror = { workspace = true }
 # A capture's archive read back as GNU tar would read it: atomos's own
 # reader (decision 0135).
 atomos-archive-read = { workspace = true }
+# The `default` atomos writes into loader.conf on an ESP it owns, the
+# one the rollback trial accepts: held to the harness's own copy, as the
+# harness, copied onto a machine for one run, does not link the image
+# writer (roadmap M8.32).
+atomos-image = { workspace = true }
 # The program run to its end, and what it is linked against (decision
 # 0039).
 atomos-testkit = { workspace = true }

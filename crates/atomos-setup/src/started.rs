@@ -15,8 +15,9 @@
 //!
 //! Where on the ESP they are, and the settings that name the disks, the
 //! entry systemd-boot says it started tells ([`Origin`]): an installed
-//! disk's version, `atomos_<version>.efi@setup`, keeps its UKI under
-//! `EFI/Linux/` and its settings where an installation put them; an
+//! disk's version, by its Setup entry `atomos_<version>-setup.conf`
+//! (roadmap M8.32), keeps its UKI under `EFI/atomos/` and its settings
+//! where an installation put them; an
 //! installer medium's entry of the machine, `<machine>.conf`, keeps them in
 //! the machine's directory there (`atomos_image::installer`), the version
 //! the name of the UKI that names the root.
@@ -94,8 +95,8 @@ pub(crate) enum Error {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Origin {
     /// An installed disk, started in Setup's profile of the UKI of
-    /// `version`: its UKI under `EFI/Linux/`, its settings where every
-    /// installation puts them.
+    /// `version` by its Setup entry: its UKI under `EFI/atomos/`, its
+    /// settings where every installation puts them.
     Installed {
         /// The version, as the entry's name says it.
         version: String,
@@ -111,7 +112,7 @@ pub(crate) enum Origin {
 impl Origin {
     /// Where the machine whose firmware's variables are at `efivars`
     /// started from, the image being `machine`'s, and the entry
-    /// systemd-boot says it started: a version's UKI by its name, or the
+    /// systemd-boot says it started: a version's entry by its name, or the
     /// medium's entry of `machine` (`atomos_image::installer::entry_id`),
     /// in whichever case systemd-boot gives it.
     ///
@@ -218,9 +219,9 @@ impl Started {
         (&self.uki.0, &self.uki.1)
     }
 
-    /// The entry systemd-boot says it started: atomos Setup's, by its
-    /// profile's `ID=` -- `atomos_<version>.efi@setup` -- or a medium's
-    /// entry of the machine, `<machine>.conf`.
+    /// The entry systemd-boot says it started: a version's Setup entry,
+    /// `atomos_<version>-setup.conf`, or a medium's entry of the machine,
+    /// `<machine>.conf`.
     pub(crate) fn entry(&self) -> &str {
         &self.entry
     }
@@ -757,7 +758,7 @@ pub(crate) mod tests {
         made(&esp.join("EFI/BOOT/BOOTX64.EFI"), b"systemd-boot");
         made(
             &efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED),
-            &variable("atomos_20261223T0900Z.efi@setup"),
+            &variable("atomos_20261223T0900Z-setup.conf"),
         );
         made(
             &efivars.join(super::LOADER_IMAGE),
@@ -903,7 +904,7 @@ pub(crate) mod tests {
                 .join(atomos_init::esp::BOOT_IMAGES)
                 .join("atomos_20261223T0900Z.efi")
         );
-        assert_eq!(read.entry(), "atomos_20261223T0900Z.efi@setup");
+        assert_eq!(read.entry(), "atomos_20261223T0900Z-setup.conf");
         let system = read.system();
         assert_eq!(system.image, laid.image);
         assert!(
@@ -1006,12 +1007,12 @@ pub(crate) mod tests {
         };
         let version = "20261223T0900Z";
         assert_eq!(
-            origin("atomos_20261223T0900Z.efi@setup").expect("a version's"),
+            origin("atomos_20261223T0900Z-setup.conf").expect("a version's"),
             (
                 Origin::Installed {
                     version: version.to_owned()
                 },
-                "atomos_20261223T0900Z.efi@setup".to_owned()
+                "atomos_20261223T0900Z-setup.conf".to_owned()
             )
         );
         for entry in ["box.conf", "BOX.CONF"] {

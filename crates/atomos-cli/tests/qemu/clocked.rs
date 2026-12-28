@@ -1890,11 +1890,11 @@ const A_DESKTOP: &str =
 /// The machine of `configuration` -- [`SAVED_CONFIGURATION`], or that
 /// machine as a desktop where `desktop` ([`A_DESKTOP`]) -- of a project
 /// that admits an administrator, built in `at`, its version laid on trial
-/// as the writer leaves a version it wrote: its UKI counted with three
-/// tries, and, where `before`, a copy of it named as the version before
-/// the writer ranked below it, with one try -- the entry systemd-boot
-/// starts once the version on trial has spent its tries. Answers the
-/// version.
+/// as the writer leaves a version it wrote: its system entry counted with
+/// three tries, and, where `before`, a copy of it named as the version
+/// before's the writer ranked below it, with one try -- the entry
+/// systemd-boot starts once the version on trial has spent its tries.
+/// Answers the version.
 fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, bool)) -> String {
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
@@ -1919,7 +1919,7 @@ fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, boo
 /// The machine built in `at` ([`built_on_trial`]), started there from its
 /// disk and its TPM as they were left, its firmware's variables made anew
 /// from the enrolled ones (systemd-boot counts a version's tries in the
-/// names of its UKIs on the disk, never in a variable): its card
+/// names of its entries on the disk, never in a variable): its card
 /// on the network its time servers are behind with its cable pulled before
 /// its first instruction -- a laptop on a train, its network not joined --
 /// on the listening end of a wire, `at`'s `wire<wire>`, which no machine
@@ -2144,9 +2144,10 @@ fn kept_and_raised(at: &Path, (version, before): (&str, &str), wire_at: usize, w
     let (machine, port) = started_offline(at, wire_at, (false, false));
     root_logs_in(&machine, port, &root);
     let started = the_entry_started(port, &root);
-    assert!(
-        started.starts_with(&format!("atomos_{}", version.to_ascii_lowercase())),
-        "after {what} systemd-boot started {started:?}, not {version}"
+    assert_eq!(
+        started,
+        format!("atomos_{}.conf", version.to_ascii_lowercase()),
+        "after {what} systemd-boot started {started:?}, not {version}'s system entry"
     );
     let raised = plain(
         &machine.waiting_for(RAISE_RAN, Timeout::Scenario.duration(), |said| {
@@ -2154,19 +2155,29 @@ fn kept_and_raised(at: &Path, (version, before): (&str, &str), wire_at: usize, w
         }),
     );
     let built = atomos_update::floor::day_of(version).expect("a version of a day");
+    let mut said: Vec<String> = as_root(
+        port,
+        &root,
+        &format!(
+            "/usr/lib/systemd/systemd-bless-boot status; {COUNTED}; ls /efi/{}",
+            atomos_image::entries::ENTRIES
+        ),
+    )
+    .split_whitespace()
+    .map(str::to_owned)
+    .collect();
+    // The entries in byte order, whatever order `ls` lists them in.
+    if let Some(listed) = said.get_mut(2..) {
+        listed.sort();
+    }
     assert_eq!(
-        as_root(
-            port,
-            &root,
-            &format!("/usr/lib/systemd/systemd-bless-boot status; {COUNTED}; ls /efi/EFI/Linux")
-        )
-        .split_whitespace()
-        .collect::<Vec<_>>(),
+        said,
         [
             "clean".to_owned(),
             atomos_image::floor::count(built.number()).to_string(),
-            format!("atomos_{before}+1.efi"),
-            format!("atomos_{version}.efi")
+            format!("atomos_{before}+1.conf"),
+            format!("atomos_{version}-setup.conf"),
+            format!("atomos_{version}.conf")
         ],
         "after {what}: uncounted, the minimum raised to {built}, the version before \
          untouched:\n{}",
@@ -2195,7 +2206,7 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
     // while the check ran), `systemd-bless-boot`'s status, the kernel's word
     // on the clock (`atomos-time wait 0`), the TPM's counter as the
     // minimum's units last read it, the entry systemd-boot started
-    // (`LoaderEntrySelected`) and the UKIs' names on the ESP. How long the
+    // (`LoaderEntrySelected`) and the entries' names on the ESP. How long the
     // boot took is printed, never judged (CONTRIBUTING.md §5d rule 45); the
     // measurement of three short starts is the ignored test below.
     let workspace = workspace();
@@ -2238,7 +2249,7 @@ fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
     // until the fourth, a virtual machine whose clock the hypervisor's sets.
     // Oracles: whether each start said the version marked good within its
     // minute (printed), the entry systemd-boot started at the fourth
-    // (`LoaderEntrySelected`), and the UKIs' names on the ESP.
+    // (`LoaderEntrySelected`), and the entries' names on the ESP.
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);

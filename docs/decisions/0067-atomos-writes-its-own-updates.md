@@ -11,6 +11,8 @@ the fetcher stays in `atomos-update` for a Management Server's machines
 [0098](0098-versions-pushed-without-a-management-server.md) · **Amended
 by:** Q-585 (2026-12-20: every boot disk written; on a PIN machine updates
 staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md);
+the brief setupentry (2026-12-28, roadmap M8.32: the count in the name of
+the version's system entry, the UKI once under `EFI/atomos/`);
 [0152](0152-layer-isolation.md) (2026-12-20: the vault's failure on trial
 starts the fallback rather than stopping the machine);
 the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84);
@@ -44,6 +46,20 @@ roadmap M4.41, M4.16; noted 2026-12-24)
 > live; a version is on trial where a start was counted since its count
 > was written, and atomos Setup gives back the try its start was counted
 > as.
+>
+> **Amended 2026-12-28** (roadmap M8.32; [decision 0260's amendment of
+> that day](0260-atomos-setup-the-uki-s-second-profile.md#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own);
+> decision 0283 superseded): what counts a version's tries is its system
+> entry, `loader/entries/atomos_<version>.conf`, not its UKI. The writer
+> puts the UKI in place once, `EFI/atomos/atomos_<version>.efi`, whose name
+> never changes, then writes the version's two entries, each whole and
+> synced -- atomos Setup's, `atomos_<version>-setup.conf`, which counts
+> nothing, and the system's last, `atomos_<version>+3-0.conf`; the ranking
+> renames the running version's system entry to `+1`; a version is in
+> place where its UKI and a system entry starting it are there; tidying
+> takes away every entry of a version not kept before its UKI. Wherever
+> this record says a UKI's name counts, read the system entry's. atomos
+> Setup's start counts no try, so nothing is given back.
 
 > **Amended 2026-12-22** (roadmap M4.103, its review): **the writer opens
 > no socket.** Below, the writer has "Unix sockets alone" for the fetcher's

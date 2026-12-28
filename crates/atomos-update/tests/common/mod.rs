@@ -732,8 +732,8 @@ impl Machine {
         self.write(atomos_update::release::FILE, text);
     }
 
-    /// The file systemd-boot counts this boot's try in, `file` -- a UKI's
-    /// file name -- as efivarfs gives its `LoaderBootCountPath`: none where
+    /// The file systemd-boot counts this boot's try in, `file` -- a system
+    /// entry's file name -- as efivarfs gives its `LoaderBootCountPath`: none where
     /// `file` is none, the boot not counted.
     pub(crate) fn counted_in(&self, file: Option<&str>) {
         let variable = format!(
@@ -741,7 +741,7 @@ impl Machine {
             atomos_update::machine::EFIVARS,
             atomos_init::slot::LOADER_BOOT_COUNT_PATH
         );
-        let entry = file.map(|file| format!("\\EFI\\Linux\\{file}"));
+        let entry = file.map(|file| format!("\\loader\\entries\\{file}"));
         let Some(entry) = entry else {
             let _ = std::fs::remove_file(self.path(&variable));
             return;
@@ -841,6 +841,13 @@ impl Machine {
         // which an update wrote (decision 0097).
         self.ledger_holding(RUNNING);
         self.write(&format!("efi/{}", disk::boot_image(RUNNING)), running_uki());
+        self.entries_of(RUNNING, "");
+        // The ESP atomos's own, as its installation laid it out: systemd-boot's
+        // default names system entries alone.
+        self.write(
+            &format!("efi/{}", atomos_image::entries::LOADER_CONF),
+            atomos_image::entries::loader_conf(),
+        );
         // The system it was verified against, as the kernel shows the
         // identifier atomos-init made the verified root with.
         self.booted(&RUNNING_ROOT);
@@ -852,7 +859,25 @@ impl Machine {
                 &format!("efi/{}", disk::boot_image(version)),
                 b"MZ, the version before's UKI",
             );
+            self.entries_of(version, "");
         }
+    }
+
+    /// The two entries of `version` on the ESP as an update put them in
+    /// place (`atomos_image::entries::installed`): atomos Setup's, and the
+    /// system's, `count` -- `+3-0`, `+1`, or nothing, marked good -- in its
+    /// name.
+    pub(crate) fn entries_of(&self, version: &str, count: &str) {
+        use atomos_image::entries::{self, Kind, Version};
+        let named = Version::new(version).expect("a moment");
+        self.write(
+            &format!("efi/{}/atomos_{version}{count}.conf", entries::ENTRIES),
+            entries::installed(named, Kind::System),
+        );
+        self.write(
+            &format!("efi/{}", entries::path(named, Kind::Setup)),
+            entries::installed(named, Kind::Setup),
+        );
     }
 
     /// The brake's ledger on the ESP holding the publish of `version` as

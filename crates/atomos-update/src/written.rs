@@ -17,7 +17,8 @@
 //!    ([`crate::release::Stated`]); where it is refused, the minimum alone -- the
 //!    version that runs not on trial,
 //!    as the slot written is the one the machine falls back to; a version
-//!    whose UKI is on the ESP with no tries left did not start here, and
+//!    whose system entry is on the ESP with no tries left did not start
+//!    here, and
 //!    one whose bytes were not the manifest's is not taken again; and **the
 //!    velocity brake** passed it ([`crate::braked`], decision
 //!    0097): what it does to the administrators the machine trusts, counted
@@ -26,9 +27,10 @@
 //! 2. **The room**: the free slot's partitions hold the parts the manifest
 //!    names, and the ESP the new UKI beside the running one's -- asked
 //!    before anything is taken away.
-//! 3. **Nothing starts the free slot**: the UKI of every version but the
-//!    running one taken away -- the one the free slot held would otherwise
-//!    start what is being written over -- the ESP's directory synced, and
+//! 3. **Nothing starts the free slot**: the entries and the UKI of every
+//!    version but the running one taken away -- the one the free slot held
+//!    would otherwise start what is being written over -- the ESP's
+//!    directories synced, and
 //!    the free slot's verity partition's top block cleared, so that a
 //!    power cut from here on finds neither a UKI nor a slot to start.
 //! 4. **The system, then its verity partition**, each streamed into its
@@ -54,17 +56,21 @@
 //!    and how it brakes, so that a manifest that understates it is refused
 //!    before the version can start (decisions 0078 and 0097, amended
 //!    2026-12-23).
-//! 6. **The UKI put in place** under its version's name with three tries to
-//!    count, and the staged files of any write cut short taken away.
-//! 7. **The running version ranked below it**: given its fallback boot to
-//!    count, as systemd-boot would otherwise rank it above the new one
+//! 6. **The UKI put in place** under its version's name, then its two
+//!    entries written beside it -- atomos Setup's, which counts nothing,
+//!    and the system's with three tries to count, last (roadmap M8.32) --
+//!    and the staged files of any write cut short taken away.
+//! 7. **The running version ranked below it**: its system entry given its
+//!    fallback boot to count, as systemd-boot would otherwise rank it
+//!    above the new one
 //!    ([`crate::esp::Esp::ranked_below`]); from here systemd-boot starts the
 //!    new one. Last, so that a power cut before or in it leaves the new
 //!    version's UKI whole beside the running one, which still starts:
 //!    the next pass finds the new one in place, never started, and the
 //!    running one counting none -- the ranking cut short -- and ranks it
-//!    ([`Newest::Unranked`]). Where the ranking fails, the new UKI is taken
-//!    away again and the running one's name given back.
+//!    ([`Newest::Unranked`]). Where the ranking fails, the new version's
+//!    entries and UKI are taken away again and the running one's entry's
+//!    name given back.
 //!
 //! No step changes the disk's table: each slot's partitions keep the names
 //! and identifiers they were given when the disk was laid out, and a
@@ -132,7 +138,8 @@ pub enum Newest {
         /// It.
         version: String,
     },
-    /// A newer version that did not start here: its UKI has no tries left.
+    /// A newer version that did not start here: its system entry has no
+    /// tries left.
     Failed {
         /// It.
         version: String,
@@ -245,11 +252,12 @@ pub enum Error {
         version: String,
     },
     /// No UKI on the ESP is under the name of the version that runs, as its
-    /// image says it.
+    /// image says it, with a system entry that starts it.
     #[error(
-        "{version} runs, as its image says, and no UKI on the ESP is under its name: the UKI \
-         that started was laid or renamed under another version's, and nothing is written, as \
-         tidying the ESP around {version} would take away the UKI that runs"
+        "{version} runs, as its image says, and no UKI on the ESP is under its name with a \
+         system entry that starts it: the UKI that started was laid or renamed under another \
+         version's, or its entry taken away, and nothing is written, as tidying the ESP around \
+         {version} would take away what starts it"
     )]
     Unplaced {
         /// It.
@@ -510,8 +518,8 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
         return Err(Error::OnTrial { version: running });
     }
     // The version that runs, as its image says it, is the UKI on the ESP
-    // under its own name: what the ESP is tidied around and the new version
-    // ranked above. A UKI that says another version than its name -- laid
+    // under its own name, and the system entry that starts it: what the ESP
+    // is tidied around and the new version ranked above. A UKI that says another version than its name -- laid
     // under another's, or renamed and started by hand -- would be taken
     // away as no version's that is kept (decision 0078, amended
     // 2026-12-23).
@@ -808,12 +816,13 @@ fn write_newer(
     ));
     // Then the version that runs ranked below the new one: a power cut
     // before or in it leaves the new UKI whole beside it, the update ranked
-    // at the next pass. Where it fails, the new UKI is taken away and the
-    // running one's name given back, so that its next start is no trial.
+    // at the next pass. Where it fails, the new version's entries and UKI
+    // are taken away and the running one's entry's name given back, so
+    // that its next start is no trial.
     esp.ranked_below(&running)
         .map_err(Error::from)
         .inspect_err(|error| {
-            let _ = std::fs::remove_file(&placed);
+            let _ = esp.taken_away(&manifest.version);
             let _ = esp.unranked(&running);
             let _ = esp.settled();
             undone(error);

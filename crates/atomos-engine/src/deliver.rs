@@ -176,8 +176,9 @@ pub const INIT: &str = "init";
 const SYSTEM_METADATA: &[u8] = b"ID=system\n";
 
 /// What the second says: atomos Setup, the installer every image carries
-/// (storage design §9.1, roadmap M8.24), an entry of its own in systemd-boot's
-/// menu (`atomos_<version>.efi@setup`, by its `ID=`).
+/// (storage design §9.1, roadmap M8.24), started by an entry of its own in
+/// systemd-boot's menu, `atomos_<version>-setup.conf`, whose `options @1`
+/// name this profile (`atomos_image::entries`, roadmap M8.32).
 const SETUP_METADATA: &[u8] = b"ID=setup\nTITLE=atomos Setup\n";
 
 /// atomos Setup's command line: the image's own, `line`, and the target
@@ -198,66 +199,24 @@ pub fn setup_line(line: &[u8]) -> Vec<u8> {
     .concat()
 }
 
-/// The key of an `os-release` line, `release`'s: what goes before its `=`,
-/// without the blanks around it.
-fn key_of(line: &[u8]) -> &[u8] {
-    line.split(|byte| *byte == b'=')
-        .next()
-        .unwrap_or_default()
-        .trim_ascii()
-}
-
-/// atomos Setup's `os-release`, the `.osrel` of its profile: the image's
-/// own, `release`, without the fields systemd-boot takes an entry's sort
-/// key from -- `IMAGE_ID=`, else `ID=`. Its name, the menu's title, is the
-/// image's `PRETTY_NAME=` and `NAME=`, which the `identity` module writes
-/// into every image (M24.56): nothing is added.
-///
-/// systemd-boot starts the first entry of its menu where nothing names
-/// another, and sorts an entry without a sort key after every entry with
-/// one (`boot_entry_compare`), whatever else it compares. So every
-/// version's system comes before every Setup, and the first entry is a
-/// system's. Without this, Setup's came first whenever a version's file
-/// counted its boots -- every version on trial: systemd-boot 257 takes the
-/// counts out of a counted file's entry IDs, and with them Setup's
-/// `@setup`, and then compares the system's ID, without the counts, with
-/// the file's name Setup's entry keeps, with them -- the later of the two.
-fn setup_release(release: &[u8]) -> Vec<u8> {
-    let mut said = Vec::with_capacity(release.len());
-    for line in release
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.trim_ascii().is_empty())
-    {
-        if !matches!(key_of(line), b"IMAGE_ID" | b"ID") {
-            said.extend_from_slice(line);
-            said.push(b'\n');
-        }
-    }
-    said
-}
-
-/// atomos Setup's sections, in place of the base's: its `os-release`, made
-/// from the image's, `release`, where the image carries one
-/// ([`setup_release`]), and its command line, `line` ([`setup_line`]).
-fn setup_sections<'a>(release: Option<&'a [u8]>, line: &'a [u8]) -> Vec<Payload<'a>> {
-    release
-        .map(|data| Payload {
-            section: Section::OsRelease,
-            data,
-        })
-        .into_iter()
-        .chain([Payload {
-            section: Section::Cmdline,
-            data: line,
-        }])
-        .collect()
+/// atomos Setup's sections, in place of the base's: its command line,
+/// `line` ([`setup_line`]), alone. Everything else, the image's `os-release`
+/// among it, Setup's profile takes from the base, as systemd 257's stub
+/// finds a profile's sections: its own where it carries one, else the
+/// base's. Each profile is started by an entry of its own, which says its
+/// own title and sort key (`atomos_image::entries`, roadmap M8.32), so
+/// nothing of Setup's own needs saying in an `os-release`.
+fn setup_sections(line: &[u8]) -> [Payload<'_>; 1] {
+    [Payload {
+        section: Section::Cmdline,
+        data: line,
+    }]
 }
 
 /// The two profiles of every image's UKI: the system's, carrying
 /// `system`'s sections in place of the base's -- the signed policy, where
 /// there is one, so that Setup is handed no signature -- and atomos Setup's,
-/// carrying `setup`'s, its `os-release` and its command line
-/// ([`setup_sections`]).
+/// carrying `setup`'s, its command line ([`setup_sections`]).
 fn profiles<'a>(system: &'a [Payload<'a>], setup: &'a [Payload<'a>]) -> [Profile<'a>; 2] {
     [
         Profile {
@@ -1122,11 +1081,7 @@ pub fn laid_out(
     let public = policy
         .map(crate::pcr_policy::PolicyKey::public_pem)
         .transpose()?;
-    let release = measured
-        .iter()
-        .find(|payload| payload.section == Section::OsRelease)
-        .map(|payload| setup_release(payload.data));
-    let setup = setup_sections(release.as_deref(), setup);
+    let setup = setup_sections(setup);
     let laid = |signature: Option<&[u8]>| -> Result<Vec<u8>, Error> {
         let mut payloads: Vec<Payload<'_>> = measured
             .iter()
@@ -1534,7 +1489,7 @@ mod tests {
 
     use super::{
         Booted, CLUSTER_COMMAND_LINE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE, Unmet, cmdline,
-        directory, file, needed, setup_release,
+        directory, file, needed,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -1805,36 +1760,6 @@ mod tests {
             directory(&image, "/loop/x"),
             Err(Unresolvable::Loop { .. })
         ));
-    }
-
-    #[test]
-    fn setup_s_release_has_no_sort_key_and_adds_nothing_to_the_image_s() {
-        // systemd-boot sorts an entry without a sort key -- IMAGE_ID=,
-        // else ID= -- after every entry with one, so Setup's never comes
-        // before a system's; the rest of the image's release stays, its
-        // name the menu shows Setup's entry by.
-        let release = b"# Written by atomos\nPRETTY_NAME=\"the version after\"\n\
-                        NAME=\"atomos\"\nID=atomos\nVERSION_ID=0.1.0\n\
-                        \n IMAGE_ID = flipped\nIMAGE_VERSION=1\n";
-        assert_eq!(
-            String::from_utf8(setup_release(release)).expect("text"),
-            "# Written by atomos\nPRETTY_NAME=\"the version after\"\n\
-             NAME=\"atomos\"\nVERSION_ID=0.1.0\nIMAGE_VERSION=1\n"
-        );
-        // Nothing is added to what the image says: its name is the
-        // identity module's, in every image (M24.56), and a release that
-        // named nothing would say nothing of its own here either.
-        for (release, said) in [
-            (&b"ID=atomos\n"[..], ""),
-            (b"IMAGE_ID=flipped\nVERSION_ID=13", "VERSION_ID=13\n"),
-            (b"", ""),
-            (b"NAME=x\nID=y\n", "NAME=x\n"),
-        ] {
-            assert_eq!(
-                String::from_utf8(setup_release(release)).expect("text"),
-                said
-            );
-        }
     }
 
     /// An image's units: `(path, contents)`, each a file of root's.

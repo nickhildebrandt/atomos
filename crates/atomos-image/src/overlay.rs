@@ -100,7 +100,9 @@ fn written(
     // the most it does, as nothing reads it to find the partition.
     let first = u32::try_from(esp.at / esp.sector.bytes()).unwrap_or(u32::MAX);
     let volume = crate::fat::written(
-        self::esp(esp, started).into_iter(),
+        self::esp(esp, started)
+            .into_iter()
+            .map(|(path, contents)| (path, std::borrow::Cow::Borrowed(contents))),
         (first, sectors),
         esp.sector,
     )?;
@@ -156,8 +158,8 @@ mod tests {
     use super::{Error, Started, esp, written};
     use crate::read::{Esp, Format};
 
-    /// An ESP read off a disk: its loader, a version's UKI, a list of its
-    /// pools' members and a file of another's.
+    /// An ESP read off a disk: its loader, a version's UKI and its system
+    /// entry, a list of its pools' members and a file of another's.
     fn read_off() -> Esp {
         Esp {
             format: Format::Raw,
@@ -171,13 +173,17 @@ mod tests {
                     b"MZ, systemd-boot".to_vec(),
                 ),
                 (
-                    "EFI/Linux/atomos_20261214T0900Z+3-0.efi".to_owned(),
+                    "EFI/ATOMOS/atomos_20261214T0900Z.efi".to_owned(),
                     b"MZ, the UKI that ships".to_vec(),
+                ),
+                (
+                    "loader/entries/atomos_20261214T0900Z+3-0.conf".to_owned(),
+                    b"efi /EFI/ATOMOS/atomos_20261214T0900Z.efi\n".to_vec(),
                 ),
                 ("EFI/ATOMOS/MEMBERS.ID".to_owned(), b"data:1 own\n".to_vec()),
                 ("loader/random-seed".to_owned(), b"seed".to_vec()),
             ],
-            started: "EFI/Linux/atomos_20261214T0900Z+3-0.efi".to_owned(),
+            started: "EFI/ATOMOS/atomos_20261214T0900Z.efi".to_owned(),
             state: crate::fat::State::CLEAN,
         }
     }
@@ -197,8 +203,12 @@ mod tests {
             [
                 ("EFI/BOOT/BOOTX64.EFI", b"MZ, systemd-boot".as_slice()),
                 (
-                    "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
+                    "EFI/ATOMOS/atomos_20261214T0900Z.efi",
                     b"MZ, the test's UKI".as_slice()
+                ),
+                (
+                    "loader/entries/atomos_20261214T0900Z+3-0.conf",
+                    b"efi /EFI/ATOMOS/atomos_20261214T0900Z.efi\n".as_slice()
                 ),
                 ("loader/random-seed", b"seed".as_slice()),
                 (
@@ -224,8 +234,12 @@ mod tests {
             [
                 ("EFI/BOOT/BOOTX64.EFI", b"MZ, the test's UKI".as_slice()),
                 (
-                    "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
+                    "EFI/ATOMOS/atomos_20261214T0900Z.efi",
                     b"MZ, the UKI that ships".as_slice()
+                ),
+                (
+                    "loader/entries/atomos_20261214T0900Z+3-0.conf",
+                    b"efi /EFI/ATOMOS/atomos_20261214T0900Z.efi\n".as_slice()
                 ),
                 ("loader/random-seed", b"seed".as_slice()),
             ]

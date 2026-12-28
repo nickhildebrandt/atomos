@@ -147,6 +147,15 @@ fn started_into_setup(at: &Path, medium: &Path, keys: &Path) -> (PathBuf, String
 
 /// `text` as UTF-16, its nought after it: as systemd-boot reads an entry's
 /// name from a variable.
+/// The title of the medium's entry that installs `machine` of `version`,
+/// as the menu shows it (`atomos_image::entries::title`).
+fn installing(machine: &str, version: &str) -> String {
+    atomos_image::entries::title(
+        atomos_image::entries::Act::Install { machine },
+        atomos_image::entries::Version::new(version).expect("a version"),
+    )
+}
+
 fn utf_16(text: &str) -> Vec<u8> {
     format!("{text}\0")
         .encode_utf16()
@@ -162,7 +171,12 @@ fn utf_16(text: &str) -> Vec<u8> {
 /// the slot the settings bind `lan` to, `pci-0000:00:10.0`: the wired port
 /// the image needs at the minimum, which Setup holds the machine to before
 /// it writes (decision 0099).
-fn booted_into_setup(at: &Path, keys: &Path, entry: &str, disks: Vec<Disk>) -> Machine {
+fn booted_into_setup(
+    at: &Path,
+    keys: &Path,
+    (entry, version): (&str, &str),
+    disks: Vec<Disk>,
+) -> Machine {
     let firmware = enrolled_firmware(keys, at).changed(at, "setup.vars.fd", |store| {
         store
             .set(
@@ -187,7 +201,7 @@ fn booted_into_setup(at: &Path, keys: &Path, entry: &str, disks: Vec<Disk>) -> M
     // variable highlights, as a person chooses the machine.
     menu_shown(
         &machine,
-        &format!("atomos Setup: {}", entry.trim_end_matches(".conf")),
+        &installing(entry.trim_end_matches(".conf"), version),
     );
     machine.press(&["ret"]).expect("Enter pressed");
     machine
@@ -290,7 +304,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     let mut machine = booted_into_setup(
         &run,
         &keys,
-        &entry,
+        (&entry, &version),
         vec![
             booted_from(&overlay),
             named_by_its_serial(&target, machine::Format::Raw),
@@ -393,7 +407,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     // medium given the serial the settings name. Oracle: what Setup says,
     // and the medium's partition table read back as it was.
     let at = workspace();
-    let (project, medium, _) = medium(&at);
+    let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
     let (overlay, entry, _) = started_into_setup(&at, &medium, &keys);
     let table = |disk: &Path| {
@@ -412,7 +426,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     let machine = booted_into_setup(
         &run,
         &keys,
-        &entry,
+        (&entry, &version),
         vec![named_by_its_serial(&overlay, machine::Format::Qcow2)],
     );
     let said = plain(&machine.until(&["nothing has been written"], setup_patience()));
@@ -440,7 +454,7 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
     // s." before 2026-12-27) -- and the disk the settings name read back
     // blank.
     let at = workspace();
-    let (project, medium, _) = medium(&at);
+    let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
     let target = at.join("target.raw");
     std::fs::File::create(&target)
@@ -464,7 +478,7 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
             ..described(&run)
         },
     );
-    let said = menu_shown(&machine, "atomos Setup: box");
+    let said = menu_shown(&machine, &installing("box", &version));
     drop(machine);
     eprintln!("{said}");
     assert!(

@@ -9,8 +9,9 @@
 //! it. So this is the one place a FAT volume is changed rather than written
 //! whole (`atomos_image::fat`): FAT32 alone -- what an ESP of a gibibyte or more
 //! is, whoever made it. A name that fits eight-and-three is written as one,
-//! in upper case; any other -- a version's UKI under `EFI/Linux/` -- as a long
-//! name beside an alias the directory has no other of (`long_names`).
+//! in upper case; any other -- a version's UKI under `EFI/atomos/`, its
+//! entries under `loader/entries/` -- as a long name beside an alias the
+//! directory has no other of (`long_names`).
 //! Both are matched as FAT matches them, in any case, a long name by the
 //! pieces before its entry where they are whole and its.
 //!
@@ -1024,8 +1025,8 @@ fn short(name: &str) -> Option<[u8; 11]> {
 /// `mkfs.fat --invariant` writes: the same on every volume, so that two
 /// builds of one disk are the same bytes, and a date the firmware's FAT
 /// driver takes, where it refuses to rename an entry whose date is none --
-/// month and day zero -- as systemd-boot renames a UKI to count its tries
-/// (EDK2's `FatSetInfo`).
+/// month and day zero -- as systemd-boot renames a version's system entry
+/// to count its tries (EDK2's `FatSetInfo`).
 pub const DATE: u16 = 1 << 5 | 1;
 
 /// A directory entry, as both of atomos's FAT writers write one -- this

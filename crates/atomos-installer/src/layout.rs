@@ -513,9 +513,14 @@ mod tests {
             .expect("read back");
             let mut laid: Vec<String> = esp.files.into_iter().map(|(path, _)| path).collect();
             laid.sort();
+            // The version's two entries beside its UKI (roadmap M8.32).
+            let version = atomos_image::entries::Version::new("20261209T0130Z").expect("a moment");
             let mut wanted = vec![
                 atomos_image::disk::BOOT_FILE.to_owned(),
                 atomos_image::disk::boot_image("20261209T0130Z"),
+                atomos_image::entries::path(version, atomos_image::entries::Kind::System),
+                atomos_image::entries::path(version, atomos_image::entries::Kind::Setup),
+                atomos_image::entries::LOADER_CONF.to_owned(),
                 atomos_image::disk::MEMBERS_FILE.to_owned(),
             ];
             wanted.sort();

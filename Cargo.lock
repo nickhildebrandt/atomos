@@ -1940,6 +1940,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-hardware",
+ "atomos-image",
  "atomos-journal",
  "atomos-json",
  "atomos-motion",
