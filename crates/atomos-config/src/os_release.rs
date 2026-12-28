@@ -3,7 +3,8 @@
 //! What atomos says of itself in a system's `os-release(5)` (M24.56, the
 //! owner's 2026-12-23 04:09: the system identifies itself as atomos with
 //! atomos's version): its name, its release, where it is described and
-//! where a defect of it is reported (Q-420). The
+//! where a defect of it is reported (Q-420) -- and the greeting of a login,
+//! which says the system as `os-release` does (roadmap M18.55). The
 //! `identity` module writes them, and the identity claims hold a running
 //! machine to them, from this one place.
 //!
@@ -37,15 +38,48 @@ pub fn bug_report_url() -> String {
 
 /// The system's name for a person, `PRETTY_NAME=`: [`NAME`] and the
 /// release, `version` (`atomos 0.1.0`). What `hostnamectl`, a boot menu and
-/// a console's login show.
+/// an SSH login's greeting show.
 #[must_use]
 pub fn pretty_name(version: &str) -> String {
     format!("{NAME} {version}")
 }
 
+/// What an SSH login is greeted with, `/etc/motd` (`motd(5)`; roadmap
+/// M18.55): the machine's name, `machine`, its `description` where it has
+/// one -- the machine's name for a person -- and the system's,
+/// [`pretty_name`] of `version`, a line each. Each line is labelled, the
+/// labels aligned on their colon as `hostnamectl` aligns its fields, so
+/// that a description reads as one whatever it says. The `identity`
+/// module writes it, and the claim `identity:greeting` holds a login to it.
+#[must_use]
+pub fn greeting(machine: &str, description: Option<&str>, version: &str) -> String {
+    use std::fmt::Write as _;
+
+    let system = pretty_name(version);
+    let lines: Vec<(&str, &str)> = [
+        ("Machine", Some(machine)),
+        ("Description", description),
+        ("System", Some(system.as_str())),
+    ]
+    .into_iter()
+    .filter_map(|(label, value)| value.map(|value| (label, value)))
+    .collect();
+    let width = lines
+        .iter()
+        .map(|(label, _)| label.len())
+        .max()
+        .unwrap_or_default();
+    lines
+        .iter()
+        .fold(String::new(), |mut said, (label, value)| {
+            let _ = writeln!(said, "{label:>width$}: {value}");
+            said
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{HOMEPAGE, NAME, VERSION, bug_report_url, pretty_name};
+    use super::{HOMEPAGE, NAME, VERSION, bug_report_url, greeting, pretty_name};
 
     /// Whether `text` is of os-release(5)'s `ID`/`VERSION_ID` characters.
     fn of_an_id(text: &str) -> bool {
@@ -79,6 +113,24 @@ mod tests {
     #[test]
     fn a_defect_is_reported_to_the_project_s_one_address() {
         assert_eq!(bug_report_url(), "mailto:info@ts13.de");
+    }
+
+    /// Requirement: roadmap M18.55, a login is greeted by the machine's
+    /// name, its description where it has one, and the system's name and
+    /// release. Technique: equivalence partitioning, with a description and
+    /// without. Oracle: the text by hand, the labels right-aligned on their
+    /// colon to the longest present, as `hostnamectl` aligns its own.
+    #[test]
+    fn a_login_is_greeted_by_the_machine_s_name_its_description_and_the_system() {
+        assert_eq!(
+            greeting("gw01", Some("Gateway for the Berlin office"), "0.1.0"),
+            "    Machine: gw01\n\
+             Description: Gateway for the Berlin office\n     System: atomos 0.1.0\n"
+        );
+        assert_eq!(
+            greeting("files", None, "2.0.0-rc.1"),
+            "Machine: files\n System: atomos 2.0.0-rc.1\n"
+        );
     }
 
     /// Requirement: os-release(5) on `HOME_URL=`, an address a person opens

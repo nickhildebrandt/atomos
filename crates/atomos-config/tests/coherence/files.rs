@@ -13,9 +13,9 @@ fn two_copies_to_one_destination_are_rejected() {
     let c = expect_contradiction(indoc! {"
         files:
           - from: ./a
-            to: /etc/motd
+            to: /etc/motd.d/office
           - from: ./b
-            to: /etc/motd
+            to: /etc/motd.d/office
     "});
     assert_eq!(c.primary.field, "files.to");
     assert_eq!(c.related.len(), 1);
@@ -193,7 +193,7 @@ fn an_ordinary_file_copy_is_accepted() {
     accepts(indoc! {"
         files:
           - from: ./motd
-            to: /etc/motd
+            to: /etc/motd.d/office
           - from: ./notice.issue
             to: /etc/issue.d/notice.issue
             mode: \"0644\"
@@ -237,7 +237,7 @@ fn a_file_outside_every_mount_point_is_accepted() {
     accepts(indoc! {"
         files:
           - from: ./motd
-            to: /etc/motd
+            to: /etc/motd.d/office
         pools:
           - name: data
             disks: 2
@@ -308,6 +308,24 @@ fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
         .expect("the replacement is claimed");
     assert_eq!(claim.origin.field, "files.replaces_atomos");
     assert_eq!(claim.origin.line, Some(4));
+}
+
+/// Requirement: Q-099 and roadmap M18.55, an operator's test is no second
+/// answer in a file: it checks the machine as built, so a copy that
+/// replaces atomos's greeting may be tested to be there. Technique: the
+/// reference project's pair, a greeting of its own and its test. Oracle:
+/// accepted, and the test's claim checks the copy's file.
+#[test]
+fn an_operator_s_test_may_check_a_copy_that_replaces_what_atomos_writes() {
+    let config = accepts(
+        "files:\n  - from: ./motd\n    to: /etc/motd\n    replaces_atomos: true\ntests:\n  - \
+         name: motd-greets\n    file: /etc/motd\n    contains: Berlin\n",
+    );
+    let claim = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .find(|claim| claim.origin.field == "tests.file")
+        .expect("the operator's test is claimed");
+    assert_eq!(claim.check.file(), Some("/etc/motd"));
 }
 
 #[test]

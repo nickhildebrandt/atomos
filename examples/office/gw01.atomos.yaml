@@ -21,6 +21,7 @@ locale: de_DE.UTF-8
 files:
   - from: ./motd
     to: /etc/motd
+    replaces_atomos: true  # the office's own greeting of an SSH login
 
 # A person's account, in no group. Only the project's administrators who
 # hold `full` on this machine act as root here, through run0 and under their
