@@ -174,6 +174,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-keyring | yes | yes | yes | yes |
 | atomos-ledger | yes | yes | yes | yes |
 | atomos-machine-ledger | yes | no -- one library over a log's store: its log written, opened again and read beside its writer by its unit tests over a directory store, and the planner reads it in atomos-migrate's | yes | yes |
+| atomos-statement | yes | no -- a pure reader and writer of one form with no input or output of its own, held by its unit tests here and by atomos-project-ledger's integration tests, which read every entry through it, an entry OpenSSH signed among them | yes | yes |
+| atomos-project-ledger | yes | yes | yes | yes |
 | atomos-login | yes | yes | yes | yes |
 | atomos-pam | yes | yes | yes | no -- it parses nothing: Linux-PAM's messages reach the caller's conversation as they came, and the login daemon's PAM exchange is held by `atomos-login`'s tests |
 | atomos-password-policy | yes | yes | yes | yes |
