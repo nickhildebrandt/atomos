@@ -115,6 +115,13 @@ impl Client {
         self.request(Bodied::Put, address)
     }
 
+    /// A `PATCH` of `address`: its body a change to what the address holds,
+    /// in the form its content type names (RFC 5789).
+    #[must_use]
+    pub fn patch(&self, address: &str) -> Request<'_, Bodied> {
+        self.request(Bodied::Patch, address)
+    }
+
     fn request<M>(&self, method: M, address: &str) -> Request<'_, M> {
         Request {
             client: self,
@@ -350,6 +357,8 @@ pub enum Bodied {
     Post,
     /// `PUT`.
     Put,
+    /// `PATCH`.
+    Patch,
 }
 
 impl Bodied {
@@ -358,6 +367,7 @@ impl Bodied {
         match self {
             Self::Post => "POST",
             Self::Put => "PUT",
+            Self::Patch => "PATCH",
         }
     }
 }
@@ -776,10 +786,11 @@ mod tests {
 
     /// A request's headers are sent as it states them, in place of the
     /// client's own -- the system's user agent otherwise; a body is sent
-    /// whole, from bytes or as a reader gives it, by `POST` and `PUT` alike.
+    /// whole, from bytes or as a reader gives it, by `POST`, `PUT` and `PATCH` alike.
     #[test]
     fn a_request_sends_its_headers_and_its_body_as_it_states_them() {
         let (url, server) = answering(vec![
+            answer("200 OK", "", ""),
             answer("200 OK", "", ""),
             answer("200 OK", "", ""),
             answer("200 OK", "", ""),
@@ -806,6 +817,11 @@ mod tests {
             .put(&url)
             .send_from(&mut &b"over as read"[..], bound())
             .expect("written over as read");
+        client
+            .patch(&url)
+            .header("Content-Type", "application/merge-patch+json")
+            .send(b"{}", bound())
+            .expect("changed");
         let heard = server.join().expect("the server");
         let heard: Vec<String> = heard.iter().map(|head| head.to_ascii_lowercase()).collect();
         assert!(
@@ -830,6 +846,12 @@ mod tests {
         assert!(heard[3].ends_with("\r\n\r\nover"), "{heard:?}");
         assert!(heard[4].starts_with("put / http/1.1\r\n"), "{heard:?}");
         assert!(heard[4].contains("\r\nc\r\nover as read\r\n"), "{heard:?}");
+        assert!(heard[5].starts_with("patch / http/1.1\r\n"), "{heard:?}");
+        assert!(
+            heard[5].contains("\r\ncontent-type: application/merge-patch+json\r\n"),
+            "{heard:?}"
+        );
+        assert!(heard[5].ends_with("\r\n\r\n{}"), "{heard:?}");
         // A header the client's machine writes itself is refused, never
         // sent beside the machine's own.
         let (url, server) = answering(vec![]);
