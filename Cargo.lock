@@ -940,7 +940,6 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-debian",
- "atomos-directories",
  "atomos-dns",
  "atomos-doc-model",
  "atomos-error",
@@ -4929,6 +4928,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-config",
  "atomos-cryptography",
+ "atomos-directories",
  "atomos-error",
  "atomos-json",
  "atomos-secret",
