@@ -34,10 +34,11 @@ use atomos_confinement::layers::{
 };
 use atomos_confinement::system_calls::{AllowList, Entry};
 use atomos_confinement::trace;
-use atomos_syscall::process::{ChildStatus, Resource};
+use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::thread::{self, CapabilitySet, CapabilitySets};
 use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_syscall_process::limit::Resource;
 use atomos_syscall_process::process::{Pid, Signal};
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
 use atomos_test_harness::{Failed, Threads, Trial};
@@ -613,7 +614,7 @@ fn attack(channel: &mut UnixStream, arguments: &[String], start: (u128, u128, u6
             "ok {} {} {:?}",
             atomos_syscall::thread::no_new_privs().unwrap_or(false),
             atomos_syscall::process::dumpable().unwrap_or(true),
-            atomos_syscall::process::getrlimit(Resource::Core).map(|limit| limit.maximum),
+            atomos_syscall_process::limit::getrlimit(Resource::Core).map(|limit| limit.maximum),
         ),
         "table" => outcome(std::fs::read_dir("/proc/self/fd").map(|entries| {
             let mut numbers: Vec<u32> = entries

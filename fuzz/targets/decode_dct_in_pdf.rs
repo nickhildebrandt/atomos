@@ -20,7 +20,7 @@ use atomos_budget::{Budget, Limits as BudgetLimits, Resource};
 use atomos_pdf_image::{Decoder, ImageAttributes};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::object::{Dictionary, Stream};
-use atomos_syscall::process::{Resource as Limited, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource as Limited, Rlimit, getrlimit, setrlimit};
 
 /// The document's budget of one run.
 const BYTES: u64 = 8 << 20;

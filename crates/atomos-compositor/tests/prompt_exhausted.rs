@@ -16,7 +16,7 @@ use std::os::unix::net::UnixStream;
 use atomos_compositor::questions::{INTERFACE, LIMIT};
 use atomos_journal::Priority;
 use atomos_json::{Value, json};
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
 

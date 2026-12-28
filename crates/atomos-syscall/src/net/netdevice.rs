@@ -48,10 +48,10 @@ mod tests {
     use std::ffi::OsStr;
 
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::limit::{Resource, Rlimit};
     use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags, name_to_index};
 
     use crate::net::{AddressFamily, SocketType};
-    use crate::process::{Resource, Rlimit};
 
     /// Every card of the C library's list is read once, by index, up to the
     /// entry that ends it, with the name its index is found by.
@@ -105,14 +105,14 @@ mod tests {
         // The C library asks the kernel over a socket of its own, which a
         // process allowed no descriptor cannot open.
         let status = crate::raw::process::forked(|| {
-            let Ok(limit) = crate::process::getrlimit(Resource::Nofile) else {
+            let Ok(limit) = atomos_syscall_process::limit::getrlimit(Resource::Nofile) else {
                 return false;
             };
             let none = Rlimit {
                 current: Some(0),
                 ..limit
             };
-            crate::process::setrlimit(Resource::Nofile, none).is_ok()
+            atomos_syscall_process::limit::setrlimit(Resource::Nofile, none).is_ok()
                 && super::interfaces() == Err(Errno::MFILE)
         });
         assert_eq!(status, 0);

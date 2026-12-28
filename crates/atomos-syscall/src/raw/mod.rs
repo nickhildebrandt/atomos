@@ -281,8 +281,6 @@ unsafe impl Zeroable for libc::statvfs {}
 unsafe impl Zeroable for libc::timespec {}
 // SAFETY: SC-4 -- as above, two `timespec`.
 unsafe impl Zeroable for libc::itimerspec {}
-// SAFETY: SC-4 -- as above, two integers.
-unsafe impl Zeroable for libc::rlimit64 {}
 // SAFETY: SC-4 -- as above, integers and a union of integers and
 // pointers, null when zero, read only after `waitid` wrote them.
 unsafe impl Zeroable for libc::siginfo_t {}

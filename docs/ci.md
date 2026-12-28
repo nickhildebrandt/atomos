@@ -189,8 +189,17 @@ larger than the machine runs alone.
 `atomos_ci::process` (CONTRIBUTING §15.15): in a process group of its own,
 standard input closed, `LC_ALL=C.UTF-8` and `TZ=UTC` over the caller's
 locale, without the variables `cargo run` set for the driver and its
-`LD_LIBRARY_PATH`, mask `022`, its output to its job's log, and a deadline
-after which its group is sent TERM and then KILL. A program's end is learnt
+`LD_LIBRARY_PATH`, mask `022`, a soft limit of 1024 open descriptors, its
+output to its job's log, and a deadline after which its group is sent TERM
+and then KILL. The soft limit is 1024 because that is the one a program on
+the machine starts with -- systemd's default for every service,
+`DefaultLimitNOFILE=1024:524288` -- and `select(2)`'s `FD_SETSIZE`: a test
+is judged under the limit the product meets, whatever limit the run was
+started under (the gate's wrapper gives 524288, a unit or a shell 1024), so
+that a gate, the release lane and a run by hand judge alike. The hard limit
+is left as it is, and a test that holds more descriptors raises its own
+soft limit to it (`atomos_testkit::descriptors::room_for`); where the hard
+limit is below 1024, the soft limit is the hard one. A program's end is learnt
 before it is reaped, so that its group is signalled while its ID is still
 its own. A signal to the driver ends every job's group -- and ends at once
 whatever the driver waits for before its first job, the sweep or the hold.

@@ -149,6 +149,11 @@ proptest! {
     fn what_the_compositor_holds_for_its_clients_is_what_its_bounds_count(
         steps in prop::collection::vec(step(), 1..48),
     ) {
+        // The kernel holds the descriptors one user has in flight to the
+        // sender's soft limit of open ones, counted over all of the user's
+        // processes (unix(7), ETOOMANYREFS): room first, whatever the run
+        // started the test with and runs beside it.
+        atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
         let display = Display::<Server>::new().expect("a display");
         let server = Server::made(&display.handle());
         let mut compositor = Compositor {

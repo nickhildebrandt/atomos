@@ -15,7 +15,8 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
-use atomos_syscall::process::{PidfdFlags, Resource, Rlimit};
+use atomos_syscall::process::PidfdFlags;
+use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
@@ -59,8 +60,8 @@ fn connect(path: &Path) -> UnixStream {
 /// The program's limit of descriptors set to `current`, below the hard
 /// limit it inherited.
 fn limited(pid: u32, current: u64) {
-    let inherited = atomos_syscall::process::getrlimit(Resource::Nofile).expect("ours");
-    atomos_syscall::process::prlimit(
+    let inherited = atomos_syscall_process::limit::getrlimit(Resource::Nofile).expect("ours");
+    atomos_syscall_process::limit::prlimit(
         Some(Pid::from_child(pid).expect("a child")),
         Resource::Nofile,
         Rlimit {

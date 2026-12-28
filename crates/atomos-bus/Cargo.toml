@@ -69,8 +69,8 @@ atomos-programs = { workspace = true }
 # The sockets, their peers' credentials and the wait on them (decision
 # 0125).
 atomos-syscall = { workspace = true }
-# The error number a call fails with, and a process's id and signals
-# (decision 0200).
+# The error number a call fails with, a process's id and signals, and the
+# limits it reads its descriptors and file size by (decision 0200).
 atomos-syscall-process = { workspace = true }
 # The one client of systemd's manager, which the launcher asks to start
 # the person's unit of an activatable name (D-20261223-0653).

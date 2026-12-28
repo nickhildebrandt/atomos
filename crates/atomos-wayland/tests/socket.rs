@@ -27,7 +27,7 @@ use atomos_event_loop::{
 };
 use atomos_journal::Priority;
 use atomos_journal::accepting::FIRST_PAUSE;
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource, Unbound};
 

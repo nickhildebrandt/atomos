@@ -85,7 +85,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run | `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans | nothing |
-| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27) | `bitflags`, `libc`, `thiserror` |
+| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28) | `bitflags`, `libc`, `thiserror` |
 | `atomos-test-world` | the line formats `atomos test` and the prober share, the audit record, and the archive a run is handed, unpacked by the one decoder: one definition for both sides, which `cargo xtask claims` reads a run's answers with | `atomos-archive-decoder`; `hex`, `thiserror` |
 | `atomos-toolchain-file` | the one reader of the toolchain's pin, `rust-toolchain.toml`: rustup's file, not Cargo's (amendment of 2026-12-24) | `atomos-cargo`; `thiserror` |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
@@ -140,7 +140,10 @@ written twice; each moved where both sides reach it:
   driver and `atomos-output` make -- `Errno`, `Pid` and `Signal`, `kill`
   of a process and of a group, the noted signals, `waitid`, `umask`, the
   terminal's settings and size, and two calls added for the reaper,
-  `PR_SET_CHILD_SUBREAPER` and `PR_SET_PDEATHSIG`. Its `raw` module is
+  `PR_SET_CHILD_SUBREAPER` and `PR_SET_PDEATHSIG`; and a process's limits,
+  `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment
+  of 2026-12-28), by which the driver sets every test job's soft limit of
+  open descriptors. Its `raw` module is
   `atomos-syscall`'s, moved with its SAFETY comments unchanged, and every
   caller names its items there: a crate does not hand on another workspace
   crate's item (§5d rule 11), so `atomos-syscall` re-exports none of them,
@@ -842,3 +845,21 @@ stage's rule C-CRATES-4 holds it: no program a release ships reaches
 `atomos-epoch`, `atomos-cargo-workspace` or `toml`, through whatever crate
 between, where `ci/legacy.sh`'s `check_epoch_unshipped` held the first
 alone.
+
+## Amendment of 2026-12-28: a process's limits beneath `atomos-syscall`
+
+A process's limits -- `getrlimit`, `setrlimit` and `prlimit`, with
+`Resource` and `Rlimit` -- moved from `atomos-syscall` into
+`atomos-syscall-process`'s `limit`, the call `prlimit64` and the
+`rlimit64` it writes with their SAFETY comments unchanged, so that the
+driver sets every test job's soft limit of open descriptors: 1024, the
+one systemd starts every service with (`DefaultLimitNOFILE=1024:524288`),
+whatever limit the run was started under, so that a lane's gate, the
+release lane and a run by hand judge a test alike (`atomos_ci::process`;
+[the CI](../ci.md), "Supervision"). atomos-bus' policy tests failed 5 of 10 under
+1024 and passed under the 524288 a gate's wrapper gave, which hid the red.
+As at the move, `atomos-syscall` hands none of them on (§5d rule 11):
+every caller names them in `atomos-syscall-process`, and a crate whose
+tests lower a limit depends on it. The count of `unsafe` sites under the
+`raw` modules does not change: one call and one `Zeroable` moved, none
+added.

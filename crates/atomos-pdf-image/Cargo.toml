@@ -43,7 +43,7 @@ atomos-pdf-syntax = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The address space a decode may take, limited to its reservations.
-atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The trials the `heap` target lists and runs, with libtest's options
 # read by the one reader of command lines and libtest's output, on the
 # main thread where they need it (decision 0104).

@@ -20,8 +20,8 @@ use atomos_error::said;
 use atomos_mdns::browse::{
     ANSWERS_KEPT, Browse, Found, INSTANCES_KEPT, QUIET, Unasked, WINDOW, missing,
 };
-use atomos_syscall::process::{self, Resource, Rlimit};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_testkit::listening::Transport;
 use atomos_testkit::sockets;
 use atomos_testkit::timeout::Timeout;
@@ -375,13 +375,13 @@ fn run_alone(name: &str) {
 
 /// This process allowed descriptors below `limit` alone from now on.
 fn descriptors_below(limit: u64) {
-    let current = process::getrlimit(Resource::Nofile)
+    let current = getrlimit(Resource::Nofile)
         .unwrap_or_else(|error| panic!("the limit could not be read: {}", said(&error)));
     let lowered = Rlimit {
         current: Some(limit),
         ..current
     };
-    process::setrlimit(Resource::Nofile, lowered)
+    setrlimit(Resource::Nofile, lowered)
         .unwrap_or_else(|error| panic!("the limit could not be set: {}", said(&error)));
 }
 

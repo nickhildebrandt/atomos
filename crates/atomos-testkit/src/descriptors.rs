@@ -12,7 +12,7 @@
 //! the number the product runs with (`atomos_bus::program::DESCRIPTORS`)
 //! and needs no room.
 
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 
 /// The most descriptors the tests of one binary that pass many hold at
 /// once, side by side: three of them, each within [`PER_TEST`], and room
@@ -82,7 +82,7 @@ pub fn room_for(need: usize) {
 #[cfg(test)]
 mod tests {
     use atomos_syscall::net::MAX_DESCRIPTORS;
-    use atomos_syscall::process::{Resource, Rlimit, getrlimit};
+    use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit};
 
     use super::{PER_TEST, raised, room_for};
 

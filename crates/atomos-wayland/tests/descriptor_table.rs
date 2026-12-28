@@ -13,7 +13,7 @@ mod common;
 
 use std::os::fd::AsFd;
 
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_wayland::descriptors::EXHAUSTED;
 use atomos_wayland::linux_dmabuf::DMABUF_VERSION;
 use atomos_wayland::quota;

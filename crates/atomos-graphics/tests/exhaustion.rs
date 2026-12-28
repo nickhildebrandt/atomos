@@ -9,7 +9,7 @@
 //! and no other test may run beside it while it is lowered.
 
 use atomos_graphics::{Display, Error, Readbacks, Renderer};
-use atomos_syscall::process::{Resource, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, getrlimit, setrlimit};
 
 #[test]
 fn read_backs_without_a_descriptor_to_spare_are_refused_and_made_once_one_is_free() {
