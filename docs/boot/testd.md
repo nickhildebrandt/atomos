@@ -691,7 +691,7 @@ has no breaker, its id, `unbreakable` and why:
 ```
 system:hostname/live	commands	hostname broken-by-a-test	hostname 'gw01'
 system:locale/live	unbreakable	the daemon's own environment, which systemd gave it at boot from the configured locale: no command changes it for a process that is running
-memory:zram/swap	stopped	dev-zram0.swap		for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle
+memory:zram/swap	stopped	dev-zram0.swap systemd-zram-setup@zram0.service		for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle
 ```
 
 A unit a breaker stops is held stopped while its claim is asked: a stop

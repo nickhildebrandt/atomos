@@ -28,10 +28,23 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // daemon forgets it before every mend. Held stopped while it is
             // asked: a unit's start that pulled the swap in swapped to the
             // device again 12 to 40 ms after the stop (2026-12-24, 2026-12-25).
-            breaker: Breaker::Stopped(Stopped::units(["dev-zram0.swap"]).mended_first_by(
-                "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
+            // The generator's setup of the device is held with it: the swap
+            // requires it, so a start that pulled the held swap in started the
+            // setup, which made the device anew and stayed active -- systemd
+            // stops it for its `BindsTo=` on the swap only when it looks
+            // again, which a start skipped does not make it do -- and the
+            // mend's reset then left an active setup over an empty device,
+            // which the swap's start found and could not swap to ("read swap
+            // header failed"). Where systemd happened to stop the setup
+            // between the mend's reload and that start, the start made the
+            // device again: 1 run of 3 passed (2026-12-28).
+            breaker: Breaker::Stopped(
+                Stopped::units(["dev-zram0.swap", "systemd-zram-setup@zram0.service"])
+                    .mended_first_by(
+                        "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
                  /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle",
-            )),
+                    ),
+            ),
             id: "memory:zram/swap".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("memory"),
