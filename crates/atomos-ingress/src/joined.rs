@@ -31,6 +31,7 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::Instant;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_netlink::{
     Answer, Heard, InfoBondPort, InfoPortData, Interrupted, LinkAttribute, LinkInfo, LinkMessage,
     NLM_F_DUMP, Requests, RouteNetlinkMessage,
@@ -138,28 +139,18 @@ pub fn unheld(sockets: &[String], bond: u32, members: &[Member], interfaces: &Pa
                 .starts_with("pci-")
                 .then(|| ports::card(interfaces, socket))
                 .flatten();
-            let address = address(socket);
+            // A socket is a card's hardware address, read in either case,
+            // or a PCI slot, which reads as none.
+            let address = HardwareAddress::read(socket).ok();
             !members.iter().any(|member| {
                 member.master == Some(bond)
                     && (slot == Some(member.index)
-                        || member.held.is_some() && member.held == address)
+                        || address.is_some_and(|address| {
+                            member.held.as_deref() == Some(address.0.as_slice())
+                        }))
             })
         })
         .cloned()
-        .collect()
-}
-
-/// The bytes of the hardware address the binding writes as `socket` --
-/// pairs of hexadecimal digits, by colons, in either case -- and none
-/// where it writes none: a PCI slot.
-fn address(socket: &str) -> Option<Vec<u8>> {
-    socket
-        .split(':')
-        .map(|pair| {
-            (pair.len() == 2 && pair.bytes().all(|digit| digit.is_ascii_hexdigit()))
-                .then(|| u8::from_str_radix(pair, 16).ok())
-                .flatten()
-        })
         .collect()
 }
 

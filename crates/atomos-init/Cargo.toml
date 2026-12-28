@@ -39,6 +39,9 @@ atomos-syscall = { workspace = true }
 # entry's counted name moved without replacing another (rename(2)'s
 # RENAME_NOREPLACE, the one move, atomos_syscall_process::replacement).
 atomos-syscall-process = { workspace = true }
+# A partition's GUID read from its text into a table's order, and the
+# machine's ID read and made, by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

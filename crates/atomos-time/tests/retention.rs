@@ -679,6 +679,36 @@ fn a_machine_without_its_id_judges_nothing() {
     assert_eq!(left(&journal).len(), 4);
 }
 
+/// Verifies: REQ-TIME-231, REQ-BOOT-232. Technique: fault-injection,
+/// partition (an ID in upper case, one of all noughts, one cut short).
+/// Oracle: specification (machine-id(5), read by the one reader).
+/// A machine whose ID file holds no machine ID judges nothing, as one
+/// without the file: no directory is named by what is no ID.
+#[test]
+fn a_machine_whose_id_is_none_judges_nothing() {
+    for none in [
+        MACHINE.to_uppercase(),
+        "0".repeat(32),
+        MACHINE[..31].to_owned(),
+    ] {
+        let workspace = workspace();
+        let (retained, journal) = machine(workspace.path());
+        std::fs::write(&retained.machine, format!("{none}\n")).expect("written");
+        let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
+        assert_eq!(exit, ExitCode::FAILURE, "{none}");
+        assert_eq!(
+            told(&said),
+            [(Priority::Error, MACHINE_ID_UNREADABLE.name)],
+            "{none}: {said:?}"
+        );
+        assert!(
+            said.entries[0].text.contains("holds no machine ID"),
+            "{none}: {said:?}"
+        );
+        assert_eq!(left(&journal).len(), 4, "{none}");
+    }
+}
+
 #[test]
 fn a_machine_whose_accounts_do_not_name_the_steerer_judges_nothing() {
     // Decision 0295: a record is the steerer's by its account's number

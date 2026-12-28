@@ -19,10 +19,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_ip_address::Prefix;
 use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_manager::control::{ElementRequest, Fact};
-use atomos_network_manager::intended::{Facts, Hardware, Lease, Served, awaited};
+use atomos_network_manager::intended::{Facts, Lease, Served, awaited};
 use atomos_network_manager::kernel::{Action, Kernel};
 use atomos_network_manager::model::{CauseKind, Delta, Kind, Model, enforcement_key};
 use atomos_network_manager::netlink::Error;
@@ -80,7 +81,7 @@ fn served(address: Ipv4Addr, expires: u64) -> Fact {
         network: name("lan"),
         address,
         served: Served {
-            hardware: Hardware([2, 0, 0, 0, 0, 1]),
+            hardware: HardwareAddress([2, 0, 0, 0, 0, 1]),
             hostname: Some("printer".to_owned()),
             expires,
         },
@@ -230,7 +231,7 @@ fn a_served_lease_out_of_its_network_or_past_the_most_is_refused() {
         network: name("nowhere"),
         address: Ipv4Addr::new(192, 168, 10, 5),
         served: Served {
-            hardware: Hardware([2, 0, 0, 0, 0, 1]),
+            hardware: HardwareAddress([2, 0, 0, 0, 0, 1]),
             hostname: None,
             expires: WALL,
         },

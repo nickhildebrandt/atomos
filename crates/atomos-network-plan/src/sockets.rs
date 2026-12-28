@@ -6,16 +6,18 @@
 //! bonds and networks and the settings file's are held to these one rules,
 //! so that a socket one of them takes the other takes too.
 
+use atomos_hardware_address::HardwareAddress;
+
 /// What a socket is written as, for a refusal that names the form.
 pub const A_SOCKET: &str = "a hardware address as six lowercase hex pairs, a4:bb:6d:00:1f:01, \
                             or the PCI slot as udev writes it, pci-0000:03:00.0";
 
 /// Whether `value` is a hardware address as every tool on a Linux machine
-/// writes one: six pairs of lowercase hex digits, a colon between each.
+/// writes one: six pairs of lowercase hex digits, a colon between each,
+/// read by the one reader of that form ([`HardwareAddress::read_lower_case`]).
 #[must_use]
 pub fn is_hardware_address(value: &str) -> bool {
-    let pairs: Vec<&str> = value.split(':').collect();
-    pairs.len() == 6 && pairs.iter().all(|pair| lower_hex(pair, 2))
+    HardwareAddress::read_lower_case(value).is_ok()
 }
 
 /// Whether `value` is a socket by the PCI slot it is in, as udev writes its

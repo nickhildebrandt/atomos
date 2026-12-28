@@ -23,6 +23,7 @@ use std::num::NonZeroU64;
 use std::str::FromStr;
 
 use atomos_brake::kept::is_name;
+use atomos_interface_name::InterfaceName;
 use serde::de::{self, Deserialize, Deserializer, Visitor};
 
 /// Text that is not a value of the kind asked for: what was expected, as the
@@ -706,9 +707,6 @@ impl<'de> Deserialize<'de> for Program {
     }
 }
 
-/// The longest name of a network: what an interface name holds.
-pub const NETWORK_NAME: usize = 15;
-
 /// What a name is, for a message that says what was expected.
 #[must_use]
 pub fn name_expected(longest: usize) -> String {
@@ -782,6 +780,40 @@ pub fn named(
     .at())
 }
 
+/// Refuse a name that becomes a network interface's -- a network's, a
+/// bond's, a link's -- where it is not one by the one grammar, at most
+/// [`InterfaceName::LONGEST`] characters, or where it is none by the one
+/// rule of an interface's name every program on the machine reads it by
+/// ([`InterfaceName::read`]): `all` and `default` are names by the grammar
+/// and the kernel's directories of every interface's settings.
+///
+/// # Errors
+///
+/// [`crate::error::Error::Invalid`] at the name.
+pub fn interface_named(
+    path: &str,
+    field: &str,
+    name: &atomos_yaml::Spanned<String>,
+    becomes: &str,
+) -> Result<(), crate::error::Error> {
+    named(path, field, name, InterfaceName::LONGEST, becomes)?;
+    let Err(error) = InterfaceName::read(&name.value) else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: super::at(name),
+        field: field.to_owned(),
+        problem: format!("not an interface's name: {}", atomos_error::said(&error)),
+        expected: "a name systemd and the kernel take for an interface".to_owned(),
+        found: format!("{:?}", name.value),
+        remedy: format!(
+            "systemd and the kernel refuse it for an interface's name, and this one {becomes}"
+        ),
+    }
+    .at())
+}
+
 /// That `name`, which becomes an interface's, does not begin as a pod's
 /// interface's does ([`crate::project::POD_INTERFACE_PREFIX`]): a cluster
 /// member's firewall holds every interface so named to its own pods'
@@ -822,10 +854,13 @@ mod tests {
     use std::num::NonZeroU64;
 
     use atomos_brake::kept::NAME;
+    use atomos_interface_name::InterfaceName;
+    use atomos_text_location::Location;
+    use atomos_yaml::Spanned;
 
     use super::{
-        Counted, Distance, Duration, Limit, MAIL, Malformed, NETWORK_NAME, Per, Rate, Share, Size,
-        Speed, is_mail, is_name,
+        Counted, Distance, Duration, Limit, MAIL, Malformed, Per, Rate, Share, Size, Speed,
+        interface_named, is_mail, is_name,
     };
 
     #[test]
@@ -1180,6 +1215,35 @@ mod tests {
         }
         assert!(is_name(&"a".repeat(NAME), NAME));
         assert!(!is_name(&"a".repeat(NAME + 1), NAME));
-        assert!(!is_name("sixteen-letters1", NETWORK_NAME));
+        assert!(!is_name("sixteen-letters1", InterfaceName::LONGEST));
+    }
+
+    /// Verifies: REQ-NET-827. Technique: partition. Oracle: specification
+    /// (systemd v263's `ifname_valid_full`: `all` and `default` are the
+    /// kernel's settings' directories; `IFNAMSIZ` holds fifteen bytes).
+    /// A name that becomes an interface's is a name by the grammar and an
+    /// interface's by systemd's rule: fifteen characters are taken and
+    /// sixteen refused, and so are the two names of every interface's
+    /// settings, which the grammar alone takes.
+    #[test]
+    fn a_name_that_becomes_an_interface_s_is_one_by_systemd_s_rule() {
+        let named = |name: &str| {
+            interface_named(
+                "a.yaml",
+                "networks.name",
+                &Spanned::new(name.to_owned(), Location::UNKNOWN),
+                "becomes an interface's name",
+            )
+        };
+        for taken in ["lan", "officefloor-one", "alls"] {
+            assert!(named(taken).is_ok(), "{taken}");
+        }
+        for refused in ["sixteen-letters1", "all", "default", "Lan"] {
+            assert!(named(refused).is_err(), "{refused}");
+        }
+        let said = named("all")
+            .expect_err("the kernel's directory")
+            .to_string();
+        assert!(said.contains("not an interface's name"), "{said}");
     }
 }

@@ -26,6 +26,9 @@ atomos-dns = { workspace = true }
 # An option refused with every cause under it, as a lease records why
 # it left an option out (§5d rule 39).
 atomos-error = { workspace = true }
+# The one hardware address of the workspace, which a message's card, ARP's
+# addresses and conflict detection's defender are.
+atomos-hardware-address = { workspace = true }
 # A lease's addresses and routes judged by the one vocabulary of an
 # address's prefix and scope (decision 0364).
 atomos-ip-address = { workspace = true }

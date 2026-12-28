@@ -6,7 +6,7 @@
 use std::net::Ipv4Addr;
 
 use atomos_dhcp::arp::{self, Error, Operation, Packet};
-use atomos_dhcp::message::HardwareAddress;
+use atomos_hardware_address::HardwareAddress;
 use proptest::prelude::*;
 
 /// The card that probes here.

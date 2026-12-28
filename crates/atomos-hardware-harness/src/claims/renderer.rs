@@ -313,11 +313,12 @@ mod tests {
         COMPOSITOR_SERVING,
     };
     use atomos_node::journal::file::File;
+    use atomos_uuid::Uuid;
     use proptest::prelude::*;
 
     use super::{NODE, Read, Said, judged, read, record, run};
     use crate::command::Settings;
-    use crate::journal_reader::{BATCH, BATCHES, BOOT_ID, JOURNALS, MACHINE_ID, identity};
+    use crate::journal_reader::{BATCH, BATCHES, BOOT_ID, JOURNALS, MACHINE_ID};
     use crate::machine::Machine;
     use crate::record::{Measure, Unit, Verdict};
     use crate::session::COMPOSITOR;
@@ -594,16 +595,8 @@ mod tests {
         let (boot, message) = first_message(written);
         let pid = message.pid;
         let directory = tempfile::tempdir().expect("a directory");
-        // The boot id as the kernel writes it, in groups.
-        let hex = hex::encode(boot);
-        let grouped = format!(
-            "{}-{}-{}-{}-{}",
-            &hex[..8],
-            &hex[8..12],
-            &hex[12..16],
-            &hex[16..20],
-            &hex[20..]
-        );
+        // The boot id as the kernel writes it: a UUID's text.
+        let grouped = Uuid::from_bytes(boot).to_string();
         let machine = laid_out(directory.path(), pid, &grouped);
         let journal = machine.path(&format!("{}/0fec05e2f2524efb82411d5b5587b4a5", JOURNALS[0]));
         std::fs::create_dir_all(&journal).expect("made");
@@ -731,19 +724,6 @@ mod tests {
             if cached {
                 prop_assert_eq!(record.verdict, Verdict::Failed);
             }
-        }
-
-        /// A boot id reads back from what the kernel writes, grouped or
-        /// not; anything else of another length or with a digit that is
-        /// none reads as no id.
-        #[test]
-        fn a_boot_id_reads_back(bytes in any::<[u8; 16]>(), noise in "[^0-9a-fA-F-]") {
-            let hex = hex::encode(bytes);
-            prop_assert_eq!(identity(&hex), Some(bytes));
-            let grouped = format!("{}-{}\n", &hex[..8], &hex[8..]);
-            prop_assert_eq!(identity(&grouped), Some(bytes));
-            prop_assert_eq!(identity(&hex[1..]), None);
-            prop_assert_eq!(identity(&format!("{}{noise}", &hex[1..])), None);
         }
     }
 }

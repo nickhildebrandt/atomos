@@ -49,13 +49,10 @@ use super::{
 /// of this test's own.
 pub(super) const ACT: &str = "AtomosTestAct";
 
-/// [`ACT`]'s vendor GUID.
-pub(super) const ACT_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
-    0x5e7a_0b32,
-    0x8c1d,
-    0x4f6e,
-    [0x9a, 0x21, 0x7d, 0x30, 0x4b, 0x5c, 0x6e, 0x8f],
-);
+/// [`ACT`]'s vendor GUID: `5e7a0b32-8c1d-4f6e-9a21-7d304b5c6e8f`.
+pub(super) const ACT_VARIABLES: atomos_uuid::Uuid = atomos_uuid::Uuid::from_bytes([
+    0x5e, 0x7a, 0x0b, 0x32, 0x8c, 0x1d, 0x4f, 0x6e, 0x9a, 0x21, 0x7d, 0x30, 0x4b, 0x5c, 0x6e, 0x8f,
+]);
 
 /// The probe the system starts as its init once the shipped init handed
 /// over, after every start: the kernel's line, that the writable layer is

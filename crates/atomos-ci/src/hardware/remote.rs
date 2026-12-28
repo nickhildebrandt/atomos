@@ -134,7 +134,8 @@ pub struct Unidentified {
 ///
 /// # Errors
 ///
-/// [`Unidentified`] where the first line is no UUID or there is no second.
+/// [`Unidentified`] where the first line is no UUID's text or there is no
+/// second.
 pub fn read(said: &str) -> Result<Identity, Unidentified> {
     let unidentified = || Unidentified {
         said: said.to_owned(),
@@ -142,17 +143,9 @@ pub fn read(said: &str) -> Result<Identity, Unidentified> {
     let mut lines = said.lines();
     let boot = lines.next().unwrap_or_default().trim();
     let command_line = lines.next().ok_or_else(unidentified)?;
-    let uuid = boot.len() == 36
-        && boot.char_indices().all(|(at, character)| {
-            if matches!(at, 8 | 13 | 18 | 23) {
-                character == '-'
-            } else {
-                character.is_ascii_hexdigit()
-            }
-        });
-    if !uuid {
-        return Err(unidentified());
-    }
+    // A boot's id is a UUID's text, read by the one UUID's reader (roadmap
+    // M3.339).
+    atomos_uuid::Uuid::read(boot).map_err(|_| unidentified())?;
     Ok(Identity {
         boot: boot.to_owned(),
         image: command_line
@@ -260,6 +253,11 @@ mod tests {
         assert!(read("not-a-boot\nquiet\n").is_err());
         assert!(read("0f6e0c1a-2b3c-4d5e-8f90-a1b2c3d4e5fg\nquiet\n").is_err());
         assert!(read("0f6e0c1a-2b3c-4d5e+8f90-a1b2c3d4e5f6\nquiet\n").is_err());
+        assert_eq!(
+            read("0F6E0C1A-2B3C-4D5E-8F90-A1B2C3D4E5F6\nquiet\n").map(|identity| identity.boot),
+            Ok("0F6E0C1A-2B3C-4D5E-8F90-A1B2C3D4E5F6".to_owned())
+        );
+        assert!(read("0f6e0c1a2b3c4d5e8f90a1b2c3d4e5f6\nquiet\n").is_err());
         assert_eq!(
             read("").expect_err("nothing").to_string(),
             "the machine's boot and command line are not what /proc/sys/kernel/random/boot_id \

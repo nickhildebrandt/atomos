@@ -24,6 +24,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use atomos_hardware_address::HardwareAddress;
+
 /// Where the kernel lists its interfaces, each a directory of its name.
 pub const INTERFACES: &str = "/sys/class/net";
 
@@ -112,9 +114,11 @@ fn is_socket(at: &Path, socket: &str) -> Option<bool> {
         Some(slot) => device
             .ancestors()
             .any(|path| path.file_name().is_some_and(|name| name == slot)),
-        None => std::fs::read_to_string(at.join("bonding_slave").join("perm_hwaddr"))
-            .or_else(|_| std::fs::read_to_string(at.join("address")))
-            .is_ok_and(|address| address.trim().eq_ignore_ascii_case(socket)),
+        None => HardwareAddress::read(socket).is_ok_and(|named| {
+            std::fs::read_to_string(at.join("bonding_slave").join("perm_hwaddr"))
+                .or_else(|_| std::fs::read_to_string(at.join("address")))
+                .is_ok_and(|address| HardwareAddress::read(address.trim()) == Ok(named))
+        }),
     })
 }
 

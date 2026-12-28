@@ -44,20 +44,18 @@ pub fn filled(template: &str, id: &str) -> Option<String> {
 /// all noughts -- a host ID of nought is none to OpenZFS. The last, because
 /// in an ID made as systemd makes one, a version 4 UUID, those are random
 /// throughout, and none of them is among the first digits a class's host name
-/// shows ([`filled`]). None where `id` is not an ID `machine-id(5)` takes.
+/// shows ([`filled`]). None where `id` is not an ID `machine-id(5)` takes,
+/// as the one reader reads it (`atomos_uuid::MachineId`).
 #[must_use]
 pub fn hostid(id: &str) -> Option<u32> {
-    let valid = id.len() == 32
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    if !valid {
-        return None;
-    }
-    id.as_bytes()
-        .rchunks(8)
-        .filter_map(|group| std::str::from_utf8(group).ok())
-        .filter_map(|group| u32::from_str_radix(group, 16).ok())
+    let bytes = atomos_uuid::MachineId::read(id).ok()?.uuid().bytes();
+    // Eight digits are four bytes, the first of them the highest.
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .rev()
+        .map(|group| u32::from_be_bytes(*group))
         .find(|group| *group != 0)
 }
 
@@ -124,9 +122,14 @@ mod tests {
             "4F1C2A9BE07D4C56A1B2C3D4E5F60718",
             "4f1c2a9be07d4c56a1b2c3d4e5f6071g",
             "4f1c2a9b-e07d-4c56-a1b2-c3d4e5f6",
+            "00000000000000000000000000000000",
         ] {
             assert_eq!(hostid(id), None, "{id:?}");
         }
+        // The file's own newline is the ID's, as the one reader reads it.
+        let id = "4f1c2a9be07d4c56a1b2c3d4e5f60718";
+        assert!(hostid(id).is_some());
+        assert_eq!(hostid(&format!("{id}\n")), hostid(id));
     }
 
     proptest::proptest! {

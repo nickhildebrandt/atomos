@@ -15,13 +15,14 @@ use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_error::said;
+use atomos_hardware_address::HardwareAddress;
 use atomos_json::{Value, json};
 use atomos_network_manager::control::{
     CAUSE, Called, DESCRIPTION, ElementRequest, Error, Fact, INTERFACE, KEY, LONGEST, MOST,
     REFUSED, RESYNC_REQUIRED, Request, TOO_MANY, called, is_set_name, read,
 };
 use atomos_network_manager::hosting::reply::{Neighbour, NeighbourKey};
-use atomos_network_manager::intended::{Hardware, Lease, LeaseRoute, Served};
+use atomos_network_manager::intended::{Lease, LeaseRoute, Served};
 use atomos_network_manager::model::{Kind, Object};
 use atomos_network_manager::snapshot;
 use atomos_network_manager::transaction::Layers;
@@ -363,7 +364,7 @@ fn a_served_lease_is_read_with_its_name_or_without() {
                 network: name("lan"),
                 address: Ipv4Addr::new(192, 168, 10, 50),
                 served: Served {
-                    hardware: Hardware([2, 0, 0, 0, 0, 1]),
+                    hardware: HardwareAddress([2, 0, 0, 0, 0, 1]),
                     hostname: Some("printer".to_owned()),
                     expires: 1_800_003_600,
                 },
@@ -372,7 +373,7 @@ fn a_served_lease_is_read_with_its_name_or_without() {
                 network: name("lan"),
                 address: Ipv4Addr::new(192, 168, 10, 51),
                 served: Served {
-                    hardware: Hardware([2, 0, 0, 0, 0, 1]),
+                    hardware: HardwareAddress([2, 0, 0, 0, 0, 1]),
                     hostname: None,
                     expires: 1_800_003_600,
                 },
@@ -460,7 +461,7 @@ fn a_fact_says_its_kind_and_network() {
                 network: name("uplink"),
                 address: Ipv4Addr::new(192, 168, 10, 50),
                 served: Served {
-                    hardware: Hardware([2, 0, 0, 0, 0, 1]),
+                    hardware: HardwareAddress([2, 0, 0, 0, 0, 1]),
                     hostname: None,
                     expires: 1,
                 },

@@ -15,6 +15,7 @@
 //! given a name nobody may take (decision 0076): one never given, a project
 //! machine's but by its card, or one another lease holds.
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_journal::message::keyring::{KEYRING_DIAL_LET, KEYRING_NETWORK_SECRET_GIVEN};
 
 use super::{
@@ -567,10 +568,12 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
             .collect();
     }
     let origin = Origin::declared("networks.socket", port.defined.line());
-    let check = if atomos_network_plan::is_hardware_address(&port.value) {
+    // The settings hold a card's address in the lower case sysfs writes it.
+    let card = HardwareAddress::read_lower_case(&port.value).ok();
+    let check = if let Some(card) = card {
         Check::FileContains {
             path: format!("/sys/class/net/{name}/address"),
-            needle: format!("{}\n", port.value),
+            needle: format!("{card}\n"),
         }
     } else if port.value.starts_with("pci-") {
         // The slot as udev names it, which is how the configuration names it
@@ -607,10 +610,10 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
                     name = quoted(name)
                 ),
             }
-        } else if atomos_network_plan::is_hardware_address(&port.value) {
+        } else if let Some(card) = card {
             Breaker::Commands {
                 breaks: format!("ip link set dev {} address {ANOTHER_CARD}", quoted(name)),
-                mends: format!("ip link set dev {} address {}", quoted(name), port.value),
+                mends: format!("ip link set dev {} address {card}", quoted(name)),
             }
         } else {
             Breaker::Unbreakable(
@@ -1424,7 +1427,7 @@ const ANOTHER: std::net::Ipv4Addr = std::net::Ipv4Addr::new(198, 51, 100, 254);
 
 /// A card's address that is nobody's: locally administered, in the block
 /// IANA keeps for documentation (RFC 7042).
-const ANOTHER_CARD: &str = "02:00:5e:00:53:01";
+const ANOTHER_CARD: HardwareAddress = HardwareAddress([0x02, 0x00, 0x5E, 0x00, 0x53, 0x01]);
 
 /// An address and prefix other than `address`.
 fn another_address(address: Fixed) -> String {

@@ -40,6 +40,7 @@ use atomos_syscall::net::{RecvFlags, accept, recv, send};
 use atomos_syscall_process::Errno;
 use atomos_time_record::Status;
 use atomos_time_record::waiting::{self, Waited};
+use atomos_uuid::{MachineId, UnreadMachineId};
 
 use crate::configuration::{self, Configuration};
 use crate::lookup;
@@ -108,6 +109,15 @@ pub enum Error {
         path: PathBuf,
         /// The number it gives.
         id: u32,
+    },
+    /// The machine's ID is none: not 32 lower-case hexadecimal digits, or
+    /// all noughts (machine-id(5)).
+    #[error("{path} holds no machine ID")]
+    MachineId {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        source: UnreadMachineId,
     },
 }
 
@@ -746,13 +756,21 @@ fn whose_journal(
     retained: &Retained,
     journal: &mut dyn Journal,
 ) -> Option<(String, Option<retention::Steerer>)> {
-    let machine = match std::fs::read_to_string(&retained.machine) {
-        Ok(machine) => machine.trim().to_owned(),
-        Err(source) => {
-            let error = Error::Unread {
+    let read = std::fs::read_to_string(&retained.machine)
+        .map_err(|source| Error::Unread {
+            path: retained.machine.clone(),
+            source,
+        })
+        .and_then(|text| {
+            // The one reader of the machine's ID, which names the directory.
+            MachineId::read(&text).map_err(|source| Error::MachineId {
                 path: retained.machine.clone(),
                 source,
-            };
+            })
+        });
+    let machine = match read {
+        Ok(machine) => machine.to_string(),
+        Err(error) => {
             journal.say(
                 Priority::Error,
                 &MACHINE_ID_UNREADABLE,

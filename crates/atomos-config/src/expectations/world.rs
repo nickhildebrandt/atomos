@@ -81,12 +81,17 @@ pub fn listed(feed: atomos_feeds::feed::Feed) -> String {
         // One page of a TAXII 2.1 collection, on one line: an indicator of
         // the name, and one of the address.
         atomos_feeds::feed::Format::Indicators => {
+            // Each indicator's identifier its type, `--` and a UUID, as
+            // STIX 2.1 writes one: version 4, its number in its last byte.
             let indicator = |number: u8, pattern: String| {
+                let mut id = [0u8; 16];
+                id[15] = number;
                 format!(
                     "{{\"type\": \"indicator\", \"spec_version\": \"2.1\", \"id\": \
-                     \"indicator--00000000-0000-4000-8000-0000000000{number:02x}\", \
+                     \"indicator--{}\", \
                      \"pattern\": \"{pattern}\", \"pattern_type\": \"stix\", \
-                     \"valid_from\": \"2026-01-01T00:00:00Z\"}}"
+                     \"valid_from\": \"2026-01-01T00:00:00Z\"}}",
+                    atomos_uuid::Uuid::new_v4(id)
                 )
             };
             format!(

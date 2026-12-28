@@ -882,11 +882,10 @@ fn validate_pppoe_authentication(path: &str, pppoe: &Pppoe) -> Result<(), Error>
 /// `-wg`, which is the name another network's `WireGuard` interface takes
 /// ([`beside_the_wire`]).
 fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
-    super::units::named(
+    super::units::interface_named(
         path,
         "networks.name",
         name,
-        super::units::NETWORK_NAME,
         "becomes an interface's name; name the network by what it is -- private, \
          external, guests -- not by the socket it will end up on",
     )?;

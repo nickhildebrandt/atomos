@@ -40,6 +40,7 @@ use atomos_cryptography::tls::Fingerprint;
 use atomos_escl_simulator::Faults;
 use atomos_json::{Value, json};
 use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_uuid::Uuid;
 
 pub(crate) use self::standing::serve;
 
@@ -185,9 +186,13 @@ fn group_of(group: SocketAddr) -> Result<Ipv4Addr, String> {
     }
 }
 
-/// The UUID of the scanner numbered `index`, as its TXT record says it.
+/// The UUID of the scanner numbered `index`, as its TXT record says it: a
+/// version 4 UUID whose last bytes are the number, so that each scanner's is
+/// its own and the same at every run.
 pub(crate) fn uuid(index: usize) -> String {
-    format!("00000000-0000-4000-8000-{index:012}")
+    let mut bytes = [0u8; 16];
+    bytes[8..].copy_from_slice(&u64::try_from(index).unwrap_or(u64::MAX).to_be_bytes());
+    Uuid::new_v4(bytes).to_string()
 }
 
 /// The name of the scanner numbered `index`: its model, as its TXT record
@@ -450,7 +455,7 @@ mod tests {
     #[test]
     fn each_scanner_has_a_uuid_a_name_and_a_page_of_its_own() {
         assert_eq!(uuid(1), "00000000-0000-4000-8000-000000000001");
-        assert_eq!(uuid(10), "00000000-0000-4000-8000-000000000010");
+        assert_eq!(uuid(10), "00000000-0000-4000-8000-00000000000a");
         assert_eq!(model(2), "Simulated scanner 2");
         assert_eq!(super::host(2), "scanner-2.local");
         assert_eq!(page(1).len(), 512 * 1024);

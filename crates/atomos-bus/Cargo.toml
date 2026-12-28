@@ -75,6 +75,9 @@ atomos-syscall-process = { workspace = true }
 # The one client of systemd's manager, which the launcher asks to start
 # the person's unit of an activatable name (D-20261223-0653).
 atomos-systemd-client = { workspace = true }
+# The machine's ID read as machine-id(5) writes it, by the one reader
+# (coretech-r5).
+atomos-uuid = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }

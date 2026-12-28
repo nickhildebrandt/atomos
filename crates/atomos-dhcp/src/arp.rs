@@ -9,7 +9,7 @@
 
 use std::net::Ipv4Addr;
 
-use crate::message::HardwareAddress;
+use atomos_hardware_address::HardwareAddress;
 
 /// ARP's header and its addresses for IPv4 over Ethernet: 28 bytes.
 const LENGTH: usize = 28;

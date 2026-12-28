@@ -16,6 +16,7 @@
 use std::net::Ipv4Addr;
 use std::sync::PoisonError;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_pppoe::ethernet;
 
 use crate::{BEYOND, PROVIDER, Seen};
@@ -135,7 +136,7 @@ impl Beyond {
             self.seen
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .push(format!("the world beyond at {}", hardware(card)));
+                .push(format!("the world beyond at {}", HardwareAddress(card)));
         }
         std::mem::take(&mut self.waiting)
             .iter()
@@ -190,14 +191,6 @@ fn ipv4(payload: &[u8]) -> Option<&[u8]> {
     }
     let length = usize::from(u16::from_be_bytes(payload.get(2..4)?.try_into().ok()?));
     payload.get(..length)
-}
-
-/// A hardware address as people write one.
-fn hardware(card: [u8; 6]) -> String {
-    format!(
-        "{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
-        card[0], card[1], card[2], card[3], card[4], card[5]
-    )
 }
 
 #[cfg(test)]

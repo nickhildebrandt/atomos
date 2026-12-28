@@ -1358,19 +1358,9 @@ fn a_session_without_its_history_keeps_the_rest() {
     );
 }
 
-/// A draft identifier of random digits.
+/// A draft identifier of random digits, written by the one UUID's writer.
 fn any_draft_id() -> impl Strategy<Value = DraftId> {
-    any::<[u8; 16]>().prop_map(|bytes| {
-        let hex = format!("{:032x}", u128::from_be_bytes(bytes));
-        word(&format!(
-            "{}-{}-{}-{}-{}",
-            &hex[..8],
-            &hex[8..12],
-            &hex[12..16],
-            &hex[16..20],
-            &hex[20..]
-        ))
-    })
+    any::<[u8; 16]>().prop_map(|bytes| word(&atomos_uuid::Uuid::from_bytes(bytes).to_string()))
 }
 
 /// A URI of a few path characters, escapes among them.

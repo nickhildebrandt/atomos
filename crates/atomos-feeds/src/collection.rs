@@ -203,7 +203,8 @@ pub fn read(text: &str) -> Result<Collection, Error> {
         .strip_suffix('/')
         .and_then(|path| path.rsplit_once("/collections/"))
         .map(|(_, id)| id)
-        .filter(|id| uuid(id))
+        // An RFC 4122 UUID in lower case: the one UUID's reader of that form.
+        .filter(|id| atomos_uuid::Uuid::read_lower_case(id).is_ok())
         .ok_or(Error::Path)?;
     Ok(Collection {
         url: text[..8].to_owned() + &rest[..authority.len()].to_ascii_lowercase() + path,
@@ -222,15 +223,6 @@ fn named(host: &str) -> bool {
                 && label
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        })
-}
-
-/// Whether `text` is an RFC 4122 UUID in lower case.
-fn uuid(text: &str) -> bool {
-    text.len() == 36
-        && text.bytes().enumerate().all(|(index, byte)| match index {
-            8 | 13 | 18 | 23 => byte == b'-',
-            _ => byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte),
         })
 }
 

@@ -7,6 +7,8 @@
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
+
 use super::{ARRIVING, PATIENCE, run};
 use crate::answer::{Answer, output_within, value};
 
@@ -51,7 +53,7 @@ pub(super) fn looked_up(namespace: &str, name: &str) -> Option<Ipv4Addr> {
 /// boot from its machine ID (Q-273) -- found by its card, which the test
 /// gave it. Asked by ARP of the whole network the prober took its lease on,
 /// until it answers, as [`looked_up`] asks a name.
-pub(super) fn found_by_card(namespace: &str, card: &str) -> Option<Ipv4Addr> {
+pub(super) fn found_by_card(namespace: &str, card: HardwareAddress) -> Option<Ipv4Addr> {
     let own = run(&[
         "ip", "-n", namespace, "-4", "-o", "address", "show", "scope", "global",
     ])
@@ -83,15 +85,15 @@ pub(super) fn found_by_card(namespace: &str, card: &str) -> Option<Ipv4Addr> {
 }
 
 /// The address nmap's ping scan found the card `card` at: the host it
-/// reported last before the card's line.
-fn carded(said: &str, card: &str) -> Option<Ipv4Addr> {
+/// reported last before the card's line, which nmap writes in upper case.
+fn carded(said: &str, card: HardwareAddress) -> Option<Ipv4Addr> {
     let mut host = None;
     for line in said.lines() {
         if let Some(reported) = line.strip_prefix("Nmap scan report for ") {
             host = reported.trim().parse().ok();
         } else if let Some(address) = line.strip_prefix("MAC Address: ") {
             let named = address.split_whitespace().next().unwrap_or_default();
-            if named.eq_ignore_ascii_case(card) {
+            if HardwareAddress::read(named) == Ok(card) {
                 return host;
             }
         }
@@ -104,17 +106,6 @@ fn carded(said: &str, card: &str) -> Option<Ipv4Addr> {
 pub(super) fn reversed(said: &str) -> Option<String> {
     said.lines()
         .find_map(|line| Some(line.split_once("\tname = ")?.1.trim().to_owned()))
-}
-
-/// Whether what `atomos test` hands for a network another machine runs is a
-/// card's hardware address -- a class's device's -- rather than a name, which
-/// has no colon.
-pub(super) fn a_card(handed: &str) -> bool {
-    let parts: Vec<&str> = handed.split(':').collect();
-    parts.len() == 6
-        && parts
-            .iter()
-            .all(|part| part.len() == 2 && part.chars().all(|digit| digit.is_ascii_hexdigit()))
 }
 
 /// The address a resolver answered `name` with, as busybox's `nslookup`
@@ -255,6 +246,8 @@ fn judged(
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
+
+    use atomos_hardware_address::HardwareAddress;
 
     use super::{Dug, dug, judged};
     use crate::answer::{Answer, value};
@@ -398,6 +391,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-NET-826. Technique: example. Oracle: nmap's ping scan
+    /// as it prints a network, its cards in upper case.
     #[test]
     fn a_class_s_device_is_the_host_its_card_answered_the_ping_scan_from() {
         // As nmap's ping scan prints a network: the router, the device, and
@@ -410,14 +405,12 @@ mod tests {
                     Nmap scan report for 192.168.35.150\nHost is up.\n\
                     Nmap done: 256 IP addresses (3 hosts up) scanned in 2.10 seconds\n";
         assert_eq!(
-            super::carded(said, "52:54:00:7a:10:02"),
+            super::carded(said, HardwareAddress([0x52, 0x54, 0x00, 0x7a, 0x10, 0x02])),
             Some(Ipv4Addr::new(192, 168, 35, 142))
         );
-        assert_eq!(super::carded(said, "52:54:00:7a:10:03"), None);
-        // Handed a card rather than a name: six pairs of hex digits.
-        assert!(super::a_card("52:54:00:7a:10:02"));
-        assert!(!super::a_card("desk"));
-        assert!(!super::a_card("52:54:00:7a:10"));
-        assert!(!super::a_card("52:54:00:7a:10:0g"));
+        assert_eq!(
+            super::carded(said, HardwareAddress([0x52, 0x54, 0x00, 0x7a, 0x10, 0x03])),
+            None
+        );
     }
 }

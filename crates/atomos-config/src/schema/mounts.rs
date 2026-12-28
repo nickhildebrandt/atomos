@@ -18,6 +18,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_uuid::Uuid;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -170,21 +171,24 @@ pub(super) fn validate(path: &str, mounts: &[Mount]) -> Result<(), Error> {
 }
 
 /// A filesystem UUID as `blkid` writes one, which is the name udev links it
-/// under: hex digits and hyphens -- a 128-bit UUID in lower case, as blkid
-/// writes those, or a FAT volume's serial in upper case, as it writes that.
+/// under: a 128-bit UUID (RFC 9562) in lower case, as blkid writes those, or
+/// a shorter serial of hex digits and hyphens -- a FAT volume's in upper
+/// case, as it writes that.
 fn is_uuid(value: &str) -> bool {
-    let shaped = (4..=36).contains(&value.len())
+    // Thirty-six characters are a UUID, read by the one reader in the one
+    // case blkid writes it: a link in the other case is one udev never makes,
+    // and the mount would wait for it at every boot.
+    if value.len() == 36 {
+        return Uuid::read_lower_case(value).is_ok();
+    }
+    let shaped = (4..36).contains(&value.len())
         && value.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
         && value.chars().any(|c| c.is_ascii_hexdigit())
         && !value.starts_with('-')
         && !value.ends_with('-');
-    // The long form is the one blkid writes in lower case and a FAT serial,
-    // `ABCD-1234`, the one it writes in upper case: a link in the other case
-    // is one udev never makes, and the mount would wait for it at every boot.
+    // A FAT serial, `ABCD-1234`, is the one blkid writes in upper case.
     let fat = value.len() == 9 && value.as_bytes()[4] == b'-';
-    shaped
-        && (value.len() != 36 || !value.chars().any(|c| c.is_ascii_uppercase()))
-        && (!fat || !value.chars().any(|c| c.is_ascii_lowercase()))
+    shaped && (!fat || !value.chars().any(|c| c.is_ascii_lowercase()))
 }
 
 /// Text udev puts into a link's name as it is -- and a name, not `.` or `..`.
@@ -321,6 +325,11 @@ mod tests {
         assert_eq!(read("path: /srv\n").found(), None);
     }
 
+    /// Verifies: REQ-BOOT-232. Technique: partition. Oracle: specification
+    /// (RFC 9562 §4, the 8-4-4-4-12 text in the lower case blkid writes; a
+    /// FAT serial in upper case and an NTFS serial as blkid writes them).
+    /// What blkid writes is taken and every other shape refused: a 36-character
+    /// text is a UUID in lower case or nothing, its hyphens at their places.
     #[test]
     fn a_uuid_is_what_blkid_writes() {
         for usable in [
@@ -339,6 +348,8 @@ mod tests {
             "----",
             "zzzz-zzzz",
             "0E5C1D2B-9A7F-4E63-8A1B-2C3D4E5F6A7B",
+            "0e5c1d2b9-a7f-4e63-8a1b-2c3d4e5f6a7b",
+            "0e5c1d2b9a7f4e638a1b2c3d4e5f6a7b0000",
             "abcd-1234",
         ] {
             assert!(!is_uuid(unusable), "{unusable}");

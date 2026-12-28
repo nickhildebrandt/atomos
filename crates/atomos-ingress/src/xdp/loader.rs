@@ -44,12 +44,12 @@ use std::os::fd::{AsFd as _, AsRawFd as _};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_ingress_definition::budgets::{self, Class};
 use atomos_ingress_definition::layout::{
     BROADCASTERS, CLIENTS, INTERFACES, LIMITS, LINKS, MAPS, MULTICASTERS, NEWCOMERS, PINNED,
     PROGRAM,
 };
-use atomos_ingress_definition::leases::Hardware;
 use atomos_syscall::bpf::{
     ATTACH_TYPE_XDP, Link, Map, MapDefinition, PROG_TYPE_XDP, Program, ProgramDefinition, Update,
     XdpMode,
@@ -120,10 +120,10 @@ fn said_log(log: &str) -> String {
 /// A source as the program keys it: the network's number, the hardware
 /// address, and two bytes of nought (`struct source` in `ingress.c`).
 #[must_use]
-pub fn source(network: u32, hardware: Hardware) -> [u8; 12] {
+pub fn source(network: u32, hardware: HardwareAddress) -> [u8; 12] {
     let mut key = [0_u8; 12];
     key[..4].copy_from_slice(&network.to_ne_bytes());
-    key[4..10].copy_from_slice(&hardware);
+    key[4..10].copy_from_slice(&hardware.0);
     key
 }
 

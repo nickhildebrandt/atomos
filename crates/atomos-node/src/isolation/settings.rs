@@ -27,14 +27,11 @@
 use std::fmt::Write as _;
 use std::net::IpAddr;
 
-use super::evidence::HardwareAddress;
+use atomos_hardware_address::HardwareAddress;
+use atomos_interface_name::InterfaceName;
 
 /// Where the settings are.
 pub const FILE: &str = "/etc/atomos/isolation";
-
-/// The longest name an interface has: `IFNAMSIZ` less its terminating
-/// nought (netdevice(7)).
-pub const INTERFACE_NAME: usize = 15;
 
 /// One network kept apart by its provider, as this machine is on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,8 +78,8 @@ pub enum Malformed {
         /// Its number, from one.
         line: usize,
     },
-    /// A network whose name is no interface's: empty, longer than
-    /// [`INTERFACE_NAME`], `.` or `..`, or holding a `/` or a `:`.
+    /// A network whose name is no interface's: one the one rule of an
+    /// interface's name refuses ([`InterfaceName::read`], systemd's).
     #[error("line {line}: {network:?} is no interface's name")]
     Unnamed {
         /// Its number, from one.
@@ -121,19 +118,6 @@ pub enum Malformed {
     Empty,
 }
 
-/// Whether `name` is one an interface can have (netdevice(7),
-/// `dev_valid_name`): one to [`INTERFACE_NAME`] bytes, not `.` or `..`,
-/// and no `/`, `:` or white space in it.
-#[must_use]
-pub fn interface_name(name: &str) -> bool {
-    (1..=INTERFACE_NAME).contains(&name.len())
-        && name != "."
-        && name != ".."
-        && !name
-            .chars()
-            .any(|character| character == '/' || character == ':' || character.is_whitespace())
-}
-
 impl Settings {
     /// The settings `text` says.
     ///
@@ -165,7 +149,7 @@ impl Settings {
                 }
             }
             let network = words.next().unwrap_or_default();
-            if !interface_name(network) {
+            if InterfaceName::read(network).is_err() {
                 return Err(Malformed::Unnamed {
                     line: line_number,
                     network: network.to_owned(),
@@ -187,7 +171,7 @@ impl Settings {
                 }
                 let twice = if answering {
                     let hardware =
-                        HardwareAddress::read(word).ok_or_else(|| Malformed::Unanswered {
+                        HardwareAddress::read(word).map_err(|_| Malformed::Unanswered {
                             line: line_number,
                             address: word.to_owned(),
                         })?;
@@ -256,10 +240,11 @@ impl Settings {
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-    use proptest::prelude::{any, prop, proptest};
+    use atomos_hardware_address::HardwareAddress;
+    use atomos_interface_name::InterfaceName;
+    use proptest::prelude::{any, prop, prop_assume, proptest};
 
-    use super::{INTERFACE_NAME, Kept, Malformed, Settings, interface_name};
-    use crate::isolation::evidence::HardwareAddress;
+    use super::{Kept, Malformed, Settings};
 
     fn lan() -> Kept {
         Kept {
@@ -280,8 +265,8 @@ mod tests {
                 Kept {
                     network: "office".to_owned(),
                     answers: vec![
-                        HardwareAddress(vec![0x52, 0x54, 0, 0, 0x20, 1]),
-                        HardwareAddress(vec![0x52, 0x54, 0, 0, 0x20, 2]),
+                        HardwareAddress([0x52, 0x54, 0, 0, 0x20, 1]),
+                        HardwareAddress([0x52, 0x54, 0, 0, 0x20, 2]),
                     ],
                     providers: vec![
                         IpAddr::V4(Ipv4Addr::new(10, 20, 0, 1)),
@@ -402,19 +387,40 @@ mod tests {
         }
     }
 
-    /// Verifies: an interface's name is what the kernel takes as one.
-    /// Technique: boundary value (the length's 15 and 16) and partition
-    /// over the characters it refuses. Oracle: netdevice(7) and the
-    /// kernel's `dev_valid_name`.
+    /// Verifies: REQ-NET-827. Technique: boundary value (the length's 15
+    /// and 16) and partition over what the rule refuses. Oracle: the one
+    /// rule of an interface's name (`InterfaceName`, systemd's
+    /// `ifname_valid_full`).
+    /// A network is named as the one rule names an interface, and a name it
+    /// refuses is refused at its line.
     #[test]
-    fn an_interface_s_name_is_one_to_fifteen_bytes_without_a_slash_a_colon_or_a_space() {
-        assert!(interface_name("lan"));
-        assert!(interface_name(&"a".repeat(INTERFACE_NAME)));
-        assert!(!interface_name(&"a".repeat(INTERFACE_NAME + 1)));
-        for refused in ["", ".", "..", "a/b", "a:b", "a b", "a\tb"] {
-            assert!(!interface_name(refused), "{refused:?}");
+    fn a_network_is_named_as_the_one_rule_names_an_interface() {
+        let longest = "a".repeat(InterfaceName::LONGEST);
+        for named in ["lan", "...", longest.as_str()] {
+            let read =
+                Settings::read(&format!("network {named} 10.0.0.1\n")).expect("a network named");
+            assert_eq!(read.networks[0].network, named);
         }
-        assert!(interface_name("..."));
+        let longer = "a".repeat(InterfaceName::LONGEST + 1);
+        for refused in [
+            longer.as_str(),
+            ".",
+            "..",
+            "a:b",
+            "all",
+            "default",
+            "7",
+            "a%b",
+        ] {
+            assert_eq!(
+                Settings::read(&format!("network {refused} 10.0.0.1\n")),
+                Err(Malformed::Unnamed {
+                    line: 1,
+                    network: refused.to_owned(),
+                }),
+                "{refused:?}"
+            );
+        }
     }
 
     proptest! {
@@ -428,6 +434,9 @@ mod tests {
             last in prop::collection::vec(any::<u8>(), 1..4),
             answering in prop::collection::vec(any::<u8>(), 0..3),
         ) {
+            // The two names of the kernel's settings' directories, which the
+            // one rule of an interface's name refuses, the build never writes.
+            prop_assume!(!names.contains("all") && !names.contains("default"));
             let networks: Vec<Kept> = names
                 .into_iter()
                 .map(|network| Kept {
@@ -437,7 +446,7 @@ mod tests {
                         .copied()
                         .collect::<std::collections::BTreeSet<u8>>()
                         .into_iter()
-                        .map(|octet| HardwareAddress(vec![2, 0, 0, 0, 0, octet]))
+                        .map(|octet| HardwareAddress([2, 0, 0, 0, 0, octet]))
                         .collect(),
                     providers: last
                         .iter()

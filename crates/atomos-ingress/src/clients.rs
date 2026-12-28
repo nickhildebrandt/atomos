@@ -387,6 +387,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
+    use atomos_hardware_address::HardwareAddress;
     use atomos_ingress_definition::attachment::read;
     use atomos_ingress_definition::leases::Held;
     use atomos_journal::message::ingress::{
@@ -454,8 +455,8 @@ mod tests {
         }
     }
 
-    const ONE: [u8; 6] = [2, 0, 0, 0, 0, 1];
-    const TWO: [u8; 6] = [2, 0, 0, 0, 0, 2];
+    const ONE: HardwareAddress = HardwareAddress([2, 0, 0, 0, 0, 1]);
+    const TWO: HardwareAddress = HardwareAddress([2, 0, 0, 0, 0, 2]);
 
     fn holding() -> Held {
         Held {

@@ -212,7 +212,7 @@ fn address(index: usize) -> String {
 
 /// The service's id of the scanner numbered `index`: its UUID.
 fn id(index: usize) -> String {
-    format!("uuid:00000000-0000-4000-8000-{index:012}")
+    format!("uuid:00000000-0000-4000-8000-{index:012x}")
 }
 
 /// Microseconds as seconds, for a person.

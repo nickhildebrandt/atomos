@@ -209,35 +209,27 @@ pub fn captured(machine: &Machine, check: &Check) -> Captured {
 
 #[cfg(test)]
 mod tests {
+    use atomos_uuid::Uuid;
+
     use super::{GLOBAL, Read, SECURITY, captured, is_entry, read_as, state};
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
     use crate::machine::Machine;
 
     /// A partition's unique GUID, as its text and as an `HD` node holds it.
-    const PARTITION: [u8; 16] = [
+    const PARTITION: Uuid = Uuid::from_bytes([
         0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x47, 0x89, 0x8a, 0xbc, 0xde, 0xf0, 0x12, 0x34, 0x56,
         0x78,
-    ];
-
-    /// The bytes of a GUID whose network-order bytes are `uuid`, as UEFI
-    /// stores it: its first three fields little-endian.
-    fn guid(uuid: [u8; 16]) -> Vec<u8> {
-        let mut bytes = uuid.to_vec();
-        bytes[..4].reverse();
-        bytes[4..6].reverse();
-        bytes[6..8].reverse();
-        bytes
-    }
+    ]);
 
     /// A boot entry starting `\EFI\BOOT\BOOTX64.EFI` from the GPT
     /// partition of unique GUID `uuid`, described as `description`: its
     /// efivarfs file, attributes first.
-    fn entry(description: &str, uuid: [u8; 16]) -> Vec<u8> {
+    fn entry(description: &str, uuid: Uuid) -> Vec<u8> {
         let mut path = vec![0x04, 0x01, 42, 0];
         path.extend(1_u32.to_le_bytes());
         path.extend(2_048_u64.to_le_bytes());
         path.extend(1_048_576_u64.to_le_bytes());
-        path.extend(guid(uuid));
+        path.extend(uuid.gpt_bytes());
         path.extend([0x02, 0x02]);
         let file: Vec<u8> = "\\EFI\\BOOT\\BOOTX64.EFI\0"
             .encode_utf16()
@@ -327,7 +319,7 @@ mod tests {
                 // A firmware that names the disk by its serial.
                 (
                     format!("Boot0002-{GLOBAL}"),
-                    entry("UEFI - Extreme SSD 4C530001", [0x11; 16]),
+                    entry("UEFI - Extreme SSD 4C530001", Uuid::from_bytes([0x11; 16])),
                 ),
                 (format!("PK-{GLOBAL}"), with(&[0x30; 900])),
                 (format!("db-{SECURITY}"), database.clone()),
@@ -353,14 +345,17 @@ mod tests {
         let mut wanted = entry("atomos", PARTITION);
         let at = wanted
             .windows(16)
-            .position(|window| window == guid(PARTITION))
+            .position(|window| window == PARTITION.gpt_bytes())
             .expect("the GUID");
         wanted[at..at + 16].fill(0);
         assert_eq!(first, wanted);
         assert_eq!(check.found(&first), None);
         let second = member(&format!("Boot0002-{GLOBAL}")).expect("the entry");
         assert_eq!(check.found(&second), None);
-        assert_eq!(second, entry("UEFI - Extreme SSD 00000000", [0x11; 16]));
+        assert_eq!(
+            second,
+            entry("UEFI - Extreme SSD 00000000", Uuid::from_bytes([0x11; 16]))
+        );
         assert_eq!(member(&format!("db-{SECURITY}")), Some(database));
         assert_eq!(member("MokListRT"), None);
         assert_eq!(captured.archive.len(), 7);
@@ -383,7 +378,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = firmware(
             directory.path(),
-            &[(format!("Boot0001-{GLOBAL}"), entry("atomos", [0x22; 16]))],
+            &[(
+                format!("Boot0001-{GLOBAL}"),
+                entry("atomos", Uuid::from_bytes([0x22; 16])),
+            )],
         );
         // A variable efivarfs lists and will not read: a directory stands
         // in for it.
