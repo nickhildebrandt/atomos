@@ -1535,7 +1535,7 @@ mod tests {
             "#!/bin/sh\numask 077\n: >\"$3/gschemas.compiled\"\n",
             0o755,
         );
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         let stood_in = |directory: &Path| {
             Program::new(&compiled)
                 .arg("--targetdir")
@@ -1728,7 +1728,7 @@ mod tests {
         let remaps = remaps(&root).expect("the machine's paths");
         assert_eq!(remaps.checkout, root);
         let neutral = configured(&stated, Some(&remaps));
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         let asked = |configured: &[String], unchanged, messages: Option<&Path>| {
             build(
                 &Asked {
@@ -1840,7 +1840,7 @@ mod tests {
             set: set.set[..1].to_vec(),
             tested: Vec::new(),
         };
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         let stated = |_: &Path| -> Result<Vec<(String, String)>, Error> {
             Ok(vec![("ATOMOS_STAND_IN".to_owned(), "stated".to_owned())])
         };
@@ -1920,7 +1920,7 @@ mod tests {
                 messages: None,
                 measured: false,
             },
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("no tool gathers the tree");
         assert!(matches!(refused, Error::Ungathered), "{refused:?}");
