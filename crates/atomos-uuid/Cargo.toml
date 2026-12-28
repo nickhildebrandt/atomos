@@ -1,0 +1,32 @@
+[package]
+name = "atomos-uuid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one UUID of atomos (RFC 9562): sixteen bytes read from and written as the text 8-4-4-4-12, and stored as UEFI stores a GUID, its first three groups little-endian; a random one and one of a digest made with their version set; and the machine's ID, the same sixteen bytes as machine-id(5) writes them"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Bytes written as hexadecimal by the one codec of them (decision 0053):
+# a leaf.
+atomos-hexadecimal = { workspace = true }
+# Its refusal's type (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any sixteen bytes written and read back, any text read (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

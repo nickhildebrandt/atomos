@@ -38,6 +38,7 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::Name;
 use atomos_testd::values::{Announcement, Port, Protocol, Transport};
+use atomos_uuid::Uuid;
 
 use super::dhcp;
 use super::hardware::Card;
@@ -200,16 +201,11 @@ impl Device for Announcement {
     }
 
     fn uuid(&self) -> String {
-        let digits = format!("{:0>32}", atomos_hexadecimal::encode(self.label.as_bytes()));
-        let digits = &digits[digits.len() - 32..];
-        format!(
-            "uuid:{}-{}-{}-{}-{}",
-            &digits[..8],
-            &digits[8..12],
-            &digits[12..16],
-            &digits[16..20],
-            &digits[20..]
-        )
+        let mut bytes = [0u8; 16];
+        for (byte, label) in bytes.iter_mut().rev().zip(self.label.bytes().rev()) {
+            *byte = label;
+        }
+        format!("uuid:{}", Uuid::from_bytes(bytes))
     }
 
     fn device_type(&self) -> &'static str {
