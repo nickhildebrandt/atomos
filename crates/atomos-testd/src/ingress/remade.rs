@@ -125,7 +125,7 @@ mod tests {
                 "guests made again at index 12 from 7, its Kea after the program, 1 other Kea \
                  undisturbed: guests runs atomos_ingress tag 3b185187f1855c4c; its object's \
                  SHA-256 {}",
-                atomos_ingress_definition::layout::OBJECT_SHA256
+                atomos_ingress_definition::layout::COMPILER.object_sha256
             )
         );
         assert_eq!(units.asked, [REMAKING]);
