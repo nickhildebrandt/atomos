@@ -4,10 +4,22 @@
 //! reads back is what was put, or a miss -- whatever a crash, a full disk or
 //! somebody else left in its directory. A key that is not a name never
 //! reaches the filesystem.
+//!
+//! Its two formats of its own held to their writers: an entry's header and
+//! a lease's file, each written read back as itself, and each cut short at
+//! any byte never read as another; and the seeds of the fuzz targets that
+//! read them, `read_cache_entry_header` and `read_cache_lease`, held to
+//! what those writers write now -- `ATOMOS_BLESS=1 cargo test -p
+//! atomos-cache --test properties` writes them again.
 
+use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_cache::header::{self, Header};
+use atomos_cache::lease::{self, Holder};
+use atomos_cache::roots::Anchor;
 use atomos_cache::{Error, Store};
+use atomos_testkit::golden;
 use proptest::collection::vec;
 use proptest::prelude::*;
 
@@ -168,7 +180,7 @@ const PLACES: [atomos_cache::collection::Place; 2] = [
 /// while it allocates them (measurement 0334), and a weight read in that
 /// instant is not the one the collection reads.
 fn laid(root: &Path, drawn: &[Drawn]) -> Vec<(String, PathBuf, u64, std::time::SystemTime, bool)> {
-    use atomos_cache::roots::{Anchor, Registration, Root, Roots};
+    use atomos_cache::roots::{Registration, Root, Roots};
     use atomos_cache::usage::Reference;
     // Past the grace, whatever is drawn: the grace has tests of its own.
     let oldest = std::time::SystemTime::now()
@@ -327,4 +339,176 @@ fn a_collection_of_thirteen_entries_under_a_cap_short_of_three_blocks_adds_up() 
         (0, 1035, 20797, true),
     ];
     collected_as_laid(&drawn, Some(11_787)).expect("what was kept and freed adds up");
+}
+
+/// How long the magic of an entry kept compressed is, `atomos-cache-zstd`
+/// and a line feed.
+const COMPRESSED_MAGIC: usize = b"atomos-cache-zstd\n".len();
+
+/// Any header an entry is written with: one kept as it is or one kept
+/// compressed, of any lengths.
+fn headers() -> impl Strategy<Value = Header> {
+    prop_oneof![
+        any::<u64>().prop_map(|holds| Header::Plain { holds }),
+        (any::<u64>(), any::<u64>()).prop_map(|(frame, holds)| Header::Compressed { frame, holds }),
+    ]
+}
+
+/// Any build a lease is taken for: its root anchored at an absolute path of
+/// any bytes but the null, at a name a root can have, or at nothing; and
+/// its command's project of any name, or none.
+fn holders() -> impl Strategy<Value = Holder> {
+    let anchors = prop_oneof![
+        vec(1..=u8::MAX, 0..32).prop_map(|path| {
+            let mut absolute = vec![b'/'];
+            absolute.extend(path);
+            Anchor::File(PathBuf::from(std::ffi::OsString::from_vec(absolute)))
+        }),
+        "[A-Za-z0-9_+-][A-Za-z0-9._+-]{0,23}".prop_map(Anchor::Named),
+    ];
+    (
+        proptest::option::of(anchors),
+        proptest::option::of(any::<String>()),
+    )
+        .prop_map(|(anchor, project)| Holder { anchor, project })
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Technique: property, round trip. Oracle: the header's writer -- any
+    /// header written reads back as itself, as long as where its payload
+    /// starts, whatever follows it.
+    #[test]
+    fn any_header_written_reads_back_as_itself_whatever_follows_it(
+        written in headers(),
+        payload in vec(any::<u8>(), 0..64),
+    ) {
+        let mut entry = written.written();
+        prop_assert_eq!(entry.len() as u64, written.start());
+        entry.extend(&payload);
+        prop_assert_eq!(header::read(&entry), Ok(written));
+    }
+
+    /// Technique: property, boundary -- every proper prefix of a written
+    /// header, a crash's cut at every byte. Oracle: `header::read`'s
+    /// documentation -- cut short where the prefix holds its magic whole,
+    /// nobody's where it does not, and never read as another header.
+    #[test]
+    fn every_proper_prefix_of_a_written_header_is_refused_and_never_read_as_another(
+        written in headers(),
+    ) {
+        let bytes = written.written();
+        let magic = match written {
+            Header::Plain { .. } => MAGIC,
+            Header::Compressed { .. } => COMPRESSED_MAGIC,
+        };
+        for cut in 0..bytes.len() {
+            let refused = if cut < magic {
+                header::Error::Foreign
+            } else {
+                header::Error::Cut
+            };
+            prop_assert_eq!(header::read(&bytes[..cut]), Err(refused), "cut at {}", cut);
+        }
+    }
+
+    /// Technique: property, round trip. Oracle: the lease's writer -- any
+    /// holder written reads back as itself.
+    #[test]
+    fn any_lease_s_holder_written_reads_back_as_itself(holder in holders()) {
+        prop_assert_eq!(lease::read(&holder.written()), Ok(holder));
+    }
+
+    /// Technique: property, boundary -- every prefix of a written lease, a
+    /// crash's cut at every byte. Oracle: `lease::read`'s documentation --
+    /// a prefix is refused, or read as a holder written as exactly that
+    /// prefix, its whole lines: never another anchor or another project.
+    #[test]
+    fn every_prefix_of_a_written_lease_reads_as_its_whole_lines_alone(holder in holders()) {
+        let written = holder.written();
+        for cut in 0..=written.len() {
+            // Every byte of a lease's file is ASCII: hexadecimal, or a name
+            // a root can have.
+            let prefix = &written[..cut];
+            match lease::read(prefix) {
+                Ok(read) => prop_assert_eq!(read.written(), prefix, "cut at {}", cut),
+                Err(_) => prop_assert!(!prefix.is_empty() && !prefix.ends_with('\n'), "cut at {}", cut),
+            }
+        }
+    }
+}
+
+/// `seeds` held to the files of the fuzz target `target`'s corpus by the
+/// one compare-or-bless, which `ATOMOS_BLESS=1` writes them by.
+fn seeded(target: &str, seeds: &[(&str, Vec<u8>)]) {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fuzz/corpus")
+        .join(target);
+    for (file, seed) in seeds {
+        golden::held(directory.join(file), seed);
+    }
+}
+
+/// Technique: golden, the seeds of the two fuzz targets. Oracle: the
+/// owners' writers, `Header::written` and `Holder::written`: an entry kept
+/// as it is with its payload, one kept compressed, the shortest and the
+/// longest lengths, and a lease of each line and of both; each with a copy
+/// a crash cut short.
+#[test]
+fn the_seeds_of_the_header_s_and_the_lease_s_fuzz_targets_are_what_their_writers_write() {
+    let compressed = Header::Compressed {
+        frame: 4_096,
+        holds: 1 << 20,
+    }
+    .written();
+    seeded(
+        "read_cache_entry_header",
+        &[
+            (
+                "seed-plain",
+                [Header::Plain { holds: 9 }.written(), b"a payload".to_vec()].concat(),
+            ),
+            ("seed-compressed", compressed.clone()),
+            ("seed-empty", Header::Plain { holds: 0 }.written()),
+            (
+                "seed-largest",
+                Header::Compressed {
+                    frame: u64::MAX,
+                    holds: u64::MAX,
+                }
+                .written(),
+            ),
+            ("seed-cut", compressed[..compressed.len() - 5].to_vec()),
+        ],
+    );
+    let file = Anchor::File(PathBuf::from("/srv/gw.manifest.json"));
+    let both = Holder {
+        anchor: Some(file.clone()),
+        project: Some("office".to_owned()),
+    }
+    .written();
+    let leased = |anchor: Option<&Anchor>, project: Option<&str>| {
+        Holder {
+            anchor: anchor.cloned(),
+            project: project.map(str::to_owned),
+        }
+        .written()
+        .into_bytes()
+    };
+    seeded(
+        "read_cache_lease",
+        &[
+            ("seed-anchor", leased(Some(&file), None)),
+            (
+                "seed-named-and-project",
+                leased(Some(&Anchor::Named("scan".to_owned())), Some("lobby")),
+            ),
+            // A project's name of any text, a line break and a space among
+            // it; and the empty one.
+            ("seed-project", leased(None, Some("office\n2 "))),
+            ("seed-empty-project", leased(None, Some(""))),
+            ("seed-cut", both.as_bytes()[..both.len() - 4].to_vec()),
+        ],
+    );
 }
