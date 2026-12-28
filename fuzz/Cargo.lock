@@ -950,6 +950,7 @@ dependencies = [
  "atomos-calculator-model",
  "atomos-camera-model",
  "atomos-cargo",
+ "atomos-catalogue",
  "atomos-cbor",
  "atomos-ci",
  "atomos-clocks-model",
@@ -1677,18 +1678,23 @@ name = "atomos-node"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-catalogue",
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
  "atomos-init",
  "atomos-journal",
+ "atomos-json",
  "atomos-metrics",
  "atomos-namespace",
+ "atomos-peer",
  "atomos-power",
  "atomos-protobuf",
  "atomos-secret",
+ "atomos-status",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-time-record",
  "atomos-varlink",
  "atomos-vault",
  "atomos-version",
@@ -2466,6 +2472,7 @@ dependencies = [
  "atomos-terminal-text",
  "jiff",
  "serde",
+ "thiserror",
 ]
 
 [[package]]

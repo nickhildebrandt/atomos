@@ -190,6 +190,10 @@ mod power;
 // answered by that unit alone, ending with it (roadmap M22.366, Q-652).
 #[path = "qemu/greeter.rs"]
 mod greeter;
+// The machine's status agent on systemd's socket, answering root and a
+// person each in its tier (decision 0302, roadmap M17.45).
+#[path = "qemu/status.rs"]
+mod status;
 // A machine on its pool: encrypted, its OpenZFS signed, rebooted while it
 // creates it, a mirror without a member, the journal and a router's kept
 // places on it (decisions 0054, 0094; Q-370).

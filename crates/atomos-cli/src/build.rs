@@ -1662,9 +1662,10 @@ mod tests {
             "{:?}",
             read.keys()
         );
-        // The time service, atomos Setup's install program and the power
-        // service, which every machine's modules run (decision 0207, roadmap
-        // M8.29, roadmap M12.104) -- what every image carries but the init,
+        // The time service, atomos Setup's install program, the power
+        // service and the agent, which every machine's modules run (decision
+        // 0207, roadmap M8.29, roadmap M12.104, decision 0302) -- what every
+        // image carries but the init,
         // which the engine lays -- read for each; said apart from those a
         // condition brings.
         for every in atomos_programs::every_image() {
@@ -1781,7 +1782,8 @@ mod tests {
             ]
         );
         // A machine of a project that names a receiver, whose vault opens
-        // at boot, ships its journal.
+        // at boot, ships its journal -- by the agent every machine runs,
+        // said above.
         let shipping = atomos_config::recommended::on(
             "domain: office.example.com\ntelemetry:\n  to: \
              https://telemetry.office.example.com:4318\n",
@@ -1790,10 +1792,7 @@ mod tests {
         .expect("it reads");
         assert_eq!(
             shipped(&shipping),
-            [
-                service(&atomos_programs::KEYRING, 0o755),
-                service(&atomos_programs::NODE, 0o755)
-            ]
+            [service(&atomos_programs::KEYRING, 0o755)]
         );
         // One that keeps its domain by DynDNS, over its uplink.
         let keeping = atomos_config::recommended::on(
@@ -1882,6 +1881,10 @@ mod tests {
             },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::POWER,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::NODE,
                 path: std::path::PathBuf::from("/bin/true"),
             },
         ];
@@ -2523,8 +2526,8 @@ mod tests {
 
     /// The programs `names` taken, each with what every machine's modules
     /// run: every image's programs but the init, which the boot carries --
-    /// the time service, atomos Setup's install program and the power
-    /// service.
+    /// the time service, atomos Setup's install program, the power service
+    /// and the agent.
     fn taken(names: &[&str]) -> atomos_engine::deliver::Programs {
         names
             .iter()
@@ -2603,24 +2606,31 @@ mod tests {
             names(&lists),
             [
                 ("atomos-init".to_owned(), "thiserror".to_owned()),
+                ("atomos-node".to_owned(), "prost".to_owned()),
                 ("atomos-pools".to_owned(), "libc".to_owned()),
                 ("atomos-power".to_owned(), "rustix".to_owned()),
                 ("atomos-time".to_owned(), "serde".to_owned())
             ]
         );
         // Taken, its list is read; the pools not taken, theirs is not.
-        let programs = taken(&[&beside[..], &[atomos_programs::NODE.name]].concat());
+        let programs = taken(&[&beside[..], &[atomos_programs::REFLECT.name]].concat());
         let lists = super::built_from(&asked, (&booted, &programs)).expect("read");
         assert_eq!(
             lists.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["atomos-init", "atomos-node", "atomos-power", "atomos-time"]
+            [
+                "atomos-init",
+                "atomos-node",
+                "atomos-power",
+                "atomos-reflect",
+                "atomos-time"
+            ]
         );
-        // Only what every machine's modules run taken, the time service and
-        // the power service: their lists and the init's.
+        // Only what every machine's modules run taken, the time service,
+        // the power service and the agent: their lists and the init's.
         let lists = super::built_from(&asked, (&booted, &taken(&[]))).expect("read");
         assert_eq!(
             lists.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["atomos-init", "atomos-power", "atomos-time"]
+            ["atomos-init", "atomos-node", "atomos-power", "atomos-time"]
         );
         // The desktop's programs, by the lists beside its directory.
         let lists = crate::program::desktop_crates(
@@ -2641,6 +2651,7 @@ mod tests {
             names(&lists),
             [
                 ("atomos-init".to_owned(), "thiserror".to_owned()),
+                ("atomos-node".to_owned(), "prost".to_owned()),
                 ("atomos-power".to_owned(), "rustix".to_owned()),
                 ("atomos-reflect".to_owned(), "hex".to_owned()),
                 ("atomos-time".to_owned(), "serde".to_owned())

@@ -352,6 +352,9 @@ atomos-signer = { workspace = true }
 # its time from the kernel's start to the compositor serving, with each
 # percentile's confidence sequence (measurement 0208).
 atomos-statistics = { workspace = true }
+# The status a booted machine's agent answers on `de.ts13.atomos.Status`,
+# read back as the tier it was told to (decision 0302, roadmap M17.45).
+atomos-status = { workspace = true }
 # A client's name the compositor's attribution of frames says, read back
 # whole from atomos's one quoted form of another's text (roadmap M22.616).
 atomos-terminal-text = { workspace = true }
