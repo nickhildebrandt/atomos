@@ -274,7 +274,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | --- | --- | --- | --- | --- |
 | `NetworkManager-wait-online.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | what waits for the network to be online waits for NetworkManager to say it is |
 | `NetworkManager.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383) |
-| `atomos-ask-password-serial.service` | the machine's | keyring | with `atomos-keyring.service` | the keyring may ask for the vault's password, on the serial line too |
+| `atomos-ask-password-serial.service` | the machine's | keyring | by its path unit |  |
 | `atomos-backup-delegation.service` | the machine's | backup | at every boot, `multi-user.target` | the datasets the backup needs and its accounts' powers over each pool stand once the pool is imported |
 | `atomos-backup-endpoint.service` | the machine's | backup | at every boot, `multi-user.target` | the hub, or a machine fetching its backups back, connects when its own schedule says |
 | `atomos-backup-mark-data.service` | the machine's | backup | when another unit or a program asks for it |  |
@@ -359,10 +359,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-update-reboot.service` | the machine's | updates | when another unit or a program asks for it |  |
 | `atomos-update-receive@.service` | the machine's | updates | by its socket, an instance for each connection |  |
 | `atomos-update-report@.service` | the machine's | updates | by its socket, an instance for each connection |  |
-| `atomos-vault-directory.service` | the machine's | keyring | when another unit or a program asks for it |  |
-| `atomos-vault-mark.service` | the machine's | keyring | at every boot, `multi-user.target` | the TPM's mark is retried at every start until it holds |
-| `atomos-vault-open.service` | the machine's | keyring | at every boot, `sysinit.target` | the vault's passphrase atomos-init handed on is opened before the keyring starts |
-| `atomos-vault-seal.service` | the machine's | keyring | at every boot, `multi-user.target` | a passphrase the keyring left to seal is sealed at the start it was made |
+| `atomos-vault-opened.service` | the machine's | keyring | at every boot, `multi-user.target` | what needs a secret of the vault is held back at every start until the vault is open |
 | `atomos-wake.service` | the machine's | desktop | by its socket |  |
 | `atomos-zfs-arc.service` | the machine's | storage | at every boot, `local-fs.target` | the ARC is held to its share before any pool is read |
 | `console-setup.service` | the machine's | keyboard | as its package's `[Install]` says, enabled by the image's preset | every console shows the machine's font and takes its keyboard's layout once the system is up |
