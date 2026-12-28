@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	ce45859e838524af
+inputs	9fa82f42e6966793
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -76,8 +76,6 @@ workspace	atomos-cryptography 0.1.0	-
 workspace	atomos-cryptography 0.1.0	audit,tpm
 workspace	atomos-cyclonedx 0.1.0	-
 workspace	atomos-cyclonedx-form 0.1.0	-
-workspace	atomos-database-terms 0.1.0	-
-workspace	atomos-db 0.1.0	-
 workspace	atomos-dbus 0.1.0	-
 workspace	atomos-debian 0.1.0	-
 workspace	atomos-desktop-entry 0.1.0	-
@@ -322,7 +320,6 @@ workspace	brotli 9.1.6	alloc-stdlib,std
 workspace	brotli-decompressor 6.4.2	alloc-stdlib,std
 workspace	bytemuck 1.25.2	bytemuck_derive,derive,extern_crate_alloc,min_const_generics
 workspace	bytemuck_derive 1.12.1	-
-workspace	byteorder 1.5.1	default,std
 workspace	byteorder-lite 0.1.0	default,std
 workspace	bytes 1.12.1	default,std
 workspace	bzip2 0.6.1	bzip2-sys
@@ -346,24 +343,14 @@ workspace	cpufeatures 0.3.1	-
 workspace	crc32fast 1.5.2	default,std
 workspace	crypto-common 0.2.2	-
 workspace	darling 0.20.11	default,suggestions
-workspace	darling 0.24.1	default,suggestions
 workspace	darling_core 0.20.11	strsim,suggestions
-workspace	darling_core 0.24.1	strsim,suggestions
 workspace	darling_macro 0.20.11	-
-workspace	darling_macro 0.24.1	-
 workspace	derive_builder 0.20.2	default,std
 workspace	derive_builder_core 0.20.2	lib_has_std
 workspace	derive_builder_macro 0.20.2	lib_has_std
-workspace	diesel 2.4.1	postgres_backend,std
-workspace	diesel_attribute_parser 0.1.0	default
-workspace	diesel_derives 2.4.1	default,postgres
-workspace	diesel_table_macro_syntax 0.4.0	-
 workspace	digest 0.11.3	alloc,block-api,default,oid
 workspace	downcast-rs 1.2.1	default,std
-workspace	downcast-rs 2.0.2	-
-workspace	dsl_auto_type 0.3.0	-
 workspace	ego-tree 0.11.1	-
-workspace	either 1.19.0	default,std
 workspace	either 1.19.0	std,use_std
 workspace	elasticlunr-rs 3.1.0	-
 workspace	enumflags2 0.7.12	-
@@ -551,7 +538,6 @@ workspace	smallvec 1.16.7	-
 workspace	smallvec 1.16.7	const_generics,const_new,union,write
 workspace	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
-workspace	sqlstate 0.2.0	-
 workspace	stable_deref_trait 1.2.1	alloc
 workspace	stacker 0.1.25	-
 workspace	static_assertions 1.1.0	-
@@ -692,8 +678,6 @@ workspace-tests	atomos-cryptography 0.1.0	-
 workspace-tests	atomos-cryptography 0.1.0	audit,tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
 workspace-tests	atomos-cyclonedx-form 0.1.0	-
-workspace-tests	atomos-database-terms 0.1.0	-
-workspace-tests	atomos-db 0.1.0	-
 workspace-tests	atomos-dbus 0.1.0	-
 workspace-tests	atomos-debian 0.1.0	-
 workspace-tests	atomos-desktop-entry 0.1.0	-
@@ -938,7 +922,6 @@ workspace-tests	brotli 9.1.6	alloc-stdlib,std
 workspace-tests	brotli-decompressor 6.4.2	alloc-stdlib,std
 workspace-tests	bytemuck 1.25.2	bytemuck_derive,derive,extern_crate_alloc,min_const_generics
 workspace-tests	bytemuck_derive 1.12.1	-
-workspace-tests	byteorder 1.5.1	default,std
 workspace-tests	byteorder-lite 0.1.0	default,std
 workspace-tests	bytes 1.12.1	default,std
 workspace-tests	bzip2 0.6.1	bzip2-sys
@@ -965,24 +948,14 @@ workspace-tests	cpufeatures 0.3.1	-
 workspace-tests	crc32fast 1.5.2	default,std
 workspace-tests	crypto-common 0.2.2	-
 workspace-tests	darling 0.20.11	default,suggestions
-workspace-tests	darling 0.24.1	default,suggestions
 workspace-tests	darling_core 0.20.11	strsim,suggestions
-workspace-tests	darling_core 0.24.1	strsim,suggestions
 workspace-tests	darling_macro 0.20.11	-
-workspace-tests	darling_macro 0.24.1	-
 workspace-tests	derive_builder 0.20.2	default,std
 workspace-tests	derive_builder_core 0.20.2	lib_has_std
 workspace-tests	derive_builder_macro 0.20.2	lib_has_std
-workspace-tests	diesel 2.4.1	i-implement-a-third-party-backend-and-opt-into-breaking-changes,postgres_backend,std
-workspace-tests	diesel_attribute_parser 0.1.0	default
-workspace-tests	diesel_derives 2.4.1	default,postgres
-workspace-tests	diesel_table_macro_syntax 0.4.0	-
 workspace-tests	digest 0.11.3	alloc,block-api,default,oid
 workspace-tests	downcast-rs 1.2.1	default,std
-workspace-tests	downcast-rs 2.0.2	-
-workspace-tests	dsl_auto_type 0.3.0	-
 workspace-tests	ego-tree 0.11.1	-
-workspace-tests	either 1.19.0	default,std
 workspace-tests	either 1.19.0	std,use_std
 workspace-tests	elasticlunr-rs 3.1.0	-
 workspace-tests	enumflags2 0.7.12	-
@@ -1172,7 +1145,6 @@ workspace-tests	smallvec 1.16.7	const_generics,const_new,union
 workspace-tests	smallvec 1.16.7	const_generics,const_new,union,write
 workspace-tests	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
-workspace-tests	sqlstate 0.2.0	-
 workspace-tests	stable_deref_trait 1.2.1	alloc
 workspace-tests	stacker 0.1.25	-
 workspace-tests	static_assertions 1.1.0	-
@@ -1297,7 +1269,6 @@ release	atomos-crc 0.1.0	-
 release	atomos-cryptography 0.1.0	-
 release	atomos-cryptography 0.1.0	audit
 release	atomos-cyclonedx-form 0.1.0	-
-release	atomos-database-terms 0.1.0	-
 release	atomos-dbus 0.1.0	-
 release	atomos-debian 0.1.0	-
 release	atomos-desktop-entry 0.1.0	-
@@ -1748,7 +1719,6 @@ atomos-cli	atomos-connection-table 0.1.0	-
 atomos-cli	atomos-crc 0.1.0	-
 atomos-cli	atomos-cryptography 0.1.0	-
 atomos-cli	atomos-cyclonedx-form 0.1.0	-
-atomos-cli	atomos-database-terms 0.1.0	-
 atomos-cli	atomos-dbus 0.1.0	-
 atomos-cli	atomos-debian 0.1.0	-
 atomos-cli	atomos-desktop-entry 0.1.0	-
@@ -1892,7 +1862,6 @@ atomos-cli	libz-sys 1.1.33	-
 atomos-cli	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 atomos-cli	log 0.4.34	alloc,std
 atomos-cli	memchr 2.8.3	alloc,default,std
-atomos-cli	memchr 2.8.3	alloc,std
 atomos-cli	netlink-packet-core 0.9.0	-
 atomos-cli	netlink-packet-route 0.34.0	-
 atomos-cli	netlink-packet-sock-diag 0.5.0	-
@@ -1972,7 +1941,6 @@ atomos-manual-build	atomos-connection-table 0.1.0	-
 atomos-manual-build	atomos-crc 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	-
 atomos-manual-build	atomos-cyclonedx-form 0.1.0	-
-atomos-manual-build	atomos-database-terms 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-
 atomos-manual-build	atomos-debian 0.1.0	-
 atomos-manual-build	atomos-desktop-entry 0.1.0	-

@@ -129,8 +129,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:6880,6886"]
-check:
-  command: [make, check]
 outputs:
   runtime:
     - file: /usr/lib/liblzma.so.5.8.5

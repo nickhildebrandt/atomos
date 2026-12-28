@@ -17,8 +17,6 @@
 # (D-20261223-0309). The format has no part for "installed by the release,
 # shipped by none": they are listed under development so that the install
 # is held to them and no image ships them.
-# The release has no test suite: `make check` runs no test (evidence: 0
-# PASS/FAIL lines), so the recipe's check is none, with that reason.
 # Licence: COPYING is BSD-3-Clause; des_impl.c, the one LGPL-2.1-or-later
 # file, is compiled only with AUTH_DES (src/Makefile.am:41-43), off here.
 name: libtirpc
@@ -83,8 +81,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:4420,4426"]
-check:
-  none: "the release has no test suite: no Makefile.am of 1.3.8 names TESTS or check_PROGRAMS, and make check runs nothing (the evidence build, 2026-12-24)"
 outputs:
   runtime:
     - file: /usr/lib/libtirpc.so.3.0.0

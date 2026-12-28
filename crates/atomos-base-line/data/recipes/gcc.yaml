@@ -182,8 +182,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:5036,5042", configure:3004-3013]
-check:
-  none: "its suite needs DejaGnu, which the environment is not laid with; what it builds for the line -- the C library -- runs its own suite in its pass"
 # Nothing of it ships: its programs stay tools, and the runtime every
 # program links is llvm-runtimes' (D-20261227-0946). What its passes
 # install into the tools (under their prefix, /tools) for the passes after

@@ -47,7 +47,6 @@ fn plan(steps: Vec<Step>) -> Plan {
         steps,
         outputs: Outputs::default(),
         effective: None,
-        check: Vec::new(),
     }
 }
 

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The line's Go recipe, k3s, planned: each program built offline with its
-//! Go alone, its check, its tag, commit and date taken from the release,
-//! Go's record and each program's symbols held; and a Go recipe that
-//! contradicts itself refused.
-
-use std::fmt::Write as _;
+//! Go alone, its tag, commit and date taken from the release, Go's record
+//! and each program's symbols held; and a Go recipe that contradicts
+//! itself refused.
 
 use atomos_base_line::BASE;
 use atomos_recipe::effective::Format;
@@ -13,7 +11,7 @@ use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::PROFILE;
 use atomos_recipe::{Recipe, read};
 
-use super::{file_of, keys, recipe, switch_blocks};
+use super::{file_of, recipe, switch_blocks};
 
 /// Requirement: a Go recipe builds each program with the profile's flags
 /// (`-buildmode=pie`), its tags and the strings its link sets, with the Go
@@ -113,140 +111,6 @@ fn a_go_recipe_builds_each_program_offline_with_its_go_alone() {
             "link /destination/usr/bin/containerd -> k3s"
         ]
     );
-}
-
-/// Requirement: k3s's check runs its unit tests of every package below
-/// `pkg` but the seven measured not to pass where a build runs, each named
-/// with its reason, so that a package k3s adds later is tested by itself;
-/// built with the build's own tags, apart from the build, once it is held
-/// and installed ([`atomos_recipe::plan::Plan::check`]; the coordinator's
-/// ruling on M24.74, item 5).
-/// Technique: example of the line's Go recipe, and it varied (a Go recipe
-/// with no tags). Oracle: the ruling, and `go help test`, `go help list`.
-#[test]
-fn k3s_s_check_tests_every_package_below_pkg_but_seven() {
-    let k3s = recipe("k3s");
-    let atomos_recipe::system::Check::Go(tests) = &k3s.check else {
-        panic!("{}", k3s.check);
-    };
-    assert_eq!(tests.packages.as_str(), "./pkg/...");
-    let excepted: Vec<&str> = tests
-        .except
-        .iter()
-        .map(|exception| exception.package.as_str())
-        .collect();
-    assert_eq!(
-        excepted,
-        [
-            "agent/loadbalancer",
-            "clientaccess",
-            "daemons/control",
-            "etcd",
-            "etcd/s3",
-            "etcd/store",
-            "flock"
-        ]
-        .map(|package| format!("github.com/k3s-io/k3s/pkg/{package}"))
-    );
-    let planned = plan(&k3s, &BASE);
-    assert!(
-        planned
-            .steps
-            .iter()
-            .any(|step| matches!(step, Step::Hold { .. }))
-    );
-    let [
-        Step::GoTests {
-            directory,
-            list,
-            test,
-            except,
-        },
-    ] = &planned.check[..]
-    else {
-        panic!("{:?}", planned.check);
-    };
-    assert_eq!(directory, "/source");
-    // Built as the program is: the profile's flags (those before
-    // -buildvcs=false) and the build's tags; listed with the tags.
-    let built = planned
-        .steps
-        .iter()
-        .find_map(|step| match step {
-            Step::Run { command, .. } if command[..2] == ["go", "build"] => Some(command),
-            _ => None,
-        })
-        .expect("the build");
-    let flags = built
-        .iter()
-        .skip(2)
-        .take_while(|word| *word != "-buildvcs=false");
-    let tags = built
-        .iter()
-        .find(|word| word.starts_with("-tags="))
-        .expect("the build's tags");
-    assert_eq!(flags.clone().collect::<Vec<_>>(), ["-buildmode=pie"]);
-    assert_eq!(list, &["go", "list", tags, "./pkg/..."]);
-    let expected: Vec<&String> = flags.chain([tags]).collect();
-    assert_eq!(test[..2], ["go", "test"]);
-    assert_eq!(test.iter().skip(2).collect::<Vec<_>>(), expected);
-    assert_eq!(except, &excepted);
-    // A Go recipe that enables no tag tests with none: each tag's switch,
-    // its line and the two after it, taken away.
-    let mut left = 0;
-    let mut untagged = String::new();
-    for line in include_str!("../../data/recipes/k3s.yaml").lines() {
-        if left > 0 {
-            left -= 1;
-        } else if line.starts_with("      - enable: ") && line != "      - enable: cgo" {
-            left = 2;
-        } else {
-            writeln!(untagged, "{line}").expect("written");
-        }
-    }
-    let planned = plan(&read("k3s", &untagged).expect("a recipe"), &BASE);
-    let tested = planned
-        .check
-        .iter()
-        .find_map(|step| match step {
-            Step::GoTests { list, test, .. } => Some((list.clone(), test.clone())),
-            _ => None,
-        })
-        .expect("the tests");
-    assert_eq!(tested.0, ["go", "list", "./pkg/..."]);
-    assert_eq!(tested.1, ["go", "test", "-buildmode=pie"]);
-    // Tests that leave nothing out are said without a list.
-    let every = Step::GoTests {
-        directory: "/source".to_owned(),
-        list: ["go", "list", "./..."].map(str::to_owned).to_vec(),
-        test: ["go", "test"].map(str::to_owned).to_vec(),
-        except: Vec::new(),
-    };
-    assert_eq!(
-        every.to_string(),
-        "test in /source: go test with each package go list ./... prints"
-    );
-}
-
-/// Requirement: the reason a package is left out of Go's tests is the
-/// review's text, not the build's: it changes no recipe's key; an
-/// exception taken away, which tests one more package, does (the key's
-/// rule: its every command, and not its reasons). Technique: the line's Go
-/// recipe varied. Oracle: `Keyed::check`'s documentation (the check's key
-/// of its own).
-#[test]
-fn an_exception_s_reason_changes_no_key_and_an_exception_taken_away_does() {
-    let text = include_str!("../../data/recipes/k3s.yaml");
-    let key = |text: &str| keys(&read("k3s", text).expect("a recipe"));
-    let reasoned = text.replace("network is unreachable", "no network");
-    assert_ne!(reasoned, text);
-    assert_eq!(key(&reasoned), key(text));
-    let flock = "      - package: github.com/k3s-io/k3s/pkg/flock\n";
-    let fewer = text.replace(flock, "").replace(
-        "        reason: \"Test_UnitFlock reads",
-        "#        reason: \"Test_UnitFlock reads",
-    );
-    assert_ne!(key(&fewer).1, key(text).1);
 }
 
 /// Requirement: what k3s's own build reads from its git checkout -- the
@@ -485,13 +349,11 @@ fn a_go_recipe_without_cgo_compiles_no_c_and_builds_in_its_directory() {
 }
 
 /// Requirement: a Go recipe is refused where it contradicts itself: a
-/// file it installs with no `from` saying where its build left it, a
-/// directory of its build installed whole, and Go's tests as the check of
-/// another kind's build. Technique: breakers of the line's own recipes.
-/// Oracle: the module's rules.
+/// file it installs with no `from` saying where its build left it, and a
+/// directory of its build installed whole. Technique: breakers of the
+/// line's own recipes. Oracle: the module's rules.
 #[test]
 fn a_go_recipe_that_contradicts_itself_is_refused_at_its_line() {
-    let openssl = include_str!("../../data/recipes/openssl.yaml");
     let k3s = include_str!("../../data/recipes/k3s.yaml");
     for (name, text, says) in [
         // Go installs nothing itself either: each file says where its build
@@ -505,12 +367,6 @@ fn a_go_recipe_that_contradicts_itself_is_refused_at_its_line() {
             "k3s",
             format!("{k3s}    - directory: /usr/share/k3s\n"),
             "install nothing themselves",
-        ),
-        // Go's tests are a Go build's check alone.
-        (
-            "openssl",
-            openssl.replace("  command: [make, test]\n", "  go:\n    packages: ./...\n"),
-            "go's tests are the check of a go build alone, and this build is make's",
         ),
     ] {
         let refused = read(name, &text).expect_err(says);

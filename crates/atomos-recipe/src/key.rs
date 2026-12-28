@@ -12,7 +12,7 @@
 //! | Part | What it holds |
 //! | --- | --- |
 //! | `source` | the recipe's name and version, its release's pin -- a file's SHA-256 and size, or a commit's content -- every pinned crate's SHA-256, and the pin of every release unpacked beside it |
-//! | `plan` | the plan's build, printed: every variable -- the release's `SOURCE_DATE_EPOCH` among them -- every command, every output, and where the effective switches are read from; not its check |
+//! | `plan` | the plan's build, printed: every variable -- the release's `SOURCE_DATE_EPOCH` among them -- every command, every output, and where the effective switches are read from |
 //! | `line` | the processor's baseline and the build profile, as words |
 //! | `protocol` | the epoch of the code that carries a plan out: how a step of the plan runs, what the sandbox shows the build, and how its result is taken back out (decision 0056's "the engine's code that ran it"); the narrow epoch of the runner's own crate, which links none of the line's recipes (M24.4); never a module's epoch, nor the whole engine's |
 //! | `environment` | the output digest of the build environment: the tools every recipe runs |
@@ -31,12 +31,6 @@
 //! kept says which of its parts changed, with both digests
 //! ([`Key::changed`]) -- the reason a build gives for running a recipe
 //! again.
-//!
-//! **The check has a key of its own** ([`Keyed::check`]): the recipe's key,
-//! the check as planned, and the output digest of every input and of the
-//! environment. A change to an input's code that keeps its interface
-//! rebuilds nothing that only links against it, and runs the check of
-//! each such recipe again, against what it will load.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -300,13 +294,12 @@ pub struct Place {
     pub executable: bool,
 }
 
-/// A recipe keyed: its key, its check's key, and what its build is laid
-/// with -- each worked out from the one value it is given, so that what is
-/// laid is what the key holds.
+/// A recipe keyed: its key and what its build is laid with -- each worked
+/// out from the one value it is given, so that what is laid is what the
+/// key holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Keyed {
     key: Key,
-    check: Option<Key>,
     places: Vec<Place>,
     compilers: Vec<(&'static str, Digest)>,
     environment: Environment,
@@ -317,12 +310,6 @@ impl Keyed {
     #[must_use]
     pub fn key(&self) -> &Key {
         &self.key
-    }
-
-    /// Its check's key: none for a recipe that runs no check.
-    #[must_use]
-    pub fn check(&self) -> Option<&Key> {
-        self.check.as_ref()
     }
 
     /// Every input's place, in the order the recipe names its inputs.
@@ -450,7 +437,6 @@ pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, U
         ));
     }
     let mut places = Vec::new();
-    let mut outputs = Vec::new();
     for input in &recipe.inputs {
         let artefact = given
             .inputs
@@ -465,7 +451,6 @@ pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, U
         };
         let named = format!("input {}", input.recipe);
         parts.push(part(&named, &[input.used.word().as_bytes(), read]));
-        outputs.push(part(&named, &[&artefact.output]));
         places.push(Place {
             path: format!("{INPUTS}/{}", input.recipe),
             recipe: input.recipe.clone(),
@@ -473,23 +458,8 @@ pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, U
             executable: input.used == Use::Run,
         });
     }
-    let key = Key::of("atomos recipe", parts);
-    let check = (!planned.check.is_empty()).then(|| {
-        let checked = planned.check_text();
-        let mut parts = vec![
-            Part {
-                name: "build".to_owned(),
-                digest: key.digest,
-            },
-            part("check", &[checked.as_bytes()]),
-            part("environment", &[&given.environment.output]),
-        ];
-        parts.extend(outputs);
-        Key::of("atomos recipe check", parts)
-    });
     Ok(Keyed {
-        key,
-        check,
+        key: Key::of("atomos recipe", parts),
         places,
         compilers: laid,
         environment: *given.environment,
