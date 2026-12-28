@@ -2208,10 +2208,16 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
     model.act(atomos_shell_model::quick_settings::Action::Suspend);
     drained();
     assert!(!model.can_suspend());
+    the_settings_button_follows_their_entry(&state);
+}
+
+/// The system row's Settings button on `state`: none on a machine without
+/// the Settings, and shown without an icon where their entry names none.
+fn the_settings_button_follows_their_entry(state: &State) {
     // A machine without the Settings: the system row has no button for
     // them.
     let bare = QuickSettings::with_settings(None);
-    let (window, menu) = quick_settings_window(&bare, &state);
+    let (window, menu) = quick_settings_window(&bare, state);
     // The Settings' button holds their icon alone; the battery's, which
     // opens them too, its icon and its charge.
     let settings = descendants(menu.upcast_ref())
@@ -2237,7 +2243,7 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
     let iconless = gio_unix::DesktopAppInfo::from_keyfile(&entry)
         .unwrap_or_else(|| panic!("the entry not read"));
     let plain = QuickSettings::with_settings(Some(iconless.upcast_ref()));
-    let (window, menu) = quick_settings_window(&plain, &state);
+    let (window, menu) = quick_settings_window(&plain, state);
     let button = descendants(menu.upcast_ref())
         .into_iter()
         .find(|widget| {
