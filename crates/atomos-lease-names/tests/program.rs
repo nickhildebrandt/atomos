@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-lease-names` as its unit runs it: ready once it told the
-//! resolver what the machine's leases are named -- on a build machine,
+//! resolver what the machine's leases are named -- on a build host,
 //! which serves no network, nothing -- reloaded by systemd's `SIGHUP` as
 //! `Type=notify-reload` reloads it (`RELOADING=1` with the monotonic
 //! clock's time, then `READY=1`), and ended by its `SIGTERM` with 0.
@@ -63,7 +63,7 @@ fn the_program_is_ready_reloaded_by_its_hangup_and_ended_by_its_stop() {
         .wait_with_output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-    // No network of the build machine's is served: its file of names is
+    // No network of the build host's is served: its file of names is
     // said not to be there, once, and nothing else is.
     let said = String::from_utf8_lossy(&output.stderr);
     assert_eq!(

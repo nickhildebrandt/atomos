@@ -234,7 +234,7 @@ mod tests {
 
     use super::{Error, Pressure, Resource, Share, Stalls, read};
 
-    /// A group's `cpu.pressure` as Linux 6.12 wrote it on a build machine,
+    /// A group's `cpu.pressure` as Linux 6.12 wrote it on a build host,
     /// for a group whose program waited 12.4 s for a processor held by four
     /// others (measurement 0530).
     const WRITTEN: &str = "some avg10=78.12 avg60=31.04 avg300=7.66 total=12377402\n\

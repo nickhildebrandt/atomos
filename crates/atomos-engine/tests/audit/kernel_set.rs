@@ -513,7 +513,7 @@ fn a_request_a_blacklist_defeats_is_a_defect_of_a_module_s_alone() {
 
 /// Verifies: REQ-RESOURCE-70. Technique: scenario -- the files a
 /// distribution's components ship into the three directories, as
-/// Debian 13 ships them (measured on a build machine, 2026-12-29:
+/// Debian 13 ships them (measured on a build host, 2026-12-29:
 /// systemd's `50-default.conf` and `50-pid-max.conf`, bubblewrap's,
 /// kmod's `aliases.conf`, `fbdev-blacklist.conf`, systemd's and mdadm's
 /// `modprobe.d` files), beside the hardening's parameters on a machine

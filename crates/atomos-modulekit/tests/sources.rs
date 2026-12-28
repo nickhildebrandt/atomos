@@ -244,7 +244,7 @@ fn a_source_that_climbs_out_of_the_configurations_directory_is_refused() {
 /// to a file that is there.
 #[test]
 fn an_absolute_source_is_refused_though_the_file_is_there() {
-    // A configuration takes no file from the build machine
+    // A configuration takes no file from the build host
     // (D-20261224-1424-2): the file being there does not make it the
     // project's.
     let workspace = Workspace::new("absolute");
@@ -254,7 +254,7 @@ fn an_absolute_source_is_refused_though_the_file_is_there() {
     let Err(Error::Unusable { why, .. }) = workspace.sources().read(&path.to_string_lossy()) else {
         panic!("an absolute path is no file of the project");
     };
-    assert!(why.contains("build machine"), "{why}");
+    assert!(why.contains("build host"), "{why}");
 }
 
 /// Verifies: REQ-RESOURCE-84. Technique: fault-injection -- a directory
