@@ -1834,22 +1834,22 @@ which the RFC allows and OpenSSH never does, or a line before its
 identification longer than the RFC's 255 bytes, is not audited.
 
 What it holds a server to is the cut atomos's own server offers, decided in
-[ssh](../modules/ssh.md#cut-to-atomos) -- deliberately narrow, as the TLS
-checker is:
+[ssh](../modules/ssh.md#the-algorithms-of-the-register) from the
+cryptography register -- deliberately narrow, as the TLS checker is:
 
 | Asked | Holds where |
 | --- | --- |
 | Its identification | it speaks SSH 2.0 alone; `SSH-1.99` speaks SSH 1 beside it |
-| Its key exchanges | each is one of the cut's post-quantum hybrids -- `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` -- so that no session recorded now can be read with a quantum computer later ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)); `ext-info-s` (RFC 8308) and the strict marker below are no key exchange and pass |
+| Its key exchanges | each is the cut's post-quantum hybrid, `mlkem768x25519-sha256`, so that no session recorded now can be read with a quantum computer later ([decision 0066](../decisions/0066-post-quantum-key-exchange.md); D-20261227-1555-8); `ext-info-s` (RFC 8308) and the strict marker below are no key exchange and pass |
 | `kex-strict-s-v00@openssh.com` | it is offered: the key exchange is held strict, OpenSSH's answer to the Terrapin attack (CVE-2023-48795) |
 | Its host keys | each is Ed25519 (RFC 8709), `ssh-ed25519` or its certificate `ssh-ed25519-cert-v01@openssh.com`: the one host key atomos makes (Q-128) |
-| Its ciphers, each way | each is `aes256-gcm@openssh.com` or `aes128-gcm@openssh.com` |
-| Its MACs, each way | each is `hmac-sha2-512-etm@openssh.com` or `hmac-sha2-256-etm@openssh.com` |
+| Its ciphers, each way | each is `aes256-gcm@openssh.com` |
+| Its MACs, each way | each is `hmac-sha2-512-etm@openssh.com` |
 | Its compression, each way | it is `none`: zlib in the server is more code a client can feed |
 
 A list with nothing in it is a finding of its own -- `(key) none is
 offered` -- and so is any name the cut does not name, however safe it is
-elsewhere: `(enc) aes256-ctr: outside the cut, aes256-gcm@openssh.com,aes128-gcm@openssh.com`.
+elsewhere: `(enc) aes256-ctr: outside the cut, aes256-gcm@openssh.com`.
 The cut is the prober's own data (`crates/atomos-testd/data/ssh-*`),
 compiled in, since the prober depends on none of the build's crates; a
 test of the daemon's holds each list to the line the build writes into
