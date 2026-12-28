@@ -145,6 +145,7 @@ pub mod acts;
 pub mod arc;
 pub mod configuration;
 mod creating;
+pub mod datasets;
 mod labels;
 pub mod members;
 pub mod record;

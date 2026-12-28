@@ -4,6 +4,7 @@
 //! in `zfs_error_t` and the description libzfs gives it; or the kernel's,
 //! by its errno or its name in `zfs_errno_t` -- never a text to match.
 
+use atomos_zfs_model::answer::Unread;
 use atomos_zfs_model::nvlist::{Malformed, Unencodable};
 use atomos_zfs_model::state::{Incomplete, Scan, Scanned};
 
@@ -146,6 +147,9 @@ pub enum Error {
     /// A pool's configuration lacks what a pool's holds.
     #[error("a pool's configuration could not be read")]
     Incomplete(#[from] Incomplete),
+    /// An answer of ZFS's not of the form it answers in.
+    #[error("an answer of ZFS's could not be read")]
+    Answer(#[from] Unread),
 }
 
 impl Error {

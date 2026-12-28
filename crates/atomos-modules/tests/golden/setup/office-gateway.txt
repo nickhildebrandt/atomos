@@ -207,6 +207,7 @@ enable sshd-keygen.service
 enable atomos-device-errors-system.timer
 enable atomos-pool-create-system.service
 enable atomos-pool-import-system.service
+enable atomos-pool-lost-system.service
 enable atomos-pool-reserve-system.service
 enable atomos-pool-room-system.timer
 enable atomos-scrub-system.timer

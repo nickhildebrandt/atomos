@@ -505,6 +505,13 @@ pub fn key_unit(pool: &str) -> String {
     format!("atomos-pool-key-{pool}.service")
 }
 
+/// The unit without root that says each dataset the pool `pool` lost
+/// (roadmap M19.68): `atomos-pools lost`.
+#[must_use]
+pub fn lost_unit(pool: &str) -> String {
+    format!("atomos-pool-lost-{pool}.service")
+}
+
 /// The unit that reserves room on the state pool `pool` for the datasets
 /// the machine cannot do without -- the journal's and the device vault's
 /// -- so that nothing else filling the pool takes it (Q-287).

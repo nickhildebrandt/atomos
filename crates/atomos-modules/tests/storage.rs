@@ -549,6 +549,60 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     assert!(import.contains("system/atomos-journal"), "{import}");
 }
 
+/// Verifies: REQ-ZFS-20. Technique: specification. Oracle: specification
+/// (`atomos_pools_model::datasets::held`, the program's own names; the
+/// coordinator's rulings 2 (a) and 3 (b) of 2026-12-27). Each act of a
+/// pool that gives it datasets -- its import, its key units, the early key's
+/// -- is given the directory it lays its facts in, kept past it; each
+/// dataset's mount asserts that its fact is not there, at the path the
+/// program lays it; and the pool's unit without root says what it lost once
+/// every such act has run, at every start.
+#[test]
+fn a_dataset_the_pool_lost_is_held_by_its_mount_s_assertion_and_said_without_root() {
+    use atomos_pools_model::datasets::held;
+    let image = build(ENCRYPTED_FIRST, &Recording::default());
+    let runtime = format!(
+        "RuntimeDirectory={}\nRuntimeDirectoryPreserve=yes\n",
+        held::RUNTIME
+    );
+    for act in [
+        "atomos-pool-import-system.service",
+        "atomos-pool-key-system.service",
+        "atomos-early-key.service",
+    ] {
+        let unit = text(&image, &format!("/etc/systemd/system/{act}"));
+        assert!(unit.contains(&runtime), "{act}:\n{unit}");
+    }
+    for (mount, dataset) in [
+        ("srv.mount", "system/srv"),
+        ("var-log-journal.mount", "system/atomos-journal"),
+    ] {
+        let unit = text(&image, &format!("/etc/systemd/system/{mount}"));
+        let asserted = format!("AssertPathExists=!{}\n", held::path(dataset));
+        assert!(unit.contains(&asserted), "{asserted:?} in:\n{unit}");
+    }
+    let lost = text(
+        &image,
+        "/etc/systemd/system/atomos-pool-lost-system.service",
+    );
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-pools lost system\n",
+        "Type=oneshot\n",
+        "DynamicUser=yes\n",
+        "RestrictAddressFamilies=AF_UNIX\n",
+        "Requires=atomos-pool-import-system.service\n",
+        "After=atomos-pool-import-system.service atomos-pool-key-system.service \
+         atomos-early-key.service\n",
+    ] {
+        assert!(lost.contains(line), "{line:?} in:\n{lost}");
+    }
+    assert!(links(
+        &image,
+        "/etc/systemd/system/multi-user.target.wants/atomos-pool-lost-system.service",
+        "../atomos-pool-lost-system.service"
+    ));
+}
+
 #[test]
 fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     let image = build(INSTALLED, &Recording::default());

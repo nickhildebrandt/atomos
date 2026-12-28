@@ -16,7 +16,8 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, tail};
 use super::pooled::{as_root, started_on_its_pool_as};
 use super::slots::{
-    Started, after_the_last, held_with_the_updater, until_said, updated_on_a_pool, writes_said,
+    Started, Update, after_the_last, held_with_the_updater, until_said, updated_on_a_pool,
+    writes_said,
 };
 use super::slotted::{KEEPING, KEPT};
 use crate::common::fixtures::POOLED_SERVING;
@@ -216,7 +217,7 @@ pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path)
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn keeps_what_it_wrote_through_an_update(at: &Path) {
-    let update = updated_on_a_pool(at, [&KEEPING, &KEPT]);
+    let update = updated_on_a_pool(at, Update::AsBuilt, [&KEEPING, &KEPT]);
     let Started { machine, port } = update.started(at);
     let line = |version: &str| format!("atomos-init: the version is {version}");
     let (before, started) = (line(&update.before), line(&update.after));
@@ -257,5 +258,123 @@ pub(crate) fn keeps_what_it_wrote_through_an_update(at: &Path) {
     assert_eq!(writes_said(&plain(&said)), 1);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
+    drop(machine);
+}
+
+/// What the version before an update lays over itself, so that its stop
+/// loses `keeper`'s dataset as a failed disk would, the record of the pool
+/// still holding it made: a unit `keeper` wants, ordered before it -- so
+/// stopped after it, once nothing has the dataset open -- whose stop
+/// destroys the dataset, unmounted by force.
+const LOSES_THE_KEEPER_S_DATASET: &[(&str, &str)] = &[
+    (
+        "/etc/systemd/system/atomos-test-loses-keeper.service",
+        "[Unit]\n\
+         Description=The test's loss: the keeper's dataset destroyed as the machine stops\n\
+         Requires=atomos-pool-import-data.service\n\
+         After=atomos-pool-import-data.service\n\
+         Before=keeper.service\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         RemainAfterExit=yes\n\
+         ExecStart=/usr/bin/true\n\
+         ExecStop=/usr/sbin/zfs destroy -r -f data/keeper\n",
+    ),
+    (
+        "/etc/systemd/system/keeper.service.d/atomos-test-loses-keeper.conf",
+        "[Unit]\nWants=atomos-test-loses-keeper.service\n",
+    ),
+];
+
+/// Requirement REQ-ZFS-20, the coordinator's ruling 2 (a) of 2026-12-28:
+/// a version on trial whose pool lost a dataset is kept -- a fault of the
+/// data is no fault of the version, and the update does not fall back for
+/// it -- and the loss is said all the same. The version before loses
+/// `keeper`'s dataset as it stops for the update
+/// ([`LOSES_THE_KEEPER_S_DATASET`]); the version after, pushed and started
+/// on trial, holds the dataset's mount and so `keeper`, says the dataset
+/// missing, passes the checks of its boot's assessment, and is marked
+/// good, never started again. Technique: state transition (the version
+/// before, its loss, the update on trial). Oracle: specification
+/// (decision 0078, amended 2026-12-23: the version marked good once every
+/// check passed; D-20261225-0413-3: a missing dataset said, its service
+/// held, nothing made empty), read in the trial's boot as its console
+/// carries the journal and in the publication's word.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
+    let update = updated_on_a_pool(
+        at,
+        Update::BeforeLaying(LOSES_THE_KEEPER_S_DATASET),
+        [&KEEPING, &KEEPING],
+    );
+    let Started { machine, port } = update.started(at);
+    let line = |version: &str| format!("atomos-init: the version is {version}");
+    let (before, started) = (line(&update.before), line(&update.after));
+    let first = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // The version before has its dataset, and its service runs on it.
+    held_with_the_updater(
+        after_the_last(&first, &before),
+        &["services:running/keeper", "storage:owned/var/lib/keeper"],
+    );
+    let publishing = update.publishing(port);
+    let said = plain(&machine.waiting_for(
+        &format!("{started:?} or {before:?} again"),
+        Timeout::Scenario.duration(),
+        |said| {
+            let said = plain(said);
+            said.contains(&started) || said.matches(&before).count() > 1
+        },
+    ));
+    assert!(
+        said.contains(&started),
+        "restarted into {} again, not {}:\n{}",
+        update.before,
+        update.after,
+        tail(&said)
+    );
+    let said = machine.waiting_for(
+        &format!("TESTD summary after {started:?}"),
+        Timeout::Boot.duration(),
+        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
+    );
+    let booted = after_the_last(&plain(&said), &started).to_owned();
+    eprintln!("the trial's boot:\n{booted}");
+    // Said: the dataset recorded made and not there, by the pool's unit
+    // that says what it lost.
+    let missing = atomos_pools_model::datasets::missing("data", "data/keeper");
+    assert!(
+        booted.contains(&missing),
+        "the trial's boot did not say {missing:?}:\n{}",
+        tail(&booted)
+    );
+    // Held, never made empty: the service that keeps its state there was
+    // not started.
+    assert!(
+        !booted.contains("Started keeper.service"),
+        "keeper started on a dataset made again:\n{}",
+        tail(&booted)
+    );
+    // Kept: every check of the boot's assessment passed, the version
+    // marked good, and no restart into the version before.
+    held_with_the_updater(&booted, &["updates:blessed"]);
+    assert!(
+        !booted.contains("reboot: Restarting system"),
+        "{}",
+        tail(&booted)
+    );
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(published, "{publication}");
+    assert!(
+        publication.contains(&format!("flipped runs {}, marked good", update.after)),
+        "{publication}"
+    );
     drop(machine);
 }

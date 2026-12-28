@@ -18,7 +18,9 @@ units that make it and keep it:
   `atomos-pool-key-<pool>.service`, given the key by the keyring as a
   credential and writing it nowhere;
 - **one mount unit per dataset**, `mountpoint=legacy`, at the dataset's own
-  `path` ([Q-093](../QUESTIONS.md#settled));
+  `path` ([Q-093](../QUESTIONS.md#settled)), held where the pool lost it;
+- **a unit that says the datasets each pool lost**,
+  `atomos-pool-lost-<pool>.service`, without root;
 - **ZFS loaded at boot**, its cache — the ARC — held to a share of the memory
   atomos derives, and its block cloning off;
 - **what looks after each pool**, and **`zed`**, confined, saying in the
@@ -71,7 +73,7 @@ dataset may hold.
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf`, the module's options, `/etc/modprobe.d/atomos-zfs.conf`, the ARC's share, `/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service`, which writes its most at every start; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset, and its place, where it lies beside `/var`, an empty directory root's (0755), so that no start makes it ([decision 0094](../decisions/0094-one-state-model.md), STD-STRUCT-27); `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
+| `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf`, the module's options, `/etc/modprobe.d/atomos-zfs.conf`, the ARC's share, `/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service`, which writes its most at every start; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, `atomos-pool-lost-<pool>`, which says the datasets it lost, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset, and its place, where it lies beside `/var`, an empty directory root's (0755), so that no start makes it ([decision 0094](../decisions/0094-one-state-model.md), STD-STRUCT-27); `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
 | any, with `desktop` | `/etc/tmpfiles.d/atomos-session.conf`: for each person of `desktop.users`, each place of the home a program of the session sees -- the shell's parts' `~/.config/dconf`, read, and the compositor's `~/.local/state/atomos-compositor`, written (decision 0361), from `atomos_programs::SESSION_HOME_PLACES`, the lists their units bind them from -- and each directory of its base's path (`~/.config`; `~/.local`, `~/.local/state`), `d <path> :0700 :<person> :<person> -`: the person's, made before the session at every start, and left as it is where it is there; a link the person put in its way is not followed out of the home (systemd-tmpfiles' "unsafe path transition") |
 | any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed; its place, as a dataset's |
 | any, where a mount or a dataset holds a person's home | `/etc/tmpfiles.d/atomos-homes.conf`: for each person whose home a mount or a pool's dataset holds, at the home or above it, `d /home/<person> 0700 <person> <person> -`, from the one list `Config::held_homes` |
@@ -531,10 +533,11 @@ member is refused by name at every start: a person who knows the partition
 to be the machine's own member zeroes it (`blkdiscard --zeroout
 /dev/<partition>`), and the next start creates the pool. The clearing before
 block zfsjoin wrote each place's noughts at once, and a power lost in it
-left that refusal without the marker. Everything after the creation is made at
-every start where it is not there yet: the import sets the root's properties,
-which the creation gives none of, and creates each dataset that has no key; the key units create each
-encrypted dataset with their key, its own encryption root, read from the
+left that refusal without the marker. After the creation, the import sets the
+root's properties at every start, which the creation gives none of; each
+dataset is made once, as the pool's record of its datasets says ([a dataset
+made once](#a-dataset-made-once)) -- by the import where it has no key, by
+the key units with their key, its own encryption root, read from the
 credential, the early key derived the same at every start. A start cut short at any step leaves nothing, or
 what the next completes -- a kill at any instant among them
 (`a_creation_killed_between_any_two_of_its_steps_is_finished_by_the_next_start`).
@@ -612,12 +615,112 @@ as amended 2026-12-23) and runs no shell, `zpool` or `zfs`:
    level: **never silently degraded**;
 7. the root's properties are set, at every start and before any dataset is
    made, so that nothing is ever written to the root before they hold; then
-   each dataset that has no key is created where it is not there: a creation a crash cut short, or a dataset
-   a configuration added since.
+   each dataset that has no key is given to the pool as its record says
+   ([a dataset made once](#a-dataset-made-once)): made where the record
+   never had it -- a new pool, or a dataset a configuration added since --
+   or a start cut short its creation, and said where the pool lost it.
 
 `TimeoutStartSec=3min` bounds the whole. A pool that is not imported fails
 every mount from it (`Requires=`), and every service that keeps its state
 there does not start.
+
+### A dataset made once
+
+The owner's rule (D-20261225-0413-3, decided 2026-12-25; roadmap
+M19.68): atomos always starts as far as it can, but nothing for which not
+everything is right and present -- **a missing dataset is said and its
+service not started, never made again, empty**. A dataset made empty at the
+next start would start its database on nothing, without a word.
+
+So the pool's root dataset carries the **record of the datasets it was
+given**, the user property `atomos:made`: each dataset as ZFS names it
+and its stage, `<dataset>=planned` or `<dataset>=made`, apart by a space,
+in the order of their names, the root first (`data=made data/srv=made`).
+It is atomos's one record of what was made before, so its keys admit a
+thing made in a dataset as well, `<dataset>#<thing>` (`#` is in no
+dataset's name) -- a file a program makes with its dataset, a cluster's
+founding -- told "never made" from "made and now missing" the same way; the
+pools' acts make datasets alone and keep every other entry as they read it.
+It is read and written by `atomos_pools_model::datasets` alone, and a dataset
+is made by its one function alone, called by the import (the datasets
+without a key) and by each key unit (the datasets with one). A dataset is
+made only where the record never had it -- a new pool, or an image that
+names a new dataset -- as a planned step of that start, said in the
+journal at the notice level (`making data/srv: the image names it, and the
+pool never had it`). Its three steps are ordered so that a power lost
+between any two is told apart from a loss: recorded as planned, made,
+recorded as made, each on the disks once ZFS answers (a property set and a
+dataset made are each a sync task). So the next start reads
+
+| Recorded | There | It is | And is |
+| --- | --- | --- | --- |
+| made | yes | the dataset made | used |
+| made | no | **lost** | said, never made |
+| planned | no | a creation cut short before its dataset | made, recorded made |
+| planned | yes | a creation cut short after its dataset | recorded made |
+| not | no | new | planned, made, recorded made |
+| not | yes | made by somebody else | said once, at the notice level, used as it is, recorded found |
+| found | yes | the dataset found | used |
+| found | no | **lost** | said, never made |
+
+A dataset found there the first time an act names it is recorded as
+`found` -- the word says atomos did not make it --, so that once it is lost
+it is said and never taken for new and made again, empty.
+
+A lost dataset is said by the act that finds it so at the error level, and
+**held**: the act lays a fact of it, one file in `/run/atomos-pools/held`
+named after the dataset (`data+srv` for `data/srv`) that holds `lost` --
+or, for a dataset not made below a lost one, `below <dataset>` -- and the
+dataset's mount asserts that its fact is not there
+(`AssertPathExists=!/run/atomos-pools/held/data+srv`). A failed assertion
+fails the mount's start job alone and leaves the unit as it was, never
+failed (systemd.unit(5)): nothing that keeps its state there starts
+(`RequiresMountsFor=` requires the mount), everything else of the pool and
+the machine starts, and systemd's check of a boot's assessment, which counts
+the failed units, passes it over -- a version on trial is marked good for
+it, as the fault is the data's, not the version's -- while a mount that fails
+for any other reason fails it still. The mount alone is passed over: a check
+of the boot's assessment whose own start needs the held dataset, through
+what it requires, fails as that dependency, and fails the trial: a
+check that needs the data is not passed over -- SSH's, on a machine whose
+pool keeps its host key in the device vault, where the vault's dataset is
+the one lost. The act that finds the dataset there
+again takes its fact away. The claims `storage:mounted<path>`,
+`storage:dataset<path>`, `storage:owned<path>` and the pool's
+`storage:encrypted` fail. The early key's datasets alike: a lost one halts
+nothing, unlike an early key that does not load, which halts the machine
+(decision 0152 §7).
+
+The alarm is the journal's catalogue's `dataset-missing`
+([journal](journal.md)) at the error level, the pool and the dataset in its
+fields `ATOMOS_POOL` and `ATOMOS_DATASET` -- the entry the health alert, a
+dashboard and a test find it by, never by its words. The pool's acts run as
+root and reach no socket (§12b), so a unit of the pool's without root says
+it: `atomos-pool-lost-<pool>.service`, `atomos-pools lost <pool>`, a user
+of the moment with local sockets alone, started at every start once the
+import -- which it requires, so that an import that never ran is never
+read as a pool that lost nothing -- and the pool's key units have laid their
+facts; it reads each fact, bounded and checked, and says each lost dataset
+once. The act that holds it says so at the notice level. It stays an error
+until a person acts. Bringing it back
+is a person's act: a restore of the pool from its backups (`atomos
+restore`), which puts the backup in its place and under its name; making it
+anew, empty, where its data is given up, is not possible yet.
+
+A pool is created with its record (`data=made`), one of the root
+properties `zpool_create()` sets before it answers, so a pool atomos made
+carries one from its first import on. A pool that carries none -- received,
+restored whole, or its property taken away by hand -- is said at the error
+level, and nothing on it is made: each dataset there is used as it is,
+none is guessed made or lost; its record is written once, from what is
+there, where Setup or an adoption takes the pool in, never at an ordinary
+start. A record that cannot be read is said, and nothing is made either. A
+dataset new to the record below one the pool lost is not made either, said:
+it would be made into the lost one's place, and the act -- which the rest
+of the pool's mounts need -- does not fail for it. The
+import, the early key's unit and the pool's key unit write it one after the
+other, each reading it anew: the pool's key unit is ordered after the early
+key's.
 
 ### Encrypted with a key written nowhere
 
@@ -636,7 +739,8 @@ keyring's table names the unit: a line `pool`, `atomos-pool-key-<pool>`,
 The unit, `atomos-pools key <pool> aes-256-gcm <dataset>...`, reads it into
 memory it wipes and loads it into each dataset that has it not yet
 (`lzc_load_key()`, from memory, never a file) — or creates the dataset with
-it (`lzc_create()`) where it is not there yet — and ends; systemd takes
+it (`lzc_create()`) where the pool's record never had it ([a dataset made
+once](#a-dataset-made-once)) — and ends; systemd takes
 its credentials away as it ends. Its datasets are mounted once it has — not
 among the local filesystems everything waits for, which would wait for the
 keyring that waits for them: a service that keeps its state there waits for
@@ -1025,7 +1129,7 @@ What was decided:
 | For | Decision | Why |
 | --- | --- | --- |
 | Security | A pool created at the first start, by the machine, on partitions of atomos's own type named for it, only where every member is there and empty; never `-f`, never degraded (Q-370) | A build never writes a pool, and a creation never writes over what somebody put on a disk; a missing disk is refused rather than a pool made without its redundancy |
-| Stability | Safe against a crash by checking at the next start: labels that never committed are cleared, what is missing is made at every start; a marker of atomos's own at each label place, written before the creation and before a clearing and flushed, makes a label torn by a lost power read as the writing's own | What ZFS itself commits, its checksum holding, says whether a pool is there; the marker says only that atomos was writing, and vouches for a torn place only where all four places carry it and its pad, which ZFS never writes, is noughts, so that whatever is written over a member takes it out of atomos's hands |
+| Stability | Safe against a crash by checking at the next start: labels that never committed are cleared, a dataset whose creation was cut short is made, one lost never again; a marker of atomos's own at each label place, written before the creation and before a clearing and flushed, makes a label torn by a lost power read as the writing's own | What ZFS itself commits, its checksum holding, says whether a pool is there; the marker says only that atomos was writing, and vouches for a torn place only where all four places carry it and its pad, which ZFS never writes, is noughts, so that whatever is written over a member takes it out of atomos's hands |
 | Security | Never `zpool import -f` | A pool another machine imported last is another machine's until somebody says otherwise; forcing it is how two machines write one pool |
 | Security | An encrypted pool's key derived from the vault, given as a credential, written nowhere, `keylocation=prompt` | A key on a disk beside the pool it opens protects nothing; claimed (`storage:key_not_on_disk`) |
 | Security | The device vault's and the journal's datasets encrypted with an early key of the machine's own, derived from the vault's unlock key by HKDF at every start and kept nowhere (Q-399, decision 0258 as amended 2026-12-23) | Nothing of an encrypted pool lies on it in clear, and the keyring and journald need theirs before the vault is open; claimed (`storage:early_encrypted`, `storage:early_key_prompted`, `storage:early_order`) |
@@ -1046,14 +1150,14 @@ What was decided:
 
 | Assertion | Why it is there |
 | --- | --- |
-| Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
+| Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, held by `AssertPathExists=!` on its fact in `/run/atomos-pools/held`, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
 | Each place the flagship keeps state in -- Kea's leases, the threat feeds' -- a `d` rule of its own in `/etc/tmpfiles.d/atomos-state.conf`, its path, mode, owner and group the state model's place, its mount among the local filesystems the rule is applied after; a pool that keeps no service's state writes none; an owner said as no account, group and octal mode refused. Oracle: `systemd-tmpfiles --dry-run` reads the rule in a root of the test's own and would make each place, and refuses it where the root has no such account (`systemd_tmpfiles_reads_the_owners_of_the_kept_places`) | Decision 0094: a place is its service's though no unit of it started -- a network whose card is absent starts no Kea |
 | The places of a desktop person's home: `d <path> :0700 :ada :ada -` for `~/.config` and `~/.config/dconf`, a base before what is below it, each bound by every part of the shell's unit; none on a machine without a desktop (`each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session`, in `tests/desktop.rs`). Applied by systemd-tmpfiles 257 in a root of the test's own: each made `0700` and the person's; a mode the person changed kept on the next start (`systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed`). Applied as the boot applies it, as root on the booted desktop, to a home of the person's whose `.config` is a link to a directory of root's: the link not followed ("Detected unsafe path transition"), nothing made through it, the exit `CANTCREAT`, which `systemd-tmpfiles-setup.service` counts a success (the desktop's QEMU test, `a_link_of_hers_is_not_followed_out_of_her_home`) | the coordinator's ruling (b) of 2026-12-23: a setting the person changes in their first session is where the bar reads it, and nothing of the person's can turn the rule on a file of the machine's |
 | The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; one argument vector, `atomos-pools create <pool> <disks> <survives> <internal|external> cachefile=none compatibility=openzfs-2.4`, every pool's properties and not its root's, its block shift its disks', no shell (`each_unit_of_a_pool_asks_atomos_pools_for_its_act_and_runs_no_shell`); enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
-| The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone and no `ReadWritePaths=`, `/dev/zfs` and the disks; one argument vector, `atomos-pools import <pool> <internal|external>`, the root's properties and the datasets of no key, no shell and no socket; enabled | Imported by its GUID, bounded, never forced |
+| The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, no `ReadWritePaths=` and the runtime directory `atomos-pools/held` kept past it, `/dev/zfs` and the disks; one argument vector, `atomos-pools import <pool> <internal|external>`, the root's properties and the datasets of no key, no shell and no socket; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot; the ARC's unit early, after modules-load and before every pool's creation and import, `atomos-pools arc`, root with no capability, `ReadWritePaths=` OpenZFS's parameter alone; the share at 50 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the vault opened (`atomos-vault-opened.service`, by the unit module's rule, and only where `/run/atomos-keyring/give` is there), `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
-| An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` alone, root, making a dataset `-u` with it where none is, only where the early unit's socket is there, failing alone where no key is given, its errors on the console, loading the journal's and the device vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
+| An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` alone, root, making a dataset `-u` with it where the record never had it, the runtime directory `atomos-pools/held` kept past it, only where the early unit's socket is there, failing alone where no key is given, its errors on the console, loading the journal's and the device vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
 | The first pool's reservations: `atomos-pool-reserve-<pool>` early, a oneshot of a minute requiring and after the import — and the early key's unit, which makes its datasets, on an encrypted pool — `CAP_SYS_ADMIN` and `/dev/zfs`, enabled for `local-fs.target`, reserving the journal's dataset a tenth of the pool, the device vault's 64 MiB, Kea's leases' 32 MiB and the threat zones' 128 MiB; room said as no number refused | Q-287: the journal outlives a full pool |
 | The kept state (golden `office-gateway`): each place's dataset made early and mounted at its path, its root its service's, with room of its own; nothing else. `systemd --test` loads Kea's unit as one that requires and is ordered after the mount of `/var/lib/kea` (`systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it`) | Decision 0094: the place mounted before its service starts, never over nothing |
 | Each pool's four services and timers: their commands, a dynamic user, after the import, `/dev/zfs`, `CAP_SYS_ADMIN` for the scrub and the trim alone; their calendars, persistent and enabled; no balance | Looked after |
@@ -1061,6 +1165,7 @@ What was decided:
 | `zed`'s drop-ins: started after the module's load by OpenZFS's own command, its families, its capability, its devices, its runtime directory; enabled for `multi-user.target` | Confined, as built |
 | A virtual machine's pool is imported as an installation's is | Q-370: the machine makes both |
 | The device vault, in the module's own tests (`src/storage.rs`): on a plain first pool its mount unit `What=<pool>/atomos-keyring` at `/var/lib/atomos-keyring/vault`, `nodev,nosuid,noexec`, requiring and after the import, enabled for `local-fs.target`, and both directories root's at 0700; on an encrypted one it requires and follows `atomos-early-key.service` as well; a value of the input without its pool refused, nothing written (`the_device_vault_is_mounted_from_its_dataset_once_the_pool_is_imported`, `on_an_encrypted_pool_the_device_vault_waits_for_the_early_key_too`) | Q-128, Q-399: the keyring's place is there, root's, before it opens the vault |
+| A dataset the pool lost (`a_dataset_the_pool_lost_is_held_by_its_mount_s_assertion_and_said_without_root`): the import, the pool's key unit and `atomos-early-key.service` each given `RuntimeDirectory=atomos-pools/held`, kept past it; each dataset's mount asserting its fact absent, at the path the program lays it; `atomos-pool-lost-<pool>` running `atomos-pools lost <pool>` as a user of the moment with `AF_UNIX` alone, requiring the import and after it and the key units, wanted by `multi-user.target` | M19.68: held and said, never made again |
 | A machine without pools has no mount unit, no import, nothing of ZFS's | Nothing that could fail |
 | A step the planner does not make — no pool, a pool said without its disks and layout, no share or one of nought, a mount said in fewer parts — is refused | Nothing is guessed |
 | A runner VM's two `mounts` — one by UUID, one a subvolume by label — are units from `/dev/disk/by-uuid/…` with no type, and from `/dev/disk/by-label/…` as `btrfs` with `subvol=`, `nodev,nosuid`, enabled, their devices waited for ten seconds | Q-114: on any target, with nothing installed |
@@ -1088,7 +1193,17 @@ program links ZFS's libraries from the project's sysroot (block zfsjoin), in
 `a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force`
 (roadmap M19.51),
 `a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted`
-(M19.52) and
+(M19.52),
+`a_dataset_its_pool_lost_is_said_and_held_and_never_made_again_empty`
+(M19.68: the dataset destroyed, the machine then stopped and started, said as
+`dataset-missing` and never made again, what keeps its state there held and
+every other claim holding; the dataset made again by hand passing none of
+it; every dataset made once, at the first start, and recorded),
+`an_update_on_trial_whose_pool_lost_a_dataset_is_kept_and_says_it`
+(M19.68: the version before an update loses its service's dataset as it
+stops for it, and the version after, on trial, holds the dataset's mount
+and the service, says the dataset missing, and is marked good: an update
+does not fall back for a fault of the data) and
 `a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it`
 (M19.58) ([REQ-ZFS](../specification/zfs.md)). `atomos-pools`' check of the
 members (`crates/atomos-pools-model/src/lib.rs`), against a machine of
