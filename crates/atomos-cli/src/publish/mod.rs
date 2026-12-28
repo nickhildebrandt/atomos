@@ -40,6 +40,7 @@
 //! statement unchanged, and hands the machine's writer the approval where
 //! it asks for it.
 
+pub(crate) mod kept;
 pub(crate) mod link;
 mod receiver;
 pub(crate) mod store;
@@ -54,7 +55,7 @@ use atomos_update::manifest::VALID_DAYS;
 use atomos_update::push::{OnQuorum, Verdict};
 use atomos_update::report::{Admission, Boot, Rejoin, Report};
 use atomos_vault::administrator::rights::Right;
-use atomos_vault::administrator::{Day, PrivateKey};
+use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
 use self::link::Link;
 use self::store::{Hop, Store};
@@ -368,9 +369,11 @@ pub(crate) fn published(
     let hops = store::chain(&kept, &report.version, &target.version)?;
     // Each hop newer than what runs, and each the next once the one
     // before settled (`store::chain`).
+    let signers = crate::admin::signers(project.display(), project.project());
     let publishing = Publishing {
         project: project.file(),
         whose: (&project_name, name),
+        signers: &signers,
         administrator: &administrator,
         key: asked.key,
         planned: asked.planned,
@@ -412,6 +415,10 @@ struct Publishing<'a> {
     project: &'a Path,
     /// The project and the machine, by name.
     whose: (&'a str, &'a str),
+    /// The owners by every key the project's file names for them
+    /// ([`crate::admin::signers`]): what the publications the store keeps
+    /// are held to before a line of them is read (REQ-SIGN-219).
+    signers: &'a [Administrator],
     /// The administrator who signs, by name.
     administrator: &'a str,
     /// Their key.
@@ -485,19 +492,30 @@ fn signed_for(
     let (project_name, machine) = publishing.whose;
     let directory = store.root();
     let today = Day::today();
-    let held = |file: &str| -> Result<Option<Vec<u8>>, Error> {
-        Ok(crate::brake::manifest_in(directory, file)?
-            .filter(|(_, signed)| {
-                let manifest = &signed.manifest;
-                (manifest.project.as_str(), manifest.machine.as_str()) == (project_name, machine)
-                    && manifest.version == hop.version
-                    && manifest.requires == hop.requires
-                    && manifest.expires >= today
-            })
-            .map(|(bytes, _)| bytes))
+    // What the store keeps is held to the owners first; one no owner signed
+    // -- signed by an owner removed since -- is said, and neither pushed
+    // again nor counted against.
+    let read_kept = |file: &str| match kept::manifest_in(directory, file, publishing.signers) {
+        Err(error) if kept::unvouched(&error) => {
+            output.alert(&format!(
+                "{}: it is neither pushed again nor counted against",
+                atomos_error::said(error.as_ref())
+            ));
+            Ok(None)
+        }
+        kept => kept,
     };
-    if let Some(bytes) = held(store::MANIFEST)? {
-        return Ok(bytes);
+    // Signed for this hop before, and not past its day: pushed as it is.
+    let this_hop = |publication: &kept::Publication| {
+        let manifest = &publication.manifest;
+        (manifest.project.as_str(), manifest.machine.as_str()) == (project_name, machine)
+            && manifest.version == hop.version
+            && manifest.requires == hop.requires
+            && manifest.expires >= today
+    };
+    let before = read_kept(store::MANIFEST)?;
+    if let Some(published) = before.as_ref().filter(|before| this_hop(before)) {
+        return Ok(published.bytes.clone());
     }
     let waiting = || {
         format!(
@@ -507,18 +525,21 @@ fn signed_for(
             hop.version
         )
     };
-    anyhow::ensure!(held(store::PLANNED)?.is_none(), "{}", waiting());
+    anyhow::ensure!(
+        !read_kept(store::PLANNED)?.is_some_and(|planned| this_hop(&planned)),
+        "{}",
+        waiting()
+    );
     let manifest = store.described(publishing.whose, hop, today.days_later(VALID_DAYS))?;
     let signed = manifest
         .signed(publishing.key)
         .context("signing the version's manifest")?;
-    let before = crate::brake::manifest_in(directory, store::MANIFEST)?;
     // Recorded before it is pushed: a publication that fails after is
     // counted once too often, never once too few.
     let counted = crate::brake::counted(
         (publishing.project, machine),
         (
-            before.as_ref().map(|(_, before)| &before.manifest.declared),
+            before.as_ref().map(|before| &before.manifest.declared),
             &manifest,
             signed.as_bytes(),
         ),
@@ -896,7 +917,27 @@ mod tests {
                 .iter()
                 .all(|rejoin| matches!(rejoin, Rejoin::None | Rejoin::Whole));
             state.back.push(back);
-            let signed = atomos_update::manifest::read(files.manifest())?;
+            // As the machine's writer opens it: its signatures checked over
+            // its lines' raw bytes first, and only then its lines read.
+            let today = Day::today();
+            let verifier = atomos_update::verifier::Ed25519 {
+                administrators: &self.administrators,
+            };
+            let signed = match atomos_update::written::verified_then_read(
+                files.manifest(),
+                &verifier,
+                today,
+                atomos_update::manifest::read,
+            ) {
+                Ok(signed) => signed,
+                Err(atomos_update::written::Error::Refused(refused)) => {
+                    return Ok(Verdict::Refused {
+                        said: atomos_error::said(&refused),
+                    });
+                }
+                Err(error) => return Err(error.into()),
+            };
+            let manifest = signed.manifest();
             let settings = atomos_update::settings::Settings {
                 project: state.said.0.clone(),
                 machine: state.named.clone(),
@@ -905,34 +946,9 @@ mod tests {
             // A machine that carries what it is pushed: the hardware it has
             // is what the version needs at its minimum, its disk on NVMe
             // among them where it asks for one.
-            let minimum = &signed.manifest.requirements.minimum;
-            let disk = |name: &str, bytes: u64, class: &str| {
-                atomos_hardware::disk::Disk::from_line(&format!(
-                    "{name} {bytes} [{name}] {class} 512/512 write-back not-reported:none \
-                     not-reported:none no-raid"
-                ))
-                .expect("a plain disk's line")
-            };
-            let carries = atomos_hardware::inventory::Inventory {
-                memory: minimum.memory.max(minimum.boot),
-                cores: minimum.cores,
-                secure_boot: atomos_hardware::sysfs::SecureBoot::Absent,
-                disks: minimum
-                    .disks
-                    .iter()
-                    .map(|&bytes| disk("vda", bytes, "hdd"))
-                    .chain((minimum.nvme > 0).then(|| disk("nvme0n1", minimum.nvme, "nvme")))
-                    .collect(),
-                ports: (0..minimum.ports)
-                    .map(|port| format!("eth{port}"))
-                    .collect(),
-                ..atomos_hardware::inventory::Inventory::having(&minimum.capabilities)
-            };
+            let carries = hardware_at(&manifest.requirements.minimum);
             let judged = atomos_update::judged::judged(
                 &signed,
-                &atomos_update::verifier::Ed25519 {
-                    administrators: &self.administrators,
-                },
                 (
                     &settings,
                     atomos_update::judged::Running {
@@ -942,14 +958,13 @@ mod tests {
                         hardware: Some(&carries),
                     },
                 ),
-                Day::today(),
+                today,
             );
             if let Err(refused) = judged {
                 return Ok(Verdict::Refused {
                     said: atomos_error::said(&refused),
                 });
             }
-            let manifest = &signed.manifest;
             assert_eq!(
                 files.version(),
                 manifest.version,
@@ -985,6 +1000,36 @@ mod tests {
             Ok(Verdict::Written {
                 version: manifest.version.clone(),
             })
+        }
+    }
+
+    /// A machine that carries what a version needs at its `minimum`: its
+    /// hardware as it was read, its disk on `NVMe` among them where it asks
+    /// for one.
+    fn hardware_at(
+        minimum: &atomos_hardware::requirements::Level,
+    ) -> atomos_hardware::inventory::Inventory {
+        let disk = |name: &str, bytes: u64, class: &str| {
+            atomos_hardware::disk::Disk::from_line(&format!(
+                "{name} {bytes} [{name}] {class} 512/512 write-back not-reported:none \
+                 not-reported:none no-raid"
+            ))
+            .expect("a plain disk's line")
+        };
+        atomos_hardware::inventory::Inventory {
+            memory: minimum.memory.max(minimum.boot),
+            cores: minimum.cores,
+            secure_boot: atomos_hardware::sysfs::SecureBoot::Absent,
+            disks: minimum
+                .disks
+                .iter()
+                .map(|&bytes| disk("vda", bytes, "hdd"))
+                .chain((minimum.nvme > 0).then(|| disk("nvme0n1", minimum.nvme, "nvme")))
+                .collect(),
+            ports: (0..minimum.ports)
+                .map(|port| format!("eth{port}"))
+                .collect(),
+            ..atomos_hardware::inventory::Inventory::having(&minimum.capabilities)
         }
     }
 
@@ -1567,9 +1612,13 @@ mod tests {
                 );
                 assert_eq!(behind.written(), [barrier]);
                 assert_eq!(declared(), [before]);
-                let planned =
-                    std::fs::read(project.store().join(super::store::PLANNED)).expect("held back");
-                let held = atomos_update::manifest::read(&planned).expect("read");
+                let held = super::kept::manifest_in(
+                    &project.store(),
+                    super::store::PLANNED,
+                    &project.administrators,
+                )
+                .expect("read")
+                .expect("held back");
                 assert_eq!(held.manifest.declared.declaration().lines(), after);
             } else {
                 published.unwrap_or_else(|why| panic!("{change:?}: {why}"));
@@ -1889,6 +1938,45 @@ mod tests {
         );
         assert_eq!(second.written(), [("20240201t0000z".to_owned(), None)]);
         assert!(kept.exists());
+    }
+
+    /// Verifies: REQ-SIGN-219. Technique: fault-injection. Oracle: specification.
+    /// A publication the store keeps that no owner signed -- an owner removed
+    /// since, or a stranger -- is read no further, neither pushed again nor
+    /// counted against: the version is signed anew by the owner who publishes,
+    /// and the machine takes it.
+    #[test]
+    fn a_kept_publication_no_owner_signed_is_neither_pushed_again_nor_counted_against() {
+        let project = Project::new();
+        let first = Machine::running(project.administrators.clone(), "20230101t0000z");
+        let image = project.built("20240101t0000z", "13.1", 1);
+        project.published(&image, &first).expect("published");
+        // The kept manifest, signed again by a key no owner holds.
+        let store = project.store();
+        let kept =
+            super::kept::manifest_in(&store, super::store::MANIFEST, &project.administrators)
+                .expect("read")
+                .expect("kept");
+        let stranger = PrivateKey::generate().expect("a key");
+        let theirs = kept.manifest.signed(&stranger).expect("signed");
+        std::fs::write(store.join(super::store::MANIFEST), &theirs).expect("written");
+        // Published again to a machine still before it: signed anew by
+        // nick, which the machine takes -- the stranger's it would refuse.
+        let second = Machine::running(project.administrators.clone(), "20230101t0000z");
+        assert_eq!(
+            project.published(&image, &second).expect("published"),
+            "20240101t0000z"
+        );
+        assert_eq!(second.written(), [("20240101t0000z".to_owned(), None)]);
+        let again =
+            super::kept::manifest_in(&store, super::store::MANIFEST, &project.administrators)
+                .expect("read")
+                .expect("kept");
+        assert_eq!(again.signer, "nick");
+        assert_eq!(
+            (again.manifest.version.as_str(), again.manifest.root_hash),
+            ("20240101t0000z", kept.manifest.root_hash)
+        );
     }
 
     #[test]
