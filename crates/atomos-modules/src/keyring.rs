@@ -1093,6 +1093,58 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-257. Requirement: the keyring's unit, the vault's
+    /// gate and the early unit each say a ceiling of 1.2 at most, for every
+    /// way a vault opens at boot, with and without the device vault -- the bound the
+    /// vault's design holds them to, which a wall taken away would cross.
+    /// Technique: boundary values, the bound against each unit's derived
+    /// ceiling. Oracle: REQ-VAULT-257, the ceiling as `systemd-analyze
+    /// security` scores it (the unit module's oracle holds the derivation
+    /// to it).
+    #[test]
+    fn the_keyring_and_its_early_unit_say_a_ceiling_of_1_2_at_most() {
+        use crate::systemd::exposure::{Exposure, said};
+        for way in AT_BOOT {
+            // The early unit where the first pool is encrypted, as a device
+            // vault is kept there; the keyring's and the gate's with and
+            // without it.
+            for (device_vault, early) in [(false, None), (true, Some("data"))] {
+                let image = installed(way, device_vault, early);
+                let names = [
+                    "atomos-keyring.service",
+                    atomos_config::schema::vault::OPENED_UNIT,
+                    atomos_config::schema::vault::EARLY_UNIT,
+                ];
+                for name in names.iter().take(if early.is_some() { 3 } else { 2 }) {
+                    let text = unit(&image, name);
+                    let ceiling = said(&text);
+                    assert!(
+                        ceiling.is_some_and(|ceiling| ceiling <= Exposure(12)),
+                        "{name}, {way:?}: {ceiling:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Verifies: REQ-MODULE-140. Requirement: the serial line's password
+    /// agent's unit says a ceiling of 1.6 at most -- the bound its record
+    /// holds it to, where Debian's unconfined unit scored 9.4. Technique:
+    /// boundary value, the requirement's bound against the unit's derived
+    /// ceiling. Oracle: REQ-MODULE-140; the derivation is held to
+    /// `systemd-analyze security` by the unit module's oracles.
+    #[test]
+    fn the_serial_line_s_password_agent_says_a_ceiling_of_1_6_at_most() {
+        use crate::systemd::exposure::{Exposure, said};
+        let agent = "atomos-ask-password-serial.service";
+        let text = unit(&installed(Unlock::Passphrase, false, None), agent);
+        let ceiling = said(&text);
+        assert!(
+            ceiling.is_some_and(|ceiling| ceiling <= Exposure(16)),
+            "{agent}: {ceiling:?}"
+        );
+    }
+
     /// Requirement: Q-399 as amended 2026-12-23 -- the early key is derived
     /// as the vault opens, once its pool is imported, before the local
     /// filesystems and before the unit that loads the key it gives, confined
@@ -1532,57 +1584,4 @@ mod tests {
             }
         }
     }
-
-    /// Requirement: decision 0031 and section 12 -- the keyring, its gate
-    /// and the early key are confined under the same ceiling the booted
-    /// machine is held to (`hardening:confined/atomos-keyring.service`).
-    /// Technique: equivalence partitioning over every way the units are
-    /// written -- the keyring for each way with and without the device
-    /// vault, the gate and the early unit for each way -- and the serial
-    /// line's agent under a ceiling of its own. Oracle: `systemd-analyze
-    /// security`, systemd's own exposure score, against
-    /// [`atomos_config::expectations::KEYRING_EXPOSURE`] and
-    /// `PASSWORD_AGENT_EXPOSURE`.
-    #[test]
-    #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-    fn systemd_analyze_scores_the_keyring_under_its_ceiling() {
-        use atomos_config::expectations::KEYRING_EXPOSURE;
-        let early = atomos_config::schema::vault::EARLY_UNIT;
-        for way in AT_BOOT {
-            for device_vault in [false, true] {
-                let image = installed(way, device_vault, Some("data"));
-                let gate = atomos_config::schema::vault::OPENED_UNIT;
-                for file in ["atomos-keyring.service", gate, early] {
-                    if file != "atomos-keyring.service" && !device_vault {
-                        // The gate and the early unit do not change with the
-                        // device vault.
-                        continue;
-                    }
-                    let score = crate::systemd::tests::scored(file, &unit(&image, file));
-                    eprintln!("{file}, {} {device_vault}: {score}", way.word());
-                    assert!(
-                        score <= KEYRING_EXPOSURE,
-                        "{file}, {} {device_vault}: {score} over {KEYRING_EXPOSURE}",
-                        way.word()
-                    );
-                }
-            }
-        }
-        let agent = "atomos-ask-password-serial.service";
-        let image = installed(Unlock::Passphrase, false, None);
-        let score = crate::systemd::tests::scored(agent, &unit(&image, agent));
-        eprintln!("{agent}: {score}");
-        assert!(
-            score <= PASSWORD_AGENT_EXPOSURE,
-            "{agent}: {score} over {PASSWORD_AGENT_EXPOSURE}"
-        );
-    }
-
-    /// The ceiling for the serial line's password agent, in tenths: systemd's
-    /// own agent in the unit builder's case `Root::PasswordAgent`, scoring
-    /// 1.3 -- root, among the machine's processes, on local sockets alone,
-    /// the line its one device; unconfined, as Debian ships it, it scored
-    /// 9.4. 1.6 leaves the room a systemd update moving a weight needs, as
-    /// the keyring's ceiling does.
-    const PASSWORD_AGENT_EXPOSURE: u32 = 16;
 }

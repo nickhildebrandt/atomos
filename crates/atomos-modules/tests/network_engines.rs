@@ -15,7 +15,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
-use atomos_config::expectations::ENGINE_EXPOSURE;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::network_engines::{DESCRIPTORS, MEMORY, SOCKET, UNIT, unit};
 use atomos_modules::systemd::{self, Service};
@@ -338,32 +337,45 @@ fn an_engine_s_socket_serves_twice_as_many_connections_as_links_hear() {
     }
 }
 
+/// The ceiling an engine's template says, as the build writes it from its
+/// walls, in tenths.
+fn engine_ceiling() -> u32 {
+    let template = text(&units_image(&unit(RECONCILER, 1)), &template());
+    atomos_modules::systemd::exposure::said(&template)
+        .expect("a ceiling")
+        .0
+}
+
 /// What `systemd-analyze security --offline` says of an engine's instance
-/// of `service`'s template: whether it is under [`ENGINE_EXPOSURE`], the
-/// line with its score, and all it said.
-fn scored(service: &Service) -> (bool, String, String) {
+/// of `service`'s template: whether it is under the ceiling an engine's
+/// template says ([`engine_ceiling`]), the line with its score, and all it said.
+fn engine_scored(service: &Service) -> (bool, String, String) {
     common::oracle::exposure(
         &units_image(service),
         &format!("{UNIT}@0.service"),
         &[atomos_programs::NETWORK_MANAGER.path],
-        ENGINE_EXPOSURE,
+        engine_ceiling(),
     )
 }
 
 /// Verifies: REQ-PERM-267. Technique: an independent oracle, with
 /// breakers. Oracle: `systemd-analyze security --offline`, systemd's own
 /// measure of an instance as the build writes its template, held under
-/// the ceiling the booted machine is held to; the same unit granted either
-/// capability its reconciler holds is over it.
+/// the ceiling the template says, which the booted machine is held to; the
+/// same unit granted either capability its reconciler holds is over it.
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_an_engine_under_its_ceiling_and_one_given_a_capability_over_it() {
-    let (passes, score, said) = scored(&unit(RECONCILER, 1));
+    let (passes, score, said) = engine_scored(&unit(RECONCILER, 1));
     assert!(
         !said.contains("System call deny list defined"),
         "the engine runs on a deny list:\n{said}"
     );
-    assert!(passes, "the engine over {ENGINE_EXPOSURE}: {score}\n{said}");
+    assert!(
+        passes,
+        "the engine over {}: {score}\n{said}",
+        engine_ceiling()
+    );
     eprintln!("an engine: {score}");
     // What its directives leave open, each with its weight.
     for open in said.lines().filter(|line| {
@@ -383,11 +395,12 @@ fn systemd_analyze_scores_an_engine_under_its_ceiling_and_one_given_a_capability
             })
             .in_layer(engine.layer)
         };
-        let (passes, score, said) = scored(&broken);
+        let (passes, score, said) = engine_scored(&broken);
         eprintln!("an engine given {capability:?}: {score}");
         assert!(
             !passes,
-            "an engine given {capability:?} is still under {ENGINE_EXPOSURE}: {score}\n{said}"
+            "an engine given {capability:?} is still under {}: {score}\n{said}",
+            engine_ceiling()
         );
     }
 }

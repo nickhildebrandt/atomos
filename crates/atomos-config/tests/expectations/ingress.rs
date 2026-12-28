@@ -412,11 +412,11 @@ fn each_card_of_a_bond_is_judged_by_its_socket_and_a_card_of_its_own_is_none() {
         [] as [String; 0]
     );
     // Each card's unit, named by the bond's first network -- the VLAN
-    // `lan` -- and the card's number there, under the ceiling of a
-    // network's, which it is confined as; and kept on, as every unit whose
+    // `lan` -- and the card's number there, under the ceiling its own
+    // walls give it; and kept on, as every unit whose
     // stop takes the program off a port (decision 0086 as amended
     // 2026-12-24), its claims' ids with no escape.
-    let ceilings = atomos_config::expectations::ceilings(&config);
+    let claimed = atomos_config::expectations::claimed(&config);
     let ids: Vec<String> = atomos_config::expectations::derive(&config)
         .into_iter()
         .map(|claim| claim.id)
@@ -427,11 +427,8 @@ fn each_card_of_a_bond_is_judged_by_its_socket_and_a_card_of_its_own_is_none() {
             assert!(ids.contains(&id), "{id} in {ids:?}");
         }
         assert!(
-            ceilings.contains(&(
-                format!("atomos-ingress-card@{name}.service"),
-                atomos_config::expectations::INGRESS_ATTACH_EXPOSURE
-            )),
-            "{ceilings:?}"
+            claimed.contains(&format!("atomos-ingress-card@{name}.service")),
+            "{claimed:?}"
         );
     }
 }
@@ -487,8 +484,7 @@ fn a_bond_s_card_plugged_in_again_is_asked_by_the_test_daemon_alone_on_the_bond_
 fn each_card_of_a_bond_is_measured_under_its_ceiling_and_runs_once() {
     let claims = atomos_config::expectations::derive(&bonded_router());
     // Each card of the bond is judged by a unit of its own, measured under
-    // the ceiling of a network's, which it is confined as; the uplink, on
-    // no bond, has none.
+    // the ceiling its own walls give it; the uplink, on no bond, has none.
     let measured: Vec<&str> = claims
         .iter()
         .filter_map(|expectation| {
@@ -504,19 +500,7 @@ fn each_card_of_a_bond_is_measured_under_its_ceiling_and_runs_once() {
             "hardening:confined/atomos-ingress-card@lan-1.service"
         )
         .check,
-        Check::CommandSucceeds {
-            argv: [
-                "systemd-analyze",
-                "security",
-                &format!(
-                    "--threshold={}",
-                    atomos_config::expectations::INGRESS_ATTACH_EXPOSURE
-                ),
-                "atomos-ingress-card@lan-1.service",
-            ]
-            .map(str::to_owned)
-            .to_vec()
-        }
+        atomos_config::expectations::under_its_ceiling("atomos-ingress-card@lan-1.service")
     );
     // A oneshot that judges its card and ends, as the program's others: of
     // the program's units only the clients' teller is claimed running.

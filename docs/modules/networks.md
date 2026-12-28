@@ -242,8 +242,9 @@ that only joins does not ([`hardening`](hardening.md)).
   in the machine's own network namespace with netlink and local sockets its
   only address families, no address of IP's and no capability: the
   neighbour table and its announcements are any process's to read.
-  `systemd-analyze security` scores it 1.2; it is held under 1.5
-  (`hardening:confined/atomos-node-isolation.service`).
+  `systemd-analyze security` scores it 1.2; it is held under the ceiling
+  its unit says (`X-AtomosExposure=`,
+  `hardening:confined/atomos-node-isolation.service`).
 - **The internet is behind a network we join.** A network whose `internet` is
   `outbound` or `exposed` is a `consumer`. Several are ordered by their
   `priority`, each its own place (Q-272), and two that are `exposed` are

@@ -16,7 +16,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::unit_file;
-use atomos_program_manifest::{AddressFamily, BASELINE, Capability};
+use atomos_program_manifest::{AddressFamily, BASELINE, Capability, Root};
 
 use super::escaping::command_line;
 use super::sayable::{is_condition, not_by_its_path, sayable_value};
@@ -55,6 +55,9 @@ pub struct Daemon<'a> {
     pub families: &'a [AddressFamily],
     /// What it keeps of root's power, and nothing else.
     pub capabilities: &'a [Capability],
+    /// Who it runs as: an account of its own, or root for one of the cases
+    /// of a package's daemon's in the closed list (§12b).
+    pub user: DaemonUser<'a>,
     /// Where it writes, beside what systemd makes for it.
     pub writes: &'a [&'a str],
     /// The directory under `/run` systemd makes for it, if it has one: kept
@@ -77,6 +80,33 @@ pub struct Daemon<'a> {
     pub system_calls: &'a [&'a str],
     /// Baseline directives it cannot live under, each with why.
     pub lifted: &'a [(&'a str, &'a str)],
+}
+
+/// Who a package's daemon runs as ([`Daemon::user`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DaemonUser<'a> {
+    /// The account of its own its package makes, by name: told to systemd,
+    /// and the capabilities it keeps handed to it (`AmbientCapabilities=`,
+    /// reset first like every list) -- a process that is not root holds
+    /// none otherwise. Its group stays its unit's. Never `root`.
+    Account(&'a str),
+    /// root, as its package's unit runs it, for one of the closed list's
+    /// cases of a package's daemon ([`Root::packaged`]), said in the
+    /// drop-in: a local socket only where the case answers or asks over
+    /// one, netlink only where it hears the kernel, and the network only
+    /// where it reaches it ([`Root::reaches_the_network`]).
+    Root(Root),
+}
+
+/// Whether root for `case` may open a socket of `family`: a local one where
+/// the case says why, netlink where it hears the kernel, any other where it
+/// reaches the network (§12b).
+fn root_opens(case: Root, family: AddressFamily) -> bool {
+    match family {
+        AddressFamily::Unix => case.local_sockets(),
+        AddressFamily::Netlink => case.hears_the_kernel(),
+        _ => case.reaches_the_network(),
+    }
 }
 
 /// What in a daemon's description a drop-in cannot say as it was given, if
@@ -130,7 +160,36 @@ pub(super) fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
     if let Some(mode) = daemon.configuration_mode.filter(|mode| *mode > 0o7777) {
         return Some(format!("{mode:o} is not a directory's mode"));
     }
-    None
+    match daemon.user {
+        DaemonUser::Account(user)
+            if user.is_empty()
+                || user == "root"
+                || !user
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') =>
+        {
+            Some(format!(
+                "{user:?} is not the name of an account of its own: root is one of the closed \
+                 list's cases (§12b)"
+            ))
+        }
+        DaemonUser::Root(case) if !case.packaged() => Some(format!(
+            "{case:?} is a case of a unit atomos writes, not of a daemon a package ships (§12b)"
+        )),
+        DaemonUser::Root(case) => daemon
+            .families
+            .iter()
+            .find(|family| !root_opens(case, **family))
+            .map(|family| {
+                format!(
+                    "it runs as root for {case:?} and may open {}, which its case does not say \
+                     why it opens: root reaches no network, and a local socket or netlink only \
+                     where its case says why (§12b)",
+                    family.word()
+                )
+            }),
+        DaemonUser::Account(_) => None,
+    }
 }
 
 /// Lay the baseline over a daemon a package ships, in a drop-in.
@@ -154,6 +213,12 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         });
     }
 
+    // The package's unit this drop-in lies over, as systemd reads the two.
+    let packaged = rootfs
+        .read(&format!("{}/{}", super::PACKAGED, daemon.unit))
+        .map_or_else(String::new, |bytes| {
+            String::from_utf8_lossy(bytes).into_owned()
+        });
     let mut out = String::from("[Service]\n");
     for line in daemon.because {
         let _ = writeln!(out, "# {line}");
@@ -191,6 +256,17 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     let kept: Vec<&str> = capabilities.iter().map(|c| c.directive()).collect();
     let _ = writeln!(out, "CapabilityBoundingSet=");
     let _ = writeln!(out, "CapabilityBoundingSet={}", kept.join(" "));
+    match daemon.user {
+        DaemonUser::Account(user) => {
+            let _ = writeln!(out, "User={user}");
+            let _ = writeln!(out, "AmbientCapabilities=");
+            let _ = writeln!(out, "AmbientCapabilities={}", kept.join(" "));
+        }
+        // As its package's unit runs it, and why.
+        DaemonUser::Root(case) => {
+            let _ = writeln!(out, "# As root (§12b): this daemon {}.", case.because());
+        }
+    }
     let _ = writeln!(out, "ReadWritePaths=");
     if !daemon.writes.is_empty() {
         let _ = writeln!(out, "ReadWritePaths={}", daemon.writes.join(" "));
@@ -218,11 +294,6 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         // Its program's tasks, or what its start holds where that is more,
         // as this drop-in's settings over its package's unit say them
         // (decision 0152 §4).
-        let packaged = rootfs
-            .read(&format!("{}/{}", super::PACKAGED, daemon.unit))
-            .map_or_else(String::new, |bytes| {
-                String::from_utf8_lossy(bytes).into_owned()
-            });
         let start = atomos_config::layers::start_tasks(|key| {
             unit_file::last(&out, "Service", key)
                 .or_else(|| unit_file::last(&packaged, "Service", key))
@@ -235,6 +306,11 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
             "# Lifted from the baseline: {directive}, because {why}."
         );
     }
+
+    // Its ceiling, derived from the package's unit and this drop-in over it,
+    // as systemd reads the two.
+    let ceiling = super::exposure::ceiling_line(&[&packaged, &out]);
+    out.push_str(&ceiling);
 
     super::write_unit(
         rootfs,

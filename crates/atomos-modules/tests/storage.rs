@@ -663,30 +663,6 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     );
 }
 
-#[test]
-#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_arc_s_unit_under_the_sizing_ceiling() {
-    // Requirement: the ARC's unit holds root's rights only as far as writing
-    // OpenZFS's parameter needs (decision 0067's amendment of 2026-12-23).
-    // Technique: an oracle, systemd's own measure of the unit as the build
-    // writes it. Oracle: `systemd-analyze security --offline`.
-    use atomos_config::expectations::SIZING_EXPOSURE;
-    let image = build(INSTALLED, &Recording::default());
-    let unit = atomos_config::schema::storage::ARC_UNIT;
-    let (passes, score, said) = common::oracle::exposure(
-        &image,
-        unit,
-        &[atomos_config::schema::storage::CHECKER],
-        SIZING_EXPOSURE,
-    );
-    assert!(
-        !said.contains("System call deny list defined"),
-        "{unit} runs on a deny list:\n{said}"
-    );
-    assert!(passes, "{unit} over {SIZING_EXPOSURE}: {score}\n{said}");
-    eprintln!("{unit}: {score}");
-}
-
 /// An encrypted pool beside the first: its datasets mounted once its key is
 /// loaded, which the keyring gives.
 const ENCRYPTED: &str = "\

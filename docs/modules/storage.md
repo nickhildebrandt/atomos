@@ -1233,8 +1233,9 @@ names to systemd's escaping and refuse a path, a dataset's name, a unit it
 needs or an option a unit cannot say; an **oracle**,
 `systemd_verifies_every_mount_under_the_name_it_insists_on`, has
 `systemd-analyze verify` load each.
-`systemd_analyze_scores_every_hardened_daemon_under_its_ceiling` holds `zed`'s
-drop-in under 2.5 and OpenZFS's unit alone over it.
+`systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive`
+holds `zed`'s drop-in at the ceiling its walls derive and OpenZFS's unit alone
+over it.
 
 **Derived claims**, per pool:
 

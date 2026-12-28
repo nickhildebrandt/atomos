@@ -528,11 +528,11 @@ records what it was asked to install:
 | A file the program would refuse is refused by the build; a step without its inputs is refused; a sandbox that installs nothing fails the step | A machine is never built with a file its keeper refuses at boot |
 | The places the claims read are the program's own | The file by the program's own name of it ([decision 0367](../decisions/0367-the-settings-a-program-is-handed.md)); the record, which atomos-config names again, held to it here |
 
-**Oracle.** `systemd_analyze_scores_the_time_service_s_units_under_their_ceilings`
-asks `systemd-analyze security --offline` of the units the build writes --
-on a real machine, a virtual one, a real one that serves time and a
-virtual one that does -- and holds each under the ceiling the booted
-machine is held to. The `mechanism` stage runs it.
+**Oracle.** Each unit the build writes says the ceiling its walls derive,
+which the booted machine is held to; the [unit
+module](systemd-unit.md#the-exposure-each-unit-says)'s oracle asks
+`systemd-analyze security --offline` of every example's units, the time
+service's among them.
 
 **The program.** `crates/atomos-time/tests/serve.rs` stands `atomos-time
 serve` on sockets of the loopback as systemd hands them, its certificate

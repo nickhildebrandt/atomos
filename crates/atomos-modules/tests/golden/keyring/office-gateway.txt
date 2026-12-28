@@ -69,6 +69,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.9
 
 [Install]
 WantedBy=multi-user.target
@@ -131,6 +132,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.7
 
 [Install]
 WantedBy=multi-user.target
