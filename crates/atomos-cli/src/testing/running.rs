@@ -33,13 +33,13 @@ use crate::command_line::arguments::LeftOut;
 /// as it is and cannot be made into one that breaks: tested without, and
 /// said.
 fn breaks(asked: &Asked<'_>, carried: &Carried, display: &str, output: &Output) -> bool {
-    if asked.breaking && carried.fitted {
+    if asked.breaking() && carried.fitted {
         output.note(&format!(
             "{display} is an image made for a test already, which is booted as it is: what it \
              claims is not broken -- test the image as it ships, or its configuration, for that"
         ));
     }
-    asked.breaking && !carried.fitted
+    asked.breaking() && !carried.fitted
 }
 
 /// Whether the image can be tested as asked: an end of a link between
@@ -181,7 +181,7 @@ fn asked_and_recorded(
                 (&display, &disturbing, &left, asked.measured),
                 carried,
                 (run, &mut windows),
-                (image, prober),
+                (asked.launcher, image, prober),
                 beside,
                 recorder.listening(Phase::First),
             )?;
@@ -296,6 +296,7 @@ fn boot<'a>(
         neighbours: asked.neighbours,
         found: asked.found,
         recorder,
+        launcher: asked.launcher,
     }
 }
 
@@ -497,7 +498,7 @@ fn broke(
             (display, first, boot.keys.left_out.unwrap_or_default()),
             (boot.carried, boot.unbroken),
             &at,
-            (image, prober),
+            (boot.launcher, image, prober),
             boot.recorder.listening(Phase::Breaking),
         )
     })?;
@@ -544,6 +545,7 @@ mod tests {
 
     use super::super::connections::Windows;
     use super::super::connections::tests::{begun, handshake};
+    use super::super::qemu::tests::StandIns;
     use super::super::record::{Recorder, Recording, Subject};
     use super::super::tests::{asked_plainly, wire, wired};
     use crate::command_line::arguments::{Report, ReportFormat};
@@ -874,7 +876,7 @@ mod tests {
         assert!(super::breaks(&asked, &shipped, "gw.efi", &output));
         assert!(!super::breaks(&asked, &fitted, "gw.efi", &output));
         let unbroken = super::super::Asked {
-            breaking: false,
+            left_out: &[crate::command_line::arguments::LeftOut::Breaking],
             ..asked_plainly(&asking)
         };
         assert!(!super::breaks(&unbroken, &shipped, "gw.efi", &output));
@@ -1381,5 +1383,174 @@ mod tests {
             ),
             "gw.efi: --unbroken net: says none of the claims the image makes"
         );
+    }
+
+    /// The claim every image of these scenarios carries.
+    const HOSTNAME: &str = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n";
+
+    /// An image carrying [`HOSTNAME`] at `at`/image.efi, its system in its
+    /// slot beside it, whose UKI is one a test is made of; the keys its
+    /// test enrols in `at`/keys, and the directory of its run, `at`/run.
+    /// With what it carries.
+    fn an_image_to_test(at: &std::path::Path) -> (std::path::PathBuf, super::Carried) {
+        use crate::testing::enrolling::tests::{a_db_key, an_image, an_image_saying};
+        let (uki_of, _) = super::super::tests::an_image_carrying(at, HOSTNAME);
+        let path = at.join("image.efi");
+        std::fs::write(&path, uki_of("")).expect("written");
+        // Its build's record, keeping what the daemon links.
+        super::super::building::tests::recorded_keeping(
+            &path,
+            &super::super::building::tests::KEEPING,
+            &[],
+        );
+        let keys = at.join("keys");
+        std::fs::create_dir(&keys).expect("a keys directory");
+        a_db_key(&keys);
+        // Its systemd-boot signed by the keys' db key, as its build signs
+        // it: the firmware that trusts that key starts it.
+        let read = |name| std::fs::read_to_string(keys.join(name)).expect("written");
+        let signer = atomos_engine::secure_boot::Signer::new(
+            &read("secure-boot-db.key"),
+            &read("secure-boot-db.crt"),
+        )
+        .expect("a key and its certificate");
+        std::fs::write(
+            at.join("image.loader.efi"),
+            signer.sign(an_image()).expect("signed"),
+        )
+        .expect("written");
+        let mut carried = super::super::carried(&path).expect("carried");
+        carried.image.uki = an_image_saying("quiet lockdown=integrity");
+        std::fs::create_dir(at.join("run")).expect("the run's directory");
+        (path, carried)
+    }
+
+    /// `atomos test` of the image at `path` in `at`, as
+    /// [`an_image_to_test`] laid it out, its cache `at`/cache, its machines
+    /// started by `machines`, nothing done to it once its claims held, and
+    /// the daemon any ELF program -- this test's own, in `at`/programs.
+    fn tested_on(
+        at: &std::path::Path,
+        (path, carried): (&std::path::Path, &super::Carried),
+        machines: &dyn super::super::qemu::Launcher,
+    ) -> Result<(), anyhow::Error> {
+        let asking = crate::vault::Asking::new(true);
+        let programs = at.join("programs");
+        if !programs.is_dir() {
+            std::fs::create_dir(&programs).expect("the programs' directory");
+            let program = std::fs::read(std::env::current_exe().expect("this test")).expect("read");
+            std::fs::write(programs.join(atomos_programs::TESTD.name), program).expect("written");
+        }
+        let (keys, cache) = (at.join("keys"), at.join("cache"));
+        let left = [crate::command_line::arguments::LeftOut::Disturbing];
+        let asked = super::super::Asked {
+            left_out: &left,
+            building: crate::program::Where {
+                programs: crate::shipped::Directory::named(&programs),
+                keys: Some(&keys),
+                cache: Some(&cache),
+                ..crate::program::Where::default()
+            },
+            launcher: machines,
+            ..asked_plainly(&asking)
+        };
+        super::tested(
+            (path, "gw.efi"),
+            carried,
+            &at.join("run"),
+            &asked,
+            &Output::new(false),
+        )
+    }
+
+    /// Verifies: REQ-TEST-871. Technique: scenario. Oracle: specification.
+    /// the Manual's "How a machine is tested" and Q-239 -- `atomos test` of an image that
+    /// ships boots it made for a test, asks every claim it carries and sums
+    /// them up; and, every claim held, boots it once more to break each,
+    /// ask it, mend it and ask it again, and passes where each failed while
+    /// broken -- its run's files taken away. Technique: scenario, end to
+    /// end, against a machine standing in for the image at each of its two
+    /// boots. Oracle: the Manual's "How a machine is tested" (a passed run keeps no
+    /// files) and the daemon's protocol: the image told to break at its
+    /// second boot alone.
+    #[test]
+    fn an_image_is_asked_every_claim_and_booted_again_to_break_each_that_held() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let (path, carried) = an_image_to_test(at);
+        let machines = StandIns::new().with(
+            "image",
+            &[
+                "TESTD ok system:hostname/live [hostname:4]",
+                "TESTD summary 1 answered",
+            ],
+            |line| match line {
+                "break" => vec![
+                    "TESTD broken failed system:hostname/live [hostname:4]\tnothing matched"
+                        .to_owned(),
+                    "TESTD broken summary 1 broken".to_owned(),
+                ],
+                _ => Vec::new(),
+            },
+        );
+        tested_on(at, (&path, &carried), &machines).expect("passed");
+        assert_eq!(machines.starts(), ["image", "image"], "two boots");
+        assert_eq!(machines.heard("image"), ["break"]);
+        assert!(!at.join("run").exists(), "a passed run's files taken away");
+    }
+
+    /// Verifies: REQ-TEST-871. Technique: partition. Oracle: specification.
+    /// the Manual's "How a machine is tested" and Q-239 -- a run fails where a claim does
+    /// not hold, before anything is broken, and where a claim held while it
+    /// was broken; either way its files kept. Technique: partition of the
+    /// two failures. Oracle: the Manual's messages, naming how many of how
+    /// many and where both machines' words are kept.
+    #[test]
+    fn a_claim_that_does_not_hold_or_held_while_broken_fails_the_run_and_keeps_its_files() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let (path, carried) = an_image_to_test(at);
+        let failing = StandIns::new().with(
+            "image",
+            &[
+                "TESTD failed system:hostname/live [hostname:4]\tnothing matched",
+                "TESTD summary 0 answered, 1 failed",
+            ],
+            |_| Vec::new(),
+        );
+        let refused = tested_on(at, (&path, &carried), &failing).expect_err("failed");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            format!(
+                "1 of 1 claims about gw.efi do not hold; what both machines said is kept in {}",
+                at.join("run").display()
+            )
+        );
+        assert_eq!(failing.starts(), ["image"], "not booted again");
+        assert!(failing.heard("image").is_empty(), "nothing broken");
+        assert!(at.join("run").is_dir(), "its files kept");
+        let held = StandIns::new().with(
+            "image",
+            &[
+                "TESTD ok system:hostname/live [hostname:4]",
+                "TESTD summary 1 answered",
+            ],
+            |_| {
+                vec![
+                    "TESTD broken held system:hostname/live [hostname:4]\tit held".to_owned(),
+                    "TESTD broken summary 1 broken".to_owned(),
+                ]
+            },
+        );
+        let refused = tested_on(at, (&path, &carried), &held).expect_err("held while broken");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            format!(
+                "1 of the claims about gw.efi that held were not shown able to fail; what both \
+                 machines said is kept in {}",
+                at.join("run").display()
+            )
+        );
+        assert_eq!(held.heard("image"), ["break"]);
     }
 }
