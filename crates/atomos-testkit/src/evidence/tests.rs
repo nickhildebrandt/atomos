@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use super::{
-    BREAKERS, Bounds, KEPT_BREAKERS, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin,
-    begin_for, begin_in, begin_timed, end, export_entries, heard, journal_masked, phase, placed,
-    program, reset, shutting_down, started, swept, told, waiting,
+    BREAKERS, Bounds, DAEMON_LOG, KEPT_BREAKERS, KEPT_DAEMON, Phase, RUN_CONSOLE, Recording, State,
+    TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in, begin_timed, end, export_entries,
+    heard, journal_masked, phase, placed, program, reset, shutting_down, started, swept, told,
+    waiting,
 };
 use crate::run::Run;
 use crate::timeout::Timeout;
@@ -206,6 +207,12 @@ fn a_recorded_test_s_phases_follow_one_another_and_add_up_to_its_time() {
     later(2);
     let serial = workspace.join("serial.log");
     std::fs::write(&serial, "").expect("an empty console");
+    // Its daemon's line beside it, what the record's claims are read from.
+    std::fs::write(
+        workspace.join(DAEMON_LOG),
+        records(&["TESTD ok vault:opened_by/tpm [vault:1]"]),
+    )
+    .expect("written");
     {
         let _starting = started(&serial, &workspace);
         later(3);
@@ -572,6 +579,9 @@ fn a_record_is_held_to_its_bounds_and_says_what_it_left_out() {
     let gateway = workspace.join("gw01");
     std::fs::create_dir(&gateway).expect("made");
     std::fs::write(gateway.join("gw01.serial.log"), &noise).expect("written");
+    // Its daemon's line the same noise, a record a line: more than the room.
+    let said: Vec<&str> = noise.lines().collect();
+    std::fs::write(gateway.join("gw01.testd.log"), records(&said)).expect("written");
     // Not consoles, and a link, which is never followed.
     std::fs::write(workspace.join("xserial.log"), "no console").expect("written");
     std::fs::write(workspace.join("disk.qcow2"), "a disk").expect("written");
@@ -624,6 +634,12 @@ fn a_record_is_held_to_its_bounds_and_says_what_it_left_out() {
         "{left_out}"
     );
     assert!(left_out.contains("gw01/gw01.serial.log: "), "{left_out}");
+    assert!(
+        left_out.contains("gw01/gw01.testd.log: ")
+            && left_out.contains(" bytes compressed, more than"),
+        "{left_out}"
+    );
+    assert!(!record.join("daemon/1-gw01-gw01.testd.log.gz").exists());
     let kept: Vec<String> = std::fs::read_dir(record.join("consoles"))
         .expect("read")
         .map(|entry| {
@@ -674,53 +690,256 @@ fn what_each_breaker_did_is_kept_in_the_record_of_a_test_that_passed() {
     );
 }
 
+/// The records of `lines`, as a daemon writes them on its line.
+fn records(lines: &[&str]) -> Vec<u8> {
+    lines
+        .iter()
+        .flat_map(|line| atomos_test_world::record::encoded(line).expect("a line a record carries"))
+        .collect()
+}
+
 #[test]
 fn a_test_that_passed_keeps_every_answer_its_machines_said_and_one_that_failed_too() {
     // Technique: a passing and a failing run of one test, each with an
-    // answer on a console of the workspace -- as `atomos test` keeps
-    // one there -- and lines that are no answer. Oracle: the record's
-    // `claims` (roadmap M0.268): every answer, as its writer writes it,
-    // numbered by its console, whatever the test's outcome.
+    // answer on a machine's daemon's line and one on `atomos test`'s own
+    // console -- as `atomos test` keeps them in the workspace -- and lines
+    // that are no answer. Oracle: the record's `claims` (roadmap M0.268):
+    // every answer, as its writer writes it, numbered by its line in
+    // `daemon/`, whatever the test's outcome.
     let held = "TESTD ok system:hostname/live [hostname:4]\t\ttook=1\t\
                     kind=file-equals\tasked=/etc/hostname\\tgw\traw=gw\tat=1798134594123";
+    let run = "TESTD run ok uki:built [-]\t\tkind=uki\tasked=q\traw=v\tat=7";
     for passed in [true, false] {
         let (_directory, workspace, record) = places();
         begin_in("evidence::answered", &workspace, &record, Bounds::KEPT).expect("begun");
         std::fs::write(
             workspace.join("serial.log"),
-            format!("Welcome to gw!\n[  3.1] atomos-testd[431]: {held}\r\nTESTD round 2\n"),
+            format!("Welcome to gw!\n{held}\r\n"),
         )
         .expect("written");
+        std::fs::write(
+            workspace.join(DAEMON_LOG),
+            records(&[held, "TESTD round 2"]),
+        )
+        .expect("written");
+        std::fs::write(workspace.join(RUN_CONSOLE), format!("{run}\nTESTD run\n"))
+            .expect("written");
         end(passed).expect("kept");
         assert_eq!(
             std::fs::read_to_string(record.join(crate::claims::CLAIMS)).expect("kept"),
-            format!("1\t{held}\n"),
+            format!("1\t{run}\n2\t{held}\n"),
             "passed: {passed}"
+        );
+        assert_eq!(
+            unpacked(&record.join(KEPT_DAEMON).join("2-testd.log.gz")),
+            String::from_utf8(records(&[held, "TESTD round 2"])).expect("text"),
+        );
+        assert_eq!(
+            unpacked(&record.join(KEPT_DAEMON).join("1-atomos-test.serial.log.gz")),
+            String::from_utf8(records(&[run, "TESTD run"])).expect("text"),
         );
     }
 }
 
 #[test]
-fn a_record_whose_console_said_a_summary_and_no_answer_is_kept_whole_and_refused() {
+fn an_answer_torn_on_the_console_and_whole_on_the_daemon_s_line_is_kept_whole() {
+    // Technique: example of the effect runs' tear (2026-12-28: about 150
+    // answers a whole look) -- a kernel's message written into the middle
+    // of an answer on the serial console, the same answer whole on the
+    // daemon's line. Oracle: the daemon's line's record, which says its
+    // line whole: the claims keep the answer as the daemon wrote it, and
+    // the console is kept as it was.
+    let held = "TESTD ok system:hostname/live [hostname:4]\t\ttook=1\t\
+                    kind=file-equals\tasked=/etc/hostname\\tgw\traw=gw\tat=1798134594123";
+    let (before, after) = held.split_at(60);
+    let console = format!("{before}[   86.204246] 32-bit emulation disabled\n{after}\n");
+    let (_directory, workspace, record) = places();
+    begin_in("evidence::torn", &workspace, &record, Bounds::KEPT).expect("begun");
+    std::fs::write(workspace.join("gw.serial.log"), &console).expect("written");
+    std::fs::write(workspace.join("gw.testd.log"), records(&[held])).expect("written");
+    end(true).expect("kept");
+    assert_eq!(
+        std::fs::read_to_string(record.join(crate::claims::CLAIMS)).expect("kept"),
+        format!("1\t{held}\n")
+    );
+    assert_eq!(
+        unpacked(&record.join("consoles/1-gw.serial.log.gz")),
+        console
+    );
+}
+
+#[test]
+fn an_answer_torn_on_a_speaker_s_line_is_kept_whole_and_refused_as_a_defect() {
+    // Technique: fault injection of a writer's defect -- a whole record
+    // on the daemon's line whose answer is cut before its origin closes.
+    // Oracle: the rule of `claims`: a speaker's line is written whole by
+    // its one writer, so that a torn answer there is a defect -- the
+    // record's end is an error naming the line and the torn answer, and
+    // the record keeps the line as the evidence of it.
+    let torn = "TESTD ok system:hostname/live [hostname:4";
+    let (_directory, workspace, record) = places();
+    begin_in("evidence::defect", &workspace, &record, Bounds::KEPT).expect("begun");
+    std::fs::write(workspace.join("serial.log"), "Welcome to gw!\n").expect("written");
+    let daemon = workspace.join(DAEMON_LOG);
+    std::fs::write(&daemon, records(&[torn])).expect("written");
+    let refused = end(true).expect_err("a torn answer");
+    assert_eq!(
+        atomos_error::said(&refused),
+        format!(
+            "{} holds an answer its writer tore, a defect of the writer: {torn:?}",
+            daemon.display()
+        )
+    );
+    assert_eq!(
+        unpacked(&record.join(KEPT_DAEMON).join("1-testd.log.gz")),
+        String::from_utf8(records(&[torn])).expect("text")
+    );
+    assert_eq!(
+        std::fs::read_to_string(record.join(crate::claims::CLAIMS)).expect("kept"),
+        ""
+    );
+}
+
+#[test]
+fn what_of_a_daemon_s_line_is_no_record_and_a_console_without_one_are_said() {
+    // Technique: fault injection -- a daemon's line with octets that
+    // begin no record before a whole one and a record cut short at its
+    // end, and a machine's console with no daemon's line beside it.
+    // Oracle: the module's rule: never silent -- `left-out` names each
+    // stretch with where it lies and why, and the console with no line;
+    // the whole record is kept and read.
+    let held = "TESTD ok a:b [x:1]\t\ttook=1\tkind=k\tasked=q\traw=v\tat=7";
+    let (_directory, workspace, record) = places();
+    begin_in("evidence::lost", &workspace, &record, Bounds::KEPT).expect("begun");
+    let mut octets = b"noise".to_vec();
+    octets.extend_from_slice(&records(&[held]));
+    let whole = octets.len();
+    octets.extend_from_slice(&records(&[held])[..9]);
+    let gateway = workspace.join("gw");
+    std::fs::create_dir(&gateway).expect("made");
+    std::fs::write(gateway.join("serial.log"), "Welcome to gw!\n").expect("written");
+    std::fs::write(gateway.join(DAEMON_LOG), &octets).expect("written");
+    std::fs::write(workspace.join("firmware.serial.log"), "BdsDxe\n").expect("written");
+    end(true).expect("kept");
+    let daemon = gateway.join(DAEMON_LOG);
+    let left_out = std::fs::read_to_string(record.join("left-out")).expect("said");
+    assert_eq!(
+        left_out,
+        format!(
+            "{}: no daemon's line beside it (testd.log); the claims read no answer of its\n\
+             {}: octets 0 to 5: octets that begin no record, not kept\n\
+             {}: octets {whole} to {}: {}, not kept\n",
+            workspace.join("firmware.serial.log").display(),
+            daemon.display(),
+            daemon.display(),
+            whole + 9,
+            atomos_test_world::lost::UNENDED
+        )
+    );
+    assert_eq!(
+        std::fs::read_to_string(record.join(crate::claims::CLAIMS)).expect("kept"),
+        format!("1\t{held}\n")
+    );
+    assert_eq!(
+        unpacked(&record.join(KEPT_DAEMON).join("1-gw-testd.log.gz")),
+        String::from_utf8(records(&[held])).expect("text")
+    );
+}
+
+#[test]
+fn a_line_no_record_carries_once_withheld_from_is_said_and_not_kept() {
+    // Technique: boundary of a record's length -- a line as long as a
+    // record carries, which a typed line withheld from makes two octets
+    // longer. Oracle: the record's grammar (no record carries more than
+    // `LONGEST` octets) and the module's rule that nothing is left out
+    // silently: the line is not kept, and is said with its length.
+    let typed = "passw0rd".to_owned();
+    let longest = atomos_test_world::record::LONGEST;
+    let line = format!("{typed}{}", "a".repeat(longest - typed.len()));
+    let (directory, _workspace, _record) = places();
+    let daemon = directory.path().join(DAEMON_LOG);
+    std::fs::write(&daemon, records(&[&line, "TESTD round 1"])).expect("written");
+    let said = super::spoken(&daemon, std::slice::from_ref(&typed)).expect("read");
+    let unread = super::spoken(directory.path(), &[]).expect_err("a directory is no line");
+    assert_eq!(
+        atomos_error::said(&unread),
+        format!(
+            "the test's record could not be kept: {}: Is a directory (os error 21)",
+            directory.path().display()
+        )
+    );
+    assert_eq!(said.lines, ["TESTD round 1"]);
+    assert_eq!(said.records, [records(&["TESTD round 1"])]);
+    assert_eq!(
+        said.lost,
+        [format!(
+            "a line withheld from: a line of {} octets is longer than a record carries ({longest})",
+            longest + 2
+        )]
+    );
+}
+
+#[test]
+fn a_daemon_s_line_longer_than_its_bounds_keeps_its_first_and_last_whole_records() {
+    // Technique: boundary of a daemon's line's length -- within the head
+    // and tail together, and beyond them. Oracle: the bounds the module
+    // states: a cut line its first records within the head and its last
+    // within the tail, whole, a record between saying how much was left
+    // out; every byte of it read as records.
+    let lines: Vec<String> = (0..40).map(|n| format!("TESTD line {n:02}")).collect();
+    let said: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let one = records(&said[..1]).len();
+    let bounds = Bounds {
+        head: u64::try_from(3 * one + 1).expect("small"),
+        tail: u64::try_from(5 * one + 2).expect("small"),
+        ..Bounds::KEPT
+    };
+    assert_eq!(
+        super::records_cut(&[records(&said[..1])], bounds),
+        records(&said[..1])
+    );
+    let each: Vec<Vec<u8>> = said.iter().map(|&line| records(&[line])).collect();
+    let cut = super::records_cut(&each, bounds);
+    let reading = atomos_test_world::record::read(&cut);
+    assert!(
+        reading.damaged.is_empty() && reading.pending == 0,
+        "{reading:?}"
+    );
+    let mut expected: Vec<String> = lines[..3].to_vec();
+    expected.push(format!(
+        "[the record leaves out {} bytes of this line here: it keeps a line's first {} and its \
+         last {} bytes, in whole records]",
+        32 * one,
+        bounds.head,
+        bounds.tail
+    ));
+    expected.extend_from_slice(&lines[35..]);
+    assert_eq!(reading.lines, expected);
+}
+
+#[test]
+fn a_record_whose_daemon_said_a_summary_and_no_answer_is_kept_whole_and_refused() {
     // Technique: fault injection, a reader that finds none of a
-    // daemon's answers -- a console that holds its summary and no line
-    // that reads as an answer. Oracle: the rule of `claims` (roadmap
+    // daemon's answers -- a daemon's line that holds its summary and no
+    // line that reads as an answer. Oracle: the rule of `claims` (roadmap
     // M0.268): no pass with nothing behind it -- the record's end is an
-    // error naming the console, and the record keeps its consoles and
+    // error naming the daemon's line, and the record keeps its lines and
     // its empty claims as the evidence of why.
     let (_directory, workspace, record) = places();
     begin_in("evidence::unanswered", &workspace, &record, Bounds::KEPT).expect("begun");
     let serial = workspace.join("serial.log");
-    let said = "Welcome to gw!\n[    9.3] atomos-testd[664]: TESTD summary 1 answered, 0 \
-                    failed, 0 elsewhere, 0 unbuilt\r\n";
-    std::fs::write(&serial, said).expect("written");
+    let daemon = workspace.join(DAEMON_LOG);
+    let summary = "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged";
+    let said = format!("Welcome to gw!\n[    9.3] atomos-testd[664]: {summary}\r\n");
+    std::fs::write(&serial, &said).expect("written");
+    std::fs::write(&daemon, records(&[summary])).expect("written");
     let refused = end(true).expect_err("a summary and no answer");
     assert_eq!(
         atomos_error::said(&refused),
         format!(
             "the test's record keeps no answer in its claims, while {} holds a test daemon's \
                  summary: its machines' answers were not read",
-            serial.display()
+            daemon.display()
         )
     );
     assert_eq!(
@@ -728,6 +947,10 @@ fn a_record_whose_console_said_a_summary_and_no_answer_is_kept_whole_and_refused
         ""
     );
     assert_eq!(unpacked(&record.join("consoles/1-serial.log.gz")), said);
+    assert_eq!(
+        unpacked(&record.join(KEPT_DAEMON).join("1-testd.log.gz")),
+        String::from_utf8(records(&[summary])).expect("text")
+    );
 }
 
 #[test]

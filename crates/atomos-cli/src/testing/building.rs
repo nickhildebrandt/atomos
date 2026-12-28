@@ -423,8 +423,9 @@ pub(super) const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
 
 /// The machines' consoles of the run in `run` -- every `*.serial.log` in
 /// it, its neighbours' in `beside/` with them, and beside each its journal
-/// as it was written, `*.journal.export` -- and what each breaker of its
-/// breaking run did (`broken/breakers.log`,
+/// as it was written, `*.journal.export`, and its test daemon's own line,
+/// `*.testd.log`, which the record's claims are read from -- and what each
+/// breaker of its breaking run did (`broken/breakers.log`,
 /// [`atomos_test_world::broken::kept`]) copied into `<into>/<run>` at their
 /// paths in the run, where the caller named a directory `into`; passed or
 /// failed, before a pass takes the run away. A link is not followed, and a
@@ -466,7 +467,7 @@ fn consoles_copied(from: &Path, to: &Path) -> Result<(), Error> {
         if kind.is_some_and(|kind| kind.is_dir()) {
             consoles_copied(&path, &to.join(&name))?;
         } else if kind.is_some_and(|kind| kind.is_file())
-            && ([b".serial.log".as_slice(), b".journal.export"]
+            && ([b".serial.log".as_slice(), b".testd.log", b".journal.export"]
                 .iter()
                 .any(|kept| name.as_encoded_bytes().ends_with(kept))
                 || name == atomos_test_world::broken::BREAKERS)
@@ -838,6 +839,8 @@ pub(super) mod tests {
             "TESTD broken failed a:b [c:1]\twhy\n",
         )
         .expect("written");
+        // The daemon's own line, beside its console: what the record's
+        // claims are read from.
         std::fs::write(run.join("broken/image.testd.log"), "a daemon's line").expect("written");
         std::os::unix::fs::symlink(run.join("gw01.serial.log"), run.join("link.serial.log"))
             .expect("linked");
@@ -870,7 +873,14 @@ pub(super) mod tests {
             names(&kept),
             ["beside", "broken", "gw01.journal.export", "gw01.serial.log"]
         );
-        assert_eq!(names(&kept.join("broken")), ["breakers.log"]);
+        assert_eq!(
+            names(&kept.join("broken")),
+            ["breakers.log", "image.testd.log"]
+        );
+        assert_eq!(
+            std::fs::read_to_string(kept.join("broken/image.testd.log")).expect("copied"),
+            "a daemon's line"
+        );
         assert_eq!(
             std::fs::read_to_string(kept.join("broken/breakers.log")).expect("copied"),
             "TESTD broken failed a:b [c:1]\twhy\n"

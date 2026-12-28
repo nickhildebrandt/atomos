@@ -2646,14 +2646,14 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/card.rs | minor | CONTRIBUTING §5d | the cards of a test's own network, waited for until they transmit |
 | crates/atomos-testkit/src/case.rs | minor | M0.409 | the case a test picked as it ran, told to the run that times it |
 | crates/atomos-testkit/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
-| crates/atomos-testkit/src/claims.rs | minor | M0.268 | every answer a QEMU test's machines said, kept in its record within its bounds and redacted, passed or failed |
+| crates/atomos-testkit/src/claims.rs | minor | M0.268 | every answer a QEMU test's machines said on their test daemons' own lines, kept in its record within its bounds and redacted, passed or failed |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/dbus_daemon.rs | minor | CONTRIBUTING §7 | `dbus-daemon`, the reader a shipped bus policy is held on until atomos's broker reads it |
 | crates/atomos-testkit/src/disks.rs | minor | CONTRIBUTING §7 | a disk of the machine a test runs on, which a test is refused to write |
 | crates/atomos-testkit/src/dyndns2.rs | minor | CONTRIBUTING §7 | a dyndns2 provider a test stands up, under an authority of its own |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
-| crates/atomos-testkit/src/evidence/ | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
+| crates/atomos-testkit/src/evidence/ | minor | M0.268 | a QEMU test's phases, its machines' consoles and their test daemons' own lines, kept whether it passed or failed |
 | crates/atomos-testkit/src/driver_run.rs | minor | CONTRIBUTING §5d; [0318](../decisions/0318-one-build-for-every-image.md) | the directory of the CI driver's run a test is part of, by the one name the driver tells it |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/floats.rs | critical | CONTRIBUTING §5d; REQ-CI-757 | a float drawn from a range in a property test, an integer scaled onto it; it implements critical requirements |

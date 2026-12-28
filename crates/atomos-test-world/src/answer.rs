@@ -652,6 +652,33 @@ pub fn case(claim: &str, name: &str, occurrence: usize) -> String {
     id
 }
 
+/// What the daemon's line for a line of its claims file it could not read
+/// says after its verdict (`TESTD failed <line <n>>`, and why after a tab):
+/// no claim's id.
+const UNREAD_LINE: &str = "<line ";
+
+/// Whether `line` begins as an answer -- [`PREFIX`], a speaker's word where
+/// one stands, and a verdict -- and does not read as one
+/// ([`Answer::read`]): an answer its writer tore. A speaker's own line --
+/// the daemon's records, `atomos test`'s own console -- is written whole by
+/// its one writer, so that a torn answer there is a defect of that writer,
+/// never a line that is merely no answer. The daemon's line for a line of
+/// its claims file it could not read names no claim, and is none.
+#[must_use]
+pub fn torn(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix(PREFIX) else {
+        return false;
+    };
+    let rest = rest
+        .strip_prefix(PROBED)
+        .or_else(|| rest.strip_prefix(RUN))
+        .unwrap_or(rest);
+    let (word, after) = rest.split_once(' ').unwrap_or((rest, ""));
+    Verdict::named(word).is_some()
+        && !after.starts_with(UNREAD_LINE)
+        && Answer::read(line).is_none()
+}
+
 /// How the id of each of the operator's own tests begins (Q-186):
 /// `tests:<name>`, a name that holds no `/`.
 pub const OPERATORS_TEST: &str = "tests:";
@@ -679,7 +706,40 @@ pub(crate) fn decimal(text: &str) -> Option<u64> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Answer, BOOTED, DIGEST, Key, SHOWN, Said, Speaker, Takes, Verdict, boots};
+    use super::{Answer, BOOTED, DIGEST, Key, SHOWN, Said, Speaker, Takes, Verdict, boots, torn};
+
+    /// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (an answer begun -- the prefix, a speaker's word, a verdict -- that does not read is torn; whole answers and the daemon's other lines are not).
+    #[test]
+    fn an_answer_begun_and_not_read_is_torn_and_no_other_line_is() {
+        for line in [
+            "TESTD ok system:hostname/live [hostname:4",
+            "TESTD ok system:hostname/live",
+            "TESTD ok",
+            "TESTD failed a:b [x]\twhy\ttook=3x",
+            "TESTD probed ok ssh:reachable/lan [ssh:2]\t\tfrom=lan\tat=",
+            "TESTD run failed uki:built [-]tail",
+            "TESTD unjudged a:b [x]\r",
+        ] {
+            assert!(torn(line), "{line:?}");
+        }
+        for line in [
+            "TESTD ok system:hostname/live [hostname:4]",
+            "TESTD probed ok ssh:reachable/lan [ssh:2]\t\tfrom=lan\tat=7",
+            "TESTD run ok uki:built [-]",
+            "TESTD failed <line 7>\twhy",
+            "TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt, 0 unjudged",
+            "TESTD probed summary 45 answered, 1 failed",
+            "TESTD round 2",
+            "TESTD booted 0d5f6d32-5b2e-4f3c-9c1a-6a3e2b1f9e7d",
+            "TESTD broken failed system:hostname/live [hostname:4]",
+            "TESTD unsent 3",
+            "[   12.0] atomos-testd[431]: TESTD ok a:b [x",
+            "Welcome to gw!",
+            "",
+        ] {
+            assert!(!torn(line), "{line:?}");
+        }
+    }
 
     #[test]
     fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {
