@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_dns::name::Name;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::Told;
 use atomos_lease_names::policy::{Holder, Named};
 use atomos_lease_names::program::{self, Context, Wait, Woken};
 use atomos_lease_names::sink::Resolver;
@@ -138,21 +138,6 @@ impl Resolver for Recorded {
     }
 }
 
-/// systemd, as what the program told it: for
-/// [`the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named`].
-#[derive(Debug, Default)]
-struct Unwatched(Vec<String>);
-
-impl Supervisor for Unwatched {
-    fn tell(&mut self, state: &str) {
-        self.0.push(state.to_owned());
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        None
-    }
-}
-
 /// The program's wait, as a round of the service ends: the first time,
 /// Kea's lease file `file` written again with `leases` -- as Kea writes it
 /// whole at its cleanup -- and the program woken for the leases; then the
@@ -273,7 +258,7 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
     let mut source = Kea::on(&context.kea, &networks)
         .unwrap_or_else(|error| panic!("Kea's directory: {}", atomos_error::said(&error)));
     let mut resolver = Recorded::default();
-    let mut supervisor = Unwatched::default();
+    let mut supervisor = Told::default();
     let mut wait = Rewritten {
         file,
         leases,
@@ -290,7 +275,7 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
     let said = String::from_utf8_lossy(&journal);
     assert_eq!(ended, 0, "{said}");
     assert_eq!(wait.woken, 2, "woken for the leases, then stopped: {said}");
-    assert_eq!(supervisor.0, ["READY=1", "READY=1"], "{said}");
+    assert_eq!(supervisor.states(), ["READY=1", "READY=1"], "{said}");
     // Told once, whole, at the first reading -- the scanner's name too,
     // though the resolver held it, as one started anew holds nothing; the
     // second reading changed nothing, and told nothing. Each name's records
