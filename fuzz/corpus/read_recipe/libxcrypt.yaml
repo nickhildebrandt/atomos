@@ -34,8 +34,8 @@
 # 90-95), and Clang 19 refuses lib/alg-yescrypt-opt.c's GNU statement
 # expression in EXTRACT64 (lib/alg-yescrypt-opt.c:475-479;
 # -Werror,-Wgnu-statement-expression-from-macro-expansion at :681). GCC 14
-# builds the release's own configuration warning-free and its suite
-# passes. Clang with --disable-werror builds and passes as well, but that
+# builds the release's own configuration warning-free. Clang with
+# --disable-werror builds as well, but that
 # switch is recorded only inside the output variable WARN_CFLAGS, whose
 # value is the list of warnings the compiler at hand accepts
 # (zw_simple_warnings.m4:105-109): holding it would pin the recipe to one
@@ -99,8 +99,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:4674,4680"]
-check:
-  command: [make, check]
 outputs:
   runtime:
     - file: /usr/lib/libcrypt.so.2.0.0

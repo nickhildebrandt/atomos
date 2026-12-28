@@ -14,7 +14,7 @@ util-linux 2.42.4's libraries and zlib-rs 0.6.10's C library; the core
 libraries of roadmap M24.18 followed ("The core libraries", below).
 
 ```text
-recipe file ──read──▶ Recipe ──plan(line)──▶ Plan ──keyed(line, given)──▶ key, check's key, places
+recipe file ──read──▶ Recipe ──plan(line)──▶ Plan ──keyed(line, given)──▶ key, places
    │                    │                     │                            │
    │ source, keys       │ outputs, licence    │ every variable, every      │ of each input: link -> its
    ▼                    ▼                     ▼ command, every output      ▼ interface, run -> all of it
@@ -34,7 +34,6 @@ verify(source, …)   held to what the build   golden: tests/fixtures/      what
 | `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel` or `headers` (the kernel's `make headers_install`, which takes no switch) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. A `cmake` build may name the `directory` of the release its project is configured in (LLVM's runtimes, `runtimes`) and take a `variable`, `-DN=V`, a plain variable of its `CMakeLists.txt` the project's documentation names (llvm-libgcc's `LLVM_LIBGCC_EXPLICIT_OPT_IN`), which CMake's cache records `UNINITIALIZED`. |
 | `profile` | Its tuning row -- `kept`, why its project's release configuration stands without a departure, or its departures, each with its measurement -- the flags of that release where its build system has no option for them (`release`), and upstream constraints (below). A recipe without a tuning row does not parse. |
 | `inputs` | The other recipes of the line it is built from, each `link: <recipe>` or `run: <recipe>` with `verified_in`, where the release's own build asks for it ([below](#its-inputs)); none where it builds from its release and the environment alone. |
-| `check` | The project's own test command, run after the build is installed, under a key of its own; for a `makefile` build its test `targets` with where its Makefile says them (`verified_in`), made with the build's compiler and variables, so the test builds what the library was built with -- in the build's own directory (libcap's `make test`), or in the `directory` of the release named (zstd's and lz4's `tests`, whose Makefiles build the library's sources again for their programs; there the build's directory variables are not given, as that Makefile may name them otherwise: lz4's `LIBDIR := ../lib`); or `none` with the reason. A recipe that says none of them, or more than one, does not parse, and targets of another kind's build are refused. A test that asks for what the build's sandbox is not -- root, niceness 0 -- is set `apart` from a command, by its project's own means, cited: each named test (with its reason) runs first, alone against the very build, in a guest as root at niceness 0 through the project's test wrapper (`wrapper`, `run`, `named`), and fails the build if it fails; then the project's file of local settings (`file`) leaves it out of the suite by its variable (`variable`), and the suite runs (glibc's `configparms` and `tests-unsupported`). |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. |
 
 Every claim about the release -- a switch, the licence, a constraint, the
@@ -203,11 +202,7 @@ not override (libcap's `CC := gcc`), and the profile's flags in the
 environment; a switch that sets `CC`, `CXX`, `CFLAGS`, `CXXFLAGS`,
 `CPPFLAGS` or `LDFLAGS` is refused (a command-line `CFLAGS` would take the
 place of what a Makefile adds to it), as is a switch on one of the
-directory variables. Its check may be test targets of its Makefile
-(`check: {targets: [...], verified_in: [...]}`), made with the same
-directory, compiler, directories and variables, or in a directory of the
-release of its own (`directory: tests`) with the compiler and the
-variables. What the hold cannot see is a variable
+directory variables. What the hold cannot see is a variable
 the Makefile never reads: make's data base keeps every command-line
 variable whatever the Makefile does with it, so each switch's citation is
 where the Makefile reads it.
@@ -768,8 +763,10 @@ upstream supports it, with a pinned profile) when the recipe's own
 benchmark or atomos's everyday scenario using it falls in processor time
 by 3 % or more and its build is still bit for bit the same on the same
 machine -- the project's own test suite is no condition, since foreign
-suites are not run (D-20261225-0414-8), and what holds the result are
-atomos's own tests of the finished system; a size departure (`-Os`) when
+suites are not run (D-20261225-0414-8), and what is to hold the result
+are atomos's own tests of the finished system, which will hold it (roadmap
+M24.92; until it is built none tests the libraries' behaviour); a size
+departure (`-Os`) when
 the image shrinks by 5 % or more at no measured speed loss; a hardening
 flag of the common part dropped for a recipe only when it costs more than
 1 % of processor time on that recipe's scenario (Q-340), named then as a
@@ -804,10 +801,59 @@ A plan runs in an environment of its own: nothing of the machine's leaks
 in. The evidence build learned this from cargo, which followed an inherited
 `CARGO_TARGET_DIR` out of the release's tree.
 
-The plan's **check** -- the release's own tests -- is printed last,
-`check: run in <directory>: <command>`, apart from its build: it runs in
-the build's tree once the build is installed, so that what is installed
-never depends on whether it ran, and under a key of its own (below).
+A plan is its build's steps and nothing else: no step runs the release's
+own tests, and a recipe has no key that could ask for one. A foreign
+project's suite is not run for what atomos only builds -- whoever
+releases it has tested it; atomos's own tests of the finished system will
+hold the result, and a project's suite is at most read as a model for
+them (the owner, D-20261225-0414-8). Those tests are roadmap M24.92, which
+lands before the base line is laid into any image; until it is built, no
+test holds the libraries' behaviour beyond the toolchain's probe, which
+proves that a C and a C++ program link and run ([the
+toolchain](toolchain.md)). Code adopted into atomos's repository is
+another thing: it is atomos's own, tested in full.
+
+### A plan's steps, by kind
+
+The steps of an image's recipe's plan are, by its build system's kind,
+these and in this order -- each a step's kind as the runner takes it
+(`atomos_recipe::plan::Step`): `unpack` a release beside the recipe's own,
+`create` an empty file, `run` a program, `capture` a program's output as
+the build system's record, `hold` the record to the switches asked,
+`accepts` the configuring script held to taking every switch,
+`certificate` and `configure` the kernel's module certificate and
+configuration laid, `install` a file the build left, `link` a link made,
+`separate-debug` the debug information split off. A word or a group in
+parentheses followed by `?` is there at most once, by `*` any number of
+times, by `+` at least once; without one, once. A test holds every
+recipe of `data/recipes` to its row, the toolchain's planned for an image
+as the line's are, and a property test every recipe the format's
+generated forms write (`crates/atomos-base-line/tests/recipes.rs`); in
+the toolchain itself its recipes are planned by its passes, which its own
+golden holds ([the toolchain](toolchain.md)).
+
+| Kind | Its plan's steps |
+| --- | --- |
+| `autotools` | `unpack*` `(create* run)?` `accepts?` `run` `hold?` `run` `run` `separate-debug` |
+| `meson` | `unpack*` `run` `hold` `run` `run` `separate-debug` |
+| `cmake` | `unpack*` `run` `hold` `run` `run` `separate-debug` |
+| `make` | `unpack*` `run` `capture` `hold` `run` `run` `separate-debug` |
+| `makefile` | `unpack*` `capture` `hold` `run` `run` `separate-debug` |
+| `cargo` | `unpack*` `capture` `hold` `run` `run?` `install*` `link*` `separate-debug` |
+| `kernel` | `unpack*` `certificate` `configure` `run` `hold` `run` `run` `run*` `install` |
+| `headers` | `unpack*` `run` |
+
+An autotools build's first `create` and `run` bootstrap a tag without
+its generated build (`bootstrap`: the files it lacks made empty, then
+`autoreconf`); `accepts` holds a script by Dickey's autoconf before it
+runs; then `configure`, its record held where the recipe reads it, make,
+and make's install. Meson and CMake configure, hold, build and install;
+OpenSSL's `make` kind runs its `Configure` and captures `configdata.pm
+--options` before it holds; a `makefile` build captures make's data base.
+A cargo build captures `cargo tree`, builds, and links its C library from
+cargo's static archive where it makes one, then installs and links what
+it declares. The kernel's `run*` moves the modules only the tests load
+apart and makes the indexes again (`depmod`), where it has such modules.
 
 ### Its inputs
 
@@ -870,7 +916,7 @@ SHA-256 of that list, each name and digest framed by its length
 | Part | What it holds |
 | --- | --- |
 | `source` | the recipe's name and version, its release's pin -- a file's SHA-256 and size, or a commit's content -- every pinned crate's SHA-256, and the pin of every release unpacked beside it |
-| `plan` | the plan's build printed: every variable -- `SOURCE_DATE_EPOCH` among them -- every command, every output, where the effective switches are read from; not its check |
+| `plan` | the plan's build printed: every variable -- `SOURCE_DATE_EPOCH` among them -- every command, every output, where the effective switches are read from |
 | `line` | the baseline and the profile |
 | `protocol` | the epoch of the code that carries a plan out -- how a step runs, what the sandbox shows the build, how its result is taken back out (decision 0056's "the engine's code that ran it") -- the narrow epoch of the runner's own crate, which links none of the line's recipes (M24.4); never a module's epoch, nor the whole engine's |
 | `environment`, `description` | the build environment's output digest, and the digest of what a probe inside the sandbox reads of it |
@@ -899,14 +945,6 @@ declares and nobody built has no key yet, so what is laid is what the key
 holds, and an input the key forgot cannot be laid at all. The facility that
 lays them as mounts is M24.4's.
 
-**The check's key** holds the recipe's key, the check as planned, and the
-output digest of the environment and of every input, linked or run: a
-change to an input's code under the same interface leaves the artefact as
-it is, and the keys of every recipe built from it, and runs its check again,
-against what it will load. A check runs in the build's tree, which the
-cache does not keep; whether a check run alone keeps that tree or builds it
-again is the choice of the stage that runs checks (03-baseci).
-
 **Why a recipe is built again** is the parts of its key that changed since
 the key a record kept, each by its name with both digests -- `its input
 `zlib-rs` changed: <old> -> <new>` (`Key::changed`).
@@ -915,8 +953,8 @@ the key a record kept, each by its name with both digests -- `its input
 
 An artefact -- what a recipe's build installed, every file, link and
 directory by its path and mode (`atomos_recipe::artefact`) -- has two
-digests. Its **output digest** is of all of it: what a `run` input and a
-check are keyed by, and the result's SHA-256 the [release
+digests. Its **output digest** is of all of it: what a `run` input is
+keyed by, and the result's SHA-256 the [release
 index](#the-release-index-and-the-date-of-a-base) names. Its **interface
 digest** is of all of it but the code of its shared libraries, of each of
 which its interface to a linker instead (`atomos_elf::interface`,
@@ -943,9 +981,10 @@ works one level down; it pays fully for a rebuild of the same version
 ## What was built, and what was read back
 
 Each of the three plans was run as printed on a build VM, with the host's
-GCC 14 and Rust standing in for M24.5's toolchain: all three build, OpenSSL's
-`make test` and util-linux's `make check` pass, and every declared output
-is there. That build came before the owner chose Clang as
+GCC 14 and Rust standing in for M24.5's toolchain: all three build, and
+every declared output is there (OpenSSL's `make test` and util-linux's
+`make check` passed then, before D-20261225-0414-8 ended a release's own
+suite in a build). That build came before the owner chose Clang as
 the default compiler (2026-12-24), so its plans set no `CC`; the plans now
 name Clang, and they run again on M24.5's toolchain by the line's run
 (`atomos_engine::line`, M24.4) once its grounds are laid. Read back by `atomos_elf::hardening`, held to readelf:
@@ -981,27 +1020,29 @@ Two more things the evidence build showed:
 ## The core libraries
 
 Roadmap M24.18 lays the base's core C libraries as recipes, each built
-from its release on a build VM with its compiler and the profile, and its
-release's own tests run (2026-12-24; the evidence of each is the corelibs
-block's report, and for the recipes M24.73 laid, the recipekinds block's).
+from its release on a build VM with its compiler and the profile
+(2026-12-24; the evidence of each is the corelibs block's report, and for
+the recipes M24.73 laid, the recipekinds block's). Those evidence builds
+also ran each release's own suite, before D-20261225-0414-8: the last
+column records what they gave, and no plan runs one.
 The plan of each was run as printed -- in a sandbox without a network,
 with only the plan's places and environment -- its record and its log
 read back and held, and its installed files compared with its outputs.
 Those builds gave a dependency by a sysroot, which the format cannot say
 yet (below); MPFR's GMP and libgcrypt's libgpg-error came so:
 
-| Recipe | Kind | Its project's word | Its check on the VM |
+| Recipe | Kind | Its project's word | Its suite in the evidence build |
 | --- | --- | --- | --- |
 | xz 5.8.5 (`liblzma.so.5`) | autotools | signature | `make check`: 17 passed, 6 skipped (they need the `xz` program, not built) |
-| brotli 1.2.1 | cmake | unsigned | `ctest`: 14 of 14 (its program built for the check alone, never laid in an image); 73 of 73 with the release's `testdata.txz` beside (below) |
+| brotli 1.2.1 | cmake | unsigned | `ctest`: 14 of 14 in a second configuration with its program built (`BROTLI_BUILD_TOOLS`, off in the recipe); 73 of 73 with the release's `testdata.txz` beside |
 | expat 2.11.0 | autotools | signature | `make check`: 5556 checks, none failed |
 | pcre2 10.50 (8-bit, no JIT) | cmake | signature | `ctest`: 2 of 2 |
 | libpsl 0.23.3 (its list built in) | meson | signature | `meson test`: 8 of 8 |
 | libseccomp 2.6.2 | autotools | signature | `make check` with every test type: 8027 passed, 35 skipped (other architectures) |
 | libtirpc 1.3.8 (no GSS-API) | autotools | unsigned | none: the release has no test suite |
-| libbz2-rs 0.2.8 (`libbz2.so.1.0`) | cargo | signed tag | none until its suite's crates are pinned; the release's own `bzpipe` round trip passed |
+| libbz2-rs 0.2.8 (`libbz2.so.1.0`) | cargo | signed tag | none (its suite needs crates the recipe does not pin); the release's own `bzpipe` round trip passed |
 | libgcrypt 1.12.5 (libsecret's) | autotools | signature | `make check`: 41 passed, 2 skipped (the large-data hashes), against libgpg-error 1.62, which waits (below) |
-| MPFR 4.2.2 (by GCC) | autotools | signature | `make check`: 195 passed, 3 skipped; by Clang its `tsprintf` fails under `-fstack-clash-protection`, so GCC builds it, open for the owner |
+| MPFR 4.2.2 (by GCC) | autotools | signature | `make check`: 195 passed, 3 skipped; the library Clang builds with the profile formats a double wrongly under `-fstack-clash-protection` (its `tsprintf`), so GCC builds it (D-20261224-0014; the bisection in the recipe's header) |
 | zstd 1.6.0 (`libzstd.so.1`) | makefile | signature | `make check`: "All tests completed successfully", 331 test steps |
 | lz4 1.11.1 (`liblz4.so.1`) | makefile | unsigned | `make check`: 19 test sections, none failed |
 | libcap 2.78 (`libcap.so.2`, no libpsx) | makefile | signature | `make test` in `libcap`, made with the build's variables: `cap_test` passed, the library run as a program |
@@ -1038,9 +1079,8 @@ fast, the same memory, other compressed bytes.
 recipes above that M24.73 laid each needed a form the format lacked: a
 Makefile configured by its variables (the `makefile` kind: zstd, lz4,
 libcap), the line's directories given to the variables it reads them from
-(`directories`) and its tests made with the build's variables where its
-release makes them (a check by `targets`, in a `directory` of its own for
-zstd's and lz4's `tests`); install targets that leave out what no image needs (jemalloc's);
+(`directories`); install targets that leave out what no image needs
+(jemalloc's);
 a switch with a value (libxcrypt's `--enable-hashes=yescrypt`, GMP's
 `--build`, jemalloc's page sizes); a setting recorded only as an output
 variable (`output:` with the value it `records`, libxcrypt's) or by the
@@ -1063,8 +1103,7 @@ recipes outside the line:
   SQLite's autosetup -- an option grammar of its own (`--x`, `--x=v`, no
   `--with-`) and a record of its own (`config.defines.txt`, by
   `--dump-defines`) -- and NSPR's: a `configure` in a directory of the
-  release (`nspr`), and a check of two commands (its test programs are
-  built, then run). The first is written and tested, and kept for that
+  release (`nspr`). It is written and tested, and kept for that
   block as a patch (`~/tcc/offload-scratch/recipekinds/autotools-directory.patch`)
   rather than in the format with no recipe to use it.
 - jemalloc's prefix and its compiled-in configuration, which the line
@@ -1083,17 +1122,16 @@ recipes outside the line:
   is laid as a release pinned by its archive's SHA-256 in the follow-up
   block 01-corelibs2 (the corelibs ruling of 2026-12-24, item 3); until
   then curl as laid, `--with-nghttp2`, cannot be built from the line.
-- A tool a release's build or check needs beside the compiler: libseccomp's
-  build runs GNU gperf, libffi's check runs DejaGnu with Expect and Tcl,
-  libcap-ng's bootstrap runs autoconf, automake and libtool; ncurses's
+- A tool a release's build needs beside the compiler: libseccomp's
+  build runs GNU gperf, libcap-ng's bootstrap runs autoconf, automake and
+  libtool; ncurses's
   and curl's configure run pkg-config, and two of ncurses's held labels
   carry its path (`checked: if we should install .pc files for
   /usr/bin/pkg-config`, `checked: for /usr/bin/pkg-config library
   directory`), so the facility's pkg-config must be found as
   `/usr/bin/pkg-config` or those labels say another path and the build
-  is refused. gperf and DejaGnu are not on the build VMs, so the
-  evidence built them from their releases; all of them belong to M24.5's
-  toolchain.
+  is refused. gperf is not on the build VMs, so the evidence built it
+  from its release; all of them belong to M24.5's toolchain.
 
 libgpg-error 1.62 waits for its owner: its release ends
 structures with one-element arrays used as flexible ones
@@ -1106,20 +1144,7 @@ are DSA, which the verifier does not check for a source it fetches, so
 atomos would pin them by its own SHA-256 (the corelibs ruling of
 2026-12-24). Neither has the tuning row every recipe carries (M24.55):
 MPC comes back with its own, and nghttp2's one user is curl, whose place
-on the images is still open. brotli's suite reads `tests/testdata/`, of which the
-release's archive carries two compressed files and the GitHub release the
-rest as `testdata.txz`: a recipe has one source, so the check runs the
-14 tests of the archive until the format lays a release beside the
-source (roadmap M24.82). The ruling counted 49 tests, from the corelibs
-block's evidence build; the count is 73. CMake defines a test of a
-compressed file only where the file exists when it configures, asked by a
-relative path, so from where it runs (`EXISTS`, CMakeLists.txt:294):
-configured in the source with `testdata.txz` unpacked first, as
-`scripts/download_testdata.sh` asks and as the plan configures, it defines
-73 and all pass; configured from another directory, 28 (and 12 without
-the file). The 49 was a build that found part of the files when it
-configured; its log does not say which, and it is not reproduced (the
-evidence builds of 2026-12-25). OpenSSL, expat and pcre2 sign with a subkey of the pinned primary,
+on the images is still open. OpenSSL, expat and pcre2 sign with a subkey of the pinned primary,
 which counts once its binding and back-signature hold, so their releases
 verify (each line release fetched and verified on a build VM on
 2026-12-25, and again as of a week past the end of expat's key).
@@ -1249,10 +1274,8 @@ Clang 19, in a Debian 13 build root
 standing in for the facility): every switch held, kept in
 `tests/fixtures/effective/systemd/`; `systemctl --version` says `+PAM
 +APPARMOR +SECCOMP +OPENSSL +ACL +BLKID +KMOD +PCRE2 +TPM2 +ZSTD
-+BPF_FRAMEWORK +XKBCOMMON`, the rest off; 936 entries installed; `meson
-test` 1826 passed, 29 skipped and 3 failed by the build root, not the build
-(no cgroup to create, no mount namespace, no netlink uevent send), which
-the facility's sandbox is to give. Only four BPF programs are built: those
++BPF_FRAMEWORK +XKBCOMMON`, the rest off; 936 entries installed. Only four
+BPF programs are built: those
 that need the kernel's types (nsresourced's user-namespace restriction,
 the trusted execution of `RestrictFileSystemAccess=`, the sysctl and
 varlink monitors) wait for a `vmlinux.h` made from the line's kernel, an
@@ -1300,15 +1323,15 @@ also checks an output's dlopen names against its declared inputs, with
 this build as its breaker.
 
 **What the build read back** (atomos-build12, 2026-12-26, the plan's
-arguments and environment, Clang 19), kept in
-`tests/fixtures/effective/kbd/`: in a build root without libbz2 -- its
-files bound empty in a mount namespace of the run's own, standing in for
-the sandbox -- every switch held (`config.log`); `make check` 67 passed and
-22 skipped -- the 14 XKB conversions, as XKB is off, and the 8 tests of
-loadkeys's options, which run only on a console; two builds installed the
-same tree byte for byte; loadkeys and setfont link the C library alone and
-load nothing by dlopen. On the host as it is, the same configure took
-libbz2 (`config-host-libbz2.log`), which the test refuses. Both loadkeys
+arguments and environment, Clang 19): in a build root without libbz2 --
+its files bound empty in a mount namespace of the run's own, standing in
+for the sandbox -- every switch held; two builds installed the same tree
+byte for byte; loadkeys and setfont link the C library alone and load
+nothing by dlopen. Its records, kept in `tests/fixtures/effective/kbd/`,
+were made again with the release's tests not built (`--disable-tests`;
+atomos-build13, 2026-12-28, Clang 19.1.7): every switch held
+(`config.log`), and on the host as it is, the same configure took libbz2
+(`config-host-libbz2.log`), which the test refuses. Both loadkeys
 binaries are kept as header skeletons for the hardening and dlopen
 tests.
 
@@ -1465,8 +1488,5 @@ beneath GTK are `replaced` in the list.
 
 - The engine epoch's `digest::framed` will replace the recipe's own
   framing once that block lands.
-- zlib-rs's own test suite needs crates.io crates this recipe does not pin
-  (`libz-sys`, zlib-ng); its `check` is `none` until the core libraries'
-  block (M24.18) pins them.
 - zlib-rs ships no `zlib.pc`; a recipe that asks for zlib through
   pkg-config fails until one is declared.

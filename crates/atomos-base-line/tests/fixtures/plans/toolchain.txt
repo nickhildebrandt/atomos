@@ -1,4 +1,4 @@
-== binutils 2.47 (binutils-2_47, autotools build by clang, check: none: built only as the toolchain's tools for the build machine, never shipped; its suite needs DejaGnu and expect, which the environment is not laid with)
+== binutils 2.47 (binutils-2_47, autotools build by clang)
 switch --enable-deterministic-archives -- binutils/configure.ac:61@binutils-2_47 -- row M24.5 -- the build's record is unread, as its recipe says why
 switch --enable-new-dtags -- ld/configure.ac:188-191@binutils-2_47 -- row M24.5 -- the build's record is unread, as its recipe says why
 switch --enable-default-hash-style=gnu -- ld/configure.ac:340-341@binutils-2_47 -- row M24.2 -- the build's record is unread, as its recipe says why
@@ -12,7 +12,7 @@ switch --disable-nls -- binutils/configure.ac:159@binutils-2_47 config/nls.m4:22
 switch --disable-werror -- configure.ac:4242@binutils-2_47 -- row M24.5 -- the build's record is unread, as its recipe says why
 switch --without-zstd -- configure.ac:261@binutils-2_47 -- row M24.5 -- the build's record is unread, as its recipe says why
 switch --disable-jansson -- ld/configure.ac:384@binutils-2_47 -- decision D-20261223-0556-4 -- the build's record is unread, as its recipe says why
-== gcc 16.2.0 (releases/gcc-16.2.0, autotools build by clang, check: none: its suite needs DejaGnu, which the environment is not laid with; what it builds for the line -- the C library -- runs its own suite in its pass)
+== gcc 16.2.0 (releases/gcc-16.2.0, autotools build by clang)
 switch --enable-languages=c,c++ -- gcc/doc/install.texi:2124@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
 switch --enable-default-pie -- gcc/configure.ac:7695@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
 switch --enable-default-ssp -- gcc/configure.ac:6928@releases/gcc-16.2.0 -- row M24.2 -- the build's record is unread, as its recipe says why
@@ -37,7 +37,7 @@ switch --disable-libstdcxx-pch -- libstdc++-v3/acinclude.m4:3682@releases/gcc-16
 switch --disable-werror -- configure.ac:4381@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
 switch --without-isl -- configure.ac:1999@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
 switch --without-zstd -- gcc/configure.ac:1511@releases/gcc-16.2.0 -- row M24.5 -- the build's record is unread, as its recipe says why
-== glibc 2.44 (21db70be62061aceded28ef1aa62606fde934463, autotools build by gcc, check: make check run-built-tests=yes, apart and in a guest: nptl/tst-setuid3 posix/tst-nice)
+== glibc 2.44 (21db70be62061aceded28ef1aa62606fde934463, autotools build by gcc)
 switch --enable-kernel=6.12 -- configure.ac:290@21db70be62061aceded28ef1aa62606fde934463 sysdeps/unix/sysv/linux/configure.ac:52@21db70be62061aceded28ef1aa62606fde934463 sysdeps/unix/sysv/linux/configure.ac:62@21db70be62061aceded28ef1aa62606fde934463 -- row M24.5 -- held
 switch --enable-stack-protector=strong -- configure.ac:265@21db70be62061aceded28ef1aa62606fde934463 configure.ac:703-705@21db70be62061aceded28ef1aa62606fde934463 -- row M24.2 -- held
 switch --enable-bind-now -- configure.ac:253@21db70be62061aceded28ef1aa62606fde934463 configure.ac:259-261@21db70be62061aceded28ef1aa62606fde934463 -- row M24.2 -- held
@@ -50,8 +50,8 @@ switch --disable-timezone-tools -- configure.ac:230-235@21db70be62061aceded28ef1
 switch --without-selinux -- configure.ac:164@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1721-1722@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1752@21db70be62061aceded28ef1aa62606fde934463 -- decision D-20261223-0556-4 -- held
 switch libc_cv_slibdir=/usr/lib -- sysdeps/unix/sysv/linux/x86_64/64/configure:4-8@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1958@21db70be62061aceded28ef1aa62606fde934463 -- row M24.5 -- held
 switch libc_cv_rtlddir=/usr/lib -- sysdeps/unix/sysv/linux/x86_64/64/configure:4-8@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1959@21db70be62061aceded28ef1aa62606fde934463 -- row M24.5 -- held
-== linux-headers 7.3.10 (v7.3.10, headers build by clang, check: none: headers only: nothing of them is compiled that a suite could test; the C library compiles against every header it uses, and its suite runs against them)
-== llvm-runtimes 23.1.8 (llvmorg-23.1.8, cmake build by clang, check: none: a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8); what it builds runs in the toolchain's probe, a C program that cancels a thread and walks its stack back and a C++ program that throws, leaves a thread by pthread_exit and cancels a sleeping std::thread, each compiled and linked against the root alone in one command and run under the line's loader, with their breakers)
+== linux-headers 7.3.10 (v7.3.10, headers build by clang)
+== llvm-runtimes 23.1.8 (llvmorg-23.1.8, cmake build by clang)
 switch -DLLVM_INCLUDE_TESTS=OFF -- runtimes/CMakeLists.txt:311@llvmorg-23.1.8 runtimes/CMakeLists.txt:378@llvmorg-23.1.8 runtimes/CMakeLists.txt:418@llvmorg-23.1.8 -- decision D-20261225-0414-8 -- held
 == sysroot
 link /sysroot/lib -> usr/lib
@@ -175,7 +175,7 @@ output development directory /usr/include/sound
 output development directory /usr/include/video
 output development directory /usr/include/xen
 effective switches: no record is read
-== glibc, destination: the C library the line ships, built again by the whole GCC as glibc's own scripts/build-many-glibcs.py builds the C library it tests, its suite run
+== glibc, destination: the C library the line ships, built again by the whole GCC as glibc's own scripts/build-many-glibcs.py builds the C library it tests
 pass switch --with-headers=/sysroot/usr/include -- row M24.5
 pass switch BUILD_CC=clang -- decision D-20261224-0014
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
@@ -234,11 +234,6 @@ output development directory /usr/share/i18n
 output development directory /usr/lib/audit
 output development directory /usr/libexec/getconf
 effective /effective/switches read from /build/config.log, autoconf's config.log
-check: run in /build, what it starts in a guest as root at niceness 0 (test-wrapper= the facility's runner): make test stop-on-test-failure=y t=nptl/tst-setuid3
-check: run in /build, what it starts in a guest as root at niceness 0 (test-wrapper= the facility's runner): make test stop-on-test-failure=y t=posix/tst-nice
-check: write /build/configparms:
-    tests-unsupported += tst-setuid3 tst-nice
-check: run in /build: make check run-built-tests=yes
 == llvm-runtimes, destination: compiler-rt's builtins and start files, which every later link against the root takes (--rtlib=compiler-rt): built alone, before any program can be linked against the root
 pass switch -DLLVM_ENABLE_RUNTIMES=compiler-rt -- decision D-20261227-0946
 pass switch -DCOMPILER_RT_BUILD_BUILTINS=ON -- decision D-20261227-0946
