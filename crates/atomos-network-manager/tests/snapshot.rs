@@ -18,7 +18,8 @@ use std::os::fd::OwnedFd;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{SocketAddr, UnixDatagram};
 
-use atomos_network_manager::intended::{Facts, Hardware, Lease, LeaseRoute, Served};
+use atomos_hardware_address::HardwareAddress;
+use atomos_network_manager::intended::{Facts, Lease, LeaseRoute, Served};
 use atomos_network_manager::model::{
     Cause, CauseKind, Enforced, Enforcement, EnforcementObject, Entry, Kind, LearntRouteObject,
     LeaseObject, LeaseRouteObject, LinkObject, LinkState, Model, Object, ServedLeaseObject,
@@ -225,7 +226,7 @@ fn whole_layers() -> Layers {
     layers.facts.served.insert(
         (name("lan"), Ipv4Addr::new(192, 168, 10, 50)),
         Served {
-            hardware: Hardware([2, 0, 0, 0, 0, 1]),
+            hardware: HardwareAddress([2, 0, 0, 0, 0, 1]),
             hostname: Some("printer".to_owned()),
             expires: 1_800_003_600,
         },

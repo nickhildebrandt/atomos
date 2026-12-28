@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error, anyhow};
 use atomos_config::expectations::wire::{Members, StandIn};
 use atomos_image::btrfs::{self, Filesystem, Subvolume, Written};
+use atomos_uuid::Uuid;
 
 /// How large each disk is: room for the pool's least, and for what the
 /// image writes to it in a run. Sparse, so the host keeps only what is
@@ -50,7 +51,7 @@ struct Disk<'a> {
 
 /// Why no disk is stood in for `mount`, where none is.
 fn not_stood_in(mount: &StandIn) -> Option<String> {
-    if mount.by_uuid && uuid(&mount.name).is_none() {
+    if mount.by_uuid && Uuid::read_lower_case(&mount.name).is_err() {
         return Some(format!(
             "not stood in: {} is found by the UUID {}, which is no Btrfs's, and the test \
              stands in a Btrfs alone",
@@ -316,10 +317,11 @@ fn member_placed(
 
 /// The empty Btrfs of `disk`, labelled or numbered as it is found.
 fn filesystem(disk: &Disk<'_>) -> Result<Written, btrfs::Error> {
-    let fsid = match disk.by_uuid.then(|| uuid(disk.name)).flatten() {
-        Some(fsid) => fsid,
-        None => derived(disk, "filesystem"),
-    };
+    // A Btrfs holds its UUID in the order the text writes it.
+    let fsid = Uuid::read_lower_case(disk.name)
+        .ok()
+        .filter(|_| disk.by_uuid)
+        .map_or_else(|| derived(disk, "filesystem"), Uuid::bytes);
     btrfs::write(&Filesystem {
         bytes: SIZE,
         label: if disk.by_uuid { "" } else { disk.name },
@@ -350,26 +352,7 @@ fn derived(disk: &Disk<'_>, role: &str) -> [u8; 16] {
     );
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
-    bytes[6] = (bytes[6] & 0x0f) | 0x80;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    bytes
-}
-
-/// The 16 bytes of a UUID written in its long form, dashes anywhere.
-fn uuid(written: &str) -> Option<[u8; 16]> {
-    let digits: Vec<u8> = written
-        .chars()
-        .filter(|c| *c != '-')
-        .map(|c| c.to_digit(16).and_then(|digit| u8::try_from(digit).ok()))
-        .collect::<Option<_>>()?;
-    if digits.len() != 32 {
-        return None;
-    }
-    let bytes: Vec<u8> = digits
-        .chunks(2)
-        .map(|pair| (pair[0] << 4) | pair[1])
-        .collect();
-    bytes.try_into().ok()
+    Uuid::new_v8(bytes).bytes()
 }
 
 /// `written` on a sparse file at `disk`, the rest of it zeroes.
@@ -387,7 +370,7 @@ fn placed(disk: &Path, written: &Written) -> Result<(), std::io::Error> {
 mod tests {
     use atomos_config::expectations::wire::{Members, StandIn};
 
-    use super::{Disk, MEMBER_SIZE, SIZE, derived, disks, made, members, unasked, uuid};
+    use super::{Disk, MEMBER_SIZE, SIZE, derived, disks, made, members, not_stood_in, unasked};
 
     #[test]
     fn a_stand_in_s_identifiers_are_framed_so_no_two_names_and_roles_meet() {
@@ -494,6 +477,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-232. Technique: example. Oracle: the Btrfs
+    /// superblock's layout, its UUID's bytes written out by hand.
     #[test]
     fn a_disk_stood_in_is_a_btrfs_named_as_its_mounts_find_it() {
         let scratch = scratch("made");
@@ -533,7 +518,13 @@ mod tests {
         assert_eq!(&labelled[LABEL..LABEL + 12], b"atomos-work\0");
         let numbered = superblock(&disks[1]);
         assert_eq!(&numbered[MAGIC..MAGIC + 8], b"_BHRfS_M");
-        assert_eq!(numbered[FSID..FSID + 16], uuid(UUID).expect("a UUID"));
+        assert_eq!(
+            numbered[FSID..FSID + 16],
+            [
+                0x6f, 0x1d, 0x2c, 0x3b, 0x4a, 0x59, 0x4e, 0x68, 0x8d, 0x7c, 0x0b, 0x1a, 0x2f, 0x3e,
+                0x4d, 0x5c
+            ]
+        );
         assert_eq!(numbered[LABEL], 0, "no label");
         // A label that is another's UUID is another file system, on another
         // device, throughout.
@@ -562,6 +553,8 @@ mod tests {
         assert_eq!(superblock(&again[0]), labelled);
     }
 
+    /// Verifies: REQ-BOOT-232. Technique: partition. Oracle: specification
+    /// (RFC 9562 §4, the text blkid writes a Btrfs's UUID in).
     #[test]
     fn a_disk_that_cannot_be_made_says_why() {
         let scratch = scratch("unmade");
@@ -588,8 +581,19 @@ mod tests {
             unmade.to_string(),
             format!("writing {}", nowhere.join("image.standin0.raw").display())
         );
-        assert_eq!(uuid("6f1d2c3b4a594e688d7c0b1a2f3e4d5"), None, "31 digits");
-        assert_eq!(uuid("6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5g"), None);
+        // A UUID that is no Btrfs's -- a FAT serial, 32 digits without the
+        // hyphens blkid writes, a letter beyond `f` -- stands in no disk.
+        assert!(not_stood_in(&stand_in(true, UUID, None, "/srv")).is_none());
+        for name in [
+            "ABCD-1234",
+            "6f1d2c3b4a594e688d7c0b1a2f3e4d5c",
+            "6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5g",
+        ] {
+            assert!(
+                not_stood_in(&stand_in(true, name, None, "/srv")).is_some(),
+                "{name}"
+            );
+        }
     }
 
     #[test]

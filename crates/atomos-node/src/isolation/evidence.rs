@@ -31,45 +31,13 @@
 //! finding open then stays open, as nothing proves the leak ended.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::net::IpAddr;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_netlink::NeighbourState;
 use atomos_netlink::route::KernelNeighbour;
 
 use super::settings::Kept;
-
-/// A link-layer address: six bytes on Ethernet and Wi-Fi, as the kernel
-/// holds it for a neighbour.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct HardwareAddress(pub Vec<u8>);
-
-impl HardwareAddress {
-    /// The address `text` writes as six hexadecimal pairs joined by `:`, as
-    /// Ethernet's and Wi-Fi's are written (IEEE 802), of either case: none
-    /// where it is not one.
-    #[must_use]
-    pub fn read(text: &str) -> Option<Self> {
-        let pairs: Vec<&str> = text.split(':').collect();
-        if pairs.len() != 6 || pairs.iter().any(|pair| pair.len() != 2) {
-            return None;
-        }
-        let bytes = atomos_hexadecimal::decode_either_case(pairs.concat()).ok()?;
-        Some(Self(bytes))
-    }
-}
-
-/// As `ip neigh` writes one: lower-case hexadecimal pairs joined by `:`.
-impl fmt::Display for HardwareAddress {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let pairs: Vec<String> = self
-            .0
-            .iter()
-            .map(|byte| atomos_hexadecimal::encode([*byte]))
-            .collect();
-        formatter.write_str(&pairs.join(":"))
-    }
-}
 
 /// Whether the kernel confirmed a neighbour in `state` by a frame of its
 /// own (RFC 4861 §7.3.2's states, which Linux keeps for ARP as well):
@@ -143,17 +111,20 @@ pub fn leak(kept: &Kept, link: u32, neighbours: &[KernelNeighbour]) -> Verdict {
         .iter()
         .filter(|neighbour| neighbour.link == link && confirmed(neighbour.state))
         .filter_map(|neighbour| {
-            let hardware = neighbour.link_layer.as_ref()?;
-            Some((&neighbour.address, HardwareAddress(hardware.clone())))
+            // The one hardware address, six bytes: what the kernel holds for
+            // a neighbour of an Ethernet or Wi-Fi link, the links a network
+            // kept apart is on, which hold no address of another length.
+            let hardware = <[u8; 6]>::try_from(neighbour.link_layer.as_deref()?).ok()?;
+            Some((&neighbour.address, HardwareAddress(hardware)))
         })
         .collect();
     let provider: BTreeSet<HardwareAddress> = if kept.answers.is_empty() {
         seen.iter()
             .filter(|(address, _)| kept.providers.contains(address))
-            .map(|(_, hardware)| hardware.clone())
+            .map(|(_, hardware)| *hardware)
             .collect()
     } else {
-        kept.answers.iter().cloned().collect()
+        kept.answers.iter().copied().collect()
     };
     if provider.is_empty() {
         return Verdict::Unjudged;
@@ -351,8 +322,8 @@ mod tests {
                 let expected = if confirmed(state) && class == Class::Peer {
                     Verdict::Leaks(Leak {
                         peer: peer(23),
-                        hardware: HardwareAddress(PEER_HARDWARE.to_vec()),
-                        provider: BTreeSet::from([HardwareAddress(PROVIDER_HARDWARE.to_vec())]),
+                        hardware: HardwareAddress(PEER_HARDWARE),
+                        provider: BTreeSet::from([HardwareAddress(PROVIDER_HARDWARE)]),
                         peers: 1,
                     })
                 } else {
@@ -467,7 +438,7 @@ mod tests {
     #[test]
     fn a_provider_s_named_hardware_address_is_the_one_measure() {
         let kept = Kept {
-            answers: vec![HardwareAddress(PROVIDER_HARDWARE.to_vec())],
+            answers: vec![HardwareAddress(PROVIDER_HARDWARE)],
             ..lan()
         };
         assert_eq!(leak(&kept, LINK, &[]), Verdict::Apart);
@@ -477,11 +448,11 @@ mod tests {
         assert_eq!(
             found
                 .leak()
-                .map(|leak| (leak.peer, leak.hardware.clone(), leak.provider.clone())),
+                .map(|leak| (leak.peer, leak.hardware, leak.provider.clone())),
             Some((
                 PROVIDER,
-                HardwareAddress(PEER_HARDWARE.to_vec()),
-                BTreeSet::from([HardwareAddress(PROVIDER_HARDWARE.to_vec())])
+                HardwareAddress(PEER_HARDWARE),
+                BTreeSet::from([HardwareAddress(PROVIDER_HARDWARE)])
             ))
         );
         // Learned from the kernel instead, the same entry is the measure,
@@ -489,27 +460,26 @@ mod tests {
         assert_eq!(leak(&lan(), LINK, &[spoofed]), Verdict::Apart);
     }
 
-    /// Verifies: a hardware address is read as six hexadecimal pairs joined
-    /// by colons, of either case, and nothing else is one. Technique:
-    /// boundary (five and seven pairs, one and three digits) and partition
-    /// over what is no pair. Oracle: IEEE 802's written form, and `Display`
-    /// writing back what was read.
+    /// Verifies: a neighbour is judged by the one hardware address, six
+    /// bytes; one whose link-layer address is of another length -- which no
+    /// Ethernet or Wi-Fi link holds -- is no evidence. Technique: boundary
+    /// (five, six and seven bytes). Oracle: IEEE 802's EUI-48.
     #[test]
-    fn a_hardware_address_is_six_hexadecimal_pairs() {
-        let read = HardwareAddress::read("52:54:00:AB:10:01").expect("an address");
-        assert_eq!(read, HardwareAddress(vec![0x52, 0x54, 0, 0xab, 0x10, 1]));
-        assert_eq!(read.to_string(), "52:54:00:ab:10:01");
-        for refused in [
-            "",
-            "52:54:00:00:10",
-            "52:54:00:00:10:01:02",
-            "52:54:00:00:10:1",
-            "52:54:00:00:10:001",
-            "52:54:00:00:10:0g",
-            "52-54-00-00-10-01",
-        ] {
-            assert_eq!(HardwareAddress::read(refused), None, "{refused:?}");
-        }
+    fn a_neighbour_is_judged_by_its_six_byte_hardware_address() {
+        let mut short = neighbour(peer(26), None, NeighbourState::Reachable);
+        short.link_layer = Some(PEER_HARDWARE[..5].to_vec());
+        let mut long = neighbour(peer(27), None, NeighbourState::Reachable);
+        long.link_layer = Some([&PEER_HARDWARE[..], &[0]].concat());
+        assert_eq!(
+            leak(&lan(), LINK, &[the_provider(), short, long]),
+            Verdict::Apart
+        );
+        let seen = neighbour(peer(28), Some(PEER_HARDWARE), NeighbourState::Reachable);
+        let Verdict::Leaks(found) = leak(&lan(), LINK, &[the_provider(), seen]) else {
+            panic!("a peer of six bytes is evidence");
+        };
+        assert_eq!(found.hardware, HardwareAddress(PEER_HARDWARE));
+        assert_eq!(found.hardware.to_string(), "52:54:00:00:10:17");
     }
 
     /// Verifies: one finding per network, naming the lowest address that

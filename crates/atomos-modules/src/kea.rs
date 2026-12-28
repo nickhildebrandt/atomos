@@ -80,6 +80,7 @@ use atomos_config::expectations::{
 };
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
+use atomos_hardware_address::HardwareAddress;
 use atomos_lease_names_definition::{self as names, Names};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
@@ -863,17 +864,15 @@ fn names(
             name: name(&member.name)?,
             hardware: match &member.hardware {
                 None => None,
-                Some(card) => Some(
-                    atomos_ingress_definition::leases::hardware(card).ok_or_else(|| {
-                        Error::Unsupported {
-                            module: ID,
-                            problem: format!(
-                                "{card:?} is no hardware address, which the check step refuses \
+                Some(card) => {
+                    Some(HardwareAddress::read(card).map_err(|_| Error::Unsupported {
+                        module: ID,
+                        problem: format!(
+                            "{card:?} is no hardware address, which the check step refuses \
                              before a build"
-                            ),
-                        }
-                    })?,
-                ),
+                        ),
+                    })?)
+                }
             },
             aliases: member
                 .aliases
