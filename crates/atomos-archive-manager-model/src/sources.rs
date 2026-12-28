@@ -31,11 +31,11 @@ use std::os::fd::OwnedFd;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
+use atomos_archive::name::Name;
 use atomos_syscall::fs::{Dir, FileType, Mode, OFlags, ResolveFlags};
 
 use crate::control::{Control, Limits};
 use crate::error::Error;
-use crate::path::{EntryPath, Refusal};
 
 /// How a thing beneath a chosen folder is reached from it: through no
 /// symbolic link, `/proc`'s among them, and never above it.
@@ -77,7 +77,7 @@ pub struct Addition {
     /// Its path beneath `chosen`; empty where it is the chosen thing.
     pub beneath: PathBuf,
     /// Its name in the archive.
-    pub path: EntryPath,
+    pub path: Name,
     /// What it is.
     pub kind: AdditionKind,
     /// Its permission bits.
@@ -186,7 +186,7 @@ pub struct Gathered {
 /// [`Error::Cancelled`] where `control` was cancelled.
 pub fn gathered(
     paths: &[PathBuf],
-    into: &EntryPath,
+    into: &Name,
     limits: &Limits,
     control: &Control,
 ) -> Result<Gathered, Error> {
@@ -221,7 +221,7 @@ struct Pending {
     /// Its path beneath the chosen one, the chosen one itself where empty.
     beneath: Vec<u8>,
     /// Its name in the archive.
-    path: EntryPath,
+    path: Name,
 }
 
 /// The walk of one chosen path, depth first, in the order of each folder's
@@ -252,12 +252,7 @@ impl<'a> Walk<'a> {
     /// [`Error::InvalidName`] where `chosen` names nothing an archive can
     /// hold -- `/` --, [`Error::TooManyEntries`] where no thing is left to
     /// meet, and [`Error::Source`] where it cannot be opened.
-    fn new(
-        chosen: &Path,
-        into: &EntryPath,
-        limits: &'a Limits,
-        left: usize,
-    ) -> Result<Self, Error> {
+    fn new(chosen: &Path, into: &Name, limits: &'a Limits, left: usize) -> Result<Self, Error> {
         let left = left.checked_sub(1).ok_or(Error::TooManyEntries {
             limit: limits.entries,
         })?;
@@ -296,12 +291,7 @@ impl<'a> Walk<'a> {
             name: pending.path.to_string(),
             refusal,
         };
-        if pending.path.as_bytes().len() > self.limits.name_bytes {
-            return Err(fits(Refusal::TooLong));
-        }
-        if pending.path.depth() > self.limits.depth {
-            return Err(fits(Refusal::TooDeep));
-        }
+        pending.path.within(self.limits.names).map_err(fits)?;
         let beneath = if pending.beneath.is_empty() {
             None
         } else {
@@ -413,7 +403,7 @@ fn inside(
 }
 
 /// The path of `name` in `folder` of the archive.
-fn named(folder: &EntryPath, name: &[u8]) -> Result<EntryPath, Error> {
+fn named(folder: &Name, name: &[u8]) -> Result<Name, Error> {
     folder.child(name).map_err(|refusal| Error::InvalidName {
         name: String::from_utf8_lossy(name).into_owned(),
         refusal,
@@ -454,12 +444,12 @@ mod tests {
     use std::os::unix::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
 
+    use atomos_archive::name::{Bounds, Name, Refusal};
     use atomos_syscall::fs::{CWD, FileType, Mode};
 
     use super::{AdditionKind, Found, Gathered, Skipped, Special, Walk, gathered};
     use crate::control::{Control, Limits};
     use crate::error::Error;
-    use crate::path::{EntryPath, Refusal};
 
     /// A directory of the test's own.
     fn scratch() -> tempfile::TempDir {
@@ -509,7 +499,7 @@ mod tests {
         lay_out(root.path(), &["top/", "top/b.txt", "top/a/", "top/a/c.txt"]);
         let found = held(gathered(
             &[root.path().join("top")],
-            &EntryPath::root(),
+            &Name::root(),
             &Limits::default(),
             &Control::new(),
         ));
@@ -552,7 +542,7 @@ mod tests {
         let chosen = root.path().join("one.txt");
         let found = held(gathered(
             std::slice::from_ref(&chosen),
-            &EntryPath::root(),
+            &Name::root(),
             &Limits::default(),
             &Control::new(),
         ));
@@ -584,7 +574,7 @@ mod tests {
         let slashed = PathBuf::from(format!("{}/", root.path().join("chosen").display()));
         let found = held(gathered(
             &[root.path().join("top"), slashed],
-            &EntryPath::root(),
+            &Name::root(),
             &Limits::default(),
             &Control::new(),
         ));
@@ -623,7 +613,7 @@ mod tests {
         let limits = Limits::default();
         let mut walk = held(Walk::new(
             &root.path().join("top"),
-            &EntryPath::root(),
+            &Name::root(),
             &limits,
             limits.entries,
         ));
@@ -667,7 +657,7 @@ mod tests {
         let limits = Limits::default();
         let mut walk = held(Walk::new(
             &root.path().join("top"),
-            &EntryPath::root(),
+            &Name::root(),
             &limits,
             limits.entries,
         ));
@@ -705,7 +695,7 @@ mod tests {
         let device = PathBuf::from("/dev/null");
         let found = held(gathered(
             &[root.path().join("top"), device.clone()],
-            &EntryPath::root(),
+            &Name::root(),
             &Limits::default(),
             &Control::new(),
         ));
@@ -734,13 +724,15 @@ mod tests {
         lay_out(root.path(), &["a/", "a/b/", "a/b/c"]);
         let chosen = [root.path().join("a")];
         let with = |limits: Limits| {
-            gathered(&chosen, &EntryPath::root(), &limits, &Control::new())
+            gathered(&chosen, &Name::root(), &limits, &Control::new())
                 .map(|found| found.additions.len())
         };
         let at = Limits {
             entries: 3,
-            depth: 3,
-            name_bytes: "a/b/c".len(),
+            names: Bounds {
+                bytes: "a/b/c".len(),
+                depth: 3,
+            },
             ..Limits::default()
         };
         assert_eq!(held(with(at)), 3);
@@ -750,12 +742,21 @@ mod tests {
             other => panic!("not refused: {other:?}"),
         };
         assert_eq!(
-            refused(Limits { depth: 2, ..at }),
+            refused(Limits {
+                names: Bounds {
+                    depth: 2,
+                    ..at.names
+                },
+                ..at
+            }),
             Ok(("a/b/c".to_owned(), Refusal::TooDeep))
         );
         assert_eq!(
             refused(Limits {
-                name_bytes: 4,
+                names: Bounds {
+                    bytes: 4,
+                    ..at.names
+                },
                 ..at
             }),
             Ok(("a/b/c".to_owned(), Refusal::TooLong))
@@ -785,7 +786,7 @@ mod tests {
         let with = |chosen: &[PathBuf], entries| {
             gathered(
                 chosen,
-                &EntryPath::root(),
+                &Name::root(),
                 &Limits {
                     entries,
                     ..Limits::default()
@@ -819,7 +820,7 @@ mod tests {
         lay_out(root.path(), &["top/"]);
         let found = gathered(
             &[PathBuf::from("/")],
-            &EntryPath::root(),
+            &Name::root(),
             &Limits::default(),
             &Control::new(),
         );
@@ -836,7 +837,7 @@ mod tests {
         let gone = root.path().join("gone");
         match gathered(
             std::slice::from_ref(&gone),
-            &EntryPath::root(),
+            &Name::root(),
             &Limits::default(),
             &Control::new(),
         ) {
@@ -850,7 +851,7 @@ mod tests {
         control.cancel();
         let stopped = gathered(
             &[root.path().join("top")],
-            &EntryPath::root(),
+            &Name::root(),
             &Limits::default(),
             &control,
         );

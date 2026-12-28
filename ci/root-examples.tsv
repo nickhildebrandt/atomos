@@ -11,7 +11,6 @@
 atomos-access	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-accounts	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-activation	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
-atomos-archive	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-archive-decoder	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-archive-encoder	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-archive-manager-model	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet

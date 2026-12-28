@@ -8,7 +8,8 @@
 //! The stand-in modules a plan is made of are in [`modules`]; Debian's
 //! archive, as the fixtures hold it, in [`archive`]; a whole build that
 //! reaches no network, in [`offline`]; a bootable image and its UKI, in
-//! [`bootable`]. The log, listened to, is the testkit's,
+//! [`bootable`]; a release's tar written by hand, in [`tar`]. The log,
+//! listened to, is the testkit's,
 //! `atomos_testkit::heard`. A target's tests run on atomos's one test
 //! harness, as [`trials`] makes them.
 
@@ -25,6 +26,7 @@ pub(crate) mod archive;
 pub(crate) mod bootable;
 pub(crate) mod modules;
 pub(crate) mod offline;
+pub(crate) mod tar;
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};

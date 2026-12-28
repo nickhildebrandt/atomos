@@ -28,6 +28,7 @@ use std::io::{self, BufReader};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+use atomos_archive::name::Name;
 use atomos_archive::zip::{Error as ZipError, Writer as ZipWriter};
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement, directory_of};
 
@@ -37,7 +38,6 @@ use crate::entry::{Entry, EntryKind};
 use crate::error::Error;
 use crate::format::{Container, Format};
 use crate::naming;
-use crate::path::EntryPath;
 use crate::reading::{self, Archive, Stoppable, damaged};
 use crate::register::{self, Partial};
 use crate::sources::{Addition, AdditionKind};
@@ -122,7 +122,7 @@ pub fn add(
     if additions.iter().any(|addition| addition.identity == itself) {
         return Err(Error::AddedToItself);
     }
-    let replaced: Vec<&EntryPath> = additions.iter().map(|addition| &addition.path).collect();
+    let replaced: Vec<&Name> = additions.iter().map(|addition| &addition.path).collect();
     let keep = |entry: &Entry| {
         (!replaced
             .iter()
@@ -184,7 +184,7 @@ pub fn delete(
 /// one cannot be written, and [`Error::Cancelled`].
 pub fn rename(
     archive: &Archive,
-    from: &EntryPath,
+    from: &Name,
     name: &str,
     level: Level,
     clock: &dyn Clock,
@@ -260,7 +260,7 @@ fn rewrite(
     target: &Path,
     format: Format,
     level: Level,
-    keep: &dyn Fn(&Entry) -> Option<EntryPath>,
+    keep: &dyn Fn(&Entry) -> Option<Name>,
     additions: &[Addition],
     clock: &dyn Clock,
     control: &Control,
@@ -275,7 +275,7 @@ fn rewrite(
             count: archive.listing.refused().len(),
         });
     }
-    let kept: Vec<(&Entry, EntryPath)> = archive
+    let kept: Vec<(&Entry, Name)> = archive
         .listing
         .entries()
         .iter()
@@ -318,7 +318,7 @@ fn copy_zip(
     file: &File,
     target: &Path,
     level: Level,
-    kept: &[(&Entry, EntryPath)],
+    kept: &[(&Entry, Name)],
     additions: &[Addition],
     clock: &dyn Clock,
     control: &Control,
@@ -366,7 +366,7 @@ fn copy_failed(control: &Control, source: &Path, target: &Path, error: ZipError)
 
 /// A hard link kept whose file an addition replaces, put after the
 /// additions: its name, its permission bits and time, and the addition.
-type Relinked<'a> = (EntryPath, Meta, &'a Addition);
+type Relinked<'a> = (Name, Meta, &'a Addition);
 
 /// Reads the kept entries of `archive` through and puts each into `sink`
 /// under its new name. A hard link the sink cannot hold is put as a copy
@@ -375,16 +375,16 @@ type Relinked<'a> = (EntryPath, Meta, &'a Addition);
 fn copy_entries<'a>(
     archive: &Archive,
     sink: &mut dyn Sink,
-    kept: &[(&Entry, EntryPath)],
+    kept: &[(&Entry, Name)],
     additions: &'a [Addition],
     clock: &dyn Clock,
     control: &Control,
 ) -> Result<Vec<Relinked<'a>>, Error> {
-    let names: BTreeMap<usize, &EntryPath> = kept
+    let names: BTreeMap<usize, &Name> = kept
         .iter()
         .map(|(entry, path)| (entry.position, path))
         .collect();
-    let mut copies: Vec<(usize, EntryPath, Meta)> = Vec::new();
+    let mut copies: Vec<(usize, Name, Meta)> = Vec::new();
     let mut relinked: Vec<Relinked<'a>> = Vec::new();
     let unreadable = |source| damaged(&archive.path, source);
     reading::visit(archive, &names, control, &mut |entry, path, data| {
@@ -473,7 +473,7 @@ fn relink(sink: &mut dyn Sink, relinked: &[Relinked<'_>]) -> Result<(), Error> {
 fn put_addition(
     sink: &mut dyn Sink,
     addition: &Addition,
-    path: &EntryPath,
+    path: &Name,
     meta: Meta,
 ) -> Result<(), Error> {
     match &addition.kind {
@@ -621,6 +621,7 @@ mod tests {
     use std::os::unix::fs::MetadataExt;
     use std::path::{Path, PathBuf};
 
+    use atomos_archive::name::{Bounds, Form, Name};
     use atomos_archive::zip;
 
     use super::sink::{self, Holder, Meta, writer_error};
@@ -628,14 +629,13 @@ mod tests {
     use crate::codec::Level;
     use crate::control::{Control, Limits};
     use crate::error::Error;
-    use crate::path::EntryPath;
     use crate::register::{Partial, Register};
     use crate::sources::{self, Addition, AdditionKind};
     use crate::time::Utc;
 
-    /// The entry path of `name`.
-    fn entry_path(name: &str) -> EntryPath {
-        EntryPath::read(name.as_bytes(), &Limits::default())
+    /// The member's name `name`, read normalised within the default bounds.
+    fn member_name(name: &str) -> Name {
+        Name::read(name.as_bytes(), Form::Normalised, Bounds::default())
             .unwrap_or_else(|refusal| panic!("{refusal:?}"))
     }
 
@@ -657,7 +657,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let found = sources::gathered(
             std::slice::from_ref(&share),
-            &EntryPath::root(),
+            &Name::root(),
             &Limits::default(),
             &Control::new(),
         )
@@ -703,7 +703,7 @@ mod tests {
         let memory = PathBuf::from("/proc/self/mem");
         let found = sources::gathered(
             std::slice::from_ref(&memory),
-            &EntryPath::root(),
+            &Name::root(),
             &Limits::default(),
             &Control::new(),
         )
@@ -741,7 +741,7 @@ mod tests {
         let addition = Addition {
             chosen: source,
             beneath: PathBuf::new(),
-            path: entry_path("data"),
+            path: member_name("data"),
             kind: AdditionKind::File { size: 3 },
             mode: 0o644,
             modified: 0,
@@ -757,7 +757,7 @@ mod tests {
             mode: 0o644,
             modified: 0,
         };
-        relink(zip.as_mut(), &[(entry_path("again"), meta, &addition)])
+        relink(zip.as_mut(), &[(member_name("again"), meta, &addition)])
             .and_then(|()| zip.finish())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let mut input =

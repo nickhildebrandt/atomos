@@ -16,11 +16,11 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use atomos_archive::name::{Bounds, Form, Name};
 use atomos_archive::{tar, zip};
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::format::Format;
-use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::protocol::Answer;
 use atomos_archive_manager_model::reading::{self, Archive, Reader};
 use atomos_archive_manager_model::sources;
@@ -130,14 +130,9 @@ pub(crate) fn opened(path: &Path) -> Archive {
 /// A new archive of `format` at `target` holding what `paths` hold, at the
 /// archive's root.
 pub(crate) fn created(target: &Path, format: Format, paths: &[PathBuf]) {
-    let additions = sources::gathered(
-        paths,
-        &EntryPath::root(),
-        &Limits::default(),
-        &Control::new(),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)))
-    .additions;
+    let additions = sources::gathered(paths, &Name::root(), &Limits::default(), &Control::new())
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .additions;
     writing::create(
         target,
         format,
@@ -149,9 +144,9 @@ pub(crate) fn created(target: &Path, format: Format, paths: &[PathBuf]) {
     .unwrap_or_else(|error| panic!("{}: {}", target.display(), said(&error)));
 }
 
-/// An entry path, read with the default limits.
-pub(crate) fn entry_path(name: &str) -> EntryPath {
-    EntryPath::read(name.as_bytes(), &Limits::default())
+/// The member's name `name`, read normalised within the default bounds.
+pub(crate) fn member_name(name: &str) -> Name {
+    Name::read(name.as_bytes(), Form::Normalised, Bounds::default())
         .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"))
 }
 

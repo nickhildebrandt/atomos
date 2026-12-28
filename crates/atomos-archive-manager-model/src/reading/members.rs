@@ -7,7 +7,7 @@
 //! The reader is a process a hostile archive may have taken over, so each
 //! [`Member`] it answers is held here to the same rules the engine held
 //! its own readers to: places rising, never more entries than the limit,
-//! every name read as an [`EntryPath`] -- no `..`, no zero byte, no deeper
+//! every name read as a [`Name`] -- no `..`, no zero byte, no deeper
 //! or longer than the limits, a leading `/` dropped -- or refused and
 //! listed as refused; a symbolic link's target at most the limit and never
 //! empty, a hard link's original an entry's name, or the entry is listed
@@ -17,11 +17,12 @@
 
 use std::path::Path;
 
+use atomos_archive::name::{Form, Name, Refusal};
+
 use crate::control::Limits;
 use crate::entry::{Entry, EntryKind, Refused};
 use crate::error::Error;
 use crate::format::{self, Container, Format};
-use crate::path::{EntryPath, Refusal};
 use crate::protocol::{Member, MemberKind, Named};
 use crate::time::Modified;
 
@@ -105,9 +106,9 @@ impl<'a> Validator<'a> {
             return Err(Validation::Unexpected("a hard link in a ZIP archive"));
         }
         match name(&member.name, self.limits) {
-            Ok(entry_path) => self
+            Ok(named) => self
                 .entries
-                .push(entry(&member, entry_path, position, self.limits)),
+                .push(entry(&member, named, position, self.limits)),
             Err(refusal) => self.refused.push(Refused {
                 name: String::from_utf8_lossy(&member.name.bytes).into_owned(),
                 refusal,
@@ -148,16 +149,16 @@ pub(crate) enum Validation {
 
 /// A name, read as an entry's: one the reader cut is too long, whatever
 /// the limit, as the bytes that would say otherwise never came.
-fn name(named: &Named, limits: &Limits) -> Result<EntryPath, Refusal> {
+fn name(named: &Named, limits: &Limits) -> Result<Name, Refusal> {
     if named.is_cut() {
         return Err(Refusal::TooLong);
     }
-    EntryPath::read(&named.bytes, limits)
+    Name::read(&named.bytes, Form::Normalised, limits.names)
 }
 
 /// The entry of `member`, named `path`, at `position`: its kind checked
 /// again, and a folder sizeless.
-fn entry(member: &Member, path: EntryPath, position: usize, limits: &Limits) -> Entry {
+fn entry(member: &Member, path: Name, position: usize, limits: &Limits) -> Entry {
     let kind = kind(member, limits);
     let folder = kind == EntryKind::Folder;
     Entry {
@@ -213,14 +214,19 @@ fn single(
     let name = path
         .file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned());
-    let entry_path = EntryPath::read(format::stem(&name).as_bytes(), limits).map_err(|_| {
+    let named = Name::read(
+        format::stem(&name).as_bytes(),
+        Form::Normalised,
+        limits.names,
+    )
+    .map_err(|_| {
         Validation::Error(Error::Unsupported {
             path: path.to_owned(),
         })
     })?;
     Ok((
         vec![Entry {
-            path: entry_path,
+            path: named,
             kind: EntryKind::File,
             size: None,
             packed: None,
@@ -242,13 +248,13 @@ mod tests {
 
     use std::path::Path;
 
+    use atomos_archive::name::{Bounds, Refusal};
     use proptest::prelude::*;
 
     use super::{Validation, Validator};
     use crate::control::Limits;
     use crate::entry::{Entry, EntryKind, Refused};
     use crate::format::{Compression, Container, Format};
-    use crate::path::Refusal;
     use crate::protocol::{MAXIMUM_NAME, Member, MemberKind, Named};
 
     /// What a test's failure says of a validation that failed: all of it.
@@ -286,8 +292,10 @@ mod tests {
     fn limits() -> Limits {
         Limits {
             entries: 64,
-            name_bytes: 24,
-            depth: 3,
+            names: Bounds {
+                bytes: 24,
+                depth: 3,
+            },
             link_bytes: 16,
         }
     }
@@ -327,7 +335,7 @@ mod tests {
         if raw.contains(&0) {
             return Err(Refusal::Nul);
         }
-        if raw.len() > limits.name_bytes {
+        if raw.len() > limits.names.bytes {
             return Err(Refusal::TooLong);
         }
         // Read from the left: the first component that breaks a rule says
@@ -337,7 +345,7 @@ mod tests {
             match component {
                 b"" | b"." => {}
                 b".." => return Err(Refusal::Parent),
-                _ if kept.len() == limits.depth => return Err(Refusal::TooDeep),
+                _ if kept.len() == limits.names.depth => return Err(Refusal::TooDeep),
                 other => kept.push(other),
             }
         }
@@ -445,7 +453,10 @@ mod tests {
     fn a_name_the_reader_cut_is_too_long_whatever_the_limit() {
         let long = vec![b'a'; MAXIMUM_NAME + 1];
         let limits = Limits {
-            name_bytes: usize::MAX,
+            names: Bounds {
+                bytes: usize::MAX,
+                ..Bounds::default()
+            },
             ..Limits::default()
         };
         let symbolic = member(1, MemberKind::SymbolicLink, b"link", &long);

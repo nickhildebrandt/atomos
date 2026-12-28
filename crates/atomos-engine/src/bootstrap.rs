@@ -46,6 +46,16 @@ pub enum Error {
         #[source]
         why: crate::deb::Error,
     },
+    /// A member of a package, or the member a hard link of it names, is
+    /// named by no path of an image (`crate::deb::path_of`).
+    #[error("{name}")]
+    Named {
+        /// Its file's name.
+        name: String,
+        /// Why.
+        #[source]
+        why: crate::deb::Unnamed,
+    },
     /// A package's contents stop being a tar part of the way.
     #[error("{name}: its contents do not read")]
     Contents {
@@ -116,9 +126,13 @@ fn members(name: &str, deb: &[u8]) -> Result<Vec<Laid>, Error> {
         name: name.to_owned(),
         why,
     };
+    let named = |why| Error::Named {
+        name: name.to_owned(),
+        why,
+    };
     let mut out = Vec::new();
     while let Some(member) = archive.next_member().map_err(unread)? {
-        let path = relative(&String::from_utf8_lossy(&member.name));
+        let path = crate::deb::path_of(&member.name).map_err(named)?;
         if path.is_empty() {
             continue;
         }
@@ -145,22 +159,16 @@ fn members(name: &str, deb: &[u8]) -> Result<Vec<Laid>, Error> {
                 u32::try_from(member.gid).unwrap_or(u32::MAX),
             ),
             contents,
-            link: String::from_utf8_lossy(&member.link).into_owned(),
+            // A hard link names a member, read as every member's name; a
+            // symbolic link's target is the image's to resolve.
+            link: if member.kind == Kind::HardLink {
+                crate::deb::path_of(&member.link).map_err(named)?
+            } else {
+                String::from_utf8_lossy(&member.link).into_owned()
+            },
         });
     }
     Ok(out)
-}
-
-/// A member's name as the tree keys it: no `./`, no leading or trailing
-/// slash; empty for the package's own root.
-fn relative(name: &str) -> String {
-    let path = name.trim_start_matches("./").trim_start_matches('/');
-    let path = path.trim_end_matches('/');
-    if path == "." {
-        String::new()
-    } else {
-        path.to_owned()
-    }
 }
 
 /// Lay the files of `packages` -- each its name and its `.deb` -- into
@@ -329,10 +337,10 @@ fn lay(image: &mut Rootfs, name: &str, member: &Laid, laid: &mut Vec<String>) ->
             image.link(&path, &member.link).map_err(refused)?;
         }
         (Kind::HardLink, _) => {
-            let named = relative(&member.link);
-            key_of(&format!("/{named}")).map_err(unlaid(name, &named))?;
+            let named = member.link.as_str();
+            key_of(&format!("/{named}")).map_err(unlaid(name, named))?;
             let target = image
-                .resolve(&named, LastComponent::Keep)
+                .resolve(named, LastComponent::Keep)
                 .map_err(unresolved(name))?
                 .key;
             image.remove(&path).map_err(refused)?;
@@ -425,11 +433,13 @@ pub fn tree(rootfs: &Rootfs, dated: i64) -> Result<squashfs::Tree<'_>, Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_archive::name::Refusal;
     use atomos_image::squashfs::{self, Attribute, Node};
     use atomos_modulekit::packages::Implied;
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
     use super::{Error, extract, implied, tree};
+    use crate::deb::Unnamed;
     use crate::deb::tests::{deb, package};
 
     #[test]
@@ -438,18 +448,18 @@ mod tests {
         // its shell under `/bin`, before base-files, and still lands in
         // `/usr/bin`; a directory named where the link is stays the link.
         let dash = package(&[
-            ("./", b'5', 0o755, ("root", "root"), b""),
-            ("./bin/", b'5', 0o755, ("root", "root"), b""),
-            ("./bin/dash", b'0', 0o755, ("root", "root"), b"\x7fELF"),
-            ("./bin/sh", b'2', 0o777, ("root", "root"), b"dash"),
+            (b"./", b'5', 0o755, ("root", "root"), b""),
+            (b"./bin/", b'5', 0o755, ("root", "root"), b""),
+            (b"./bin/dash", b'0', 0o755, ("root", "root"), b"\x7fELF"),
+            (b"./bin/sh", b'2', 0o777, ("root", "root"), b"dash"),
         ]);
         let base_files = package(&[
-            ("./", b'5', 0o755, ("root", "root"), b""),
-            ("./bin", b'2', 0o777, ("root", "root"), b"usr/bin"),
-            ("./usr/", b'5', 0o755, ("root", "root"), b""),
-            ("./usr/bin/", b'5', 0o755, ("root", "root"), b""),
-            ("./etc/", b'5', 0o755, ("root", "root"), b""),
-            ("./etc/issue", b'0', 0o644, ("root", "root"), b"Debian\n"),
+            (b"./", b'5', 0o755, ("root", "root"), b""),
+            (b"./bin", b'2', 0o777, ("root", "root"), b"usr/bin"),
+            (b"./usr/", b'5', 0o755, ("root", "root"), b""),
+            (b"./usr/bin/", b'5', 0o755, ("root", "root"), b""),
+            (b"./etc/", b'5', 0o755, ("root", "root"), b""),
+            (b"./etc/issue", b'0', 0o644, ("root", "root"), b"Debian\n"),
         ]);
         let mut image = Rootfs::new();
         let laid = extract(
@@ -510,31 +520,31 @@ mod tests {
     fn a_set_id_file_of_layer_zero_is_laid_without_its_bits_and_a_directory_keeps_its_group_s() {
         // As util-linux ships `su` and Debian's base-files `/var/mail`.
         let shipped = package(&[
-            ("./usr/", b'5', 0o755, ("root", "root"), b""),
-            ("./usr/bin/", b'5', 0o755, ("root", "root"), b""),
+            (b"./usr/", b'5', 0o755, ("root", "root"), b""),
+            (b"./usr/bin/", b'5', 0o755, ("root", "root"), b""),
             (
-                "./usr/bin/mount",
+                b"./usr/bin/mount",
                 b'0',
                 0o4755,
                 ("root", "root"),
                 b"\x7fELF",
             ),
             (
-                "./usr/bin/chage",
+                b"./usr/bin/chage",
                 b'0',
                 0o2755,
                 ("root", "root"),
                 b"\x7fELF",
             ),
             (
-                "./usr/bin/again",
+                b"./usr/bin/again",
                 b'1',
                 0o4755,
                 ("root", "root"),
                 b"usr/bin/mount",
             ),
-            ("./var/", b'5', 0o755, ("root", "root"), b""),
-            ("./var/mail/", b'5', 0o2775, ("root", "root"), b""),
+            (b"./var/", b'5', 0o755, ("root", "root"), b""),
+            (b"./var/mail/", b'5', 0o2775, ("root", "root"), b""),
         ]);
         let mut image = Rootfs::new();
         extract(&mut image, &[("mount.deb".to_owned(), shipped)]).expect("laid");
@@ -562,9 +572,9 @@ mod tests {
             again in 0u32..=0o7777,
         ) {
             let shipped = package(&[
-                ("./opt/", b'5', directory, ("root", "root"), b""),
-                ("./opt/program", b'0', file, ("root", "root"), b"\x7fELF"),
-                ("./opt/again", b'1', again, ("root", "root"), b"opt/program"),
+                (b"./opt/", b'5', directory, ("root", "root"), b""),
+                (b"./opt/program", b'0', file, ("root", "root"), b"\x7fELF"),
+                (b"./opt/again", b'1', again, ("root", "root"), b"opt/program"),
             ]);
             let mut image = Rootfs::new();
             extract(&mut image, &[("any.deb".to_owned(), shipped)]).expect("laid");
@@ -579,8 +589,8 @@ mod tests {
     fn a_file_two_packages_hold_is_the_later_one_s_and_a_device_is_refused() {
         let one = |contents: &'static [u8]| {
             package(&[
-                ("./etc/", b'5', 0o755, ("root", "root"), b""),
-                ("./etc/motd", b'0', 0o644, ("root", "root"), contents),
+                (b"./etc/", b'5', 0o755, ("root", "root"), b""),
+                (b"./etc/motd", b'0', 0o644, ("root", "root"), contents),
             ])
         };
         let mut image = Rootfs::new();
@@ -593,7 +603,7 @@ mod tests {
         )
         .expect("laid");
         assert_eq!(image.read("/etc/motd"), Some(&b"second"[..]));
-        let device = package(&[("./dev/null", b'3', 0o666, ("root", "root"), b"")]);
+        let device = package(&[(b"./dev/null", b'3', 0o666, ("root", "root"), b"")]);
         assert!(matches!(
             extract(&mut Rootfs::new(), &[("c.deb".to_owned(), device)]),
             Err(Error::Unshippable { name, path }) if name == "c.deb" && path == "dev/null"
@@ -607,7 +617,7 @@ mod tests {
     #[test]
     fn a_sparse_file_is_refused_in_gnu_s_form_and_in_pax_s() {
         // GNU's: the flag `S`, its map in the header -- here, no segments.
-        let gnu = package(&[("./var/hole", b'S', 0o644, ("root", "root"), b"")]);
+        let gnu = package(&[(b"./var/hole", b'S', 0o644, ("root", "root"), b"")]);
         // pax's 1.0: its records, and its map at the start of the data.
         let records: Vec<u8> = [
             "GNU.sparse.major=1",
@@ -623,8 +633,14 @@ mod tests {
         let mut map = b"0\n".to_vec();
         map.resize(512, 0);
         let pax = package(&[
-            ("./PaxHeaders/hole", b'x', 0o644, ("root", "root"), &records),
-            ("./var/hole", b'0', 0o644, ("root", "root"), &map),
+            (
+                b"./PaxHeaders/hole",
+                b'x',
+                0o644,
+                ("root", "root"),
+                &records,
+            ),
+            (b"./var/hole", b'0', 0o644, ("root", "root"), &map),
         ]);
         for (name, deb) in [("gnu.deb", gnu), ("pax.deb", pax)] {
             let refused = extract(&mut Rootfs::new(), &[(name.to_owned(), deb)]);
@@ -641,20 +657,20 @@ mod tests {
     #[test]
     fn a_hard_link_names_its_file_a_file_replaces_a_link_and_the_package_s_own_root_is_passed() {
         let one = package(&[
-            (".", b'5', 0o755, ("root", "root"), b""),
-            ("./usr/bin/", b'5', 0o755, ("root", "root"), b""),
-            ("./usr/bin/perl", b'0', 0o755, ("root", "root"), b"\x7fELF"),
+            (b".", b'5', 0o755, ("root", "root"), b""),
+            (b"./usr/bin/", b'5', 0o755, ("root", "root"), b""),
+            (b"./usr/bin/perl", b'0', 0o755, ("root", "root"), b"\x7fELF"),
             (
-                "./usr/bin/perl5.40",
+                b"./usr/bin/perl5.40",
                 b'1',
                 0o755,
                 ("root", "root"),
                 b"./usr/bin/perl",
             ),
-            ("./etc/", b'5', 0o755, ("root", "root"), b""),
-            ("./etc/motd", b'2', 0o777, ("root", "root"), b"issue"),
+            (b"./etc/", b'5', 0o755, ("root", "root"), b""),
+            (b"./etc/motd", b'2', 0o777, ("root", "root"), b"issue"),
         ]);
-        let two = package(&[("./etc/motd", b'0', 0o644, ("root", "root"), b"welcome")]);
+        let two = package(&[(b"./etc/motd", b'0', 0o644, ("root", "root"), b"welcome")]);
         let mut image = Rootfs::new();
         let laid = extract(
             &mut image,
@@ -676,8 +692,8 @@ mod tests {
     #[test]
     fn what_cannot_be_laid_or_read_is_refused_naming_the_package() {
         // A file where a directory is: no package replaces one with the other.
-        let directory = package(&[("./etc/x/", b'5', 0o755, ("root", "root"), b"")]);
-        let file = package(&[("./etc/x", b'0', 0o644, ("root", "root"), b"x")]);
+        let directory = package(&[(b"./etc/x/", b'5', 0o755, ("root", "root"), b"")]);
+        let file = package(&[(b"./etc/x", b'0', 0o644, ("root", "root"), b"x")]);
         assert!(matches!(
             extract(
                 &mut Rootfs::new(),
@@ -703,7 +719,7 @@ mod tests {
     /// Oracle: specification.
     #[test]
     fn a_directory_made_below_a_link_that_names_nothing_is_noted_naming_the_package_and_the_link() {
-        let laid = |members: &[(&str, u8, &[u8])]| {
+        let laid = |members: &[(&[u8], u8, &[u8])]| {
             let members: Vec<_> = members
                 .iter()
                 .map(|(path, kind, link)| (*path, *kind, 0o755, ("root", "root"), *link))
@@ -720,7 +736,7 @@ mod tests {
             directory: directory.to_owned(),
         };
         // A link to nothing: each directory on the way made, each noted.
-        let image = laid(&[("./opt", b'2', b"/srv/none"), ("./opt/x", b'0', b"")]);
+        let image = laid(&[(b"./opt", b'2', b"/srv/none"), (b"./opt/x", b'0', b"")]);
         assert_eq!(
             image.implied(),
             [
@@ -742,9 +758,9 @@ mod tests {
         // In a chain, the link whose own target is not there: `b` for
         // `/none`, then `a` for what it names below `b`.
         let image = laid(&[
-            ("./a", b'2', b"b/c"),
-            ("./b", b'2', b"/none"),
-            ("./a/x", b'0', b""),
+            (b"./a", b'2', b"b/c"),
+            (b"./b", b'2', b"/none"),
+            (b"./a/x", b'0', b""),
         ]);
         assert_eq!(
             image.implied(),
@@ -756,12 +772,12 @@ mod tests {
         // Below a link whose target is there, and on a way through no link:
         // made as a write makes them, and nothing to say.
         let image = laid(&[
-            ("./usr/", b'5', b""),
-            ("./lib", b'2', b"usr"),
-            ("./lib/deep/x", b'0', b""),
-            ("./root", b'2', b"/"),
-            ("./root/srv/x", b'0', b""),
-            ("./etc/deep/x", b'0', b""),
+            (b"./usr/", b'5', b""),
+            (b"./lib", b'2', b"usr"),
+            (b"./lib/deep/x", b'0', b""),
+            (b"./root", b'2', b"/"),
+            (b"./root/srv/x", b'0', b""),
+            (b"./etc/deep/x", b'0', b""),
         ]);
         for made in ["usr/deep", "srv", "etc/deep"] {
             assert_eq!(image.entries()[made].content, Content::Directory, "{made}");
@@ -773,8 +789,8 @@ mod tests {
     #[test]
     fn a_member_laid_through_a_loop_of_links_or_past_a_file_is_refused_naming_it() {
         let looped = package(&[
-            ("./loop", b'2', 0o777, ("root", "root"), b"loop"),
-            ("./loop/x", b'0', 0o644, ("root", "root"), b"x"),
+            (b"./loop", b'2', 0o777, ("root", "root"), b"loop"),
+            (b"./loop/x", b'0', 0o644, ("root", "root"), b"x"),
         ]);
         let refused =
             extract(&mut Rootfs::new(), &[("l.deb".to_owned(), looped)]).expect_err("refused");
@@ -797,15 +813,36 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
-        // A member named past the image's own way of naming a path -- by a
-        // `.` or a `..` of its own, or a hard link so named -- is refused as
-        // it is, never walked to somewhere else.
-        for (member, link, named) in [
-            ("./usr/../etc/x", &b""[..], "usr/../etc/x"),
-            ("./usr/x", b"./usr/./etc/motd", "usr/./etc/motd"),
-        ] {
+        // A hard link through a file is refused alike, by what is in the way.
+        let past = package(&[
+            (b"./etc", b'0', 0o644, ("root", "root"), b"a file"),
+            (b"./usr/", b'5', 0o755, ("root", "root"), b""),
+            (b"./usr/x", b'1', 0o644, ("root", "root"), b"./etc/x"),
+        ]);
+        assert!(matches!(
+            extract(&mut Rootfs::new(), &[("p.deb".to_owned(), past)]),
+            Err(Error::Unresolved {
+                name,
+                why: Unresolvable::NotDirectory { component, what: "a file", .. },
+            }) if name == "p.deb" && component == "etc"
+        ));
+    }
+
+    /// Verifies: M12.117, REQ-ENGINE-5. Technique: partition. Oracle: specification.
+    ///
+    /// A member, or the member a hard link names, that climbs out of the
+    /// package's root, holds a zero byte or is no UTF-8 is refused at its
+    /// name by the one checked name of an archive's member
+    /// (`crate::deb::path_of`), naming the package -- never laid, nor walked
+    /// to somewhere else; two names apart only in bytes that are no UTF-8
+    /// are each refused, never laid at one path. A `.` part is dropped, as
+    /// tar drops it.
+    #[test]
+    fn a_member_named_out_of_the_package_or_by_no_text_is_refused_at_its_name() {
+        let refused = |member: &[u8], link: &[u8]| {
             let package = package(&[
-                ("./usr/", b'5', 0o755, ("root", "root"), b""),
+                (b"./usr/", b'5', 0o755, ("root", "root"), b""),
+                (b"./usr/motd", b'0', 0o644, ("root", "root"), b"hello"),
                 (
                     member,
                     if link.is_empty() { b'0' } else { b'1' },
@@ -814,30 +851,57 @@ mod tests {
                     link,
                 ),
             ]);
-            let refused =
-                extract(&mut Rootfs::new(), &[("n.deb".to_owned(), package)]).expect_err("refused");
-            let Error::Unlaid {
-                name,
-                path,
-                why: atomos_modulekit::rootfs::Error::Unusable { .. },
-            } = &refused
-            else {
-                panic!("{refused:?}");
-            };
-            assert_eq!((name.as_str(), path.as_str()), ("n.deb", named));
+            let mut image = Rootfs::new();
+            match extract(&mut image, &[("n.deb".to_owned(), package)]) {
+                Err(Error::Named { name, why }) if name == "n.deb" => why,
+                other => panic!("{other:?}"),
+            }
+        };
+        let climbing = |name: &str| Unnamed::Refused {
+            name: name.to_owned(),
+            refusal: Refusal::Parent,
+        };
+        assert_eq!(refused(b"./../etc/x", b""), climbing("./../etc/x"));
+        assert_eq!(
+            refused(b"./usr/../../etc/x", b""),
+            climbing("./usr/../../etc/x")
+        );
+        assert_eq!(
+            refused(b"./usr/x", b"./usr/../etc/motd"),
+            climbing("./usr/../etc/motd")
+        );
+        assert_eq!(
+            refused(b"./usr/x", b"./usr/caf\xe9"),
+            Unnamed::NotText {
+                name: "./usr/caf\\xe9".to_owned()
+            }
+        );
+        for (raw, said) in [
+            (&b"./usr/caf\xe9"[..], "./usr/caf\\xe9"),
+            (b"./usr/caf\xe8", "./usr/caf\\xe8"),
+        ] {
+            assert_eq!(
+                refused(raw, b""),
+                Unnamed::NotText {
+                    name: said.to_owned()
+                }
+            );
         }
-        // A hard link through a file is refused alike, by what is in the way.
-        let past = package(&[
-            ("./etc", b'0', 0o644, ("root", "root"), b"a file"),
-            ("./usr/", b'5', 0o755, ("root", "root"), b""),
-            ("./usr/x", b'1', 0o644, ("root", "root"), b"./etc/x"),
+        let dotted = package(&[
+            (b"./usr/", b'5', 0o755, ("root", "root"), b""),
+            (b"./usr/./x", b'0', 0o644, ("root", "root"), b"x"),
+            (b"./usr/y", b'1', 0o644, ("root", "root"), b"./usr/./x"),
         ]);
+        let mut image = Rootfs::new();
+        extract(&mut image, &[("d.deb".to_owned(), dotted)]).expect("laid");
+        assert!(
+            image.entries().contains_key("usr/x"),
+            "{:?}",
+            image.entries().keys()
+        );
         assert!(matches!(
-            extract(&mut Rootfs::new(), &[("p.deb".to_owned(), past)]),
-            Err(Error::Unresolved {
-                name,
-                why: Unresolvable::NotDirectory { component, what: "a file", .. },
-            }) if name == "p.deb" && component == "etc"
+            image.entries().get("usr/y").map(|entry| &entry.content),
+            Some(Content::HardLink(target)) if target == "usr/x"
         ));
     }
 

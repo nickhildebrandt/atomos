@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::io::Write as _;
 
+use atomos_archive::name::Refusal;
 use atomos_archive::tar;
 use atomos_oci::layer::{self, Allowance, Entry, Error, Kind};
 
@@ -417,16 +418,34 @@ fn a_name_that_climbs_out_of_the_image_is_refused() {
             panic!("{name} -> {link:?} should be refused");
         };
         assert!(
-            matches!(error, Error::Unsafe { .. }),
+            matches!(
+                error,
+                Error::Unsafe {
+                    refusal: Refusal::Parent,
+                    ..
+                }
+            ),
             "{}",
             atomos_error::said(&error)
         );
         assert!(
-            error.to_string().contains("`..`"),
+            atomos_error::said(&error).contains("a component is `..`"),
             "{}",
             atomos_error::said(&error)
         );
     }
+    // Said as the layer wrote it, each byte past ASCII escaped once.
+    let block = raw_block(b"../caf\xc3\xa9", b'0', 0, b"", 0);
+    let tar = Layer::new().raw(&block, b"").build();
+    let Err(error) = layer::read(&tar, &mut Allowance::whole()) else {
+        panic!("../caf\\xc3\\xa9 should be refused");
+    };
+    assert!(
+        atomos_error::said(&error)
+            .starts_with(r#"the layer contains "../caf\xc3\xa9", which is no member's name"#),
+        "{}",
+        atomos_error::said(&error)
+    );
 }
 
 #[test]

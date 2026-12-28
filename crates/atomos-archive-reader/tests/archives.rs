@@ -14,6 +14,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use atomos_archive::name::Name;
 use atomos_archive::{tar, zip};
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
@@ -22,13 +23,12 @@ use atomos_archive_manager_model::entry::EntryKind;
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{self, Replace, Request, Skip};
 use atomos_archive_manager_model::format::{self, Compression, Container, Format, TYPES};
-use atomos_archive_manager_model::path::{EntryPath, Refusal};
 use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::time::Utc;
 use atomos_archive_manager_model::writing;
 
-use common::{Node, created, entry_path, lay_out, opened, said, scratch, tar_at, tree, zip_at};
+use common::{Node, created, lay_out, member_name, opened, said, scratch, tar_at, tree, zip_at};
 
 /// The tree every round trip starts from.
 const TREE: [(&str, &str); 7] = [
@@ -139,7 +139,7 @@ fn a_single_file_is_compressed_and_extracted_by_its_name() {
         assert_eq!(archive.format, kind.format, "{}", kind.mime);
         let entries = archive.listing.entries();
         assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].path, entry_path("notes.txt"));
+        assert_eq!(entries[0].path, member_name("notes.txt"));
         assert_eq!(entries[0].size, None);
         reading::test(&archive, &Control::new()).unwrap_or_else(|error| panic!("{}", said(&error)));
         let out = root.path().join("out");
@@ -176,14 +176,10 @@ fn a_single_file_type_holds_one_file_and_nothing_else() {
         vec![root.path().join("a.txt"), root.path().join("b.txt")],
         vec![root.path().join("folder")],
     ] {
-        let additions = sources::gathered(
-            &paths,
-            &EntryPath::root(),
-            &Limits::default(),
-            &Control::new(),
-        )
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-        .additions;
+        let additions =
+            sources::gathered(&paths, &Name::root(), &Limits::default(), &Control::new())
+                .unwrap_or_else(|error| panic!("{}", said(&error)))
+                .additions;
         let result = writing::create(
             &root.path().join("x.gz"),
             gzip,
@@ -228,7 +224,7 @@ fn added_files_join_the_archive_and_replace_their_namesakes() {
             &root.path().join("more"),
             &[("README.md", "replaced\n"), ("extra/new.txt", "new\n")],
         );
-        let into = entry_path("project");
+        let into = member_name("project");
         let additions = sources::gathered(
             &[
                 root.path().join("more/README.md"),
@@ -253,7 +249,7 @@ fn added_files_join_the_archive_and_replace_their_namesakes() {
             .listing
             .entries()
             .iter()
-            .filter(|entry| entry.path == entry_path("project/README.md"))
+            .filter(|entry| entry.path == member_name("project/README.md"))
             .collect();
         assert_eq!(readme.len(), 1, "{extension}");
         assert_eq!(readme[0].size, Some(9));
@@ -283,7 +279,7 @@ fn an_archive_is_never_added_to_itself() {
     let path = project_archive(root.path(), ".tar");
     let additions = sources::gathered(
         std::slice::from_ref(&path),
-        &EntryPath::root(),
+        &Name::root(),
         &Limits::default(),
         &Control::new(),
     )
@@ -308,7 +304,7 @@ fn deleted_entries_and_folders_leave_the_rest() {
         let positions = archive
             .listing
             .contents(
-                &[entry_path("project/src"), entry_path("project/big.bin")],
+                &[member_name("project/src"), member_name("project/big.bin")],
                 &Control::new(),
             )
             .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -332,7 +328,7 @@ fn a_renamed_folder_takes_its_contents_along() {
         let path = project_archive(root.path(), extension);
         writing::rename(
             &opened(&path),
-            &entry_path("project/notes"),
+            &member_name("project/notes"),
             "journal",
             Level::Normal,
             &Utc,
@@ -350,7 +346,7 @@ fn a_renamed_folder_takes_its_contents_along() {
         ] {
             let result = writing::rename(
                 &archive,
-                &entry_path("project/journal"),
+                &member_name("project/journal"),
                 name,
                 Level::Normal,
                 &Utc,
@@ -365,7 +361,7 @@ fn a_renamed_folder_takes_its_contents_along() {
         // A rename to the same name changes nothing.
         writing::rename(
             &archive,
-            &entry_path("project/journal"),
+            &member_name("project/journal"),
             "journal",
             Level::Normal,
             &Utc,
@@ -477,7 +473,7 @@ fn a_changed_archive_keeps_its_permission_bits() {
     let archive = opened(&path);
     let positions = archive
         .listing
-        .contents(&[entry_path("project/big.bin")], &Control::new())
+        .contents(&[member_name("project/big.bin")], &Control::new())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     writing::delete(&archive, &positions, Level::Normal, &Utc, &Control::new())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -559,7 +555,7 @@ fn extraction_keeps_or_flattens_folders_and_strips_the_folder_one_is_in() {
     let archive = opened(&path);
     let chosen = archive
         .listing
-        .contents(&[entry_path("project/notes")], &Control::new())
+        .contents(&[member_name("project/notes")], &Control::new())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     for (keep_structure, base, expected) in [
         (true, "project", vec!["notes", "notes/today.txt"]),
@@ -577,9 +573,9 @@ fn extraction_keeps_or_flattens_folders_and_strips_the_folder_one_is_in() {
         let request = Request {
             positions: chosen.clone(),
             base: if base.is_empty() {
-                EntryPath::root()
+                Name::root()
             } else {
-                entry_path(base)
+                member_name(base)
             },
             keep_structure,
             ..Request::default()
@@ -629,8 +625,8 @@ fn files_already_there_are_replaced_as_chosen_and_newer_ones_kept() {
     targets.sort();
     assert_eq!(targets, ["project/README.md", "project/src/main.rs"]);
     assert!(conflicts.iter().all(|conflict| conflict.newer));
-    let chosen: std::collections::HashSet<EntryPath> =
-        [entry_path("project/README.md")].into_iter().collect();
+    let chosen: std::collections::HashSet<Name> =
+        [member_name("project/README.md")].into_iter().collect();
     let report = extraction::extract(
         &archive,
         &Request {
@@ -657,7 +653,7 @@ fn files_already_there_are_replaced_as_chosen_and_newer_ones_kept() {
     assert!(
         report
             .skipped
-            .contains(&(entry_path("project/src/main.rs"), Skip::Exists))
+            .contains(&(member_name("project/src/main.rs"), Skip::Exists))
     );
     let kept = extraction::extract(
         &archive,
@@ -673,7 +669,7 @@ fn files_already_there_are_replaced_as_chosen_and_newer_ones_kept() {
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
         kept.skipped
-            .contains(&(entry_path("project/src/main.rs"), Skip::Newer))
+            .contains(&(member_name("project/src/main.rs"), Skip::Newer))
     );
 }
 
@@ -909,14 +905,9 @@ fn names_keep_their_bytes_and_their_separators() {
         opened(&tarred).listing.entries()[0].path.as_bytes(),
         b"caf\xe9"
     );
-    let additions = sources::gathered(
-        &[odd],
-        &EntryPath::root(),
-        &Limits::default(),
-        &Control::new(),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)))
-    .additions;
+    let additions = sources::gathered(&[odd], &Name::root(), &Limits::default(), &Control::new())
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .additions;
     let result = writing::create(
         &root.path().join("odd.zip"),
         ZIP,
@@ -925,16 +916,7 @@ fn names_keep_their_bytes_and_their_separators() {
         &Utc,
         &Control::new(),
     );
-    assert!(
-        matches!(
-            result,
-            Err(Error::InvalidName {
-                refusal: Refusal::Encoding,
-                ..
-            })
-        ),
-        "{result:?}"
-    );
+    assert!(matches!(result, Err(Error::NotUtf8 { .. })), "{result:?}");
 
     // A link whose target is no UTF-8: a tar archive holds it, and saving
     // it as ZIP refuses it rather than writing another target, the file
@@ -957,10 +939,7 @@ fn names_keep_their_bytes_and_their_separators() {
     assert!(
         matches!(
             &result,
-            Err(Error::InvalidName {
-                name,
-                refusal: Refusal::Encoding,
-            }) if name == "pointer"
+            Err(Error::NotUtf8 { name }) if name == "pointer"
         ),
         "{result:?}"
     );

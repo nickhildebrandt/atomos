@@ -7,8 +7,9 @@
 use std::io;
 use std::path::PathBuf;
 
+use atomos_archive::name::{Name, Refusal};
+
 use crate::format::Format;
-use crate::path::{EntryPath, Refusal};
 
 /// Why an operation on an archive failed.
 #[derive(Debug, thiserror::Error)]
@@ -127,7 +128,16 @@ pub enum Error {
         /// The name.
         name: String,
         /// Why not.
+        #[source]
         refusal: Refusal,
+    },
+    /// A name or a link's target that is not UTF-8, which a ZIP archive
+    /// this program writes says its names are: refused, never written as
+    /// another.
+    #[error("{name:?} is not UTF-8, which a ZIP archive's names are said to be")]
+    NotUtf8 {
+        /// The entry's name, as a person reads it.
+        name: String,
     },
     /// The archive holds entries whose names were refused, which a changed
     /// archive could not carry over: it is only read.
@@ -140,6 +150,6 @@ pub enum Error {
     #[error("{path} is already in the archive")]
     NameTaken {
         /// The name.
-        path: EntryPath,
+        path: Name,
     },
 }

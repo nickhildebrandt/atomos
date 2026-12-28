@@ -241,7 +241,9 @@ mod tests {
     fn package(members: &[(&str, u8, &[u8])]) -> Vec<u8> {
         let written: Vec<crate::deb::tests::Written<'_>> = members
             .iter()
-            .map(|(name, flag, contents)| (*name, *flag, 0o755, ("root", "root"), *contents))
+            .map(|(name, flag, contents)| {
+                (name.as_bytes(), *flag, 0o755, ("root", "root"), *contents)
+            })
             .collect();
         crate::deb::tests::package(&written)
     }

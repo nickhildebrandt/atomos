@@ -158,6 +158,7 @@ name = "atomos-archive-manager"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-archive",
  "atomos-archive-manager-model",
  "atomos-archive-reader",
  "atomos-desktop-kit",
