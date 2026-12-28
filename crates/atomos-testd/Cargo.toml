@@ -283,6 +283,10 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The runtime catalogue's reading of Unbound's own count of a project's
+# resolver it cannot reach, which the resolvers oracle's breaker is judged
+# by (tests/resolvers.rs).
+atomos-catalogue = { workspace = true }
 # The window an app opened is told in, as the compositor's observation
 # writes it, for `open`'s answer.
 atomos-compositor-interface = { workspace = true }

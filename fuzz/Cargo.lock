@@ -2828,6 +2828,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-app-id",
+ "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",

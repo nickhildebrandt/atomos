@@ -66,12 +66,14 @@ pub struct Reached {
 }
 
 /// What every machine of a project trusts of its own (round 15): the project's
-/// CA root, where a machine of the project serves NTS with a certificate of
-/// it (Q-263).
+/// CA root, where a machine of the project serves NTS (Q-263) and DNS over
+/// TLS (Q-634) with a certificate of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trust {
-    /// The machines whose clock it is trusted for.
-    pub for_clocks: Vec<String>,
+    /// The machines whose clock and resolver it is trusted for: each serves
+    /// the networks it runs NTS and DNS over TLS with a certificate of the
+    /// internal CA.
+    pub for_servers: Vec<String>,
     /// Whether it is trusted for the project's telemetry receiver, which the
     /// machines ship their journals to (roadmap M7.5, decision 0122): a
     /// receiver the internal CA certifies, as the clock's server is.
@@ -89,11 +91,11 @@ impl Trust {
     /// Why every machine trusts the root, as a summary says it.
     #[must_use]
     pub fn because(&self) -> String {
-        let clocks = (!self.for_clocks.is_empty()).then(|| {
+        let clocks = (!self.for_servers.is_empty()).then(|| {
             format!(
-                "the clock of {} is served with a certificate of the internal CA, and every \
-                 machine of the project may ask it",
-                self.for_clocks.join(", ")
+                "the clock and the resolver of {} are served with a certificate of the internal \
+                 CA, and every machine of the project may ask them",
+                self.for_servers.join(", ")
             )
         });
         let telemetry = self.for_telemetry.then(|| {
@@ -122,6 +124,11 @@ pub struct NamedBy {
     /// network's clients are told to ask. None where it serves no DNS there
     /// (roadmap M3.172), and nobody of the project answers names there.
     pub resolver: Option<String>,
+    /// Its name on the network under the instance's domain, which its
+    /// resolver's certificate is for on port 853 (Q-634): what the
+    /// project's machines ask it by, over TLS
+    /// ([`crate::schema::dns::ProjectResolver`]).
+    pub name: String,
     /// Where it is entered in the project file: what the claim is derived
     /// from.
     pub entered: Location,
@@ -146,6 +153,20 @@ pub struct NamedBy {
     /// (Q-243), by the name its certificate is for, which its resolver
     /// answers.
     pub clock: Option<String>,
+}
+
+impl NamedBy {
+    /// It, as the project's machines ask it: by its address on the network
+    /// and over TLS under its name there (Q-634). None where its resolver
+    /// serves the network no DNS (roadmap M3.172).
+    #[must_use]
+    pub fn asked(&self) -> Option<crate::schema::dns::ProjectResolver> {
+        let address = self.resolver.clone()?;
+        Some(crate::schema::dns::ProjectResolver {
+            address,
+            name: self.name.clone(),
+        })
+    }
 }
 
 impl Trust {
@@ -242,10 +263,16 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                         .is_none()
                 })
                 .map(str::to_owned);
+            // Its name there, which its certificates are for: a machine
+            // that runs a network has the instance's domain (Q-278), and
+            // one without is refused by its own checks.
+            let Some(name) = crate::schema::time::served_name(provider, network) else {
+                continue;
+            };
             let clock = crate::schema::time::certified_names(provider)
                 .and(crate::schema::time::reached(provider))
                 .filter(|_| network.serves(Served::Ntp))
-                .and_then(|_| crate::schema::time::served_name(provider, network));
+                .map(|_| name.clone());
             let pair_of = |entry: &Entry| {
                 entry
                     .pair
@@ -269,6 +296,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                         NamedBy {
                             address: resolver.clone(),
                             resolver: network.serves(Served::Dns).then(|| resolver.clone()),
+                            name: name.clone(),
                             entered: at(&runs.name),
                             also: Vec::new(),
                             hardware: hardware.clone(),
@@ -460,17 +488,20 @@ fn said_twice(path: &str, written: &Network, known: &Network) -> Error {
 }
 
 /// Every machine told to trust the project's CA root, where a single machine
-/// of the project serves NTS with a certificate of it (Q-263) -- which every
-/// machine on a network it runs asks first (Q-243): a class among them, whose
-/// devices ask it as every machine does -- or where the project names a
-/// receiver of its telemetry, which the machines check against it (decision
-/// 0122).
+/// of the project serves DNS over TLS (Q-634), and NTS (Q-263) where it
+/// serves time, with a certificate of it
+/// ([`crate::schema::dns::served_names`]) -- which every machine on a
+/// network it runs asks: its clock first (Q-243), and every name
+/// (`dns::Forwarding::Project`) or the project's (`Config::project_zones`);
+/// a class among them, whose devices ask it as every machine does -- or
+/// where the project names a receiver of its telemetry, which the machines
+/// check against it (decision 0122).
 fn trusted(machines: &mut [(&Entry, String, Config)]) {
     let issuing: Vec<(Location, String)> = machines
         .iter()
         .filter(|(entry, _, machine)| {
             entry.instances.value != Instances::Many
-                && crate::schema::time::certified_names(machine).is_some()
+                && crate::schema::dns::served_names(machine).is_some()
         })
         .map(|(entry, _, machine)| (at(&entry.name), machine.name.value.to_string()))
         .collect();
@@ -489,7 +520,7 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
     };
     let trust = Trust {
         entered,
-        for_clocks: issuing.into_iter().map(|(_, machine)| machine).collect(),
+        for_servers: issuing.into_iter().map(|(_, machine)| machine).collect(),
         for_telemetry: telemetry.is_some(),
         root: None,
     };
