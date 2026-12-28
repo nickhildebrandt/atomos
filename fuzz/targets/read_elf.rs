@@ -13,8 +13,9 @@
 //! library (§7: every parser boundary). Whatever the
 //! bytes hold -- headers that point past their end, a count of sections the
 //! first header says, names past their table, a hash table's chain that
-//! never ends, versions that name one another -- the reading ends in an
-//! answer or in a message, never in a panic.
+//! never ends, versions that name one another, a file type no reader reads
+//! -- the reading ends in an answer or in a message, never in a panic; and
+//! what `read` refuses, every reader refuses for its reason, judged once.
 //!
 //! Checksums: none.
 
@@ -73,10 +74,16 @@ fn exercise(data: &[u8]) {
             assert_eq!(symbols, Err(error));
             assert_eq!(library, Err(error));
             assert_eq!(interface, Err(error));
-            // An object file (`ET_REL`, little-endian) is no program, but
-            // says what made it all the same.
-            if data.get(16..18) != Some(&[1, 0][..]) {
+            // An object file (`ET_REL`, little-endian, as its bytes say,
+            // never as what `read` said of it) is no program, but says what
+            // made it, and its sections, all the same; whatever else is no
+            // program is none to them either, for the same reason.
+            let object_file = data.get(16..18) == Some(&[1, 0][..]);
+            if error == atomos_elf::Error::NotProgram {
+                assert!(object_file, "no program, and no object file");
+            } else {
                 assert_eq!(comments, Err(error));
+                assert_eq!(atomos_elf::section(data, b".comment"), Err(error));
             }
         }
     }

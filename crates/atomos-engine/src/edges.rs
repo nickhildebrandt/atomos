@@ -522,12 +522,15 @@ impl Drawing<'_> {
             Ok(object) => object,
             // Another machine's -- another class, another machine, or
             // big-endian, which no loader of this machine loads -- or no
-            // program: no edges of this tree's.
+            // program: an object file, a core, or a file of another type.
+            // No edges of this tree's.
             Err(why)
                 if why.foreign()
                     || matches!(
                         why,
-                        atomos_elf::Error::NotProgram | atomos_elf::Error::BigEndian
+                        atomos_elf::Error::NotProgram
+                            | atomos_elf::Error::NotObject
+                            | atomos_elf::Error::BigEndian
                     ) =>
             {
                 return;
@@ -895,6 +898,8 @@ mod tests {
         big_endian[5] = 2;
         let mut object = Object::new();
         object.file_type(1);
+        let mut core = Object::new();
+        core.file_type(4);
         let mut broken = Object::new().bytes();
         broken.truncate(0x50);
         let mut badly_noted = Object::new();
@@ -908,6 +913,7 @@ mod tests {
             ("/usr/lib/i386/libc.so.6", i386, 0o644),
             ("/usr/lib/firmware/coprocessor.elf", big_endian, 0o644),
             ("/usr/lib/crt1.o", object.bytes(), 0o644),
+            ("/usr/lib/core", core.bytes(), 0o644),
             ("/usr/lib/broken.so", broken, 0o644),
             ("/usr/lib/badnote.so", badly_noted.bytes(), 0o644),
             ("/usr/bin/python3", b"python".to_vec(), 0o755),
@@ -1051,12 +1057,13 @@ mod tests {
         ] {
             assert!(canonical.lines().any(|line| line == edge), "{edge}\nin\n{canonical}");
         }
-        // A file another machine runs, an object file, a script no one may
-        // run, data: none of their edges.
+        // A file another machine runs, an object file, a core, a script no
+        // one may run, data: none of their edges.
         for quiet in [
             "file:system:/usr/lib/i386/libc.so.6 ",
             "file:system:/usr/lib/firmware/coprocessor.elf ",
             "file:system:/usr/lib/crt1.o ",
+            "file:system:/usr/lib/core ",
             "file:system:/usr/share/doc.sh ",
             "file:system:/usr/bin/python3 ",
         ] {
