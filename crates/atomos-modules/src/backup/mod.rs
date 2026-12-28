@@ -71,12 +71,13 @@ pub mod programs;
 
 use std::fmt::Write as _;
 
+use atomos_backup_moment::keeping::{DATASETS, EVERY, SETTINGS};
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{
-    ALLOWED_SIGNERS, DATASETS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, NAMESPACE, ORDERS,
-    Order, PORT, RESTORE_ACCOUNT, SETTINGS, SNAPSHOT_ACCOUNT, THIN_ACCOUNT, THIN_UNIT, check_unit,
-    fetch_unit, host_entry, mark_unit, marker_directory, order_check_unit, order_fetch_unit,
+    ALLOWED_SIGNERS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, NAMESPACE, ORDERS, Order,
+    PORT, RESTORE_ACCOUNT, SNAPSHOT_ACCOUNT, THIN_ACCOUNT, THIN_UNIT, check_unit, fetch_unit,
+    host_entry, mark_unit, marker_directory, order_check_unit, order_fetch_unit,
     order_restart_unit, pull_entry, pull_unit, release_unit, restore_entry, restore_unit,
     signer_entry, snapshot_unit,
 };
@@ -614,7 +615,14 @@ fn backed_up(
 /// endpoint, whose signature its snapshots carry, and the restore orders
 /// the image carries.
 fn install_settings(build: &mut Build<'_>, inputs: &Inputs<'_>) -> Result<(), Error> {
-    let mut settings = format!("machine={}\nkeep={}\n", inputs.machine, inputs.keep);
+    // The days between two snapshots beside the rest, where Files reads
+    // them to say how often a dataset's earlier versions are taken
+    // (`atomos_backup_moment::keeping`): the timers are written from the same
+    // `every`.
+    let mut settings = format!(
+        "machine={}\nkeep={}\n{EVERY}={}\n",
+        inputs.machine, inputs.keep, inputs.every
+    );
     let mut known = String::new();
     let mut authorised = String::new();
     if let Some(sent) = &inputs.sent {

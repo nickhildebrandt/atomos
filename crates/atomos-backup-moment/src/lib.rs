@@ -15,6 +15,10 @@
 //! snapshots are the backup's. So the grammar is here, once, and depends on
 //! nothing of this project.
 //!
+//! So is what the backup keeps of a machine's datasets ([`keeping`]): the
+//! files its programs read, which the build side writes and Files reads to
+//! say how often a dataset's versions are taken and how long each stays.
+//!
 //! ```
 //! use atomos_backup_moment::Moment;
 //!
@@ -30,6 +34,8 @@
 //! [Q-454]: ../../../docs/QUESTIONS.md
 
 #![forbid(unsafe_code)]
+
+pub mod keeping;
 
 use std::fmt;
 use std::str::FromStr;

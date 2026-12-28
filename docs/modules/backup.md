@@ -85,6 +85,12 @@ over or restores -- by name, never recursively. Each is right below the
 pool's root, which is never listed, so a power granted over one reaches no
 other. The build refuses a list that names the pool's root or a dataset
 further down.
+Files reads the same list, and the days between two snapshots the
+settings `/etc/atomos/backup/settings` say (`every=`, written from the
+`every` the timers are written from), by one reader beside the moment's
+grammar (`atomos_backup_moment::keeping`), to tell a person how often a
+dataset's earlier versions are kept and that each stays at least
+`LOCAL_KEEP_DAYS` (decision 0362, amended 2026-12-28).
 
 **Each dataset a restore puts back carries the moment marker** of its
 newest snapshot, `.atomos-backup/moment` below where it is mounted --

@@ -137,7 +137,7 @@ msgstr "Ke_ndu izarra"
 msgid "_Earlier Versions"
 msgstr ""
 
-msgid "Restore to Current _Folder"
+msgid "Save a Copy in This _Folder"
 msgstr ""
 
 msgid "New _Folder"
@@ -525,8 +525,60 @@ msgid_plural "Permanently Delete %'d Selected Items?"
 msgstr[0] "Ziur zaude hautatutako elementu %'d betiko ezabatu nahi duzula?"
 msgstr[1] "Ziur zaude hautatutako %'d elementuak betiko ezabatu nahi dituzula?"
 
-msgid "Permanently deleted items can not be restored"
-msgstr "Betiko ezabatutako elementuak ezin dira leheneratu"
+msgid "It cannot be restored."
+msgstr ""
+
+msgid "They cannot be restored."
+msgstr ""
+
+#. Translators: %s is a day, such as Saturday, 9 January 2027.
+msgid "It stays in its folder's earlier versions at least until %s."
+msgstr ""
+
+msgid "It stays in its folder's earlier versions."
+msgstr ""
+
+#. Translators: %s is a day, such as Saturday, 9 January 2027.
+msgid "They stay in their folders' earlier versions at least until %s."
+msgstr ""
+
+msgid "They stay in their folders' earlier versions."
+msgstr ""
+
+#. Translators: the first %s is a day and a time, such as Thursday, 24 December 2026, 02:00, the second a day, such as Saturday, 9 January 2027.
+msgid "It stays in its folder's earlier versions only as it was on %s, at least until %s: what changed since cannot be restored."
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "It stays in its folder's earlier versions only as it was on %s: what changed since cannot be restored."
+msgstr ""
+
+#. Translators: %d is a number of files and folders, %s a day, such as Saturday, 9 January 2027.
+msgid "%d of them stays in its folder's earlier versions at least until %s."
+msgid_plural "%d of them stay in their folders' earlier versions at least until %s."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of files and folders.
+msgid "%d of them stays in its folder's earlier versions."
+msgid_plural "%d of them stay in their folders' earlier versions."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of files and folders, %s a day, such as Saturday, 9 January 2027.
+msgid "%d of them stays in its folder's earlier versions only as it was when last kept, at least until %s: what changed since cannot be restored."
+msgid_plural "%d of them stay in their folders' earlier versions only as they were when last kept, at least until %s: what changed since cannot be restored."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of files and folders.
+msgid "%d of them stays in its folder's earlier versions only as it was when last kept: what changed since cannot be restored."
+msgid_plural "%d of them stay in their folders' earlier versions only as they were when last kept: what changed since cannot be restored."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The others cannot be restored."
+msgstr ""
 
 msgid "_Delete"
 msgstr "Ez_abatu"
@@ -594,13 +646,43 @@ msgid "No Earlier Versions"
 msgstr ""
 
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
-msgid "Earlier versions are kept from %s."
+msgid "The oldest was kept on %s."
 msgstr ""
 
-msgid "No earlier versions have been kept here so far."
+msgid "No version has been kept here yet."
 msgstr ""
 
-msgid "Earlier versions are not kept here."
+msgid "A version is kept once a day."
+msgstr ""
+
+msgid "A version is kept once a week."
+msgstr ""
+
+#. Translators: %d is a number of days.
+msgid "A version is kept every %d day."
+msgid_plural "A version is kept every %d days."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of days.
+msgid "Each stays at least %d day."
+msgid_plural "Each stays at least %d days."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "This computer keeps earlier versions only where a backup is set up, and it has none."
+msgstr ""
+
+msgid "This computer has no backup set up now: no new version is kept, and these are not removed."
+msgstr ""
+
+msgid "The backup does not include this place, so it keeps no versions of it."
+msgstr ""
+
+msgid "The backup does not include this place now: no new version is kept, and these are not removed."
+msgstr ""
+
+msgid "Earlier versions are not kept here: they are kept only of the folders this computer's backup includes."
 msgstr ""
 
 msgid "Earlier versions are shown only of your own files."
@@ -625,11 +707,29 @@ msgstr ""
 msgid "Restore the version of %s"
 msgstr ""
 
-msgid "Replace"
+msgid "Save a Copy"
 msgstr ""
 
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
-msgid "Replace the file now with the version of %s"
+msgid "Save a copy of the version of %s"
+msgstr ""
+
+msgid "The Trash takes no files from this location, so only a copy can be saved."
+msgstr ""
+
+#. Translators: %s is a time of day, such as 02:00.
+msgid "Kept at %s"
+msgstr ""
+
+#. Translators: %s is a time of day, such as 02:00.
+msgid "Show Folder as It Was at %s"
+msgstr ""
+
+#. Translators: %s is a date or a time, such as 25 Dec or 14:05.
+msgid "Changed %s"
+msgstr ""
+
+msgid "Shown whole, never copied back: save copies of what you need from it"
 msgstr ""
 
 #. Translators: %d is a number of files and folders in a folder.
@@ -642,9 +742,19 @@ msgstr[1] ""
 msgid "This folder as it was on %s. Its files are read-only."
 msgstr ""
 
-#. Translators: %s is the name of a file or folder.
-msgid "Replacing “%s” with an earlier version"
+#. Translators: the first %s is the name of a file or folder, the second a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restoring “%s” as it was on %s"
 msgstr ""
+
+#. Translators: the first %s is the name of a file or folder, the second a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Saving a copy of “%s” as it was on %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders, %s a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Saving a copy of %'d item as it was on %s"
+msgid_plural "Saving copies of %'d items as they were on %s"
+msgstr[0] ""
+msgstr[1] ""
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -998,6 +1108,12 @@ msgstr "_Desegin zakarrontzia"
 
 msgid "_Redo Trash"
 msgstr "_Berregin zakarrontzira"
+
+msgid "_Undo Restore"
+msgstr ""
+
+msgid "_Redo Restore"
+msgstr ""
 
 msgid "_Undo Create Folder"
 msgstr "_Desegin karpeta sortzea"
