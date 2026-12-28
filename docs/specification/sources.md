@@ -280,11 +280,12 @@ entered by the block that adds it.
 | [0415](../decisions/0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md) | - | in force | REQ-REVOCATION-8, REQ-REVOCATION-9, REQ-REVOCATION-10, REQ-REVOCATION-11, REQ-REVOCATION-12, REQ-REVOCATION-13, REQ-REVOCATION-14 |
 | [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
 | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | - | in force | REQ-DISPLAY-12, REQ-RENDERER-1, REQ-RENDERER-2, REQ-RENDERER-3, REQ-RENDERER-4, REQ-RENDERER-5, REQ-RENDERER-6, REQ-RENDERER-7, REQ-RENDERER-8, REQ-RENDERER-9, REQ-SCENE-1, REQ-SCENE-2, REQ-SCENE-3, REQ-SCENE-4, REQ-SCENE-5, REQ-SCENE-6, REQ-SCENE-7, REQ-SCENE-8, REQ-SCENE-9, REQ-SCENE-10, REQ-SCENE-11, REQ-TEXT-3 |
-| [0397](../decisions/0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md) | - | in force | REQ-TEXT-1, REQ-TEXT-2, REQ-TEXT-3 |
+| [0397](../decisions/0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md) | - | in force | REQ-TEXT-1, REQ-TEXT-2, REQ-TEXT-3, REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6 |
 | [0414](../decisions/0414-one-system-for-testing-measuring-and-debugging.md) | - | in force | none: no requirement of the TEST or CI pages names it yet |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
 | [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | - | in force | REQ-CI-6109 |
 | [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md) | - | in force | REQ-CLUSTER-125, REQ-IDENTITY-36, REQ-IDENTITY-129, REQ-LOGIN-123, REQ-OBSERVE-206, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-102, REQ-UPDATE-113, REQ-UPDATE-226, REQ-VAULT-214 |
+| [0426](../decisions/0426-segmentation-by-icu4x-s-neo-segmenters-with-icu-s-dictionaries.md) | - | in force | REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6 |
 | [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | - | in force | REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829 |
 | [0440](../decisions/0440-one-reader-and-writer-of-a-packet-s-headers.md) | - | in force | REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-NET-763, REQ-NET-830, REQ-NET-831, REQ-NET-832, REQ-NET-833, REQ-NET-834, REQ-NET-835, REQ-NET-836, REQ-NET-837, REQ-NET-838, REQ-NET-839, REQ-NET-840, REQ-NET-841, REQ-NET-842 |
 | [0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md) | - | in force | REQ-MODULE-257 |

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	ff85bd1810dca216
+inputs	c30dc464c5cb7f17
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -251,6 +251,7 @@ workspace	atomos-reflect 0.1.0	-
 workspace	atomos-register 0.1.0	-
 workspace	atomos-release-index 0.1.0	-
 workspace	atomos-removal 0.1.0	-
+workspace	atomos-renderer 0.1.0	-
 workspace	atomos-replication 0.1.0	-
 workspace	atomos-report-oracles 0.1.0	-
 workspace	atomos-resample 0.1.0	-
@@ -471,10 +472,14 @@ workspace	html5ever 0.39.0	-
 workspace	http 1.5.0	std
 workspace	hybrid-array 0.4.15	-
 workspace	icu_collections 2.4.0	-
-workspace	icu_locale_core 2.4.0	zerovec
+workspace	icu_locale_core 2.4.0	alloc,zerovec
+workspace	icu_locale_fallback 2.4.0	compiled_data
+workspace	icu_locale_fallback_data 2.4.0	-
 workspace	icu_properties 2.4.0	compiled_data
 workspace	icu_properties_data 2.4.0	-
-workspace	icu_provider 2.4.0	baked
+workspace	icu_provider 2.4.0	alloc,baked
+workspace	icu_segmenter 2.4.0	compiled_data,unstable
+workspace	icu_segmenter_data 2.4.0	-
 workspace	ident_case 1.0.1	-
 workspace	image-webp 0.2.5	-
 workspace	indexmap 2.15.0	default,std
@@ -498,7 +503,7 @@ workspace	libudev-sys 0.1.4	-
 workspace	libz-sys 1.1.33	-
 workspace	linebender_resource_handle 0.1.1	std
 workspace	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
-workspace	litemap 0.8.3	-
+workspace	litemap 0.8.3	alloc
 workspace	lock_api 0.4.14	atomic_usize,default
 workspace	log 0.4.34	alloc,std
 workspace	markup5ever 0.39.0	-
@@ -551,7 +556,7 @@ workspace	pin-project-lite 0.2.19	-
 workspace	pkg-config 0.3.34	-
 workspace	png 0.18.1	-
 workspace	polycool 0.4.0	std
-workspace	potential_utf 0.1.6	zerovec
+workspace	potential_utf 0.1.6	alloc,writeable,zerovec
 workspace	precomputed-hash 0.1.1	-
 workspace	prettyplease 0.3.0	-
 workspace	proc-macro-crate 3.5.0	-
@@ -609,7 +614,7 @@ workspace	tempfile 3.27.0	default,getrandom
 workspace	tendril 0.5.1	-
 workspace	thiserror 2.0.21	default,std
 workspace	thiserror-impl 2.0.21	-
-workspace	tinystr 0.8.5	zerovec
+workspace	tinystr 0.8.5	alloc,zerovec
 workspace	tinyvec 1.13.3	alloc,default
 workspace	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
 workspace	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
@@ -648,7 +653,7 @@ workspace	wayland-sys 0.31.11	-
 workspace	web_atoms 0.2.6	-
 workspace	winnow 1.0.5	-
 workspace	winnow 1.0.5	alloc,ascii,binary,default,parser,std
-workspace	writeable 0.6.4	-
+workspace	writeable 0.6.4	alloc
 workspace	xcursor 0.3.12	-
 workspace	xkbcommon 0.9.0	-
 workspace	xkeysym 0.2.1	-
@@ -660,8 +665,8 @@ workspace	zerofrom 0.1.8	alloc,derive
 workspace	zerofrom-derive 0.1.8	-
 workspace	zeroize 1.9.2	alloc,default,zeroize_derive
 workspace	zeroize_derive 1.5.0	-
-workspace	zerotrie 0.2.5	yoke,zerofrom
-workspace	zerovec 0.11.9	derive,yoke
+workspace	zerotrie 0.2.5	alloc,yoke,zerofrom
+workspace	zerovec 0.11.9	alloc,derive,yoke
 workspace	zerovec-derive 0.11.7	-
 workspace	zmij 1.0.23	-
 workspace	zstd 0.14.5	pkg-config
@@ -911,6 +916,7 @@ workspace-tests	atomos-reflect 0.1.0	-
 workspace-tests	atomos-register 0.1.0	-
 workspace-tests	atomos-release-index 0.1.0	-
 workspace-tests	atomos-removal 0.1.0	-
+workspace-tests	atomos-renderer 0.1.0	-
 workspace-tests	atomos-replication 0.1.0	-
 workspace-tests	atomos-report-oracles 0.1.0	-
 workspace-tests	atomos-resample 0.1.0	-
@@ -1137,10 +1143,14 @@ workspace-tests	http 1.5.0	std
 workspace-tests	httparse 1.10.1	default,std
 workspace-tests	hybrid-array 0.4.15	-
 workspace-tests	icu_collections 2.4.0	-
-workspace-tests	icu_locale_core 2.4.0	zerovec
+workspace-tests	icu_locale_core 2.4.0	alloc,zerovec
+workspace-tests	icu_locale_fallback 2.4.0	compiled_data
+workspace-tests	icu_locale_fallback_data 2.4.0	-
 workspace-tests	icu_properties 2.4.0	compiled_data
 workspace-tests	icu_properties_data 2.4.0	-
-workspace-tests	icu_provider 2.4.0	baked
+workspace-tests	icu_provider 2.4.0	alloc,baked
+workspace-tests	icu_segmenter 2.4.0	compiled_data,unstable
+workspace-tests	icu_segmenter_data 2.4.0	-
 workspace-tests	ident_case 1.0.1	-
 workspace-tests	image-webp 0.2.5	-
 workspace-tests	indexmap 2.15.0	default,std
@@ -1165,7 +1175,7 @@ workspace-tests	libudev-sys 0.1.4	-
 workspace-tests	libz-sys 1.1.33	-
 workspace-tests	linebender_resource_handle 0.1.1	std
 workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,io_uring,ioctl,landlock,net,netlink,no_std,prctl,ptrace,std,xdp
-workspace-tests	litemap 0.8.3	-
+workspace-tests	litemap 0.8.3	alloc
 workspace-tests	lock_api 0.4.14	atomic_usize,default
 workspace-tests	log 0.4.34	alloc,std
 workspace-tests	markup5ever 0.39.0	-
@@ -1218,7 +1228,7 @@ workspace-tests	pin-project-lite 0.2.19	-
 workspace-tests	pkg-config 0.3.34	-
 workspace-tests	png 0.18.1	-
 workspace-tests	polycool 0.4.0	std
-workspace-tests	potential_utf 0.1.6	zerovec
+workspace-tests	potential_utf 0.1.6	alloc,writeable,zerovec
 workspace-tests	precomputed-hash 0.1.1	-
 workspace-tests	prettyplease 0.3.0	-
 workspace-tests	proc-macro-crate 3.5.0	-
@@ -1277,7 +1287,7 @@ workspace-tests	tempfile 3.27.0	default,getrandom
 workspace-tests	tendril 0.5.1	-
 workspace-tests	thiserror 2.0.21	default,std
 workspace-tests	thiserror-impl 2.0.21	-
-workspace-tests	tinystr 0.8.5	zerovec
+workspace-tests	tinystr 0.8.5	alloc,zerovec
 workspace-tests	tinyvec 1.13.3	alloc,default
 workspace-tests	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
 workspace-tests	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
@@ -1316,7 +1326,7 @@ workspace-tests	wayland-sys 0.31.11	-
 workspace-tests	web_atoms 0.2.6	-
 workspace-tests	winnow 1.0.5	-
 workspace-tests	winnow 1.0.5	alloc,ascii,binary,default,parser,std
-workspace-tests	writeable 0.6.4	-
+workspace-tests	writeable 0.6.4	alloc
 workspace-tests	xcursor 0.3.12	-
 workspace-tests	xkbcommon 0.9.0	-
 workspace-tests	xkeysym 0.2.1	-
@@ -1328,8 +1338,8 @@ workspace-tests	zerofrom 0.1.8	alloc,derive
 workspace-tests	zerofrom-derive 0.1.8	-
 workspace-tests	zeroize 1.9.2	alloc,default,zeroize_derive
 workspace-tests	zeroize_derive 1.5.0	-
-workspace-tests	zerotrie 0.2.5	yoke,zerofrom
-workspace-tests	zerovec 0.11.9	derive,yoke
+workspace-tests	zerotrie 0.2.5	alloc,yoke,zerofrom
+workspace-tests	zerovec 0.11.9	alloc,derive,yoke
 workspace-tests	zerovec-derive 0.11.7	-
 workspace-tests	zmij 1.0.23	-
 workspace-tests	zstd 0.14.5	pkg-config

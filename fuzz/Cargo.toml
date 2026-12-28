@@ -311,6 +311,10 @@ atomos-terminal-input = { path = "../crates/atomos-terminal-input" }
 # Another's text as a terminal is shown it: its pieces, its escaped and
 # quoted forms and its width (`escape_terminal_text`, archreview R26-9).
 atomos-terminal-text = { path = "../crates/atomos-terminal-text" }
+# Any text as the user interface's text segments it and orders its
+# directions: where its lines may end, its graphemes, words and sentences,
+# and its paragraphs' runs (`segment_text`, decision 0426).
+atomos-text = { path = "../crates/atomos-text" }
 # An item's identifier as a person types it to `atomos status <item>`, read
 # against the one table of items (`read_status_item`, decision 0302).
 atomos-status = { path = "../crates/atomos-status" }
@@ -2685,6 +2689,10 @@ path = "targets/drive_terminal_input.rs"
 [[bin]]
 name = "read_character_database"
 path = "targets/read_character_database.rs"
+
+[[bin]]
+name = "segment_text"
+path = "targets/segment_text.rs"
 
 [[bin]]
 name = "read_search_usage"
