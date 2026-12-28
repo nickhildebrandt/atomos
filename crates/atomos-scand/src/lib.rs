@@ -29,6 +29,8 @@
 //! - [`usb`]: the scanners on the machine's USB, eSCL over IPP over USB --
 //!   the owner's Canon `LiDE 400` among them -- found as sysfs lists them
 //!   and reached over their interfaces.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 //!
 //! What the service does not do yet, by the roadmap's rows: plain eSCL to
 //! a peer the configuration names as an exception (DQ-14); and the caller
@@ -37,6 +39,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod found;
 pub mod interface;
 pub mod keys;
