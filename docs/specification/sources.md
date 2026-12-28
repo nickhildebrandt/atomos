@@ -2566,7 +2566,7 @@ entered by the block that adds it.
 | M22.177 | amended 2026-12-23 | in force | REQ-CONFIG-467, REQ-CONFIG-468, REQ-CONFIG-469 |
 | M22.180 | - | superseded by M22.167 | none: a row of the atomos Desktop, whose requirements are its rulebook's rules, no rule states this row's yet (M0.415) |
 | M22.182 | - | in force | R22.47 |
-| M22.155 | amended 2026-12-22 | in force | REQ-PERIPHERAL-116 |
+| M22.155 | amended 2026-12-28 | in force | REQ-PERIPHERAL-116 |
 | M22.156 | amended 2026-12-22 | in force | none: an integration review whose findings go to the owner |
 | M22.157 | amended 2026-12-23 | in force | REQ-NETLINK-33, REQ-NETLINK-34, REQ-PERM-221, R18.8 |
 | M22.158 | amended 2026-12-22 | in force | none: findings in adopted compositor code (Q-615) |
@@ -2618,6 +2618,7 @@ entered by the block that adds it.
 | M22.617 | - | in force | REQ-PREFERENCES-1, REQ-PREFERENCES-2, REQ-PREFERENCES-3, REQ-PREFERENCES-4, REQ-PREFERENCES-5, REQ-PREFERENCES-6, REQ-PREFERENCES-7, REQ-PREFERENCES-8, REQ-PREFERENCES-9, REQ-PREFERENCES-10, REQ-PREFERENCES-11, REQ-PREFERENCES-12, REQ-PREFERENCES-13, REQ-PREFERENCES-14, REQ-PREFERENCES-15, REQ-PREFERENCES-16, REQ-PREFERENCES-17, REQ-PREFERENCES-18, REQ-PREFERENCES-19 |
 | M22.637 | - | in force | REQ-COLOUR-1, REQ-COLOUR-2, REQ-COLOUR-3, REQ-COLOUR-4, REQ-COLOUR-5 |
 | M22.630 | - | in force | REQ-BUS-152, REQ-DOCS-268, REQ-DOCS-269, REQ-DOCS-270, REQ-IMAGE-356 |
+| M22.705 | - | in force | REQ-COMPOSITOR-12, REQ-COMPOSITOR-13, REQ-COMPOSITOR-14, REQ-COMPOSITOR-15, REQ-COMPOSITOR-16, REQ-COMPOSITOR-17, REQ-COMPOSITOR-18, REQ-COMPOSITOR-19 |
 | M24.66 | - | in force | REQ-BUILD-93, REQ-BUILD-94, REQ-BUILD-96, REQ-BUILD-97, REQ-BUILD-597, REQ-BUILD-598, REQ-BUILD-719, REQ-CRYPTO-28, REQ-CRYPTO-213, REQ-IMAGE-265 |
 | M24.84 | - | in force | REQ-BUILD-719 |
 | M24.95 | - | in force | REQ-BUILD-766, REQ-BUILD-795 |
