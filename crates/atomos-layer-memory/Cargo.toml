@@ -14,6 +14,12 @@ domain = "foundation"
 [package.metadata.atomos.origin]
 kind = "own"
 
+[dependencies]
+# Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program: why what the machine holds of its own
+# could not be read from the text the image carries.
+thiserror = { workspace = true }
+
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
