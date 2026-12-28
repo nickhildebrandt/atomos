@@ -417,7 +417,8 @@ mod tests {
 
     /// A stand-in `atomos`: `validate` says each round's refusals in turn,
     /// and is content once they are said; `vault` fails where it is told
-    /// to; a build says its refusal, and makes the cache it is given.
+    /// to; a build says its refusal, and makes the cache it is given where
+    /// it is told to -- one that refuses before it reads makes none.
     struct Planted {
         /// The project's directory.
         project: PathBuf,
@@ -427,6 +428,8 @@ mod tests {
         built: String,
         /// Whether `vault` fails.
         vault_fails: bool,
+        /// Whether a build makes the cache it is given before it refuses.
+        caches: bool,
         /// Every command asked, its words joined.
         asked: Vec<String>,
     }
@@ -465,7 +468,9 @@ mod tests {
 
         fn probed(&mut self, words: &[&str]) -> Result<Said, Unstarted> {
             self.asked.push(words.join(" "));
-            std::fs::create_dir_all(self.project.join(PROBE)).expect("the cache");
+            if self.caches {
+                std::fs::create_dir_all(self.project.join(PROBE)).expect("the cache");
+            }
             Ok(Said {
                 text: self.built.clone(),
                 succeeded: false,
@@ -550,6 +555,7 @@ mod tests {
             rounds: rounds.iter().map(|round| (*round).to_owned()).collect(),
             built: built.to_owned(),
             vault_fails: false,
+            caches: true,
             asked: Vec::new(),
         }
     }
@@ -620,6 +626,25 @@ mod tests {
             !root.path().join(PROBE).exists(),
             "the probe's cache removed"
         );
+    }
+
+    #[test]
+    fn a_build_refused_before_its_cache_is_answered_and_leaves_no_probe() {
+        // Technique: example, the build's refusal said before it makes the
+        // cache it is given, as a build refuses a machine's file it does
+        // not take. Oracle: the operator's rule -- the write keyed to the
+        // refusal made, and no probe left behind, whether the build made
+        // one or not.
+        let root = tempfile::tempdir().expect("a directory");
+        let mut planted = planted(root.path(), &[], SOCKET);
+        planted.caches = false;
+        let made = run(&mut planted, &OPERATION, false).expect("operated");
+        assert_eq!(made, [Answer::Written(&OPERATION.writes[2])]);
+        assert_eq!(
+            std::fs::read_to_string(root.path().join("desk.atomos.yaml")).expect("read"),
+            "networks: []\nsocket: pci-0000:00:03.0\n"
+        );
+        assert!(!root.path().join(PROBE).exists(), "no probe left");
     }
 
     #[test]
