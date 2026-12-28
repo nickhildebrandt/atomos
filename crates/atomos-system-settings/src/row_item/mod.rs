@@ -12,6 +12,8 @@
 
 mod imp;
 
+use atomos_desktop_kit::numbers;
+use atomos_quantity_notation::Share;
 use atomos_system_settings_model::text::Text;
 use atomos_system_settings_model::view::{Kind, Row};
 
@@ -114,7 +116,12 @@ impl RowItem {
         }
         let (value, level) = match &row.kind {
             Kind::Value(Some(value)) => (markup(value), 0.0),
-            Kind::Level { level, text } => (markup(text), f64::from(*level) / 100.0),
+            Kind::Level { level } => (
+                // The one writer of a share (§5d rule 55), as the top bar
+                // writes the same battery.
+                Share::whole(f64::from(*level)).written(&numbers::notation()),
+                f64::from(*level) / 100.0,
+            ),
             Kind::Picture(file) => (file.clone().unwrap_or_default(), 0.0),
             Kind::Volume { level, muted, .. } => {
                 self.set_muted(*muted);
@@ -159,5 +166,23 @@ pub fn markup(text: &Text) -> String {
             atomos_gettext::filled(&messages::translated(*message), &escaped)
         }
         Text::Verbatim(value) => glib::markup_escape_text(value).to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_gettext::Message;
+    use atomos_system_settings_model::text::Text;
+
+    use super::markup;
+
+    #[test]
+    fn a_message_s_arguments_are_escaped_and_its_own_markup_kept() {
+        // Requirement: a row's text is markup in which only what fills a
+        // message is escaped. Technique: example-based, an argument that is
+        // markup; oracle: GLib's escaping of the five characters.
+        let text = Text::Message(Message::new("%s remaining"), vec!["<1 & 2>".to_owned()]);
+        assert_eq!(markup(&text), "&lt;1 &amp; 2&gt; remaining");
+        assert_eq!(markup(&Text::Verbatim("a<b".to_owned())), "a&lt;b");
     }
 }

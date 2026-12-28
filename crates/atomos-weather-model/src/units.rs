@@ -6,41 +6,31 @@
 //! the wind in the unit of a setting with the label of the locale's (gw#311),
 //! the hyphen-minus for a negative number and "-0°" (lg#145, gw#374), and a
 //! zero where the value was missing (gw#516). Here the units are the
-//! locale's measurement system ([`System`], glibc's `LC_MEASUREMENT`, R23.10),
-//! one source for the number and its unit; a negative number has U+2212
-//! MINUS SIGN and no zero is negative; a value MET did not give is an em
-//! dash.
+//! locale's measurement system ([`Measurement`], glibc's `LC_MEASUREMENT`,
+//! R23.10, decision 0206 §6), read by atomos's one writer of a quantity,
+//! one source for the number and its unit; a value MET did not give is an
+//! em dash.
 //!
-//! The texts are upstream's: the big number GNOME Weather writes `%d°`
-//! without a unit (`src/app/city.ts:254`), "Feels like %.0f°"
-//! (`src/app/city.ts:259`), and libgweather's temperature, wind, humidity
-//! and pressure, which GNOME Weather showed (`gweather-info.c`), each in
-//! libgweather's catalogue. A message's precision is honoured when its
-//! value is written; the amount of precipitation, which libgweather never
-//! showed, is a message new in the port.
+//! Every quantity is written as atomos writes a quantity for a person
+//! (CONTRIBUTING §5d rule 55): a temperature in one form, with its unit --
+//! "2 °C" for the reading now, a day's and an hour's alike, where upstream
+//! wrote the big number `%d°` without a unit (`src/app/city.ts:254`) -- and
+//! a humidity, a cloud cover or a probability as a share in whole percent,
+//! each by the one writer, [`atomos_quantity_notation`], in the reader's
+//! language ([`Quantity`]); and every other figure -- a wind's speed, an
+//! amount of precipitation, a pressure, an ultraviolet index -- by that
+//! writer's figure, to its precision: one decimal below 100, none from 100
+//! on, none where the value is a whole number (`Figure::measured`), with U+2212
+//! MINUS SIGN for a negative one and never a negative nought. The wind's,
+//! the pressure's and precipitation's units are the Weather's own: the
+//! wind's and the pressure's libgweather's messages, which GNOME Weather
+//! showed (`gweather-info.c`), in libgweather's catalogue; precipitation's,
+//! which libgweather never showed, messages new in the port.
 
 use atomos_gettext::Message;
+use atomos_quantity_notation::{Figure, Measurement, Numbers};
 
-use crate::text::{self, Text};
-
-/// A locale's measurement system: glibc's `LC_MEASUREMENT` `measurement`,
-/// 1 or 2.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum System {
-    /// The metric system: degrees Celsius, kilometres per hour, millimetres
-    /// and hectopascals.
-    Metric,
-    /// The United States' customary units: degrees Fahrenheit, miles per
-    /// hour, inches and inches of mercury.
-    UnitedStates,
-}
-
-/// The locales whose `LC_MEASUREMENT` is the United States' in glibc's
-/// sources (`/usr/share/i18n/locales`, every `copy` followed), by
-/// `language_territory[@modifier]`; every other locale, `C` and `POSIX`
-/// among them, measures metric. The oracle test of `tests/units.rs` holds
-/// the list to glibc's.
-pub const UNITED_STATES: [&str; 5] = ["chr_US", "en_US", "es_US", "unm_US", "yi_US"];
+use crate::text::{self, Quantity, Text};
 
 /// Metres per second in a kilometre per hour.
 const KILOMETRES_PER_HOUR: f64 = 3.6;
@@ -51,192 +41,163 @@ const HECTOPASCALS_PER_INCH: f64 = 33.863_886_666_667;
 /// Millimetres in an inch.
 const MILLIMETRES_PER_INCH: f64 = 25.4;
 
-impl System {
-    /// The measurement system of a locale's name, such as `en_US.UTF-8`
-    /// (`language[_territory][.codeset][@modifier]`), as glibc's tables
-    /// give it: the codeset does not matter, the modifier does.
-    #[must_use]
-    pub fn of_locale(name: &str) -> Self {
-        let (base, modifier) = match name.split_once('@') {
-            Some((base, modifier)) => (base, Some(modifier)),
-            None => (name, None),
-        };
-        let language_territory = base.split_once('.').map_or(base, |(before, _)| before);
-        let key = match modifier {
-            Some(modifier) => format!("{language_territory}@{modifier}"),
-            None => language_territory.to_owned(),
-        };
-        if UNITED_STATES.contains(&key.as_str()) {
-            Self::UnitedStates
-        } else {
-            Self::Metric
-        }
+/// A wind's speed in metres per second, in `measurement`'s unit:
+/// kilometres or miles per hour.
+#[must_use]
+pub(crate) fn wind_speed_in(measurement: Measurement, metres_per_second: f64) -> f64 {
+    match measurement {
+        Measurement::Metric => metres_per_second * KILOMETRES_PER_HOUR,
+        Measurement::UnitedStates => metres_per_second * MILES_PER_HOUR,
     }
+}
 
-    /// A temperature in degrees Celsius, in the system's degrees.
-    #[must_use]
-    pub fn temperature(self, celsius: f64) -> f64 {
-        match self {
-            Self::Metric => celsius,
-            Self::UnitedStates => celsius * 9.0 / 5.0 + 32.0,
-        }
+/// An amount of precipitation in millimetres, in `measurement`'s unit:
+/// millimetres or inches.
+#[must_use]
+pub fn precipitation_in(measurement: Measurement, millimetres: f64) -> f64 {
+    match measurement {
+        Measurement::Metric => millimetres,
+        Measurement::UnitedStates => millimetres / MILLIMETRES_PER_INCH,
     }
+}
 
-    /// An amount of precipitation in millimetres, in the system's unit.
-    #[must_use]
-    pub fn precipitation(self, millimetres: f64) -> f64 {
-        match self {
-            Self::Metric => millimetres,
-            Self::UnitedStates => millimetres / MILLIMETRES_PER_INCH,
-        }
+/// An air pressure in hectopascals, in `measurement`'s unit: hectopascals
+/// or inches of mercury.
+#[must_use]
+pub(crate) fn pressure_in(measurement: Measurement, hectopascals: f64) -> f64 {
+    match measurement {
+        Measurement::Metric => hectopascals,
+        Measurement::UnitedStates => hectopascals / HECTOPASCALS_PER_INCH,
     }
 }
 
 /// How values are written for a reader: the measurement system and the
-/// locale's radix, which the program reads (`LC_NUMERIC`).
+/// locale's numbers, which the program reads (`LC_MEASUREMENT`,
+/// `LC_NUMERIC`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Units {
     /// The measurement system.
-    pub system: System,
-    /// The character between a number's whole and its fraction.
-    pub radix: char,
-}
-
-/// `value` written with `decimals` digits after the radix, as `printf`'s
-/// `%.Nf` rounds it, with U+2212 for a negative number and never a
-/// negative zero.
-#[must_use]
-pub fn written(value: f64, decimals: usize, radix: char) -> String {
-    let text = format!("{value:.decimals$}");
-    let (negative, digits) = match text.strip_prefix('-') {
-        Some(digits) => (
-            digits.chars().any(|digit| matches!(digit, '1'..='9')),
-            digits,
-        ),
-        None => (false, text.as_str()),
-    };
-    let digits = digits.replace('.', &radix.to_string());
-    if negative {
-        format!("\u{2212}{digits}")
-    } else {
-        digits
-    }
-}
-
-/// `value` rounded to a whole number as upstream rounds it: half up
-/// (`Math.round`, libgweather's `floor (x + 0.5)`), written as [`written`]
-/// writes it.
-#[must_use]
-pub(crate) fn whole(value: f64, radix: char) -> String {
-    written((value + 0.5).floor(), 0, radix)
+    pub measurement: Measurement,
+    /// The locale's radix and digit group separator.
+    pub numbers: Numbers,
 }
 
 impl Units {
-    /// A temperature as the big number shows it, in whole degrees without
-    /// a unit: `14°`, `−3°` (upstream's `'%d°'`, which it does not
-    /// translate).
-    #[must_use]
-    pub fn degrees(self, celsius: Option<f64>) -> Text {
-        match celsius {
-            Some(celsius) => Text::Literal(format!(
-                "{}\u{b0}",
-                whole(self.system.temperature(celsius), self.radix)
-            )),
-            None => Text::missing(),
-        }
+    /// `value` as `Figure::measured` writes it, in the locale's numbers; an em dash
+    /// where it is no number.
+    fn number(self, value: f64) -> Text {
+        Figure::measured(value).map_or_else(Text::missing, |figure| {
+            Text::Literal(figure.written(self.numbers))
+        })
     }
 
-    /// A temperature with its unit, in whole degrees: `14 °C` (libgweather's
-    /// rounded temperature).
+    /// `value` in a unit whose tenth is coarser than its readings -- an
+    /// inch of rain, an inch of mercury, which the National Weather Service
+    /// reports in hundredths -- to the hundredth, whole where it is a whole
+    /// number: "0.04 in", "29.92 inHg", "0 in"; an em dash where it is no
+    /// number.
+    fn hundredths(self, value: f64) -> Text {
+        let figure = if value.fract() == 0.0 {
+            Figure::measured(value)
+        } else {
+            Figure::rounded(value, 2)
+        };
+        figure.map_or_else(Text::missing, |figure| {
+            Text::Literal(figure.written(self.numbers))
+        })
+    }
+
+    /// A temperature with its unit, in whole degrees of the measurement
+    /// system: "14 °C", "−3 °C", "57 °F" -- the one form of the
+    /// reading now, a day's, an hour's and a trend's.
     #[must_use]
     pub fn temperature(self, celsius: Option<f64>) -> Text {
-        let Some(celsius) = celsius else {
-            return Text::missing();
-        };
-        let message = match self.system {
-            System::Metric => text::DEGREES_CELSIUS,
-            System::UnitedStates => text::DEGREES_FAHRENHEIT,
-        };
-        let value = whole(self.system.temperature(celsius), self.radix);
-        Text::libgweather(message, vec![Text::Literal(value)])
+        celsius.map_or_else(Text::missing, |celsius| {
+            Text::Quantity(Quantity::Temperature {
+                celsius,
+                measurement: self.measurement,
+                numbers: self.numbers,
+            })
+        })
     }
 
-    /// The apparent temperature: "Feels like 2°".
+    /// Whether two temperatures read alike: written the same, in whole
+    /// degrees of the measurement system.
+    #[must_use]
+    pub(crate) fn read_alike(self, celsius: f64, other: f64) -> bool {
+        self.temperature(Some(celsius)).to_string() == self.temperature(Some(other)).to_string()
+    }
+
+    /// The apparent temperature: "Feels like 2 °C".
     #[must_use]
     pub(crate) fn feels_like(self, celsius: f64) -> Text {
-        let value = whole(self.system.temperature(celsius), self.radix);
-        Text::with(text::FEELS_LIKE, vec![Text::Literal(value)])
+        Text::with(text::FEELS_LIKE, vec![self.temperature(Some(celsius))])
     }
 
-    /// A wind's speed in kilometres or miles per hour, to a tenth; "Calm"
-    /// where it is none at that precision.
+    /// A wind's speed in kilometres or miles per hour, to the rule's
+    /// precision; "Calm" where it is none to a tenth.
     #[must_use]
     pub fn wind_speed(self, metres_per_second: Option<f64>) -> Text {
         let Some(speed) = metres_per_second else {
             return Text::missing();
         };
-        let (message, value) = match self.system {
-            System::Metric => (text::KILOMETRES_PER_HOUR, speed * KILOMETRES_PER_HOUR),
-            System::UnitedStates => (text::MILES_PER_HOUR, speed * MILES_PER_HOUR),
-        };
+        let value = wind_speed_in(self.measurement, speed);
         if value < 0.05 {
             return Text::libgweather(text::CALM, Vec::new());
         }
-        Text::libgweather(message, vec![Text::Literal(written(value, 1, self.radix))])
+        let message = match self.measurement {
+            Measurement::Metric => text::KILOMETRES_PER_HOUR,
+            Measurement::UnitedStates => text::MILES_PER_HOUR,
+        };
+        Text::libgweather(message, vec![self.number(value)])
     }
 
-    /// An amount of precipitation: millimetres to a tenth, inches to a
-    /// hundredth.
+    /// An amount of precipitation, in millimetres or inches, to the rule's
+    /// precision: a measured nought "0 mm", an amount "0.5 mm".
     #[must_use]
     pub fn precipitation(self, millimetres: Option<f64>) -> Text {
         let Some(millimetres) = millimetres else {
             return Text::missing();
         };
-        let (message, decimals) = match self.system {
-            System::Metric => (text::MILLIMETRES, 1),
-            System::UnitedStates => (text::INCHES, 2),
+        let amount = precipitation_in(self.measurement, millimetres);
+        let (message, value) = match self.measurement {
+            Measurement::Metric => (text::MILLIMETRES, self.number(amount)),
+            Measurement::UnitedStates => (text::INCHES, self.hundredths(amount)),
         };
-        let value = written(self.system.precipitation(millimetres), decimals, self.radix);
-        Text::with(message, vec![Text::Literal(value)])
+        Text::with(message, vec![value])
     }
 
-    /// The air pressure: hectopascals or inches of mercury, to a hundredth
-    /// as libgweather's messages write them.
+    /// The air pressure, in hectopascals to the rule's precision or in
+    /// inches of mercury to the hundredth: "1001 hPa", "29.92 inHg".
     #[must_use]
     pub fn pressure(self, hectopascals: Option<f64>) -> Text {
         let Some(hectopascals) = hectopascals else {
             return Text::missing();
         };
-        let (message, value) = match self.system {
-            System::Metric => (text::HECTOPASCALS, hectopascals),
-            System::UnitedStates => (
-                text::INCHES_OF_MERCURY,
-                hectopascals / HECTOPASCALS_PER_INCH,
-            ),
+        let pressure = pressure_in(self.measurement, hectopascals);
+        let (message, value) = match self.measurement {
+            Measurement::Metric => (text::HECTOPASCALS, self.number(pressure)),
+            Measurement::UnitedStates => (text::INCHES_OF_MERCURY, self.hundredths(pressure)),
         };
-        Text::libgweather(message, vec![Text::Literal(written(value, 2, self.radix))])
+        Text::libgweather(message, vec![value])
     }
 
-    /// A humidity, a fraction of the sky or a probability, in whole percent
-    /// (libgweather's humidity).
+    /// A humidity, a fraction of the sky or a probability, as a share in
+    /// whole percent, in the language's percent pattern.
     #[must_use]
     pub fn percentage(self, percent: Option<f64>) -> Text {
-        match percent {
-            Some(percent) => Text::libgweather(
-                text::PERCENT,
-                vec![Text::Literal(written(percent, 0, self.radix))],
-            ),
-            None => Text::missing(),
-        }
+        percent.map_or_else(Text::missing, |percent| {
+            Text::Quantity(Quantity::Share {
+                percent,
+                numbers: self.numbers,
+            })
+        })
     }
 
     /// The ultraviolet index, a whole number as the index is reported.
     #[must_use]
     pub fn ultraviolet_index(self, index: Option<f64>) -> Text {
-        match index {
-            Some(index) => Text::Literal(whole(index, self.radix)),
-            None => Text::missing(),
-        }
+        index.map_or_else(Text::missing, |index| self.number(index.round()))
     }
 }
 
@@ -287,66 +248,27 @@ pub(crate) fn direction(degrees: Option<f64>) -> Text {
 
 #[cfg(test)]
 mod tests {
-    use super::{System, Units, direction, whole, written};
+    use atomos_quantity_notation::{Measurement, Numbers};
+
+    use super::{Units, direction, precipitation_in, pressure_in, wind_speed_in};
+    use crate::text::{self, Text};
 
     const METRIC: Units = Units {
-        system: System::Metric,
-        radix: '.',
+        measurement: Measurement::Metric,
+        numbers: Numbers::C,
     };
     const CUSTOMARY: Units = Units {
-        system: System::UnitedStates,
-        radix: '.',
+        measurement: Measurement::UnitedStates,
+        numbers: Numbers::C,
+    };
+    /// German numbers: a comma and full stops between groups.
+    const GERMAN: Numbers = Numbers {
+        radix: ',',
+        group_separator: Some('.'),
     };
 
     #[test]
-    fn a_locale_s_name_gives_glibc_s_system() {
-        let rows = [
-            ("en_US.UTF-8", System::UnitedStates),
-            ("en_US", System::UnitedStates),
-            ("es_US.utf8", System::UnitedStates),
-            ("yi_US", System::UnitedStates),
-            ("en_GB.UTF-8", System::Metric),
-            ("de_DE@euro", System::Metric),
-            ("en_US@posix", System::Metric),
-            ("C", System::Metric),
-            ("C.UTF-8", System::Metric),
-            ("POSIX", System::Metric),
-            ("", System::Metric),
-            ("en_LR.UTF-8", System::Metric),
-        ];
-        for (name, system) in rows {
-            assert_eq!(System::of_locale(name), system, "{name}");
-        }
-    }
-
-    #[test]
-    fn a_number_is_written_without_a_negative_zero() {
-        assert_eq!(written(-3.0, 0, '.'), "\u{2212}3");
-        assert_eq!(written(-0.04, 1, ','), "0,0");
-        assert_eq!(written(-0.4, 0, '.'), "0");
-        assert_eq!(
-            written(2.25, 1, ','),
-            "2,2",
-            "printf's rounding of the exact value"
-        );
-        assert_eq!(written(1013.2, 2, '.'), "1013.20");
-        assert_eq!(whole(-2.5, '.'), "\u{2212}2", "half up, as Math.round");
-        assert_eq!(whole(2.5, '.'), "3");
-        assert_eq!(whole(-0.4, '.'), "0");
-    }
-
-    #[test]
-    fn upstream_s_big_number_has_no_unit() {
-        // src/app/city.ts:254: '%d°'.format(Math.round(tempValue)).
-        assert_eq!(METRIC.degrees(Some(13.6)).to_string(), "14\u{b0}");
-        assert_eq!(METRIC.degrees(Some(-3.2)).to_string(), "\u{2212}3\u{b0}");
-        assert_eq!(METRIC.degrees(Some(-0.3)).to_string(), "0\u{b0}");
-        assert_eq!(CUSTOMARY.degrees(Some(0.0)).to_string(), "32\u{b0}");
-        assert_eq!(METRIC.degrees(None).to_string(), "\u{2014}");
-    }
-
-    #[test]
-    fn a_temperature_with_its_unit_is_libgweather_s() {
+    fn a_temperature_is_written_with_its_unit_in_whole_degrees() {
         assert_eq!(
             METRIC.temperature(Some(14.2)).to_string(),
             "14\u{a0}\u{b0}C"
@@ -355,68 +277,61 @@ mod tests {
             CUSTOMARY.temperature(Some(-40.0)).to_string(),
             "\u{2212}40\u{a0}\u{b0}F"
         );
+        assert_eq!(METRIC.temperature(Some(-0.3)).to_string(), "0\u{a0}\u{b0}C");
         assert_eq!(METRIC.temperature(None).to_string(), "\u{2014}");
         assert_eq!(
-            METRIC.feels_like(1.6),
-            crate::text::Text::with(
-                crate::text::FEELS_LIKE,
-                vec![crate::text::Text::literal("2")]
-            )
+            METRIC.feels_like(1.6).to_string(),
+            "Feels like 2\u{a0}\u{b0}C"
         );
+        assert!(METRIC.read_alike(2.1, 1.6));
+        assert!(!METRIC.read_alike(2.1, 2.6));
     }
 
     #[test]
     fn wind_speed_and_unit_come_from_one_system() {
         assert_eq!(
             METRIC.wind_speed(Some(3.5)),
-            crate::text::Text::libgweather(
-                crate::text::KILOMETRES_PER_HOUR,
-                vec![crate::text::Text::literal("12.6")]
-            )
+            Text::libgweather(text::KILOMETRES_PER_HOUR, vec![Text::literal("12.6")])
         );
         assert_eq!(
             CUSTOMARY.wind_speed(Some(10.0)),
-            crate::text::Text::libgweather(
-                crate::text::MILES_PER_HOUR,
-                vec![crate::text::Text::literal("22.4")]
-            )
+            Text::libgweather(text::MILES_PER_HOUR, vec![Text::literal("22.4")])
+        );
+        assert_eq!(
+            METRIC.wind_speed(Some(30.0)),
+            Text::libgweather(text::KILOMETRES_PER_HOUR, vec![Text::literal("108")])
         );
         assert_eq!(METRIC.wind_speed(Some(0.0)).to_string(), "Calm");
         assert_eq!(METRIC.wind_speed(None).to_string(), "\u{2014}");
     }
 
     #[test]
-    fn precipitation_pressure_and_percentages_are_written() {
-        assert_eq!(METRIC.precipitation(Some(3.04)).to_string(), "3.0 mm");
-        assert_eq!(CUSTOMARY.precipitation(Some(25.4)).to_string(), "1.00 in");
+    fn precipitation_pressure_and_percentages_are_written_to_the_rule_s_precision() {
+        assert_eq!(METRIC.precipitation(Some(3.04)).to_string(), "3.0\u{a0}mm");
+        assert_eq!(METRIC.precipitation(Some(0.0)).to_string(), "0\u{a0}mm");
+        assert_eq!(METRIC.precipitation(Some(0.5)).to_string(), "0.5\u{a0}mm");
+        assert_eq!(CUSTOMARY.precipitation(Some(25.4)).to_string(), "1\u{a0}in");
+        assert_eq!(
+            CUSTOMARY.precipitation(Some(1.0)).to_string(),
+            "0.04\u{a0}in"
+        );
+        assert_eq!(CUSTOMARY.precipitation(Some(0.0)).to_string(), "0\u{a0}in");
         assert_eq!(METRIC.precipitation(None).to_string(), "\u{2014}");
-        let units = Units {
-            system: System::Metric,
-            radix: ',',
+        let german = Units {
+            measurement: Measurement::Metric,
+            numbers: GERMAN,
         };
         assert_eq!(
-            units.pressure(Some(1002.1)),
-            crate::text::Text::libgweather(
-                crate::text::HECTOPASCALS,
-                vec![crate::text::Text::literal("1002,10")]
-            )
+            german.pressure(Some(1000.8)),
+            Text::libgweather(text::HECTOPASCALS, vec![Text::literal("1.001")])
         );
+        assert_eq!(METRIC.pressure(Some(1000.8)).to_string(), "1001 hPa");
         assert_eq!(
             CUSTOMARY.pressure(Some(1013.25)),
-            crate::text::Text::libgweather(
-                crate::text::INCHES_OF_MERCURY,
-                vec![crate::text::Text::literal("29.92")]
-            )
+            Text::libgweather(text::INCHES_OF_MERCURY, vec![Text::literal("29.92")])
         );
         assert_eq!(METRIC.pressure(None).to_string(), "\u{2014}");
-        assert_eq!(
-            METRIC.percentage(Some(98.5)),
-            crate::text::Text::libgweather(
-                crate::text::PERCENT,
-                vec![crate::text::Text::literal("98")]
-            ),
-            "printf's %.f rounds the tie to even"
-        );
+        assert_eq!(METRIC.percentage(Some(98.5)).to_string(), "99%");
         assert_eq!(METRIC.percentage(None).to_string(), "\u{2014}");
         assert_eq!(METRIC.ultraviolet_index(Some(2.5)).to_string(), "3");
         assert_eq!(METRIC.ultraviolet_index(None).to_string(), "\u{2014}");
@@ -448,10 +363,12 @@ mod tests {
     }
 
     #[test]
-    fn the_system_converts_its_quantities() {
-        assert_eq!(System::UnitedStates.temperature(100.0), 212.0);
-        assert_eq!(System::Metric.temperature(-3.0), -3.0);
-        assert_eq!(System::Metric.precipitation(2.0), 2.0);
-        assert_eq!(System::UnitedStates.precipitation(50.8), 2.0);
+    fn the_measurement_system_converts_the_weather_s_quantities() {
+        assert!((wind_speed_in(Measurement::Metric, 10.0) - 36.0).abs() < 1e-9);
+        assert!((wind_speed_in(Measurement::UnitedStates, 0.447_04) - 1.0).abs() < 1e-9);
+        assert!((precipitation_in(Measurement::Metric, 2.0) - 2.0).abs() < f64::EPSILON);
+        assert!((precipitation_in(Measurement::UnitedStates, 50.8) - 2.0).abs() < 1e-12);
+        assert!((pressure_in(Measurement::Metric, 1013.25) - 1013.25).abs() < f64::EPSILON);
+        assert!((pressure_in(Measurement::UnitedStates, 1013.25) - 29.921).abs() < 1e-3);
     }
 }

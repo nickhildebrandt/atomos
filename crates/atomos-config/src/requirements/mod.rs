@@ -52,6 +52,7 @@ use atomos_hardware::fitness::{Configuration, Finding, RULES};
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 use atomos_ingress_definition::attachment::Protection;
+use atomos_quantity_notation::{Memory, Notation, Rounding};
 
 use crate::schema::networks::Served;
 use crate::schema::update;
@@ -410,7 +411,10 @@ pub fn tasks_beyond_the_bound(
     let fits = if fits == u64::MAX {
         "on no machine".to_owned()
     } else {
-        format!("from {} on", atomos_hardware::requirements::mebibytes(fits))
+        format!(
+            "from {} on",
+            Memory(fits).written_rounded(Rounding::Up, &Notation::ENGLISH)
+        )
     };
     let shared = if sharing.is_empty() {
         String::new()
@@ -431,7 +435,7 @@ pub fn tasks_beyond_the_bound(
             "the workload's units declare {sum} tasks at most -- {} -- and its bound holds {bound} \
              at the image's least memory, {}: the sum fits {fits}{shared}",
             declared.join(", "),
-            atomos_hardware::requirements::mebibytes(memory),
+            Memory(memory).written_rounded(Rounding::Up, &Notation::ENGLISH),
         ),
     ))
 }

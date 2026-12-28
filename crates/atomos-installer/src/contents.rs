@@ -58,6 +58,7 @@ use atomos_image::gpt::{self, Guid};
 use atomos_image::sector;
 use atomos_image::signed_data::Vouching;
 use atomos_pools_model::Content;
+use atomos_quantity_notation::{Notation, Rounding, Stored};
 
 /// The longest settings file read from a disk's ESP to learn the machine it
 /// names: a mebibyte, far past any settings file -- one longer names no
@@ -166,7 +167,7 @@ impl Holds {
 
 /// As a person reads it after the disk's description: `holds no partition
 /// table`, `holds partitions`, `holds the atomos installation of box
-/// (version 20261229t1000z; the pool data, 23.7 GiB)`.
+/// (version 20261229t1000z; the pool data, 25.4 GB)`.
 impl std::fmt::Display for Holds {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (record, machine, versions, members) = match self {
@@ -208,11 +209,13 @@ impl std::fmt::Display for Holds {
     }
 }
 
-/// As a person reads it among what a disk holds: `the pool data, 23.7
-/// GiB`, or what else the member's labels say.
+/// As a person reads it among what a disk holds: `the pool data, 25.4
+/// GB`, or what else the member's labels say.
 impl std::fmt::Display for Member {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let size = atomos_output::size(self.bytes);
+        // What a disk holds rounds down, as every line of an install says
+        // it: never more room than it has.
+        let size = Stored(self.bytes).written_rounded(Rounding::Down, &Notation::ENGLISH);
         match &self.content {
             Content::Pool(identity) => write!(formatter, "the pool {}, {size}", identity.name),
             Content::Empty => write!(formatter, "a pool's member of {size}, no pool made on it"),
@@ -1038,17 +1041,17 @@ pub(crate) mod tests {
             (
                 box_s(Some("box")),
                 "holds the atomos installation of box (version 20261229t1000z; a pool's member \
-                 of 1.0 MiB, no pool made on it)",
+                 of 1.0\u{a0}MB, no pool made on it)",
             ),
             (
                 box_s(None),
                 "holds an atomos installation that names no machine (version 20261229t1000z; a \
-                 pool's member of 1.0 MiB, no pool made on it)",
+                 pool's member of 1.0\u{a0}MB, no pool made on it)",
             ),
             (
                 member_alone(disk_of("box")),
-                "holds an atomos installation that names no machine (a pool's member of 1.0 \
-                 MiB, no pool made on it)",
+                "holds an atomos installation that names no machine (a pool's member of \
+                 1.0\u{a0}MB, no pool made on it)",
             ),
             (
                 installation(&[], Vec::new()),
@@ -1057,7 +1060,7 @@ pub(crate) mod tests {
             (
                 installation(&["20261229t1000z"], vec![pool.clone()]),
                 "holds the atomos installation of box (version 20261229t1000z; the pool data, \
-                 230.0 GiB)",
+                 246\u{a0}GB)",
             ),
             (
                 installation(
@@ -1070,9 +1073,9 @@ pub(crate) mod tests {
                     ],
                 ),
                 "holds the atomos installation of box (versions 20261101t0000z, 20261201t0000z \
-                 and 20261229t1000z; the pool data, 230.0 GiB; a pool's member of 230.0 GiB, its \
-                 pool's creation cut short; a pool's member of 230.0 GiB, holding ext4; a pool's \
-                 member of 230.0 GiB, holding what atomos does not read)",
+                 and 20261229t1000z; the pool data, 246\u{a0}GB; a pool's member of 246\u{a0}GB, its \
+                 pool's creation cut short; a pool's member of 246\u{a0}GB, holding ext4; a \
+                 pool's member of 246\u{a0}GB, holding what atomos does not read)",
             ),
         ] {
             assert_eq!(holds.to_string(), said);
@@ -1507,7 +1510,7 @@ pub(crate) mod tests {
         assert_eq!(
             another_project_s.to_string(),
             "holds the atomos installation of box (no version this project signed; a pool's \
-             member of 1.0 MiB, no pool made on it)"
+             member of 1.0\u{a0}MB, no pool made on it)"
         );
     }
 }

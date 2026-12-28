@@ -1,44 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A number written as the person's locale writes it: the locale's radix
-//! and digit group separator, as the C library holds them and GNOME reads
-//! them with `nl_langinfo (RADIXCHAR)` and `nl_langinfo (THOUSEP)` --
-//! GNOME Calculator's `mp-serializer.vala` -- read once for the program by
-//! `atomos-textdomain` (decision 0331); and a number with one decimal,
-//! where a GNOME program wrote one with `printf(3)`'s `%.1f`.
+//! The locale's numbers and the program's notation of quantities: the
+//! locale's radix and digit group separator, as the C library holds them
+//! and GNOME reads them with `nl_langinfo (RADIXCHAR)` and `nl_langinfo
+//! (THOUSEP)` -- GNOME Calculator's `mp-serializer.vala` -- read once for
+//! the program by `atomos-textdomain` (decision 0331); and the [`notation`]
+//! every size, rate, share, temperature and count of an app is written in
+//! (CONTRIBUTING §5d rule 55): `atomos-quantity-notation`'s, its messages
+//! looked up in that crate's own domain, which [`crate::translation::bind`]
+//! binds beside the app's.
+
+use atomos_quantity_notation::{DOMAIN, Notation};
+
+use crate::translation::Domain;
 
 /// The locale's radix: `.` in English, `,` in German.
 #[must_use]
 pub fn radix() -> char {
-    crate::conventions::read().radix
+    crate::conventions::read().numbers.radix
 }
 
 /// The locale's separator of digit groups: `,` in English, `.` in German;
 /// none where the locale groups no digits, as the C locale does.
 #[must_use]
 pub fn group_separator() -> Option<char> {
-    crate::conventions::read().group_separator
+    crate::conventions::read().numbers.group_separator
 }
 
-/// `value` with one digit after the radix, in the locale's radix: `12.5`
-/// in English, `12,5` in German.
+/// The locale's measurement system (decision 0206 §6), which a
+/// temperature, a paper's dimensions and the Weather's units are written
+/// in.
 #[must_use]
-pub fn one_decimal(value: f64) -> String {
-    with_radix(&format!("{value:.1}"), radix())
+pub fn measurement() -> atomos_quantity_notation::Measurement {
+    crate::conventions::read().measurement
 }
 
-/// `written`, a number Rust wrote, with `radix` in place of its full stop.
-fn with_radix(written: &str, radix: char) -> String {
-    written.replacen('.', &radix.to_string(), 1)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::with_radix;
-
-    #[test]
-    fn a_number_takes_the_radix_given() {
-        assert_eq!(with_radix("12.5", ','), "12,5");
-        assert_eq!(with_radix("12", ','), "12");
+/// The program's notation of quantities: the person's language and the
+/// locale's numbers.
+#[must_use]
+pub fn notation() -> Notation<'static> {
+    Notation {
+        translation: &Domain(DOMAIN),
+        numbers: crate::conventions::read().numbers,
     }
 }

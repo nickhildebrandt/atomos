@@ -705,7 +705,7 @@ fn stage_one_s_figure_is_drawn_from_the_runs_kept_since_its_bound_stepped() {
     let figured = |least: &str, most: &str, level: &str, spread: &str, figure: &str, room: &str| {
         format!(
             "processor: least {least} s, most {most} s; level {level} s, spread {spread} s; the \
-             level and three spreads: {figure} s, {room} % of the bound left as room"
+             level and three spreads: {figure} s, {room}% of the bound left as room"
         )
     };
     assert_eq!(

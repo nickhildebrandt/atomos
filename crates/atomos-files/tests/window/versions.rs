@@ -488,11 +488,11 @@ fn listed() {
         [
             (
                 format!("Kept at {AT}"),
-                "21 bytes \u{b7} Changed 1 Mar 2024".to_owned()
+                "21\u{a0}B \u{b7} Changed 1 Mar 2024".to_owned()
             ),
             (
                 format!("Kept at {AT}"),
-                "12 bytes \u{b7} Changed 1 Mar 2024".to_owned()
+                "12\u{a0}B \u{b7} Changed 1 Mar 2024".to_owned()
             ),
         ]
     );
@@ -686,11 +686,11 @@ fn versions_in_german() {
         [
             (
                 format!("Aufbewahrt um {AT}"),
-                "21 bytes \u{b7} Ge\u{e4}ndert: 1 Mar 2024".to_owned()
+                "21\u{a0}B \u{b7} Ge\u{e4}ndert: 1 Mar 2024".to_owned()
             ),
             (
                 format!("Aufbewahrt um {AT}"),
-                "12 bytes \u{b7} Ge\u{e4}ndert: 1 Mar 2024".to_owned()
+                "12\u{a0}B \u{b7} Ge\u{e4}ndert: 1 Mar 2024".to_owned()
             ),
         ]
     );

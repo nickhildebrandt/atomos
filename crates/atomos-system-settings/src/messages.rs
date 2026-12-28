@@ -91,9 +91,6 @@ pub fn all() -> Vec<Message> {
 pub fn note(message: Message) -> Option<&'static str> {
     match message {
         UNKNOWN_PANEL => Some("Translators: %s is the panel name the command line gave."),
-        power::messages::PERCENTAGE => Some(
-            "Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.",
-        ),
         power::messages::HELD_POWER_SAVER | power::messages::HELD_PERFORMANCE => {
             Some("Translators: \"%s\" is an application name")
         }

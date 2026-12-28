@@ -50,6 +50,10 @@ atomos-matching = { workspace = true }
 # The desktop's places, the Clocks' table moved (decision 0206): the kept
 # places are its identifiers.
 atomos-places = { workspace = true }
+# The forecast's temperatures, shares and figures, and the locale's
+# measurement system, written and read by the one writer of a quantity
+# (§5d rule 55, decision 0206 §6).
+atomos-quantity-notation = { workspace = true }
 # Instants, civil times and a place's zone: a forecast's days are split in
 # the place's own zone (decision 0107).
 jiff = { workspace = true }
@@ -59,10 +63,8 @@ thiserror = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A float a property test draws from a range, by the testkit's one way
-# (§5d rule 34); and glibc's locale sources the units' table is held to, as
-# an image installs them: Debian's, pinned for the oracles (decision 0077).
-# The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# (§5d rule 34); and the configuration every property test runs by, its
+# failing cases kept beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 

@@ -39,15 +39,7 @@ pub(crate) fn preferences_tests() -> Vec<Test> {
 }
 
 /// The switches and the settings they are bound to.
-const SWITCHED: [&str; 7] = [
-    keys::RESOURCES_MEMORY_IN_IEC,
-    keys::NETWORK_IN_BITS,
-    keys::NETWORK_TOTAL_IN_BITS,
-    keys::SMOOTH_REFRESH,
-    keys::KILL_DIALOG,
-    keys::SOLARIS_MODE,
-    keys::PROCESS_MEMORY_IN_IEC,
-];
+const SWITCHED: [&str; 3] = [keys::SMOOTH_REFRESH, keys::KILL_DIALOG, keys::SOLARIS_MODE];
 
 /// The preferences shown over `window`, open: they hold the focus, which
 /// they take as their sheet opens, on their second frame. A window resized

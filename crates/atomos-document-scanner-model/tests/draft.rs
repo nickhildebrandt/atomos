@@ -13,16 +13,19 @@
 )]
 mod common {
     pub(crate) mod pages;
+    pub(crate) mod papers;
 }
 
 use atomos_document_scanner_model::draft::{
     self, Entry, Error, HEADER, LONGEST, LONGEST_LINE, MOST_PAGES, PAGE, RECORD,
 };
-use atomos_document_scanner_model::page::{Crop, CropChoice, Page, PaperSize};
+use atomos_document_scanner_model::page::{Crop, CropChoice, Page};
 use atomos_document_scanner_model::pixels::{Colour, Rectangle, Rotation};
+use atomos_quantity_notation::paper::PAPERS;
 use proptest::prelude::{Just, Strategy, any, prop, prop_assert_eq, prop_oneof, proptest};
 
 use common::pages::{RGB_JPEG, jpeg_page, page_of, pattern};
+use common::papers::catalogued;
 
 /// An entry in `media`, at 300 dpi, upright and whole.
 fn entry(media: &str) -> Entry {
@@ -53,7 +56,7 @@ fn a_record_is_written_line_by_line_and_reads_back_as_itself() {
             resolution: 150,
             rotation: Rotation::Right,
             crop: Some(Crop {
-                paper: Some(PaperSize::A4),
+                paper: Some(catalogued("iso_a4_210x297mm")),
                 rectangle: Rectangle {
                     x: 12,
                     y: 20,
@@ -86,7 +89,7 @@ fn a_record_is_written_line_by_line_and_reads_back_as_itself() {
         written,
         "atomos-document-scanner draft\n\
          page image/png 300 0\n\
-         page image/jpeg 150 90 crop A4 12 20 1240 1754\n\
+         page image/jpeg 150 90 crop iso_a4_210x297mm 12 20 1240 1754\n\
          page image/jpeg 300 180 crop custom 0 0 600 800\n\
          page image/png 300 270\n"
     );
@@ -141,8 +144,8 @@ fn a_line_that_names_no_page_within_its_bounds_is_refused_by_its_number() {
         "page",
         "page image/png 300 45",
         "page image/png 300 -90",
-        "page image/png 300 0 crop A4 1 2 3",
-        "page image/png 300 0 crop A4 1 2 3 4 5",
+        "page image/png 300 0 crop iso_a4_210x297mm 1 2 3",
+        "page image/png 300 0 crop iso_a4_210x297mm 1 2 3 4 5",
         "page image/png 300 0 cut A4 1 2 3 4",
         "page image/png 300 0 crop B5 1 2 3 4",
         "page image/png 300 0 crop custom 01 2 3 4",
@@ -198,7 +201,7 @@ fn a_page_is_turned_and_cropped_again_as_its_entry_says() {
     let pixels = pattern(100, 130, Colour::Grey);
     let mut page = page_of(&pixels, 10);
     page.rotate_left();
-    page.set_crop(CropChoice::Paper(PaperSize::A4));
+    page.set_crop(CropChoice::Paper(catalogued("iso_a4_210x297mm")));
     let entry = Entry::of(&page);
     assert_eq!(entry.media, "image/png");
     assert_eq!(entry.resolution, 10);
@@ -221,10 +224,10 @@ fn a_page_is_turned_and_cropped_again_as_its_entry_says() {
     assert_eq!(entry.applied(Page::new(custom.scan().clone())), custom);
     // A paper size turned about itself stays that paper size.
     let mut turned = page.clone();
-    turned.set_crop(CropChoice::Paper(PaperSize::A6));
+    turned.set_crop(CropChoice::Paper(catalogued("iso_a6_105x148mm")));
     turned.rotate_crop();
     let entry = Entry::of(&turned);
-    assert_eq!(entry.crop.and_then(|crop| crop.paper), Some(PaperSize::A6));
+    assert_eq!(entry.crop.and_then(|crop| crop.paper), Some(catalogued("iso_a6_105x148mm")));
     assert_eq!(entry.applied(Page::new(turned.scan().clone())), turned);
     // Neither turned nor cropped: the page as it came.
     let whole = Entry::of(&fresh);
@@ -247,7 +250,7 @@ fn valid_entry() -> impl Strategy<Value = Entry> {
         (
             prop_oneof![
                 Just(None),
-                prop::sample::select(PaperSize::ALL.to_vec()).prop_map(Some)
+                prop::sample::select(PAPERS.to_vec()).prop_map(Some)
             ],
             any::<u32>(),
             any::<u32>(),
@@ -285,7 +288,7 @@ fn left_page() -> impl Strategy<Value = Page> {
     let choice = prop_oneof![
         Just(CropChoice::None),
         Just(CropChoice::Custom),
-        prop::sample::select(PaperSize::ALL.to_vec()).prop_map(CropChoice::Paper),
+        prop::sample::select(PAPERS.to_vec()).prop_map(CropChoice::Paper),
     ];
     (
         1..=24_u32,

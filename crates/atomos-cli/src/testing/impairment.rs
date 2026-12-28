@@ -43,6 +43,8 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_gettext::Message;
+use atomos_quantity_notation::{Notation, Precision, Share};
 use atomos_syscall_process::random::Seeded;
 
 /// What a degraded link does to each frame.
@@ -109,9 +111,8 @@ impl std::fmt::Display for Impairment {
             ),
             Self::Loss { per_million } => write!(
                 formatter,
-                "every wired segment's frames lost at {}.{:02} % ({})",
-                per_million / 10_000,
-                per_million % 10_000 / 100,
+                "every wired segment's frames lost at {} ({})",
+                Share::tenths(f64::from(per_million) / 10_000.0).written(&Notation::ENGLISH),
                 self.source()
             ),
         }
@@ -234,6 +235,16 @@ pub(crate) struct Counted {
     pub(crate) total: Duration,
 }
 
+/// The frames a lossy link lost of those handed to it, and their share.
+const LOST: Message = Message::counted("%s of %s frame lost, %s", "%s of %s frames lost, %s");
+
+/// The frames a delaying link held, the shortest and longest it held one
+/// and the mean.
+const HELD: Message = Message::counted(
+    "%s frame held %s to %s ms, %s ms on average",
+    "%s frames held %s to %s ms, %s ms on average",
+);
+
 impl Counted {
     /// What a frame handed to the link came to: lost, or held until
     /// `leaves`, as it came at `now`.
@@ -253,28 +264,30 @@ impl Counted {
     pub(crate) fn said(&self, impairment: Impairment) -> String {
         let passed = self.frames - self.lost;
         match impairment {
-            Impairment::Loss { .. } => {
-                // Per ten thousand, rounded down, for a share to two places.
-                let share = (self.lost * 10_000).checked_div(self.frames).unwrap_or(0);
-                format!(
-                    "{} of {} frames lost, {}.{:02} %",
-                    self.lost,
-                    self.frames,
-                    share / 100,
-                    share % 100
-                )
-            }
+            // The counts are exact; the share beside them is to a tenth of
+            // a percent, as a measured share is written (§5d rule 55).
+            Impairment::Loss { .. } => atomos_gettext::filled(
+                LOST.english(Some(self.frames)),
+                &[
+                    self.lost.to_string(),
+                    self.frames.to_string(),
+                    Share::of(self.lost, self.frames, Precision::Tenths)
+                        .written(&Notation::ENGLISH),
+                ],
+            ),
             Impairment::Delay { .. } => {
                 let mean = u32::try_from(passed)
                     .ok()
                     .and_then(|passed| self.total.checked_div(passed))
                     .unwrap_or_default();
-                format!(
-                    "{} frames held {} to {} ms, {} ms on average",
-                    self.frames,
-                    self.shortest.unwrap_or_default().as_millis(),
-                    self.longest.as_millis(),
-                    mean.as_millis()
+                atomos_gettext::filled(
+                    HELD.english(Some(self.frames)),
+                    &[
+                        self.frames.to_string(),
+                        self.shortest.unwrap_or_default().as_millis().to_string(),
+                        self.longest.as_millis().to_string(),
+                        mean.as_millis().to_string(),
+                    ],
                 )
             }
         }
@@ -675,7 +688,7 @@ mod tests {
         };
         assert_eq!(
             counted.said(Impairment::LOSS),
-            "49 of 4812 frames lost, 1.01 %"
+            "49 of 4812 frames lost, 1.0%"
         );
         assert_eq!(
             counted.said(Impairment::DELAY),
@@ -684,11 +697,29 @@ mod tests {
         // A link nothing crossed.
         assert_eq!(
             Counted::default().said(Impairment::LOSS),
-            "0 of 0 frames lost, 0.00 %"
+            "0 of 0 frames lost, 0.0%"
         );
         assert_eq!(
             Counted::default().said(Impairment::DELAY),
             "0 frames held 0 to 0 ms, 0 ms on average"
+        );
+        // One frame, held.
+        let held = Duration::from_millis(80);
+        let one = Counted {
+            frames: 1,
+            lost: 0,
+            shortest: Some(held),
+            longest: held,
+            total: held,
+        };
+        assert_eq!(
+            one.said(Impairment::DELAY),
+            "1 frame held 80 to 80 ms, 80 ms on average"
+        );
+        assert_eq!(one.said(Impairment::LOSS), "0 of 1 frame lost, 0.0%");
+        assert_eq!(
+            Impairment::LOSS.to_string(),
+            "every wired segment's frames lost at 1.0% (3GPP TS 23.203 QCI 1)"
         );
     }
 

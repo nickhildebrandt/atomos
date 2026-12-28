@@ -169,9 +169,6 @@ msgid_plural "Updated %d months ago."
 msgstr[0] "Aggiornato %d mese fa."
 msgstr[1] "Aggiornato %d mesi fa."
 
-msgid "Feels like %.0f°"
-msgstr "Percepita come %.0f°"
-
 msgid "Now"
 msgstr "Ora"
 
@@ -352,6 +349,10 @@ msgstr "Neve con tuoni"
 msgid "Heavy snow and thunder"
 msgstr "Neve forte con tuoni"
 
+#. Translators: %s is the apparent temperature with its unit, such as "2 °C"
+msgid "Feels like %s"
+msgstr "Percepita come %s"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the wind's speed, %2$s its gusts' speed, each with its
 #. unit, such as "12.6 km/h"; %3$s the compass point it blows from, such as
@@ -371,15 +372,15 @@ msgstr "%1$s, raffiche fino a %2$s"
 msgid "%1$s, from the %2$s"
 msgstr "%1$s, da %2$s"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: An amount of rain or snow; %s is a number of millimetres
-msgid "%s mm"
-msgstr "%s mm"
+#. Translators: An amount of rain or snow; %s is a number of millimetres, a no-break
+#. space (U+00A0) before the unit
+msgid "%s mm"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: An amount of rain or snow; %s is a number of inches
-msgid "%s in"
-msgstr "%s in"
+#. Translators: An amount of rain or snow; %s is a number of inches, a no-break space
+#. (U+00A0) before the unit
+msgid "%s in"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
@@ -412,17 +413,17 @@ msgid "Snow ending around %s"
 msgstr "Fine della neve verso le %s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is the night's lowest temperature, such as "−3°"
+#. Translators: %s is the night's lowest temperature with its unit, such as "−3 °C"
 msgid "Frost tonight, down to %s"
 msgstr "Gelo stanotte, fino a %s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is tomorrow's highest temperature, such as "14°"
+#. Translators: %s is tomorrow's highest temperature with its unit, such as "14 °C"
 msgid "Warmer tomorrow, with a high of %s"
 msgstr "Domani più caldo, con massima di %s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is tomorrow's highest temperature, such as "4°"
+#. Translators: %s is tomorrow's highest temperature with its unit, such as "4 °C"
 msgid "Colder tomorrow, with a high of %s"
 msgstr "Domani più freddo, con massima di %s"
 
@@ -681,7 +682,7 @@ msgid "Polar night"
 msgstr "Notte polare"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: what a screen reader says of a day of the daily forecast; %1$s is its date, such as "Dec 21", %2$s its weather, such as "Cloudy", %3$s and %4$s its lowest and highest temperature, such as "2°".
+#. Translators: what a screen reader says of a day of the daily forecast; %1$s is its date, such as "Dec 21", %2$s its weather, such as "Cloudy", %3$s and %4$s its lowest and highest temperature with its unit, such as "2 °C".
 msgid "%1$s: %2$s, low %3$s, high %4$s"
 msgstr "%1$s: %2$s, minima %3$s, massima %4$s"
 

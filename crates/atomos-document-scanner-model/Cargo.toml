@@ -37,6 +37,10 @@ atomos-pdf-syntax = { workspace = true }
 # §6): PDF/A-2b, its pages' images deflated or passed through, proven by a
 # fresh read. Apache-licensed and GTK-free.
 atomos-pdf-write = { workspace = true }
+# The one catalogue of paper sizes a crop is named and sized by, keyed by
+# PWG 5101.1's names (§5d rule 55): toolkit-free, so the model stays free
+# of GTK.
+atomos-quantity-notation = { workspace = true }
 # A scanned PNG decoded, and a page saved as PNG: the memory-safe decoder
 # and encoder glycin's loaders use (decision 0235).
 png = { workspace = true }

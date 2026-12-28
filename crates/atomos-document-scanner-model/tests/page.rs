@@ -11,13 +11,16 @@
 )]
 mod common {
     pub(crate) mod pages;
+    pub(crate) mod papers;
 }
 
-use atomos_document_scanner_model::page::{Crop, CropChoice, Page, PaperSize, Scan};
+use atomos_document_scanner_model::page::{Crop, CropChoice, Page, Scan};
 use atomos_document_scanner_model::pixels::{Colour, Format, Rectangle, Rotation, Undecodable};
+use atomos_quantity_notation::paper::PAPERS;
 use proptest::prelude::{Just, Strategy, prop, prop_assert, prop_assert_eq, prop_oneof, proptest};
 
 use common::pages::{GREY_JPEG, jpeg_page, page_of, pattern, png};
+use common::papers::catalogued;
 
 /// A rectangle.
 fn rectangle(x: u32, y: u32, width: u32, height: u32) -> Rectangle {
@@ -68,27 +71,19 @@ fn a_scan_keeps_what_the_scanner_sent_and_reads_its_header() {
 }
 
 #[test]
-fn the_paper_sizes_are_upstream_s_in_its_order_and_words() {
-    let words: Vec<&str> = PaperSize::ALL.iter().map(|size| size.word()).collect();
-    assert_eq!(words, ["A4", "A5", "A6", "letter", "legal", "4x6", "A3"]);
-    for size in PaperSize::ALL {
-        assert_eq!(PaperSize::of(size.word()), Some(size));
-        assert_eq!(CropChoice::of(size.word()), Some(CropChoice::Paper(size)));
-        assert_eq!(CropChoice::Paper(size).word(), size.word());
-        let (width, height) = size.thousandths();
-        assert!(width < height, "{size:?} is portrait");
+fn a_crop_s_paper_sizes_are_the_catalogue_s_by_their_names() {
+    for paper in PAPERS {
+        assert_eq!(CropChoice::of(paper.name), Some(CropChoice::Paper(paper)));
+        assert_eq!(CropChoice::Paper(paper).word(), paper.name);
+        let (width, height) = paper.size();
+        assert!(width < height, "{paper:?} is portrait");
     }
-    assert_eq!(PaperSize::A3.thousandths(), (11_692, 16_535));
-    assert_eq!(PaperSize::A4.thousandths(), (8_267, 11_692));
-    assert_eq!(PaperSize::A5.thousandths(), (5_846, 8_267));
-    assert_eq!(PaperSize::A6.thousandths(), (4_134, 5_846));
-    assert_eq!(PaperSize::Letter.thousandths(), (8_500, 11_000));
-    assert_eq!(PaperSize::Legal.thousandths(), (8_500, 14_000));
-    assert_eq!(PaperSize::FourBySix.thousandths(), (4_000, 6_000));
-    assert_eq!(PaperSize::of("B5"), None);
+    // Upstream's words name no paper: the catalogue's names do.
+    for word in ["A4", "letter", "4x6", "B5"] {
+        assert_eq!(CropChoice::of(word), None, "{word}");
+    }
     assert_eq!(CropChoice::of("none"), Some(CropChoice::None));
     assert_eq!(CropChoice::of("custom"), Some(CropChoice::Custom));
-    assert_eq!(CropChoice::of("B5"), None);
     assert_eq!(CropChoice::None.word(), "none");
     assert_eq!(CropChoice::Custom.word(), "custom");
 }
@@ -118,37 +113,40 @@ fn a_new_page_is_upright_and_whole_and_turned_its_sides_swap() {
 fn a_paper_size_is_centred_by_the_page_s_resolution_in_its_orientation() {
     // A4 at 10 dpi is 83 by 117 pixels.
     let mut portrait = page(100, 130, 10);
-    portrait.set_crop(CropChoice::Paper(PaperSize::A4));
+    portrait.set_crop(CropChoice::Paper(catalogued("iso_a4_210x297mm")));
     assert_eq!(
         portrait.crop(),
         Some(Crop {
-            paper: Some(PaperSize::A4),
+            paper: Some(catalogued("iso_a4_210x297mm")),
             rectangle: rectangle(8, 6, 83, 117),
         })
     );
-    assert_eq!(portrait.crop_choice(), CropChoice::Paper(PaperSize::A4));
+    assert_eq!(
+        portrait.crop_choice(),
+        CropChoice::Paper(catalogued("iso_a4_210x297mm"))
+    );
     let mut landscape = page(130, 100, 10);
-    landscape.set_crop(CropChoice::Paper(PaperSize::A4));
+    landscape.set_crop(CropChoice::Paper(catalogued("iso_a4_210x297mm")));
     assert_eq!(
         landscape.crop().map(|crop| crop.rectangle),
         Some(rectangle(6, 8, 117, 83))
     );
     // Larger than the page: cut to it.
     let mut small = page(100, 130, 10);
-    small.set_crop(CropChoice::Paper(PaperSize::A3));
+    small.set_crop(CropChoice::Paper(catalogued("iso_a3_297x420mm")));
     assert_eq!(
         small.crop().map(|crop| crop.rectangle),
         Some(rectangle(0, 0, 100, 130))
     );
     // Smaller than a pixel: a pixel.
     let mut coarse = page(3, 3, 1);
-    coarse.set_crop(CropChoice::Paper(PaperSize::A6));
+    coarse.set_crop(CropChoice::Paper(catalogued("iso_a6_105x148mm")));
     assert_eq!(
         coarse.crop().map(|crop| crop.rectangle),
         Some(rectangle(0, 0, 3, 3))
     );
     let mut tiny = page(3, 3, 1);
-    tiny.set_crop(CropChoice::Paper(PaperSize::FourBySix));
+    tiny.set_crop(CropChoice::Paper(catalogued("na_index-4x6_4x6in")));
     assert_eq!(
         tiny.crop().map(|crop| crop.rectangle),
         Some(rectangle(0, 0, 3, 3))
@@ -181,14 +179,17 @@ fn the_person_s_own_crop_starts_at_four_fifths_centred_and_none_removes_a_crop()
 #[test]
 fn a_crop_turns_with_its_page() {
     let mut right = page(100, 130, 10);
-    right.set_crop(CropChoice::Paper(PaperSize::A4));
+    right.set_crop(CropChoice::Paper(catalogued("iso_a4_210x297mm")));
     let mut left = right.clone();
     right.rotate_right();
     assert_eq!(
         right.crop().map(|crop| crop.rectangle),
         Some(rectangle(7, 8, 117, 83))
     );
-    assert_eq!(right.crop_choice(), CropChoice::Paper(PaperSize::A4));
+    assert_eq!(
+        right.crop_choice(),
+        CropChoice::Paper(catalogued("iso_a4_210x297mm"))
+    );
     left.rotate_left();
     assert_eq!(
         left.crop().map(|crop| crop.rectangle),
@@ -207,26 +208,26 @@ fn a_crop_turned_about_its_centre_is_held_within_the_page() {
     );
     // A paper size the page holds turned stays that size; one the page
     // cuts is the person's own.
-    let mut small = cropped_page(CropChoice::Paper(PaperSize::A6));
+    let mut small = cropped_page(CropChoice::Paper(catalogued("iso_a6_105x148mm")));
     small.rotate_crop();
     assert_eq!(
         small.crop().and_then(|crop| crop.paper),
-        Some(PaperSize::A6)
+        Some(catalogued("iso_a6_105x148mm"))
     );
-    let mut large = cropped_page(CropChoice::Paper(PaperSize::A4));
+    let mut large = cropped_page(CropChoice::Paper(catalogued("iso_a4_210x297mm")));
     large.rotate_crop();
     assert_eq!(large.crop().and_then(|crop| crop.paper), None);
 }
 
 #[test]
 fn a_crop_dragged_by_a_person_is_clipped_to_the_page_and_keeps_a_paper_size_it_keeps() {
-    let mut paper = cropped_page(CropChoice::Paper(PaperSize::A4));
+    let mut paper = cropped_page(CropChoice::Paper(catalogued("iso_a4_210x297mm")));
     // Moved, its size kept: still A4.
     paper.set_crop_rectangle(rectangle(0, 0, 83, 117));
     assert_eq!(
         paper.crop(),
         Some(Crop {
-            paper: Some(PaperSize::A4),
+            paper: Some(catalogued("iso_a4_210x297mm")),
             rectangle: rectangle(0, 0, 83, 117),
         })
     );
@@ -294,7 +295,7 @@ fn act() -> impl Strategy<Value = Act> {
     let choice = prop_oneof![
         Just(CropChoice::None),
         Just(CropChoice::Custom),
-        prop::sample::select(PaperSize::ALL.to_vec()).prop_map(CropChoice::Paper),
+        prop::sample::select(PAPERS.to_vec()).prop_map(CropChoice::Paper),
     ];
     prop_oneof![
         Just(Act::Left),

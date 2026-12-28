@@ -103,6 +103,9 @@ fn the_shell_in_german() {
             .is_some_and(|(_, power)| power.is_child_revealed())
     });
     assert!(texts(&menu).contains(&"Bereitschaft".to_owned()));
+    // The charge in German's percent pattern, as Settings' Power page
+    // writes the same battery: the one writer of a share (§5d rule 55).
+    assert_eq!(model.percentage(), "57\u{a0}%");
     looks(&window, "quick-settings-de");
     window.destroy();
     drop(owners);

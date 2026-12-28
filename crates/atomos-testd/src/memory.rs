@@ -32,6 +32,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_quantity_notation::{Memory, Rounding};
 use atomos_syscall_process::control_group::{self, Group};
 
 use crate::answer::{Answer, output_within};
@@ -54,9 +55,6 @@ const SHOWING_ONE: &[&str] = &[
 /// Where the kernel's control groups are, which a unit's control group, as
 /// systemd says it, is a path below.
 const GROUPS: &str = "/sys/fs/cgroup";
-
-/// A mebibyte, which the answer says the bytes in as well.
-const MEBIBYTE: u64 = 1 << 20;
 
 /// `memory-peak` asked with `fields`: none where they are not a unit, a
 /// number of bytes and perhaps a subgroup.
@@ -118,10 +116,13 @@ fn peak(showing: &[&str], groups: &Path, unit: &str, subgroup: Option<&str>, mos
             Err(why) => return Answer::Failed(why),
         },
     };
+    // What it took rounded up, what it may rounded down: never less taken
+    // or more allowed than the bytes say (§5d rule 55).
+    let english = &atomos_quantity_notation::Notation::ENGLISH;
     let said = format!(
-        "{unit} took {bytes} bytes ({} MiB) at its most, of {most} ({} MiB) it may",
-        bytes.div_ceil(MEBIBYTE),
-        most / MEBIBYTE
+        "{unit} took {bytes} bytes ({}) at its most, of {most} ({}) it may",
+        Memory(bytes).written_rounded(Rounding::Up, english),
+        Memory(most).written_rounded(Rounding::Down, english)
     );
     if bytes <= most {
         Answer::Measured(said)
@@ -416,8 +417,8 @@ mod tests {
         assert_eq!(
             whole(&shown, "k3s.service", "2147483648"),
             Answer::Measured(
-                "k3s.service took 1073741824 bytes (1024 MiB) at its most, of 2147483648 \
-                 (2048 MiB) it may"
+                "k3s.service took 1073741824 bytes (1\u{a0}GiB) at its most, of 2147483648 \
+                 (2\u{a0}GiB) it may"
                     .to_owned()
             )
         );
@@ -430,7 +431,9 @@ mod tests {
             panic!("a byte above the most");
         };
         assert!(
-            why.ends_with("(1023 MiB) it may: the image's requirements say less than it takes"),
+            why.ends_with(
+                "(1023\u{a0}MiB) it may: the image's requirements say less than it takes"
+            ),
             "{why}"
         );
     }
@@ -514,8 +517,8 @@ mod tests {
                 "1048576"
             ),
             Answer::Measured(
-                "k3s.service's supervisor took 1048576 bytes (1 MiB) at its most, of 1048576 \
-                 (1 MiB) it may"
+                "k3s.service's supervisor took 1048576 bytes (1\u{a0}MiB) at its most, of \
+                 1048576 (1\u{a0}MiB) it may"
                     .to_owned()
             )
         );

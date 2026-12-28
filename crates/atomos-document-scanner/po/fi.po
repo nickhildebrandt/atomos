@@ -32,10 +32,6 @@ msgstr "Molemmat puolet"
 msgid "_Page Size"
 msgstr "_Sivun koko"
 
-#. Combo box value for automatic paper size
-msgid "Automatic"
-msgstr "Automaattinen"
-
 #. Label beside page delay scale
 msgid "_Delay in Seconds"
 msgstr "Viiv_e sekunneissa"
@@ -63,35 +59,6 @@ msgstr "Pakkaus"
 #. Radio button for no crop
 msgid "_None"
 msgstr "_Ei mitään"
-
-#. Radio button for cropping page to A4 size
-msgid "A_4"
-msgstr "A_4"
-
-#. Radio button for cropping page to A5 size
-msgid "A_5"
-msgstr "A_5"
-
-#. Radio button for cropping page to A6 size
-msgid "A_6"
-msgstr "A_6"
-
-#. Radio button for cropping page to US letter size
-msgid "_Letter"
-msgstr "_Letter"
-
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-#. Radio button for cropping to page to US legal size
-msgid "Le_gal"
-msgstr "_US Legal"
-
-#. Radio button for cropping page to 4x6 inch
-msgid "4×6"
-msgstr "4×6"
-
-#. Radio button for cropping page to A3
-msgid "A_3"
-msgstr "A_3"
 
 #. Radio button for cropping to custom page size
 msgid "_Custom"
@@ -624,9 +591,9 @@ msgstr "%d dpi (vedos)"
 msgid "%d dpi (high resolution)"
 msgstr "%d dpi (korkea tarkkuus)"
 
-#. Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)
-msgid "%d dpi"
-msgstr "%d dpi"
+#. Combo box value for automatic paper size
+msgid "Automatic"
+msgstr "Automaattinen"
 
 msgid "Minimum size"
 msgstr "Vähimmäiskoko"

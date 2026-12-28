@@ -436,11 +436,6 @@ msgid "No Font Set"
 msgstr "Kirjatüüp pole määratud"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr "%s%%"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set the working directory"
 msgstr "Töökataloogi määramine"
 

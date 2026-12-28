@@ -15,11 +15,11 @@
 //! label through this module alone -- [`add_responses`],
 //! [`set_response_label`], [`set_button`], [`set_accept_label`],
 //! [`set_toast_button`], [`set_banner_button`],
-//! [`append_entry`], [`append_submenu`] -- each taking a [`Label`]: GTK's,
-//! libadwaita's and GIO's own ways to set one from a string are refused
-//! everywhere else by Clippy (`ci/owners.tsv`), and an app lists its labels
-//! for its translations (`messages::LABELS`), whose catalogues the test kit
-//! holds to the rule in every language. A label read at run time
+//! [`append_entry`], [`insert_entry`], [`append_submenu`] -- each taking a
+//! [`Label`]: GTK's, libadwaita's and GIO's own ways to set one from a
+//! string are refused everywhere else by Clippy (`ci/owners.tsv`), and an
+//! app lists its labels for its translations (`messages::LABELS`), whose
+//! catalogues the test kit holds to the rule in every language. A label read at run time
 //! -- an entry of a menu an interface definition declares, a translation --
 //! is held to the same rule by [`Label::admits`]: the desktop's test kit
 //! holds every app's menus, buttons and catalogues to it. What keeps an
@@ -238,6 +238,24 @@ pub fn append_entry(
         reason = "the kit's one way to add a menu's entry, from a Label (R23.6)"
     )]
     menu.append(Some(&translate(label.message())), Some(action));
+}
+
+/// Puts into `menu` at `position` an entry labelled `label`, translated by
+/// `translate` as [`add_responses`] translates one, that activates the
+/// detailed action `action`: where an entry stands between entries an
+/// interface definition declares.
+pub fn insert_entry(
+    menu: &gio::Menu,
+    position: i32,
+    label: Label,
+    action: &str,
+    translate: impl FnOnce(Message) -> String,
+) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the kit's one way to put a menu's entry in place, from a Label (R23.6)"
+    )]
+    menu.insert(position, Some(&translate(label.message())), Some(action));
 }
 
 /// Appends to `menu` the submenu `submenu`, its entry labelled `label`,

@@ -11,8 +11,11 @@ use gtk::subclass::prelude::*;
 /// The bar's height, in pixels.
 pub(super) const HEIGHT: i32 = 6;
 
-/// The width the bar asks for at least and at best, in pixels.
-const WIDTH: (i32, i32) = (24, 120);
+/// The width the bar asks for at least and at best, in pixels: at least
+/// little enough that a day's row in the narrowest window holds its low
+/// and its high, each with its unit (CONTRIBUTING §5d rule 55), in every
+/// language the Weather ships.
+const WIDTH: (i32, i32) = (8, 120);
 
 /// The alpha of the track, of the text's colour.
 const TRACK: f32 = 0.15;

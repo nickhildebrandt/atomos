@@ -80,8 +80,11 @@ impl<'source> CompiledTemplate<'source> {
             return Err(Error::new(
                 ErrorKind::InvalidOperation,
                 format!(
-                    "the template is longer than {} MiB, which no template comes near",
-                    MAX_SOURCE_LEN >> 20
+                    "the template is longer than {}, which no template comes near",
+                    atomos_quantity_notation::Memory(
+                        u64::try_from(MAX_SOURCE_LEN).unwrap_or(u64::MAX)
+                    )
+                    .written(&atomos_quantity_notation::Notation::ENGLISH)
                 ),
             ));
         }
