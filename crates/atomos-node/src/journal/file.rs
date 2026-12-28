@@ -569,9 +569,10 @@ fn unpacked(object: &Object<'_>, left: &mut u64) -> Result<Vec<u8>, Unread> {
 #[cfg(test)]
 mod tests {
     use std::cell::{Cell, RefCell};
-    use std::io::Read as _;
+    use std::io::Write as _;
     use std::sync::OnceLock;
 
+    use atomos_archive_encoder::{Encoder, Encoding, Xz, zstd_frame};
     use atomos_journal::file::OBJECT_HEADER;
     use atomos_journal::reader::{Reader, Source, Stamp};
     use proptest::prelude::{any, prop_assert, proptest};
@@ -865,16 +866,15 @@ mod tests {
 
     /// `bytes` compressed with Zstandard, as journald compresses a field.
     fn zstd(bytes: &[u8]) -> Vec<u8> {
-        zstd::bulk::compress(bytes, 0).expect("compressed")
+        zstd_frame(0, bytes).expect("compressed")
     }
 
     /// `bytes` compressed with XZ, as journald compresses a field.
     fn xz(bytes: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        liblzma::read::XzEncoder::new(bytes, 6)
-            .read_to_end(&mut out)
-            .expect("compressed");
-        out
+        let mut encoder =
+            Encoder::new(Encoding::Xz(Xz::preset(6)), Vec::new()).expect("an encoder");
+        encoder.write_all(bytes).expect("compressed");
+        encoder.finish().expect("compressed")
     }
 
     #[test]

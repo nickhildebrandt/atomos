@@ -884,15 +884,23 @@ mod tests {
     fn a_resume_record_is_zlib_at_openzfs_s_level_and_inflates_to_its_list() {
         // Technique: round trip; oracle: RFC 1950 (the header 0x78 0x9c of
         // a stream at the default level, which OpenZFS's level 6 is) and
-        // zlib's own inflater.
+        // zlib's own inflater, through the one decoder.
         use std::io::Read as _;
         let packed: Vec<u8> = (0..=255_u8).cycle().take(1_000).collect();
         let record = resume_record(&packed).expect("compressed in memory");
         assert_eq!(record.get(..2), Some(&[0x78, 0x9c][..]));
+        let everything = atomos_archive_decoder::Bounds {
+            expanded_bytes: u64::MAX,
+            memory_bytes: atomos_archive_decoder::PRESET_MEMORY,
+        };
         let mut inflated = Vec::new();
-        flate2::read::ZlibDecoder::new(record.as_slice())
-            .read_to_end(&mut inflated)
-            .expect("a zlib stream");
+        atomos_archive_decoder::Decoder::new(
+            atomos_archive_decoder::Zlib,
+            record.as_slice(),
+            everything,
+        )
+        .read_to_end(&mut inflated)
+        .expect("a zlib stream");
         assert_eq!(inflated, packed);
     }
 }

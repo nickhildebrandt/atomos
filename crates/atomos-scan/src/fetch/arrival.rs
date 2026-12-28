@@ -7,6 +7,7 @@
 use std::io::{Read, Write};
 
 use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
+use atomos_archive_encoder::{Encoder, Encoding};
 
 use crate::feeds::Form;
 
@@ -68,7 +69,7 @@ enum Stored<W: Write> {
     /// As it came: a compressed file, or JSON its publisher sent packed.
     As(W),
     /// Packed: JSON its publisher sent as it is.
-    Packing(flate2::write::GzEncoder<W>),
+    Packing(Encoder<W>),
 }
 
 impl<W: Write> Stored<W> {
@@ -161,10 +162,9 @@ pub(super) fn received<W: Write>(
     most: u64,
 ) -> Result<Received<W>, Unreceived> {
     let stored = if packing {
-        Stored::Packing(flate2::write::GzEncoder::new(
-            writing,
-            flate2::Compression::fast(),
-        ))
+        // gzip's fastest level, 1, which every build of the encoder takes:
+        // a refusal of it would be the store's writer's, the one it wraps.
+        Stored::Packing(Encoder::new(Encoding::Gzip(1), writing).map_err(Unreceived::Store)?)
     } else {
         Stored::As(writing)
     };
@@ -221,13 +221,15 @@ pub(super) fn handled(form: Form, encoded: bool, nvd: bool) -> (bool, bool) {
 mod tests {
     use std::io::Write as _;
 
+    use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
+    use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_cache::Store;
 
     use super::{ARRIVING, Digesting, Unreceived, handled, received};
     use crate::feeds::Form;
 
     fn gzipped(bytes: &[u8]) -> Vec<u8> {
-        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut encoder = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
         encoder.write_all(bytes).expect("packed");
         encoder.finish().expect("packed")
     }
@@ -288,10 +290,12 @@ mod tests {
         assert_eq!(packed.unpacked, None);
         packed.writing.keep("abce").expect("kept");
         let kept = store.get("abce").expect("read").expect("there");
-        let mut unpacked = String::new();
-        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&kept[..]), &mut unpacked)
-            .expect("gzip");
-        assert_eq!(unpacked, "{\"a\": 1}");
+        let everything = Bounds {
+            expanded_bytes: u64::MAX,
+            memory_bytes: PRESET_MEMORY,
+        };
+        let unpacked = decode(Gzip, &kept, everything).expect("gzip");
+        assert_eq!(unpacked, b"{\"a\": 1}");
 
         // Gzip that does not unpack, or is cut short, is said so.
         // Gzip refused as it arrives, from its header on, or only at its end.

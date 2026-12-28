@@ -17,11 +17,11 @@ kind = "own"
 [dependencies]
 # A picture's rows inflated by the one bounded decoder, to exactly the
 # bytes its header says they are (roadmap M4.80).
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # A picture's rows deflated by zlib at its best through the one encoder
 # of a compressed stream, Debian's zlib (decisions 0039 and 0251 as
 # amended 2026-12-28), as the bounded decoder inflates them.
-atomos-archive-encoder = { workspace = true }
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # A chunk's CRC-32, the one CRC of atomos (decision 0234).
 atomos-checksum = { workspace = true }
 thiserror = { workspace = true }

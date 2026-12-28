@@ -19,7 +19,7 @@ kind = "own"
 # bounds by the workspace's one bounded decoder (decision 0114) to hold
 # a test's claims to what its machines said: a leaf on nothing of this
 # project.
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # Cargo's files a shipped program reads too, a leaf (R9-4): the resolved
 # features' writer and inputs, which `cargo xtask features` writes the
 # cache epochs' file with, and the one reader of Cargo's configuration,
@@ -174,7 +174,7 @@ toml = { workspace = true }
 [dev-dependencies]
 # A record's console packed as the test kit packs it, by the workspace's
 # one encoder.
-atomos-archive-encoder = { workspace = true }
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The machine's side of the run's memory broker, `atomos_qemu::reservation`,
 # asked of the driver's broker end to end (tests/admission.rs): the two
 # sides of one protocol held to each other. A test's alone, so that the

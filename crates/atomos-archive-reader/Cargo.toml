@@ -44,10 +44,11 @@ name = "room"
 # A member's kind and an entry's method, as atomos's own formats name
 # them, and the writers the tests make archives with (decision 0135).
 atomos-archive = { workspace = true }
-# The compressions decoded by the one bounded decoder, Debian's libraries
-# each (decisions 0039 and 0114): bzip2 by libbz2, gzip by zlib, xz and
-# lzma by liblzma, Zstandard by libzstd -- here alone, never in the engine.
-atomos-archive-decoder = { features = ["bzip2"], workspace = true }
+# The compressions decoded by the one bounded decoder, each by the library
+# atomos links (decisions 0039 as amended by 0300, and 0114): bzip2 by
+# libbz2 built from libbz2-rs, gzip by zlib built from zlib-rs, xz and lzma
+# by liblzma, Zstandard by libzstd -- here alone, never in the engine.
+atomos-archive-decoder = { features = ["bzip2", "deflate", "xz", "zstd"], workspace = true }
 # The protocol the reader answers in, which the engine asks in.
 atomos-archive-manager-model = { workspace = true }
 # tar and ZIP read by atomos's own readers (decision 0135).
@@ -65,6 +66,9 @@ atomos-syscall = { workspace = true }
 atomos-version = { workspace = true }
 
 [dev-dependencies]
+# Archives and entries compressed as their programs compress them, by the
+# one encoder (C-FORMATS-1).
+atomos-archive-encoder = { features = ["bzip2", "deflate", "zstd"], workspace = true }
 # The CRC-32 a test's packed ZIP entry is said to sum to: the one of
 # atomos's own code (decision 0234).
 atomos-checksum = { workspace = true }
@@ -85,13 +89,9 @@ atomos-test-harness = { workspace = true }
 # with its golden files or blesses them, the one reading of `ATOMOS_BLESS`
 # (§5d rule 32).
 atomos-testkit = { workspace = true }
-# Archives and entries compressed as their programs compress them.
-bzip2 = { workspace = true }
-flate2 = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }
-zstd = { workspace = true }
 
 [lints]
 workspace = true

@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_archive::name::{Bounds, Name};
 use atomos_archive::{tar, zip};
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::destination::{Batch, Destination};
@@ -1604,16 +1605,16 @@ fn an_archive_replaced_by_garbage_after_it_was_opened_is_said_as_damage() {
 /// `method` -- bzip2 (APPNOTE.TXT method 12) or Zstandard (93) -- its
 /// CRC-32 `crc`: written by hand, as this program writes neither.
 fn packed_zip(path: &Path, name: &str, method: u16, data: &[u8], crc: u32) {
-    let mut packed = Vec::new();
-    match method {
-        12 => std::io::Read::read_to_end(
-            &mut bzip2::read::BzEncoder::new(data, bzip2::Compression::default()),
-            &mut packed,
-        )
-        .map(drop),
-        _ => zstd::stream::copy_encode(data, &mut packed, 3),
-    }
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let encoding = match method {
+        12 => Encoding::Bzip2(6),
+        _ => Encoding::Zstd(3),
+    };
+    let packed = Encoder::new(encoding, Vec::new())
+        .and_then(|mut encoder| {
+            std::io::Write::write_all(&mut encoder, data)?;
+            encoder.finish()
+        })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let small =
         |value: usize| u16::try_from(value).unwrap_or_else(|error| panic!("{}", said(&error)));
     let large =

@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use atomos_archive::tar::{Format, Header, Kind, Writer};
-use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_encoder::{Encoder, Encoding, Xz};
 use atomos_recipe::plan::{CRATES, SOURCE, Step};
 use atomos_recipe::system::Configuration;
 use atomos_recipe::value::{Sha256, Word};
@@ -836,7 +836,7 @@ fn every_compression_a_release_is_published_in_is_read() {
         ("expat-2.7.1/", Member::Directory(0o755)),
         ("expat-2.7.1/README", Member::File(0o644, b"expat\n")),
     ]);
-    let xz = compressed(Encoding::Xz(1), &tar);
+    let xz = compressed(Encoding::Xz(Xz::preset(1)), &tar);
     let bzip2 = compressed(Encoding::Bzip2(1), &tar);
     let zstd = compressed(Encoding::Zstd(1), &tar);
     for (form, bytes) in [
