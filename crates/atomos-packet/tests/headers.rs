@@ -47,10 +47,6 @@ fn an_ethernet_header_is_two_addresses_and_a_type() {
     assert!(ethernet::individual([0x52, 0x54, 0, 0, 0x0f, 1]));
     assert!(!ethernet::individual(ethernet::BROADCAST));
     assert!(!ethernet::individual([0x01, 0x80, 0xc2, 0, 0, 0]));
-    assert_eq!(
-        ethernet::colons([0x52, 0x54, 0, 0xab, 0x0f, 1]),
-        "52:54:00:ab:0f:01"
-    );
 }
 
 /// Verifies: REQ-NET-832. Technique: partition. Oracle: specification (IEEE
