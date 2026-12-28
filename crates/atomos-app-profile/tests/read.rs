@@ -150,14 +150,14 @@ fn a_section_or_key_nobody_knows_or_a_missing_one_is_refused_at_its_place() {
         (
             "# atomos-app-profile\napp: de.ts13.atomos.Clocks\nbus: {}\nconfinement: {}\n\
              network: {}\nsandbox: {}\n",
-            "line 6, column 1: unknown field `sandbox`, expected one of app, bus, confinement, \
-             network",
+            "line 6, column 1: expected one of app, bus, confinement, network here, and found \
+             an unknown field",
         ),
         (
             "# atomos-app-profile\nversion: 1\napp: de.ts13.atomos.Clocks\nbus: {}\n\
              confinement: {}\nnetwork: {}\n",
-            "line 2, column 1: unknown field `version`, expected one of app, bus, confinement, \
-             network",
+            "line 2, column 1: expected one of app, bus, confinement, network here, and found \
+             an unknown field",
         ),
         (
             "# atomos-app-profile\napp: de.ts13.atomos.Clocks\nbus: {}\nconfinement: {}\n",
@@ -166,7 +166,7 @@ fn a_section_or_key_nobody_knows_or_a_missing_one_is_refused_at_its_place() {
         (
             "# atomos-app-profile\napp: de.ts13.atomos.Clocks\nbus: {}\nbus: {}\n\
              confinement: {}\nnetwork: {}\n",
-            "line 4, column 1: the key `bus` is written twice in one table, first on line 3",
+            "line 4, column 1: a key is written twice in one table, first on line 3",
         ),
     ] {
         assert_eq!(refused(text), format!("{PLACE}: {said}"), "{text:?}");
