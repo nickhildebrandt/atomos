@@ -635,15 +635,20 @@ fn d_bus_s_copy_of_the_identity_becomes_a_link_and_none_is_made_where_there_was_
 
 #[test]
 fn an_identity_the_tree_cannot_reach_fails_the_build_by_what_was_being_done() {
-    // Partition of where the tree refuses: /etc, where the machine's own id
-    // goes, and /var/lib/dbus, where D-Bus's copy would be, each a file. The
-    // latter is refused rather than passed over: a copy below a link or a
-    // file would be an identity every machine built shares. Oracle: the
-    // module's contract, [`Error::Tree`] naming what was being done.
+    // Partition of where the tree refuses: the machine's own id, its place
+    // a directory the id's file would replace, and /var/lib/dbus, where
+    // D-Bus's copy would be, a file. (A file at /etc itself is no tree a
+    // module's writers make: it would stand above the directories systemd
+    // reads units from.) The latter is refused rather than passed over: a
+    // copy below a link or a file would be an identity every machine built
+    // shares. Oracle: the module's contract, [`Error::Tree`] naming what was
+    // being done.
     let mut blocked = Rootfs::new();
-    blocked.write("/etc", b"a file\n", 0o644).expect("written");
+    blocked
+        .write("/etc/machine-id/a", b"a file\n", 0o644)
+        .expect("written");
     let refused = atomos_modules::identity::forget_the_machine(&mut blocked)
-        .expect_err("no /etc to write into");
+        .expect_err("no machine id written over a directory");
     assert_eq!(refused.to_string(), "identity: emptying the machine id");
 
     let mut blocked = common::image();

@@ -1522,7 +1522,7 @@ fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_
             "ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe\n",
             "TemporaryFileSystem=/run\n",
             "BindReadOnlyPaths=/run/systemd/notify\n",
-            "BindReadOnlyPaths=-/run/dbus\n",
+            "BindReadOnlyPaths=/run/dbus\n",
             "X-AtomosManagerByBus=it asks logind over the system bus whether a person is present, \
              the screen locked and the machine about to sleep (decision 0310), and calls nothing \
              of the manager's\n",
