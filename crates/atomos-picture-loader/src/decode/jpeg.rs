@@ -66,6 +66,8 @@ pub(super) fn decode(bytes: &[u8], within: Option<(u32, u32)>) -> Result<Decoded
             height: along.1.max(across.1),
         }
     });
+    #[cfg(feature = "counted")]
+    super::counted::decoded();
     let decoded = jpeg
         .decode(Output::Screen, size, &budget)
         .map_err(|error| refusal(&error))?;
