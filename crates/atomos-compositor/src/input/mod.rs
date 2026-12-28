@@ -239,6 +239,20 @@ pub trait Devices: Debug {
     /// The lines said since the last call, taken: the devices found, and
     /// those that could not be opened.
     fn take_said(&mut self) -> Vec<Said>;
+
+    /// The event nodes, `event<N>`, of the devices the session added
+    /// since the last call -- libinput's `DEVICE_ADDED`, which it queues
+    /// once it made the device, so that every event the device sends from
+    /// then on reaches the session --, taken, in the order they were
+    /// added: what the session's observer is told
+    /// (`crate::observation::Observation::attached`). Their names alone,
+    /// nothing of what is typed on them. Not logind's answer to
+    /// `TakeDevice`: libinput empties the node it was handed before it
+    /// adds the device (`evdev_drain_fd`), so a key sent between the two
+    /// is lost -- a driver's Super tapped 2 ms after logind answered, 6 ms
+    /// before libinput added the device, never reached the session (the
+    /// session road's QEMU run, 2026-12-28).
+    fn take_taken(&mut self) -> Vec<String>;
 }
 
 /// What a key does while the switcher chooses.

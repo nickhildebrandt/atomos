@@ -290,6 +290,8 @@ pub(crate) struct ToplevelState {
     pub(crate) sent: VecDeque<(Serial, ToplevelConfigure)>,
     /// The configure last acknowledged.
     pub(crate) acknowledged: Option<ToplevelConfigure>,
+    /// Its serial.
+    pub(crate) acknowledged_serial: Option<Serial>,
     /// What `wm_capabilities` tells the window it may ask ([`offered`]),
     /// as the compositor answered when the window was made.
     pub(crate) capabilities: Vec<u8>,
@@ -520,6 +522,18 @@ impl ToplevelSurface {
     pub fn acknowledged(&self) -> Option<ToplevelConfigure> {
         self.with_state(|state| state.acknowledged.clone())
             .flatten()
+    }
+
+    /// The serial of the configure the client last acknowledged.
+    #[must_use]
+    pub fn acknowledged_serial(&self) -> Option<Serial> {
+        self.with_state(|state| state.acknowledged_serial).flatten()
+    }
+
+    /// Whether a configure sent waits for the client to acknowledge it.
+    #[must_use]
+    pub fn awaits_acknowledgement(&self) -> bool {
+        self.with_state(|state| !state.sent.is_empty()) == Some(true)
     }
 
     /// `change` made to what the next configure will say.

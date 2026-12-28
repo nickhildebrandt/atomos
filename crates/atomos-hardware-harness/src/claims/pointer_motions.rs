@@ -17,7 +17,6 @@ use std::time::Duration;
 
 use crate::command::Settings;
 use crate::injection::{self, Hardware, Pointing};
-use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -40,7 +39,7 @@ pub const GAP: Duration = Duration::from_micros(16_667);
 pub fn run(machine: &Machine, settings: &Settings) -> Record {
     played(
         settings.samples.unwrap_or(MOTIONS),
-        &mut Hardware::new(machine, Uinput::of(machine), Wall),
+        &mut Hardware::new(machine, machine.uinput(), Wall),
     )
 }
 

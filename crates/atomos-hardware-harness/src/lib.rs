@@ -76,7 +76,6 @@ pub mod command_line;
 pub mod energy;
 pub mod guard;
 pub mod injection;
-pub mod input;
 pub mod interrupts;
 pub mod journal;
 pub mod journal_reader;
