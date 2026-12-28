@@ -6153,7 +6153,15 @@ programs enter`, which is the reaper of everything the program leaves
 (`PR_SET_CHILD_SUBREAPER`, a process's own property, the same for a
 slot's user on a build VM and for a person without a delegated control
 group) and fails the step that left a process running
-(`atomos_ci::programs::stage`; roadmap M0.400).
+(`atomos_ci::programs::stage`; roadmap M0.400). What a program a test
+runs starts as it ends, detached, is the test's to stop at its root: a
+Git repository a test makes is made by `atomos_testkit::repository::made`,
+the one way, whose configuration turns Git's housekeeping off
+(`maintenance.auto` false, `gc.auto` 0), so that no `git commit` in it
+leaves `git maintenance run --auto --detach` running (train Y's coverage
+stage, 2026-12-27); and an orphan a test lets go -- a process a program
+it ran left behind -- is taken by its descriptor while it lives
+(`atomos_testkit::processes::Followed`) and waited for to its end.
 
 
 52. **A file's content is replaced one way: whole, and on the disk once
@@ -6188,7 +6196,13 @@ group) and fails the step that left a process running
     file. A move of what exists already -- a file renamed by a person, a
     directory into the trash, a laid tree into its name, a folder an
     operation made under a hidden name -- is the same module's `moved`,
-    `Existing::Refused` where nothing may be overwritten. A file system
+    `Existing::Refused` where nothing may be overwritten. A file moved into
+    another directory of one file system by a mover of many, where others
+    move theirs on it too -- the build sandbox's kept tree -- is the same
+    module's `moved_across`: linked into its target's directory under the
+    module's `.moving-` prefix and renamed within it, since a rename across
+    directories takes the file system's one lock for such renames and
+    movers side by side wait their turns at it (measurement 0476). A file system
     that refuses `RENAME_NOREPLACE` (NFS, 9p, FUSE) is answered by its one
     fallback, and no program writes another: a file or a link takes the
     name by `linkat(2)`, which a name taken in between refuses, and then

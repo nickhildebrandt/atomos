@@ -1211,17 +1211,19 @@ mod tests {
         .expect("a filter")
     }
 
-    /// What the socket hears next, `what` by name, waited for within the
-    /// bound of an answer: the wire hands a frame on within its send, or
-    /// very soon. Nothing heard fails at the caller's line, saying `what`.
+    /// What the socket on the card `card` hears next, `what` by name,
+    /// waited for within the bound of an answer: the wire hands a frame on
+    /// within its send, or very soon. Nothing heard fails at the caller's
+    /// line, saying which frame was not heard on which card -- told to the
+    /// test from the forked child that runs it ([`crate::raw::process::forked`]).
     #[track_caller]
-    fn heard(socket: &OwnedFd, what: &str) -> Vec<u8> {
+    fn heard(socket: &OwnedFd, card: &str, what: &str) -> Vec<u8> {
         let mut ready = [PollFd::new(socket, PollFlags::IN)];
         let within = Timespec::from(atomos_testkit::timeout::Timeout::Answer.duration());
         assert_eq!(
             crate::event::poll(&mut ready, Some(&within)),
             Ok(1),
-            "nothing heard of {what}"
+            "nothing heard of {what} on {card}"
         );
         let mut frame = vec![0_u8; 2048];
         let (put, _) = super::recv(socket, &mut frame, RecvFlags::DONTWAIT).expect("received");
@@ -1278,7 +1280,11 @@ mod tests {
             ] {
                 let peer = on(protocol, "a1", &everything);
                 assert_eq!(super::send(socket, sent), Ok(sent.len()));
-                assert_eq!(&heard(&peer, what), sent, "the frame left whole by a0");
+                assert_eq!(
+                    &heard(&peer, "a1", what),
+                    sent,
+                    "the frame left whole by a0"
+                );
             }
             // Arriving at a0: a server's DHCPOFFER to the client's port is
             // heard; to the server's port, or a fragment, is not -- sent
@@ -1310,7 +1316,7 @@ mod tests {
                 let elsewhere = on(protocol, "b1", &everything);
                 let witness = on(protocol, "b0", &everything);
                 assert_eq!(super::send(&elsewhere, sent), Ok(sent.len()));
-                assert_eq!(&heard(&witness, what), sent, "b0 heard it");
+                assert_eq!(&heard(&witness, "b0", what), sent, "b0 heard it");
             }
             // RFC 826's reply and RFC 2516 5.2's PADO, arriving at a0.
             let reply = arp(2);
@@ -1322,7 +1328,7 @@ mod tests {
                 let peer = on(protocol, "a1", &everything);
                 assert_eq!(super::send(&peer, sent), Ok(sent.len()));
                 assert_eq!(
-                    &heard(socket, what),
+                    &heard(socket, "a0", what),
                     sent,
                     "a0's socket heard a0's frame first"
                 );
@@ -1332,7 +1338,7 @@ mod tests {
                 assert_eq!(super::send(&server, sent), Ok(sent.len()));
             }
             assert_eq!(
-                heard(&client, "the DHCPOFFER"),
+                heard(&client, "a0", "the DHCPOFFER"),
                 offer,
                 "the client heard the offer first"
             );

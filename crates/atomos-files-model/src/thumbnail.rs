@@ -60,15 +60,17 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io::{self, Read as _, Write as _};
-use std::os::fd::AsFd as _;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_confinement::launch::{self, Helper, Program};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::process::ChildStatus;
+use atomos_syscall::process::{ChildStatus, pidfd_send_signal};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::process::Signal;
 
 /// The bytes both a request and an answer begin with.
 pub const MAGIC: [u8; 4] = *b"ATMT";
@@ -487,6 +489,91 @@ pub enum Error {
         /// Why.
         refusal: Refusal,
     },
+    /// The thumbnail's asker had gone ([`Stop::stop`]): no thumbnailer was
+    /// started for it.
+    #[error("the thumbnail's asker had gone: no thumbnailer was started")]
+    Stopped,
+    /// The thumbnailer could not be noted to be ended with its asker: no
+    /// descriptor was left to name it by.
+    #[error("the thumbnailer could not be noted to be ended with its asker")]
+    Noted(#[source] io::Error),
+}
+
+/// What ends the thumbnails being made for one asker -- a window -- as the
+/// asker goes: once [`Stop::stop`] is called, each thumbnailer running for
+/// it is ended at once, by `SIGKILL`, and none is started for it any more.
+/// The call that started a thumbnailer still waits for it, as it does for
+/// every helper ([`make`]): a stop ends work, it waits for none. Clones
+/// are the same stop.
+#[derive(Debug, Clone, Default)]
+pub struct Stop(Arc<Mutex<Stopping>>);
+
+/// What a [`Stop`] knows.
+#[derive(Debug, Default)]
+struct Stopping {
+    /// Whether it was called.
+    stopped: bool,
+    /// The thumbnailers running for its asker, each by a pidfd of its own
+    /// and the number its note was given.
+    running: Vec<(u64, OwnedFd)>,
+    /// The number the next note is given.
+    next: u64,
+}
+
+impl Stop {
+    /// Ends each thumbnailer running for the asker, and starts none any
+    /// more.
+    pub fn stop(&self) {
+        let mut stopping = self.locked();
+        stopping.stopped = true;
+        for (_, helper) in &stopping.running {
+            // One that has ended meanwhile is ended already; its call
+            // waits for it.
+            let _ = pidfd_send_signal(helper, Signal::KILL);
+        }
+    }
+
+    /// The thumbnailer `start` starts, noted as running for the asker --
+    /// one lock around both, so that a stop finds it noted or the start
+    /// not begun -- unless the asker has gone.
+    fn started(
+        &self,
+        start: impl FnOnce() -> Result<Helper, Error>,
+    ) -> Result<(Helper, Running<'_>), Error> {
+        let mut stopping = self.locked();
+        if stopping.stopped {
+            return Err(Error::Stopped);
+        }
+        let helper = start()?;
+        let pidfd = helper.pidfd().try_clone_to_owned().map_err(Error::Noted)?;
+        let number = stopping.next;
+        stopping.next += 1;
+        stopping.running.push((number, pidfd));
+        Ok((helper, Running { stop: self, number }))
+    }
+
+    /// What it knows, whatever a thread that panicked holding it left.
+    fn locked(&self) -> MutexGuard<'_, Stopping> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A thumbnailer's note as running for its asker, taken away as its call
+/// ends.
+struct Running<'stop> {
+    /// The stop it is noted for.
+    stop: &'stop Stop,
+    /// Its note's number.
+    number: u64,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.stop
+            .locked()
+            .running
+            .retain(|(number, _)| *number != self.number);
+    }
 }
 
 /// The bytes read from the channel at a time, at most.
@@ -503,13 +590,14 @@ const CHUNK: usize = 64 << 10;
 /// and an environment of nothing of the program's but where a build
 /// measured for coverage counts -- read by no program built without the
 /// measurement (decision 0139, "Coverage"). The helper is ended once its
-/// answer is read, at the deadline, or where anything fails: none outlives
-/// the call.
+/// answer is read, at the deadline, where anything fails, or as its asker
+/// goes (`stop`): none outlives the call.
 ///
 /// # Errors
 ///
 /// [`Error::Size`] and [`Error::File`] before anything is started;
-/// [`Error::Start`],
+/// [`Error::Stopped`] where `stop` was called; [`Error::Start`],
+/// [`Error::Noted`],
 /// [`Error::Channel`]; [`Error::Deadline`]; [`Error::Ended`] for a helper
 /// that ended, or closed its channel, before its answer was whole;
 /// [`Error::Answer`] for an answer that does not read or is larger than
@@ -519,7 +607,13 @@ const CHUNK: usize = 64 << 10;
     clippy::disallowed_methods,
     reason = "the helper inherits the app's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b)"
 )]
-pub fn make(helper: &Path, image: &Path, size: u32, within: Duration) -> Result<Thumbnail, Error> {
+pub fn make(
+    helper: &Path,
+    image: &Path,
+    size: u32,
+    within: Duration,
+    stop: &Stop,
+) -> Result<Thumbnail, Error> {
     let deadline = Instant::now().checked_add(within);
     let request = Request::new(size).map_err(|_| Error::Size { size })?;
     let file = launch::opened(image, MAXIMUM_IMAGE_BYTES).map_err(Error::File)?;
@@ -527,17 +621,20 @@ pub fn make(helper: &Path, image: &Path, size: u32, within: Duration) -> Result<
     let environment = launch::environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let standard_error = io::stderr();
-    let mut started = Helper::start(&Program {
-        path: helper,
-        arguments: &[],
-        descriptors: &[
-            (file.as_fd(), 0),
-            (theirs.as_fd(), 1),
-            (standard_error.as_fd(), 2),
-        ],
-        environment: &environment,
-    })
-    .map_err(Error::Start)?;
+    // Noted as running for its asker while the call lasts.
+    let (mut started, _running) = stop.started(|| {
+        Helper::start(&Program {
+            path: helper,
+            arguments: &[],
+            descriptors: &[
+                (file.as_fd(), 0),
+                (theirs.as_fd(), 1),
+                (standard_error.as_fd(), 2),
+            ],
+            environment: &environment,
+        })
+        .map_err(Error::Start)
+    })?;
     drop(theirs);
     drop(file);
     let answer = Exchange {

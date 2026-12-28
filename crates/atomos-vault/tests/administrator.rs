@@ -152,9 +152,9 @@ fn run(program: &str, arguments: &[&str], at: &Path, input: Option<&[u8]>) -> (b
 fn repository(at: &Path, key: &Path, passphrase: Option<&str>) -> PathBuf {
     let repository = at.join("repository");
     std::fs::create_dir(&repository).expect("made");
+    atomos_testkit::repository::made(&repository, &[]);
     for arguments in [
-        &["init", "-q"][..],
-        &["config", "user.name", "A Administrator"],
+        &["config", "user.name", "A Administrator"][..],
         &["config", "user.email", "administrator@example.com"],
         &["config", "gpg.format", "ssh"],
         &["config", "user.signingkey", &key.display().to_string()],

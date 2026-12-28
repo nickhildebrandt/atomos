@@ -14,7 +14,8 @@
 //! without overlaps, each output of the size its mode and scale make; no
 //! window is off every screen; a set shown again -- on the same connectors
 //! or the dock's twins on others -- with nothing changed by hand meanwhile
-//! is shown exactly as before; every window that was there when it was
+//! shows exactly what it showed before (each monitor's mode, rotation, scale
+//! and area, and the primary); every window that was there when it was
 //! left is back in the area it had; a confirmed change is shown again as
 //! it was tried; and a change that expired or was departed from leaves
 //! nothing remembered.
@@ -306,7 +307,7 @@ impl Desk {
         }) = self.left_as(&set)
             && *changes == self.changes
         {
-            assert_eq!(&configuration, before);
+            assert_eq!(as_shown(&configuration), as_shown(before));
             for (window, area) in areas {
                 if let Some((_, now)) = placed.iter().find(|(placed, _)| placed == window) {
                     assert_eq!(&now.area, area, "window {window}");
@@ -490,6 +491,60 @@ impl Desk {
     }
 }
 
+/// The desk from the laptop's panel alone, every step of `steps` taken,
+/// then left awake and quiet long enough: what must hold after each step
+/// asserted as it is taken, and the set connected the set shown at the end.
+fn played(steps: &[Step]) {
+    let pool = pool();
+    let identities = vec![pool[0].identity.clone()];
+    let start = recognise(&identities).expect("connectors apart").set;
+    let layouts = Layouts::default();
+    let preferences = Preferences::default();
+    let facts = vec![pool[0].facts.clone()];
+    let chosen = layouts.choose(&start, &facts, &[]).expect("the panel");
+    let configuration = configure(&start, &chosen.layout, &preferences, &facts).expect("shown");
+    let screens = vec![Screen {
+        monitor: start.keys()[0].clone(),
+        area: configuration.outputs[0].area,
+    }];
+    let mut desk = Desk {
+        pool,
+        plugged: vec![true, false, false, false],
+        lid_closed: false,
+        moved: false,
+        awake: true,
+        now: 0,
+        settling: Settling::new(start.clone(), start.keys().to_vec()),
+        layouts,
+        preferences,
+        places: Places::default(),
+        applied: start,
+        facts,
+        configuration,
+        screens,
+        windows: Vec::new(),
+        next_window: 0,
+        changes: 0,
+        applications: 0,
+        left: HashMap::new(),
+        trial: None,
+        trying: None,
+    };
+    for step in steps {
+        desk.step(step);
+    }
+    // Awake and quiet long enough: the set connected is the set shown.
+    if !desk.awake {
+        desk.step(&Step::Sleep);
+    }
+    desk.now += LONGEST + QUIET_UNKNOWN;
+    desk.settle();
+    let (set, facts) = desk.counted();
+    if desk.configured(&set, &facts).is_some() {
+        assert_eq!(desk.applied, set);
+    }
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-DISPLAY-2, REQ-DISPLAY-5, REQ-DISPLAY-6, REQ-DISPLAY-4. Technique: scenario, property. Oracle: invariant, relation.
@@ -497,66 +552,73 @@ proptest! {
     fn whatever_the_dock_does_the_desk_settles_whole_and_every_window_comes_back(
         steps in steps(),
     ) {
-        let pool = pool();
-        let identities = vec![pool[0].identity.clone()];
-        let start = recognise(&identities).expect("connectors apart").set;
-        let layouts = Layouts::default();
-        let preferences = Preferences::default();
-        let facts = vec![pool[0].facts.clone()];
-        let chosen = layouts.choose(&start, &facts, &[]).expect("the panel");
-        let configuration = configure(&start, &chosen.layout, &preferences, &facts).expect("shown");
-        let screens = vec![Screen {
-            monitor: start.keys()[0].clone(),
-            area: configuration.outputs[0].area,
-        }];
-        let mut desk = Desk {
-            pool,
-            plugged: vec![true, false, false, false],
-            lid_closed: false,
-            moved: false,
-            awake: true,
-            now: 0,
-            settling: Settling::new(start.clone(), start.keys().to_vec()),
-            layouts,
-            preferences,
-            places: Places::default(),
-            applied: start,
-            facts,
-            configuration,
-            screens,
-            windows: Vec::new(),
-            next_window: 0,
-            changes: 0,
-            applications: 0,
-            left: HashMap::new(),
-            trial: None,
-            trying: None,
-        };
-        for step in &steps {
-            desk.step(step);
-        }
-        // Awake and quiet long enough: the set connected is the set shown.
-        if !desk.awake {
-            desk.step(&Step::Sleep);
-        }
-        desk.now += LONGEST + QUIET_UNKNOWN;
-        desk.settle();
-        let (set, facts) = desk.counted();
-        if desk.configured(&set, &facts).is_some() {
-            assert_eq!(desk.applied, set);
-        }
+        played(&steps);
     }
 }
 
-/// A configuration's outputs as laid out: each monitor's mode, rotation,
-/// scale and area, the areas moved to start at nought, and the primary.
-fn laid(configuration: &Configuration) -> (Vec<(usize, String, Rectangle)>, usize) {
-    let (left, top) = configuration
-        .outputs
-        .iter()
-        .fold((i32::MAX, i32::MAX), |(x, y), output| {
-            (x.min(output.area.x), y.min(output.area.y))
-        });
+/// Verifies: REQ-DISPLAY-2, REQ-DISPLAY-5. Technique: scenario. Oracle: relation.
+/// The case the property kept on 2026-12-26 and 2026-12-27 (forcequitunit's
+/// and proberlink's stage 2, "cc 3d9538f3..."): the dock's twins and the
+/// projector with the lid closed, a scale and the primary changed by hand and
+/// confirmed, the lid opened and closed again, and the dock moved to the
+/// other port. The desk with the lid closed was shown reduced from the
+/// set arranged by hand, and on the other port it stood in a row: the
+/// reduction asked for the same connectors, where decision 0341 point 2
+/// makes the same monitors one desk on any.
+#[test]
+fn the_dock_moved_after_a_confirmed_change_shows_the_set_as_it_was_left() {
+    played(&[
+        Step::Toggle(1),
+        Step::Lid,
+        Step::Toggle(2),
+        Step::Lid,
+        Step::Lid,
+        Step::Lid,
+        Step::Toggle(3),
+        Step::Wait(20_000),
+        Step::Lid,
+        Step::ByHand(2, 120),
+        Step::Confirm,
+        Step::Wait(2_000),
+        Step::Lid,
+        Step::Lid,
+        Step::Move,
+    ]);
+}
+
+/// Verifies: REQ-DISPLAY-2. Technique: scenario. Oracle: relation.
+/// A case the property found (2026-12-28, 10 of 200 runs, on the mended tree
+/// and its base alike): the twins arranged by hand and confirmed, then one
+/// twin left alone, on DP-6 and later on DP-5 -- one set, its lone twin's
+/// key without a connector. Beside the panel, DP-6's twin is no piece of
+/// what is left of the pair's layout and stands in a row; DP-5's is, and is
+/// reduced: the panel left of it either way, the same primary, outputs
+/// listed in another order. What is shown is the same.
+#[test]
+fn one_twin_left_of_two_is_shown_alike_on_either_connector() {
+    played(&[
+        Step::Toggle(2),
+        Step::Sleep,
+        Step::Toggle(1),
+        Step::Sleep,
+        Step::Wait(20_000),
+        Step::ByHand(1, 120),
+        Step::Move,
+        Step::Confirm,
+        Step::Toggle(1),
+        Step::Move,
+        Step::Wait(20_000),
+        Step::Toggle(2),
+        Step::Wait(20_000),
+        Step::Toggle(1),
+    ]);
+}
+
+/// What a configuration shows: each monitor's mode, rotation, scale and
+/// area, by the monitor's place in its set, and the primary monitor -- not
+/// the order its outputs are listed in, which is the order of its
+/// arrangement's steps and shows nothing.
+fn as_shown(configuration: &Configuration) -> (Vec<(usize, String, Rectangle)>, usize) {
     let mut outputs: Vec<(usize, String, Rectangle)> = configuration
         .outputs
         .iter()
@@ -564,11 +626,7 @@ fn laid(configuration: &Configuration) -> (Vec<(usize, String, Rectangle)>, usiz
             (
                 output.monitor,
                 format!("{} {:?} {:?}", output.mode, output.rotation, output.scale),
-                Rectangle {
-                    x: output.area.x - left,
-                    y: output.area.y - top,
-                    ..output.area
-                },
+                output.area,
             )
         })
         .collect();
@@ -577,4 +635,20 @@ fn laid(configuration: &Configuration) -> (Vec<(usize, String, Rectangle)>, usiz
         outputs,
         configuration.outputs[configuration.primary].monitor,
     )
+}
+
+/// What a configuration shows ([`as_shown`]), the areas moved to start at
+/// nought.
+fn laid(configuration: &Configuration) -> (Vec<(usize, String, Rectangle)>, usize) {
+    let (mut outputs, primary) = as_shown(configuration);
+    let (left, top) = outputs
+        .iter()
+        .fold((i32::MAX, i32::MAX), |(x, y), (_, _, area)| {
+            (x.min(area.x), y.min(area.y))
+        });
+    for (_, _, area) in &mut outputs {
+        area.x -= left;
+        area.y -= top;
+    }
+    (outputs, primary)
 }

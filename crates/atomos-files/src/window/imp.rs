@@ -186,6 +186,8 @@ impl ObjectImpl for Window {
     }
 
     fn dispose(&self) {
+        // Its thumbnails are no longer shown: their helpers end now.
+        self.thumbnails.stop();
         for (object, handler) in self.connected.take() {
             object.disconnect(handler);
         }
