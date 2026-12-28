@@ -20,7 +20,7 @@ release packs those very bytes ([decision 0069](../decisions/0069-a-debian-packa
 `ci/package-check.sh`). What holds them there:
 
 - **One path scheme.** rustc writes the path of every source file into the
-  programs' panic locations. `crates/atomos-engine/data/release-paths`
+  programs' panic locations. `crates/atomos-ci/data/release-paths`
   names where a release's programs are built -- the checkout at `/atomos`,
   cargo's home at `/cargo`, rustup's at `/rustup` -- and
   `cargo xtask release programs` remaps the build machine's own places to
@@ -51,22 +51,13 @@ the programs built once, in the build sandbox, against the line's own
 libraries and the [sysroot](sysroot.md), with Rust's toolchain taken only
 through its signed manifest. Until it is built, REQ-SIGN-34 is not met.
 
-Decision 0045's own builder, `atomos_engine::programs`, which built the
-programs in a Debian root laid in the build sandbox, is removed
-(2026-12-26): no command ran it, the exit from Debian
-([decision 0300](../decisions/0300-the-exit-from-debian.md)) removes the
-root it was built on, its environment held no sysroot, and its successor is
-that recipe, one way. Its network test built the programs twice and
-compared them byte for byte in a fresh store, held every library a program
-needs to the environment, found x86-64-v3's instructions in every program
-and the revision stated; what the package stage and the image's edges do
-not prove of these -- the clean environment, a build in a fresh sandbox
-with no cache, the processor's instructions found in the programs -- the
-recipe is to prove. Its reader of a Rust release,
-`atomos_engine::programs::toolchain`, with the release key it holds a
-release's manifest to, stays: `atomos-manual-build`'s `rust verify`
-believes a release of Rust's by it for the CI's toolchain snapshot (roadmap
-M0.279), and the recipe will take the toolchain through it.
+The recipe is to prove what the package stage and the image's edges do
+not: the clean environment, a build in a fresh sandbox with no cache, and
+the processor's instructions found in the programs. Rust's releases are
+read by `atomos_engine::rust`, which holds a release's manifest to the
+release key: `atomos-manual-build`'s `rust verify` believes a release of
+Rust's by it for the CI's toolchain snapshot (roadmap M0.279), and the
+recipe will take the toolchain through it.
 
 ## Related
 

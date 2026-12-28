@@ -934,3 +934,12 @@ reader's own, matched name by name with the leaf; and systemd-boot's
 grammar, which reads no complement and no class and matches nothing
 past a set never closed, stays the updater's own reading, which writes
 the shell pattern of the same meaning for the leaf to match.
+
+## Noted 2026-12-28: the image programs' build removed
+
+The pin's reader, `atomos-toolchain-file`, is linked by the driver and
+by the engine's reader of Rust's release manifests (`atomos_engine::rust`,
+which the CI's toolchain snapshot believes a release by) -- no longer by
+"the image programs' build" this record names:
+`atomos_engine::programs::build` was removed (decision 0318, the block
+onerelease, roadmap M2.36). The rest of this record stands.

@@ -13,10 +13,9 @@
 //! processor and nothing more -- rustc's flags in pairs of `-C` and
 //! `target-cpu=`, C's each `-march=` or `-mtune=` -- the processor named,
 //! for both compilers, and named the baseline, no target feature beside it
-//! (decision 0301), and what it writes for cargo's home reads back as the
-//! same. Held to the keys alone, as the deps stage reads, it reads all the
-//! processor rule reads, alike, and refuses nothing the processor rule
-//! takes. A seed is the workspace's own file.
+//! (decision 0301). Held to the keys alone, as the deps stage reads, it
+//! reads all the processor rule reads, alike, and refuses nothing the
+//! processor rule takes. A seed is the workspace's own file.
 //!
 //! Checksums: none.
 
@@ -35,7 +34,7 @@ fn exercise(data: &[u8]) {
     assert_eq!(
         keys.as_ref(),
         Ok(&settings),
-        "the deps stage reads otherwise what the build reads"
+        "the deps stage reads otherwise what the rule of the processor reads"
     );
     for pair in settings.rustflags.chunks(2) {
         assert!(
@@ -61,17 +60,6 @@ fn exercise(data: &[u8]) {
         }
     }
     assert!(marches > 0, "no processor for C");
-    let written = settings.written("/cargo/registry/src/index");
-    let tables: String = written
-        .split("\n\n")
-        .filter(|table| table.starts_with("[target.") || table.starts_with("[env]"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert_eq!(
-        configuration::read(&tables, held).ok(),
-        Some(settings),
-        "what is written for cargo reads back as another setting"
-    );
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
