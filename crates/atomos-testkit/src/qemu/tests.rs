@@ -136,7 +136,8 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     );
     // The daemon's side of its line: asked, it answers a round on its
     // line, which QEMU logs -- a QEMU of the test's own that runs, so that
-    // the answer is waited for.
+    // the answer is waited for -- its claim's answer among it, which the
+    // record's claims keep.
     machine.guest = atomos_qemu::machine::Hypervisor::adopted(
         crate::run::command("sleep")
             .arg("600")
@@ -155,13 +156,17 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
             .expect("asked");
         appended(
             &log,
-            &records(&["TESTD round 2 starts", "TESTD summary 2 ok"]),
+            &records(&[
+                "TESTD round 2 starts",
+                "TESTD ok a [a:1]",
+                "TESTD summary 2 ok",
+            ]),
         );
         asked
     });
     assert_eq!(
         machine.ask_again(patience),
-        "TESTD round 2 starts\nTESTD summary 2 ok\n"
+        "TESTD round 2 starts\nTESTD ok a [a:1]\nTESTD summary 2 ok\n"
     );
     assert_eq!(daemon.join().expect("asked"), "ask\n");
     crate::evidence::end(true).expect("kept");
@@ -1171,7 +1176,8 @@ fn a_prompt_said_again_on_the_open_line_is_counted_as_it_is_said() {
 fn a_point_of_a_boot_is_reached_as_its_line_is_said() {
     const SERVED: &str = "[    7.500000] env[1]: serving wayland-1\n";
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let mut machine = running(temporary.path(), "[    1.000000] booting\n", b"");
+    let booting = format!("{}[    1.000000] booting\n", kernel_started("enabled"));
+    let mut machine = running(temporary.path(), &booting, b"");
     let writer = said_while_waited(&machine.serial, &[SERVED]);
     // The point is the stamp of the line said, as the kit reads a stamp.
     let stamp = crate::timed::kernel_time(SERVED).expect("a stamped line");
@@ -1188,7 +1194,7 @@ fn a_point_of_a_boot_is_reached_as_its_line_is_said() {
         .expect_err("never said");
     assert!(started.elapsed() < crate::timeout::Timeout::Boot.duration());
     assert_eq!(unreached.marker, "never said");
-    assert_eq!(unreached.said, format!("[    1.000000] booting\n{SERVED}"));
+    assert_eq!(unreached.said, format!("{booting}{SERVED}"));
 }
 
 /// Equivalence classes -- the claims told, the wait ended before them --
@@ -2817,38 +2823,34 @@ mod quitting {
 }
 
 mod answers {
-    use std::io::{BufRead as _, Write as _};
+    use std::io::BufRead as _;
 
     /// Requirement: docs/boot/testd.md, "Asked on its line" -- the claim
     /// asked by its id on the line,
-    /// and its answer read from what the machine said after the line,
-    /// never before it. Technique: state transition (an answer of an
+    /// and its answer read from what the daemon said on its line after
+    /// it, never before it. Technique: state transition (an answer of an
     /// earlier ask, then the line, then the answer); oracle: the line
     /// the daemon heard and the answer it gave.
     #[test]
     fn a_claim_asked_alone_is_told_by_its_id_and_answered_after_the_line() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let mut machine = super::ended_before_its_line(
+        let mut machine = super::running(
             temporary.path(),
-            &format!(
-                "{}TESTD failed backup:pulled/files [-]\tan earlier ask\n",
-                super::kernel_started("enabled")
-            ),
+            "",
+            &super::records(&["TESTD failed backup:pulled/files [-]\tan earlier ask"]),
         );
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
-        let serial = machine.serial.clone();
+        let log = temporary.path().join(crate::qemu::TESTD_LOG);
         let answering = std::thread::spawn(move || {
             let mut heard = String::new();
             std::io::BufReader::new(daemon)
                 .read_line(&mut heard)
                 .expect("a line told");
-            std::fs::OpenOptions::new()
-                .append(true)
-                .open(&serial)
-                .expect("the console")
-                .write_all(b"TESTD ok backup:pulled/files [machines.site:3]\n")
-                .expect("said");
+            super::appended(
+                &log,
+                &super::records(&["TESTD ok backup:pulled/files [machines.site:3]"]),
+            );
             heard
         });
         let answer = machine.asked_once("backup:pulled/files", crate::timeout::Timeout::Answer);
@@ -2860,32 +2862,25 @@ mod answers {
     }
 
     /// Requirement: as above -- `break <id>` and `mend <id>` told on the
-    /// line, each read from what the machine said after its own line.
-    /// Technique: state transition (broken, then mended); oracle: the
-    /// lines the daemon heard and what it said of each.
+    /// line, each read from what the daemon said on its line after its
+    /// own line. Technique: state transition (broken, then mended);
+    /// oracle: the lines the daemon heard and what it said of each.
     #[test]
     fn a_claim_broken_and_mended_is_told_by_its_id_and_each_said_after_its_line() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let mut machine = super::ended_before_its_line(
-            temporary.path(),
-            &format!("{}TESTD mended a:b\n", super::kernel_started("enabled")),
-        );
+        let mut machine =
+            super::running(temporary.path(), "", &super::records(&["TESTD mended a:b"]));
         let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
         machine.asked = Some(ours);
-        let serial = machine.serial.clone();
+        let log = temporary.path().join(crate::qemu::TESTD_LOG);
         let answering = std::thread::spawn(move || {
             let mut reading = std::io::BufReader::new(daemon);
             let mut heard = Vec::new();
-            for said in ["TESTD broke a:b\n", "TESTD mended a:b\n"] {
+            for said in ["TESTD broke a:b", "TESTD mended a:b"] {
                 let mut line = String::new();
                 reading.read_line(&mut line).expect("a line told");
                 heard.push(line);
-                std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(&serial)
-                    .expect("the console")
-                    .write_all(said.as_bytes())
-                    .expect("said");
+                super::appended(&log, &super::records(&[said]));
             }
             heard
         });

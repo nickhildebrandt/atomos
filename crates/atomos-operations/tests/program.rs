@@ -45,6 +45,7 @@ use atomos_operations::proof;
 use atomos_operations::running::{Operation, Report, Request};
 use atomos_operations::work::Conflict;
 use atomos_syscall::fs::inotify::WatchFlags;
+use atomos_syscall::io::COUNTED;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::{Bus, SESSION_BUS};
@@ -461,9 +462,18 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
     let place = directory();
     let journal = place.path().join("journal");
     fs::write(&journal, b"").expect("written");
-    let journal = fs::File::open(&journal).expect("opened");
+    // Open to be written, as the journal a helper is handed is: a file
+    // of another access is none it takes.
+    let journal = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&journal)
+        .expect("opened");
     let destination = fs::File::open(place.path()).expect("opened");
-    let environment = launch::environment();
+    // Its descriptors from 3 on counted for it, as the service counts
+    // them: the journal, the channel and the destination.
+    let mut environment = launch::environment();
+    environment.push(format!("{COUNTED}=3").into());
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     // Handed a count, it confines itself, and its end is then a call off
     // its list (decision 0139); handed none, or a service that is not the
@@ -598,6 +608,9 @@ fn a_helper_is_killed_as_the_service_that_started_it_ends() {
         .arg(&kept.destination)
         .arg(kept.folder.path())
         .arg(Operation::Copy.destination().bits().to_string())
+        // The four descriptors from 3 on counted for the helper, as the
+        // service counts them.
+        .env(COUNTED, "4")
         .stdin(Stdio::piped())
         .stdout(Stdio::from(std::os::fd::OwnedFd::from(theirs)))
         .stderr(Stdio::piped())
@@ -634,7 +647,10 @@ fn a_helper_whose_channel_closes_while_it_copies_ends_at_once_and_records_nothin
     let destination = fs::File::open(&kept.destination).expect("opened");
     let folder = fs::File::open(kept.folder.path()).expect("opened");
     let (mut channel, theirs) = std::os::unix::net::UnixStream::pair().expect("a channel");
-    let environment = launch::environment();
+    // Its descriptors from 3 on counted for it, as the service counts
+    // them: the journal, the channel, the destination and the folder.
+    let mut environment = launch::environment();
+    environment.push(format!("{COUNTED}=4").into());
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     #[expect(
         clippy::disallowed_methods,

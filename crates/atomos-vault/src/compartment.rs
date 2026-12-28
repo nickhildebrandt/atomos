@@ -64,11 +64,14 @@ fn usable(name: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte))
 }
 
-/// The longest value an entry of a body holds, 16 MiB: a key, a
+/// The longest value an entry of a body holds, 1 MiB: a key, a
 /// certificate, a machine's vault -- the largest of them a few kilobytes --
 /// and no file a project commits grows past it by a value somebody pasted
-/// in by mistake.
-pub const LONGEST_VALUE: usize = 16 << 20;
+/// in by mistake. Each value is held in secret memory, and once more in a
+/// body's bytes as they are written, so that the longest twice over stays
+/// well inside the 8 MiB of it a program has (`atomos_syscall_process`'s
+/// `memory`, decision 0156).
+pub const LONGEST_VALUE: usize = 1 << 20;
 
 const _: () = assert!(
     LONGEST_VALUE <= u32::MAX as usize,
@@ -438,7 +441,7 @@ mod tests {
         let past = vec![7; LONGEST_VALUE + 1];
         assert!(
             matches!(held.put("past", &past), Err(Error::Unusable { what })
-            if what.contains("16777216 at most"))
+            if what.contains("1048576 at most"))
         );
         assert_eq!(held.names().collect::<Vec<_>>(), ["longest"]);
         let mut read = vec![4];
@@ -450,7 +453,7 @@ mod tests {
         );
         read.extend_from_slice(&past);
         assert!(matches!(Body::read(&read), Err(Error::Damaged { what })
-            if what.contains("longer than 16777216")));
+            if what.contains("longer than 1048576")));
     }
 
     #[test]

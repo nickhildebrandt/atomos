@@ -318,11 +318,10 @@ fn every_stage_is_known_before_the_first_begins() {
             "Verify signed Debian archive release",
             "Read package indexes",
             "Check build sandbox",
-            "Fetch rescue shell (busybox-static)",
             "install something",
         ]
     );
-    assert_eq!(through.kinds().len(), 5);
+    assert_eq!(through.kinds().len(), 4);
 }
 
 #[test]

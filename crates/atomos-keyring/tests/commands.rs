@@ -2,8 +2,9 @@
 
 //! The keyring's two other commands, as their units run them: `keep`, which
 //! hands a file over to the keyring (decision 0033), and `early`, which
-//! opens the early key the pool keeps sealed (Q-399). Given a file that
-//! cannot be read, each stops at once and says which, before any socket is
+//! opens the early key the pool keeps sealed (Q-399). Given what it cannot
+//! take -- `keep` a file that cannot be read, `early` a way that is none of
+//! the keyring's -- each stops at once and says which, before any socket is
 //! asked or made.
 
 use std::path::Path;
@@ -45,17 +46,17 @@ fn keep_fails_on_a_file_it_cannot_read_and_says_which() {
 }
 
 #[test]
-fn early_fails_on_a_sealed_key_it_cannot_read_and_says_which() {
-    // Partition of `early`'s sealed key: one that is not there, said as
-    // critical -- the reason the machine stops, as a vault that does not
-    // open stops it (Q-399).
-    let at = atomos_testkit::shallow::directory("keyring-early").expect("a directory");
-    let sealed = absent(at.path());
-    let said = failed(&["early", "passphrase", &sealed]);
+fn early_fails_on_a_way_it_does_not_know_and_says_which() {
+    // Partition of `early`'s way: one that is none of the keyring's, said
+    // as critical -- the reason the machine stops, as a vault that does not
+    // open stops it (Q-399) -- before the vault is read. The vault it
+    // opens is the image's own, at its one place (decision 0258), which a
+    // test does not give it.
+    let said = failed(&["early", "pin"]);
     assert!(
-        said.starts_with(&format!(
-            "<2>atomos-keyring: the early key at {sealed} cannot be read"
-        )),
+        said.starts_with(
+            "<2>atomos-keyring: the unit says to open the vault by \"pin\"; the ways are "
+        ),
         "{said}"
     );
 }

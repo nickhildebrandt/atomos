@@ -574,7 +574,9 @@ mod tests {
         use atomos_test_world::lost::UNENDED;
 
         use crate::qemu::answers::{CONSOLE_LOOK, Recorded, watching};
-        use crate::qemu::tests::{appended, ended_before_its_line, records, running};
+        use crate::qemu::tests::{
+            appended, ended_before_its_line, kernel_started, records, running,
+        };
         use crate::qemu::unheard::HALTED;
         use crate::qemu::{Machine, TESTD_LOG};
         use crate::timeout::Timeout;
@@ -595,10 +597,6 @@ mod tests {
         fn length(path: &std::path::Path) -> usize {
             usize::try_from(std::fs::metadata(path).expect("its log").len()).expect("a length")
         }
-
-        /// What the kernel says of Secure Boot on a store that enforces it,
-        /// before anything shows its boot started (`atomos_qemu::verdict`).
-        const ENFORCED: &str = "[    0.000000] Secure boot enabled\n";
 
         /// The answers of a round, as the daemon says them.
         const ROUND: [&str; 4] = [
@@ -851,9 +849,10 @@ mod tests {
         #[test]
         fn an_answer_is_read_whole_while_the_serial_line_is_flooded() {
             let temporary = tempfile::tempdir().expect("a directory of the test's own");
-            // The kernel's verdict on Secure Boot first, as every boot says
-            // it before anything shows the boot started.
-            let machine = running(temporary.path(), ENFORCED, b"");
+            // The kernel's start first -- its banner, its verdict on Secure
+            // Boot and its first audit record -- as every boot says it
+            // before anything shows the boot started.
+            let machine = running(temporary.path(), &kernel_started("enabled"), b"");
             let (serial, log) = (machine.serial.clone(), temporary.path().join(TESTD_LOG));
             let mut writers = Vec::new();
             let answered = machine.waiting_for_answers(Timeout::Answer, |answered| {
@@ -898,7 +897,7 @@ mod tests {
         #[test]
         fn the_daemon_s_answers_are_never_read_from_the_serial_line() {
             let temporary = tempfile::tempdir().expect("a directory of the test's own");
-            let console = format!("{ENFORCED}{}", round_said());
+            let console = format!("{}{}", kernel_started("enabled"), round_said());
             let machine = running(temporary.path(), &console, b"");
             assert_eq!(machine.answered(), "");
             assert_eq!(
@@ -925,7 +924,7 @@ mod tests {
             let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
             let halted = running(
                 elsewhere.path(),
-                &format!("[  40.1] {HALTED}\n"),
+                &format!("{}[  40.1] {HALTED}\n", kernel_started("enabled")),
                 &records(&ROUND[..1]),
             );
             // And one whose QEMU was reaped already: gone, no pidfd to open.
@@ -977,7 +976,8 @@ mod tests {
         #[test]
         fn the_serial_line_is_looked_at_as_it_changes_and_no_sooner_than_its_pace() {
             let temporary = tempfile::tempdir().expect("a directory of the test's own");
-            let machine = running(temporary.path(), "", b"");
+            // Its kernel started, as every boot's console shows it first.
+            let machine = running(temporary.path(), &kernel_started("enabled"), b"");
             let serial = machine.serial.clone();
             // The pace every wait looks at its serial line by.
             let pace = CONSOLE_LOOK;
@@ -1040,7 +1040,9 @@ mod tests {
 
         use crate::qemu::TESTD_LOG;
         use crate::qemu::answers::{breakers_beside, filled_in, of_the_claim};
-        use crate::qemu::tests::{appended, ended_before_its_line, records, running};
+        use crate::qemu::tests::{
+            appended, ended_before_its_line, kernel_started, records, running,
+        };
 
         /// Verifies: REQ-TEST-3. Technique: boundary. Oracle: specification (from the first `TESTD full ` line to the end of `TESTD full done`).
         #[test]
@@ -1068,7 +1070,10 @@ mod tests {
             // is no answer either way.
             let mut machine = running(
                 temporary.path(),
-                "[    0.000000] Secure boot enabled\nTESTD full upper 1\nTESTD full done\n",
+                &format!(
+                    "{}TESTD full upper 1\nTESTD full done\n",
+                    kernel_started("enabled")
+                ),
                 &records(&["TESTD full old 1", "TESTD full done"]),
             );
             let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
@@ -1279,7 +1284,7 @@ mod tests {
         use atomos_test_world::answer::{Answer, Speaker};
         use atomos_test_world::summary::{Counted, Summary};
 
-        use crate::qemu::tests::running;
+        use crate::qemu::tests::{kernel_started, running};
 
         /// The fixture `name` of the consoles that lost lines
         /// (`tests/fixtures/console-loss/README.md`).
@@ -1327,7 +1332,8 @@ mod tests {
         /// The consoles kept of earlier runs -- one whole, the same with an
         /// answer, a run of lines and its summary taken out, the audit's
         /// console that lost an answer (236 of 237) and one whose getty ran
-        /// two answers into a line -- each as the serial log of a machine
+        /// two answers into a line -- each as the serial log of a machine,
+        /// after its kernel's start, which these lines were cut from, and
         /// whose daemon's line is the round the whole console carried: what
         /// the machine answered, held to its summary, is the same for each.
         /// Read as the harness read a console before the daemon's line, every
@@ -1373,7 +1379,12 @@ mod tests {
             ];
             for (name, console) in &consoles {
                 let temporary = tempfile::tempdir().expect("a directory of the test's own");
-                let machine = running(temporary.path(), &String::from_utf8_lossy(console), &line);
+                let said = format!(
+                    "{}{}",
+                    kernel_started("enabled"),
+                    String::from_utf8_lossy(console)
+                );
+                let machine = running(temporary.path(), &said, &line);
                 assert_eq!(machine.answered(), whole, "{name}: the judgement changed");
             }
             // Each console but the whole one, read alone, was short.

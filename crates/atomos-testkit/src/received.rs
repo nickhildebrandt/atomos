@@ -527,7 +527,7 @@ mod tests {
         let serving = serving(&[(503, 0)]);
         answered(
             &serving,
-            b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc",
+            b"POST /v1/logs HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\nabc",
             true,
         );
         let taken_within = |path: &str, least: usize, patience: Duration| {
@@ -650,7 +650,7 @@ mod tests {
             || {
                 answered(
                     &serving,
-                    b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc",
+                    b"POST /v1/logs HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\nabc",
                     true,
                 );
             },

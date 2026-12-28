@@ -258,7 +258,7 @@ fn a_release_past_a_limit_that_waits_for_the_recovery_key_says_the_signature_ack
     };
     published(
         (&to, &name),
-        ("manifest.before", "20261216T0000Z"),
+        ("manifest.before", "20261216t0000z"),
         declared(ada_alone.clone()),
         &ada,
     );
@@ -272,7 +272,7 @@ fn a_release_past_a_limit_that_waits_for_the_recovery_key_says_the_signature_ack
     ));
     let statement = published(
         (&to, &name),
-        ("manifest", "20261216T0100Z"),
+        ("manifest", "20261216t0100z"),
         declared(with_bert),
         &ada,
     );
@@ -286,7 +286,7 @@ fn a_release_past_a_limit_that_waits_for_the_recovery_key_says_the_signature_ack
                 class: Class::Publications,
                 actor: "ada".to_owned(),
                 weight: 1,
-                objects: vec!["20261216T0000Z".to_owned()],
+                objects: vec!["20261216t0000z".to_owned()],
                 statement: [7; 32],
                 outcome: atomos_brake::ledger::Outcome::Executed,
             }),
@@ -311,7 +311,7 @@ fn a_release_past_a_limit_that_waits_for_the_recovery_key_says_the_signature_ack
         says_whole(&said, "the actor's limit of 1 in the last hour, at 2")
             && says_whole(
                 &said,
-                "1 publications by ada (20261216T0100Z): the actor's 2 in the last hour of a \
+                "1 publications by ada (20261216t0100z): the actor's 2 in the last hour of a \
                  limit of 1"
             )
             && says_whole(
@@ -650,13 +650,13 @@ fn two_open(name: &str) -> (Workspace, String, [u8; 32], [u8; 32]) {
     };
     published(
         (&to, &name),
-        ("manifest.before", "20261216T0000Z"),
+        ("manifest.before", "20261216t0000z"),
         ada_alone(),
         &ada,
     );
     let statement = published(
         (&to, &name),
-        ("manifest", "20261216T0100Z"),
+        ("manifest", "20261216t0100z"),
         ada_alone(),
         &ada,
     );
@@ -758,7 +758,7 @@ fn a_publication_past_a_limit_is_said_first_until_a_second_person_acknowledges_i
     assert!(
         says_whole(
             &said,
-            "1 publications by ada (20261216T0100Z): the actor's 2 in the last hour of a \
+            "1 publications by ada (20261216t0100z): the actor's 2 in the last hour of a \
              limit of 1"
         ) && says_whole(&said, "the actor's limit of 1 in the last hour, at 2")
             && says_whole(&said, "the first of them in the last day")

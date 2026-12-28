@@ -506,16 +506,18 @@ mod tests {
     /// is given. The row and RFC 8915 section 5.6: what is to be sealed is
     /// written under an authenticator or not at all -- where A or E, sealed
     /// under K, and without K refused as keyless with nothing written;
-    /// where neither, the untrusted fields alone, with no authenticator,
-    /// key or none. "Sealed" is read back whole under the key and not
-    /// authentic under another; "unsealed" is read back the same under
-    /// either. Rows: 1 A, not E, K -> sealed; 2 A, not E, not K -> keyless;
+    /// where neither, under K an authenticator over nothing (sealed, as
+    /// `what_is_written_under_a_key_is_sealed_even_where_there_is_nothing_to_seal`
+    /// holds), without K the untrusted fields alone, with no
+    /// authenticator. "Sealed" is read back whole and opened under the
+    /// key and not opened under another; "unsealed" is read back the same
+    /// under either, with no seal. Rows: 1 A, not E, K -> sealed; 2 A, not E, not K -> keyless;
     /// 3 not A, E, K -> sealed; 4 not A, E, not K -> keyless; 5 A, E, K ->
-    /// sealed; 6 A, E, not K -> keyless; 7 not A, not E, K -> unsealed;
+    /// sealed; 6 A, E, not K -> keyless; 7 not A, not E, K -> sealed;
     /// 8 not A, not E, not K -> unsealed. Pairs: K decides alone in rows
-    /// 1/2, 3/4 and 5/6; A in rows 1/7 and 2/8; E in rows 3/7 and 4/8. K
-    /// cannot decide where neither A nor E (rows 7/8): there is nothing to
-    /// seal.
+    /// 1/2, 3/4, 5/6 and 7/8; A in rows 2/8; E in rows 4/8. A and E
+    /// cannot decide where K (rows 1/7, 3/7): under a key the packet is
+    /// sealed whatever it has to seal.
     #[test]
     fn each_condition_of_what_is_to_be_sealed_decides_how_it_is_written_alone() {
         let other = Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[8; 32])).expect("a key");
@@ -527,7 +529,7 @@ mod tests {
             ("4: not A, E, not K", false, true, false, "keyless"),
             ("5: A, E, K", true, true, true, "sealed"),
             ("6: A, E, not K", true, true, false, "keyless"),
-            ("7: not A, not E, K", false, false, true, "unsealed"),
+            ("7: not A, not E, K", false, false, true, "sealed"),
             ("8: not A, not E, not K", false, false, false, "unsealed"),
         ] {
             let fields = Fields {
@@ -552,14 +554,15 @@ mod tests {
                 }
                 Err(error) => panic!("{row}: {}", atomos_error::said(&error)),
                 Ok(()) => {
-                    let (back, authentic) = Fields::read(&packet, 48, Some(&key)).expect("read");
-                    assert!(matches!(authentic, super::Seal::Opened { .. }), "{row}");
+                    let (back, seal) = Fields::read(&packet, 48, Some(&key)).expect("read");
                     assert_eq!(back, fields, "{row}");
-                    let (_, opened) = Fields::read(&packet, 48, Some(&other)).expect("read");
-                    if matches!(opened, super::Seal::Opened { .. }) {
-                        "unsealed"
-                    } else {
-                        "sealed"
+                    let (_, other_seal) = Fields::read(&packet, 48, Some(&other)).expect("read");
+                    match (seal, other_seal) {
+                        (super::Seal::Opened { .. }, super::Seal::Unopened) => "sealed",
+                        (super::Seal::Absent, super::Seal::Absent) => "unsealed",
+                        (seal, other_seal) => {
+                            panic!("{row}: {seal:?} under the key, {other_seal:?} under another")
+                        }
                     }
                 }
             };

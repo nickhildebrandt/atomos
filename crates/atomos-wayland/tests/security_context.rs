@@ -463,7 +463,7 @@ fn a_context_whose_socket_the_sandbox_shut_stops() {
         accepting.kept.shut,
         [(
             Priority::Warning,
-            "the sandbox's socket of de.ts13.atomos.TextEditor: the socket was shut for reading, and accepts no connection any more".to_owned()
+            "the sandbox's socket of app=\"de.ts13.atomos.TextEditor\": the socket was shut for reading, and accepts no connection any more".to_owned()
         )]
     );
 }
