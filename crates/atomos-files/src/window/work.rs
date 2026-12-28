@@ -583,7 +583,12 @@ impl Window {
         };
         self.confirmed(
             &heading,
-            &translated(messages::EMPTY_TRASH_BODY),
+            // What goes, then the desktop's one sentence of a final act.
+            &[
+                translated(messages::EMPTY_TRASH_BODY),
+                translated(messages::CANNOT_BE_UNDONE),
+            ]
+            .join(" "),
             messages::EMPTY_TRASH_RESPONSE,
             then,
             || {},

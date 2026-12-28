@@ -6,10 +6,11 @@
 
 use atomos_desktop_kit::program::Program;
 use atomos_desktop_kit::shortcuts;
+use atomos_desktop_vocabulary::key::Key;
 
 /// The actions of `program`'s common rows with their keys: the rows of
 /// `shortcuts::common` that name an action.
-pub(crate) fn actions_with_keys(program: &Program) -> Vec<(&'static str, &'static [&'static str])> {
+pub(crate) fn actions_with_keys(program: &Program) -> Vec<(&'static str, &'static [Key])> {
     shortcuts::common(program)
         .into_iter()
         .filter_map(|row| row.action.map(|action| (action, row.keys)))

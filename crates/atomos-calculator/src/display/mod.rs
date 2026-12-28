@@ -349,8 +349,6 @@ impl Display {
                 Key::bracketleft => Some("\u{2308}"),
                 Key::bracketright => Some("\u{2309}"),
                 Key::i => Some("\u{207b}\u{b9}"),
-                Key::p => Some("\u{3c0}"),
-                Key::r => Some("\u{221a}"),
                 Key::u => Some("\u{b5}"),
                 Key::minus => Some("\u{207b}"),
                 Key::apostrophe => Some("\u{b0}"),
@@ -364,10 +362,6 @@ impl Display {
             match keyval {
                 Key::e => {
                     equation.insert_exponent("\u{d7}10");
-                    return true;
-                }
-                Key::f => {
-                    equation.factorise();
                     return true;
                 }
                 Key::o => return false,

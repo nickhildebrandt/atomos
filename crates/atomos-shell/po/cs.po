@@ -48,9 +48,6 @@ msgstr "Výsledky hledání z aplikací"
 msgid "No results"
 msgstr "Žádné výsledky"
 
-msgid "Dash"
-msgstr "Oblíbené"
-
 msgid "Top Bar"
 msgstr "Horní lišta"
 
@@ -77,18 +74,6 @@ msgstr "Nabídka vypnutí"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Vypnutí"
-
-msgid "Suspend"
-msgstr "Uspat do paměti"
-
-msgid "Restart…"
-msgstr "Restartovat…"
-
-msgid "Power Off…"
-msgstr "Vypnout…"
-
-msgid "Log Out…"
-msgstr "Odhlásit se…"
 
 msgid "Volume"
 msgstr "Hlasitost"
@@ -296,6 +281,9 @@ msgstr "Nelze spustit „%s“"
 msgid "%d%%"
 msgstr "%d %%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "Aplikace „%s“ neodpovídá"
@@ -306,9 +294,9 @@ msgstr "Ztišit"
 msgid "Unmute"
 msgstr "Zrušit ztišení"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Keep awake turned on in the quick settings"
-msgstr "V rychlém nastavení je zapnuto „Neuspávat“"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
@@ -319,3 +307,15 @@ msgstr "Na tomto počítači není povoleno"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Počítač neodpověděl"
+
+msgid "_Suspend"
+msgstr "Uspat do paměti"
+
+msgid "_Restart"
+msgstr "Restartovat"
+
+msgid "_Power Off"
+msgstr "Vypnout"
+
+msgid "_Log Out"
+msgstr "Odhlásit se"

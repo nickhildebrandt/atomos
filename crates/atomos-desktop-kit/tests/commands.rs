@@ -30,6 +30,7 @@ use atomos_desktop_kit::shortcuts::{self, Shortcut};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{LIVENESS, drained, waited};
 use atomos_desktop_testkit::{accessibility, keys};
+use atomos_desktop_vocabulary::key::Key;
 use atomos_error::said;
 use atomos_gettext::Message;
 
@@ -46,9 +47,9 @@ static KEYS: [Shortcut; 2] = [
         DOCUMENT,
         Label::new("Save the Document"),
         "doc.save",
-        &["<Control>s"],
+        &[Key::named("s").control()],
     ),
-    Shortcut::focused(EDITING, Label::new("Clear"), &["Escape"]),
+    Shortcut::focused(EDITING, Label::new("Clear"), &[Key::named("Escape")]),
 ];
 
 /// The keys of the test app beyond the common ones: undo, and the basic
@@ -560,6 +561,7 @@ fn common_key() {
         application.accels_for_action(commands::ACTION),
         ["<Shift><Control>p"]
     );
+    let rulebook = Key::named("p").control().shift();
     for keyboard in [Keyboard::Application, Keyboard::Terminal] {
         let program = Program {
             keyboard,
@@ -567,24 +569,23 @@ fn common_key() {
         };
         assert!(
             shortcuts::common(&program).iter().any(|row| {
-                row.accelerated() == Some(commands::ACTION) && row.keys == ["<Shift><Control>p"]
+                row.accelerated() == Some(commands::ACTION) && row.keys == [rulebook]
             }),
             "{keyboard:?}"
         );
     }
+    // GTK's part of the check, which binds the keys: the test app's own
+    // rows are no rows of the desktop's acts.
     let whole = shortcuts::table(&PROGRAM);
-    let table: Vec<keys::Row<'_>> = whole
-        .iter()
-        .map(|row| (row.accelerated(), row.keys))
-        .collect();
-    assert_eq!(keys::violations(&application, &table), Vec::<String>::new());
+    let table = keys::rows(&whole);
+    assert_eq!(keys::held(&application, &table), Vec::<String>::new());
     // The breaker: the search's key taken away is told.
     application.set_accels_for_action(commands::ACTION, &[]);
     assert_eq!(
-        keys::violations(&application, &table),
+        keys::held(&application, &table),
         ["app.commands has the keys [], and the table says [\"<Shift><Control>p\"]"]
     );
-    application.set_accels_for_action(commands::ACTION, &[commands::KEY]);
+    application.set_accels_for_action(commands::ACTION, &[commands::KEY.to_string().as_str()]);
 }
 
 // R7.5: the search opens on the widget with the focus, hanging from the

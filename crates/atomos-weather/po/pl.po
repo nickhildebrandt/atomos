@@ -646,6 +646,14 @@ msgstr "Pogoda;Prognoza;Pogody;Temperatura;Deszcz;Śnieg;Opady;Chmury;Zachmurzen
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr "Dane pogodowe z MET Norway (Norweskiego Instytutu Meteorologicznego) na licencji <a href=\"%s\">Creative Commons Uznanie autorstwa 4.0 Międzynarodowe</a>."
 
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Odśwież"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Wyszukaj"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr "Usługa prognoz nie jest uruchomiona i nie można wyświetlić prognozy"

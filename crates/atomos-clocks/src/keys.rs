@@ -21,34 +21,54 @@
 //! Upstream's dialog listed Escape as "Pause All" under the stopwatch and as
 //! "Reset" under the timers, the opposite of what the faces do (F27); each
 //! title is under the face that does it. With several stopwatches, Escape
-//! pauses them all on their list and resets the one of a stopwatch's page,
-//! so the stopwatch's section lists both. F1 opens the manual through the
+//! pauses them all on their list and the one of a stopwatch's page, so the
+//! stopwatch's section lists both; it never resets one, where upstream's
+//! page did -- Escape leaves or cancels, and never destroys (R23.9) -- and
+//! Reset offers Undo in a toast. F1 opens the manual through the
 //! kit's `app.help`, where upstream had `win.help`.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::translation::SECTION_GENERAL;
+use atomos_desktop_vocabulary::acts;
+use atomos_desktop_vocabulary::key::Key;
 
 use crate::messages;
 
 /// The Clocks' own keys, in the order of the shortcuts dialog, after the
 /// kit's common rows.
-pub const TABLE: [Shortcut; 15] = [
+pub const TABLE: [Shortcut; 11] = [
     Shortcut::action(
         SECTION_GENERAL,
         messages::SHORTCUT_NEXT,
         "win.navigate-forward",
-        &["<Control><Alt>Page_Down"],
+        &[Key::named("Page_Down").control().alt()],
     ),
     Shortcut::action(
         SECTION_GENERAL,
         messages::SHORTCUT_PREVIOUS,
         "win.navigate-backward",
-        &["<Control><Alt>Page_Up"],
+        &[Key::named("Page_Up").control().alt()],
     ),
-    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_WORLD, &["<Alt>1"]),
-    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_ALARMS, &["<Alt>2"]),
-    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_STOPWATCH, &["<Alt>3"]),
-    Shortcut::focused(SECTION_GENERAL, messages::SHORTCUT_TIMER, &["<Alt>4"]),
+    Shortcut::focused(
+        SECTION_GENERAL,
+        messages::SHORTCUT_WORLD,
+        &[Key::named("1").alt()],
+    ),
+    Shortcut::focused(
+        SECTION_GENERAL,
+        messages::SHORTCUT_ALARMS,
+        &[Key::named("2").alt()],
+    ),
+    Shortcut::focused(
+        SECTION_GENERAL,
+        messages::SHORTCUT_STOPWATCH,
+        &[Key::named("3").alt()],
+    ),
+    Shortcut::focused(
+        SECTION_GENERAL,
+        messages::SHORTCUT_TIMER,
+        &[Key::named("4").alt()],
+    ),
     Shortcut::focused(
         SECTION_GENERAL,
         messages::SHORTCUT_SELECT_ALL,
@@ -59,60 +79,36 @@ pub const TABLE: [Shortcut; 15] = [
         messages::SHORTCUT_DELETE_SELECTED,
         &[DELETE_SELECTED],
     ),
-    Shortcut::action(
-        messages::SECTION_WORLD,
-        messages::SHORTCUT_ADD_CLOCK,
-        "win.new",
-        &["<Control>n"],
-    ),
-    Shortcut::action(
-        messages::SECTION_ALARM,
-        messages::SHORTCUT_ADD_ALARM,
-        "win.new",
-        &["<Control>n"],
-    ),
-    Shortcut::action(
-        messages::SECTION_STOPWATCH,
-        messages::SHORTCUT_NEW_STOPWATCH,
-        "win.new",
-        &["<Control>n"],
-    ),
     Shortcut::focused(
         messages::SECTION_STOPWATCH,
         messages::SHORTCUT_TIMER_ESCAPE,
-        &["Escape"],
+        &[Key::named("Escape")],
     ),
     Shortcut::focused(
         messages::SECTION_STOPWATCH,
         messages::SHORTCUT_STOPWATCH_ESCAPE,
-        &["Escape"],
+        &[Key::named("Escape")],
     ),
     Shortcut::focused(
         messages::SECTION_TIMER,
         messages::SHORTCUT_TIMER_ESCAPE,
-        &["Escape"],
-    ),
-    Shortcut::action(
-        messages::SECTION_TIMER,
-        messages::SHORTCUT_NEW_TIMER,
-        "win.new",
-        &["<Control>n"],
+        &[Key::named("Escape")],
     ),
 ];
 
 /// The keys the window binds to its faces, `Alt+1` to `Alt+4`, as upstream
 /// added them in its class (`add_binding_action`), each with the face's
 /// name.
-pub const FACES: [(&str, &str); 4] = [
-    ("<Alt>1", "world"),
-    ("<Alt>2", "alarm"),
-    ("<Alt>3", "stopwatch"),
-    ("<Alt>4", "timer"),
+pub const FACES: [(Key, &str); 4] = [
+    (Key::named("1").alt(), "world"),
+    (Key::named("2").alt(), "alarm"),
+    (Key::named("3").alt(), "stopwatch"),
+    (Key::named("4").alt(), "timer"),
 ];
 
 /// The key that selects every item of the face shown (decision 0267),
 /// which the window takes before its widgets (`Window::selection_key`).
-pub const SELECT_ALL: &str = "<Control>a";
+pub const SELECT_ALL: Key = acts::SELECT_ALL.keys[0];
 
 /// The key that deletes the items selected.
-pub const DELETE_SELECTED: &str = "Delete";
+pub const DELETE_SELECTED: Key = Key::named("Delete");

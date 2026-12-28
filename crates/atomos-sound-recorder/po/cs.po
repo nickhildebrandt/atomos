@@ -99,8 +99,8 @@ msgstr "Smazat nahrávku"
 msgid "Rename"
 msgstr "Přejmenovat"
 
-msgid "Delete"
-msgstr "Smazat"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Přeskočit 10 s zpět"
@@ -114,8 +114,8 @@ msgstr "Pozastavit"
 msgid "Seek 10s Forward"
 msgstr "Přeskočit 10 s vpřed"
 
-msgid "Export"
-msgstr "Exportovat"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
@@ -401,9 +401,9 @@ msgstr "Nahrává mikrofonem zvuk a zpětně jej přehrává"
 msgid "_About Sound Recorder"
 msgstr "O _aplikaci Nahrávání zvuku"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "„%s“ byl smazán"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Zpět"
@@ -421,11 +421,8 @@ msgstr "Není připojen žádný mikrofon"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Neběží žádná zvuková služba, takže nelze najít žádný mikrofon"
 
-msgid "Export Recording"
-msgstr "Export nahrávky"
-
-msgid "_Export"
-msgstr "_Export"
+msgid "_Save"
+msgstr "Uložit"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -496,8 +493,8 @@ msgid "Rename"
 msgstr "Přejmenovat"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Exportovat"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"

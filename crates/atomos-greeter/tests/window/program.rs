@@ -501,7 +501,7 @@ fn a_binding_refused_leaves_the_messages_english() {
     );
     assert_eq!(
         atomos_greeter::messages::translated(atomos_greeter_model::text::NOT_LISTED),
-        "Not listed?"
+        "Not Listed?"
     );
     atomos_desktop_kit::translation::bind_or_warn(
         atomos_greeter::messages::DOMAIN,

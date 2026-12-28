@@ -48,9 +48,6 @@ msgstr "Suchergebnisse der Anwendungen"
 msgid "No results"
 msgstr "Keine Ergebnisse"
 
-msgid "Dash"
-msgstr "Dash"
-
 msgid "Top Bar"
 msgstr "Obere Leiste"
 
@@ -77,18 +74,6 @@ msgstr "Ausschalten-Menü"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Ausschalten"
-
-msgid "Suspend"
-msgstr "Bereitschaft"
-
-msgid "Restart…"
-msgstr "Neustart …"
-
-msgid "Power Off…"
-msgstr "Ausschalten …"
-
-msgid "Log Out…"
-msgstr "Abmelden …"
 
 msgid "Volume"
 msgstr "Lautstärke"
@@ -296,6 +281,9 @@ msgstr "»%s« konnte nicht gestartet werden"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "»%s« antwortet nicht"
@@ -306,9 +294,9 @@ msgstr "Stumm schalten"
 msgid "Unmute"
 msgstr "Stummschaltung aufheben"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Keep awake turned on in the quick settings"
-msgstr "Wach halten in den Schnelleinstellungen eingeschaltet"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
@@ -319,3 +307,15 @@ msgstr "Auf diesem Computer nicht erlaubt"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Der Computer hat nicht geantwortet"
+
+msgid "_Suspend"
+msgstr "Bereitschaft"
+
+msgid "_Restart"
+msgstr "Neustart"
+
+msgid "_Power Off"
+msgstr "Ausschalten"
+
+msgid "_Log Out"
+msgstr "Abmelden"

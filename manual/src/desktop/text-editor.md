@@ -17,13 +17,13 @@ start to the next. It is GNOME Text Editor 51.0, rewritten in Rust.
 
 ## Open and make documents
 
-- **New document**, Ctrl+T, opens an empty document in a new tab.
+- **New Tab**, Ctrl+T, opens an empty document in a new tab.
 - The open button at the left of the header bar lists the documents you
   opened lately, newest first, with a search field, which Ctrl+K opens;
-  **Browse**, or Ctrl+O, chooses any file. A file already open is shown
+  **Open**, or Ctrl+O, chooses any file. A file already open is shown
   in its tab rather than opened twice.
 - **New Window**, Ctrl+N, opens another window. A tab moves to a window of
-  its own with Shift+Ctrl+N, or by its menu.
+  its own by its menu.
 
 Each tab shows the document's name, and a mark where it has unsaved
 changes. In a narrow window the tabs give way to a button that counts
@@ -168,7 +168,6 @@ the top to reach the header bar and its button that leaves it.
 | Shift+Ctrl+P | Finds a command by its name |
 | Ctrl+Q | Quits |
 | Ctrl+N | Opens a new window |
-| Shift+Ctrl+N | Moves the document to a new window |
 | Ctrl+Page Down, Ctrl+Page Up | Goes to the next or the previous tab |
 | Alt+1 to Alt+9 | Goes to a tab by its number |
 | Shift+Ctrl+Page Down, Shift+Ctrl+Page Up | Moves the tab after the next or before the previous |
@@ -176,7 +175,7 @@ the top to reach the header bar and its button that leaves it.
 | Ctrl++ | Zooms in |
 | Ctrl+- | Zooms out |
 | Ctrl+0 | Resets the zoom |
-| Ctrl+T | Opens a new document |
+| Ctrl+T | Opens a new document in a new tab |
 | Ctrl+O | Chooses a file to open |
 | Shift+Ctrl+O | Chooses a folder to show |
 | Ctrl+K | Finds a recent document by name |
@@ -194,17 +193,18 @@ the top to reach the header bar and its button that leaves it.
 | Ctrl+Z | Undoes |
 | Shift+Ctrl+Z | Redoes |
 | Ctrl+. | Inserts an emoji |
-| Ctrl+F | Searches the document |
-| Ctrl+H | Searches and replaces |
+| Ctrl+F | Finds in the document |
+| Ctrl+H | Finds and replaces |
 | Ctrl+G | Goes to the next match |
 | Shift+Ctrl+G | Goes to the previous match |
 | Escape | Closes the search |
-| Shift+Ctrl+A | Increments the number at the cursor |
+| Ctrl+Alt+A | Increments the number at the cursor |
 | Shift+Ctrl+X | Decrements the number at the cursor |
 | Insert | Switches overwriting on and off |
 | F7 | Shows or hides the text cursor |
 | Ctrl+A | Selects all |
-| Ctrl+L | Selects the current line |
+| Shift+Ctrl+A | Selects nothing |
+| Shift+Ctrl+L | Selects the current line |
 | Ctrl+Home | Goes to the start of the document |
 | Ctrl+End | Goes to the end of the document |
 | Ctrl+Up | Goes to the start of the previous paragraph |

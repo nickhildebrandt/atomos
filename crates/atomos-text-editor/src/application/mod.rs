@@ -302,7 +302,7 @@ fn actions(application: &adw::Application, windows: &Windows) {
 fn confirm_clear_history(application: &adw::Application, session: &Session) {
     let dialog = adw::AlertDialog::new(
         Some(&translated(messages::CLEAR_HISTORY)),
-        Some(&translated(messages::CLEAR_HISTORY_FINAL)),
+        Some(&translated(messages::CANNOT_BE_UNDONE)),
     );
     label::add_responses(
         &dialog,

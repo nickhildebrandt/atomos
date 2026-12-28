@@ -165,8 +165,8 @@ msgstr "_Skenēt"
 msgid "Main Menu"
 msgstr "Galvenā izvēlne"
 
-msgid "Export"
-msgstr "Eksportēt"
+msgid "Save As"
+msgstr "Saglabāt kā"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scanner"
@@ -552,9 +552,6 @@ msgstr "Ieskenēt vienu lapu"
 msgid "Scan Multiple Pages"
 msgstr "Ieskenēt vairākas lapas"
 
-msgid "Save As"
-msgstr "Saglabāt kā"
-
 msgid "_Save"
 msgstr "_Saglabāt"
 
@@ -577,8 +574,11 @@ msgstr "Dokuments saglabāts"
 msgid "Save current document?"
 msgstr "Saglabāt šo dokumentu?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Ja nesaglabāsiet, izmaiņas neatgriezeniski pazudīs."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Pirms iziešanas saglabāt dokumentu?"
@@ -593,7 +593,7 @@ msgstr "Datne ar nosaukumu “%s” jau eksistē. Vai jūs vēlaties to aizstāt
 msgid "_Replace"
 msgstr "_Aizstāt"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Iziet nesaglabājot"
 
 msgid "_Cancel"
@@ -632,16 +632,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Pārkārtot lapas"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Apvienot puses"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Apvienot puses (apgriezti)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Nepāra lappuses pagriezt kājām gaisā"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Pāra lappuses pagriezt kājām gaisā"
 
 msgid "Reverse"
@@ -691,9 +691,8 @@ msgctxt "shortcut window"
 msgid "Scan a Single Page"
 msgstr "Ieskenēt vienu lapu"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Ieskenēt visas lapas no dokumentu padeves"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
@@ -731,15 +730,9 @@ msgctxt "shortcut window"
 msgid "Delete Page"
 msgstr "Dzēst lapu"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Sākt jaunu dokumentu"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Saglabāt skenēto dokumentu"
+msgid "Save As"
+msgstr "Saglabāt kā"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

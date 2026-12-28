@@ -920,7 +920,8 @@ an enum over the types, a typed field.
   | --- | --- | --- | --- | --- |
   | CONTRIBUTING §6b; M12.7 | in force | maintainability.analysability | minor | inspection: by review |
 - **R7.3** An app's keys are one table of the kit's
-  `shortcuts::Shortcut`: action, keys, where they act, the section and
+  `shortcuts::Shortcut`: action, keys (the desktop's one key type,
+  `atomos_desktop_vocabulary::key::Key`, without a toolkit), where they act, the section and
   the title the shortcuts dialog shows, the last two
   `atomos_gettext::Message`s, the one message type of the desktop, each
   row made by `Shortcut::action` (an accelerator of the application, which
@@ -933,10 +934,12 @@ an enum over the types, a typed field.
   quitting, in the kit's words, one wording per action -- come first; the
   app's own table, `Program::keys`, follows them and holds only its own
   rows, its general ones in the kit's section `SECTION_GENERAL`.
-  A key stands for one action, in as many rows as the dialog lists it
-  under; a key a window gives a meaning by what has the focus (Space plays
-  the focused row, or pauses the recording) is one row without an action,
-  handled by the window. The keys are set from it, and the
+  A key stands for one action, and an action has one row and one name
+  (amended 2026-12-28: the Clocks' four rows of `win.new` and the Text
+  Editor's two of Ctrl+F broke it); a key a window gives a meaning by
+  what has the focus (Space plays the focused row, or pauses the
+  recording) is a row without an action, handled by the window, in as
+  many sections as the dialog lists it under. The keys are set from it, and the
   dialog is built from it. A test holds every key the app sets to the
   dialog, and every key to the HIG: a standard key keeps its standard
   meaning, and a key the system reserves (`Alt+Tab`, `Alt+F4`, `Super`) is
@@ -3574,7 +3577,7 @@ test can hold it, so that a template that breaks a rule fails a test:
 | Check (`atomos_desktop_testkit::`) | Rules | What it says is broken |
 |---|---|---|
 | `menu::violations(&window)` | R23.1, R23.2 | not exactly one primary menu button shown; primary buttons of the window (one per header that carries the menu, one shown at a time) that hold different menus; the primary menu's button, groups, items, access keys, settings in it, its standard group |
-| `keys::violations(&application, &table)` | R7.3, R23.9 | a key of the whole table (`shortcuts::table`, the common rows first) the application does not have for its accelerated action, an unreadable, reserved or doubled key |
+| `keys::violations(&application, &program)` | R7.3, R23.9 | a key of the whole table (`shortcuts::table`, the common rows first) the application does not have for its accelerated action, an unreadable key, and the vocabulary's check (`atomos_desktop_vocabulary::table::violations`): a reserved key, a key of two actions, an action in two rows, a key of an act in another act's row without an exception, a row of an act without the act's keys |
 | `layout::conditions(&ui, &Breakpoint::ALL)` | R23.7 | a breakpoint at a width of its own |
 | `layout::coded(&src)` | R23.7 | a breakpoint made in code, where the templates' check cannot read it |
 | `layout::fits(&window, 360, 294)` | R23.7 | a window drawn larger than the smallest size, and every warning GLib, GTK or libadwaita logs while it is laid out there |
@@ -3666,7 +3669,7 @@ cleared -- so that the target's later tests do not pay for it.
   | # | Group | Items |
   |---|---|---|
   | 1 | View row | the zoom row, where the content zooms |
-  | 2 | Windows | New Window (`Ctrl+N`); in a tabbed app New Tab (`Ctrl+T`) |
+  | 2 | Windows | New Window (`Ctrl+N`, in every app: R23.9); in a tabbed app New Tab (`Ctrl+T`) |
   | 3 | Undo | Undo and Redo, where no header button or toast offers them |
   | 4 | Workflow | the app's own commands, verbs |
   | 5 | Standard | Preferences where the app has any, Keyboard Shortcuts, Help, About <App> |
@@ -3881,14 +3884,43 @@ cleared -- so that the target's later tests do not pay for it.
   **A command's label** -- a button's, a menu's entry's (the primary
   menu's, a secondary menu's, a context menu's), a dialog's response's and
   a shortcut's name in the shortcuts dialog -- is written in title case
+  (GNOME's HIG: every word capitalised but the articles, the
+  conjunctions and the short prepositions within it, held by
+  `atomos_desktop_vocabulary::case`; amended 2026-12-28)
   with its mnemonic and never ends in an ellipsis, also where the command
   opens a dialog first ("Add Alarm", "Export Laps", "Save As", not "Add
   Alarm…"): one rule for every app, the shell and every language (the
   owner, 2026-12-22, 13:55 for buttons and 21:50 for menus; [decision
-  0267](../decisions/0267-one-overview-shape.md)), stated here once. A
+  0267](../decisions/0267-one-overview-shape.md)), stated here once.
+  **A common act has one word** across the desktop (amended 2026-12-28):
+  the vocabulary's catalogue (`atomos_desktop_vocabulary::acts`) gives
+  each -- Open, Save As, Move to Trash, Search, Find, Select None, Back,
+  Refresh, New Window, Print, Undo, Copy, Insert Emoji, Restart, Power
+  Off, Log Out, Record, Stop Recording and the rest -- its name, which a
+  shortcut says, its command with one mnemonic, which a button and a menu
+  say, and its keys, and an app takes them from it (`Label::name_of`,
+  `Label::command_of`), never worded again; a label, a menu's entry, a
+  tooltip or an accessible name that writes an act in other words is a
+  finding of every app's conformance test (`acts::misworded`). A thing
+  several programs name has one noun (`atomos_desktop_vocabulary::nouns`:
+  the shell's System menu, Dock; a noun joins once a program says it).
+  Putting a new item in an app's list is "Add" with the item's noun ("Add
+  Alarm"); "New" makes a window, a tab, a folder or a document. An act
+  that always asks for a place is Save As, never Export; Save writes where
+  the document already is. Undo and Redo name what they undo ("Undo
+  Reset"). *Known breaks, 2026-12-28, each with its place and new word in
+  the queued brief actvocabulary2:*
+  acts the apps still word themselves (the Text Editor's "_Find/Replace",
+  "_Open in Files", "Open in File Manager", the Console's "Enlarge Text",
+  the Archive Manager's "_Open the Archive"), the Clocks' "New Alarm",
+  "New Timer", "New Stopwatch" and "Export Laps", Files' and the Clocks'
+  deletion toasts' plain "Undo", the Greeter's and the polkit agent's
+  session acts, and the Document Scanner's several names of one act. A
   command that does something that cannot be undone asks first, in an
   `AdwAlertDialog` (R23.8), whatever its label says; the label promises
-  no question. Asking is the default; where an app offers the question
+  no question, and the question says so in the desktop's one sentence,
+  "This cannot be undone." (`atomos_desktop_vocabulary::finality`;
+  amended 2026-12-28). Asking is the default; where an app offers the question
   as a preference -- the System Monitor's "Alert Before Ending or Force
   Stopping Processes" (upstream's `kill-dialog`), on unless turned off
   --, turning it off is the person's own explicit choice, and the
@@ -4022,13 +4054,64 @@ cleared -- so that the target's later tests do not pay for it.
   | M12.14 | in force | interaction.operability | major | test: scenario, boundary |
 - **R23.9 Keyboard** *(extends R7).* The kit installs the common keys
   (R7.1) and puts their rows first in the shortcuts dialog
-  (`shortcuts::common`); each app's table adds only its own. The meanings are
-  fixed: `Ctrl+N` the app's main new thing (in a tabbed app, New Window),
-  `Ctrl+T` a tab, `Ctrl+F` search or find, `Ctrl+L` the location, `F9`
-  the pane that affects the main view, `Alt+Return` Properties, `F11`
-  fullscreen, `Ctrl+plus`, `Ctrl+minus` and `Ctrl+0` zoom, `F10` the
-  primary menu. The action names are uniform: `app.help`,
-  `app.preferences`, `app.new-window`, `app.about`, `app.shortcuts`.
+  (`shortcuts::common`); each app's table adds only its own. The action
+  names are uniform: `app.help`, `app.preferences`, `app.new-window`,
+  `app.about`, `app.shortcuts`. *Amended 2026-12-28:* the desktop has one
+  key table, the vocabulary's (`atomos_desktop_vocabulary`, without a
+  toolkit, which the planned UI library takes over whole): each common
+  act's keys (`acts`), and the one check of an app's whole table
+  (`keys::violations`), which the test kit runs on every app's.
+  - **Desktop-wide keys.** A key of an act means that act in every app:
+    `Ctrl+O` Open, `Ctrl+S` Save, `Shift+Ctrl+S` Save As, `F2` Rename,
+    `Shift+Delete` Delete Permanently, `Alt+Return` Properties, `Ctrl+A`
+    Select All, `Shift+Ctrl+A` Select None, `Alt+Left`, `Alt+Right`,
+    `Alt+Up` and `Alt+Home` Back, Forward, Up and Home, `Ctrl+L` Enter
+    Location, `F5` and `Ctrl+R` Refresh, `Ctrl+N` New Window, `Ctrl+T`
+    New Tab, `Shift+Ctrl+T` Reopen Closed Tab, `Ctrl+Page Down` and
+    `Ctrl+Page Up` the next and the previous tab, `Shift+Ctrl+N` New
+    Folder, `Ctrl+P` Print, `Ctrl+Z` and `Shift+Ctrl+Z` Undo and Redo,
+    `Ctrl+X`, `Ctrl+C` and `Ctrl+V` Cut, Copy and Paste, `Ctrl+.` Insert
+    Emoji (GTK's text widgets take `Ctrl+;` as well), `F11` Fullscreen,
+    `Ctrl+plus`, `Ctrl+minus` and `Ctrl+0` the zoom; besides, `F9` the
+    pane that affects the main view and `F10` the primary menu. Two keys
+    mean one of two acts by the kind of app, which never has both:
+    `Ctrl+F` Search in an app of items (it filters them) and Find in an
+    app of a document (it finds within it); `Ctrl+H` Show Hidden Files in
+    an app of locations and Find and Replace in an editor. `Delete` is no
+    act's: it deletes what the focused view holds. A row named by an act
+    binds all its keys.
+  - **`Ctrl+N` is New Window in every app** (R23.2 agrees); an app's
+    main new thing is New Tab, `Ctrl+T`, in a tabbed app, and has no key
+    otherwise; Files' New Folder is `Shift+Ctrl+N`. Given up on
+    2026-12-28: the Clocks' four adds, the Document Scanner's New
+    Document and the Archive Manager's New Archive.
+  - **App-local keys.** An app that does not do the act a key means may
+    give the key a meaning of its own only where `table::EXCEPTIONS` names
+    the app, the key and the reason: the Archive Manager's `Ctrl+plus`
+    (Add Files); the Calculator's `Ctrl+O` (octal, the degree sign),
+    `Ctrl+H` (hexadecimal), `Ctrl+0` and `Ctrl+minus` (superscripts),
+    `Alt+Left` and `Alt+Right` (the history); the Text Editor's `Alt+Up`
+    (move the lines up, beside `Alt+Down`); the System Monitor's
+    `Ctrl+O`, `Ctrl+S`, `Ctrl+C` and `Ctrl+T` (open files and the
+    signals, upstream's keys). The keys of New Window, Search and Find,
+    Print and Refresh (`table::EVERYWHERE`) are never an exception's: a
+    person presses them in any window. So the Calculator's π (`Ctrl+P`),
+    √ (`Ctrl+R`) and Factorize (`Ctrl+F`) have buttons and no key, the
+    Sound Recorder's Record is `R` beside Stop's `S`, and the Document
+    Scanner's scan from the feeder is `Ctrl+2` beside the single page's
+    `Ctrl+1`. A terminal takes an act's keys with `Shift` and `Ctrl`
+    (`Shift+Ctrl+N`, `Shift+Ctrl+F11`; `table::shifted`, R7.1).
+  - **Escape leaves or cancels, and never destroys**: it closes, ends a
+    search, pauses; what it ended is not lost (the Clocks' stopwatch page
+    pauses on Escape and leaves; its Reset offers Undo Reset). A row of
+    `Escape` is named Cancel, Close, Leave, Pause or Stop
+    (`table::ESCAPE_WORDS`); the Calculator's Clear Display, which clears
+    what is typed, is its named exception.
+  - **No key in prose.** A text that names a key reads it from the key
+    table (the Text Editor's empty page, `keys::key_label`). *Known breaks,
+    2026-12-28:* the Calculator's keypad tooltips ("Square [Ctrl+2]" and
+    40 more) and the Text Editor's "_Wrap Lines Automatically (Alt+W)",
+    each in the queued brief actvocabulary2.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |

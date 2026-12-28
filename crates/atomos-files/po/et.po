@@ -636,6 +636,9 @@ msgstr[1] ""
 msgid "The others cannot be restored."
 msgstr ""
 
+msgid "This cannot be undone."
+msgstr ""
+
 msgid "_Delete"
 msgstr "Kust_uta"
 
@@ -646,9 +649,8 @@ msgstr "_Loobu"
 msgid "Empty Trash?"
 msgstr "Kas tühjendada prügikast?"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "All items in the Trash will be permanently deleted"
-msgstr "Kõik prügikastis olevad kirjed kustutatakse jäädavalt"
+msgid "All items in the Trash will be permanently deleted."
+msgstr ""
 
 msgid "Emptying Trash"
 msgstr "Prügikasti tühjendamine"
@@ -857,8 +859,7 @@ msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr "Aknad ja kaardid"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
 msgstr "Ava"
 
@@ -867,43 +868,35 @@ msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr "Ava kontekstimenüü"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr "Loo kataloog"
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Uus kataloog"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
 msgstr "Lõika"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopeeri"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Aseta"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
 msgstr "Muuda nime"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Võta tagasi"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Tee uuesti"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
 msgstr "Viska prügikasti"
 
@@ -917,48 +910,40 @@ msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr "Ruudustikvaade"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
-msgstr "Värskenda vaadet"
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr "Kuva/peida peidetud failid"
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "Peidetud failide kuvamine"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr "Kuva/peida külgriba"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
 msgstr "Vali kõik"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr "Mine tagasi"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Tagasi"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr "Mine edasi"
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Edasi"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr "Mine üles"
+msgctxt "shortcut window"
+msgid "Up"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr "Mine kodukataloogi"
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Kodukataloog"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr "Sisesta asukoht"
 
@@ -972,13 +957,11 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr "Asukohariba kodukataloogiga"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr "Otsi praegusest kataloogist"
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Otsing"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
 msgstr "Uus aken"
 
@@ -992,8 +975,7 @@ msgctxt "shortcuts dialog"
 msgid "Open in New Window"
 msgstr "Ava uues aknas"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Uus kaart"
 
@@ -1002,20 +984,17 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr "Kuva kõik kaardid"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
-msgstr "Taasta suletud kaart"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
-msgstr "Mine eelmisele kaardile"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
-msgstr "Mine järgmisele kaardile"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"

@@ -2420,6 +2420,7 @@ can test.
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, and the order of the catalogues the C library looks a locale's message up in; and the desktop's one list of languages, with the one reader of a `LINGUAS` list |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, translations, settings and the marking of copied secrets, on GTK 4 and libadwaita |
+| `atomos-desktop-vocabulary` | The atomos Desktop's one vocabulary of acts: the word every app, the shell and the greeter name a common act by, each act's keys, the keys the whole desktop gives one meaning, the object nouns and the one sentence of a final act, held to title case and to one meaning per key, without a toolkit |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- and the table of motions apps' layers run, the caret's blink among them: a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the desktop shell's models keep them by, and the tests look for |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for, and a name Kubernetes qualifies by the domain (decision 0386), and the D-Bus specification's grammar of a bus name, which every reader of one asks; a leaf on nothing |
@@ -5178,7 +5179,9 @@ inherited from the workspace, each by the crate it is:
   on its model, on `atomos-gettext` for the same filler, on
   `atomos-matching` for the same match, on
   `atomos-desktop-kit`, which says its version (`--version`) and shows
-  it in its about dialog, on `atomos-journal`, whose priorities its lines
+  it in its about dialog, on `atomos-desktop-vocabulary`, the desktop's one
+  word and keys of each common act, which its labels and its key table
+  are made of (the desktop's rulebook, R23.6, R23.9), on `atomos-journal`, whose priorities its lines
   carry, and on `atomos-error`, whose one form it says an error in (§5d
   rule 39); where it launches an app, on `atomos-activation`, the one
   launcher of D-Bus activation, on GLib and GIO alone (decision 0239);
@@ -5209,7 +5212,13 @@ inherited from the workspace, each by the crate it is:
   draws as the label colours (decision 0267), `atomos-matching`, by
   which its command search matches (decision 0205), and
   `atomos-gettext` alone -- the last for the one message type every message
-  of the desktop is named by (rule 28) -- and on GTK and libadwaita.
+  of the desktop is named by (rule 28) -- on `atomos-desktop-vocabulary`,
+  whose key type its tables are written in and whose words its labels
+  are made of, and on GTK and libadwaita. `atomos-desktop-vocabulary`
+  depends on `atomos-gettext` alone, and on no toolkit: the acts' words,
+  their keys, the object nouns and the check of a key table are the
+  desktop's whatever draws it, so that the shell, the greeter and the
+  planned UI library take them as the kit does.
   An app whose work goes on while its window is closed has a service of
   its own beside it (decision 0138): the Clocks' alarm service,
   `atomos-clocks-alarms`, a program on GLib, GIO and GStreamer without
@@ -6122,7 +6131,7 @@ it.
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
-    cryptography, db, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
+    cryptography, db, desktop-entry, desktop-vocabulary, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, trusted-list, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
     layout, network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-input, terminal-text, uri, view. A crate may

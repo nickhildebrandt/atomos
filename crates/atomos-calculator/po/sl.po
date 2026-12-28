@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Kvadrat (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Kvadratni koren [krmilka+R]"
-
 msgid "Square Root"
 msgstr "Kvadratni koren"
 
@@ -129,9 +126,6 @@ msgstr "Fakulteta [ ! ]"
 msgid "Factorial"
 msgstr "Fakulteta"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -141,8 +135,8 @@ msgstr "Eulerjevo število"
 msgid "Imaginary Unit"
 msgstr "Imaginarna enota"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Fakulteta [Ctrl+I]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2334,29 +2328,25 @@ msgstr "Vgrajene ključne besede"
 msgid "Defined Variables"
 msgstr "Definirane spremenljivke"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Odpre novo okno"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "Odpre nov zavihek"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "Znova odpre zaprti zavihek"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "Preklopi na naslednji zavihek"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "Preklopi na predhodni zavihek"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2427,14 +2417,6 @@ msgid "Keyboard Entry"
 msgstr "Vnos s tipkovnico"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Kvadratno koreni (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Vpiše vrednost pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Stopinja (°)"
 
@@ -2454,21 +2436,21 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Vnesite nadpisani znak minus"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopiraj"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Prilepi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Razveljavi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
-msgstr "Ponovno uveljavi"
+msgstr "Ponovi"
 
 msgctxt "shortcuts dialog"
 msgid "Previous Equation"

@@ -30,6 +30,16 @@ use crate::clock::Clock;
 use crate::lap_item::LapItem;
 use crate::messages;
 
+/// A stopwatch's reset, which [`StopwatchItem::restore`] undoes: the
+/// stopwatch as it was, and the run the reset began.
+#[derive(Debug, Clone)]
+pub struct Reset {
+    /// The stopwatch before the reset.
+    before: Stopwatch,
+    /// The item's count of runs the reset left.
+    run: u64,
+}
+
 glib::wrapper! {
     /// A stopwatch as the window shows it.
     pub struct StopwatchItem(ObjectSubclass<imp::StopwatchItem>);
@@ -147,7 +157,11 @@ impl StopwatchItem {
         {
             let mut stopwatch = self.imp().stopwatch.borrow_mut();
             match stopwatch.state() {
-                State::Reset | State::Stopped => stopwatch.start(now),
+                State::Reset => {
+                    stopwatch.start(now);
+                    self.imp().runs.set(self.imp().runs.get().wrapping_add(1));
+                }
+                State::Stopped => stopwatch.start(now),
                 State::Running => stopwatch.stop(now),
             }
         }
@@ -176,7 +190,7 @@ impl StopwatchItem {
     /// (decision 0262).
     pub fn clear(&self) {
         if self.state() == State::Stopped {
-            self.reset();
+            self.zero();
         }
     }
 
@@ -184,7 +198,7 @@ impl StopwatchItem {
     pub fn secondary(&self) {
         match self.state() {
             State::Running => self.lap(),
-            State::Stopped => self.reset(),
+            State::Stopped => self.zero(),
             State::Reset => {}
         }
     }
@@ -224,10 +238,42 @@ impl StopwatchItem {
         }
     }
 
-    /// Back to zero, the laps cleared.
-    pub fn reset(&self) {
+    /// Back to zero, the laps cleared; the stopwatch as it was, which
+    /// [`Self::restore`] gives back.
+    #[must_use = "the stopwatch as it was is what undoes the reset"]
+    pub fn reset(&self) -> Reset {
+        let before = self.imp().stopwatch.borrow().clone();
+        self.zero();
+        Reset {
+            before,
+            run: self.imp().runs.get(),
+        }
+    }
+
+    /// Back to zero, the laps cleared, with nothing kept to undo it.
+    fn zero(&self) {
+        self.imp().runs.set(self.imp().runs.get().wrapping_add(1));
         self.imp().stopwatch.borrow_mut().reset();
         self.laps_store().remove_all();
+        self.changed();
+    }
+
+    /// The stopwatch `reset` left again, its time and its laps: the reset
+    /// undone, where the stopwatch was neither started nor reset since --
+    /// a run started since keeps its time and its laps, and an older
+    /// reset's Undo restores nothing over a newer one's.
+    pub fn restore(&self, reset: &Reset) {
+        if self.imp().runs.get() != reset.run {
+            return;
+        }
+        let stopwatch = reset.before.clone();
+        let laps = self.laps_store();
+        laps.remove_all();
+        for lap in stopwatch.laps() {
+            laps.insert(0, &LapItem::new(lap));
+        }
+        self.imp().stopwatch.replace(stopwatch);
+        self.mark_laps();
         self.changed();
     }
 

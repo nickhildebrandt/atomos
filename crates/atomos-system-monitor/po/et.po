@@ -774,13 +774,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Protsessid"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Otsing"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Värskenda"
 
@@ -789,8 +787,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Sõltuvused"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Omadused"
 

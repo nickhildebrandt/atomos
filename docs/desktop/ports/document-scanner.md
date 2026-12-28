@@ -216,7 +216,9 @@ is touched.
   holds the scan type -- **Single Page**, **All Pages From Feeder**,
   **Multiple Pages From Flatbed** (`win.scan-type`) -- and the document type,
   **Text** or **Image** (`win.document-type`); at its end the primary menu
-  and **Export** (`win.save`, Ctrl+S). An `AdwBanner` under the header says
+  and **Save As** (`win.save`, Shift+Ctrl+S; upstream's Export on Ctrl+S,
+  amended 2026-12-28: an act that always asks for a place is Save As,
+  R23.9, and the button, its tooltip and the shortcut name one act). An `AdwBanner` under the header says
   "This scanner sends compressed pages only: fine detail may be lost" where
   the source the Scan button takes from has no lossless format (SC-11).
   The window is 360 by 294 at the smallest.
@@ -226,7 +228,8 @@ is touched.
   sentence under it.
 - **The document** (`document`): the pages side by side in a horizontal
   `GtkListView`, a page selected by a click; under them a `GtkActionBar`
-  with **New Document** (`win.new-document`, Ctrl+N), **Rotate Left**
+  with **New Document** (`win.new-document`, no key since 2026-12-28:
+  Ctrl+N is New Window across the desktop, R23.9), **Rotate Left**
   (`win.rotate-left`, `[`), **Rotate Right** (`win.rotate-right`, `]`), the
   crop menu and **Delete Selected Page** (`win.delete-page`, Delete). The
   crop menu (`win.crop`) is upstream's: None, A4, A5, A6, Letter, Legal,
@@ -526,7 +529,7 @@ close before the row is done:
 |---|---|---|---|
 | Header bar (R23.1) | Stop, Scan with its options, Export, the main menu | the same | |
 | Primary menu (R23.2) | Email…, Print…, Reorder Pages…; Preferences, Keyboard Shortcuts, Help, About | New Document, Reorder Pages; the kit's standard group; no entry ends in an ellipsis (R23.6) | email and print with M22.142; New Document, the action bar's too, in the menu as the workflow's verb |
-| Keys (R7.3) | Ctrl+N, Ctrl+1, Ctrl+F, Ctrl+M, Escape, `[`, `]`, `<`, `>`, Ctrl+C, Delete, Ctrl+S, Ctrl+E, Ctrl+P, F1, Ctrl+Q, Ctrl+,, Ctrl+? | the same less Ctrl+C, Ctrl+E and Ctrl+P, plus F10 and Ctrl+W | a key that does nothing is not offered |
+| Keys (R7.3) | Ctrl+N, Ctrl+1, Ctrl+F, Ctrl+M, Escape, `[`, `]`, `<`, `>`, Ctrl+C, Delete, Ctrl+S, Ctrl+E, Ctrl+P, F1, Ctrl+Q, Ctrl+,, Ctrl+? | the same less Ctrl+C, Ctrl+E and Ctrl+P, plus F10 and Ctrl+W; amended 2026-12-28 by the desktop's one key table (R23.9): the feeder's scan on Ctrl+2 (Ctrl+F finds), Save As on Shift+Ctrl+S, no key for a new document (Ctrl+N is New Window) | a key that does nothing is not offered |
 | Preferences (R23.10) | toggle groups and a scale | combo rows and a scale | |
 | Breakpoints (R23.7) | none | none: the window fits 360 by 294, the pages scrolled sideways | |
 | Help (R23.11) | `help:simple-scan`, upstream's help pages | F1 opens `desktop/document-scanner` | upstream's pages for the atomos Manual with M22.142 |

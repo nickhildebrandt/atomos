@@ -506,20 +506,17 @@ msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Asetamine"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Teksti suurendamine"
+msgid "Zoom In"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Teksti vähendamine"
+msgid "Zoom Out"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Suuruse lähtestamine"
+msgid "Reset Zoom"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"

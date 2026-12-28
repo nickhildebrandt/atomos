@@ -18,6 +18,7 @@ use atomos_archive::name::Refusal;
 use atomos_archive_manager_model::error::Error;
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::{acts, finality};
 use atomos_gettext::Message;
 
 /// The program's translation domain.
@@ -72,6 +73,9 @@ pub const EXTRACTING: Message = Message::new("Extracting the files from \u{201c}
 pub const ADDING: Message = Message::new("Adding the files to \u{201c}%s\u{201d}");
 /// While it deletes.
 pub const DELETING: Message = Message::new("Deleting the files from \u{201c}%s\u{201d}");
+/// What the delete dialog says of its choice: the desktop's one sentence of
+/// a final act.
+pub const CANNOT_BE_UNDONE: Message = finality::CANNOT_BE_UNDONE;
 /// While it renames.
 pub const RENAMING: Message = Message::new("Renaming the files in \u{201c}%s\u{201d}");
 /// While it saves under another name or type.
@@ -85,8 +89,9 @@ pub const GETTING_FILE_LIST: Message = Message::new("Getting the file list");
 
 /// The extraction's end.
 pub const EXTRACTED: Message = Message::new("Extraction completed successfully");
-/// Showing the extracted files.
-pub const SHOW_FILES: Label = Label::new("_Show the Files");
+/// Showing the extracted files: the catalogue's Show in Files, for
+/// upstream's "_Show the Files".
+pub const SHOW_FILES: Label = Label::command_of(acts::SHOW_IN_FILES);
 /// A new archive's end, `%s` its name.
 pub const CREATED: Message = Message::new("\u{201c}%s\u{201d} created successfully");
 /// Closing an alert.
@@ -279,63 +284,60 @@ pub const MEMBER_NOT_FILE: Message =
 /// The shortcuts dialog's sections and titles (`src/ui/help-overlay.ui`),
 /// after the kit's common rows: the archive's section.
 pub const SECTION_ARCHIVE: Message = Message::in_context(SHORTCUTS, "Archive");
-/// A new archive.
-pub const SHORTCUT_NEW: Label = Label::in_context(SHORTCUTS, "Create new archive");
 /// Opening an archive.
-pub const SHORTCUT_OPEN: Label = Label::in_context(SHORTCUTS, "Open an archive");
+pub const SHORTCUT_OPEN: Label = Label::name_of(acts::OPEN);
 /// Extracting.
-pub const SHORTCUT_EXTRACT: Label = Label::in_context(SHORTCUTS, "Extract files from the archive");
+pub const SHORTCUT_EXTRACT: Label = Label::name_of(acts::EXTRACT);
 /// Adding.
-pub const SHORTCUT_ADD: Label = Label::in_context(SHORTCUTS, "Add files to the archive");
+pub const SHORTCUT_ADD: Label = Label::in_context(SHORTCUTS, "Add Files to the Archive");
 /// Saving as.
-pub const SHORTCUT_SAVE_AS: Label = Label::in_context(SHORTCUTS, "Save with another name");
+pub const SHORTCUT_SAVE_AS: Label = Label::name_of(acts::SAVE_AS);
 /// Properties.
-pub const SHORTCUT_PROPERTIES: Label = Label::in_context(SHORTCUTS, "View archive properties");
+pub const SHORTCUT_PROPERTIES: Label = Label::name_of(acts::PROPERTIES);
 /// Renaming.
-pub const SHORTCUT_RENAME: Label =
-    Label::in_context(SHORTCUTS, "Rename file or folder in an archive");
+pub const SHORTCUT_RENAME: Label = Label::name_of(acts::RENAME);
 /// The view's section.
 pub const SECTION_VIEW: Message = Message::in_context(SHORTCUTS, "View");
 /// The sidebar.
 pub const SHORTCUT_SIDEBAR: Label = Label::in_context(
     SHORTCUTS,
-    "Display the tree view of the folders in the side pane",
+    "Display the Tree View of the Folders in the Side Pane",
 );
 /// Every file.
 pub const SHORTCUT_FLAT: Label = Label::in_context(
     SHORTCUTS,
-    "View the content of an archive as a list of files",
+    "View the Content of an Archive as a List of Files",
 );
 /// The folders.
 pub const SHORTCUT_AS_FOLDER: Label = Label::in_context(
     SHORTCUTS,
-    "View the content of an archive as a folder structure",
+    "View the Content of an Archive as a Folder Structure",
 );
 /// Reloading.
-pub const SHORTCUT_RELOAD: Label = Label::in_context(SHORTCUTS, "Refresh");
+pub const SHORTCUT_RELOAD: Label = Label::name_of(acts::REFRESH);
 /// The location.
-pub const SHORTCUT_LOCATION: Label = Label::in_context(SHORTCUTS, "Focus the location");
+pub const SHORTCUT_LOCATION: Label = Label::name_of(acts::ENTER_LOCATION);
 /// Going back, as the location bar's button says it.
-pub const SHORTCUT_BACK: Label = Label::new("Back");
+pub const SHORTCUT_BACK: Label = Label::name_of(acts::BACK);
 /// Going forward.
-pub const SHORTCUT_FORWARD: Label = Label::new("Forward");
+pub const SHORTCUT_FORWARD: Label = Label::name_of(acts::FORWARD);
 /// Going up.
-pub const SHORTCUT_UP: Label = Label::new("Up");
+pub const SHORTCUT_UP: Label = Label::name_of(acts::UP);
 /// Going to the archive's top.
-pub const SHORTCUT_HOME: Label = Label::new("Home");
+pub const SHORTCUT_HOME: Label = Label::name_of(acts::HOME);
 /// The common section.
 pub const SECTION_COMMON: Message = Message::in_context(SHORTCUTS, "Common");
 /// Finding.
-pub const SHORTCUT_FIND: Label = Label::in_context(SHORTCUTS, "Find");
+pub const SHORTCUT_FIND: Label = Label::name_of(acts::SEARCH);
 /// Selecting all.
-pub const SHORTCUT_SELECT_ALL: Label = Label::in_context(SHORTCUTS, "Select all");
+pub const SHORTCUT_SELECT_ALL: Label = Label::name_of(acts::SELECT_ALL);
 /// Selecting none.
-pub const SHORTCUT_DESELECT_ALL: Label = Label::in_context(SHORTCUTS, "Deselect all");
+pub const SHORTCUT_DESELECT_ALL: Label = Label::name_of(acts::SELECT_NONE);
 /// Deleting.
 pub const SHORTCUT_DELETE: Label =
-    Label::in_context(SHORTCUTS, "Delete files or folders from an archive");
+    Label::in_context(SHORTCUTS, "Delete Files or Folders From an Archive");
 /// Hidden files, as GNOME Files's shortcuts dialog says it.
-pub const SHORTCUT_HIDDEN: Label = Label::in_context(SHORTCUTS, "Show or hide hidden files");
+pub const SHORTCUT_HIDDEN: Label = Label::name_of(acts::SHOW_HIDDEN_FILES);
 
 /// Every label of the program's own -- a button's, a dialog's response,
 /// a menu's entry, a toast's or a banner's button -- marked so in its
@@ -382,6 +384,7 @@ fn operations() -> Vec<Message> {
         EXTRACTING,
         ADDING,
         DELETING,
+        CANNOT_BE_UNDONE,
         RENAMING,
         SAVING,
         TESTING,
@@ -476,7 +479,6 @@ fn outcomes() -> Vec<Message> {
 fn shortcuts() -> Vec<Message> {
     vec![
         SECTION_ARCHIVE,
-        SHORTCUT_NEW.message(),
         SHORTCUT_OPEN.message(),
         SHORTCUT_EXTRACT.message(),
         SHORTCUT_ADD.message(),

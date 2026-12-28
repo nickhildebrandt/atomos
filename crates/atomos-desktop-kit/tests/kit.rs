@@ -35,6 +35,8 @@ use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{LIVENESS, until_undrained, waited};
 use atomos_desktop_testkit::{accessibility, keys, picture, translations, warnings};
+use atomos_desktop_vocabulary::acts;
+use atomos_desktop_vocabulary::key::Key;
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_journal::message::desktop::APP_HELP_NOT_SHOWN;
@@ -51,9 +53,13 @@ const NOTHING: Message = Message::new("Nothing");
 /// The test app's own keys, after the kit's common rows: keys written
 /// out, an action without keys and keys nobody can read.
 static KEYS: [Shortcut; 3] = [
-    Shortcut::focused(GENERAL, Label::new("Undo"), &["<Control>z"]),
-    Shortcut::action(NOTHING, Label::new("No keys"), "app.nothing", &[]),
-    Shortcut::focused(NOTHING, Label::new("Unreadable keys"), &["<Bogus"]),
+    Shortcut::focused(GENERAL, Label::name_of(acts::UNDO), acts::UNDO.keys),
+    Shortcut::action(NOTHING, Label::new("No Keys"), "app.nothing", &[]),
+    Shortcut::focused(
+        NOTHING,
+        Label::new("Unreadable Keys"),
+        &[Key::named("Bogus")],
+    ),
 ];
 
 /// The program the tests make an app of.
@@ -681,7 +687,9 @@ fn shut_down() {
 fn tabbed() {
     // Ctrl+W is the tab's; the title bar's window.close keeps no key.
     let application = program::application(&TABBED, gio::ApplicationFlags::NON_UNIQUE);
-    assert!(actions_with_keys(&TABBED).contains(&("win.close-tab", &["<Control>w"][..])));
+    assert!(
+        actions_with_keys(&TABBED).contains(&("win.close-tab", &[Key::named("w").control()][..]))
+    );
     assert_eq!(
         application.accels_for_action("win.close-tab"),
         ["<Control>w"]
@@ -700,16 +708,20 @@ fn terminal() {
     assert_eq!(
         actions_with_keys(&TERMINAL),
         [
-            ("app.shortcuts", &["<Control>question"][..]),
-            ("app.commands", &["<Shift><Control>p"]),
-            ("app.help", &["<Control>F1"]),
-            ("app.preferences", &["<Control>comma"]),
-            ("win.close-tab", &["<Shift><Control>w"]),
-            ("app.quit", &["<Shift><Control>q"]),
+            ("app.shortcuts", &[Key::named("question").control()][..]),
+            ("app.commands", &[Key::named("p").control().shift()]),
+            ("app.help", &[Key::named("F1").control()]),
+            ("app.preferences", &[Key::named("comma").control()]),
+            ("win.close-tab", &[Key::named("w").control().shift()]),
+            ("app.quit", &[Key::named("q").control().shift()]),
         ]
     );
     for (action, keys) in actions_with_keys(&TERMINAL) {
-        assert_eq!(application.accels_for_action(action), keys, "{action}");
+        assert_eq!(
+            application.accels_for_action(action),
+            shortcuts::accelerators(keys),
+            "{action}"
+        );
     }
 }
 
@@ -728,26 +740,25 @@ fn common_actions() {
     assert_eq!(
         actions_with_keys(&PROGRAM),
         [
-            ("app.shortcuts", &["<Control>question"][..]),
-            ("app.commands", &["<Shift><Control>p"]),
-            ("app.help", &["F1"]),
-            ("app.preferences", &["<Control>comma"]),
-            ("window.close", &["<Control>w"]),
-            ("app.quit", &["<Control>q"]),
+            ("app.shortcuts", &[Key::named("question").control()][..]),
+            ("app.commands", &[Key::named("p").control().shift()]),
+            ("app.help", &[Key::named("F1")]),
+            ("app.preferences", &[Key::named("comma").control()]),
+            ("window.close", &[Key::named("w").control()]),
+            ("app.quit", &[Key::named("q").control()]),
         ]
     );
     for (action, keys) in actions_with_keys(&PROGRAM) {
-        assert_eq!(application.accels_for_action(action), keys, "{action}");
+        assert_eq!(
+            application.accels_for_action(action),
+            shortcuts::accelerators(keys),
+            "{action}"
+        );
     }
-    let whole = shortcuts::table(&PROGRAM);
-    let table: Vec<keys::Row<'_>> = whole
-        .iter()
-        .map(|row| (row.accelerated(), row.keys))
-        .collect();
     // The whole table keeps the rules but for the test's unreadable key.
     assert_eq!(
-        keys::violations(&application, &table),
-        ["a key without an action: \"<Bogus\" is no key"]
+        keys::violations(&application, &PROGRAM),
+        ["a key without an action: \"Bogus\" is no key"]
     );
     application.activate_action("quit", None);
 }
@@ -1095,6 +1106,10 @@ fn labels_set() {
     let button = gtk::Button::new();
     label::set_button(&button, Label::new("_Open"), worded);
     assert_eq!(button.label().as_deref(), Some("<_Open>"));
+    let text = gtk::Label::new(None);
+    label::set_text(&text, Label::new("_Restart"), worded);
+    assert_eq!(text.label(), "<_Restart>");
+    assert!(text.uses_underline());
     let chooser = gtk::FileDialog::new();
     label::set_accept_label(&chooser, Label::new("_Select"), worded);
     assert_eq!(chooser.accept_label().as_deref(), Some("<_Select>"));
@@ -1921,14 +1936,7 @@ fn launched_settings() -> gio::Settings {
 }
 
 /// The titles and keys of `rows`, in English.
-fn rows_of(
-    rows: &[Shortcut],
-) -> Vec<(
-    &'static str,
-    &'static str,
-    Option<&'static str>,
-    Vec<&'static str>,
-)> {
+fn rows_of(rows: &[Shortcut]) -> Vec<(&'static str, &'static str, Option<&'static str>, Vec<Key>)> {
     rows.iter()
         .map(|row| {
             (
@@ -1951,32 +1959,42 @@ fn common_rows() {
                 "General",
                 "Keyboard Shortcuts",
                 Some("app.shortcuts"),
-                vec!["<Control>question"]
+                vec![Key::named("question").control()]
             ),
             (
                 "General",
                 "Search Commands",
                 Some("app.commands"),
-                vec!["<Shift><Control>p"]
+                vec![Key::named("p").control().shift()]
             ),
-            ("General", "Show Help", Some("app.help"), vec!["F1"]),
-            ("General", "Main Menu", None, vec!["F10"]),
+            (
+                "General",
+                "Show Help",
+                Some("app.help"),
+                vec![Key::named("F1")]
+            ),
+            ("General", "Main Menu", None, vec![Key::named("F10")]),
             (
                 "General",
                 "Show Preferences",
                 Some("app.preferences"),
-                vec!["<Control>comma"]
+                vec![Key::named("comma").control()]
             ),
             (
                 "General",
                 "Close Window",
                 Some("window.close"),
-                vec!["<Control>w"]
+                vec![Key::named("w").control()]
             ),
-            ("General", "Quit", Some("app.quit"), vec!["<Control>q"]),
+            (
+                "General",
+                "Quit",
+                Some("app.quit"),
+                vec![Key::named("q").control()]
+            ),
         ]
     );
-    // No preferences, no row; a tab's close says so; a terminal's keys.
+    // No preferences, no row.
     assert_eq!(
         rows_of(&shortcuts::common(&PLAIN))
             .iter()
@@ -1991,32 +2009,7 @@ fn common_rows() {
             "Quit"
         ]
     );
-    assert_eq!(
-        rows_of(&shortcuts::common(&TERMINAL))[5..],
-        [
-            (
-                "General",
-                "Close Tab",
-                Some("win.close-tab"),
-                vec!["<Shift><Control>w"]
-            ),
-            (
-                "General",
-                "Quit",
-                Some("app.quit"),
-                vec!["<Shift><Control>q"]
-            ),
-        ]
-    );
-    assert_eq!(
-        rows_of(&shortcuts::common(&TERMINAL))[2],
-        (
-            "General",
-            "Show Help",
-            Some("app.help"),
-            vec!["<Control>F1"]
-        )
-    );
+    terminal_rows();
     // The whole table: the common rows, then the app's own; the dialog's
     // first section holds both the common rows and the app's general one.
     let whole = shortcuts::table(&PROGRAM);
@@ -2045,26 +2038,66 @@ fn common_rows() {
     }
 }
 
+/// A terminal's common rows: a tab's close says so, and its keys are a
+/// terminal's, which leave the program in it its own.
+fn terminal_rows() {
+    assert_eq!(
+        rows_of(&shortcuts::common(&TERMINAL))[5..],
+        [
+            (
+                "General",
+                "Close Tab",
+                Some("win.close-tab"),
+                vec![Key::named("w").control().shift()]
+            ),
+            (
+                "General",
+                "Quit",
+                Some("app.quit"),
+                vec![Key::named("q").control().shift()]
+            ),
+        ]
+    );
+    assert_eq!(
+        rows_of(&shortcuts::common(&TERMINAL))[2],
+        (
+            "General",
+            "Show Help",
+            Some("app.help"),
+            vec![Key::named("F1").control()]
+        )
+    );
+}
+
 fn widget_rows() {
     // A row of a widget's class holds its parts, and says the application
     // holds no accelerator for it; an application's row says its action.
     let bound = Shortcut::bound(
         NOTHING,
-        Label::new("Duplicate the line"),
+        Label::new("Duplicate the Line"),
         "view",
         "view.duplicate-line",
-        &["<Control>d"],
+        const { &[Key::named("d").control()] },
     );
     assert_eq!(bound.section, NOTHING);
-    assert_eq!(bound.title, Label::new("Duplicate the line"));
+    assert_eq!(bound.title, Label::new("Duplicate the Line"));
     assert_eq!(bound.scope, shortcuts::Scope::Widget("view"));
     assert_eq!(bound.action, Some("view.duplicate-line"));
-    assert_eq!(bound.keys, &["<Control>d"]);
+    assert_eq!(bound.keys, &[Key::named("d").control()]);
     assert_eq!(bound.accelerated(), None);
-    let undo = Shortcut::action(NOTHING, Label::new("Undo"), "win.undo", &["<Control>z"]);
+    let undo = Shortcut::action(
+        NOTHING,
+        Label::new("Undo"),
+        "win.undo",
+        const { &[Key::named("z").control()] },
+    );
     assert_eq!(undo.scope, shortcuts::Scope::Application);
     assert_eq!(undo.accelerated(), Some("win.undo"));
-    let escape = Shortcut::focused(NOTHING, Label::new("Leave"), &["Escape"]);
+    let escape = Shortcut::focused(
+        NOTHING,
+        Label::new("Leave"),
+        const { &[Key::named("Escape")] },
+    );
     assert_eq!(escape.scope, shortcuts::Scope::Built);
     assert_eq!(escape.accelerated(), None);
     // The kit sets the application's row as accelerators, and the widget's

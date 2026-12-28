@@ -334,12 +334,6 @@ msgstr "Φάκελος"
 msgid "Open a Document"
 msgstr "Άνοιγμα εγγράφου"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Δημιουργήστε ένα νέο έγγραφο (Ctrl+N) ή ανοίξτε ένα υπάρχον (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Νέο κενό αρχείο"
-
 msgid "_New Window"
 msgstr "_Νέο παράθυρο"
 
@@ -588,6 +582,10 @@ msgstr "Διαβάστηκε μόνο εν μέρει και δεν υπάρχε
 msgid "Could not run “%s”"
 msgstr "Αδυναμία εκτέλεσης του «%s»"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Απόρριψη αλλαγών στο \"%s\";"
@@ -608,9 +606,6 @@ msgstr "Αποτυχία αποθήκευσης εγγράφου"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Αρχείο: %s"
-
-msgid "Fullscreen"
-msgstr "Πλήρης οθόνη"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -738,8 +733,8 @@ msgstr "Δεν ήταν δυνατή η διατήρηση των μη αποθ�
 msgid "There are unsaved documents"
 msgstr "Υπάρχουν μη αποθηκευμένα έγγραφα"
 
-msgid "This action cannot be undone"
-msgstr "Αυτή η ενέργεια δεν μπορεί να αναιρεθεί"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -751,9 +746,6 @@ msgstr "Αφαίρεση κενών στο τέλος των γραμμών"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "Οι μη αποθηκευμένες αλλαγές θα χαθούν οριστικά."
 
 msgid "View and edit text files"
 msgstr "Προβολή και επεξεργασία αρχείων κειμένου"
@@ -809,16 +801,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "Δεν ήταν δυνατή η αυτόματη αποθήκευση του «%s», και θα αποθηκεύεται ξανά αυτόματα μόλις αποθηκευτεί χειροκίνητα: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Αναζήτηση για άνοιγμα εγγράφου"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "Αναζήτηση για άνοιγμα φακέλου"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Αντιγραφή όλων στο πρόχειρο"
 
 msgctxt "shortcut window"
@@ -826,35 +813,31 @@ msgid "Copy and Paste"
 msgstr "Αντιγραφή και επικόλληση"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Αντιγραφή επιλεγμένου κειμένου στο πρόχειρο"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Αποκοπή επιλεγμένου κειμένου στο πρόχειρο"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Μείωση αριθμού στον δρομέα"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Διαγραφή από τον δρομέα μέχρι το τέλος της παραγράφου"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Διαγραφή από τον δρομέα μέχρι την αρχή της παραγράφου"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Διαγραφή από τον δρομέα μέχρι το τέλος της λέξης"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Διαγραφή από τον δρομέα μέχρι την αρχή της λέξης"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Διαγραφή της τρέχουσας γραμμής"
 
 msgctxt "shortcut window"
@@ -865,9 +848,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Έγγραφα"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "Διπλασιασμός της τρέχουσας ή των επιλεγμένων γραμμών"
 
 msgctxt "shortcut window"
@@ -875,64 +857,59 @@ msgid "Editing"
 msgstr "Επεξεργασία"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Εύρεση αρχείων κατά όνομα"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Εύρεση/Αντικατάσταση"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "Πλήρης οθόνη"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Μετάβαση στη γραμμή"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Αύξηση αριθμού στον δρομέα"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Εισαγωγή emoji στο κείμενο"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Μετακίνηση προς τα κάτω των τρεχουσών ή επιλεγμένων γραμμών"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Μετακίνηση προς τα επάνω των τρεχουσών ή επιλεγμένων γραμμών"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Μετακίνηση εγγράφου σε νέο παράθυρο"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Μετακίνηση στην αρχή του εγγράφου"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Μετακίνηση στο τέλος του εγγράφου"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Μετακίνηση στο τέλος της επόμενης παραγράφου"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Μετακίνηση στην επόμενη καρτέλα"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Μετακίνηση στην προηγούμενη καρτέλα"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Μετακίνηση στην έναρξη της προηγούμενης παραγράφου"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "Μετακίνηση σε καρτέλα με βάση τον αριθμό της"
 
 msgctxt "shortcut window"
@@ -940,20 +917,32 @@ msgid "Movements"
 msgstr "Μετακινήσεις"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Νέο έγγραφο"
+msgid "New Tab"
+msgstr "Νέα καρτέλα"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Νέο παράθυρο"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "Άνοιγμα ιδιοτήτων εγγράφου"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Επικόλληση κειμένου από το πρόχειρο"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "Άνοιγμα φακέλου"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
@@ -961,24 +950,28 @@ msgid "Print"
 msgstr "Εκτύπωση (PrtScn)"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Επανάληψη προηγούμενης εντολής"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Αναδιάταξη μετά την επόμενη καρτέλα"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Αναδιάταξη πριν την προηγούμενη καρτέλα"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Επαναφορά εστίασης"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Επαναφορά καρτέλας που έκλεισε πρόσφατα"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -989,49 +982,44 @@ msgid "Save As"
 msgstr "Αποθήκευση ως"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Αναζήτηση και αντικατάσταση μέσα στο κείμενο"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Αναζήτηση μέσα στο έγγραφο"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Επιλογή όλων"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Επιλογή τρέχουσας γραμμής"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Επιλογές"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "Εναλλαγή πλαισίου φακέλου"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Εναλλαγή αντικατάστασης"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "Εναλλαγή αναδίπλωσης κειμένου"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Εναλλαγή ορατότητας του δρομέα εισαγωγής"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Αναίρεση και επαναφορά"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Αναίρεση προηγούμενης εντολής"
 
 msgctxt "shortcut window"
 msgid "Windows"

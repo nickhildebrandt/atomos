@@ -11,6 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_vocabulary::key::Key;
 use atomos_namespace::ReverseDomainName;
 
 use crate::application::{self, Application};
@@ -234,19 +235,17 @@ pub enum Keyboard {
 
 impl Keyboard {
     /// The keys of quitting, closing and the manual, in this writing.
-    pub(crate) const fn keys(
-        self,
-    ) -> (
-        &'static [&'static str],
-        &'static [&'static str],
-        &'static [&'static str],
-    ) {
+    pub(crate) const fn keys(self) -> (&'static [Key], &'static [Key], &'static [Key]) {
         match self {
-            Self::Application => (&["<Control>q"], &["<Control>w"], &["F1"]),
+            Self::Application => (
+                const { &[Key::named("q").control()] },
+                const { &[Key::named("w").control()] },
+                const { &[Key::named("F1")] },
+            ),
             Self::Terminal => (
-                &["<Shift><Control>q"],
-                &["<Shift><Control>w"],
-                &["<Control>F1"],
+                const { &[Key::named("q").control().shift()] },
+                const { &[Key::named("w").control().shift()] },
+                const { &[Key::named("F1").control()] },
             ),
         }
     }

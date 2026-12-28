@@ -823,6 +823,12 @@ msgstr "Lėčiausias"
 msgid "_Undo"
 msgstr "_Atšaukti"
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
@@ -960,33 +966,12 @@ msgid "Delete the Selected Items"
 msgstr "Ištrinti pažymėtus elementus"
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Pasaulio laikrodžiai"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Pridėti pasaulio laikrodį"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Žadintuvas"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Pridėti žadintuvą"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Chronometras"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Atstatyti"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr "Naujas chronometras"
+msgid "Pause"
+msgstr "Pristabdyti"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -995,10 +980,6 @@ msgstr "Laikmatis"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Pristabdyti viską"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Naujas laikmatis"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

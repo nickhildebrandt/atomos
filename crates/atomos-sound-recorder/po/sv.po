@@ -99,8 +99,8 @@ msgstr "Ta bort inspelning"
 msgid "Rename"
 msgstr "Byt namn"
 
-msgid "Delete"
-msgstr "Ta bort"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Spola bakåt 10s"
@@ -114,8 +114,8 @@ msgstr "Gör paus"
 msgid "Seek 10s Forward"
 msgstr "Spola framåt 10s"
 
-msgid "Export"
-msgstr "Exportera"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
@@ -394,9 +394,9 @@ msgstr "Spela in ljud via mikrofonen och spela upp det"
 msgid "_About Sound Recorder"
 msgstr "_Om Ljudinspelare"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "”%s” togs bort"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Ångra"
@@ -414,11 +414,8 @@ msgstr "Ingen mikrofon är ansluten"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Ingen ljudtjänst körs, så ingen mikrofon kan hittas"
 
-msgid "Export Recording"
-msgstr "Exportera inspelning"
-
-msgid "_Export"
-msgstr "_Exportera"
+msgid "_Save"
+msgstr "Spara"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -489,8 +486,8 @@ msgid "Rename"
 msgstr "Byt namn"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Exportera"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"

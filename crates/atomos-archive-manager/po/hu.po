@@ -450,6 +450,9 @@ msgstr "Fájlok hozzáadása ehhez: „%s”"
 msgid "Deleting the files from “%s”"
 msgstr "Fájlok törlése innen: „%s”"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Fájlok átnevezése itt: „%s”"
@@ -472,8 +475,8 @@ msgstr "Fájllista lekérése"
 msgid "Extraction completed successfully"
 msgstr "A kibontás sikeresen befejeződött"
 
-msgid "_Show the Files"
-msgstr "_Fájlok megjelenítése"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -759,65 +762,70 @@ msgid "Archive"
 msgstr "Archívum"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Archívum létrehozása"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Archívum megnyitása"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Fájlok kibontása az archívumból"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Fájlok hozzáadása az archívumhoz"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Mentés más néven"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Archívum tulajdonságainak megtekintése"
+msgid "Properties"
+msgstr "Tulajdonságok"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Fájl vagy mappa átnevezése egy archívumban"
+msgid "Rename"
+msgstr "Átnevezés"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Nézet"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "A mappák fanézetének megjelenítése az oldalpanelen"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Egy archívum tartalmának megtekintése fájlok listájaként"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Egy archívum tartalmának megtekintése mappaszerkezetként"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Rejtett fájlok megjelenítése vagy elrejtése"
+msgid "Show Hidden Files"
+msgstr "Rejtett fájlok megjelenítése"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Frissítés"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Fókuszálás a helyre"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Vissza"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Előre"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Fel"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Saját mappa"
 
@@ -826,19 +834,19 @@ msgid "Common"
 msgstr "Közös"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "Keresés"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Összes kijelölése"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Kijelölés megszüntetése"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Fájlok vagy mappák törlése egy archívumból"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

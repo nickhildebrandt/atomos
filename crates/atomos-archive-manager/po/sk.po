@@ -451,6 +451,9 @@ msgstr "Pridávajú sa súbory do „%s“"
 msgid "Deleting the files from “%s”"
 msgstr "Odstraňujú sa súbory z „%s“"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Premenovávajú sa súbory v „%s“"
@@ -473,8 +476,8 @@ msgstr "Získava sa zoznam súborov"
 msgid "Extraction completed successfully"
 msgstr "Rozbaľovanie bolo úspešne dokončené"
 
-msgid "_Show the Files"
-msgstr "_Zobraziť súbory"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -762,65 +765,70 @@ msgid "Archive"
 msgstr "Archív"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Vytvorenie nového archívu"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Otvorenie archívu"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Rozbalenie súborov z archívu"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Pridanie súborov do archívu"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Uloženie s iným názvom"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Zobrazenie vlastností archívu"
+msgid "Properties"
+msgstr "Vlastnosti"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Premenovanie súboru alebo priečinku v archíve"
+msgid "Rename"
+msgstr "Premenovanie"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Zobrazenie"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Prepnutie na stromové zobrazenie priečinkov v postrannom paneli"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Zobrazenie obsahu archívu ako zoznam súborov"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Zobrazenie obsahu archívu ako štruktúru priečinkov"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Zobrazenie/skrytie skrytých súborov"
+msgid "Show Hidden Files"
+msgstr "Zobrazí skryté súbory"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Obnovenie"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Zameranie na umiestnenie"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Späť"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Dopredu"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Nahor"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Domov"
 
@@ -829,19 +837,19 @@ msgid "Common"
 msgstr "Spoločné"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "Nájdenie"
+msgid "Search"
+msgstr "Vyhľadať"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Výber všetkého"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Zrušenie výberu všetkého"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Odstránenie súborov alebo priečinkov z archívu"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

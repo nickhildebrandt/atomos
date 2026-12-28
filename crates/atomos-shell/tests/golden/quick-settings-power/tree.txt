@@ -19,16 +19,16 @@ Window GtkWindow
             Label GtkLabel "Power Off" [named]
           Button GtkButton
             Generic GtkBox
-              Label GtkLabel "Suspend" [named]
+              Label GtkLabel "_Suspend" [named]
           Button GtkButton
             Generic GtkBox
-              Label GtkLabel "Restart\u{2026}" [named]
+              Label GtkLabel "_Restart" [named]
           Button GtkButton
             Generic GtkBox
-              Label GtkLabel "Power Off\u{2026}" [named]
+              Label GtkLabel "_Power Off" [named]
           Separator GtkSeparator
           Button GtkButton
-            Label GtkLabel "Log Out\u{2026}" [named]
+            Label GtkLabel "_Log Out" [named]
       Generic GtkBox
         Button GtkButton [named]
           Presentation GtkImage

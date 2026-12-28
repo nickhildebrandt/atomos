@@ -689,13 +689,17 @@ msgctxt "shortcuts dialog"
 msgid "Search"
 msgstr "Søk"
 
-msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
-msgstr "Gå til forrige side"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Cancel search"
+msgid "Cancel Search"
 msgstr "Avbryt søk"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Søk"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

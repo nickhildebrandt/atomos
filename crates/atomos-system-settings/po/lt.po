@@ -690,13 +690,17 @@ msgctxt "shortcuts dialog"
 msgid "Search"
 msgstr "Paieška"
 
-msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
-msgstr "Grįžti į ankstesnį skydelį"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Cancel search"
+msgid "Cancel Search"
 msgstr "Atsisakyti paieškos"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Paieška"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

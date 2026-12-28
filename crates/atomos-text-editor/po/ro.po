@@ -334,12 +334,6 @@ msgstr "Dosar"
 msgid "Open a Document"
 msgstr "Deschide un document"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Creează un document nou (Ctrl+N) sau deschide unul existent (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "Fișier _nou gol"
-
 msgid "_New Window"
 msgstr "_Fereastră nouă"
 
@@ -591,6 +585,10 @@ msgstr "A putut fi citit doar parțial și nu mai există: se salvează doar par
 msgid "Could not run “%s”"
 msgstr "Nu s-a putut executa „%s”"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Nu se salvează modificările la „%s”?"
@@ -611,9 +609,6 @@ msgstr "Nu s-a putut salva documentul"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Fișier: %s"
-
-msgid "Fullscreen"
-msgstr "Pe tot ecranul"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -741,8 +736,8 @@ msgstr "Modificările nesalvate din „%s” nu au putut fi păstrate: %s"
 msgid "There are unsaved documents"
 msgstr "Există documente nesalvate"
 
-msgid "This action cannot be undone"
-msgstr "Această acțiune nu poate fi anulată"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -754,9 +749,6 @@ msgstr "Elimină spațiile de la sfârșitul rândurilor"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "Modificările nesalvate vor fi pierdute definitiv."
 
 msgid "View and edit text files"
 msgstr "Vizualizează și modifică fișiere care conțin text"
@@ -812,16 +804,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "„%s” nu a putut fi salvat automat și va fi salvat din nou automat după ce este salvat manual: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Navighează pentru a deschide un document"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "Navighează pentru a deschide un dosar"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Copiază tot"
 
 msgctxt "shortcut window"
@@ -829,35 +816,31 @@ msgid "Copy and Paste"
 msgstr "Copiază și lipește"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Copiază textul selecționat"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Taie textul selecționat"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Scade o unitate din numărul de sub cursor"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Șterge de la cursor până la sfârșitul paragrafului"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Șterge de la cursor până la începutul paragrafului"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Șterge de la cursor până la sfârșitul cuvântului"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Șterge de la cursor până la începutul cuvântului"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Șterge rândul actual"
 
 msgctxt "shortcut window"
@@ -868,9 +851,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Documente"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "Duplică rândul actual sau rândurile selectate"
 
 msgctxt "shortcut window"
@@ -878,64 +860,59 @@ msgid "Editing"
 msgstr "Modificare"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Caută documente după nume"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Caută/Înlocuiește"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "Pe tot ecranul"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Du-te la rândul"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Adaugă o unitate la numărul de sub cursor"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Introduce emoji în document"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Mută în jos liniile curente sau selectate"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Mută în sus liniile curente sau selectate"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Mută documentul în fereastra nouă"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Mută la începutul documentului"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Mută la sfârșitul documentului"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Mută la sfârșitul paragrafului următor"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Mută în fila următoare"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Mută în fila precedentă"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Mută la începutul paragrafului anterior"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "Mută la fila cu numărul dat"
 
 msgctxt "shortcut window"
@@ -943,20 +920,32 @@ msgid "Movements"
 msgstr "Mutări"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Document nou"
+msgid "New Tab"
+msgstr "Filă nouă"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Fereastră nouă"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "Deschide proprietățile documentului"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Lipește textul copiat"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "Deschide dosarul"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
@@ -964,24 +953,28 @@ msgid "Print"
 msgstr "Tipărește"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Repetă comanda precedentă"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Mută după fila următoare"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Mută după fila precedentă"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Zoom inițial"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Deschide fila închisă anterior"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -992,49 +985,44 @@ msgid "Save As"
 msgstr "Salvează cu nume"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Caută și înlocuiește în document"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Caută în document"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Selecționează tot"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Selecționează rândul actual"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selecții"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "Arată/Ascunde panoul dosarului"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Activează/Dezactivează suprascrierea"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "Automat pe un rând nou Activ/Inactiv"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Arată/Ascunde cursorul"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Anulează și Repetă"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Anulează comanda precedentă"
 
 msgctxt "shortcut window"
 msgid "Windows"

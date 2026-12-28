@@ -167,8 +167,8 @@ msgstr "_Skanna"
 msgid "Main Menu"
 msgstr "Huvudmeny"
 
-msgid "Export"
-msgstr "Exportera"
+msgid "Save As"
+msgstr "Spara som"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -556,9 +556,6 @@ msgstr "Skanna in en enstaka sida"
 msgid "Scan Multiple Pages"
 msgstr "Skanna in flera sidor"
 
-msgid "Save As"
-msgstr "Spara som"
-
 msgid "_Save"
 msgstr "_Spara"
 
@@ -580,8 +577,11 @@ msgstr "Dokumentet sparades"
 msgid "Save current document?"
 msgstr "Spara aktuellt dokument?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Om du inte sparar så kommer ändringarna att gå förlorade."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Spara dokument innan du avslutar?"
@@ -596,7 +596,7 @@ msgstr "En fil med namnet ”%s” finns redan.  Vill du ersätta den?"
 msgid "_Replace"
 msgstr "E_rsätt"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "A_vsluta utan att spara"
 
 msgid "_Cancel"
@@ -635,16 +635,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Ändra sidordning"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Kombinera sidor"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Kombinera sidor (omvänt)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Vänd udda sidor upp och ner"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Vänd jämna sidor upp och ner"
 
 msgid "Reverse"
@@ -694,7 +694,7 @@ msgid "Scan a Single Page"
 msgstr "Skanna in en enstaka sida"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Skanna in alla sidor från dokumentmataren"
 
 msgctxt "shortcut window"
@@ -726,12 +726,8 @@ msgid "Delete Page"
 msgstr "Ta bort sida"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Starta nytt dokument"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Spara inläst dokument"
+msgid "Save As"
+msgstr "Spara som"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

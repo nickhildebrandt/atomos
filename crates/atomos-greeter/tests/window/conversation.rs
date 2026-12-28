@@ -128,7 +128,7 @@ fn the_people_are_listed_by_their_names() {
     assert!(rig.window.not_listed_button().is_visible());
     assert_eq!(
         rig.window.not_listed_button().label().as_deref(),
-        Some("Not listed?")
+        Some("Not Listed?")
     );
     assert!(rig.peer.quiet());
 }

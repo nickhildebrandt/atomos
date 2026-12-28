@@ -22,6 +22,8 @@
 //! [`Keyboard::Terminal`]: atomos_desktop_kit::program::Keyboard::Terminal
 
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_vocabulary::acts;
+use atomos_desktop_vocabulary::key::Key;
 
 use crate::messages;
 
@@ -32,94 +34,107 @@ pub static TABLE: [Shortcut; 16] = [
         messages::SECTION_APPLICATION,
         messages::SHORTCUT_NEW_WINDOW,
         "win.new-window",
-        &["<Shift><Control>n"],
+        &[Key::named("n").control().shift()],
     ),
     Shortcut::action(
         messages::SECTION_TERMINAL,
         messages::SHORTCUT_FIND,
         "win.find",
-        &["<Shift><Control>f"],
+        &[Key::named("f").control().shift()],
     ),
     Shortcut::action(
         messages::SECTION_TERMINAL,
         messages::SHORTCUT_COPY,
         "term.copy",
-        &["<Shift><Control>c"],
+        &[Key::named("c").control().shift()],
     ),
     Shortcut::action(
         messages::SECTION_TERMINAL,
         messages::SHORTCUT_PASTE,
         "term.paste",
-        &["<Shift><Control>v"],
+        &[Key::named("v").control().shift()],
     ),
     Shortcut::action(
         messages::SECTION_TERMINAL,
         messages::SHORTCUT_ZOOM_IN,
         "app.zoom-in",
-        &["<Control>plus", "<Control>equal", "<Control>KP_Add"],
+        acts::ZOOM_IN.keys,
     ),
     Shortcut::action(
         messages::SECTION_TERMINAL,
         messages::SHORTCUT_ZOOM_OUT,
         "app.zoom-out",
-        &["<Control>minus", "<Control>KP_Subtract"],
+        acts::ZOOM_OUT.keys,
     ),
     Shortcut::action(
         messages::SECTION_TERMINAL,
         messages::SHORTCUT_ZOOM_NORMAL,
         "app.zoom-normal",
-        &["<Control>0", "<Control>KP_0"],
+        acts::RESET_ZOOM.keys,
     ),
     Shortcut::action(
         messages::SECTION_TABS,
         messages::SHORTCUT_NEW_TAB,
         "win.new-tab",
-        &["<Shift><Control>t"],
+        &[Key::named("t").control().shift()],
     ),
     Shortcut::action(
         messages::SECTION_TABS,
         messages::SHORTCUT_SHOW_ALL_TABS,
         "overview.open",
-        &["<Shift><Control>o"],
+        &[Key::named("o").control().shift()],
     ),
     Shortcut::focused(
         messages::SECTION_TABS,
         messages::SHORTCUT_NEXT_TAB,
-        &["<Control>Page_Down", "<Control>Tab"],
+        &[
+            Key::named("Page_Down").control(),
+            Key::named("Tab").control(),
+        ],
     ),
     Shortcut::focused(
         messages::SECTION_TABS,
         messages::SHORTCUT_PREVIOUS_TAB,
-        &["<Control>Page_Up", "<Shift><Control>Tab"],
+        &[
+            Key::named("Page_Up").control(),
+            Key::named("Tab").control().shift(),
+        ],
     ),
     Shortcut::focused(
         messages::SECTION_TABS,
         messages::SHORTCUT_MOVE_LEFT,
-        &["<Shift><Control>Page_Up"],
+        &[Key::named("Page_Up").control().shift()],
     ),
     Shortcut::focused(
         messages::SECTION_TABS,
         messages::SHORTCUT_MOVE_RIGHT,
-        &["<Shift><Control>Page_Down"],
+        &[Key::named("Page_Down").control().shift()],
     ),
     Shortcut::focused(
         messages::SECTION_TABS,
         messages::SHORTCUT_SWITCH_TAB,
         &[
-            "<Alt>1", "<Alt>2", "<Alt>3", "<Alt>4", "<Alt>5", "<Alt>6", "<Alt>7", "<Alt>8",
-            "<Alt>9",
+            Key::named("1").alt(),
+            Key::named("2").alt(),
+            Key::named("3").alt(),
+            Key::named("4").alt(),
+            Key::named("5").alt(),
+            Key::named("6").alt(),
+            Key::named("7").alt(),
+            Key::named("8").alt(),
+            Key::named("9").alt(),
         ],
     ),
     Shortcut::focused(
         messages::SECTION_TABS,
         messages::SHORTCUT_SWITCH_TAB_10,
-        &["<Alt>0"],
+        &[Key::named("0").alt()],
     ),
     Shortcut::action(
         messages::SECTION_WINDOW,
         messages::SHORTCUT_FULLSCREEN,
         "win.toggle-fullscreen",
-        &["<Shift><Control>F11"],
+        &[Key::named("F11").control().shift()],
     ),
 ];
 

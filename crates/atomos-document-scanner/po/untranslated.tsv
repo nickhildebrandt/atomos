@@ -7,3 +7,5 @@
 	_Move Left	new in the port's page context menu (R23.18): upstream's page menu's Move Left, given an access key
 	Move Ri_ght	new in the port's page context menu (R23.18): upstream's page menu's Move Right, given an access key
 	_Delete	new in the port's page context menu (R23.18): upstream's page menu's Delete, given an access key
+	Unsaved changes are lost.	new in the port: what goes, said before the desktop's one sentence of a final act, under the questions before a document with changes is dropped, for upstream's "If you don’t save, changes will be permanently lost."
+	This cannot be undone.	new in the port: the desktop's one sentence of a final act (atomos_desktop_vocabulary::finality), under the questions before a document with changes is dropped, for upstream's "If you don’t save, changes will be permanently lost."

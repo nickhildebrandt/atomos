@@ -85,7 +85,7 @@ msgstr ""
 msgid "Rename"
 msgstr ""
 
-msgid "Delete"
+msgid "Move to Trash"
 msgstr ""
 
 msgid "Seek 10s Backward"
@@ -100,7 +100,7 @@ msgstr ""
 msgid "Seek 10s Forward"
 msgstr ""
 
-msgid "Export"
+msgid "Save As"
 msgstr ""
 
 msgid "More Options"
@@ -336,8 +336,8 @@ msgstr ""
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
 msgstr ""
 
 msgid "Undo"
@@ -353,10 +353,7 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr ""
-
-msgid "_Export"
+msgid "_Save"
 msgstr ""
 
 msgid "The recording failed"
@@ -419,7 +416,7 @@ msgid "Rename"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Export"
+msgid "Save As"
 msgstr ""
 
 msgctxt "shortcut window"

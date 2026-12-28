@@ -50,9 +50,6 @@ msgstr "Rezultati pretrage aplikacija"
 msgid "No results"
 msgstr "Nema rezultata"
 
-msgid "Dash"
-msgstr "Pokretač"
-
 msgid "Top Bar"
 msgstr "Gornja traka"
 
@@ -79,18 +76,6 @@ msgstr "Izbornik isključivanja"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Isključivanje"
-
-msgid "Suspend"
-msgstr "Suspendiraj"
-
-msgid "Restart…"
-msgstr "Ponovno pokreni…"
-
-msgid "Power Off…"
-msgstr "Isključivanje…"
-
-msgid "Log Out…"
-msgstr "Odjava…"
 
 msgid "Volume"
 msgstr "Glasnoća zvuka"
@@ -299,6 +284,9 @@ msgstr "Neuspješno pokretanje “%s”"
 msgid "%d%%"
 msgstr "%d %%"
 
+msgid "Dock"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
@@ -312,9 +300,9 @@ msgstr "Utišaj"
 msgid "Unmute"
 msgstr "Uključi zvuk"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Keep awake turned on in the quick settings"
-msgstr "Održavanje budnim uključeno je u brzim postavkama"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
@@ -325,3 +313,15 @@ msgstr "Nije dopušteno na ovom računalu"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Računalo nije odgovorilo"
+
+msgid "_Suspend"
+msgstr "Suspendiraj"
+
+msgid "_Restart"
+msgstr "Ponovno pokreni"
+
+msgid "_Power Off"
+msgstr "Isključivanje"
+
+msgid "_Log Out"
+msgstr "Odjava"

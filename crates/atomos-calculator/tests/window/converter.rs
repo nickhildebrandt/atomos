@@ -320,7 +320,9 @@ pub(crate) fn multiples_of_pi() {
     let (window, converter) = converting("angle", "radian", "degree");
     let (from_entry, _) = entries(&converter);
     focus(&from_entry);
-    assert!(key(&from_entry, Key::p, ModifierType::CONTROL_MASK));
+    // Ctrl+P, upstream's pi, is Print across the desktop (R23.9).
+    assert!(!key(&from_entry, Key::p, ModifierType::CONTROL_MASK));
+    entered(&window, PI);
     assert_eq!(converter.texts(), pair(PI, "180"));
     press(&window, "cal.change-sign", None);
     assert_eq!(converter.texts(), pair("\u{2212}\u{3c0}", "\u{2212}180"));

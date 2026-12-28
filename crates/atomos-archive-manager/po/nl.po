@@ -453,6 +453,9 @@ msgstr "Bestanden aan ‘%s’ toevoegen"
 msgid "Deleting the files from “%s”"
 msgstr "Bestanden uit ‘%s’ verwijderen"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Bestanden in ‘%s’ hernoemen"
@@ -475,8 +478,8 @@ msgstr "Bestandenlijst ophalen"
 msgid "Extraction completed successfully"
 msgstr "Uitpakken voltooid"
 
-msgid "_Show the Files"
-msgstr "Bestanden _tonen"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -762,65 +765,70 @@ msgid "Archive"
 msgstr "Archief"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Nieuw archief aanmaken"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Een archief openen"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Bestanden uit archief uitpakken"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Bestanden aan archief toevoegen"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Opslaan met andere naam"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Archiefeigenschappen bekijken"
+msgid "Properties"
+msgstr "Eigenschappen"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Bestand of map in archief hernoemen"
+msgid "Rename"
+msgstr "Hernoemen"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Weergave"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Boomstructuur van mappen in zijbalk weergeven"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Inhoud van archief als bestandenlijst bekijken"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Inhoud van archief als mappenstructuur bekijken"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Verborgen bestanden tonen of verbergen"
+msgid "Show Hidden Files"
+msgstr "Verborgen bestanden tonen"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Vernieuwen"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Locatie focussen"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Terug"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Vooruit"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Omhoog"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Persoonlijke map"
 
@@ -829,19 +837,19 @@ msgid "Common"
 msgstr "Algemeen"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "Zoeken"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Alles selecteren"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Selectie opheffen"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Bestanden of mappen uit archief verwijderen"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
