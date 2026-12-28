@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-reflect` does run as a program: says its version, as every
-//! atomos program does (decision 0068); takes the protocol and the table's
-//! path and nothing else; refuses a table it cannot read or that does not
+//! What `atomos-reflect` does run as a program: answers its command line
+//! as its tree says -- the protocol and the table's path, `--help` and
+//! `--version` --; refuses a table it cannot read or that does not
 //! hold together, and a network whose socket it cannot open, each said;
 //! tells systemd it is ready, and ends at SIGTERM, telling it so.
 //!
@@ -17,9 +17,7 @@ use std::process::Stdio;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::message::Message;
-use atomos_journal::message::reflect::{
-    REFLECTOR_CARD_ABSENT, REFLECTOR_NOT_STARTED, REFLECTOR_WORDS_REFUSED,
-};
+use atomos_journal::message::reflect::{REFLECTOR_CARD_ABSENT, REFLECTOR_NOT_STARTED};
 use atomos_reflect::table::{Network, Table};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::run::orphanless;
@@ -75,35 +73,21 @@ fn run(arguments: &[&str]) -> std::process::Output {
         .expect("the program runs")
 }
 
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_reflect::command_line::COMMAND_LINE`: the help, the version line
+/// of decision 0068, GNU's refusal said in the journal at error with the
+/// usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    // Partition (--version); oracle: decision 0068's identity line.
-    let out = run(&["--version"]);
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-reflect"))
+        atomos_testkit::command_line::unanswered_at(
+            std::path::Path::new(PROGRAM),
+            &atomos_reflect::command_line::COMMAND_LINE,
+            Some(atomos_journal::Priority::Error)
+        ),
+        Vec::<String>::new()
     );
-}
-
-#[test]
-fn the_program_takes_a_protocol_and_a_table_and_nothing_else() {
-    // Partition (no argument, an unknown protocol, the table missing, one
-    // argument too many); oracle: the documented command line, exit 2.
-    for arguments in [
-        &[][..],
-        &["dns", "/table.json"][..],
-        &["mdns"][..],
-        &["ssdp", "/table.json", "more"][..],
-    ] {
-        let out = run(arguments);
-        assert_eq!(out.status.code(), Some(2), "{arguments:?}: {out:?}");
-        assert_eq!(
-            heads(&out.stderr),
-            [head(3, &REFLECTOR_WORDS_REFUSED)],
-            "{arguments:?}: {out:?}"
-        );
-    }
 }
 
 #[test]
