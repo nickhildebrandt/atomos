@@ -6,7 +6,17 @@ day after its review (bounds, belief, abuse.ch's own zones, the project's
 allowances and off switch); the virtual-machine scenario waiting for stage 3
 · **Research:** atomos-coordination `research/gateway-security.md` §4 ·
 **Paragraphs:** §3, §5, §6a, §12, §12b · **Amended by:**
-[0160](0160-three-retention-classes.md)
+[0160](0160-three-retention-classes.md),
+[0428](0428-a-program-s-data-fetched-by-the-router-and-compiled-on-the-machine.md)
+
+> **Amended 2026-12-28** ([decision
+> 0428](0428-a-program-s-data-fetched-by-the-router-and-compiled-on-the-machine.md),
+> the block webfeeds): the catalogue holds a program's lists beside the
+> threat feeds -- the browser's filter lists and lists of dangerous sites,
+> each with its licence, the address where it is stated, the day it was
+> read and whether it may be passed on and derived from -- fetched by the
+> same code; a row is taken only where its licence allows both, so
+> URLhaus, under abuse.ch's terms, is in no program's set.
 
 > **Amended 2026-12-23 by roadmap M5.175** (Q7 of the security
 > interfaces, answered 2026-12-22 evening: atomos-coordination

@@ -55,6 +55,7 @@ pub struct Policy {
     idle: Idle,
     lookups: Lookups,
     need: Option<Need>,
+    passed: Passed,
 }
 
 /// The times the steps of a request are given, each where a program gives
@@ -144,6 +145,18 @@ pub enum Idle {
     Closed(&'static str),
 }
 
+/// Where the threat protection never refuses the hosts a policy names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Passed {
+    /// On every machine whose resolver it guards: the program may run on
+    /// any of them.
+    Everywhere,
+    /// Only where the program's unit runs, which its module says, for the
+    /// reason held: a host passed where nothing asks it would keep a list
+    /// from refusing it for no gain.
+    WithItsUnit(&'static str),
+}
+
 /// How often a host's name is looked up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lookups {
@@ -172,6 +185,7 @@ impl Policy {
             idle: Idle::Kept,
             lookups: Lookups::Each,
             need: None,
+            passed: Passed::Everywhere,
         }
     }
 
@@ -207,6 +221,11 @@ impl Policy {
 
     const fn needed_for(mut self, need: Need) -> Self {
         self.need = Some(need);
+        self
+    }
+
+    const fn passed_with_its_unit(mut self, why: &'static str) -> Self {
+        self.passed = Passed::WithItsUnit(why);
         self
     }
 
@@ -302,6 +321,12 @@ impl Policy {
     pub const fn lookups(&self) -> Lookups {
         self.lookups
     }
+
+    /// Where the threat protection never refuses the hosts it names.
+    #[must_use]
+    pub const fn passed(&self) -> Passed {
+        self.passed
+    }
 }
 
 /// How many redirects the clients that follow them follow: as many as
@@ -364,6 +389,52 @@ pub const FEEDS: Policy = Policy::new(
 ))
 .over_ipv4()
 .needed_for(Need::Feeds);
+
+/// `atomos-feeds data`: a program's lists between its versions -- the
+/// browser's filter lists and lists of dangerous sites (decision 0428) --
+/// of their publishers, on a project's router and on a machine without
+/// one: IPv4 alone, connecting in 30 seconds, the answer's head in 60, all
+/// of it in five minutes, no redirect. Its hosts are those of the lists
+/// atomos-feeds' catalogue takes (`atomos_feeds::data::catalogue`), which
+/// its tests hold to this list; the threat protection passes them only
+/// where the browser's unit runs.
+pub const PROGRAM_DATA: Policy = Policy::new(
+    "atomos-feeds",
+    "a program's lists between its versions, of their publishers",
+    Duration::from_secs(300),
+)
+.steps(Steps {
+    connect: Some(Duration::from_secs(30)),
+    answer: Some(Duration::from_secs(60)),
+    ..Steps::NONE
+})
+.reaching(Reach::Named(&[
+    "ublockorigin.github.io",
+    "easylist.to",
+    "secure.fanboy.co.nz",
+    "filters.adtidy.org",
+]))
+.over_ipv4()
+.passed_with_its_unit(
+    "the browser's lists are fetched only where the browser's unit runs, which its module \
+     (05-webmodule) says, and passes these hosts there (decision 0428)",
+);
+
+/// `atomos-feeds data` behind a project's router: a program's lists of the
+/// router that serves them to the project's machines (decision 0428), the
+/// router's address handed from the machine's unit alone -- no publisher's
+/// host is one it reaches. IPv4 alone, connecting in ten seconds, all of it
+/// in five minutes, no redirect.
+pub const ROUTED_DATA: Policy = Policy::new(
+    "atomos-feeds",
+    "a program's lists between its versions, of the project's router",
+    Duration::from_secs(300),
+)
+.steps(Steps {
+    connect: Some(Duration::from_secs(10)),
+    ..Steps::NONE
+})
+.over_ipv4();
 
 /// `atomos-forecasts`: MET Norway's forecasts (decision 0206), IPv4 alone,
 /// no redirect, no connection kept, each fetch within ten seconds.
@@ -622,6 +693,8 @@ pub const ALL: &[Policy] = &[
     DYNDNS,
     EXCHANGE_RATES,
     FEEDS,
+    PROGRAM_DATA,
+    ROUTED_DATA,
     FORECASTS,
     LOCATION,
     NODE,
@@ -643,7 +716,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{ALL, Family, Idle, Lookups, Need, Policy, Reach, Scheme, Steps};
+    use super::{ALL, Family, Idle, Lookups, Need, Passed, Policy, Reach, Scheme, Steps};
 
     /// The register states what each policy holds its program to, and
     /// what it states is whole: a deadline that is no zero, each step's
@@ -695,6 +768,10 @@ mod tests {
                     Lookups::Remembered(why) => Some(why),
                     Lookups::Each => None,
                 },
+                match policy.passed() {
+                    Passed::WithItsUnit(why) => Some(why),
+                    Passed::Everywhere => None,
+                },
             ];
             for why in reasons.into_iter().flatten() {
                 assert!(why.len() > 20, "{program}: {why:?} is no reason");
@@ -720,8 +797,9 @@ mod tests {
     /// A policy is what its statements build: each states one thing and
     /// leaves the rest as a new policy has it -- over HTTPS, following no
     /// redirect, reaching the hosts handed alone, over any address, its
-    /// connections kept, each host looked up, and no build's. Built here at run time, as
-    /// the register builds its constants at compile time. Technique: one
+    /// connections kept, each host looked up, its hosts passed everywhere,
+    /// and no build's. Built here at run time, as the register builds its
+    /// constants at compile time. Technique: one
     /// policy of no statement, one of every statement. Oracle: the module's
     /// statements of a new policy, read back by its accessors.
     #[test]
@@ -736,7 +814,10 @@ mod tests {
             (new.scheme(), new.redirects(), new.reach(), new.family()),
             (Scheme::Https, 0, Reach::Named(&[]), Family::Any)
         );
-        assert_eq!((new.idle(), new.lookups()), (Idle::Kept, Lookups::Each));
+        assert_eq!(
+            (new.idle(), new.lookups(), new.passed()),
+            (Idle::Kept, Lookups::Each, Passed::Everywhere)
+        );
         assert_eq!(new.need(), None);
         let steps = Steps {
             connect: Some(deadline),
@@ -749,7 +830,8 @@ mod tests {
             .over_ipv4()
             .closing("no connection kept, for a reason of the test's")
             .remembering("each host looked up once, for a reason of the test's")
-            .needed_for(Need::Feeds);
+            .needed_for(Need::Feeds)
+            .passed_with_its_unit("passed where its unit runs, for a reason of the test's");
         assert_eq!(stated.need(), Some(Need::Feeds));
         assert_eq!(
             (stated.step_times(), stated.redirects(), stated.reach()),
@@ -766,6 +848,10 @@ mod tests {
         assert_eq!(
             (stated.program(), stated.deadline(), stated.scheme()),
             ("a program", deadline, Scheme::Https)
+        );
+        assert_eq!(
+            stated.passed(),
+            Passed::WithItsUnit("passed where its unit runs, for a reason of the test's")
         );
     }
 
@@ -790,6 +876,11 @@ mod tests {
             plain,
             [&super::PAGES, &super::PLAIN_MIRROR, &super::LINKED_SCANNER]
         );
+        let with_their_units: Vec<&Policy> = ALL
+            .iter()
+            .filter(|policy| matches!(policy.passed(), Passed::WithItsUnit(_)))
+            .collect();
+        assert_eq!(with_their_units, [&super::PROGRAM_DATA]);
         assert_eq!(
             super::PLAIN_MIRROR,
             super::ARCHIVE.plain(match super::PLAIN_MIRROR.scheme() {

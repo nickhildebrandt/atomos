@@ -113,6 +113,7 @@ mod tests {
             now: 0,
             url: Box::new(crate::feed::Feed::urls),
             resolving: Box::new(|_| Vec::new()),
+            data: crate::data::run::Context::of_the_machine(0),
         }
     }
 
@@ -267,8 +268,9 @@ mod tests {
                 said,
                 format!(
                     "<3>atomos-feeds: asked {asked:?}: atomos-feeds is started as `fetch`, \
-                     `load`, `settle`, `metrics`, `take changed`, `take listed` or `reload` and \
-                     the zones it names by its units\n"
+                     `load`, `settle`, `metrics`, `take changed`, `take listed`, `reload` and \
+                     the zones it names, or `data` and the program it fetches for, by its \
+                     units\n"
                 )
             );
         }
