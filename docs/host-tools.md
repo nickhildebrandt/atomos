@@ -9,7 +9,7 @@ sudo apt install git build-essential rustup
 cargo xtask setup
 ```
 
-`cargo xtask setup` installs what the machine lacks: the packages, Vale, the devices' access and the settings through `ci/host-setup.sh`, as root, the one part that needs it, and the programs cargo installs as the person, at the versions pinned below; and it writes the fold's merge drivers into the repository's configuration ([the CI](ci.md#folding-a-batch)). `cargo xtask setup --check` only says what is missing. `--for` names the stages or groups to set up for -- `--for package` what building and packaging atomos needs, as the README does -- and none, every stage. Every run of `cargo xtask ci` looks first at what its stages need, and starts no job on a machine that lacks any of it. A device only the machine can offer is said by the setup, and the stages that need it do not start without it.
+`cargo xtask setup` installs what the machine lacks: the packages, Vale, the devices' access and the settings through `ci/host-setup.sh`, as root, the one part that needs it, and the programs cargo installs as the person, at the versions pinned below; and it writes the fold's merge drivers into the repository's configuration ([the CI](ci.md#folding-a-batch)). `cargo xtask setup --check` only says what is missing. `--for` names the stages or groups to set up for -- `--for package` what building and packaging atomos needs, as the README does -- and none, every stage. Every run of `cargo xtask ci` looks first at what its stages need, and starts no job on a machine that lacks any of it. A device, or memory, only the machine can offer is said by the setup, and the stages that need it do not start without it.
 
 The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, replay, affected, mechanism, coverage, flakes, fuzz, budgets, mutation and sanitizers; `tests`, those that run the crates' tests -- affected, mechanism, coverage, flakes, budgets, mutation and sanitizers; `by-hand`, none: a tool of a measurement done by hand, which `sudo bash ci/host-setup.sh` installs with every row and no run asks for.
 
@@ -161,6 +161,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | Name | Version | Stages | Why |
 | --- | --- | --- | --- |
 | `subordinate-ids` | -- | tests, effect, measurements, bench | a range of 65536 subordinate IDs the build sandbox maps (decision 0055) |
+| `dirty-ceiling` | -- | effect, measurements, bench | the data waiting to be written back bounded in bytes, vm.dirty_bytes 4 GiB and vm.dirty_background_bytes 1 GiB, where the kernel's default share of the free memory falls to nought as a tier's guests fill the host and holds every writer; the room for guests keeps the ceiling free (measurement 0501) |
 | `perf-events` | -- | by-hand | perf may profile the person's own processes, the kernel's own default, which Debian's 3 forbids: measurement 0123's perf record |
 | `pipewire-session` | -- | tests | on a gate host (ci/host-setup.sh --slots, its group lanes), PipeWire's session units masked wherever they are installed, so that no test leans on a session daemon -- the Camera's, the Settings' and the Sound Recorder's tests start their own (decisions 0223 and 0241) -- and a gate's verdict never depends on which host drew it (archreview-r27, R27-10) |
 
@@ -170,3 +171,9 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | --- | --- | --- | --- |
 | `x86_64-unknown-linux-gnuasan` | the pin's | sanitizers | the standard library built with AddressSanitizer, distributed with the pinned stable release and built for with no unstable flag (measurement 0182; Q-642): the sanitizers' stage alone builds for it, and no tier runs that stage |
 | `x86_64-unknown-linux-gnutsan` | the pin's | sanitizers | the standard library built with ThreadSanitizer, distributed with the pinned stable release beside AddressSanitizer's (Q-642): the sanitizers' stage alone builds for it, and no tier runs that stage |
+
+## Memory
+
+| Name | Version | Stages | Why |
+| --- | --- | --- | --- |
+| `guests` | -- | effect, measurements, bench | the biggest single guest a tier boots, the Management Plane's machine of 16 GiB and its QEMU's own (Q-513), beside what the host keeps: data waiting to be written, 4 GiB with the setting dirty-ceiling; what the kernel holds and keeps free, 16 to 20 GiB on an idle build VM and 23 GiB after its build; and the build's working set, 20 GiB -- 63 GiB on a build VM after its build, which the preflight reckons from the machine's own kernel as it starts, and names both figures where the machine has less (measurement 0501) |
