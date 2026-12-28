@@ -76,6 +76,9 @@ atomos-desktop-kit = { workspace = true }
 # The desktop's nouns of sound devices, which head the quick settings'
 # menus of devices as Settings' rows (clarity round 3, root D1).
 atomos-device-presentation = { workspace = true }
+# The session's acts' words and the system menu's one noun (clarity round
+# 14).
+atomos-desktop-vocabulary = { workspace = true }
 # The desktop's one message type, which the program names its messages by
 # (§5d rule 28).
 atomos-gettext = { workspace = true }

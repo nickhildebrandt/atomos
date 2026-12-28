@@ -333,7 +333,7 @@ impl Slot {
         let controller = gtk::ShortcutController::new();
         for (key, action) in crate::keys::VIEW_KEYS {
             controller.add_shortcut(gtk::Shortcut::new(
-                gtk::ShortcutTrigger::parse_string(key),
+                gtk::ShortcutTrigger::parse_string(&key.to_string()),
                 Some(gtk::NamedAction::new(action)),
             ));
         }

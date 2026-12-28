@@ -235,9 +235,7 @@ through degrees, radians and gradians.
 | `*` | Multiplies |
 | `/` | Divides |
 | Ctrl+2 | Squares |
-| Ctrl+R | Inserts a square root |
 | Ctrl+I | Inserts the inverse, a power of minus one |
-| Ctrl+P | Inserts pi |
 | Ctrl+' | Inserts the degree sign |
 | Alt+[ | Inserts the floor brackets |
 | Ctrl+[ | Inserts the ceiling brackets |
@@ -252,11 +250,17 @@ through degrees, radians and gradians.
 | Alt+Left | Shows the previous expression |
 | Alt+Right | Shows the next expression |
 | Escape | Clears the display, and stops a calculation in progress |
-| Ctrl+F | Factorises the number in the display |
 | Shift+Ctrl+F | Switches the result between its decimal, its fractions and its recurring decimal |
 
 Holding Shift shows the inverse functions on the buttons, such as the
 inverse sine in place of the sine.
+
+Pi, the square root and factorising have buttons and no key: across the
+desktop Ctrl+P prints, Ctrl+R refreshes and Ctrl+F finds, so the
+Calculator, which does none of these, leaves the three keys unused. A
+few keys mean something of the Calculator's own, as it opens, zooms and
+browses nothing; these are Ctrl+O, Ctrl+H, Ctrl+0, Ctrl+-, Alt+Left and
+Alt+Right.
 
 ## From a terminal
 

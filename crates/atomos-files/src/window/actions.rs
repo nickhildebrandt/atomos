@@ -371,7 +371,7 @@ pub(super) fn followed(window: &Window) {
     enabled(window);
 }
 
-/// Enables what acts on the tabs: Restore Closed Tab while a tab closed is
+/// Enables what acts on the tabs: Reopen Closed Tab while a tab closed is
 /// kept, and what the tab menu does to one tab of several where there are
 /// several.
 pub(super) fn tabs_enabled(window: &Window) {

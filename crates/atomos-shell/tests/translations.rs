@@ -18,7 +18,10 @@
 //!    their notes ([`atomos_shell_model::text::note`]): gnome-shell's
 //!    calendar and gnome-desktop's clock formats;
 //! 3. the program's own, [`atomos_shell::messages::ALL`], with their notes;
-//! 4. the desktop's nouns of sound devices the quick settings head their
+//! 4. the commands' labels its code sets, [`atomos_shell::messages::LABELS`]:
+//!    the desktop's session acts, whose catalogues end them in no ellipsis
+//!    in any language;
+//! 5. the desktop's nouns of sound devices the quick settings head their
 //!    devices with, [`atomos_device_presentation::sound::messages`], the
 //!    Settings' own words.
 //!
@@ -102,6 +105,7 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         .messages("the program's messages", messages::ALL, |message| {
             messages::note(&message)
         })?
+        .labels("the program's labels", messages::LABELS)?
         .messages(
             "the desktop's nouns of sound devices",
             [
