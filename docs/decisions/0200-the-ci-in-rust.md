@@ -71,11 +71,11 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-directories`, `atomos-dns`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
-| `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26) | `atomos-crc`, `atomos-tsv`, `thiserror` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-directories`, `atomos-dns`, `atomos-error`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
+| `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26) | `atomos-crc`, `atomos-fnmatch`, `atomos-tsv`, `thiserror` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27) | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; what kind a JSON parser's fault is, its feature of 2026-12-26, said by `atomos-json`'s own error since the amendment of 2026-12-27 (block jsonadopt) | nothing |
-| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-error`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
+| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-error`, `atomos-fnmatch`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | nothing of the product |
 | `atomos-epoch` | a cache epoch worked out from source: the files under a place, the crates a manifest links and the versions the lock pins them at, the reader of a lock a fold's merge of one reads each side with ([decision 0252](0252-folding-a-batch-three-way.md)) | `thiserror` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
@@ -83,6 +83,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-directories` | a person's directories, read once: the XDG Base Directory places and the user directories of `user-dirs.dirs` (amendment of 2026-12-27; roadmap M22.621) | `thiserror` |
 | `atomos-crc` | the one CRC-32 and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs are hashed by (amendment of 2026-12-26) | nothing |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
+| `atomos-fnmatch` | the one matcher of shell patterns, `fnmatch(3)`'s as the GNU C library reads them, which the driver's skips, members and rules' places are matched by as the product's presets, filters and aliases are (amendment of 2026-12-28) | nothing |
 | `atomos-manual-build` | the manual, the desktop's tree, the website and the oracles' packages, which link the product: today's `manual`, `desktop`, `site` and `oracles` | as `atomos-xtask` did |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
@@ -910,3 +911,26 @@ pool; the flakes job had stayed out of it. So:
   plan's need of 10 GiB, where it had taken affected's 16 unmeasured. Its
   size is under the sweep and the limit of the `target` root, as every
   build directory below it is, so that it never fills a machine.
+
+## Amendment of 2026-12-28: the one matcher of shell patterns in its own leaf (M0.560, block fnmatchonce)
+
+The rule of the amendment of 2026-12-26 -- what both sides need lives in a
+leaf beneath both, never twice -- applied to the matching of shell
+patterns, which the product (systemd's presets, dpkg's filters, kmod's
+aliases, the sysctl globs, the hardening claims' units, systemd-boot's
+`default`) and the driver (the skips' list, the members' globs, the
+rules' places and pathspecs) each matched by a copy of their own:
+fourteen matchers -- six of one two-pointer shape, five by recursion,
+exponential in a pattern's stars, and three narrower -- and six more in
+tests. They go,
+onto `atomos-fnmatch`, a new leaf on nothing: `fnmatch(3)` as glibc 2.41
+reads a pattern, its flags `FNM_PATHNAME`, `FNM_NOESCAPE` and
+`FNM_PERIOD`, held to the C library by an oracle test. It is a leaf of
+its own, not a module of `atomos-cargo`, for the reason `atomos-crc`
+left that crate: a service of the product matches a pattern without
+linking a reader of Cargo's files (the owner's one job per crate).
+Cargo's `**`, a whole name of a member's path, stays the members'
+reader's own, matched name by name with the leaf; and systemd-boot's
+grammar, which reads no complement and no class and matches nothing
+past a set never closed, stays the updater's own reading, which writes
+the shell pattern of the same meaning for the leaf to match.
