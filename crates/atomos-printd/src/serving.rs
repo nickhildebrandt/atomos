@@ -36,7 +36,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Message};
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_peer::Refusal;
 use atomos_peer::User;
 use atomos_peer::accounts::Accounts;
@@ -301,11 +301,10 @@ pub fn ended(
     journal: &mut dyn atomos_journal::Journal,
     systemd: &mut dyn Supervisor,
 ) -> u8 {
-    match ended {
-        Ok(Ended::Idle) => {
-            systemd.tell("STOPPING=1");
-            0
-        }
+    // Every end tells systemd it stops first: its last line, where it says
+    // one, goes by its stream and keeps its unit (decision 0256 §1).
+    last_words(systemd, || match ended {
+        Ok(Ended::Idle) => 0,
         Ok(Ended::Closed) => {
             crate::say(journal, Priority::Error, "its socket was shut down");
             1
@@ -321,7 +320,7 @@ pub fn ended(
             );
             1
         }
-    }
+    })
 }
 
 /// Each request on `stream` answered for `caller`, until the caller closes
@@ -482,7 +481,10 @@ mod tests {
             ),
             1
         );
-        assert_eq!(told.0.len(), 1, "a failure tells systemd nothing");
+        assert_eq!(
+            told.0, ["STOPPING=1"; 3],
+            "every end tells systemd it stops, before its line"
+        );
         assert_eq!(
             String::from_utf8(journal)
                 .expect("text")
