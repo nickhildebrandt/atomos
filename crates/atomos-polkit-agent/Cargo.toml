@@ -21,10 +21,14 @@ role = "service"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-shell", "gnome-shell-extension-tool", "gnome-shell-test-tool", "gnome-extensions"]
+committed = "2026-12-21"
+family = "GNOME"
 follows = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
 licence = "GPL-2.0-or-later"
 name = "gnome-shell"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+title = "GNOME Shell"
 version = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
 
 # The agent on a bus of the test's own, its polkitd and its helper the

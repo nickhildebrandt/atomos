@@ -11,12 +11,13 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_attribution::{Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::location::PathBar;
 use atomos_desktop_kit::menu::FILE_ACTION;
 use atomos_desktop_kit::motion::{self as kit_motion, DURATION};
 use atomos_desktop_kit::operations::{Indicator, Operation, Operations, Placement, Scope};
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
 use atomos_desktop_kit::translation;
@@ -249,11 +250,13 @@ static CONFORMING: Program = Program {
     stylesheet: "",
     licence: Licence::Apache20,
     origin: Origin {
-        project: "Upstream",
-        version: "1.0",
+        upstream: Upstream {
+            title: "Upstream",
+            point: Point::Release("1.0"),
+            licence: Licence::Apache20,
+        },
         copyright: "Copyright The Upstream Authors",
         authors: &[],
-        licence: Licence::Apache20,
     },
     sources: &[],
     manual: "desktop/conforming",

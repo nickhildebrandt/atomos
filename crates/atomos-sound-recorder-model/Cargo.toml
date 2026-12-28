@@ -3,6 +3,10 @@ name = "atomos-sound-recorder-model"
 version.workspace = true
 edition.workspace = true
 license = "GPL-3.0-or-later"
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-cargo-workspace and of atomos-error beside the tests (§4:
+# an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-cargo-workspace", "atomos-error"]
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
@@ -15,13 +19,19 @@ domain = "desktop/apps/sound-recorder"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["vocalis"]
+committed = "2026-09-03"
 follows = "902c7ee099f63c91d5c8b901987825b869c0fffa"
 licence = "GPL-2.0-or-later"
 name = "vocalis"
 source = "git+https://gitlab.gnome.org/World/vocalis"
+title = "Vocalis"
 version = "902c7ee099f63c91d5c8b901987825b869c0fffa"
 
 [dependencies]
+# The app's origin, the upstream as the app's manifest declares it, in
+# the type every about dialog reads (R23.12).
+atomos-attribution = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
@@ -39,6 +49,14 @@ atomos-error = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
+
+[build-dependencies]
+# The app's manifest read by the one reader of its origin, whose
+# upstream the build script states for the origin's constant (R23.12).
+atomos-cargo-workspace = { workspace = true }
+# A failure the build script stops on, said with every cause under it
+# (§5d rule 39).
+atomos-error = { workspace = true }
 
 [lints]
 workspace = true

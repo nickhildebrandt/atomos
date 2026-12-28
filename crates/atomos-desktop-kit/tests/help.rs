@@ -13,9 +13,10 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use adw::prelude::*;
+use atomos_attribution::{Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::help;
 use atomos_desktop_kit::label::Label;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::until_within;
@@ -34,11 +35,13 @@ static PROGRAM: Program = Program {
     stylesheet: "",
     licence: Licence::Apache20,
     origin: Origin {
-        project: "Upstream",
-        version: "1.0",
+        upstream: Upstream {
+            title: "Upstream",
+            point: Point::Release("1.0"),
+            licence: Licence::Gpl2OrLater,
+        },
         copyright: "Copyright The Upstream Authors",
         authors: &[],
-        licence: Licence::Gpl2OrLater,
     },
     sources: &[],
     manual: "desktop/kit-test",

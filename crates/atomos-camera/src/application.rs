@@ -16,7 +16,8 @@
 //! style, as a viewfinder is shown best on black; so does the port.
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_attribution::Licence;
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 
 use crate::devices;
 use crate::keys;
@@ -34,16 +35,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME Camera",
-        version: "6a81ba8",
-        // Upstream's source files' notices, as they carry them.
-        copyright: "Copyright 2023 Sophie Herold\nCopyright 2023 Christopher Davis\nCopyright 2023 Lubosz Sarnecki",
-        // Upstream's about dialog (`src/widgets/window.rs`), its developers
-        // and then its designer, without their addresses.
-        authors: &["Maximiliano Sandoval", "Jamie Murphy", "Tobias Bernard"],
-        licence: Licence::Gpl3OrLater,
-    },
+    origin: atomos_camera_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/camera",
     preferences: Some(crate::preferences::present),

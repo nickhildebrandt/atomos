@@ -3,9 +3,9 @@
 //! A crate's origin as its manifest declares it, read by
 //! `atomos-cargo-workspace`'s one reader of the declaration (CONTRIBUTING
 //! §5d rule 47): the reader the repository's rule of origins, the register
-//! of adopted code and the upstream watch read the workspace's own
-//! manifests with, which every change may touch. What is checked, and
-//! nothing more:
+//! of adopted code, the upstream watch and every app's build script read
+//! the workspace's own manifests with, which every change may touch. What
+//! is checked, and nothing more:
 //!
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;
@@ -17,7 +17,13 @@
 //!   judged by -- 64 lower-case hexadecimal digits, as `sha256sum` writes
 //!   one;
 //! - a crates.io upstream's versions are releases of three numbers, and
-//!   the one it follows is none before the one it was taken from.
+//!   the one it follows is none before the one it was taken from;
+//! - only a ported upstream names itself to a person, with a title that is
+//!   no empty text;
+//! - a ported upstream followed at a commit names it in full, with its day
+//!   in ISO 8601's form, and one followed at a release holds no seven
+//!   hexadecimal digits in a row: what a person is shown is never a commit's
+//!   digits.
 //!
 //! Checksums: none.
 
@@ -87,6 +93,38 @@ fn exercise(data: &[u8]) {
                 );
             }
         }
+        assert_eq!(
+            upstream.title().is_some(),
+            read.kind() == Kind::Ported,
+            "only a ported upstream names itself to a person"
+        );
+        assert!(
+            upstream.title().is_none_or(|title| !title.is_empty()),
+            "a title is no empty text"
+        );
+        let shown = match upstream.committed() {
+            Some(day) => {
+                let follows = upstream.follows().unwrap_or_default();
+                assert!(
+                    matches!(follows.len(), 40 | 64)
+                        && follows.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                    "a commit followed is named in full: {follows}"
+                );
+                assert!(
+                    day.len() == 10 && day.as_bytes()[4] == b'-' && day.as_bytes()[7] == b'-',
+                    "a day in ISO 8601's form: {day}"
+                );
+                day
+            }
+            None if read.kind() == Kind::Ported => upstream.follows().unwrap_or_default(),
+            None => continue,
+        };
+        let run = shown
+            .split(|character: char| !character.is_ascii_hexdigit())
+            .map(str::len)
+            .max()
+            .unwrap_or_default();
+        assert!(run < 7, "a person is shown no commit's digits: {shown}");
     }
 }
 

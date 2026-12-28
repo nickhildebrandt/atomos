@@ -33,6 +33,7 @@ pub mod deletions;
 pub mod listing;
 pub mod location;
 pub mod naming;
+pub mod origin;
 pub mod peaks;
 pub mod playback;
 pub mod profile;

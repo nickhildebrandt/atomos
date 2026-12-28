@@ -1,0 +1,18 @@
+[package]
+name = "atomos-attribution"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What an app of the atomos Desktop says of the project it ports, without a toolkit: the upstream's own name and the point it is followed at as the app's manifest declares them, its copyright and authors, and each licence by its SPDX identifier with its text on the machine"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[lints]
+workspace = true

@@ -6,8 +6,9 @@
 //! process's; nothing but the application's making names a GDK type, so
 //! that what the test finds is what the kit registered.
 
+use atomos_attribution::{Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::label::Label;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 
 /// A program of the kit's, made and never run.
 static PROGRAM: Program = Program {
@@ -19,11 +20,13 @@ static PROGRAM: Program = Program {
     stylesheet: "",
     licence: Licence::Apache20,
     origin: Origin {
-        project: "Upstream",
-        version: "1.0",
+        upstream: Upstream {
+            title: "Upstream",
+            point: Point::Release("1.0"),
+            licence: Licence::Gpl2OrLater,
+        },
         copyright: "Copyright The Upstream Authors",
         authors: &["First Author"],
-        licence: Licence::Gpl2OrLater,
     },
     sources: &[],
     manual: "desktop/kit-test",

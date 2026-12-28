@@ -704,8 +704,9 @@ fn collapsed(text: &str) -> String {
 mod tests {
     use std::path::Path;
 
+    use atomos_attribution::{Licence, Origin, Point, Upstream};
     use atomos_desktop_kit::label::Label;
-    use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+    use atomos_desktop_kit::program::{self, Keyboard, Program};
     use atomos_gettext::{Entry, Message};
     use tempfile::TempDir;
 
@@ -853,11 +854,13 @@ mod tests {
         stylesheet: "",
         licence: Licence::Apache20,
         origin: Origin {
-            project: "Upstream",
-            version: "1.0",
+            upstream: Upstream {
+                title: "Upstream",
+                point: Point::Release("1.0"),
+                licence: Licence::Gpl2OrLater,
+            },
             copyright: "Copyright The Upstream Authors",
             authors: &["An Author"],
-            licence: Licence::Gpl2OrLater,
         },
         sources: &[],
         manual: "desktop/template-test",

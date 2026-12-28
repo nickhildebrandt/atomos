@@ -288,6 +288,7 @@ struct Adopted<'a> {
 fn check(tree: &Tree) -> Vec<Finding> {
     let mut found = Vec::new();
     let mut adopted = Vec::new();
+    let mut ported = Vec::new();
     for manifest in crate_manifests(tree) {
         let text = tree.file(manifest).map_or_default(String::from_utf8_lossy);
         let origin = match origin::read(&text) {
@@ -305,6 +306,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
         };
         if origin.kind() == Kind::Own {
             continue;
+        }
+        if origin.kind() == Kind::Ported {
+            held_description(tree, manifest, &origin, &mut found);
+            ported.push((manifest, origin.upstreams().to_vec()));
         }
         let directory = manifest.strip_suffix("/Cargo.toml").unwrap_or(manifest);
         let path = format!("{directory}/ATTRIBUTION.md");
@@ -359,7 +364,74 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
     }
     held_kept(tree, &adopted, &mut found);
+    held_families(tree, &ported, &mut found);
     found
+}
+
+/// The description of the ported crate `manifest`, held to say no release
+/// of an upstream `origin` declares: the point a port follows is its
+/// declaration's alone (§5d rule 47), so that no second copy of it -- "GNOME
+/// Weather 50.0's days" beside a commit followed -- is left behind when the
+/// point moves. A release is said where an upstream's title stands before a
+/// digit.
+fn held_description(tree: &Tree, manifest: &str, origin: &Origin, found: &mut Vec<Finding>) {
+    let read = crate::manifests::toml_of(tree, manifest, ID).ok();
+    let Some(description) = read
+        .as_ref()
+        .and_then(|table| table.get("package")?.get("description")?.as_str())
+    else {
+        return;
+    };
+    for title in origin.upstreams().iter().filter_map(Upstream::title) {
+        let said = description.match_indices(title).any(|(at, _)| {
+            let after = &description.as_bytes()[at + title.len()..];
+            matches!(after, [b' ', digit, ..] if digit.is_ascii_digit())
+        });
+        if said {
+            found.push(finding(
+                manifest,
+                0,
+                format!(
+                    "the description says a release of {title}: the point a port follows is its \
+                     declaration's alone, never a second copy that stays behind when it moves"
+                ),
+            ));
+        }
+    }
+}
+
+/// The titles of every ported upstream, `ported`, held together with their
+/// families (§5d rule 47): a title that begins with the name of a family
+/// some port declares -- "GNOME Weather" -- is that family's app, and its
+/// upstream declares that family.
+fn held_families(tree: &Tree, ported: &[(&str, Vec<Upstream>)], found: &mut Vec<Finding>) {
+    let families: BTreeSet<&str> = ported
+        .iter()
+        .flat_map(|(_, upstreams)| upstreams.iter().filter_map(Upstream::family))
+        .collect();
+    for (manifest, upstreams) in ported {
+        for upstream in upstreams {
+            let first = upstream
+                .title()
+                .and_then(|title| title.split_once(' '))
+                .map(|(first, _)| first);
+            if let Some(first) = first
+                && families.contains(first)
+                && upstream.family() != Some(first)
+            {
+                found.push(finding(
+                    manifest,
+                    declared_on(tree, manifest),
+                    format!(
+                        "{}'s title begins with the family {first}, which it does not declare: \
+                         a title that begins with a family's name is that family's app, and \
+                         says it as its family",
+                        upstream.name()
+                    ),
+                ));
+            }
+        }
+    }
 }
 
 /// The head of the `ATTRIBUTION.md` at `path`, `read`, held to `origin`.
@@ -1003,7 +1075,9 @@ fn held_orphans<T>(tree: &Tree, declared: &BTreeMap<&str, T>, found: &mut Vec<Fi
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}5d rule 47",
-    holds: "every crate declares its origin in its manifest; a crate of any kind but own has an \
+    holds: "every crate declares its origin in its manifest; a ported crate's description says \
+            no release of its upstream, and a title that begins with a family's name declares \
+            that family; a crate of any kind but own has an \
             ATTRIBUTION.md whose head is the manifest's upstreams; an adopted crate's is the one \
             closed template, its sections in their order and each line in its form, lists every \
             file of its src/ with its relation to the upstream file it follows, and the upstream \
@@ -1034,7 +1108,7 @@ mod tests {
     /// A member manifest of `kind` with the upstreams `names`, each a
     /// crates.io release with the fields its kind takes: a checksum for
     /// adopted code alone, a version followed for adopted and ported code
-    /// alone.
+    /// alone, a title and the programs installed for ported code alone.
     fn manifest(kind: Kind, names: &[String]) -> String {
         let mut text = format!(
             "[package]\nname = \"a\"\n\n[package.metadata.atomos.origin]\nkind = \"{}\"\n",
@@ -1050,10 +1124,15 @@ mod tests {
         } else {
             ""
         };
+        let names_given = if kind == Kind::Ported {
+            "binaries = []\ntitle = \"A\"\n"
+        } else {
+            ""
+        };
         for name in names {
             write!(
                 text,
-                "\n[[package.metadata.atomos.origin.upstream]]\n{checksum}{follows}licence = \"MIT\"\nname = \"{name}\"\nsource = \"crates.io\"\nversion = \"1.0.0\"\n"
+                "\n[[package.metadata.atomos.origin.upstream]]\n{names_given}{checksum}{follows}licence = \"MIT\"\nname = \"{name}\"\nsource = \"crates.io\"\nversion = \"1.0.0\"\n"
             )
             .expect("written to a string");
         }

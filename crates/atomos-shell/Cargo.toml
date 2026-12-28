@@ -30,17 +30,24 @@ waits = { atomos-notifications = "M22.12", atomos-settingsd = "M22.72" }
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-shell", "gnome-shell-extension-tool", "gnome-shell-test-tool", "gnome-extensions"]
+committed = "2026-12-17"
+family = "GNOME"
 follows = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 licence = "GPL-2.0-or-later"
 name = "gnome-shell"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+title = "GNOME Shell"
 version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = []
+family = "GNOME"
 follows = "44.1"
 licence = "LGPL-2.0-or-later"
 name = "gnome-desktop"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-desktop"
+title = "gnome-desktop"
 version = "44.1"
 
 # The three components on a headless display: GTK on one thread, the
@@ -114,6 +121,9 @@ thiserror = { workspace = true }
 wayland-client = { workspace = true }
 
 [dev-dependencies]
+# The upstream and licences of the program the conformance test describes,
+# in the types the kit's about dialog reads (R23.12).
+atomos-attribution = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }

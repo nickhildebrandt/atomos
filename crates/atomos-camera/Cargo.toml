@@ -24,10 +24,14 @@ set = "utilities"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["snapshot"]
+committed = "2026-12-07"
+family = "GNOME"
 follows = "6a81ba8908c29692a04e0f40cc1b954b84915f56"
 licence = "GPL-3.0-or-later"
 name = "snapshot"
 source = "git+https://gitlab.gnome.org/GNOME/snapshot"
+title = "GNOME Camera"
 version = "6a81ba8908c29692a04e0f40cc1b954b84915f56"
 
 # The window, the portal's answers, the cameras plugged in and out, the
@@ -42,6 +46,9 @@ adw = { workspace = true }
 # The one launcher of D-Bus activation, by which the gallery's last capture
 # opens in its type's app (decisions 0239 and 0266).
 atomos-activation = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
 # The camera model: which camera and which of its modes, the names, the
 # orientation and the states of capture, without a screen.
 atomos-camera-model = { workspace = true }

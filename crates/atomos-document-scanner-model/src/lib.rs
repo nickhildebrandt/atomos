@@ -37,6 +37,7 @@ pub mod book;
 pub mod draft;
 pub mod export;
 pub mod options;
+pub mod origin;
 pub mod page;
 pub mod pixels;
 pub mod scanner;

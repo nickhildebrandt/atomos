@@ -20,8 +20,9 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
+use atomos_attribution::Licence;
 use atomos_desktop_kit::label;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_shell_interface::declaration;
 use atomos_text_editor_model::arguments::Arguments;
 
@@ -42,13 +43,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME Text Editor",
-        version: "51.0",
-        copyright: "\u{a9} 2020-2025 Christian Hergert, et al.",
-        authors: &UPSTREAM_AUTHORS,
-        licence: Licence::Gpl3OrLater,
-    },
+    origin: atomos_text_editor_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/text-editor",
     preferences: Some(preferences),
@@ -58,25 +53,6 @@ pub static PROGRAM: Program = Program {
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
 };
-
-/// GNOME Text Editor 51.0's developers, designers and documenters, as its
-/// about dialog lists them, in its order, each once
-/// (`src/editor-application-actions.c`).
-const UPSTREAM_AUTHORS: [&str; 13] = [
-    "Christian Hergert",
-    "Christopher Davis",
-    "G\u{fc}nther Wagner",
-    "Luk\u{e1}\u{161} Tyrychtr",
-    "Matthias Clasen",
-    "Michael Catanzaro",
-    "Nick Richards",
-    "scootergrisen",
-    "vanadiae",
-    "Allan Day",
-    "Jakub Steiner",
-    "Tobias Bernard",
-    "Anders Jonsson",
-];
 
 /// Shows the preferences over `window`, the Text Editor's: the visible
 /// document's language previews them. Another window has none to show.

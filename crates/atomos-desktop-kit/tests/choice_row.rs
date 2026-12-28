@@ -19,9 +19,10 @@ mod pictures;
 use std::process::ExitCode;
 
 use adw::prelude::*;
+use atomos_attribution::{Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::choice_row::{Choice, ChoiceRow};
 use atomos_desktop_kit::label::Label;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{drained, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, picture};
@@ -41,11 +42,13 @@ static PROGRAM: Program = Program {
     stylesheet: "",
     licence: Licence::Apache20,
     origin: Origin {
-        project: "libadwaita",
-        version: "1.7",
+        upstream: Upstream {
+            title: "libadwaita",
+            point: Point::Release("1.7"),
+            licence: Licence::Lgpl21OrLater,
+        },
         copyright: "Copyright The libadwaita Authors",
         authors: &["Alice Mikhaylenko"],
-        licence: Licence::Lgpl21OrLater,
     },
     sources: &[],
     manual: "desktop/choice-row-test",

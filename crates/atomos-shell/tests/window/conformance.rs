@@ -9,8 +9,9 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_attribution::{Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::label::Label;
-use atomos_desktop_kit::program::{CLOSE_WINDOW, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{CLOSE_WINDOW, Keyboard, Program};
 use atomos_desktop_testkit::conformance;
 use atomos_desktop_testkit::harness::Test;
 use atomos_shell::application;
@@ -42,11 +43,13 @@ static PROGRAM: Program = Program {
     stylesheet: application::STYLESHEET,
     licence: Licence::Gpl3OrLater,
     origin: Origin {
-        project: "GNOME Shell",
-        version: "48.7",
+        upstream: Upstream {
+            title: "GNOME Shell",
+            point: Point::Release("48.7"),
+            licence: Licence::Gpl2OrLater,
+        },
         copyright: "",
         authors: &[],
-        licence: Licence::Gpl2OrLater,
     },
     sources: &[],
     manual: "desktop/shell",

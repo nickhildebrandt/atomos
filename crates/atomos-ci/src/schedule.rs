@@ -2495,6 +2495,10 @@ mod tests {
             // tools read the person's subordinate ids by: a leaf beneath
             // the driver, as the package database's reader is.
             "crates/atomos-accounts/",
+            // The root of the crate whose one error of a file that cannot be
+            // read the declaration's reader says where a build script's
+            // manifest is missing (`origin::stated`).
+            "crates/atomos-cargo/src/lib.rs",
             "crates/atomos-debian/",
             "crates/atomos-directories/",
             "crates/atomos-elf/",

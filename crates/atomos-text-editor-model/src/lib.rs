@@ -37,6 +37,7 @@ pub mod editing;
 pub mod editorconfig;
 pub mod gitignore;
 pub mod modeline;
+pub mod origin;
 pub mod path;
 pub mod position;
 pub mod search;

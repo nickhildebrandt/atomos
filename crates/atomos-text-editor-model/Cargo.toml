@@ -3,6 +3,10 @@ name = "atomos-text-editor-model"
 version.workspace = true
 edition.workspace = true
 license = "GPL-3.0-or-later"
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-cargo-workspace and of atomos-error beside the tests (§4:
+# an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-cargo-workspace", "atomos-error"]
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
@@ -15,13 +19,19 @@ domain = "desktop/apps/text-editor"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-text-editor"]
+family = "GNOME"
 follows = "51.0"
 licence = "GPL-3.0-or-later"
 name = "gnome-text-editor"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-text-editor"
+title = "GNOME Text Editor"
 version = "51.0"
 
 [dependencies]
+# The app's origin, the upstream as the app's manifest declares it, in
+# the type every about dialog reads (R23.12).
+atomos-attribution = { workspace = true }
 atomos-json = { workspace = true }
 # The desktop's one matching, which the open popover's search matches and
 # ranks recent documents by (decision 0205).
@@ -44,6 +54,14 @@ atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The gitignore oracle's tree, which `git check-ignore` reads (§5d rule 31).
 tempfile = { workspace = true }
+
+[build-dependencies]
+# The app's manifest read by the one reader of its origin, whose
+# upstream the build script states for the origin's constant (R23.12).
+atomos-cargo-workspace = { workspace = true }
+# A failure the build script stops on, said with every cause under it
+# (§5d rule 39).
+atomos-error = { workspace = true }
 
 [lints]
 workspace = true

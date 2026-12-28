@@ -117,6 +117,20 @@ tempfile = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Every app's model: the origin the about dialog shows, built from the
+# app's manifest, which the origins test reads again by the one reader.
+atomos-archive-manager-model = { workspace = true }
+# The kit's types of a program the conformance test and the template's
+# tests describe, and every app's origin as its model holds it, held to
+# its manifest (R23.12).
+atomos-attribution = { workspace = true }
+atomos-calculator-model = { workspace = true }
+atomos-camera-model = { workspace = true }
+# The one reader of a manifest's origin, which the origins test holds
+# every app's model to.
+atomos-cargo-workspace = { workspace = true }
+atomos-clocks-model = { workspace = true }
+atomos-console-model = { workspace = true }
 # The SHA-256 of a face and of a file of fontconfig's configuration, by
 # which the Pango positions hold the build machine to the desktop image
 # (decision 0074).
@@ -125,6 +139,8 @@ atomos-cryptography = { workspace = true }
 # packages that lay text out, which the Pango positions hold the build
 # machine to the desktop image's.
 atomos-debian = { workspace = true }
+atomos-document-scanner-model = { workspace = true }
+atomos-files-model = { workspace = true }
 # A SHA-256 written as `sha256sum` writes it in the desktop image's
 # answers, by the one codec (decision 0053).
 atomos-hexadecimal = { workspace = true }
@@ -134,12 +150,20 @@ atomos-namespace = { workspace = true }
 # The size of a recorded picture read from its PNG's header by the one
 # reader of a PNG's framing (decision 0251), no decoder run on it.
 atomos-png = { workspace = true }
+# atomos's table of programs, whose apps the origins test finds by
+# their role.
+atomos-programs = { workspace = true }
+atomos-sound-recorder-model = { workspace = true }
 # The memfd the test world's own test's client makes its pools' file of,
 # as a client does: the world takes only shared memory (tests/world.rs).
 atomos-syscall = { workspace = true }
+atomos-system-monitor-model = { workspace = true }
+atomos-system-settings-model = { workspace = true }
+atomos-text-editor-model = { workspace = true }
 # The test world's own test's client: the top bar's surfaces, its menu
 # and the shell's global, spoken on the wire (tests/world.rs).
 atomos-wayland-protocols = { features = ["client"], workspace = true }
+atomos-weather-model = { workspace = true }
 # What a directory's listing decides, held the same in every order the
 # listing may come in (§5d rule 41), and any key file and command line
 # read alike by `atomos-desktop-entry` and by GLib (decision 0342).

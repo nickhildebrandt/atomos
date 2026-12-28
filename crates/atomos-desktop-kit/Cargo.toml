@@ -94,6 +94,10 @@ name = "commands"
 
 [dependencies]
 adw = { workspace = true }
+# What an app says of the project it ports, the upstream as the app's
+# manifest declares it, and each licence by its SPDX identifier: the
+# toolkit's types, which its about dialog shows (R23.12).
+atomos-attribution = { workspace = true }
 # Who sent a message on the bus: the bus's answer read into the one type
 # every program judges a caller by, GLib's or not (rulebook R22.35).
 atomos-dbus = { workspace = true }

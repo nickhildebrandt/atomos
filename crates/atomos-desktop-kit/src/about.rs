@@ -10,8 +10,10 @@
 //!   every GNOME app shows its version (the owner, 2026-12-21: no commit
 //!   beside it);
 //! - its developer and copyright holder, [`DEVELOPER`], and the website;
-//! - the upstream project it ports, with its authors credited and its
-//!   licence named beside the port's (GPL-3.0 §5(a); decision 0103);
+//! - the upstream project it ports, as the app's manifest declares it --
+//!   its own name and the release followed, or the day of the commit
+//!   followed, never a commit's digits -- with its authors credited and
+//!   its licence named beside the port's (GPL-3.0 §5(a); decision 0103);
 //! - the libraries it links, each pointing at its Debian copyright file;
 //! - every licence readable offline: each notice links the text Debian's
 //!   `base-files` installs on every machine, never a page on the network
@@ -22,6 +24,8 @@
 //!   0068) -- the versions of GTK and libadwaita, and the app's identifier.
 
 use std::fmt::Write as _;
+
+use atomos_attribution::{Point, Upstream};
 
 use crate::program::{self, Library, Program};
 use crate::translation;
@@ -63,7 +67,10 @@ pub fn dialog(program: &Program) -> adw::AboutDialog {
         .website(WEBSITE)
         .license(notice(
             &say(translation::NO_WARRANTY),
-            &[&program.licence.uri(), &say(program.licence.name())],
+            &[
+                &program.licence.uri(),
+                &say(translation::licence(program.licence)),
+            ],
         ))
         .debug_info(debug_info(program))
         .build();
@@ -72,15 +79,16 @@ pub fn dialog(program: &Program) -> adw::AboutDialog {
         dialog.set_translator_credits(&credits);
     }
     let origin = program.origin;
+    let upstream = origin.upstream;
     dialog.add_credit_section(
         Some(&atomos_gettext::filled(
             &say(translation::AUTHORS_OF),
-            &[origin.project],
+            &[upstream.title],
         )),
         origin.authors,
     );
     dialog.add_legal_section(
-        &format!("{} {}", origin.project, origin.version),
+        &heading(program, &upstream),
         // The dialog reads a legal section's copyright as markup; upstream's
         // line is text ("Bilal Elmoussaoui & Zander Brown").
         Some(&glib::markup_escape_text(origin.copyright)),
@@ -88,11 +96,11 @@ pub fn dialog(program: &Program) -> adw::AboutDialog {
         Some(&notice(
             &say(translation::UPSTREAM_LICENCE),
             &[
-                &origin.licence.uri(),
-                &say(origin.licence.name()),
+                &upstream.licence.uri(),
+                &say(translation::licence(upstream.licence)),
                 CHANGED,
                 &program.licence.uri(),
-                &say(program.licence.name()),
+                &say(translation::licence(program.licence)),
             ],
         )),
     );
@@ -119,6 +127,23 @@ pub fn dialog(program: &Program) -> adw::AboutDialog {
         );
     }
     dialog
+}
+
+/// The heading of the legal notice of `upstream`, the project `program`
+/// ports: its name and the release followed, `GNOME Calculator 51.1`, or
+/// for a commit followed its name and the day it was committed (the
+/// rulebook, R23.12). Only the sentence is translated for now: the day is
+/// written as the manifest declares it, ISO 8601's `2026-12-03`, until it
+/// moves to the kit's writer of a civil day (roadmap M22.682).
+#[must_use]
+fn heading(program: &Program, upstream: &Upstream) -> String {
+    match upstream.point {
+        Point::Release(release) => format!("{} {release}", upstream.title),
+        Point::Development(day) => atomos_gettext::filled(
+            &translation::message(program.domain, &translation::DEVELOPMENT_VERSION),
+            &[upstream.title, day],
+        ),
+    }
 }
 
 /// `message`, translated, with `values` -- escaped for the markup the
@@ -166,11 +191,45 @@ pub fn debug_info(program: &Program) -> String {
 #[cfg(test)]
 mod tests {
     //! The version the dialog shows, without GTK: what it holds and what it
-    //! leaves to the debug info; and the libraries it credits.
+    //! leaves to the debug info; the heading of the upstream it ports; and
+    //! the libraries it credits.
 
+    use atomos_attribution::{Licence, Origin, Point, Upstream};
     use atomos_version::VERSION;
 
-    use crate::program::{self, Library, NAMES};
+    use super::heading;
+    use crate::label::Label;
+    use crate::program::{self, Keyboard, Library, NAMES, Program};
+
+    /// A program of a domain no catalogue is installed for: its messages
+    /// are their source text.
+    const UNTRANSLATED: Program = Program {
+        identifier: atomos_namespace::name!("KitUnitTest"),
+        name: "Kit Unit Test",
+        summary: "Tests the kit",
+        about: Label::new("_About Kit Unit Test"),
+        domain: "atomos-kit-unit-test",
+        stylesheet: "",
+        licence: Licence::Apache20,
+        origin: Origin {
+            upstream: RELEASED,
+            copyright: "Copyright The Upstream Authors",
+            authors: &[],
+        },
+        sources: &[],
+        manual: "desktop/kit-unit-test",
+        preferences: None,
+        close: program::CLOSE_WINDOW,
+        keys: &[],
+        keyboard: Keyboard::Application,
+    };
+
+    /// An upstream followed at a release.
+    const RELEASED: Upstream = Upstream {
+        title: "Upstream",
+        point: Point::Release("1.0"),
+        licence: Licence::Gpl2OrLater,
+    };
 
     #[test]
     fn an_app_s_libraries_are_the_packages_the_table_declares_each_named() {
@@ -196,6 +255,29 @@ mod tests {
         // table does not have: none.
         assert_eq!(program::libraries(atomos_namespace::name!("Files")), []);
         assert_eq!(program::libraries(atomos_namespace::name!("KitTest")), []);
+    }
+
+    #[test]
+    fn an_upstream_followed_at_a_commit_is_headed_by_its_day_and_never_its_digits() {
+        // Verifies: R23.12 (the point an upstream is followed at, in one of
+        // two forms; the brief aboutorigin, extending the owner's word of
+        // 2026-12-21, no commit beside the app's version). Technique:
+        // partition, a release and a commit followed, in a domain of no
+        // catalogue, so the source text. Oracle: specification.
+        let developed = Upstream {
+            point: Point::Development("2026-12-03"),
+            ..RELEASED
+        };
+        assert_eq!(
+            (
+                heading(&UNTRANSLATED, &developed),
+                heading(&UNTRANSLATED, &RELEASED)
+            ),
+            (
+                "Upstream, development version of 2026-12-03".to_owned(),
+                "Upstream 1.0".to_owned()
+            )
+        );
     }
 
     #[test]

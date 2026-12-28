@@ -23,12 +23,13 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use adw::prelude::*;
+use atomos_attribution::{Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::operations::{
     DELAY, Indicator, LINGER, Operation, Operations, Placement, Scope, State, closing, launcher,
 };
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::{Inhibition, Services};
@@ -49,11 +50,13 @@ static PROGRAM: Program = Program {
     stylesheet: "",
     licence: Licence::Apache20,
     origin: Origin {
-        project: "Upstream",
-        version: "1.0",
+        upstream: Upstream {
+            title: "Upstream",
+            point: Point::Release("1.0"),
+            licence: Licence::Gpl2OrLater,
+        },
         copyright: "Copyright The Upstream Authors",
         authors: &["An Author"],
-        licence: Licence::Gpl2OrLater,
     },
     sources: &[],
     manual: "desktop/operations-test",

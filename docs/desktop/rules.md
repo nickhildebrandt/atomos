@@ -4128,6 +4128,14 @@ cleared -- so that the target's later tests do not pay for it.
     version (the owner, 2026-12-21: no commit beside it);
   - developer and copyright holder Nick Hildebrandt, "© 2026 Nick
     Hildebrandt", the name alone;
+  - the upstream project the app ports, as the app's manifest declares it
+    (CONTRIBUTING §5d rule 47), generated from that one declaration and
+    never typed a second time: its own title and the release followed,
+    "GNOME Calculator 51.1", or, where a commit is followed, its title as
+    a development version of the day that commit was committed -- never a
+    commit's digits (the coordinator's brief aboutorigin, clarity round 10,
+    root D, extending to the upstream's point the owner's word of
+    2026-12-21 on the app's own version);
   - upstream's authors credited, as upstream's own about dialog lists them,
     and upstream's licence named beside the port's, with the year the port
     changed it (GPL-3.0 §5(a));

@@ -2470,7 +2470,7 @@ can test.
 | `atomos-clocks-alarms` | The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake |
 | `atomos-clocks` | The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita |
 | `atomos-places` | The places of the atomos Desktop: libgweather's cities and named time zones compiled into a table, each with its zone and coordinates, found by the desktop's one matching, and the sun at a place, which the Clocks and the Weather read alike (decisions 0108 and 0206) |
-| `atomos-weather-model` | The Weather's engine, without a screen: GNOME Weather 50.0's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends |
+| `atomos-weather-model` | The Weather's engine, without a screen: GNOME Weather's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends |
 | `atomos-weather` | The Weather of the atomos Desktop: GNOME Weather ported to Rust on GTK 4 and libadwaita, its forecasts from the machine's forecast service and its search provider answering from what that service holds |
 | `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
@@ -2609,6 +2609,7 @@ can test.
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 | `atomos-concordance` | One build in every image (decision 0318): what an image carries, each thing with its one build, held with other images' to one concordance or refused naming each build and the images that carry it -- a package atomos built and signed by its project's db key, all else across projects -- and a run's images entered into its directory, read back by its own builds and by the verdict over a stage's parts on several machines. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200) |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
+| `atomos-attribution` | What an app of the atomos Desktop says of the project it ports, without a toolkit: the upstream's own name and the point it is followed at as the app's manifest declares them, its copyright and authors, and each licence by its SPDX identifier with its text on the machine |
 | `atomos-mime` | The shared MIME database: its cache read and written |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
@@ -3155,6 +3156,16 @@ inherited from the workspace, each by the crate it is:
   that no part of the desktop holds a scale of another kind
   (decision 0341). An Apache leaf, so that the GPL monitors' crate and
   compositor and the Apache `atomos-wayland` all reach it (§11).
+- `atomos-attribution` depends on nothing: what an app's about dialog
+  says of the project it ports -- the upstream's own name, the point
+  followed and the licences by their SPDX identifiers -- as types without
+  a toolkit, so that an app's model holds its origin as a constant, the
+  kit's about dialog shows it and the own UI library's will. The constant
+  is built from what the model's build script states of the app's
+  manifest by `atomos-cargo-workspace`'s reader of the origin, a build
+  dependency alone, so that nothing shipped links the reader (R23.12). An
+  Apache leaf, so that the GPL apps and their models and the Apache kit
+  all reach it (§11).
 - `atomos-palette` depends on nothing: the desktop's colours --
   libadwaita's nine accents, one type by their words and their bytes, the
   overview's backdrop, the background where no window is -- in the one
@@ -4984,7 +4995,9 @@ inherited from the workspace, each by the crate it is:
   repository's rules build the dependency graph on and hold every crate's
   origin with (C-ORIGIN-1), and what the CI's driver, shipping nothing,
   derives the release set and the register of adopted code from, and
-  watches each upstream by. A `Cargo.lock` is `atomos-cargo`'s to read,
+  watches each upstream by; and what the build scripts of the apps' models
+  state each app's upstream with, for its about dialog (R23.12), a build
+  dependency alone there too. A `Cargo.lock` is `atomos-cargo`'s to read,
   line by line and on no reading of TOML, since a shipped program reads a
   project's (decision 0200's amendment of 2026-12-28). No shipped program
   links it, so the `toml` crate stays a crate of the development tools
@@ -6278,7 +6291,7 @@ it.
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines and its `multipart` reader beside its messages
     at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, xml's `document` and `canonical` beside its reader at the root, ecosystem's `cargo`, `go` and `npm` beside its pins at the root, directories' `user` beside the
-    base directories at the root -- and escl-simulator, font, revision, tui and version are one file each.
+    base directories at the root -- and attribution, escl-simulator, font, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,
@@ -8144,12 +8157,36 @@ foreign macro writes into its expansion.
     the commit it follows, and that release's `checksum`: no advisory
     database names a commit, so the code is judged by that release, a fix
     the commit already has cleared by a row of
-    `ci/adopted-advisories.tsv`. One typed reader,
+    `ci/adopted-advisories.tsv`. A ported upstream also names itself as a
+    person meets it, each name read from the upstream's own files at the
+    point followed: its `title`, derived and not chosen -- the name its app
+    shows a person (its desktop entry's `Name`), with its family's name
+    before it where that name is not the one its build gives the project
+    (meson's `project()`: `Weather`, of `gnome-weather`, is `GNOME Weather`,
+    and `Console`, of `gnome-console`, is `GNOME Console`; `File Roller`, of
+    `file-roller`, and `Vocalis`, of no family, stand alone), and for a
+    project with no app of its own the name its README gives it (`GNOME
+    Shell`, `GLib`) -- so that a title that begins with a family's name
+    declares that family, and the family is said once where the title is
+    shown; its `family`, where it belongs to one (`GNOME`); and its
+    `binaries`, the programs it installs into the path a person runs them
+    from (`["kgx"]`, `[]` where it installs none). Its point is said in one
+    of two forms: a release, by its tag, which holds no seven hexadecimal
+    digits in a row, or a commit, named in full, with the day it was
+    `committed` (UTC, `YYYY-MM-DD`) -- what an app's about dialog shows,
+    never a commit's digits (the desktop's rulebook, R23.12); and the point
+    is the declaration's alone, so a ported crate's description names no
+    release of its upstream. One typed reader,
     `atomos-cargo-workspace`'s `origin`, reads the table, on that crate's
     reading of TOML (the `toml` crate's document), for the rule, the
-    register of adopted code and the upstream watch alike: a manifest TOML
-    does not read, a missing table, an unknown key, a kind of another name
-    and a field a kind does not take are each its error.
+    register of adopted code, the upstream watch and the apps' build
+    scripts alike: a manifest TOML does not read, a missing table, an
+    unknown key, a kind of another name and a field a kind does not take
+    are each its error. An app's model states its upstream from the app's
+    manifest in its build script
+    (`atomos_cargo_workspace::origin::stated`) and holds it as a constant
+    (`atomos_attribution::declared!`), which the about dialog shows: the
+    origin a person reads is never typed a second time.
 
     **The `ATTRIBUTION.md` template** (learned from Debian's DEP-3, whose
     `Description` says why and whose `Forwarded: not-needed` is a positive

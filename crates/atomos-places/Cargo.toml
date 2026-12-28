@@ -18,17 +18,23 @@ domain = "desktop/apps/clocks"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = []
+family = "GNOME"
 follows = "4.4.4"
 licence = "GPL-2.0-or-later"
 name = "libgweather"
 source = "git+https://gitlab.gnome.org/GNOME/libgweather"
+title = "libgweather"
 version = "4.4.4"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-clocks"]
+family = "GNOME"
 follows = "51.0"
 licence = "GPL-2.0-or-later"
 name = "gnome-clocks"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-clocks"
+title = "GNOME Clocks"
 version = "51.0"
 
 [dependencies]

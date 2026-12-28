@@ -105,7 +105,7 @@ const OWN: (&str, &str) = (
 /// A ported crate's manifest.
 const PORTED: (&str, &str) = (
     "crates/atomos-port/Cargo.toml",
-    "[package]\nname = \"atomos-port\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://git.example/GNOME/gnome-shell\"\nversion = \"48.7\"\n",
+    "[package]\nname = \"atomos-port\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nbinaries = [\"gnome-shell\"]\nfamily = \"GNOME\"\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://git.example/GNOME/gnome-shell\"\ntitle = \"GNOME Shell\"\nversion = \"48.7\"\n",
 );
 
 /// Its attribution, the head the manifest's.
@@ -409,6 +409,69 @@ pub(super) const BREAKERS: &[Case] = &[
             "crates/atomos-own/Cargo.toml",
             "[package]\nname = \"atomos-own\"\n",
         )],
+        links: &[],
+    },
+    Case {
+        name: "a ported crate that names no title of its upstream",
+        files: &[
+            (
+                "crates/atomos-port/Cargo.toml",
+                "[package]\nname = \"atomos-port\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nbinaries = [\"gnome-shell\"]\nfamily = \"GNOME\"\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://git.example/GNOME/gnome-shell\"\nversion = \"48.7\"\n",
+            ),
+            PORTED_ATTRIBUTION,
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a ported crate that names no program its upstream installs",
+        files: &[
+            (
+                "crates/atomos-port/Cargo.toml",
+                "[package]\nname = \"atomos-port\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nfamily = \"GNOME\"\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://git.example/GNOME/gnome-shell\"\ntitle = \"GNOME Shell\"\nversion = \"48.7\"\n",
+            ),
+            PORTED_ATTRIBUTION,
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a ported crate followed at a commit that says no day it was committed",
+        files: &[
+            (
+                "crates/atomos-port/Cargo.toml",
+                "[package]\nname = \"atomos-port\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nbinaries = [\"gnome-shell\"]\nfamily = \"GNOME\"\nfollows = \"119761e55a61a56d1098ef1bb402cd7da60bf3cf\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://git.example/GNOME/gnome-shell\"\ntitle = \"GNOME Shell\"\nversion = \"119761e55a61a56d1098ef1bb402cd7da60bf3cf\"\n",
+            ),
+            (
+                "crates/atomos-port/ATTRIBUTION.md",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| gnome-shell | git+https://git.example/GNOME/gnome-shell | 119761e55a61a56d1098ef1bb402cd7da60bf3cf | 119761e55a61a56d1098ef1bb402cd7da60bf3cf | GPL-2.0-or-later |\n\nA port.\n",
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a ported crate whose description says a release of its upstream",
+        files: &[
+            (
+                "crates/atomos-port/Cargo.toml",
+                "[package]\nname = \"atomos-port\"\ndescription = \"GNOME Shell 48.7's panel, ported\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nbinaries = [\"gnome-shell\"]\nfamily = \"GNOME\"\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://git.example/GNOME/gnome-shell\"\ntitle = \"GNOME Shell\"\nversion = \"48.7\"\n",
+            ),
+            PORTED_ATTRIBUTION,
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a title that begins with a family its upstream does not declare",
+        files: &[
+            PORTED,
+            PORTED_ATTRIBUTION,
+            (
+                "crates/atomos-port2/Cargo.toml",
+                "[package]\nname = \"atomos-port2\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nbinaries = [\"mutter\"]\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"mutter\"\nsource = \"git+https://git.example/GNOME/mutter\"\ntitle = \"GNOME Mutter\"\nversion = \"48.7\"\n",
+            ),
+            (
+                "crates/atomos-port2/ATTRIBUTION.md",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| mutter | git+https://git.example/GNOME/mutter | 48.7 | 48.7 | GPL-2.0-or-later |\n\nA port.\n",
+            ),
+        ],
         links: &[],
     },
     Case {

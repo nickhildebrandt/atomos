@@ -17,7 +17,8 @@
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_attribution::Licence;
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_scanner_interface::service::SOCKET;
 
 use crate::keys;
@@ -36,15 +37,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME Document Scanner",
-        version: "50.0",
-        // Upstream's about dialog's (`src/app-window.vala`).
-        copyright: "Copyright \u{a9} 2009-2018 Canonical Ltd.",
-        // Upstream's about dialog's developers.
-        authors: &["Robert Ancell"],
-        licence: Licence::Gpl3OrLater,
-    },
+    origin: atomos_document_scanner_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/document-scanner",
     preferences: Some(preferences::present),

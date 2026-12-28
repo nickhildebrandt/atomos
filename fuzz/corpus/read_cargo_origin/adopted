@@ -1,0 +1,78 @@
+[package]
+name = "atomos-syscall"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
+follows = "1.1.7"
+licence = "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+name = "rustix"
+source = "crates.io"
+version = "1.1.6"
+
+# The stack limit a process lowers for itself, on the test binary as the
+# probe it starts: the limit bounds the main thread, which a libtest harness,
+# running each test on a thread of its own, would not use.
+[[test]]
+harness = false
+name = "stack"
+
+[dependencies]
+# A process's own calls -- the error number, its signals, the process
+# groups and children it ends and waits for, its mask, its terminal --
+# moved beneath this crate so that the CI's driver builds without it
+# (decision 0200); every item re-exported here.
+atomos-syscall-process = { workspace = true }
+# The flag sets each call takes, as rustix declares them: `|`, `contains`
+# and the bits the kernel hands back kept whole (decision 0125).
+bitflags = { workspace = true }
+# The C library's declarations: every function, constant and structure a
+# call is made with, glibc's for the build that ships (§3, decision 0125).
+libc = { workspace = true }
+# Its errors' type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a test that cannot start its probe says, every cause under it (§5d
+# rule 39).
+atomos-error = { workspace = true }
+# The one way a test starts a program, atomos_testkit::run::command: no
+# bus of the machine's reaches it (CONTRIBUTING.md §7).
+atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# arguments and output (decision 0104).
+libtest-mimic = { workspace = true }
+# The kernel's own constants and structures, generated from its UAPI
+# headers by bindgen: what every constant and layout of libc's this crate
+# hands the kernel is held to (decision 0125) -- the PTP clock's requests
+# among them, whose numbers encode their structures' sizes.
+linux-raw-sys = { features = ["ioctl"], workspace = true }
+# A parser's properties: the directory entries the kernel writes (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[features]
+# The tests that need a KMS device of their own: a vkms card, in a machine
+# whose kernel has the vkms driver loaded and no other DRM master on it --
+# a guest, never a build machine, as measurement 0143 ran them (decision
+# 0157; roadmap M22.31 makes them a gate). Off by default, as every test
+# that needs something outside the machine is (§5d rule 33).
+kms = []
+
+[lints]
+workspace = true
