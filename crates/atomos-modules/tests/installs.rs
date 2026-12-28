@@ -67,8 +67,9 @@ fn declared_and_asked(
     sources: &Sources,
 ) -> [Vec<Vec<String>>; 2] {
     let registry = atomos_modules::registry().expect("it registers");
-    let auxiliary = atomos_engine::plan::gather(config, &registry, sources, &Generated::default())
-        .expect("what the steps read");
+    let auxiliary =
+        atomos_engine::plan::gather(config, &registry, sources, &Generated::default(), None)
+            .expect("what the steps read");
     let plan = atomos_engine::plan::derive(config, &registry, &auxiliary).expect("a plan");
     let sandbox = Installs::default();
     atomos_engine::run::run(
@@ -128,7 +129,7 @@ fn every_example_lays_its_root_before_anything_is_installed() {
         let (config, sources) = common::assembled(example);
         let registry = atomos_modules::registry().expect("it registers");
         let auxiliary =
-            atomos_engine::plan::gather(&config, &registry, &sources, &Generated::default())
+            atomos_engine::plan::gather(&config, &registry, &sources, &Generated::default(), None)
                 .expect("what the steps read");
         let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
         let roots: Vec<usize> = plan

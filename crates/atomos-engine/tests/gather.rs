@@ -48,6 +48,7 @@ fn gathered(directory: &TempDir, need: Need) -> [u8; 32] {
         &common::registry(vec![Box::new(Reads(vec![need]))], &[]),
         &Sources::new(directory.path()),
         &Generated::unknown(),
+        None,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     gathered
@@ -196,6 +197,7 @@ fn a_registry_that_reads_nothing_gathers_nothing() {
         .expect("no modules is a registry"),
         &Sources::new(workspace.path()),
         &Generated::unknown(),
+        None,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(gathered.is_empty());
@@ -222,6 +224,7 @@ fn a_name_is_read_once_however_many_steps_read_it() {
         &registry,
         &Sources::new(workspace.path()),
         &Generated::unknown(),
+        None,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(gathered.len(), 1);
@@ -237,6 +240,7 @@ fn a_file_that_is_not_there_is_named_rather_than_guessed_at() {
         &common::registry(vec![Box::new(Reads(vec![Need::file("./motd")]))], &[]),
         &Sources::new(workspace.path()),
         &Generated::unknown(),
+        None,
     ) else {
         panic!("there is no such file");
     };
@@ -320,6 +324,7 @@ fn one_directory_read_with_and_without_its_dot_files_is_two_inputs() {
             &registry,
             &Sources::new(workspace.path()),
             &Generated::unknown(),
+            None,
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };

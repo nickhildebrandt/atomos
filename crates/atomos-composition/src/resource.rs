@@ -472,14 +472,29 @@ pub struct Edit {
 }
 
 /// A download through the one cache, by its name: its bytes are held to
-/// the digest the lock pins for that name, never to one a module writes
-/// (the pluginboundary study's finding, report §7).
+/// the digest the lock pins for that name (the pluginboundary study's
+/// finding, report §7), and the lock's digest to the one a person or a
+/// block reviewed, where one did (decision 0275 as amended 2026-12-28).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Download {
     /// Its name, by which the lock pins it.
     pub name: Name,
     /// Where it is fetched from.
     pub url: HttpsUrl,
+    /// Whether these exact bytes were reviewed, and as which SHA-256.
+    pub reviewed: Reviewed,
+}
+
+/// Whether a download's exact bytes were reviewed (decision 0275 as
+/// amended 2026-12-28): the module says what was reviewed, the lock what
+/// the image is built from, and the build refuses a lock whose digest is
+/// not the reviewed one -- before anything is fetched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Reviewed {
+    /// Reviewed as the bytes of this SHA-256: the lock's pin must name it.
+    Sha256([u8; 32]),
+    /// No one reviewed it: the lock's pin is taken as it is.
+    Unreviewed,
 }
 
 /// The opaque command (decision 0275 point 8): a program and its argument
@@ -762,6 +777,25 @@ impl Termed for Output {
     }
 }
 
+impl Termed for Reviewed {
+    fn term(&self) -> Term {
+        match self {
+            Self::Sha256(digest) => Term::list("reviewed", vec![digest.term()]),
+            Self::Unreviewed => Term::atom(&"unreviewed"),
+        }
+    }
+
+    fn from_term(term: &Term) -> Result<Self, Invalid> {
+        if matches!(term, Term::Atom(word) if word == "unreviewed") {
+            return Ok(Self::Unreviewed);
+        }
+        let mut fields = Fields::of(term, "reviewed", "review")?;
+        let digest = fields.next()?;
+        fields.end()?;
+        Ok(Self::Sha256(digest))
+    }
+}
+
 impl Termed for Identifier {
     fn term(&self) -> Term {
         match self {
@@ -845,7 +879,7 @@ termed_record!(
     parameters
 );
 termed_record!(Edit, "edit", "edit", path, format, key, value);
-termed_record!(Download, "download", "download", name, url);
+termed_record!(Download, "download", "download", name, url, reviewed);
 termed_record!(
     Command,
     "command",

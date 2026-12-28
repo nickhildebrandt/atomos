@@ -401,6 +401,7 @@ fn built_and_built_again(work: &Path) {
         .collect();
     assert_eq!(pinned, names);
     let held = Locking {
+        at: None,
         mode: Mode::Held,
         ..common::offline::kept(lock, programs::LOCKED_AS)
     };

@@ -23,7 +23,9 @@
 //! lives in this crate** (decision 0275, amended 2026-12-26; its build rows
 //! M3.138 to M3.144), beside this interface and the oracle that holds it,
 //! so that the view is a realiser's one way to read: a crate that does
-//! input or output could not promise that. `atomos-modulekit`,
+//! input or output could not promise that. [`Realisers::built`] gathers
+//! them, each kind's the function `realise` of its module
+//! `realiser_<kind>`, which reaches no other kind's. `atomos-modulekit`,
 //! `atomos-modules` and the engine depend on this crate, and it on none of
 //! them; what a base module decides (§5a) stays in the base module.
 
@@ -139,6 +141,12 @@ pub trait View {
     /// The SHA-256 the lock pins a download's bytes to ([`Read::Pin`]).
     fn pin(&mut self, download: &Name) -> Option<[u8; 32]>;
 
+    /// The bytes the lock pins a download to ([`Read::Pin`] again: what
+    /// the pin's digest names, held to it on every read), or none where the
+    /// lock pins none or the bytes the build has are not the pinned ones.
+    /// The same read as [`View::pin`], since the digest decides the bytes.
+    fn download(&mut self, download: &Name) -> Option<Vec<u8>>;
+
     /// The build's `SOURCE_DATE_EPOCH` ([`Read::SourceDate`]).
     fn source_date(&mut self) -> u64;
 }
@@ -232,6 +240,11 @@ impl View for Recording<'_> {
         self.inner.pin(download)
     }
 
+    fn download(&mut self, download: &Name) -> Option<Vec<u8>> {
+        self.reads.insert(Read::Pin(download.clone()));
+        self.inner.download(download)
+    }
+
     fn source_date(&mut self) -> u64 {
         self.reads.insert(Read::SourceDate);
         self.inner.source_date()
@@ -264,6 +277,46 @@ pub enum Refusal {
     /// composition has no account for, say.
     #[error("{0}")]
     Unmet(String),
+    /// The kind's realiser makes no resource of this form: a file whose
+    /// content is a template, say, which that form's own realiser makes
+    /// (roadmap M3.139).
+    #[error("the realiser of the kind {} makes no {form}", kind.word())]
+    Form {
+        /// The kind.
+        kind: ResourceKind,
+        /// The form, in words.
+        form: &'static str,
+    },
+}
+
+/// The identifiers of `owner`, read through `view`: `root`'s are 0 by
+/// definition and read nothing; any other account's and group's are the
+/// accounts' owner's, each a read of that one object (decision 0275 point
+/// 2), so that a realisation reads exactly what the footprint derives
+/// ([`crate::Resource::footprint`]).
+///
+/// # Errors
+///
+/// [`Refusal::Unmet`] for an account or a group the composition does not
+/// have.
+pub(crate) fn owned(
+    owner: &crate::resource::Owner,
+    view: &mut dyn View,
+) -> Result<(u32, u32), Refusal> {
+    let uid = if owner.user.text() == "root" {
+        0
+    } else {
+        view.account(&owner.user)
+            .ok_or_else(|| Refusal::Unmet(format!("no account {} owns it", owner.user.text())))?
+            .uid
+    };
+    let gid = if owner.group.text() == "root" {
+        0
+    } else {
+        view.group(&owner.group)
+            .ok_or_else(|| Refusal::Unmet(format!("no group {} owns it", owner.group.text())))?
+    };
+    Ok((uid, gid))
 }
 
 /// Reads as a refusal says them: each as its term, apart by commas.
@@ -280,6 +333,19 @@ fn said(reads: &[Read]) -> String {
 pub trait Realiser: Sync {
     /// The kind it realises.
     fn kind(&self) -> ResourceKind;
+
+    /// Whether it makes `resource`, one of [`Realiser::kind`], in the form
+    /// it has: asked when the plan is made, before anything is realised,
+    /// so that a resource of a form no realiser makes is refused then. A
+    /// realiser makes every form of its kind unless it says otherwise.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Form`] for a form it does not make.
+    fn makes(&self, resource: &Resource) -> Result<(), Refusal> {
+        let _ = resource;
+        Ok(())
+    }
 
     /// The entries `resource`, one of [`Realiser::kind`], adds to the tree,
     /// reading the composition through `view` alone.
@@ -320,7 +386,54 @@ pub struct Realised {
     pub reads: BTreeSet<Read>,
 }
 
+/// A realiser of this crate, registered for its kind: one match from the
+/// resource to the function `realise` of its kind's module
+/// `realiser_<kind>`, which reaches no other kind's (each its own epoch,
+/// decision 0275 point 7).
+struct Built(ResourceKind);
+
+impl Realiser for Built {
+    fn kind(&self) -> ResourceKind {
+        self.0
+    }
+
+    fn makes(&self, resource: &Resource) -> Result<(), Refusal> {
+        match resource {
+            Resource::File(file) => crate::realiser_file::makes(file),
+            _ => Ok(()),
+        }
+    }
+
+    fn realise(&self, resource: &Resource, view: &mut dyn View) -> Result<Patch, Refusal> {
+        match resource {
+            Resource::File(file) => crate::realiser_file::realise(file, view),
+            Resource::Directory(directory) => crate::realiser_directory::realise(directory, view),
+            Resource::Download(download) => crate::realiser_download::realise(download, view),
+            other => Err(Refusal::Unrealised(other.kind())),
+        }
+    }
+}
+
 impl Realisers {
+    /// The realisers this crate holds, one a kind it realises: the file
+    /// (lines and a download's bytes), the directory and the download
+    /// (roadmap M3.139 and M3.144, their first parts). The engine's
+    /// executor realises through these (roadmap M15.79).
+    #[must_use]
+    pub fn built() -> Self {
+        Self {
+            by_kind: [
+                ResourceKind::File,
+                ResourceKind::Directory,
+                ResourceKind::Download,
+            ]
+            .into_iter()
+            .map(|kind| Box::new(Built(kind)) as Box<dyn Realiser>)
+            .map(|realiser| (realiser.kind(), realiser))
+            .collect(),
+        }
+    }
+
     /// The realisers `realisers`, one a kind.
     ///
     /// # Errors
@@ -340,6 +453,18 @@ impl Realisers {
     /// The kinds realised, in order.
     pub fn kinds(&self) -> impl Iterator<Item = ResourceKind> + '_ {
         self.by_kind.keys().copied()
+    }
+
+    /// Why `resource` would not be realised, before anything is: no
+    /// realiser makes its kind, or its kind's realiser makes no resource of
+    /// its form ([`Realiser::makes`]). None for a resource a realiser makes.
+    #[must_use]
+    pub fn unmade(&self, resource: &Resource) -> Option<Refusal> {
+        let kind = resource.kind();
+        match self.by_kind.get(&kind) {
+            None => Some(Refusal::Unrealised(kind)),
+            Some(realiser) => realiser.makes(resource).err(),
+        }
     }
 
     /// Realise `resource` through `view`: its kind's realiser, every read
@@ -367,5 +492,80 @@ impl Realisers {
             patch: made?,
             reads: recording.reads,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Built, Identifiers, Realiser, Refusal, View};
+    use crate::declaration::Resource;
+    use crate::name::{Line, Name, ProjectPath, SysctlKey};
+    use crate::node::ResourceKind;
+    use crate::object::Aggregate;
+    use crate::path::NormalPath;
+    use crate::resource::Sysctl;
+
+    /// A view that is never asked: a realiser handed a kind it does not
+    /// make refuses before it reads.
+    struct Unasked;
+
+    impl View for Unasked {
+        fn account(&mut self, _: &Name) -> Option<Identifiers> {
+            panic!("asked")
+        }
+
+        fn group(&mut self, _: &Name) -> Option<u32> {
+            panic!("asked")
+        }
+
+        fn path(&mut self, _: &NormalPath) -> Option<[u8; 32]> {
+            panic!("asked")
+        }
+
+        fn listing(&mut self, _: &NormalPath) -> Option<Vec<String>> {
+            panic!("asked")
+        }
+
+        fn absent(&mut self, _: &NormalPath) -> bool {
+            panic!("asked")
+        }
+
+        fn project(&mut self, _: &ProjectPath) -> Option<Vec<u8>> {
+            panic!("asked")
+        }
+
+        fn contributions(&mut self, _: &Aggregate) -> Vec<Resource> {
+            panic!("asked")
+        }
+
+        fn pin(&mut self, _: &Name) -> Option<[u8; 32]> {
+            panic!("asked")
+        }
+
+        fn download(&mut self, _: &Name) -> Option<Vec<u8>> {
+            panic!("asked")
+        }
+
+        fn source_date(&mut self) -> u64 {
+            panic!("asked")
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: boundary -- the crate's
+    /// realiser handed a kind none of its modules makes. Oracle: the
+    /// `Realiser` contract and `Refusal::Unrealised` (a kind no realiser
+    /// makes): it is refused as unrealised, reading nothing, should it be
+    /// asked past `Realisers`, which hands it its own kinds alone.
+    #[test]
+    fn the_crate_s_realiser_handed_a_kind_it_does_not_make_refuses_it_reading_nothing() {
+        let sysctl = Resource::Sysctl(Sysctl {
+            key: SysctlKey::read("net.ipv4.ip_forward")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            value: Line::read("1").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        });
+        assert_eq!(
+            Built(ResourceKind::File).realise(&sysctl, &mut Unasked),
+            Err(Refusal::Unrealised(ResourceKind::Sysctl))
+        );
     }
 }

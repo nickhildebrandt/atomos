@@ -344,9 +344,10 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         &material::Given::new(),
     )
     .expect("nothing to make");
-    let prepared = build::prepare(&config, &registry, &sources, material)
+    let prepared = build::prepare(&config, &registry, &sources, material, None)
         .expect("a plan")
         .locked(Some(Locking {
+            at: None,
             lock: asked.lock,
             image: "gw".to_owned(),
             mode: asked.mode,

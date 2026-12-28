@@ -680,6 +680,7 @@ fn a_lock_list_held(work: &Path) {
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let held = Locking {
+        at: None,
         lock: essential.lock.expect("a lock list kept"),
         image: IMAGE.to_owned(),
         mode: Mode::Held,

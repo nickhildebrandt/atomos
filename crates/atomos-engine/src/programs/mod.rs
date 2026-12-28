@@ -1494,6 +1494,7 @@ mod tests {
             panic!("nothing is laid")
         };
         let locking = Locking {
+            at: None,
             lock: Lock::default(),
             image: super::LOCKED_AS.to_owned(),
             mode,

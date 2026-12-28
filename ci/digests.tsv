@@ -34,9 +34,11 @@ crates/atomos-cryptography/src/tls/mutual.rs	standard	RFC 7469's SPKI pin of the
 crates/atomos-cryptography/src/tpm/policy.rs	standard	TPM2_PolicyAuthorize's aHash (TPM 2.0 Part 3, §23.16): SHA-256 of the approved policy and its reference, which the TPM checks the policy key's signature over
 crates/atomos-engine/src/content.rs	content	each file's bytes, or its link's target, of a release's archive: a field of the framed digest of its content, and of the blob Git names it by
 crates/atomos-engine/src/download.rs	content	a downloaded file's bytes, pinned in the lock list by them
+crates/atomos-engine/src/executor.rs	content	a file's bytes in the image: what the view of a declared action answers for a path a realiser reads (`View::path`)
 crates/atomos-engine/src/keys.rs	content	the root of the chain of step keys: one constant's bytes
 crates/atomos-engine/src/manifest.rs	content	each output's and each file's bytes, as a build's record names them
 crates/atomos-engine/src/openpgp/key.rs	standard	RFC 9580's version 6 key fingerprint
+crates/atomos-engine/src/plan.rs	content	a file of the project a module reads as it declares: the digest the facts hand it (`Input::project`), one file's own bytes
 crates/atomos-engine/src/pool.rs	content	a package file's bytes as they arrive, held to the index's SHA-256
 crates/atomos-engine/src/programs/toolchain.rs	content	the toolchain channel's manifest, named by its digest
 crates/atomos-engine/src/secure_boot.rs	standard	Authenticode's digest of a PE image and PKCS #7's messageDigest; and a certificate's own bytes

@@ -19,7 +19,9 @@ an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md
 its table of namespaces refined by 0276 point 1 (`listen:` and `dbus:`
 scoped, `control:` added; the table's edit 02-conflictdocs's); the
 coordinator's ruling of 2026-12-26 on the review of M3.137 (finding 3) --
-the realisers in a crate without input or output (below) · builds on 0010, 0022, 0049, 0056, 0091,
+the realisers in a crate without input or output (below); the
+coordinator's ruling of 2026-12-28 on block declareexecutor -- a
+download's review in its type, held to the lock's pin (below) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
 
 **Narrowed 2026-12-23** (the owner, 08:03; [decision
@@ -367,3 +369,24 @@ and output could not promise. A realiser written in a base module of
   the tree is the realiser's, in the pure crate.
 - Every row of wave 2 (M3.138-M3.144) inherits this; the rest of the
   record stands unchanged.
+
+## Amended 2026-12-28: a download's review and the lock's pin
+
+The coordinator, 2026-12-28 04:18, on block declareexecutor's question
+where a download's reviewed SHA-256 lives. Point 1's "held to the digest
+the lock pins for that name, never to one a module writes" and decision
+0148's module-pinned release say two different things, and both hold:
+
+- **The module says what was reviewed.** `Resource::Download` carries
+  `reviewed: Reviewed` -- `Reviewed::Sha256(digest)` where a person or a
+  block has looked at exactly these bytes (k3s, the fonts), and
+  `Reviewed::Unreviewed` where no one has: a field of its type, never an
+  option hidden in a text.
+- **The lock says what this image is built from.** Every download is
+  pinned there, reviewed or not, as point 1 has it.
+- **They must agree.** The build's resolution of the downloads refuses a
+  lock whose pin of a reviewed download names another SHA-256, naming both
+  digests and the module, before anything is fetched -- whatever the build
+  is told, `--upgrade` included; a download fetched to be pinned is held to
+  its review as a release its module pins is (decision 0148). An
+  unreviewed download takes the lock's pin.

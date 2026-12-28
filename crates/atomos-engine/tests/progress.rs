@@ -219,6 +219,7 @@ fn every_stage_is_known_before_the_first_begins() {
         &registry,
         &Sources::new("/nonexistent"),
         atomos_engine::material::Material::default(),
+        None,
     )
     .expect("a plan");
     let stages = prepared.stages(&config);
@@ -304,6 +305,7 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
             .expect("no modules is a registry"),
             &Sources::new("/nonexistent"),
             atomos_engine::material::Material::default(),
+            None,
         )
         .expect("a plan");
         let names = prepared.stages(&config).names().to_vec();
@@ -370,6 +372,7 @@ fn the_programs_the_modules_run_are_put_in_at_a_stage_that_names_them() {
         .expect("one module"),
         &Sources::new("/nonexistent"),
         atomos_engine::material::Material::default(),
+        None,
     )
     .expect("a plan");
     let names = prepared.stages(&config).names().to_vec();

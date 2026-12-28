@@ -171,6 +171,7 @@ fn main() -> ExitCode {
 fn the_image_programs_are_built_in_trixie_in_a_namespace_linking_nothing_else_the_same_twice() {
     let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let kept = Locking {
+        at: None,
         lock: Lock::default(),
         image: programs::LOCKED_AS.to_owned(),
         mode: Mode::Kept,
@@ -232,6 +233,7 @@ fn the_image_programs_are_built_in_trixie_in_a_namespace_linking_nothing_else_th
     // A second build, held to the lock list the first left, in a store of
     // its own: the same programs.
     let held = Locking {
+        at: None,
         lock: first.lock.clone().expect("the lock list it left"),
         image: programs::LOCKED_AS.to_owned(),
         mode: Mode::Held,
