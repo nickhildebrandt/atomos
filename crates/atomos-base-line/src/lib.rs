@@ -131,13 +131,17 @@ const RECIPES: [(&str, &str); 26] = [
 
 /// Every file of a recipe the toolchain builds as its passes, by its name:
 /// built only by the toolchain, for no image plan of its own.
-const TOOLCHAIN_RECIPES: [(&str, &str); 4] = [
+const TOOLCHAIN_RECIPES: [(&str, &str); 5] = [
     ("binutils", include_str!("../data/recipes/binutils.yaml")),
     ("gcc", include_str!("../data/recipes/gcc.yaml")),
     ("glibc", include_str!("../data/recipes/glibc.yaml")),
     (
         "linux-headers",
         include_str!("../data/recipes/linux-headers.yaml"),
+    ),
+    (
+        "llvm-runtimes",
+        include_str!("../data/recipes/llvm-runtimes.yaml"),
     ),
 ];
 
@@ -165,7 +169,7 @@ const LIST: &str = include_str!("../data/list.yaml");
 pub const UNBUILT: usize = 24;
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 21] = [
+const KEYS: [(&str, &[u8]); 22] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
@@ -187,6 +191,7 @@ const KEYS: [(&str, &[u8]); 21] = [
         include_bytes!("../data/keys/libxcrypt.asc"),
     ),
     ("linux.asc", include_bytes!("../data/keys/linux.asc")),
+    ("llvm.asc", include_bytes!("../data/keys/llvm.asc")),
     ("mpfr.asc", include_bytes!("../data/keys/mpfr.asc")),
     ("ncurses.asc", include_bytes!("../data/keys/ncurses.asc")),
     ("openssl.asc", include_bytes!("../data/keys/openssl.asc")),
