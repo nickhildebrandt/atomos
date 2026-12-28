@@ -10,6 +10,12 @@ and Q-586: the test laptop runs the hardware tests by itself) ·
 verdict `undecided`, a latency claim's run whose samples did not decide its
 budget, its runs on a machine and image combined by `cargo xtask hardware`
 
+> **Amended 2026-12-28** (block stormqueues, roadmap M4.222): the claim
+> `storm`, the base's start timed while a fork bomb fills the workload,
+> the laptop measured before any bound of it gates; the harness starts
+> programs for it alone -- systemd's client and its bomb's processes, by
+> `pidfd_spawn` (ci/owners.tsv).
+
 > **Amended 2026-12-23** by [decision
 > 0256](0256-one-standard-of-logging-and-diagnosis.md) (the diagnostics
 > block), as "Into the diagnostics standard" below foresaw: each record's
@@ -168,6 +174,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `sound` | a card with playback and capture | M22.33 |
 | `wifi` | `wpa_supplicant` asked over the system bus (`fi.w1.wpa_supplicant1`, the interface's `CurrentAuthMode`), as the project's Wi-Fi claims ask it: associated by SAE alone | the cryptography standard of 2026-12-13, M22.33 |
 | `app-memory` | the session's renderer first, by `renderer`: a machine with no GPU, or one whose render engine the `gpu` claim's reader does not know, leaves it unmet, a session in software on one with a GPU or a renderer not proven makes it invalid; then each kit app alone and without a document, none of the person's running, started by its unit in her manager on its private socket, cold after the page cache dropped and warm; once its own process ran work on the GPU's render engine and its unit settled, the proportional set size of the unit's processes held to the harness's budgets by rule 45's sign test of the median, a start during a memory stall taken again; an app drawn in software fails | R22.9, R16.3, R22.7, R20.1, M0.142, ESC-2, measurement 0396 |
+| `storm` | each storm four transient units in `workload.slice`, each the harness's own fork bomb -- a tree of processes each starting two of itself and ending, at once again where the kernel refuses one, as the exhaustion claim's shell bomb does, the shipped image carrying no shell -- for `--seconds` (50), and every 5 s the base's start as `exhaustion:fork_bomb`'s `spawns` asks it, `systemd-run --wait --collect` of `true` into `base-agent.slice`, timed from asked to returned; the bombs stopped, 10 s of rest, `--cycles` storms (6); the starts past 2 s and past 5 s, those that never began, the median and the longest, and the storms with a start past 2 s, recorded and held to no bound yet; never on a machine read under `--root` | M4.222, 0152 |
 | `reboot` (controller) | the machine reboots into the same image, its host key unchanged (StrictHostKeyChecking against the key known before), the reason logged in its journal first; files of `/run` named with `--restore` put back after | decisions 0033 and 0065 (the host key sealed to the TPM), M22.33 |
 | `rollback-trial`, `rollback`, and `reboot --rollback` (controller) | a version that cannot start, put on trial through the machine's own boot counting, falls back by itself to the version it runs (below) | Q-320, M9.19, decision 0102, M22.33 |
 

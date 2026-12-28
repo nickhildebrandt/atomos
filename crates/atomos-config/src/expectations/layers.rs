@@ -23,9 +23,9 @@ use atomos_feeds::sets::TABLE;
 use super::delivery::the_command_line_saying;
 use super::{Check, Expectation, Level, Origin, Section, Takes, dropped_in};
 use crate::layers::{
-    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PID_MAX,
-    PID_MAX_CONF, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE, THROTTLE_PARTS, UNITS, WORKLOAD,
-    WORKLOAD_CPU,
+    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, MANAGER,
+    MANAGER_CPU, PID_MAX, PID_MAX_CONF, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE,
+    THROTTLE_PARTS, UNITS, WORKLOAD, WORKLOAD_CPU,
 };
 
 /// The unit the claims start in the base to stand for its services.
@@ -528,9 +528,39 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
                 ),
             },
         },
+        manager_share(),
         tasks_from_the_start(),
         lower_layers_serve(takes),
     ]
+}
+
+/// `layers:manager_share`: the service manager, PID 1, has the base's share
+/// of a busy processor, its scope's `cpu.weight` the base's -- what the
+/// image's drop-in over `init.scope` says (`atomos_modules`' slices). Every
+/// unit's start goes through PID 1, and a fork bomb above leaves it every
+/// orphan to reap (measurement 0491). Broken by a drop-in read after the
+/// image's, which gives the scope systemd's default, the workload's share.
+fn manager_share() -> Expectation {
+    Expectation {
+        breaker: dropped_in(
+            MANAGER,
+            Section::Scope,
+            &format!("CPUWeight={WORKLOAD_CPU}\n"),
+        ),
+        id: "layers:manager_share".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("layers"),
+        check: Check::CommandSucceeds {
+            argv: bash(
+                30,
+                &format!(
+                    "held=$(cat /sys/fs/cgroup/{MANAGER}/cpu.weight); [ \"$held\" = \
+                     {MANAGER_CPU} ] || fail \"the service manager's share of a busy processor \
+                     is $held, not the base's {MANAGER_CPU}\""
+                ),
+            ),
+        },
+    }
 }
 
 /// What the kernel says, in every line it writes when it could not set a

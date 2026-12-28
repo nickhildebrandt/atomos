@@ -9,6 +9,14 @@
 //! [`BACK_WITHIN`] is that attack's failure, said by its name; so is an
 //! attack whose units outlived their kill, each unit named. Every attack
 //! after either is not made, and not judged: never a pass.
+//!
+//! The round runs with the journal off the console
+//! ([`atomos_test_world::ROUND_OFF_THE_CONSOLE`]): no installed machine
+//! forwards it there, and a test image's journald, starved beside a fork
+//! bomb while it wrote to the serial line, held the console's lock -- and
+//! PID 1's own writes there with it -- until no start of the base's began
+//! (measurement 0491). The daemon's own lines reach the console all the
+//! same, by its unit's stream.
 
 use std::time::Duration;
 
@@ -33,6 +41,11 @@ const K3S: &str = "k3s.service";
 
 /// Where the machine's control groups are, cgroup v2's one tree.
 const GROUPS: &str = "/sys/fs/cgroup";
+
+/// The journal's daemon, started again to read its configuration: journald
+/// of systemd 257 reads it at its start alone, and keeps every unit's
+/// stream across it (`FileDescriptorStoreMax=`).
+const JOURNALD: &str = "systemd-journald.service";
 
 /// How each of an attack's units' names begins -- the prelude's `attack`
 /// names them `atomos-attack-<n>` -- and ends, a service's group.
@@ -155,23 +168,97 @@ pub(crate) struct Round {
     /// units that still hold a process are read ([`outlived_in`]):
     /// [`GROUPS`], or a test's.
     groups: std::path::PathBuf,
+    /// The root the round's drop-in of journald's is laid under: `/`, or a
+    /// test's.
+    root: std::path::PathBuf,
+    /// Whether the journal was taken off the console at the round's first
+    /// attack -- why not, where it could not be -- once it was asked.
+    off_the_console: std::cell::OnceCell<Result<(), String>>,
 }
 
 impl Round {
     /// A round none of whose attacks was made yet, on the machine.
     pub(crate) fn begun() -> Self {
-        Self::run_by(on_the_machine, std::path::PathBuf::from(GROUPS))
+        Self::run_by(
+            on_the_machine,
+            std::path::PathBuf::from(GROUPS),
+            std::path::PathBuf::from("/"),
+        )
     }
 
     /// A round none of whose attacks was made yet, its programs run by
-    /// `run` and the attack's units outliving it read under `groups`.
-    const fn run_by(run: Runner, groups: std::path::PathBuf) -> Self {
+    /// `run`, the attack's units outliving it read under `groups` and its
+    /// drop-in of journald's laid under `root`.
+    const fn run_by(run: Runner, groups: std::path::PathBuf, root: std::path::PathBuf) -> Self {
         Self {
             before: std::cell::OnceCell::new(),
             gone: std::cell::RefCell::new(None),
             run,
             groups,
+            root,
+            off_the_console: std::cell::OnceCell::new(),
         }
+    }
+
+    /// Where the round's drop-in of journald's lies under the round's root.
+    fn round_drop_in(&self) -> std::path::PathBuf {
+        let (path, _) = atomos_test_world::ROUND_OFF_THE_CONSOLE;
+        self.root.join(path.trim_start_matches('/'))
+    }
+
+    /// The journal taken off the console for the round: its drop-in laid
+    /// and journald started again to read it -- why not, where either
+    /// could not be done. The attack is made either way: what it proves is
+    /// the base's, and the console only what the harness sees of it.
+    fn taken_off_the_console(&self) -> Result<(), String> {
+        let (_, text) = atomos_test_world::ROUND_OFF_THE_CONSOLE;
+        let file = self.round_drop_in();
+        file.parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&file, text))
+            .map_err(|why| format!("{}: {why}", file.display()))?;
+        self.said(&["systemctl", "restart", JOURNALD], SAID_WITHIN)
+            .map(|_| ())
+            .map_err(|why| format!("journald did not start again: {why}"))
+    }
+
+    /// The round over: where it took the journal off the console, the
+    /// journal on it again -- its drop-in taken away and journald started
+    /// again -- and what was done said, a line each, for the harness: that
+    /// the journal was off the console for the round, or why it could not be
+    /// taken off or put back. Nothing where the round made no attack.
+    pub(crate) fn ended(&self) -> Vec<String> {
+        let Some(taken) = self.off_the_console.get() else {
+            return Vec::new();
+        };
+        let mut said = Vec::new();
+        match taken {
+            Ok(()) => said.push(
+                "TESTD console the journal was off the console for the attack round \
+                 (measurement 0491)"
+                    .to_owned(),
+            ),
+            Err(why) => said.push(format!(
+                "TESTD console failed\tthe journal was not taken off the console for the attack \
+                 round: {why}"
+            )),
+        }
+        let file = self.round_drop_in();
+        let put_back = match std::fs::remove_file(&file) {
+            Ok(()) => self
+                .said(&["systemctl", "restart", JOURNALD], SAID_WITHIN)
+                .map(|_| ())
+                .map_err(|why| format!("journald did not start again: {why}")),
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(why) => Err(format!("{}: {why}", file.display())),
+        };
+        if let Err(why) = put_back {
+            said.push(format!(
+                "TESTD console failed\tthe journal was not put back on the console after the \
+                 attack round: {why}"
+            ));
+        }
+        said
     }
 
     /// `claim` asked by `ask`: where it is an attack, once the machine is
@@ -197,6 +284,8 @@ impl Round {
         if let Some(since) = self.gone.borrow().as_ref() {
             return Answer::Unjudged(format!("not made: {since}"));
         }
+        self.off_the_console
+            .get_or_init(|| self.taken_off_the_console());
         let before = match self.before.get_or_init(|| self.taken()) {
             Ok(before) => before,
             Err(why) => {
@@ -477,7 +566,8 @@ mod tests {
         } else {
             folder.path().join("none")
         };
-        let round = Round::run_by(stood_in, groups.clone());
+        let root = tempfile::tempdir().expect("a root of the machine's");
+        let round = Round::run_by(stood_in, groups.clone(), root.path().to_owned());
         let made = RefCell::new(Vec::new());
         let answered = ids
             .iter()
@@ -569,6 +659,8 @@ mod tests {
         // it; a claim that is no attack made as it is.
         let expected: Vec<Asked> = [
             made("system:hostname"),
+            // The journal off the console at the round's first attack.
+            read("systemctl restart systemd-journald.service"),
             read("systemctl list-units --all --type=service --no-legend --plain"),
             read(
                 "systemctl show --property=Id,Slice,ActiveState,SubState,Transient \
@@ -977,5 +1069,96 @@ mod tests {
             ["k3s.service", "web.service", "pod.service", "old.service"]
         );
         assert_eq!(running_in_the_workload(""), Vec::<String>::new());
+    }
+
+    /// A claim of `kind` by the name `id`, as the round is handed one.
+    fn claim(id: &str, kind: &str) -> Claim {
+        Claim {
+            id: id.to_owned(),
+            origin: "x:-".to_owned(),
+            live: true,
+            kind: kind.to_owned(),
+            fields: vec!["true".to_owned()],
+        }
+    }
+
+    /// Verifies: REQ-BOOT-228. Technique: state-transition, fault-injection.
+    /// Oracle: specification.
+    #[test]
+    fn the_round_takes_the_journal_off_the_console_for_its_attacks_and_puts_it_back() {
+        // Measurement 0491: a test image's journald, starved beside a fork
+        // bomb while it wrote to the serial line, held the console's lock,
+        // and PID 1's writes with it, until no start of the base's began.
+        // Partitions: a start that makes no attack -- nothing laid, nothing
+        // said; a round of attacks -- the drop-in laid and journald started
+        // again once, before the first attack's machine is read, and both
+        // undone and said at the end; journald that does not start again --
+        // the attacks made all the same, and why said, taking it off and
+        // putting it back.
+        let (_, text) = atomos_test_world::ROUND_OFF_THE_CONSOLE;
+        assert!(text.ends_with("[Journal]\nForwardToConsole=no\n"), "{text}");
+        let round_on = |answers: Vec<Answered>| {
+            ASKED.with_borrow_mut(|asked| *asked = (Vec::new(), answers));
+            let root = tempfile::tempdir().expect("a root of the machine's");
+            let groups = tempfile::tempdir().expect("a folder of the machine's groups");
+            let round = Round::run_by(stood_in, groups.path().to_owned(), root.path().to_owned());
+            (root, groups, round)
+        };
+        let laid = |root: &std::path::Path| {
+            std::fs::read_to_string(
+                root.join("run/systemd/journald.conf.d/60-atomos-attack-round.conf"),
+            )
+            .ok()
+        };
+        let restarts = || {
+            ASKED.with_borrow(|(asked, _)| {
+                asked
+                    .iter()
+                    .filter(|(run, _)| run == "systemctl restart systemd-journald.service")
+                    .count()
+            })
+        };
+
+        let (root, _groups, round) = round_on(Vec::new());
+        assert_eq!(
+            round.ask(&claim("system:hostname", "file-exists"), |_| Answer::Ok),
+            Answer::Ok
+        );
+        assert_eq!(round.ended(), Vec::<String>::new());
+        assert_eq!((laid(root.path()), restarts()), (None, 0));
+
+        let (root, _groups, round) = round_on(Vec::new());
+        for id in ["exhaustion:fork_bomb", "exhaustion:log_flood"] {
+            let answered = round.ask(&claim(id, "attack"), |_| {
+                // Made with the journal off the console, journald started
+                // again once to read it.
+                assert_eq!(laid(root.path()).as_deref(), Some(text));
+                assert_eq!(restarts(), 1);
+                Answer::Ok
+            });
+            assert_eq!(answered, Answer::Ok);
+        }
+        assert_eq!(
+            round.ended(),
+            [
+                "TESTD console the journal was off the console for the attack round \
+              (measurement 0491)"
+            ]
+        );
+        assert_eq!((laid(root.path()), restarts()), (None, 2));
+
+        let (root, _groups, round) = round_on(vec![("systemctl restart", false, "Job failed.\n")]);
+        let answered = round.ask(&claim("exhaustion:fork_bomb", "attack"), |_| Answer::Ok);
+        assert_eq!(answered, Answer::Ok);
+        assert_eq!(
+            round.ended(),
+            [
+                "TESTD console failed\tthe journal was not taken off the console for the \
+                 attack round: journald did not start again: Job failed.",
+                "TESTD console failed\tthe journal was not put back on the console after the \
+                 attack round: journald did not start again: Job failed."
+            ]
+        );
+        assert_eq!(laid(root.path()), None);
     }
 }

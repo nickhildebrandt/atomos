@@ -41,6 +41,7 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
     let inside = [
         "layers:floor",
         "layers:workload_bounded",
+        "layers:manager_share",
         "layers:tasks_from_the_start",
         "layers:lower_layers_serve",
         "exhaustion:fork_bomb",
@@ -2206,4 +2207,65 @@ fn a_group_left_without_its_unit_fails_the_claim_by_its_name_at_either_depth() {
             && !printed.contains("over"),
         "{printed}"
     );
+}
+
+/// Verifies: REQ-BOOT-227. Technique: partition. Oracle: specification.
+#[test]
+fn the_service_manager_s_share_is_claimed_as_the_base_s_and_broken_by_the_default() {
+    // Measurement 0491: under a fork bomb in the workload, PID 1 waited for
+    // a processor at systemd's default share beside the workload's, and the
+    // base's starts with it. The claim holds `init.scope`'s `cpu.weight` at
+    // the base's, and a drop-in giving it the default breaks it.
+    // Partitions: the base's share; systemd's default; no scope's group to
+    // read. The claim's own words after its prelude run against a stand-in
+    // of the cgroup tree, read as the kernel's `cpu.weight` file is
+    // (Documentation/admin-guide/cgroup-v2.rst): one number on one line.
+    let claims = layered("");
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "layers:manager_share")
+        .expect("claimed");
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "mkdir -p '/run/systemd/system/init.scope.d' && printf %s '[Scope]\nCPUWeight=100\n' > \
+         '/run/systemd/system/init.scope.d/atomos-broken.conf' && systemctl daemon-reload"
+    );
+    assert_eq!(
+        mends,
+        "rm '/run/systemd/system/init.scope.d/atomos-broken.conf' && systemctl daemon-reload"
+    );
+    let script = script_in(&claims, "layers:manager_share");
+    let (_, words) = script
+        .split_once(PRELUDE_ENDS)
+        .expect("the claim's words after its prelude");
+    for (partition, weight, held) in [
+        ("the base's share", Some("1000"), true),
+        ("systemd's default", Some("100"), false),
+        ("no group to read", None, false),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let groups = directory.path();
+        if let Some(weight) = weight {
+            std::fs::create_dir_all(groups.join("init.scope")).expect("the scope's group");
+            std::fs::write(groups.join("init.scope/cpu.weight"), format!("{weight}\n"))
+                .expect("its weight");
+        }
+        let words = words.replace("/sys/fs/cgroup/", &format!("{}/", groups.display()));
+        let ran = atomos_testkit::run::command("bash")
+            .args(["-c", &format!("fail() {{ echo \"$*\"; exit 1; }}; {words}")])
+            .output()
+            .expect("bash runs");
+        let printed = String::from_utf8_lossy(&ran.stdout);
+        assert_eq!(ran.status.success(), held, "{partition}: {printed}");
+        if !held {
+            assert!(
+                printed.starts_with("the service manager's share of a busy processor is ")
+                    && printed.contains(", not the base's 1000"),
+                "{partition}: {printed}"
+            );
+        }
+    }
 }

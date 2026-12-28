@@ -104,11 +104,14 @@ pub enum Claim {
     /// Each app of the kit, alone in the person's session on the GPU,
     /// holds no more memory than its budget.
     AppMemory,
+    /// How long the base's start takes while a fork bomb fills the
+    /// workload ([`crate::claims::storm`]).
+    Storm,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -131,6 +134,7 @@ impl Claim {
         Self::IdleBlanked,
         Self::AttackSurface,
         Self::AppMemory,
+        Self::Storm,
     ];
 
     /// The word the claim is asked by.
@@ -159,6 +163,7 @@ impl Claim {
             Self::IdleBlanked => "idle-blanked",
             Self::AttackSurface => "attack-surface",
             Self::AppMemory => "app-memory",
+            Self::Storm => crate::claims::storm::CLAIM,
         }
     }
 }
@@ -189,6 +194,7 @@ impl Claim {
             Self::Rollback => &["tries-done"],
             Self::AttackSurface => &["person-processes"],
             Self::AppMemory => &["pss-largest"],
+            Self::Storm => &["start-longest"],
         }
     }
 }
@@ -252,6 +258,14 @@ pub enum Asked {
     Script {
         /// Its numbers: the seconds the recording takes.
         settings: Settings,
+    },
+    /// One process of the `storm` claim's fork bomb, the program's word
+    /// alone on its line: `bomb`, which starts two of itself and ends, or
+    /// `bomb-fed`, a bomb's unit's own, which keeps starting trees of them
+    /// ([`crate::claims::storm`]). Never a claim: the storm starts them.
+    Bomb {
+        /// Whether it is the unit's own process.
+        fed: bool,
     },
 }
 
@@ -326,6 +340,9 @@ pub enum Error {
 ///
 /// [`Error`] where it does not read.
 pub fn read(words: &[String]) -> Result<Asked, Error> {
+    if let Some(bomb) = bombed(words) {
+        return Ok(bomb);
+    }
     let mut claim: Option<Claim> = None;
     let mut topic: Option<Topic> = None;
     let mut settings = Settings::default();
@@ -421,6 +438,16 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
             settings,
             root,
         }),
+    }
+}
+
+/// The process of the `storm` claim's fork bomb `words` start, where they
+/// are its word alone: [`Asked::Bomb`].
+fn bombed(words: &[String]) -> Option<Asked> {
+    match words {
+        [only] if only == crate::claims::storm::BOMB => Some(Asked::Bomb { fed: false }),
+        [only] if only == crate::claims::storm::FED => Some(Asked::Bomb { fed: true }),
+        _ => None,
     }
 }
 
@@ -533,6 +560,25 @@ mod tests {
 
     fn words(line: &str) -> Vec<String> {
         line.split_whitespace().map(str::to_owned).collect()
+    }
+
+    /// Verifies: M4.222. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_bomb_s_process_is_asked_by_its_word_alone_and_is_no_claim() {
+        // The storm claim's units start `bomb-fed`, which starts `bomb`s:
+        // each word alone on its line is a process of the bomb; with any
+        // other word it is no claim, never a bomb.
+        assert_eq!(read(&words("bomb")), Ok(Asked::Bomb { fed: false }));
+        assert_eq!(read(&words("bomb-fed")), Ok(Asked::Bomb { fed: true }));
+        assert_eq!(
+            read(&words("bomb --cycles 1")),
+            Err(Error::Unknown(super::Unknown("bomb".to_owned())))
+        );
+        assert!(
+            !Claim::ALL
+                .iter()
+                .any(|claim| claim.word().starts_with("bomb"))
+        );
     }
 
     #[test]

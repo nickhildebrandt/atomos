@@ -649,7 +649,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  200                                                                                │
+│ Expectations  201                                                                                │
 │ Build steps   21                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   a literal                                                                              │
@@ -711,7 +711,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  440                                                                                │
+│ Expectations  441                                                                                │
 │ Build steps   39                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -1387,7 +1387,7 @@ Build examples/office/gw01.atomos.yaml · 67 steps
  ✓ [48/67] Create user account: nick                                                           0.0 s
  ✓ [49/67] Copy file: ./motd to /etc/motd                                                      0.0 s
  ✓ [50/67] Authorize SSH keys for nick: 2 keys                                                 0.0 s
- ✓ [51/67] Place the base and the workload in slices of their own                              0.0 s
+ ✓ [51/67] Place the base and the workload in slices, PID 1 beside the base                    0.0 s
  ✓ [52/67] Never sleep: lid, keys and idling ignored                                           0.0 s
  ✓ [53/67] Write the units that run atomos-keyring                                             0.0 s
  ✓ [54/67] Write the units that run atomos-update                                              0.0 s
