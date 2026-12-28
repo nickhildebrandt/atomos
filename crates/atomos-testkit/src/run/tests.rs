@@ -1909,17 +1909,25 @@ fn a_write_takes_what_the_pipe_takes_and_a_failed_one_ends_typing() {
 }
 
 /// Verifies: REQ-CI-645. Technique: state transition. Oracle:
-/// specification (`write(2)`: `EPIPE`, the reading end closed).
+/// specification (`write(2)`: a write that fails, as one does with `EPIPE`
+/// once the program closed its standard input).
 ///
 /// Typing whose write failed -- the program closed its standard input --
 /// writes nothing more: what its answerer answers after that is not kept,
 /// and its last answer still ends the answering.
 #[test]
 fn an_answer_after_a_failed_write_types_nothing() {
+    // A pipe whose every write fails at once: its reading end handed over
+    // as the writer, which `write(2)` refuses (`EBADF`). A reading end
+    // dropped would fail it with `EPIPE` only once no other process holds
+    // it, and a fork of another test's thread holds a copy until it
+    // executes its program: the write then went into the pipe. How `put`
+    // reads `EPIPE` itself is the test above's.
     let (reading, writing) = std::io::pipe().expect("a pipe");
-    drop(reading);
+    drop(writing);
+    let unwritable = std::io::PipeWriter::from(std::os::fd::OwnedFd::from(reading));
     let mut typing = Typing {
-        pipe: Some(writing),
+        pipe: Some(unwritable),
         pending: b"first".to_vec(),
         answerer: Some(Answerer(Box::new(|said: &str| {
             if said.ends_with("last") {
