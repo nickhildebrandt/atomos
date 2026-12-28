@@ -587,9 +587,10 @@ fn built_beside(
         &material::Given::new(),
     )
     .expect("nothing to make");
-    let prepared = build::prepare(&config, &registry, &sources, material)
+    let prepared = build::prepare(&config, &registry, &sources, material, None)
         .expect("a plan")
         .locked(Some(Locking {
+            at: None,
             lock: asked.lock,
             image: "gw".to_owned(),
             mode: asked.mode,

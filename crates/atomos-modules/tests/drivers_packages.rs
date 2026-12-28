@@ -288,7 +288,9 @@ fn planned_packages(
         &atomos_modulekit::material::Generated::default(),
     )
     .expect("its steps");
-    let auxiliary = asked.gather(sources).expect("what the steps read");
+    let auxiliary = asked
+        .gather(&registry, sources, None)
+        .expect("what the steps read");
     let plan = asked.derive(&registry, &auxiliary).expect("a plan");
     let mut names: Vec<String> = plan
         .steps
