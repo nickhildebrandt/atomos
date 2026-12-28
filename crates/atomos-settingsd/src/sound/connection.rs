@@ -252,7 +252,7 @@ impl Connection {
                 say(
                     journal,
                     Priority::Info,
-                    format_args!("speaking to the sound server at {}", self.place.display()),
+                    format_args!("speaking to the sound server"),
                 );
                 // What the session opens with is sent as the wait finds the
                 // socket writable, at once.
@@ -313,8 +313,8 @@ impl Connection {
                 journal,
                 Priority::Notice,
                 format_args!(
-                    "the sound server at {} is not reached ({}): the sound is not known, tried again in {} s",
-                    self.place.display(),
+                    "the sound server is not reached ({}): the sound is not known, tried again \
+                     in {} s",
                     said(why),
                     wait.as_secs_f64()
                 ),

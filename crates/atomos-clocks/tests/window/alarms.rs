@@ -1154,7 +1154,12 @@ fn bell_stream_failing() {
     let unrung = Sought::Failure("a bell could not ring");
     let failure = journal::awaited(unrung);
     assert_eq!(failure.priority, Priority::Warning);
-    assert_eq!(failure.text, "a bell could not ring: a planted failure");
+    // GLib's error by its code's name: its text withheld, as it may name
+    // the sound's file (CONTRIBUTING §12d).
+    assert_eq!(
+        failure.text,
+        "a bell could not ring: G_FILE_ERROR_IO (its text withheld)"
+    );
     // GTK keeps the first error; a second neither replaces it nor tells
     // the ringer again.
     stream.set_error(glib::Error::new(glib::FileError::Noent, "a second"));

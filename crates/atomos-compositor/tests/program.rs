@@ -274,8 +274,8 @@ fn an_environment_that_cannot_be_written_is_said_and_fails_the_drawing_unit() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "<3>/nonexistent/atomos-drawing/drawing.env could not be written: No such file or \
-         directory (os error 2)\n"
+        "<3>the drawing's environment could not be written: No such file or directory (os \
+         error 2)\n"
     );
 }
 

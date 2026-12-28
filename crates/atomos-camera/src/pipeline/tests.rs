@@ -20,10 +20,11 @@ use atomos_statistics::Sample;
 use gstreamer::prelude::*;
 
 use super::{
-    CODE, Error, Kept, LONGEST_SIDE_READ, PART_INDEX, PART_PARITY, PART_TOTAL, Read, STALL_FLOOR,
-    Span, TEXT, captured, codes_branch, codes_of, configured, conversion, counted, decoder,
-    downloader, drawn, held, linked, made, needs_parser, played, plays, priority, sample_taken,
-    shielded, shown, stall_bound, stalled, turns_by, turns_on_card, withdrawn, withheld,
+    CODE, Error, Failure, Kept, LONGEST_SIDE_READ, PART_INDEX, PART_PARITY, PART_TOTAL, Read,
+    STALL_FLOOR, Span, TEXT, captured, codes_branch, codes_of, configured, conversion, counted,
+    decoder, downloader, drawn, held, linked, made, needs_parser, played, plays, priority,
+    sample_taken, shielded, shown, stall_bound, stalled, turns_by, turns_on_card, withdrawn,
+    withheld,
 };
 use crate::codes::tests::{drawn as picture, symbol};
 use crate::codes::{Reasons, Unread};
@@ -264,10 +265,17 @@ fn a_camera_stalls_after_its_frame_periods_and_never_before_the_floor() {
     assert_eq!(stall_bound(rate(1, 2)), Duration::from_secs(50));
     assert_eq!(stall_bound(rate(0, 1)), STALL_FLOOR);
     assert_eq!(
-        stalled(Duration::from_millis(6250)).message(),
+        stalled(Duration::from_millis(6250)).to_string(),
         "the camera's stream stopped: no frame came for 7 s"
     );
-    assert!(stalled(STALL_FLOOR).matches(gstreamer::StreamError::Failed));
+    // The pipeline's own words are said whole, never as GStreamer's.
+    let own = stalled(STALL_FLOOR);
+    assert!(own.said().downcast_ref::<glib::Error>().is_none());
+    let foreign = Failure::Foreign(glib::Error::new(
+        gstreamer::ResourceError::Write,
+        "Could not write to file \"/home/ada/Pictures/Camera/quillwort.jpg\".",
+    ));
+    assert!(foreign.said().downcast_ref::<glib::Error>().is_some());
 }
 
 #[test]

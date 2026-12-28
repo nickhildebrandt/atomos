@@ -267,6 +267,24 @@ pub fn file_name(owner: Owner, name: &str) -> String {
     format!("{owner}-{}.json", hex::encode(name))
 }
 
+/// How a journal line names the file at `path` in the profiles' directory:
+/// a person's profile's file by its owner alone, since its name holds the
+/// profile's name in hexadecimal, which reads back to what the person gave
+/// it (CONTRIBUTING §12d); the administrator's, the directory itself and
+/// anything else in it by its path.
+#[must_use]
+pub fn file_said(path: &std::path::Path) -> String {
+    let owner = path
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .and_then(|name| name.split_once('-'))
+        .and_then(|(owner, _)| owner.parse::<u32>().ok());
+    match owner {
+        Some(uid) => format!("a profile's file of uid {uid}"),
+        None => format!("the file {}", path.display()),
+    }
+}
+
 /// Reads a profile, and refuses one out of its bounds.
 ///
 /// # Errors
