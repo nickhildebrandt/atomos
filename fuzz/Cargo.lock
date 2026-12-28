@@ -131,6 +131,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-crc",
+ "jiff",
  "thiserror",
 ]
 

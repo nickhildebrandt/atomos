@@ -35,6 +35,8 @@
 
 use std::io::{Read, Seek, SeekFrom};
 
+use jiff::SignedDuration;
+
 use crate::code_page::cp437;
 use crate::limits::Limits;
 use crate::rar::archive::{Part, VolumeScan};
@@ -805,10 +807,11 @@ fn extended_times(
         let hundreds = fraction
             .iter()
             .fold(0u32, |sum, &byte| (u32::from(byte) << 16) | (sum >> 8));
-        let time = Time::from_dos(dos).and_then(|base| {
-            let seconds = base.to_unix() + i64::from(mode & 4 != 0);
-            Time::from_unix(seconds, (hundreds % 10_000_000) * 100, false)
-        });
+        // An odd second, and below ten million hundreds of nanoseconds.
+        let finer = SignedDuration::from_nanos(
+            i64::from(mode & 4 != 0) * 1_000_000_000 + i64::from(hundreds % 10_000_000) * 100,
+        );
+        let time = Time::from_dos_finer(dos, finer);
         // The archiving time is not handed on.
         if let Some(slot) = times.get_mut(3 - which) {
             *slot = time;
@@ -1349,13 +1352,14 @@ mod tests {
         let mut with_created = vec![0x00, 0xf8, 0x56, 0x34, 0x12];
         with_created.extend(created.to_le_bytes());
         extended_times(&with_created, dos, &mut times).unwrap_or_else(|| panic!("whole"));
-        let modified = times[0].unwrap_or_else(|| panic!("a modification time"));
+        // 2004-09-21 13:45:58, a second and 0x123456 hundreds of
+        // nanoseconds later; 2005-01-02, its own.
+        let modified = jiff::civil::date(2004, 9, 21).at(13, 45, 59, 0x0012_3456 * 100);
+        assert_eq!(times[0], Some(Time::Local(modified)));
         assert_eq!(
-            (modified.second, modified.nanosecond),
-            (59, 0x0012_3456 * 100)
+            times[1],
+            Some(Time::Local(jiff::civil::date(2005, 1, 2).at(0, 0, 0, 0)))
         );
-        let made = times[1].unwrap_or_else(|| panic!("a creation time"));
-        assert_eq!((made.year, made.month, made.day), (2005, 1, 2));
         assert!(extended_times(&[0x00, 0xf0, 0x56], dos, &mut times).is_none());
         assert!(extended_times(&[0x00], dos, &mut times).is_none());
         assert!(extended_times(&[0x00, 0x08], dos, &mut times).is_none());

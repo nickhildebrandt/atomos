@@ -92,7 +92,9 @@ follows.
 - `rar::packed` -- `src/packed.rs`.
 - `rar::bits` -- `src/bits.rs`.
 - `rar::signature` -- `src/sfx.rs` (the search bound a constant).
-- `rar::time` -- `src/time.rs` (`DateTime` as `Time`; its `Display`
+- `rar::time` -- `src/time.rs` (`DateTime` as `Time`, an instant of
+  jiff's for RAR 5 and a civil date and time of jiff's for RAR 4, the one
+  calendar (decision 0107): its own count of days and its `Display`
   dropped).
 - `rar::volume` -- `src/volume.rs` (`volume_path` as `volume_name`, a file
   name's bytes in and out: no path is made here).
@@ -161,7 +163,7 @@ What of rar-reader's `src/` the crate did not take, a unit each, and why
 - `rar-reader:src/packed.rs` -> `src/rar/packed.rs`
 - `rar-reader:src/bits.rs` -> `src/rar/bits.rs`
 - `rar-reader:src/sfx.rs` -> `src/rar/signature.rs` -- the search bound a constant
-- `rar-reader:src/time.rs` -> `src/rar/time.rs`
+- `rar-reader:src/time.rs` -> `src/rar/time.rs` -- its count of days dropped: the times are jiff's, the one calendar (decision 0107)
 - `rar-reader:src/volume.rs` -> `src/rar/volume.rs` -- a file name's bytes in and out: no path is made here
 - `rar-reader:src/rar4/mod.rs` -> `src/rar/rar4/mod.rs`
 - `rar-reader:src/rar4/header.rs` -> `src/rar/rar4/header.rs`
