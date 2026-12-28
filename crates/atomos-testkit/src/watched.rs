@@ -23,14 +23,19 @@
     reason = "Openings watches one file's openings (IN_OPEN), its mask named until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
 )]
 
+use std::convert::Infallible;
 use std::os::fd::OwnedFd;
 use std::path::Path;
+use std::process::Child;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use atomos_event_loop::{Error, EventLoop, FileChange, FileWatch};
+use atomos_event_loop::{Error, EventLoop, FileChange, FileWatch, Generic, PostAction};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
+use atomos_syscall::process::{PidfdFlags, pidfd_ended, pidfd_open};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
 
 /// Whether `holds` holds within `within`: looked at once, and again each
 /// time the watch of `directory` tells a change in it.
@@ -185,13 +190,79 @@ pub fn made_with_parents(path: &Path, within: Duration) -> bool {
         .all(|at| made(at, deadline.saturating_duration_since(Instant::now())))
 }
 
+/// What became of a wait for a file a process is to make ([`made_by`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Making {
+    /// The file is there.
+    Made,
+    /// The process ended, and the file is not there.
+    Ended,
+    /// Neither, within the bound.
+    Overrun,
+}
+
+/// Whether `process` -- a child of the test's, not yet waited for -- made a
+/// file at `path` before it ended, within `within`: looked for once, and
+/// again each time the watch of its directory tells a change in it -- a
+/// name created there, or moved in -- or the process ended, its descriptor
+/// (`pidfd_open(2)`) readable, and once more at the bound. Each look asks
+/// the process's end first, so that a file made before the end is made. A
+/// server that makes its socket's name only once it listens -- OpenSSH's
+/// connection master links its socket into place after `listen(2)` -- is
+/// waited for so, and one that gives up first is told at once, never at the
+/// bound.
+///
+/// # Panics
+///
+/// As [`until`]; where `path` names nothing in a directory; and where the
+/// kernel gives no descriptor of the process -- one already waited for, of
+/// no ID any more -- or refuses the wait: what a test cannot go on from.
+#[must_use]
+pub fn made_by(path: &Path, process: &Child, within: Duration) -> Making {
+    let directory = path.parent().expect("a path in a directory");
+    let watch = FileWatch::directory(directory).expect("the directory watched");
+    let pid = Pid::from_child(process.id()).expect("a child's ID is a process's");
+    let ended_descriptor =
+        Rc::new(pidfd_open(pid, PidfdFlags::empty()).expect("a descriptor of the process"));
+    let mut changes = EventLoop::<()>::new().expect("a loop to wait on");
+    let handle = changes.handle();
+    handle
+        .insert_source(watch, |_, (): &mut ()| {})
+        .expect("the directory's watch waited on");
+    handle
+        .insert_source(
+            Generic::<_, Infallible>::new(Rc::clone(&ended_descriptor)),
+            |_, (): &mut ()| Ok(PostAction::Continue),
+        )
+        .expect("the process's end waited on");
+    let deadline = Instant::now() + within;
+    loop {
+        // The end asked before the file is looked for: a file made before
+        // the process ended is there by the look.
+        let ended = pidfd_ended(&*ended_descriptor).expect("the process's end asked");
+        if path.exists() {
+            return Making::Made;
+        }
+        if ended {
+            return Making::Ended;
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Making::Overrun;
+        }
+        changes
+            .dispatch(Some(left), &mut ())
+            .expect("the directory's changes and the process's end waited for");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{Openings, made, made_with_parents, until};
+    use super::{Making, Openings, made, made_by, made_with_parents, until};
     use crate::timeout::Timeout;
 
     /// State transitions, oracle `inotify(7)`: a state that holds at the
@@ -364,5 +435,77 @@ mod tests {
             &at.join("never").join("written"),
             Duration::ZERO
         ));
+    }
+
+    /// Decision table, oracle `pidfd_open(2)` and `inotify(7)`: a process
+    /// that makes the file and then ends has made it; one that ends without
+    /// it is told ended -- at its end: an overrun is the bound's answer --
+    /// and one that neither makes it nor ends is given up on at its bound,
+    /// and runs on.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_file_a_process_makes_is_told_from_the_process_s_end() {
+        let directory =
+            crate::shallow::directory("made-by").expect("a directory of the test's own");
+        let at = directory.path().to_owned();
+        let socket = at.join("socket");
+        let mut maker = crate::run::command("touch")
+            .arg(&socket)
+            .spawn()
+            .expect("touch starts");
+        assert_eq!(
+            made_by(&socket, &maker, Timeout::Answer.duration()),
+            Making::Made
+        );
+        assert!(maker.wait().expect("touch ends").success());
+        let never = at.join("never");
+        let mut quitter = crate::run::command("true").spawn().expect("true starts");
+        assert_eq!(
+            made_by(&never, &quitter, Timeout::Answer.duration()),
+            Making::Ended
+        );
+        assert!(quitter.wait().expect("true ends").success());
+        let mut waiter = crate::run::command("cat")
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .expect("cat starts");
+        assert_eq!(made_by(&never, &waiter, Duration::ZERO), Making::Overrun);
+        assert_eq!(waiter.try_wait().expect("asked"), None, "it runs on");
+        drop(waiter.stdin.take());
+        assert!(waiter.wait().expect("cat ends").success());
+    }
+
+    /// State transitions, oracle `inotify(7)` and `pidfd_open(2)`: a file
+    /// made, and an end, that come after the first look -- each process
+    /// waits for its standard input to end, which a thread ends once it is
+    /// started, and then starts a program of its own -- are each told by
+    /// the kernel's word, not by a look at the bound.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_file_made_or_an_end_after_the_first_look_wakes_the_wait() {
+        let directory =
+            crate::shallow::directory("made-later").expect("a directory of the test's own");
+        let at = directory.path().to_owned();
+        let later = at.join("later");
+        for (program, path, wanted) in [
+            ("touch", later.clone(), Making::Made),
+            ("true", at.join("never"), Making::Ended),
+        ] {
+            let mut waiting = crate::run::command("xargs")
+                .arg(program)
+                .arg(&later)
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .expect("xargs starts");
+            let input = waiting.stdin.take();
+            let ending = std::thread::spawn(move || drop(input));
+            assert_eq!(
+                made_by(&path, &waiting, Timeout::Answer.duration()),
+                wanted,
+                "{program}"
+            );
+            ending.join().expect("its input ended");
+            assert!(waiting.wait().expect("xargs ends").success());
+        }
     }
 }
