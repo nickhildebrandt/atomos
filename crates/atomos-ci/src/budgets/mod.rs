@@ -619,6 +619,7 @@ mod tests {
             directory: root.path().to_owned(),
             krate: "atomos-ci".to_owned(),
             target: target.to_owned(),
+            tests: None,
         };
         let units = vec![
             unit(&own, "lib/atomos_ci"),
@@ -708,6 +709,7 @@ mod tests {
             directory: root.path().to_owned(),
             krate: "atomos-ci".to_owned(),
             target: "test/false".to_owned(),
+            tests: None,
         }];
         listed(
             root.path(),

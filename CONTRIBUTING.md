@@ -9846,10 +9846,15 @@ is lower, four gigabytes kept for the rest of the machine (half of a small
 one). The driver owns one GNU make jobserver of a token a core, and every
 cargo it starts inherits it, so that concurrent builds share the cores
 rather than each taking all of them; a running job holds one token, and
-its cargo draws the rest from the pool. A job starts, in the plan's order,
-where its cores and memory fit beside the running ones and no other job
-runs test programs where it does; one always runs, so a job larger than the
-machine runs alone. What each says is shown in the plan's order, a job's
+its cargo draws the rest from the pool, as the runner of the test programs
+does for each program it starts, by the cores the machine's history
+measured it to need; a test harness on threads of its own runs as many as
+its job's cores, on the job's one token. A job starts, in the plan's
+order, where its cores and memory fit beside the running ones and its
+token has come; test jobs run side by side, each in a temporary directory
+and a home of its own, but one that admits its programs by the whole
+machine's load runs beside no other; one always runs, so a job larger than
+the machine runs alone. What each says is shown in the plan's order, a job's
 lines once those before it have ended, and kept: every run writes
 `target/ci/<run>/` -- the plan, each job's log, `events.jsonl`, each
 job's start and end and outcome, and, where a window test's picture
@@ -9897,7 +9902,7 @@ than after a QEMU boot, and the tiers that run each:
 | `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them | feature |
 | `mechanism` | every L1--L2 test, every target over the network among them; and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270) | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
-| `flakes` | the L1--L2 test programs of the crates a change touches itself (stage 2: seven rounds, one a row, within 20 minutes), or of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
+| `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
@@ -10430,7 +10435,7 @@ step run first: built again as it was recorded, which links its binary back,
 then run, and this step built again after. A program is never started with a
 binary another step's build linked there. A test starts its own crate's
 binaries by `CARGO_BIN_EXE_<name>` alone, never a binary of the test build's
-directory -- `target/debug`, coverage's `llvm-cov-target` -- by its path,
+directory -- `target/debug`, coverage's `llvm-cov-continuous` -- by its path,
 whose replacement by a step built beside it no step would see;
 the `lint` stage's rule of §10 own binaries (`atomos-conformance`) holds it,
 a source that names such a path for another reason listed with why in
@@ -10843,12 +10848,20 @@ others. More rounds than the tier's are given its budget as many times
 over, as the stage's bounds are. Its scope is the tier's, and
 asks no branch by its name:
 
-- **Stage 2** repeats the test programs of the crates the change touches
-  itself -- a file of `crates/<crate>/` changed since the base the driver
-  gives every stage (`ATOMOS_AFFECTED_BASE`, §10's affected base), or not
-  tracked yet -- seven rounds, one a row, within 20 minutes; their
-  dependents run once in `affected`. A change no crate's own files hold
-  (the lock, the toolchain, `ci/`) repeats nothing there, and says so. A
+- **Stage 2** repeats the tests the change adds or edits in the test
+  programs of the crates it touches itself -- a file of `crates/<crate>/`
+  changed since the base the driver gives every stage
+  (`ATOMOS_AFFECTED_BASE`, §10's affected base), or not tracked yet --
+  seven rounds, one a row, within 20 minutes, beside `affected`: only
+  those can become unsteady by this change alone; every other test runs
+  once in `affected`, and the rounds over every test are stage 3's
+  (archreview-r93 R93-8, REQ-CI-6110). A test is edited where its tokens
+  differ from the base's -- attributes, signature and body; documentation,
+  comments and whitespace aside -- and not by an edit of what it calls; a
+  program whose trials are not all named by a literal is repeated whole
+  where its files changed, said by name. A change no crate's own files hold
+  (the lock, the toolchain, `ci/`), or one that adds or edits no test,
+  repeats nothing there, and says so. A
   block's new flake is found in the block's own gate, as a commit queue
   repeats the tests a change touches before it lands.
 - **Stage 3** repeats every crate's test programs, 42 rounds

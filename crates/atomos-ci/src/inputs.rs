@@ -204,6 +204,14 @@ pub const SKIPS: &str = "ATOMOS_CI_SKIPS";
 pub const WORK: &str = "ATOMOS_CI_WORK";
 /// The cores the ledger granted a legacy stage, which the driver hands it.
 pub const JOB_CORES: &str = "ATOMOS_CI_JOB_CORES";
+/// Whether a job draws on the run's jobserver, which the driver hands
+/// every job as [`DRAWN`]: a job told so that finds none named refuses to
+/// admit its programs around it (`crate::flakes`), as the runner of the
+/// test steps does where the stage tells it so.
+pub const JOBSERVER: &str = "ATOMOS_CI_JOBSERVER";
+/// What [`JOBSERVER`] says of a job the driver started: the jobserver the
+/// environment names is the run's, which every cargo of it draws on.
+pub const DRAWN: &str = "environment";
 
 /// The variables of the revision a run builds, which the driver hands every
 /// job of a run as `ci/revision.py` states them (decision 0068).
@@ -217,7 +225,7 @@ pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
 /// the revision's ([`REVISION`]). A
 /// driver a job started finds them set by the one that started it, so
 /// that a plan does not say them as the caller's.
-pub const OF_THE_DRIVER: [&str; 17] = [
+pub const OF_THE_DRIVER: [&str; 18] = [
     "ATOMOS_CI_CORES",
     "ATOMOS_CI_HISTORY",
     TIER,
@@ -230,6 +238,7 @@ pub const OF_THE_DRIVER: [&str; 17] = [
     SKIPS,
     WORK,
     JOB_CORES,
+    JOBSERVER,
     crate::process::REAPER,
     crate::obsolete::VARIABLE,
     crate::obsolete::ROWS_VARIABLE,

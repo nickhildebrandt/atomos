@@ -8,18 +8,23 @@
 //! cores instead of each taking `CARGO_BUILD_JOBS` of its own. A running
 //! job holds one token, the one a jobserver's client counts as its own
 //! (GNU make's rule for a recipe), and its cargo draws the rest from the
-//! same pool. A job is started where the cores the plan gives it are free
-//! in the allotment and a token has come, its memory fits beside what the
-//! running jobs hold within the machine's less [`RESERVE`], no other job
-//! runs test programs where it does, and no other builds into its build
-//! directory ([`Need::build`]); a job that runs alone ([`Need::alone`])
-//! starts only where no other runs, and none starts beside it. One job
-//! always runs: a job larger than the machine runs alone, rather than
-//! never.
+//! same pool; a job whose test harness runs on threads of its own
+//! ([`Tests::Threaded`]) holds one too, its threads as many as its cores.
+//! A job is started where the cores the plan gives it are free in the
+//! allotment and its token has come, its memory fits
+//! beside what the running jobs hold within the machine's less
+//! [`RESERVE`], no job that admits its tests by the whole machine's load
+//! ([`Tests::Whole`]) runs beside another test job, and no other builds
+//! into its build directory ([`Need::build`]); a job that runs alone
+//! ([`Need::alone`]) starts only where no other runs, and none starts
+//! beside it. Test jobs whose programs the jobserver admits run side by
+//! side: their programs share the cores through the same tokens every
+//! cargo draws. One job always runs: a job larger than the machine runs
+//! alone, rather than never.
 
 use std::time::{Duration, Instant};
 
-use crate::plan::{Need, RESERVE};
+use crate::plan::{Need, RESERVE, Tests};
 
 /// What the running jobs hold, against what the machine has.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +33,10 @@ pub struct Allotment {
     memory: u64,
     held_cores: usize,
     held_memory: u64,
-    tests: bool,
+    /// How many running jobs run test programs.
+    testing: usize,
+    /// Whether one of them admits its tests by the whole machine's load.
+    whole: bool,
     builds: Vec<&'static str>,
     running: usize,
     alone: bool,
@@ -43,7 +51,8 @@ impl Allotment {
             memory: memory.saturating_sub(RESERVE.min(memory / 2)),
             held_cores: 0,
             held_memory: 0,
-            tests: false,
+            testing: 0,
+            whole: false,
             builds: Vec::new(),
             running: 0,
             alone: false,
@@ -67,7 +76,11 @@ impl Allotment {
             && !self.alone
             && self.held_cores + self.counted(need) <= self.cores
             && self.held_memory.saturating_add(need.memory) <= self.memory
-            && !(need.tests && self.tests)
+            && match need.tests {
+                Tests::None => true,
+                Tests::Whole => self.testing == 0,
+                Tests::Admitted | Tests::Threaded => !self.whole,
+            }
             && need.build.is_none_or(|build| !self.builds.contains(&build))
     }
 
@@ -75,7 +88,10 @@ impl Allotment {
     pub fn take(&mut self, need: &Need) {
         self.held_cores += self.counted(need);
         self.held_memory = self.held_memory.saturating_add(need.memory);
-        self.tests |= need.tests;
+        if need.tests != Tests::None {
+            self.testing += 1;
+        }
+        self.whole |= need.tests == Tests::Whole;
         self.builds.extend(need.build);
         self.alone |= need.alone;
         self.running += 1;
@@ -85,8 +101,11 @@ impl Allotment {
     pub fn give(&mut self, need: &Need) {
         self.held_cores = self.held_cores.saturating_sub(self.counted(need));
         self.held_memory = self.held_memory.saturating_sub(need.memory);
-        if need.tests {
-            self.tests = false;
+        if need.tests != Tests::None {
+            self.testing = self.testing.saturating_sub(1);
+        }
+        if need.tests == Tests::Whole {
+            self.whole = false;
         }
         if need.alone {
             self.alone = false;
@@ -242,22 +261,25 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{Allotment, Bank};
-    use crate::plan::{GIB, Need};
+    use crate::plan::{COVERAGE, GIB, Need, Tests};
 
-    fn need(cores: usize, gibibytes: u64, tests: bool) -> Need {
+    const ALL_TESTS: [Tests; 4] = [Tests::None, Tests::Admitted, Tests::Threaded, Tests::Whole];
+
+    fn need(cores: usize, gibibytes: u64, tests: Tests) -> Need {
         Need {
             cores,
             memory: gibibytes * GIB,
             tests,
             build: None,
             alone: false,
+            own: &[],
         }
     }
 
     fn building(build: &'static str) -> Need {
         Need {
             build: Some(build),
-            ..need(1, 1, false)
+            ..need(1, 1, Tests::None)
         }
     }
 
@@ -270,21 +292,21 @@ mod tests {
         let mut allotment = Allotment::new(64, 128 * GIB);
         let alone = Need {
             alone: true,
-            ..need(64, 64, true)
+            ..need(64, 64, Tests::Whole)
         };
-        let small = need(1, 1, false);
+        let small = need(1, 1, Tests::None);
         allotment.take(&small);
         assert!(!allotment.fits(&alone), "beside a running job");
         allotment.give(&small);
         assert!(allotment.fits(&alone));
         allotment.take(&alone);
         assert!(!allotment.fits(&small), "a job beside the one alone");
-        assert!(!allotment.fits(&need(1, 0, false)));
+        assert!(!allotment.fits(&need(1, 0, Tests::None)));
         allotment.give(&alone);
         assert!(allotment.fits(&small));
         allotment.take(&small);
         assert!(
-            allotment.fits(&need(1, 1, false)),
+            allotment.fits(&need(1, 1, Tests::None)),
             "two jobs side by side again"
         );
     }
@@ -299,11 +321,11 @@ mod tests {
             !allotment.fits(&building("target")),
             "a second build into the target directory waits"
         );
-        assert!(allotment.fits(&building("target/llvm-cov-target")));
-        let plain = need(1, 1, false);
+        assert!(allotment.fits(&building(COVERAGE)));
+        let plain = need(1, 1, Tests::None);
         assert!(allotment.fits(&plain), "a job that builds nothing");
         allotment.take(&plain);
-        let coverage = building("target/llvm-cov-target");
+        let coverage = building(COVERAGE);
         allotment.take(&coverage);
         allotment.give(&plain);
         assert!(
@@ -315,25 +337,27 @@ mod tests {
             allotment.fits(&building("target")),
             "given back as it ended"
         );
-        assert!(!allotment.fits(&building("target/llvm-cov-target")));
+        assert!(!allotment.fits(&building(COVERAGE)));
         allotment.give(&coverage);
         assert_eq!(allotment, Allotment::new(64, 128 * GIB));
     }
 
     #[test]
-    fn a_job_fits_by_its_cores_its_memory_and_the_tests_turn() {
+    fn a_job_fits_by_its_cores_and_its_memory() {
         let mut allotment = Allotment::new(8, 16 * GIB);
         assert_eq!((allotment.cores(), allotment.memory()), (8, 12 * GIB));
-        let tests = need(1, 8, true);
+        let tests = need(1, 8, Tests::Admitted);
         assert!(allotment.fits(&tests));
         allotment.take(&tests);
+        assert!(allotment.fits(&need(7, 4, Tests::None)));
         assert!(
-            !allotment.fits(&need(1, 1, true)),
-            "one job runs test programs at a time"
+            !allotment.fits(&need(8, 1, Tests::None)),
+            "no core left for it"
         );
-        assert!(allotment.fits(&need(7, 4, false)));
-        assert!(!allotment.fits(&need(8, 1, false)), "no core left for it");
-        assert!(!allotment.fits(&need(1, 5, false)), "no memory left for it");
+        assert!(
+            !allotment.fits(&need(1, 5, Tests::None)),
+            "no memory left for it"
+        );
         allotment.give(&tests);
         assert_eq!(
             (
@@ -343,7 +367,45 @@ mod tests {
             ),
             (0, 0, 0)
         );
-        assert!(allotment.fits(&need(1, 1, true)));
+    }
+
+    /// Verifies: REQ-CI-664. Technique: decision table over the test kinds
+    /// of a running job and of the job that asks. Oracle: specification --
+    /// docs/ci.md, "The allotment": test jobs whose programs share the
+    /// jobserver's tokens run side by side; one that admits its programs by
+    /// the whole machine's load runs beside no other test job.
+    #[test]
+    fn two_test_jobs_run_side_by_side_but_not_beside_one_of_the_whole_machine() {
+        for running in ALL_TESTS {
+            for asking in ALL_TESTS {
+                let mut allotment = Allotment::new(64, 128 * GIB);
+                allotment.take(&need(1, 1, running));
+                let shares = running == Tests::None
+                    || asking == Tests::None
+                    || (running != Tests::Whole && asking != Tests::Whole);
+                assert_eq!(
+                    allotment.fits(&need(1, 1, asking)),
+                    shares,
+                    "{asking:?} beside {running:?}"
+                );
+                allotment.give(&need(1, 1, running));
+                assert!(
+                    allotment.fits(&need(1, 1, asking)),
+                    "{asking:?} once it ended"
+                );
+            }
+        }
+        // Two test jobs running: one that ends leaves the other's mark.
+        let mut allotment = Allotment::new(64, 128 * GIB);
+        allotment.take(&need(1, 1, Tests::Admitted));
+        allotment.take(&need(16, 1, Tests::Threaded));
+        allotment.give(&need(1, 1, Tests::Admitted));
+        assert!(
+            !allotment.fits(&need(1, 1, Tests::Whole)),
+            "one test job still runs"
+        );
+        allotment.give(&need(16, 1, Tests::Threaded));
+        assert!(allotment.fits(&need(1, 1, Tests::Whole)));
     }
 
     #[test]
@@ -354,11 +416,11 @@ mod tests {
             GIB,
             "half of a small machine kept back at most"
         );
-        let whole = need(64, 128, true);
+        let whole = need(64, 128, Tests::Whole);
         assert!(allotment.fits(&whole));
         assert_eq!(allotment.counted(&whole), 4);
         allotment.take(&whole);
-        assert!(!allotment.fits(&need(1, 0, false)));
+        assert!(!allotment.fits(&need(1, 0, Tests::None)));
         assert_eq!(Allotment::new(0, 0).cores(), 1);
     }
 
@@ -405,7 +467,7 @@ mod tests {
         #[test]
         fn the_allotment_never_holds_more_than_the_machine_beside_a_running_job(
             jobs in proptest::collection::vec(
-                (1usize..80, 0u64..200, any::<bool>(), proptest::option::of(proptest::sample::select(vec!["target", "fuzz/target"]))),
+                (1usize..80, 0u64..200, proptest::sample::select(ALL_TESTS.to_vec()), proptest::option::of(proptest::sample::select(vec!["target", "fuzz/target"]))),
                 1..40,
             ),
             cores in 1usize..128,
@@ -421,7 +483,9 @@ mod tests {
                     if running.len() > 1 {
                         prop_assert!(allotment.held_cores() <= allotment.cores());
                         prop_assert!(allotment.held_memory() <= allotment.memory());
-                        prop_assert!(running.iter().filter(|job| job.tests).count() <= 1);
+                        let whole = running.iter().filter(|job| job.tests == Tests::Whole).count();
+                        let testing = running.iter().filter(|job| job.tests != Tests::None).count();
+                        prop_assert!(whole == 0 || testing == 1);
                         for build in ["target", "fuzz/target"] {
                             prop_assert!(running.iter().filter(|job| job.build == Some(build)).count() <= 1);
                         }

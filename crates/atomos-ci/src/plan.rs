@@ -43,6 +43,47 @@ pub const RESERVE: u64 = 4 * GIB;
 /// no directory of its own.
 pub const TARGET: &str = "target";
 
+/// The test programs' build, from the repository's root, as a
+/// [`Need::build`]: the stages that run the workspace's test programs
+/// (affected, mechanism, and the release tier's flakes) build them here,
+/// apart from the
+/// checks' build in [`TARGET`] (the contract, clippy, docbuild), so that
+/// the tests start as the run starts rather than once the checks have let
+/// go of the target directory. The driver hands it to the job as
+/// `CARGO_TARGET_DIR`.
+pub const TESTS: &str = "target/tests";
+
+/// The build of the test programs a change's flakes rounds repeat, in
+/// stage 2 ([`crate::flakes`]), from the repository's root, as a
+/// [`Need::build`]: a directory of its own, so that the rounds run beside
+/// the affected tests rather than after them -- in [`TESTS`] the affected
+/// stage's steps of a feature of their own build a crate's programs again
+/// with it, which an integration test the rounds run beside them would
+/// start (`CARGO_BIN_EXE_<name>`), and a build directory is held by one
+/// job at a time. It builds the crates whose tests the change adds or
+/// edits and what they link, not the workspace. The driver hands it to
+/// the job as `CARGO_TARGET_DIR`.
+pub const FLAKES: &str = "target/flakes";
+
+/// clippy's pass over the product's code alone, with its own lints
+/// (`-D clippy::unwrap_used -D clippy::expect_used`), as a directory of
+/// [`Need::own`]: lints cargo writes into every crate's fingerprint, which
+/// in [`TARGET`] made clippy's two passes check every crate again after
+/// each other (163 and 175 crates, 2026-12-24).
+pub const CLIPPY_PRODUCT: &str = "target/clippy-product";
+
+/// clippy's pass over the fuzz workspace, configured as AFL builds it
+/// (`--cfg fuzzing`), as a directory of [`Need::own`]: below the
+/// workspace's target directory rather than in the replay's, which builds
+/// the fuzz workspace without that flag.
+pub const CLIPPY_FUZZ: &str = "target/clippy-fuzz";
+
+/// Where the coverage stage builds, from the repository's root, whatever
+/// `CARGO_TARGET_DIR` says: the directory `ci/legacy.sh`'s
+/// `coverage_build_directory` names below it, long on purpose (§5d rule
+/// 31).
+pub const COVERAGE: &str = "target/llvm-cov-continuous";
+
 /// What a run was asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Asked {
@@ -202,13 +243,9 @@ pub struct Need {
     pub cores: usize,
     /// The memory it may hold at once, in bytes.
     pub memory: u64,
-    /// Whether it runs test programs, which only one job at a time does:
-    /// each of the runners of today admits its programs by the whole
-    /// machine's load, and two side by side would each take the machine
-    /// for its own (measurement 0133: the desktop's window tests lost
-    /// their race with their timeouts when the machine was asked more of
-    /// than it has).
-    pub tests: bool,
+    /// How the test programs it runs share the machine with the other
+    /// jobs'.
+    pub tests: Tests,
     /// The build directory its cargo writes, as `ci/legacy.sh` names it,
     /// which one job at a time holds: two builds into one directory wait
     /// for each other on cargo's lock and overwrite each other's programs
@@ -217,8 +254,13 @@ pub struct Need {
     /// rather than holding them at cargo's lock. `target` is cargo's own
     /// target directory, wherever `CARGO_TARGET_DIR` puts it; a directory
     /// of a stage's own is named, though no other stage shares it, so that
-    /// the plan says where each stage builds. Never a second directory to
-    /// spare the wait: that is a second build of everything.
+    /// the plan says where each stage builds. A build has a directory of its
+    /// own where it is a configuration of its own -- flags or lints cargo
+    /// writes into every crate's fingerprint, so that two in one directory
+    /// would each build everything again after the other -- or where it is
+    /// the test programs' ([`TESTS`]), which no other stage reads and whose
+    /// wait for the checks' directory held every test back; never only to
+    /// spare a wait, which is a second build of everything.
     pub build: Option<&'static str>,
     /// Whether it runs alone on the machine: started once no other job of
     /// the run runs -- so after every job the plan names before it -- and
@@ -226,6 +268,84 @@ pub struct Need {
     /// processor time that whatever runs beside it adds to
     /// ([`crate::budgets`]).
     pub alone: bool,
+    /// The build directories beside [`Need::build`] its cargo writes that
+    /// no other job does -- each a configuration of its own, which no other
+    /// job waits for -- named so that the plan says every directory a stage
+    /// builds in: clippy's lints over the product's code and over the fuzz
+    /// workspace ([`CLIPPY_PRODUCT`], [`CLIPPY_FUZZ`]).
+    pub own: &'static [&'static str],
+}
+
+/// How a job's test programs share the machine with the other jobs'
+/// (measurement 0133: the desktop's window tests lost their race with
+/// their timeouts when the machine was asked more of than it has).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tests {
+    /// It runs no test program.
+    None,
+    /// The driver's runner starts them (`cargo xtask programs run`), each
+    /// once the run's jobserver has handed it the cores the machine's
+    /// history measured it to keep busy and the machine's runnable threads
+    /// leave room for it ([`crate::programs::pool`]): beside any test job
+    /// but one that runs alone.
+    Admitted,
+    /// Its harness runs them on threads of its own -- libtest's, rustdoc's
+    /// -- as many as the job's cores (`RUST_TEST_THREADS`), on the one
+    /// token of the run's jobserver every job holds, which the runner's
+    /// floor of runnable threads counts: beside any test job but one that
+    /// runs alone.
+    Threaded,
+    /// It admits its programs by the whole machine's load -- the
+    /// acceptance tests' machines, a package's witness, the README's way --
+    /// and runs beside no other test job.
+    Whole,
+}
+
+impl Need {
+    /// The same need, without the directories of its own ([`Need::own`]):
+    /// its cargo writes [`Need::build`] alone.
+    #[must_use]
+    pub const fn without_own(self) -> Self {
+        Self { own: &[], ..self }
+    }
+
+    /// Where it builds, as the plan says it: ", builds in" and every
+    /// directory its cargo writes, [`Need::build`] first; nothing where it
+    /// builds nowhere.
+    #[must_use]
+    pub fn builds(&self) -> String {
+        let all: Vec<&str> = self.build.iter().chain(self.own).copied().collect();
+        match all.split_last() {
+            None => String::new(),
+            Some((last, [])) => format!(", builds in {last}"),
+            Some((last, rest)) => format!(", builds in {} and {last}", rest.join(", ")),
+        }
+    }
+}
+
+impl Tests {
+    /// What the plan says of it after a job's memory; nothing for a job
+    /// that runs no test program.
+    #[must_use]
+    pub fn said(self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::Admitted => ", its tests admitted from the jobserver",
+            Self::Threaded => ", its tests on as many threads",
+            Self::Whole => ", its tests beside no other job's",
+        }
+    }
+
+    /// The word the run's events write it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Admitted => "admitted",
+            Self::Threaded => "threaded",
+            Self::Whole => "whole",
+        }
+    }
 }
 
 /// A job of a run.
@@ -406,16 +526,16 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
     let light = Need {
         cores: 1,
         memory: GIB / 4,
-        tests: false,
+        tests: Tests::None,
         build: None,
         alone: false,
+        own: &[],
     };
     let tests = Need {
-        cores: 1,
         memory: 16 * GIB,
-        tests: true,
+        tests: Tests::Whole,
         build: Some(TARGET),
-        alone: false,
+        ..light
     };
     let whole = Need {
         cores: machine.cores,
@@ -448,13 +568,18 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             build: Some(TARGET),
             ..light
         },
-        // cargo clippy; cargo doc, the manual's task and atomos-cli's
-        // documented tests (stage_docbuild).
-        Stage::Clippy | Stage::Docbuild => Need {
+        // cargo clippy over the workspace, and its passes over the
+        // product's code and over the fuzz workspace each in a directory of
+        // its own, as each is a configuration of its own (stage_clippy).
+        Stage::Clippy => Need {
             memory: 8 * GIB,
             build: Some(TARGET),
+            own: &[CLIPPY_PRODUCT, CLIPPY_FUZZ],
             ..light
         },
+        // cargo doc, the manual's task and atomos-cli's documented tests
+        // (stage_docbuild), in the target directory alone.
+        Stage::Docbuild => need_of(Stage::Clippy, tier, machine).without_own(),
         // The fuzz workspace built as cargo builds it, into a directory of
         // its own (crate::replay), the size of a workspace's build; its
         // targets then run one at a time.
@@ -463,15 +588,47 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             build: Some(crate::replay::BUILD),
             ..light
         },
-        Stage::Affected | Stage::Mechanism => tests,
-        // Built for coverage into a directory of its own, whatever
-        // CARGO_TARGET_DIR says (stage_coverage), its breaker's fixture
-        // below it. In the release tier it boots the machines of
-        // ci/coverage-machines.tsv as well (coverage_machines, M0.101),
-        // which take the machine as the acceptance tests do.
+        // The flakes' rounds in the release tier, every program on the
+        // mechanism stage's build, the machine's.
+        Stage::Flakes if tier == Tier::Release => Need {
+            build: Some(TESTS),
+            ..whole
+        },
+        // The workspace's tests, built where the driver hands them their
+        // directory and run by the driver's runner, which admits each
+        // program from the jobserver every other job's cargo draws from; a
+        // change's flakes rounds alike (FLAKES, crate::flakes::rounds).
+        Stage::Affected | Stage::Mechanism => Need {
+            tests: Tests::Admitted,
+            build: Some(TESTS),
+            ..tests
+        },
+        // Stage 2's rounds of the tests a change adds or edits, built in
+        // FLAKES: the most its group held, measured on 2026-12-28 (block
+        // stage2order, cold, warm and after a touch on one build VM), was
+        // 9.03 GiB with the page cache its build wrote, 4.64 GiB of its
+        // own; the rounds alone 0.35 GiB.
+        Stage::Flakes => Need {
+            memory: 10 * GIB,
+            build: Some(FLAKES),
+            ..need_of(Stage::Affected, tier, machine)
+        },
+        // Built for coverage into a directory of its own (stage_coverage);
+        // its test programs one after another, each on as many threads as
+        // the job has cores, a quarter of the machine's: 17.8 kept busy in
+        // the feature tier's median of 2026-12-24, 26 at the 90th
+        // percentile; two at the least. In the release tier it boots the
+        // machines of ci/coverage-machines.tsv as well (M0.101), which take
+        // the machine as the acceptance tests do.
+        Stage::Coverage if tier == Tier::Release => Need {
+            build: Some(COVERAGE),
+            ..whole
+        },
         Stage::Coverage => Need {
-            build: Some("target/llvm-cov-target"),
-            ..if tier == Tier::Release { whole } else { tests }
+            cores: (machine.cores / 4).max(2).min(machine.cores),
+            tests: Tests::Threaded,
+            build: Some(COVERAGE),
+            ..tests
         },
         // The package is made of the effect stage's programs, read from
         // the target directory, and its witness compiled in a checkout of
@@ -504,7 +661,7 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // the same directory, and the version before's in a checkout of its
         // own beside the tree, on its disk -- not inside it, as cargo merges
         // every .cargo/config.toml above where it builds (stage_bench).
-        Stage::Effect | Stage::Flakes | Stage::Measurements | Stage::Bench => whole,
+        Stage::Effect | Stage::Measurements | Stage::Bench => whole,
         // The absolute budgets, last and alone: the machine's, and no job of
         // the run beside them, their test programs built where the
         // stages before built them.
@@ -538,13 +695,15 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
 
 /// What the job that builds the lists of compromised passwords again
 /// needs: four cores for its build, the memory its test holds the sources
-/// in, and the test programs' turn.
+/// in, and the machine's load to itself among the test jobs, which its
+/// test admits itself by.
 pub const PASSWORD_LISTS: Need = Need {
     cores: 4,
     memory: 4 * GIB,
-    tests: true,
+    tests: Tests::Whole,
     build: Some(TARGET),
     alone: false,
+    own: &[],
 };
 
 /// What a job of the driver's own needs but the rules' ([`rules_need`]):
@@ -554,9 +713,10 @@ pub const PASSWORD_LISTS: Need = Need {
 pub const OWN: Need = Need {
     cores: 1,
     memory: GIB / 2,
-    tests: false,
+    tests: Tests::None,
     build: None,
     alone: false,
+    own: &[],
 };
 
 /// What the job of the rules of `set` needs: one core, and the most its
@@ -680,13 +840,8 @@ fn jobs_of(
         why: why.to_owned(),
         handed: &[],
     };
-    let legacy = |arguments| {
-        job(
-            "legacy",
-            Work::Legacy { arguments },
-            need_of(stage, tier, machine),
-        )
-    };
+    let needed = need_of(stage, tier, machine);
+    let legacy = |arguments| job("legacy", Work::Legacy { arguments }, needed);
     let rules = |set| job("rules", Work::Rules(set), rules_need(set));
     match stage {
         // Stage 1, the driver's own since CI-3 (decision 0200).
@@ -711,8 +866,10 @@ fn jobs_of(
         // Every crate's doc tests, the whole workspace in either tier: 50 s
         // on a build VM from nothing, 10 s built (2026-12-22), so that a
         // scope would spare less than a minute. rustdoc runs them, outside
-        // the runner of test programs (decision 0144); its programs are
-        // tests, and the tests' turn is one job's.
+        // the runner of test programs (decision 0144), on as many threads
+        // as the job has cores, an eighth of the machine's: it kept 7.3
+        // busy in the median of the feature tier's runs of 2026-12-24; two
+        // at the least, which a small machine's eighth would be below.
         Stage::Docbuild => vec![
             legacy(arguments),
             job(
@@ -721,11 +878,12 @@ fn jobs_of(
                     arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
                 },
                 Need {
-                    cores: 1,
+                    cores: (machine.cores / 8).max(2).min(machine.cores),
                     memory: 8 * GIB,
-                    tests: true,
+                    tests: Tests::Threaded,
                     build: Some(TARGET),
                     alone: false,
+                    own: &[],
                 },
             ),
         ],
@@ -735,7 +893,7 @@ fn jobs_of(
         // 41 s the 965 inputs of 201 targets (2026-12-22), beside stage 2's
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
-        Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        Stage::Replay => vec![job("corpus", Work::Replay, needed)],
         // The router's VM's alone, a job a sanitizer, one after the other
         // in the one build directory (crate::sanitizers).
         Stage::Sanitizers => crate::sanitizers::selection::Sanitizer::ALL
@@ -744,7 +902,7 @@ fn jobs_of(
                 job(
                     sanitizer.word(),
                     Work::Sanitizer(sanitizer),
-                    need_of(stage, tier, machine),
+                    needed,
                 )
             })
             .collect(),
@@ -787,26 +945,21 @@ fn jobs_of(
         // it is done in seconds, so that a failure of the script's ends a
         // stage whose every job has ended, and its time is kept.
         Stage::Clippy => {
-            let need = need_of(stage, tier, machine);
+            let need = needed.without_own();
             let panics = WAYLAND_PANICS.map(str::to_owned).to_vec();
             vec![
                 job("wayland-panics", Work::Cargo { arguments: panics }, need),
-                job("legacy", Work::Legacy { arguments }, need),
+                legacy(arguments),
             ]
         }
-        // The driver's alone since the block flakesbase: the scope's test
-        // programs run in rounds by its own program.
-        Stage::Flakes => vec![job("rounds", Work::Flakes, need_of(stage, tier, machine))],
+        // The driver's alone since the block flakesbase, rounds of its own.
+        Stage::Flakes => vec![job("rounds", Work::Flakes, needed)],
         // The driver's alone: the absolute budgets on a machine reserved
         // for them.
-        Stage::Budgets => vec![job(
-            "reserved",
-            Work::Budgets,
-            need_of(stage, tier, machine),
-        )],
+        Stage::Budgets => vec![job("reserved", Work::Budgets, needed)],
         // The driver's alone: the candidate installed and held to its
         // record, and the tier run under it.
-        Stage::Candidate => vec![job("tree", Work::Candidate, need_of(stage, tier, machine))],
+        Stage::Candidate => vec![job("tree", Work::Candidate, needed)],
         _ => vec![legacy(arguments)],
     }
 }
@@ -944,14 +1097,8 @@ impl Plan {
                 job.need.cores,
                 if job.need.cores == 1 { "" } else { "s" },
                 gibibytes(job.need.memory),
-                if job.need.tests {
-                    ", the tests' turn"
-                } else {
-                    ""
-                },
-                job.need
-                    .build
-                    .map_or_else(String::new, |build| format!(", builds in {build}")),
+                job.need.tests.said(),
+                job.need.builds(),
                 if job.need.alone {
                     ", alone, after every job before it"
                 } else {
@@ -1018,8 +1165,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, GIB, Job, OWN, Set, TARGET, Work, deps, gaps_written, gibibytes, jobs_of, listed,
-        need_of, own, plan, rules_need,
+        Asked, CLIPPY_FUZZ, CLIPPY_PRODUCT, COVERAGE, FLAKES, GIB, Job, Need, OWN, Set, TARGET,
+        TESTS, Tests, Work, deps, gaps_written, gibibytes, jobs_of, listed, need_of, own, plan,
+        rules_need,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -1102,9 +1250,10 @@ mod tests {
                         .to_vec()
                 }
             );
-            assert!(
-                doctests.need.tests,
-                "rustdoc's test programs take the tests' turn"
+            assert_eq!(
+                (doctests.need.tests, doctests.need.cores),
+                (Tests::Threaded, 8),
+                "rustdoc's tests on an eighth of the machine's cores"
             );
             assert_eq!(doctests.need.build, Some(TARGET));
             // The compositor's protocol code held to no reachable panic, in
@@ -1116,7 +1265,7 @@ mod tests {
                  -D clippy::indexing_slicing -D clippy::panic, started by the driver"
             );
             assert_eq!(panics.need.build, Some(TARGET));
-            assert!(!panics.need.tests);
+            assert_eq!(panics.need.tests, Tests::None);
             let replay = job("replay/corpus");
             assert_eq!(replay.work, Work::Replay);
             assert_eq!(
@@ -1125,7 +1274,11 @@ mod tests {
                  the driver's own program: cargo xtask job replay/corpus"
             );
             assert_eq!(replay.need.build, Some("fuzz/target"));
-            assert!(!replay.need.tests, "its targets run one at a time");
+            assert_eq!(
+                replay.need.tests,
+                Tests::None,
+                "its targets run one at a time"
+            );
             // The replay's one job is the driver's.
             let replays: Vec<String> = planned
                 .jobs
@@ -1485,7 +1638,7 @@ mod tests {
             assert!(job.work.is_own());
             assert_eq!(super::own(&job.id(), &[]), Some(job.work.clone()));
             assert_eq!(job.need.build, Some("target/sanitizers"));
-            assert!(job.need.tests);
+            assert_eq!(job.need.tests, Tests::Whole);
             assert!(
                 job.does()
                     .contains(&format!("x86_64-unknown-linux-{target} and run"))
@@ -1579,7 +1732,7 @@ mod tests {
             let allotted = need.memory as f64;
             assert!(allotted >= held(most), "{set:?}");
             assert_eq!(gibibytes(need.memory), said, "{set:?}");
-            assert_eq!((need.cores, need.tests, need.build), (1, false, None));
+            assert_eq!((need.cores, need.tests, need.build), (1, Tests::None, None));
         }
         assert!(rules_need(Set::Lint).memory > OWN.memory);
     }
@@ -1599,48 +1752,80 @@ mod tests {
             16 * GIB
         );
         assert_eq!(need_of(Stage::Effect, Tier::Feature, &large).cores, 64);
-        assert!(
-            need_of(Stage::Coverage, Tier::Feature, &large).tests
-                && !need_of(Stage::Clippy, Tier::Feature, &large).tests
+        assert_eq!(
+            need_of(Stage::Clippy, Tier::Feature, &large).tests,
+            Tests::None
         );
         // The release tier's coverage boots machines, and takes the
-        // machine as the acceptance tests do; the feature tier's does not.
+        // machine as the acceptance tests do; the feature tier's runs its
+        // tests on a quarter of the machine's cores.
         let measured = need_of(Stage::Coverage, Tier::Release, &large);
-        assert_eq!((measured.cores, measured.memory), (64, 128 * GIB));
-        assert_eq!(measured.build, Some("target/llvm-cov-target"));
-        assert_eq!(need_of(Stage::Coverage, Tier::Feature, &large).cores, 1);
-        // The flakes stage runs a quarter of the processors' programs at
-        // once, each with its threads: the machine's.
-        assert_eq!(need_of(Stage::Flakes, Tier::Release, &large).cores, 64);
+        assert_eq!(
+            (measured.cores, measured.memory, measured.tests),
+            (64, 128 * GIB, Tests::Whole)
+        );
+        assert_eq!(measured.build, Some(COVERAGE));
+        let fixed = need_of(Stage::Coverage, Tier::Feature, &large);
+        assert_eq!((fixed.cores, fixed.tests), (16, Tests::Threaded));
+        // Two threads at the least, as many as the machine has at the most.
+        assert_eq!(
+            need_of(Stage::Coverage, Tier::Feature, &machine(2, 4)).cores,
+            2
+        );
+        assert_eq!(
+            need_of(Stage::Coverage, Tier::Feature, &machine(1, 4)).cores,
+            1
+        );
+        // The workspace's tests are admitted program by program, and so
+        // are a change's flakes rounds in stage 2.
+        for stage in [Stage::Affected, Stage::Mechanism, Stage::Flakes] {
+            let need = need_of(stage, Tier::Feature, &large);
+            assert_eq!((need.cores, need.tests), (1, Tests::Admitted), "{stage}");
+        }
+        // The release tier's flakes stage runs a quarter of the processors'
+        // programs at once, each with its threads: the machine's.
+        let release = need_of(Stage::Flakes, Tier::Release, &large);
+        assert_eq!((release.cores, release.tests), (64, Tests::Whole));
         for stage in Stage::ALL {
             let need = need_of(stage, Tier::Feature, &small);
             assert!(need.cores >= 1 && need.memory > 0, "{stage}");
         }
     }
 
+    /// Verifies: REQ-CI-666, REQ-CI-357. Technique: partition of the stages by the
+    /// directory they build in. Oracle: specification -- docs/ci.md, "The
+    /// allotment": the checks build in cargo's target directory, the test
+    /// programs and each configuration of their own in a directory of
+    /// their own, so that the tests wait for no check's build.
     #[test]
     fn stages_that_build_into_one_directory_hold_it_as_legacy_sh_builds() {
         let large = machine(64, 128);
         let build = |stage| need_of(stage, Tier::Feature, &large).build;
         // cargo's own target directory: clippy, cargo doc and the manual,
-        // the affected and the L1-L2 tests and their rounds, the README's
-        // test of the contract, the release's programs and the package made
-        // of them.
+        // the README's test of the contract, the release's programs and the
+        // package made of them.
         for stage in [
             Stage::Contract,
             Stage::Clippy,
             Stage::Docbuild,
-            Stage::Affected,
-            Stage::Mechanism,
-            Stage::Flakes,
             Stage::Effect,
             Stage::Package,
             Stage::Bench,
         ] {
             assert_eq!(build(stage), Some(TARGET), "{stage}");
         }
-        // Directories of their own.
-        assert_eq!(build(Stage::Coverage), Some("target/llvm-cov-target"));
+        // Directories of their own: the test programs', and a change's
+        // flakes rounds' in stage 2 -- in the release tier the test
+        // programs' of the mechanism stage before them.
+        for stage in [Stage::Affected, Stage::Mechanism] {
+            assert_eq!(build(stage), Some(TESTS), "{stage}");
+        }
+        assert_eq!(build(Stage::Flakes), Some(FLAKES));
+        assert_eq!(
+            need_of(Stage::Flakes, Tier::Release, &large).build,
+            Some(TESTS)
+        );
+        assert_eq!(build(Stage::Coverage), Some(COVERAGE));
         assert_eq!(build(Stage::Replay), Some("fuzz/target"));
         assert_eq!(build(Stage::Fuzz), Some("fuzz/target-afl"));
         assert_eq!(build(Stage::Mutation), Some("target/mutants-tmp"));
@@ -1650,13 +1835,13 @@ mod tests {
             assert_eq!(build(stage), None, "{stage}");
         }
         assert_eq!(build(Stage::Readme), None, "built on a machine of its own");
-        // So the affected tests wait for docbuild's build, and coverage's
-        // build runs beside it.
+        // So the affected tests start beside docbuild's build and
+        // coverage's, and clippy waits for docbuild's.
         let mut allotment = Allotment::new(large.cores, large.memory);
         allotment.take(&need_of(Stage::Docbuild, Tier::Feature, &large));
-        assert!(!allotment.fits(&need_of(Stage::Affected, Tier::Feature, &large)));
+        allotment.take(&need_of(Stage::Coverage, Tier::Feature, &large));
+        assert!(allotment.fits(&need_of(Stage::Affected, Tier::Feature, &large)));
         assert!(!allotment.fits(&need_of(Stage::Clippy, Tier::Feature, &large)));
-        assert!(allotment.fits(&need_of(Stage::Coverage, Tier::Feature, &large)));
         let planned = plan(
             &Asked {
                 tier: Some(Tier::Feature),
@@ -1669,6 +1854,100 @@ mod tests {
         assert!(
             planned.contains("8 GiB, builds in target; the feature tier runs it"),
             "{planned}"
+        );
+        assert!(
+            planned.contains(
+                "16 GiB, its tests admitted from the jobserver, builds in target/tests; the \
+                 feature tier runs it"
+            ),
+            "{planned}"
+        );
+    }
+
+    /// Verifies: REQ-CI-774. Technique: partition by how many directories a
+    /// job builds in -- none, one, one and its own, its own alone. Oracle:
+    /// specification -- the plan names every directory a stage's cargo
+    /// writes: clippy's passes over the product's code and the fuzz
+    /// workspace in directories of its own, which no other stage builds in.
+    #[test]
+    fn the_plan_names_every_directory_a_stage_builds_in() {
+        let machine = machine(64, 128);
+        assert_eq!(need_of(Stage::Lint, Tier::Feature, &machine).builds(), "");
+        assert_eq!(
+            need_of(Stage::Docbuild, Tier::Feature, &machine).builds(),
+            ", builds in target"
+        );
+        assert_eq!(
+            need_of(Stage::Clippy, Tier::Feature, &machine).builds(),
+            ", builds in target, target/clippy-product and target/clippy-fuzz"
+        );
+        let own = Need {
+            build: None,
+            own: &[CLIPPY_FUZZ],
+            ..need_of(Stage::Lint, Tier::Feature, &machine)
+        };
+        assert_eq!(own.builds(), ", builds in target/clippy-fuzz");
+        // No other stage builds in clippy's own.
+        for stage in Stage::ALL {
+            for tier in Tier::ALL {
+                let need = need_of(stage, tier, &machine);
+                if stage != Stage::Clippy {
+                    assert!(need.own.is_empty(), "{stage}");
+                    assert!(
+                        need.build
+                            .is_none_or(|build| ![CLIPPY_PRODUCT, CLIPPY_FUZZ].contains(&build)),
+                        "{stage}"
+                    );
+                }
+            }
+        }
+        let planned = plan(
+            &Asked {
+                tier: Some(Tier::Feature),
+                stages: vec![Stage::Clippy],
+                ..Asked::default()
+            },
+            &machine,
+            Inputs::default(),
+        )
+        .said();
+        let line = |id: &str| {
+            planned
+                .lines()
+                .find(|line| line.split_whitespace().nth(1) == Some(id))
+                .and_then(|line| line.split_once(id))
+                .map_or("", |(_, said)| said.trim())
+                .to_owned()
+        };
+        assert_eq!(
+            line("clippy/legacy"),
+            "1 core, 8 GiB, builds in target, target/clippy-product and target/clippy-fuzz; named",
+            "{planned}"
+        );
+        assert_eq!(
+            line("clippy/wayland-panics"),
+            "1 core, 8 GiB, builds in target; named",
+            "{planned}"
+        );
+    }
+
+    /// Verifies: REQ-CI-351. Technique: partition by test kind. Oracle:
+    /// specification -- the plan says of each job how its tests share the
+    /// machine, nothing for one that runs none, and the events a word each.
+    #[test]
+    fn each_kind_of_test_job_is_said_in_the_plan_and_the_events() {
+        let said: Vec<(&str, &str)> = [Tests::None, Tests::Admitted, Tests::Threaded, Tests::Whole]
+            .iter()
+            .map(|tests| (tests.said(), tests.word()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("", "none"),
+                (", its tests admitted from the jobserver", "admitted"),
+                (", its tests on as many threads", "threaded"),
+                (", its tests beside no other job's", "whole"),
+            ]
         );
     }
 
@@ -1826,5 +2105,39 @@ mod tests {
                 job.id()
             );
         }
+    }
+
+    /// Verifies: REQ-CI-6111. Technique: partition of the feature tier's
+    /// test jobs by what they hold. Oracle: specification -- archreview-r93
+    /// R93-8: a change's flakes rounds start beside the affected tests and
+    /// coverage, holding one core, the memory their group was measured to
+    /// hold at the most (9.03 GiB, 2026-12-28) rounded up to whole GiB,
+    /// and a directory no other job builds in, rather than the machine once
+    /// the affected tests have ended; the release tier's still take the
+    /// machine.
+    #[test]
+    fn stage_2_s_flakes_rounds_start_beside_the_affected_tests() {
+        let large = machine(64, 128);
+        let need = |stage| need_of(stage, Tier::Feature, &large);
+        let mut allotment = crate::allotment::Allotment::new(64, 128 * GIB);
+        allotment.take(&need(Stage::Affected));
+        allotment.take(&need(Stage::Coverage));
+        assert!(allotment.fits(&need(Stage::Flakes)));
+        allotment.take(&need(Stage::Flakes));
+        assert_eq!(need(Stage::Flakes).memory, 10 * GIB);
+        assert!(
+            ![
+                Stage::Affected,
+                Stage::Mechanism,
+                Stage::Coverage,
+                Stage::Docbuild
+            ]
+            .into_iter()
+            .any(|stage| need(stage).build == Some(FLAKES)),
+            "the change's flakes build in a directory of their own"
+        );
+        let mut whole = crate::allotment::Allotment::new(64, 128 * GIB);
+        whole.take(&need(Stage::Affected));
+        assert!(!whole.fits(&need_of(Stage::Flakes, Tier::Release, &large)));
     }
 }

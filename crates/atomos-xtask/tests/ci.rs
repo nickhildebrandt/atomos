@@ -1529,6 +1529,7 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
             "ATOMOS_CI_DIVISION",
             "ATOMOS_CI_DRIVER",
             "ATOMOS_CI_HISTORY",
+            "ATOMOS_CI_JOBSERVER",
             "ATOMOS_CI_JOB_CORES",
             "ATOMOS_CI_KEPT",
             "ATOMOS_CI_LEFT_OUT",

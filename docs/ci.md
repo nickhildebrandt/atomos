@@ -153,24 +153,49 @@ cores and 16 GiB and a build VM of 64 cores and 128 GiB run the same stages,
 side by side as far as each has room.
 
 **One jobserver for the whole run.** The driver creates a GNU make
-jobserver with a token per core, and every cargo it starts inherits it. A
+jobserver with a token per core, and every program it starts inherits it. A
 running job holds one token, and its cargo draws more from the same pool
 for its compilers; two builds side by side therefore share the cores rather
 than each taking all of them -- the protocol make and cargo have used for
-decades.
+decades. The runner of the test programs (`cargo xtask programs run`) draws
+on the same pool: it starts a program only once it holds tokens for the
+cores the machine's history measured that program to keep busy, and those
+of every program of it still running, rounded up, beside the job's own
+token -- as well as where the machine's runnable threads leave room for it
+-- and gives back what it no longer needs (`atomos_ci::programs::pool`).
+A job whose test harness runs on threads of its own -- the feature tier's
+coverage, whose libtest runs each program, and the doc tests' rustdoc -- is
+given as many threads as the cores the plan gives it (`RUST_TEST_THREADS`):
+a quarter of the machine's and an eighth, two at the least, as many as
+each kept busy in the runs of 2026-12-24. It holds one token, as every job
+does: its threads are counted by the runner's floor of runnable threads,
+not by tokens. Held as many tokens as threads, it waited for them with
+those that had come idle, while the runner, which keeps a program's token
+for the next one it starts, gave few back: in a run of 2026-12-24 the doc
+tests waited 2,000 s, up to seven tokens unused. The stage tells the
+runner to draw on the jobserver (`--jobserver environment`): one it cannot
+draw on fails the step, never a silent admission by the machine's load
+alone. So the test programs of several jobs never start into more than the
+machine's cores beside the builds and the harnesses' threads, which is
+what made a second
+runner beside the first lose the desktop's window tests' races with their
+timeouts (measurement 0133).
 
 **The allotment.** A job starts, in the plan's order, where its cores and
-memory fit beside the running ones, no other job is running test
-programs -- the test runners of today each admit their programs by the
-whole machine's load, and two side by side would each take the machine for
-their own -- and no other job builds into its build directory. Two builds
-into one directory would wait for each other on cargo's lock and overwrite
-each other's programs, so the second waits in the allotment, its cores free
-for another job; `--plan` says where each job builds. A stage whose own
-checks run side by side -- the contract's, `checks_side_by_side` (decision
-0144) -- runs them on the cores the allotment granted it, which the driver
-tells it in `ATOMOS_CI_JOB_CORES`: one budget for the stages and their
-checks, never a second scheduler beside the driver's.
+memory fit beside the running ones, its token has come, no job that
+admits its programs by the whole machine's load alone -- the acceptance
+tests' machines, the package's witness, the README's way -- runs beside
+another test job, and no other job builds into its build directory. Test
+jobs whose programs share the jobserver's tokens run side by side: the
+affected tests start as the run starts, beside coverage and the checks'
+builds. Two builds into one directory would wait for each other on cargo's
+lock and overwrite each other's programs, so the second waits in the
+allotment, its cores free for another job; `--plan` says where each job
+builds, and how its tests share the machine. A stage whose own checks run
+side by side -- the contract's, `checks_side_by_side` (decision 0144) --
+runs them on the cores the allotment granted it, which the driver tells it
+in `ATOMOS_CI_JOB_CORES`: one budget for the stages and their checks, never
+a second scheduler beside the driver's.
 
 **No test reaches the machine's system bus.** Every job is given
 `DBUS_SYSTEM_BUS_ADDRESS` at an address where nothing listens, over
@@ -184,14 +209,53 @@ of `ci/legacy.sh`, cargo (rustfmt among it), the fuzz targets the replay
 runs; the Git, Vale and sha256sum a job of the driver's own process starts
 are the driver's, and ask no bus. A test of the driver stands
 in a listening system bus and holds that a job never reaches it. contract, clippy,
-docbuild, affected, mechanism, flakes, effect and package build in cargo's
-target directory; coverage, replay (`fuzz/target`), fuzz (`fuzz/target-afl`)
-and mutation each in one of their own; the rest build nothing. The release tier's coverage, which boots the machines
-of `ci/coverage-machines.tsv`, and the flakes stage, which runs test
-programs a quarter of the processors at a time, each take the whole
-machine, as the acceptance tests do. A second target directory is never given to spare the wait:
-that would be a second build of everything. One job always runs, so one
-larger than the machine runs alone.
+docbuild, effect and package build in cargo's target directory; affected,
+mechanism and the release tier's flakes the test programs in
+`target/tests`, stage 2's flakes in `target/flakes`, each of which the
+driver hands them as `CARGO_TARGET_DIR`; coverage (`target/llvm-cov-continuous`),
+replay (`fuzz/target`), fuzz (`fuzz/target-afl`) and mutation each in one of
+their own; the rest build nothing. The plan names every directory a stage
+builds in. The release tier's coverage, which boots the machines of
+`ci/coverage-machines.tsv`, and the release tier's flakes stage, 42 rounds
+over every crate, each take the whole machine, as the acceptance tests do.
+Stage 2's flakes job runs beside affected and coverage (archreview-r93
+R93-8, REQ-CI-6111): it holds one core of the plan, and its rounds start a
+program by the one admission the runner of the test steps starts its
+programs by -- only where the machine's room, its runnable threads
+counted, admits it, and once they hold the run's jobserver's tokens for
+the cores the machine's history measured that program to keep busy;
+before, it waited for affected to end, reserved the whole machine and kept
+6.5 of its cores busy. The driver tells every job it draws on the run's
+jobserver (`ATOMOS_CI_JOBSERVER`), and a flakes job so told that finds none
+named refuses to go rather than admit its programs by their count; only
+one started outside a run does that. It repeats only the tests the change
+adds or edits, which alone can become unsteady by this change
+(REQ-CI-6110, CONTRIBUTING §10); every test of every crate is stage 3's
+rounds. Only a program's whole runs count: the run says how often the
+change's tests ran, and rules out no failure rate for their programs, and
+the kept count is given no run of a program handed its tests by name.
+Its build is a directory of its own because affected's steps build a
+crate's binaries again in `target/tests`, which a round's integration test
+would start by `CARGO_BIN_EXE_<name>` while they are replaced. Its cost,
+measured on 2026-12-28 over the block stage2order's own change (71 tests
+of six programs of four crates, on one build VM at a load of 2.3 a core):
+6.0 GB on disk, its build 40 s cold and 0 to 8 s warm; the directory is
+swept with the rest of `target/`, under its limit. A build has a directory of its own where it is a
+configuration of its own -- flags or lints cargo writes into every crate's
+fingerprint, so that two in one directory would each build everything
+again after the other: clippy's pass over the product's code
+(`target/clippy-product`) and its pass over the fuzz workspace with AFL's
+`--cfg fuzzing` (`target/clippy-fuzz`) -- or where it is the test programs',
+which no other stage reads and which waited for the checks' builds before
+every test (stage2order, roadmap M0.344: on 2026-12-24 the affected tests
+started at 880 s of a 2,515 s run in the median). A second directory is
+never given only to spare a wait: that would be a second build of
+everything. Each job that runs tests runs them in places of its own: a
+temporary directory and a home below the run's temporary directory,
+removed as it ends, its toolchain and crate registry where the run keeps
+them -- the affected tests and coverage run the same tests at once, and
+must not meet in a socket, a lock or a configuration file a test chose.
+One job always runs, so one larger than the machine runs alone.
 
 **Supervision.** Every program the CI starts is started by one module,
 `atomos_ci::process` (CONTRIBUTING §15.15): in a process group of its own,
@@ -960,7 +1024,7 @@ commit stage's 1,475 runs of commits slow and this judgement 7; of the
 secrets stage's 5,188, 343 and 98. The machine's own spread is pooled
 without these stages, whose spread about one median is their work's. Two
 stages that compile have work of the change's size too, `affected` and
-`flakes`, the tests of what the change touched: their time is said and
+`flakes`, the tests the change adds or edits: their time is said and
 never fails a run, so they count nothing yet -- before roadmap M0.213 lets
 it fail, they are judged for what they ran. Every other stage reads, or
 builds, the whole tree whatever the change -- `coverage` too, which runs

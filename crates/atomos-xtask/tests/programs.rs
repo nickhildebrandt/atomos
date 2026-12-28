@@ -108,7 +108,8 @@ struct StepsRan {
 
 /// The words of `programs run`: `jobs` at once, the deadlines between
 /// `floor` and `ceiling`, the histories `history` and `times`, writing to
-/// `results`, with the list `bound`, each by its name.
+/// `results`, with the list `bound`, each by its name, and no jobserver: a
+/// test's runner is started outside a run.
 fn run_words(
     jobs: &str,
     floor: &str,
@@ -136,6 +137,8 @@ fn run_words(
         results,
         "--machine-bound",
         bound,
+        "--jobserver",
+        "none",
     ]
     .iter()
     .map(|word| (*word).to_owned())
@@ -1606,6 +1609,240 @@ fn a_program_is_handed_no_descriptor_its_runner_was_started_with() {
     assert_eq!(said.code, Some(0), "{}", said.all());
     let log = std::fs::read_to_string(results.join("0.ran")).expect("said");
     assert!(log.contains("runner-holds\nprogram-apart\n"), "{log}");
+}
+
+/// The named pipe `path`, made by `mkfifo`, open for reading and writing
+/// -- so that what is written to it stays while the run reads it -- with
+/// `tokens` written.
+fn jobserver(path: &Path, tokens: &[u8]) -> std::fs::File {
+    let made: Said = Run::new("mkfifo")
+        .args([path])
+        .output()
+        .expect("mkfifo")
+        .into();
+    assert_eq!(made.code, Some(0), "{}", made.all());
+    let mut pipe = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .open(path)
+        .expect("opened");
+    pipe.write_all(tokens).expect("the tokens");
+    pipe
+}
+
+/// What the named pipe `path` holds now, read without waiting.
+fn held(path: &Path) -> Vec<u8> {
+    use std::io::Read as _;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).expect("no NUL");
+    let mut pipe = std::fs::File::from(
+        atomos_syscall_process::file::openat2(
+            atomos_syscall_process::file::At::WorkingDirectory,
+            &path,
+            atomos_syscall_process::file::OpenHow::READ_WITHOUT_WAITING,
+        )
+        .expect("opened"),
+    );
+    let mut held = Vec::new();
+    let mut byte = [0_u8; 1];
+    while let Ok(1) = pipe.read(&mut byte) {
+        held.push(byte[0]);
+    }
+    held
+}
+
+/// Verifies: REQ-CI-665. Technique: scenario, a pair that differs in the
+/// tokens alone. Oracle: specification -- of two programs each measured to
+/// keep a core busy, the second starts only once the first has ended where
+/// the jobserver hands the runner no token beside its own, whatever room
+/// the machine has; with a token it may start beside it, as far as the
+/// machine's load leaves room, which a test cannot hold still; and every
+/// token taken is given back as the byte it was read as.
+#[test]
+fn programs_start_as_the_run_s_jobserver_hands_out_their_cores() {
+    for (tokens, second) in [(&b""[..], Some("after")), (&b"+"[..], None)] {
+        let root = directory();
+        let first = root.path().join("first-runs");
+        let seen = root.path().join("seen");
+        let scripts = [
+            format!(
+                "touch {first}; sleep 2; rm {first}",
+                first = first.display()
+            ),
+            format!(
+                "sleep 0.5; if [ -e {first} ]; then echo beside; else echo after; fi > {seen}",
+                first = first.display(),
+                seen = seen.display()
+            ),
+        ];
+        let history = root.path().join("timed");
+        let mut kept = String::new();
+        for (index, seconds) in [9.0, 1.0].iter().enumerate() {
+            let key = kept_key(&[
+                "-c".to_owned(),
+                scripts[index].clone(),
+                format!("pooled{index}"),
+            ]);
+            let _ = writeln!(kept, "1\tfeature\tplanted\t{seconds}\tok\t1.00\t{key}");
+        }
+        std::fs::write(&history, kept).expect("the history");
+        let pooled = plant(
+            root.path(),
+            "pooled",
+            &scripts.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        let fifo = root.path().join("jobserver");
+        let pipe = jobserver(&fifo, tokens);
+        let results = root.path().join("results");
+        std::fs::create_dir(&results).expect("results");
+        let list = root.path().join("machine-bound.tsv");
+        std::fs::write(&list, MACHINE_BOUND).expect("the list");
+        let said: Said = Run::new(PROGRAM)
+            .args(drawing_on(
+                arguments("4", &history, &results.join("times"), &results, &list),
+                "environment",
+            ))
+            .env_remove("CARGO_MAKEFLAGS")
+            .env_remove("MFLAGS")
+            .env(
+                "MAKEFLAGS",
+                format!("-j --jobserver-auth=fifo:{}", fifo.display()),
+            )
+            .stdin(lines(&[Step {
+                deadline: 60,
+                recorded: &pooled,
+                network: "machine",
+            }]))
+            .timeout(Timeout::Start)
+            .output()
+            .expect("the run")
+            .into();
+        assert_eq!(said.code, Some(0), "{}", said.all());
+        assert!(!said.all().contains("jobserver"), "{}", said.all());
+        let seen = std::fs::read_to_string(&seen).expect("seen");
+        if let Some(second) = second {
+            assert_eq!(seen.trim(), second, "{tokens:?}");
+        }
+        assert_eq!(held(&fifo), tokens, "every token given back");
+        drop(pipe);
+    }
+}
+
+/// `words`, the words of `programs run`, with `jobserver` for its
+/// jobserver.
+fn drawing_on(mut words: Vec<String>, jobserver: &str) -> Vec<String> {
+    let last = words.len() - 1;
+    jobserver.clone_into(&mut words[last]);
+    words
+}
+
+/// Verifies: REQ-CI-665. Technique: error guessing -- the runner told to
+/// draw on the run's jobserver where none is named, where the one named is
+/// no pipe of its own (a variable that reached a program past the runner
+/// that withheld its descriptors), and told neither word. Oracle:
+/// specification -- each refused, saying why, and no program started:
+/// never a silent admission by the machine's load alone.
+#[test]
+fn a_runner_told_to_draw_on_a_jobserver_it_cannot_is_refused_saying_why() {
+    let root = directory();
+    let started = root.path().join("started");
+    let probe = plant(
+        root.path(),
+        "refused",
+        &[&format!("touch {}", started.display())],
+    );
+    let list = root.path().join("machine-bound.tsv");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
+    for (variables, word, expected) in [
+        (
+            &[][..],
+            "environment",
+            "none of CARGO_MAKEFLAGS, MAKEFLAGS, MFLAGS names one",
+        ),
+        (
+            &[("CARGO_MAKEFLAGS", "-j --jobserver-auth=7,7")][..],
+            "environment",
+            "the run's jobserver's reading end, /proc/self/fd/7, is no pipe",
+        ),
+        (
+            &[][..],
+            "inherited",
+            "--jobserver is \"inherited\", neither",
+        ),
+    ] {
+        let results = tempfile::tempdir_in(root.path()).expect("a directory of the run's");
+        let words = drawing_on(
+            arguments(
+                "1",
+                &root.path().join("history"),
+                &results.path().join("times"),
+                results.path(),
+                &list,
+            ),
+            word,
+        );
+        let mut run = Run::new("/bin/sh")
+            .args(["-c", "exec \"$0\" \"$@\" 7</dev/null", PROGRAM])
+            .args(words)
+            .env_remove("CARGO_MAKEFLAGS")
+            .env_remove("MAKEFLAGS")
+            .env_remove("MFLAGS");
+        for (name, value) in variables {
+            run = run.env(name, value);
+        }
+        let said: Said = run
+            .stdin(lines(&[step(&probe)]))
+            .output()
+            .expect("the run")
+            .into();
+        assert_eq!(said.code, Some(1), "{word}: {}", said.all());
+        assert!(said.all().contains(expected), "{}", said.all());
+        assert!(!started.exists(), "no program started: {}", said.all());
+    }
+}
+
+/// Verifies: REQ-CI-665, REQ-CI-6111. Technique: scenario. Oracle:
+/// specification -- a program is handed none of the jobserver's variables
+/// cargo recorded it with: their descriptors are the runner's, which it
+/// withholds; nor the driver's word that a job draws on the jobserver.
+#[test]
+fn no_program_is_handed_the_jobserver_s_variables() {
+    let root = directory();
+    // Recorded as cargo hands a program the run's variables.
+    let mut handed = environment("unpooled0");
+    for name in ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"] {
+        handed.insert(name.to_owned(), "-j --jobserver-auth=7,7".to_owned());
+    }
+    handed.insert("ATOMOS_CI_JOBSERVER".to_owned(), "environment".to_owned());
+    let probe = root.path().join("unpooled.recorded");
+    recorded::write(
+        &probe,
+        &[Recorded::new(
+            "/bin/sh".to_owned(),
+            owned(&[
+                "-c",
+                "echo \"[${CARGO_MAKEFLAGS-unset}][${MAKEFLAGS-unset}][${MFLAGS-unset}][${ATOMOS_CI_JOBSERVER-unset}][$PLANTED]\"",
+                "unpooled0",
+            ]),
+            root.path().display().to_string(),
+            handed,
+        )],
+    )
+    .expect("recorded");
+    let run = steps_ran(
+        root.path(),
+        "1",
+        &root.path().join("history"),
+        &[step(&probe)],
+        "",
+    );
+    assert_eq!(run.said.code, Some(0), "{}", run.said.all());
+    assert!(
+        run.steps[0]
+            .1
+            .contains("[unset][unset][unset][unset][unpooled0]"),
+        "{}",
+        run.steps[0].1
+    );
 }
 
 /// Verifies: REQ-CI-611. Technique: fault-injection. Oracle: specification.
