@@ -22,8 +22,19 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# What it hands its command line's reading to: the one reader of every
+# program's words (D-20261223-0659-4); its tree is the launcher's, beside
+# its work.
+atomos-arguments = { workspace = true }
 # The launcher's work, beside the broker it starts (decision 0228).
 atomos-bus = { workspace = true }
+# The process's journal, where a refused command line is said at error, as
+# the launcher says its own (the coordinator's ruling coretech-r14 item 5).
+atomos-journal = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
