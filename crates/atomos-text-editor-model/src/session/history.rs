@@ -30,7 +30,8 @@
 //!   system without gvfs -- none was kept at all. Here they are kept with
 //!   the document's visit, and go with it when the history is cleared.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use serde::{Deserialize, Serialize};
 
@@ -184,15 +185,24 @@ impl History {
             .windows(2)
             .position(|pair| pair[0].visited < pair[1].visited)
         {
+            // The later of the pair, counted from 1.
             return Err(Error::Unordered {
-                position: position + 1,
+                position: position + 2,
             });
         }
-        let mut seen = BTreeSet::new();
-        if let Some(twice) = recents.iter().find(|recent| !seen.insert(&recent.uri)) {
-            return Err(Error::RecentTwice {
-                uri: twice.uri.clone(),
-            });
+        let mut seen = BTreeMap::new();
+        for (second, recent) in (1..).zip(&recents) {
+            match seen.entry(&recent.uri) {
+                Entry::Occupied(first) => {
+                    return Err(Error::RecentTwice {
+                        first: *first.get(),
+                        second,
+                    });
+                }
+                Entry::Vacant(place) => {
+                    place.insert(second);
+                }
+            }
         }
         Ok(Self { recents })
     }

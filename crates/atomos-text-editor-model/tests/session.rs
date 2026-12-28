@@ -164,6 +164,34 @@ fn refusal(value: &Value) -> Error {
     }
 }
 
+/// That `value` is refused as a value the session's form does not hold
+/// where `stands` -- a part of the document as `read_value` writes it --
+/// ends: said by the fault's kind and its place, never by JSON's reader's
+/// text, which may repeat what the person's session holds (CONTRIBUTING
+/// §12d).
+fn refused_where(value: &Value, stands: &str) {
+    let text = String::from_utf8(
+        atomos_json::to_vec(value).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let column = text
+        .find(stands)
+        .map_or_else(|| panic!("{stands} is in {text}"), |at| at + stands.len());
+    let error = refusal(value);
+    assert!(
+        matches!(
+            error,
+            Error::Json {
+                fault: "a value is not what the document holds there",
+                line: 1,
+                column: at,
+            } if at == column
+        ),
+        "{stands} ends at column {column}: {}",
+        atomos_error::said(&error)
+    );
+}
+
 mod words {
     use super::{
         DraftId, Encoding, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI,
@@ -367,7 +395,9 @@ mod words {
 }
 
 mod sizes {
-    use super::{LARGEST_WINDOW, Size, State, json, read_value, refusal, size, written_value};
+    use super::{
+        LARGEST_WINDOW, Size, State, json, read_value, refused_where, size, written_value,
+    };
 
     #[test]
     fn a_size_holds_sides_from_one_to_the_largest() {
@@ -383,11 +413,9 @@ mod sizes {
     fn a_size_read_beyond_the_bounds_is_refused() {
         let mut value = written_value(&State::default());
         value["default_window_size"] = json!({ "width": 9000, "height": 600 });
-        let said = atomos_error::said(&refusal(&value));
-        assert!(
-            said.contains("a window of 9000 by 600 pixels has a side outside 1 to 8000"),
-            "{said}"
-        );
+        let refused = atomos_json::to_string(&value["default_window_size"])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        refused_where(&value, &refused);
         value["default_window_size"] = json!({ "width": 900, "height": 600, "depth": 1 });
         assert!(
             read_value(&value).is_err(),
@@ -399,7 +427,7 @@ mod sizes {
 mod reading_and_writing {
     use super::{
         DRAFTS_DIRECTORY, Error, FILE_NAME, LARGEST_FILE, State, Value, full_session, json, read,
-        read_value, refusal, written, written_value,
+        read_value, refusal, refused_where, written, written_value,
     };
 
     #[test]
@@ -512,6 +540,34 @@ mod reading_and_writing {
         }
     }
 
+    /// Verifies: REQ-SEC-250. Technique: partition -- no JSON, JSON that
+    /// ends early, and JSON of another form whose refused value is words
+    /// of the person's. Oracle: the journal's content rule (CONTRIBUTING
+    /// §12d): the refusal says what JSON's reader found and where, never
+    /// the value it refused, which is the person's.
+    #[test]
+    fn a_refusal_of_json_says_what_and_where_and_never_the_value() {
+        let said = |bytes: &[u8]| {
+            read(bytes)
+                .err()
+                .map_or_else(String::new, |error| error.to_string())
+        };
+        assert_eq!(
+            said(b"x"),
+            "the session is not JSON of the session's form: it is no JSON, at line 1, column 1"
+        );
+        assert_eq!(
+            said(b"{"),
+            "the session is not JSON of the session's form: it ends before it is whole, at line 1, \
+             column 1"
+        );
+        assert_eq!(
+            said(b"{\"windows\": \"Letter to Bea\"}"),
+            "the session is not JSON of the session's form: a value is not what the document holds \
+             there, at line 1, column 27"
+        );
+    }
+
     #[test]
     fn a_field_the_format_does_not_name_is_refused_everywhere() {
         let base = written_value(&full_session());
@@ -531,8 +587,7 @@ mod reading_and_writing {
                 .and_then(Value::as_object_mut)
                 .unwrap_or_else(|| panic!("{place} is an object"))
                 .insert("unknown".to_owned(), json!(true));
-            let said = atomos_error::said(&refusal(&value));
-            assert!(said.contains("unknown field `unknown`"), "{place}: {said}");
+            refused_where(&value, "\"unknown\"");
         }
     }
 
@@ -551,11 +606,14 @@ mod reading_and_writing {
                 .and_then(Value::as_object_mut)
                 .unwrap_or_else(|| panic!("{place} is an object"))
                 .remove(field);
-            let said = atomos_error::said(&refusal(&value));
-            assert!(
-                said.contains(&format!("missing field `{field}`")),
-                "{place}: {said}"
-            );
+            // Said where the object that lacks it ends.
+            let lacking = atomos_json::to_string(
+                value
+                    .pointer(place)
+                    .unwrap_or_else(|| panic!("{place} is there")),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            refused_where(&value, &lacking);
         }
     }
 
@@ -579,11 +637,7 @@ mod reading_and_writing {
             *value
                 .pointer_mut(place)
                 .unwrap_or_else(|| panic!("{place}")) = json!("../../.bashrc");
-            let said = atomos_error::said(&refusal(&value));
-            assert!(
-                said.contains("the value holds a character it may not hold, at byte 0"),
-                "{place}: {said}"
-            );
+            refused_where(&value, "\"../../.bashrc\"");
         }
     }
 
@@ -690,8 +744,8 @@ mod bounds_and_meaning {
             matches!(
                 error,
                 Error::ActiveWindows {
-                    first: 0,
-                    second: 1
+                    first: 1,
+                    second: 2
                 }
             ),
             "{}",
@@ -699,7 +753,7 @@ mod bounds_and_meaning {
         );
         assert_eq!(
             error.to_string(),
-            "windows 0 and 1 both say they were in front"
+            "windows 1 and 2 both say they were in front"
         );
         let mut value = written_value(&full_session());
         value["windows"][0]["active"] = json!(true);
@@ -715,15 +769,15 @@ mod bounds_and_meaning {
             matches!(
                 error,
                 Error::ActivePages {
-                    window: 1,
-                    first: 0,
-                    second: 1
+                    window: 2,
+                    first: 1,
+                    second: 2
                 }
             ),
             "{}",
             atomos_error::said(&error)
         );
-        assert_eq!(error.to_string(), "window 1 shows two pages, 0 and 1");
+        assert_eq!(error.to_string(), "window 2 shows two pages, 1 and 2");
     }
 
     #[test]
@@ -795,25 +849,31 @@ mod bounds_and_meaning {
         value["history"] = json!([first.clone(), first.clone()]);
         let error = refusal(&value);
         assert!(
-            matches!(error, Error::RecentTwice { .. }),
+            matches!(
+                error,
+                Error::RecentTwice {
+                    first: 1,
+                    second: 2
+                }
+            ),
             "{}",
             atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
-            "the history holds file:///home/ann/notes.md twice"
+            "documents 1 and 2 of the history are one file"
         );
         second["visited"] = json!(1000);
         value["history"] = json!([first, second]);
         let error = refusal(&value);
         assert!(
-            matches!(error, Error::Unordered { position: 1 }),
+            matches!(error, Error::Unordered { position: 2 }),
             "{}",
             atomos_error::said(&error)
         );
         assert_eq!(
             error.to_string(),
-            "document 1 of the history was visited later than the one before it"
+            "document 2 of the history was visited later than the one before it"
         );
         let many: Vec<Value> = (0..=MOST_RECENTS)
             .map(|number| {

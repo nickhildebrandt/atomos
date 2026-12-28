@@ -358,7 +358,7 @@ fn copy_failed(control: &Control, source: &Path, target: &Path, error: ZipError)
             ZipError::Write(_) | ZipError::Unwritable { .. } => sink::zip_error(target, error),
             other => damaged(
                 source,
-                std::io::Error::new(std::io::ErrorKind::InvalidData, other),
+                sink::zip_cause(other, std::io::ErrorKind::InvalidData),
             ),
         },
     )

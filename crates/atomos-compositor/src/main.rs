@@ -300,11 +300,12 @@ fn drawn_as_found(path: &Path) -> ExitCode {
     let found = drawing::decided(Path::new(drawing::CARD), drawing::AWAITED, uevents.as_ref());
     say(Priority::Info, &found.drawing.said());
     if let Err(error) = drawing::write_environment(path, found.drawing.environment()) {
+        // Named by what it is: a line of the session's journal names no
+        // path (CONTRIBUTING §12d, C-JOURNAL-2).
         say(
             Priority::Error,
             &format!(
-                "{} could not be written: {}",
-                path.display(),
+                "the drawing's environment could not be written: {}",
                 atomos_error::said(&error)
             ),
         );
