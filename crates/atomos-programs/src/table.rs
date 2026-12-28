@@ -139,7 +139,7 @@ pub const CAMERA: Program = Program {
     needs: &[],
     packages: &["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"],
     opens: &[],
-    reach: Reach::Carried,
+    reach: Reach::BuiltOnly,
     preview: None,
     profile: "release",
     undumpable: false,
@@ -1346,11 +1346,6 @@ pub const APPLICATIONS: &[Application] = &[
         word: "calculator",
         help: "Calculator: Perform arithmetic, scientific or financial calculations.",
         program: &CALCULATOR,
-    },
-    Application {
-        word: "camera",
-        help: "Camera: Take pictures and videos.",
-        program: &CAMERA,
     },
     Application {
         word: "clocks",
