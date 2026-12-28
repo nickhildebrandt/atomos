@@ -839,6 +839,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-clubcard"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-code-coverage"
 version = "0.1.0"
 dependencies = [
@@ -3851,6 +3855,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-revocation"
+version = "0.1.0"
+dependencies = [
+ "atomos-clubcard",
+ "atomos-testkit",
+ "clubcard-crlite",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-roadmap"
 version = "0.1.0"
 dependencies = [
@@ -5479,6 +5494,26 @@ checksum = "a3b6a8907b1723f211693e27b9af5899b86a9512ef5b08bd4a15b6bceb30da6d"
 dependencies = [
  "clap",
  "roff",
+]
+
+[[package]]
+name = "clubcard"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f8c5e5335283f9165377506b6b99cdc34fa9634927b201cca7d79fa4d0c8259"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "clubcard-crlite"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "345a8de7ab744a39098db70ae604c87dc3e709594c9cf1d6efd164c17305e4bd"
+dependencies = [
+ "base64",
+ "clubcard",
+ "serde",
 ]
 
 [[package]]
