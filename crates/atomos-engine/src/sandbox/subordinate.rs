@@ -230,7 +230,7 @@ impl Range {
     /// The mapping as `newuidmap` and `newgidmap` take it, after the process:
     /// inside, outside and how many, twice. Root inside is the person
     /// building, so that every file the image gives root is theirs on the
-    /// build machine and the build reads the result back; every other id is
+    /// build host and the build reads the result back; every other id is
     /// one of the range set aside for them.
     #[must_use]
     pub(super) fn arguments(&self) -> [String; 6] {

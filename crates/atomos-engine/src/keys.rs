@@ -74,7 +74,7 @@ impl std::fmt::Display for Key {
 
 /// Something a step reads that the configuration does not contain.
 ///
-/// A file on the build machine, most often. Without this a step that copies a
+/// A file on the build host, most often. Without this a step that copies a
 /// file would cache on the file's *name*, and editing the file would leave the
 /// build serving the old contents — which is the defect this exists to
 /// prevent, and the reason it is a parameter rather than an afterthought.

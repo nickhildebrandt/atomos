@@ -44,7 +44,7 @@ release build; atomos's own engine replaces it)
 > - **The build VM is rejected again, for every build** (the Alternatives
 >   below). Q-660's reversal of the rejection (W-1, W-3; recorded
 >   2026-12-24) falls with roadmap M15.42, M15.43, M15.44 and M15.47,
->   dropped; M15.45 is the facility's two caches on the build machine
+>   dropped; M15.45 is the facility's two caches on the build host
 >   again, and M15.46 the sealed build environment's claims. Every build --
 >   a person's project on their own computer, a job of the Management
 >   Plane on its nodes, the release on the release machine -- runs in this
@@ -197,7 +197,7 @@ preparation or compilation at build time.**
 | --- | --- |
 | A sandbox per module that needs one | The same isolation, cache and record written several times; each a separate exception |
 | Prebuilt artefacts shipped with atomos (as 0045 does for its own programs) | A kernel module must match the image's kernel and carry the operator's signature |
-| A build VM | `/dev/kvm` on every build machine; rejected with [0055](0055-packages-extracted-and-installed-by-dpkg.md). **Amended 2026-12-24** (recordsconform): reversed for people's project builds by Q-660 (W-1, W-3): each built once, in a throwaway VM of its own, the facility's sandbox inside it and only the supervisor, the fetcher and the cache on the host (roadmap M15.24 as changed 2026-12-20, M15.42-M15.47); Q-660's row says where atomos's own build runs. **Amended 2026-12-30** (the owner's D-20261230-0015 and D-20261230-0055-4; the amendment above): rejected again, for every build, on an administrator's machine and on the Management Plane; the reversal of 2026-12-24 falls |
+| A build VM | `/dev/kvm` on every build host; rejected with [0055](0055-packages-extracted-and-installed-by-dpkg.md). **Amended 2026-12-24** (recordsconform): reversed for people's project builds by Q-660 (W-1, W-3): each built once, in a throwaway VM of its own, the facility's sandbox inside it and only the supervisor, the fetcher and the cache on the host (roadmap M15.24 as changed 2026-12-20, M15.42-M15.47); Q-660's row says where atomos's own build runs. **Amended 2026-12-30** (the owner's D-20261230-0015 and D-20261230-0055-4; the amendment above): rejected again, for every build, on an administrator's machine and on the Management Plane; the reversal of 2026-12-24 falls |
 | Compiling on the machine (DKMS) | A compiler and a signing key in every image |
 
 ## Consequences

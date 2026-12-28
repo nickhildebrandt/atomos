@@ -562,7 +562,7 @@ fn a_branch_s_frames_are_copied_into_its_queue_and_converted_behind_it() {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     // The graphics processor's post-processor stands in by its name: no
-    // build machine has VA.
+    // build host has VA.
     let units: [(&str, &[&str]); 2] = [
         ("graphics", &["vapostproc"]),
         ("processor", &["videoconvert", "videoflip"]),

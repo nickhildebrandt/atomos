@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! atomos Setup's install program (roadmap M8.29), on OVMF under Secure
-//! Boot, started from the project's installer medium (decision 0133 as
+//! Boot, started from the project's installation medium (decision 0133 as
 //! amended 2026-12-26): the medium `atomos installer write` wrote of the
 //! machine's finished build and its settings starts the machine's entry,
 //! which starts its UKI in Setup's profile; Setup installs the image it
@@ -140,7 +140,7 @@ fn medium_with(at: &Path, more: Option<(&str, &str)>) -> (PathBuf, PathBuf, Stri
         "--cache".as_ref(),
         cache.as_os_str(),
     ]);
-    assert!(said.contains("Installer medium written"), "{said}");
+    assert!(said.contains("Installation medium written"), "{said}");
     (project, medium, version.clone())
 }
 
@@ -798,9 +798,9 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
         ] {
             assert!(said.contains(words), "{name}: {words:?} not said:\n{said}");
         }
-        // No disk is said to be written over, nor the update offered to a
+        // No disk is said to be erased, nor the update offered to a
         // machine that is not the disk's.
-        for words in ["atomos Setup writes over", "The update that keeps"] {
+        for words in ["atomos Setup erases", "The update that keeps"] {
             assert!(!said.contains(words), "{name}: {words:?} said:\n{said}");
         }
         drop(machine);
@@ -1057,7 +1057,7 @@ fn atomos_setup_keeps_an_installed_machine_s_data_on_enter() {
         said.contains("it was not typed (`erasure-unconfirmed`)"),
         "Setup did not end unconfirmed:\n{said}"
     );
-    assert!(!said.contains("atomos Setup writes over"), "{said}");
+    assert!(!said.contains("atomos Setup erases"), "{said}");
     drop(machine);
     assert!(whole(&scenario.target) == before, "the disk was written");
 
@@ -1346,8 +1346,8 @@ fn blank(file: &Path) -> bool {
 fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
     // Decision 0133 as amended 2026-12-26 (the coordinator's ruling on the
     // review of mediumsetup, (a)): a medium never begins an installation by
-    // itself -- its menu waits for a choice, which is the consent to write
-    // over the disks. Technique: scenario, the stick left in at power on,
+    // itself -- its menu waits for a choice, which is the consent to erase
+    // the disks. Technique: scenario, the stick left in at power on,
     // nothing chosen, beside the blank disk the settings name. Oracle: the
     // menu's own state as systemd-boot draws it -- every machine's entry
     // and no countdown, which a timeout draws with the menu ("Boot in 10

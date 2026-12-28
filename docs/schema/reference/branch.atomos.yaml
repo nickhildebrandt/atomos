@@ -74,7 +74,7 @@ vault:
 # pool hands an address to any device, until `for: guests` names a network
 # for guests -- here none, as vaduz-lan's pool hands its addresses out.
 # Written empty, no network: versions by an
-# installer stick alone, nothing listening for a push, which weakens the
+# installation medium alone, nothing listening for a push, which weakens the
 # machine and is acknowledged. Refused on a class, which runs no receiver.
 updates:
   reachable_from: []

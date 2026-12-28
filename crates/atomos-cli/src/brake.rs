@@ -5,7 +5,7 @@
 //! and the alerts every run says first.
 //!
 //! Each machine counts on its own, by its own clocks, in a ledger nobody
-//! but its writer writes: that count decides. Without a management server
+//! but its writer writes: that count decides. Where the project has no Management Plane
 //! nothing reports it back, so the project keeps a record of its own,
 //! beside its file, in `atomos.project.brake/` -- one record a machine,
 //! `<machine>.record`: the entries a machine's ledger holds, a line each as
@@ -336,7 +336,7 @@ pub(crate) fn counted(
 }
 
 /// The limits `project` sets, as its machines' images carry them:
-/// atomos's defaults where it sets none.
+/// atomos's standard limits where it sets none.
 ///
 /// # Errors
 ///

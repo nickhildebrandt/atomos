@@ -366,7 +366,7 @@ pub(super) fn belong(root: &Path, belongs: &Belongs) -> Result<(), io::Error> {
     for (name, value) in &belongs.xattrs {
         // On the path itself, like the owner: this runs before the root
         // is changed, and followed, an absolute link would put the
-        // attribute on the build machine's file.
+        // attribute on the build host's file.
         atomos_syscall::fs::lsetxattr(&target, name, value)
             .map_err(|error| at(io::Error::from(error)))?;
     }
@@ -525,7 +525,7 @@ fn opaque(path: &Path) -> Result<bool, io::Error> {
 /// again -- the lower one's contents are hidden all the way down.
 ///
 /// Never through a link: the lower layer is read by a process that does not
-/// stand in the tree, where a link to `/run` is the build machine's `/run`.
+/// stand in the tree, where a link to `/run` is the build host's `/run`.
 /// A link below an opaque directory hides nothing -- the overlay did not merge
 /// through it either.
 fn hidden(
@@ -631,7 +631,7 @@ fn read_entry(path: &Path, relative: &str) -> Result<(Entry, Option<(u64, u64)>)
 
     let metadata = path.symlink_metadata()?;
     // The owner on disk, as the namespace maps it: the id the image means,
-    // whatever subordinate id the build machine keeps it under.
+    // whatever subordinate id the build host keeps it under.
     let owner = Owner::user(metadata.uid(), metadata.gid());
     let mode = metadata.mode() & 0o7777;
 
@@ -692,7 +692,7 @@ fn read_entry(path: &Path, relative: &str) -> Result<(Entry, Option<(u64, u64)>)
 /// script sets with `setcap`: no file of an image raises a privilege
 /// (decision 0325), and the build is told, path by path ([`attributes`]).
 ///
-/// Everything else on a path out here is the build machine's rather than the
+/// Everything else on a path out here is the build host's rather than the
 /// image's — an `SELinux` label the host's policy gave every file it saw made,
 /// an IMA hash, a default ACL inherited from the cache directory — and taken
 /// along it would make the image depend on where it was built (§13).
@@ -1033,7 +1033,7 @@ mod tests {
     #[test]
     fn an_image_carries_user_attributes_and_no_capability_and_nothing_of_the_host() {
         // The host's are not settable without privileges, so this is where
-        // the choice itself is held: a label or an ACL the build machine gave
+        // the choice itself is held: a label or an ACL the build host gave
         // a file it saw made is not the image's, and a capability raises a
         // privilege (decision 0325).
         assert!(carried("user.atomos"));

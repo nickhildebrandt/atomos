@@ -996,7 +996,7 @@ struct SectionHeader {
 }
 
 /// What a UKI is laid out by, of its stub's headers as [`pe::read`] reads
-/// them: the stub is a file on the build machine, and a malformed one must
+/// them: the stub is a file on the build host, and a malformed one must
 /// produce a message, not a panic.
 #[derive(Debug)]
 struct Pe {

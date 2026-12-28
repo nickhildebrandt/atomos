@@ -62,9 +62,9 @@ pub struct Network {
     /// [§11c]: ../../../../CONTRIBUTING.md
     pub vlan: Option<Spanned<u16>>,
 
-    /// The provider's router, beside a fixed address on a network the
+    /// The provider's router, beside a static address on a network the
     /// internet is behind (Q-275, Q-330): the machine's way out, which a
-    /// provider handing out a fixed address names with it, and nothing else
+    /// provider handing out a static address names with it, and nothing else
     /// can say.
     pub gateway: Option<Spanned<String>>,
 
@@ -85,7 +85,7 @@ pub struct Network {
     /// Its addresses, `192.168.1.0/24`, on a network somebody else runs and
     /// hands this machine an address on: what the firewall accepts an inward
     /// service from where the internet is behind the network (Q-330). A
-    /// fixed address says it with its prefix length.
+    /// static address says it with its prefix length.
     pub range: Option<Spanned<String>>,
 
     /// The subdomain this network answers under, below the instance's domain.
@@ -626,8 +626,8 @@ impl Network {
     /// What it tells this machine of a resolver to ask (Q-053): none where
     /// the machine provides it, as it asks its own; one with the address
     /// where a DHCP server or a session hands that; its provider's address,
-    /// where the project's machine that runs it tells it, beside a fixed
-    /// address; and none beside a fixed address on a network nobody here
+    /// where the project's machine that runs it tells it, beside a static
+    /// address; and none beside a static address on a network nobody here
     /// runs. A `WireGuard` network of the machine's own is one it provides:
     /// a tunnel's end is its provider (Q-132).
     #[must_use]
@@ -702,7 +702,7 @@ impl Network {
     }
 
     /// The subnet an inward service on it is accepted from where the
-    /// internet is behind it (Q-330): its `range`, or a fixed address's
+    /// internet is behind it (Q-330): its `range`, or a static address's
     /// network. `None` where it is handed an address and says no range.
     #[must_use]
     pub fn inward_subnet(&self) -> Option<String> {
@@ -1253,7 +1253,7 @@ pub(crate) fn unreadable_address(path: &str, written: &Spanned<String>, text: &s
     .at()
 }
 
-/// A gateway beside a fixed address on a way out -- a network the internet
+/// A gateway beside a static address on a way out -- a network the internet
 /// is behind, reaching in or not -- and nowhere else (Q-275, Q-330): an
 /// address of the network's that a host may hold, not this machine's own. A
 /// provider that hands the address out by DHCP or over its session hands its
@@ -1285,20 +1285,20 @@ fn validate_gateway(path: &str, network: &Network) -> Result<(), Error> {
         return refused(
             at(&network.address),
             format!(
-                "a fixed address on {:?}, which the internet is behind, and no way out",
+                "a static address on {:?}, which the internet is behind, and no way out",
                 network.name.value
             ),
             "gateway: the router the internet is behind, an address of the network's",
             "nothing".to_owned(),
-            "a provider that hands out a fixed address names its router with it: write it \
+            "a provider that hands out a static address names its router with it: write it \
              as `gateway:`, or take the address by DHCP",
         );
     };
     if !fixed {
         return refused(
             at(gateway),
-            "a gateway where no fixed address is on a network the internet is behind".to_owned(),
-            "no gateway: one is written beside a fixed address on a network whose `internet` \
+            "a gateway where no static address is on a network the internet is behind".to_owned(),
+            "no gateway: one is written beside a static address on a network whose `internet` \
              is outbound or exposed alone",
             format!("{:?}", gateway.value),
             "take it out: an address taken by DHCP, or a session dialled, comes with its \
@@ -1578,7 +1578,7 @@ mod tests {
 
     use super::{Addressing, Fixed};
 
-    /// Requirement: a fixed address's network, its ends and what it holds
+    /// Requirement: a static address's network, its ends and what it holds
     /// are the one vocabulary's (decision 0364), every check of the
     /// configuration asking them of it rather than of a mask. Technique:
     /// boundary values -- a /24, a /31 and a /32, which have no network or

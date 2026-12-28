@@ -2,7 +2,7 @@
 
 //! A moment, written down for a person or for a record.
 //!
-//! In UTC, always: a build machine's time zone is a property of the machine,
+//! In UTC, always: a build host's time zone is a property of the machine,
 //! and a manifest that said "14:00" without saying where would be a record
 //! nobody can compare with another one.
 //!

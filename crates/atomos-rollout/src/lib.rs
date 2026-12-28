@@ -15,7 +15,7 @@
 //! before its wave or that did not arrive after it, or one on a version
 //! the plan does not name -- which is said and
 //! never repaired (D-20261223-0423-2). Nothing here pushes, reads or
-//! waits: its drivers do, `atomos publish` without a Management Server and
+//! waits: its drivers do, `atomos publish` where the project has no Management Plane and
 //! the executor of `atomos-migrate` with one.
 //!
 //! ```

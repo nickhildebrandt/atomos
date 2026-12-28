@@ -820,7 +820,7 @@ fn a_binding_the_profiles_refuse_the_plan_refuses_with_the_same_words() {
     assert_eq!(
         refused_as_profiles_refuse(&declared(), &unnamed),
         "the settings name no machine, and a network is bound for one by its name: name it, or \
-         give a class's device its image's name before binding it"
+         give a class's machine its image's name before binding it"
     );
     let mut more = declared();
     more.push(Declared {

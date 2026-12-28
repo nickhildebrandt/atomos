@@ -81,7 +81,7 @@ reader of this manual meets:
 | `169.254.0.0/16` | link-local, which a host picks itself when nobody gives it an address | RFC 3927 |
 | `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` | documentation, for examples | RFC 5737 |
 | `224.0.0.0/4` | multicast groups | RFC 5771 |
-| `0.0.0.0` | this host, before it has an address | RFC 1122 |
+| `0.0.0.0` | the host itself, before it has an address | RFC 1122 |
 | `255.255.255.255` | broadcast to the whole local network | RFC 919 |
 
 The slash after a range is its prefix length, explained on the next page.

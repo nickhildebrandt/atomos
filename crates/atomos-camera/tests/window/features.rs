@@ -1573,7 +1573,7 @@ fn preferred_encoding() {
 }
 
 /// A video in the codec the person chose, at the quality chosen: VP9 by
-/// libvpx chosen on a build machine whose first row is another, its
+/// libvpx chosen on a build host whose first row is another, its
 /// encoder set at the smallest step to the smallest step's bit rate for
 /// the camera's frames -- less than at the best step -- and the file VP9.
 ///

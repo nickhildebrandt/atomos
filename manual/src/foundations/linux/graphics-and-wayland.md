@@ -173,7 +173,7 @@ has such a shell; so has `cage`, a compositor made for nothing else.
   power; elsewhere the card stays powered at what its firmware set. **A monitor plugged into a
   port wired to the NVIDIA card stays dark** -- on many laptops the HDMI
   port or a USB-C port; the laptop's manual says which. Where the
-  firmware's setup offers a graphics mode, choose the hybrid one -- often
+  firmware settings offer a graphics mode, choose the hybrid one -- often
   called *Hybrid*, *Optimus* or *MSHybrid* -- and not the discrete one,
   which would leave the panel to the NVIDIA card.
 

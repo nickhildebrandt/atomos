@@ -175,7 +175,7 @@
 //!   `mfill_atomic_pte_copy`) -- 7.3 read, 6.12 run: read in the sources
 //!   of Linux 7.3.10, the image's kernel; run by atomos-syscall's process
 //!   test `a_sealed_memory_file_s_shared_mapping_is_refused_a_userfaultfd`
-//!   on the build machines' Linux 6.12; to be asked on the image's own
+//!   on the build hosts' Linux 6.12; to be asked on the image's own
 //!   kernel by the QEMU claim `desktop:fonts/mapped` (atomos-testd's
 //!   `mapping`), which does not ask it yet (the queued brief
 //!   `fontsmappeduffd`). No program of an image opens a userfaultfd: the
@@ -543,7 +543,7 @@ mod tests {
         // flags read moved beneath beside it, their `unsafe` unchanged.
         "set_interface_flags",
         // whether the kernel holds its clock synchronised, `adjtimex(2)`
-        // asked with `modes` 0, which sets nothing: the build machine's
+        // asked with `modes` 0, which sets nothing: the build host's
         // requirement `build.clock` (M15.54).
         "adjtimex",
         // the processor a thread runs on, `sched_getcpu(3)`: the

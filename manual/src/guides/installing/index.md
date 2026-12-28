@@ -6,4 +6,4 @@ status: planned
 
 # Installing and delivering
 
-Bring an image to its machine: a boot medium, an installation, a virtual machine.
+Bring an image to its machine: an installation medium, an installation, a virtual machine.

@@ -112,7 +112,7 @@ const LISTED_AT_MOST: u64 = 64 << 20;
 pub(crate) type Download<'a> = &'a (dyn Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync);
 
 /// How Debian's archives are reached: fetched as [`Download`] fetches, from
-/// the places the build machine's mirrors name ([`Mirrors::places`]).
+/// the places the build host's mirrors name ([`Mirrors::places`]).
 pub(crate) type Reach<'a> = (Download<'a>, &'a Mirrors);
 
 /// The mirrors this machine names of Debian's archives, as a build reads
@@ -161,7 +161,7 @@ pub(crate) enum Error {
     /// The packages do not resolve from them.
     #[error("the packages {PACKAGES} names do not resolve")]
     Unresolved(#[source] atomos_engine::resolve::Error),
-    /// The build machine's word on its mirrors does not read.
+    /// The build host's word on its mirrors does not read.
     #[error(transparent)]
     Mirrors(#[from] race::Error),
     /// The lock list does not read.

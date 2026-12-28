@@ -36,11 +36,11 @@ very sequence `atomos install` runs. **The choice of a machine in the
 medium's menu is the consent onto blank disks** -- the menu waits for one
 and starts nothing by itself (`timeout menu-force`, decision 0133 as
 amended 2026-12-27 and 2026-12-30) -- and, once chosen, Setup says before
-anything is written each disk it writes over and what it holds, and erases
+anything is written each disk it erases and what it holds, and erases
 a disk that holds anything only once its word is typed out at the console:
 on an installed machine the update that keeps its data comes first (step 7
 below, roadmap M8.50 as amended 2026-12-29 and 2026-12-30). It is started
-from the project's installer medium -- each machine's entry there starts
+from the project's installation medium -- each machine's entry there starts
 its UKI in this profile ([decision
 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
 `atomos installer write`) -- or from an installed disk's own entry; the
@@ -86,7 +86,7 @@ them. Any other entry is refused, nothing written:
 3. the settings on that ESP (`EFI/ATOMOS/SETTINGS.YML`, or on a medium
    the machine's `settings.yml`, which `atomos installer write` held to
    the same rules before it wrote them), held to the image:
-   a single machine's name it, a class's device's name none (its image
+   a single machine's name it, a class's machine's name none (its image
    does), and a socket with no network untagged carries the image's PPPoE
    sessions alone (Q-121);
 4. each disk the settings name found by udev's link naming its serial in
@@ -258,7 +258,7 @@ the build's audit), and the unit is stopped by `SIGTERM`, never by
 Before it ends it says how far it came: before its first write, that no
 disk has been written -- and, while it waited for a disk, that the
 machine's next start is Setup again; from its first write on, which disks
-it was writing over, the writer's lines before saying how far each came,
+it was erasing, the writer's lines before saying how far each came,
 and that the machine is not taken as installed -- neither the mark the
 restart starts on nor a boot entry is written, as both come last. Its next
 start treats a disk half written by the rule it has for every disk: it is
@@ -402,7 +402,7 @@ answers by ending at once (`X-AtomosStopAnswered=`).
   table's GUID, the machine's ID on its ESP, a UKI there the running
   image's signers admit, a pool member's labels, and the settings there
   where they name a machine -- never from its settings' name alone: a
-  class's device's names none, and settings may be damaged or gone. Any
+  class's machine's names none, and settings may be damaged or gone. Any
   mark missing, the disk is recognised and asked for as another's is; the
   machine found on another's is the name its ESP's settings give, where it
   can be typed. `atomos install` asks the same questions through the same

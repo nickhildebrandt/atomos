@@ -167,7 +167,7 @@ kernel unpacks our initramfs, mounts this image from its slot through
 dm-verity and stacks a tmpfs overlay on it — the arrangement the running system actually
 uses. That is the test that found the window-size defect
 ([measurement 0003](../measurements/0003-unprivileged-boot-harness.md)), which
-every reader on the build machine had passed, and it is the only test that asks
+every reader on the build host had passed, and it is the only test that asks
 the question that finally counts.
 
 ## Related

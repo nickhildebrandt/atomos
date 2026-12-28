@@ -924,7 +924,7 @@ mod tests {
 
     /// `path` opened for reading, with its status as root's file of the
     /// regular mode `mode` would show it -- what a file of the verified
-    /// layer says, which no build machine has -- and the record that names
+    /// layer says, which no build host has -- and the record that names
     /// its device.
     fn as_roots(
         path: &std::path::Path,
@@ -1029,8 +1029,8 @@ mod tests {
     /// A file off the verified root is refused by what the kernel says of
     /// it, whether its mount is writable or not: the test's own directory's
     /// file and `/proc`'s, whose mount is never written through, and the
-    /// build machine's root's, read-only or not -- a machine with no record
-    /// of a verified layer, as a build machine is; and a name with nothing
+    /// build host's root's, read-only or not -- a machine with no record
+    /// of a verified layer, as a build host is; and a name with nothing
     /// there is the kernel's refusal to open it.
     #[test]
     fn a_file_off_the_verified_root_is_refused_and_read_instead() {
@@ -1075,7 +1075,7 @@ mod tests {
     /// - a directory, which `/` says by the overlay's own device, is no
     ///   regular file.
     ///
-    /// The build machines have no verified layer, so the judgement is held
+    /// The build hosts have no verified layer, so the judgement is held
     /// here by what the record and the kernel would say; a booted image
     /// says it for every file of its image (the QEMU claim
     /// `desktop:fonts/mapped`).
@@ -1233,7 +1233,7 @@ mod tests {
     /// A record is read only from a regular file root alone may write:
     /// each rule -- root's and written by none but root, another's, its
     /// group's or others' to write, and no regular file -- and a record of
-    /// the test's own file, which is no root's on a build machine, is
+    /// the test's own file, which is no root's on a build host, is
     /// refused as none.
     #[test]
     fn a_record_is_read_only_of_a_regular_file_root_alone_may_write() {

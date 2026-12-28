@@ -236,7 +236,7 @@ fn warned_before(said: &str, card: &str, ended: &str) {
 /// A card of a name the kernel never gives (it names a DRM card `card`
 /// and a number): one that settles on no machine, so that a test of it
 /// does not read the machine's own card -- `/dev/dri/card0` settled on a
-/// build machine with a GPU's card, and no warning was said (build8 and
+/// build host with a GPU's card, and no warning was said (build8 and
 /// build18, 2026-12-30).
 const NO_CARD: &str = "/dev/dri/card-of-no-device";
 
@@ -286,7 +286,7 @@ fn a_device_that_is_no_drm_device_is_said() {
 fn asked_what_the_machine_draws_with_it_writes_one_of_the_two_environments_and_says_which() {
     // Technique: the program as `atomos-drawing.service` starts it, on
     // whatever machine runs the test -- a GPU's, or none, the build
-    // machines'. Oracle: the two environments the coordinator's ruling of
+    // hosts'. Oracle: the two environments the coordinator's ruling of
     // 2026-12-24 allows, and the line that names the one written.
     use atomos_compositor::drawing::SOFTWARE;
     let directory = tempfile::tempdir().expect("a directory");

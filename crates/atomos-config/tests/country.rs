@@ -135,7 +135,7 @@ fn a_country_that_is_not_one_is_refused_including_a_language_code() {
 /// The tables in this crate are tzdata's, and still say what tzdata says.
 ///
 /// The tzdata an image installs is the reference -- Debian's pinned, read
-/// where it was laid out (decision 0077), never the build machine's: a zone
+/// where it was laid out (decision 0077), never the build host's: a zone
 /// that moved to another country, a country that was added, or a zone or
 /// link that came or went, is found here rather than carried.
 #[test]

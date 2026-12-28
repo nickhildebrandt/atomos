@@ -208,7 +208,7 @@ fn each_network_s_kea_is_bound_to_the_network_s_unit_and_no_other() {
 #[test]
 fn of_several_ways_out_one_whose_cable_is_out_is_left_off_the_routes() {
     // Multi-WAN (Q-272): the kernel leaves a route whose link is down aside
-    // on each way out, so that the next is taken -- a fixed address keeps
+    // on each way out, so that the next is taken -- a static address keeps
     // its route while its cable is out otherwise. One way out has nothing
     // to be left aside for.
     let ordered = GATEWAY.replace(
@@ -1590,7 +1590,7 @@ cat /run/kea-lan.log /run/kea-guests.log",
 /// bound it: "failed to bind fallback socket to address 192.168.10.1, port
 /// 67 ... Address already in use", and no socket again for the five seconds
 /// of `service-sockets-retry-wait-time`, which 44 of 56 restarts on a build
-/// machine waited out and the client's five tries a second apart did not
+/// host waited out and the client's five tries a second apart did not
 /// always (`mail-broken=` in 14 stage-2 runs of 9 lanes, 2026-12-21/22);
 /// since keavlan such a Kea ends instead, as it tries no socket again.
 /// And a Kea started is one that listens: its socket at 192.168.10.1:67,
