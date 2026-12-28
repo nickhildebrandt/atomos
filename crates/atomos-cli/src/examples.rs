@@ -105,6 +105,9 @@ const IDENTITY: &str = "it needs a machine's public identity, read off its TPM, 
 
 /// Why an example that decides an admitted machine's standing is not run.
 const ADMITTED: &str = "it needs a machine the project's admission register admits";
+/// Why an example that reads the project ledger is not run: a reader's
+/// project keeps none until `atomos admin` writes its entries.
+const LEDGER: &str = "it reads the project ledger, which no command writes yet (roadmap M9.43)";
 
 /// Every command's examples, by the command's words.
 pub const EXAMPLES: &[(&str, &[Example])] = &[
@@ -467,19 +470,33 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     ),
     (
         "atomos journal",
-        &[Example {
-            does: "Say what can be verified of the machine's journal: no seal yet.",
-            line: "atomos journal verify first-image.atomos.yaml",
-            runs: Runs::Elsewhere(MACHINE),
-        }],
+        &[
+            Example {
+                does: "Say what can be verified of the machine's journal and the ledger.",
+                line: "atomos journal verify first-image.atomos.yaml",
+                runs: Runs::Elsewhere(MACHINE),
+            },
+            Example {
+                does: "Verify the project ledger against the project's admission register.",
+                line: "atomos journal verify",
+                runs: Runs::Elsewhere(LEDGER),
+            },
+        ],
     ),
     (
         "atomos journal verify",
-        &[Example {
-            does: "Say what can be verified of the machine's journal: no seal yet.",
-            line: "atomos journal verify first-image.atomos.yaml",
-            runs: Runs::Elsewhere(MACHINE),
-        }],
+        &[
+            Example {
+                does: "Say what can be verified of the machine's journal and the ledger.",
+                line: "atomos journal verify first-image.atomos.yaml",
+                runs: Runs::Elsewhere(MACHINE),
+            },
+            Example {
+                does: "Verify the project ledger against the project's admission register.",
+                line: "atomos journal verify",
+                runs: Runs::Elsewhere(LEDGER),
+            },
+        ],
     ),
     (
         "atomos key",
@@ -525,6 +542,22 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
                 runs: Runs::Elsewhere(AFTER_BUILDS),
             },
         ],
+    ),
+    (
+        "atomos ledger",
+        &[Example {
+            does: "List every act of the project ledger, who signed it and when.",
+            line: "atomos ledger list --project first-image.atomos.yaml",
+            runs: Runs::Elsewhere(LEDGER),
+        }],
+    ),
+    (
+        "atomos ledger list",
+        &[Example {
+            does: "List every act of the project ledger, who signed it and when.",
+            line: "atomos ledger list --project first-image.atomos.yaml",
+            runs: Runs::Elsewhere(LEDGER),
+        }],
     ),
     (
         "atomos lock",

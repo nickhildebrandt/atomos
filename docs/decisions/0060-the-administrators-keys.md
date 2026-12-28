@@ -15,7 +15,9 @@ engine, roadmap M4.166); the blank sheet's command line amended
 [0285](0285-the-command-line-standard.md),
 [0316](0316-a-person-s-credentials.md);
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
-(the administrator list's acts signed in the register's namespaces) ·
+(the administrator list's acts signed in the register's namespaces);
+[0349](0349-the-project-ledger.md) (2026-12-27: which fact lives in the
+register and which in the project ledger) ·
 **Superseded in part by:** [0074](0074-the-cryptography-crate.md)
 (2026-12-13, the owner's cryptography standard, Q-410: the administrator's
 and the recovery key's signatures RFC 10073's composite of ML-DSA-87 and
@@ -56,6 +58,22 @@ file for an administrator's keys; roadmap M4.16, M4.18, M4.19)
 > two, where BIP-39's eight bits let one wrong word in 256 through; and
 > the reader completes a word after its first four letters. Until
 > recoverycode lands, the Bech32m form below is what is built.
+
+> **Amended 2026-12-27** by [decision 0349](0349-the-project-ledger.md) as
+> amended against
+> [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+> (block ledgeronregister): **where which fact lives.** Whether a key is an
+> administrator's -- its grant, renewal, scope, suspension and removal, the
+> day it expires on -- and which key is the recovery key are acts of the
+> admission register alone, each signed as above in its namespace
+> `atomos-register-<kind>`. Everything else the administrators decide about
+> the project -- a version proposed and published, a write of the vault,
+> an incident, the lock list raised, an erasure -- is an entry of the
+> project ledger, signed by its actor alone (D-20261227-1912) in the
+> namespace `atomos-project/<kind>`, which names the register's head its
+> actor was judged against and keeps no list of administrators of its
+> own: a key signs an entry where the register lists it at that head, on
+> a day before it expires.
 
 > **Amended 2026-12-26** by [decision 0285](0285-the-command-line-standard.md)
 > (the `key` noun, roadmap M3.43): the blank sheet is no act of its own.
@@ -373,4 +391,3 @@ with fewer mistakes than groups of characters, the mistake then located.
 The project's file, its signatures and the vault's recipients are as
 above; only the private half's form and derivation changed, and nothing
 reads the former form ([decision 0082](0082-no-compatibility-before-1-0.md)).
-
