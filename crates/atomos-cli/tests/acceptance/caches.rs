@@ -259,7 +259,7 @@ const STARTS: u32 = 20;
 /// The apps whose starts are measured beside the shell's parts: one that
 /// lists files with their icons, one that lays out text, and a small one
 /// -- each started by her service manager, as the session starts them.
-const MEASURED_APPS: [&str; 3] = [
+pub(crate) const MEASURED_APPS: [&str; 3] = [
     "app-de.ts13.atomos.Files.service",
     "app-de.ts13.atomos.TextEditor.service",
     "app-de.ts13.atomos.Calculator.service",

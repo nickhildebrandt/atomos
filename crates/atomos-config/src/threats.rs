@@ -114,6 +114,10 @@ pub const REACHED: &[(&str, &str)] = &[
         "where OpenZFS publishes the releases atomos builds, and k3s the binary a cluster runs",
     ),
     (
+        "raw.githubusercontent.com",
+        "where GitHub serves a repository's files at a tag: the Noto faces a desktop carries",
+    ),
+    (
         "release-assets.githubusercontent.com",
         "where GitHub serves a release's files",
     ),

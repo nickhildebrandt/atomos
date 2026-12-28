@@ -3,22 +3,47 @@
 # against. Written by atomos -- a build adds what it installs, `atomos lock
 # update` raises it to the archive as it is now -- and kept in the project's
 # repository. Not edited by hand.
-archive 1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54
+archive 26e803e602ad111a834d6c4aa17b5e1e3777274c0d3af70a3c44b87c80834068
 release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798358958
+release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798403117
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798307026
-index main/binary-amd64/Packages d168f7dcf89faa9f4fda48f9ae34d40229b14521ba409444e7d7a83e3c41d8a9 2265152
+release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798391774
+index main/binary-amd64/Packages ba8fac0189bef46678b8351a7701c464cbc85fa7225766274ecc6f9a237722ff 2265152
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
+download noto-color-emoji https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-unicode18_0/2D/fonts/Noto-COLRv1.ttf b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c 5038236 oracles
+download noto-sans-arabic https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansArabic/unhinted/variable-ttf/NotoSansArabic%5Bwdth%2Cwght%5D.ttf 3b735d0b7f04ddd5c6a3d7fafba8d8216420d3cbbba93ded80f34ba37369de00 682836 oracles
+download noto-sans-bengali https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBengali/unhinted/variable-ttf/NotoSansBengali%5Bwdth%2Cwght%5D.ttf f3d4a254574c1b93c2c98e2010818337e99c6a1351004e6da80a1e6cb841e8e2 372212 oracles
+download noto-sans-cjk https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/Variable/OTC/NotoSansCJK-VF.otf.ttc d3d8256cdec8dbcb3552284bc6b20c734dd60c2ee9df83b5758e34807c4bac32 32682580 oracles
+download noto-sans-devanagari https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansDevanagari/unhinted/variable-ttf/NotoSansDevanagari%5Bwdth%2Cwght%5D.ttf 9f82923465ef82fb86c6b99cbdd4947ba832fe3335948de815b18adfd75947c7 564240 oracles
+download noto-sans-ethiopic https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansEthiopic/unhinted/variable-ttf/NotoSansEthiopic%5Bwdth%2Cwght%5D.ttf 1f79abca0ecbd8d0746cd9a5493ba6cbcc7f49ce01f3f4a44f9f482c6cc9421a 995404 oracles
+download noto-sans-georgian https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGeorgian/unhinted/variable-ttf/NotoSansGeorgian%5Bwdth%2Cwght%5D.ttf 80a8c24d6f7713a9f977ff29573b777a53aa1184e9a561e85fe31610819884b9 185884 oracles
+download noto-sans-gujarati https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGujarati/unhinted/variable-ttf/NotoSansGujarati%5Bwdth%2Cwght%5D.ttf 66b5ad0c7613ce2f5e0fd7dccecbe4891b57e295c13cf2cedc96935bfd7b4681 574628 oracles
+download noto-sans-gurmukhi https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGurmukhi/unhinted/variable-ttf/NotoSansGurmukhi%5Bwdth%2Cwght%5D.ttf 7ed72759b71a49ff0179576a11d05914a378ee069b5f136a9c1cc9316ed7f7b6 154552 oracles
+download noto-sans-kannada https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKannada/unhinted/variable-ttf/NotoSansKannada%5Bwdth%2Cwght%5D.ttf 9addc0d54716112ac85e11bf4f3ce5b167cb91c1337c152d854e878393b5662c 557872 oracles
+download noto-sans-khmer https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKhmer/unhinted/variable-ttf/NotoSansKhmer%5Bwdth%2Cwght%5D.ttf 63999e7fb13866e7ba21ecc23f87ff16947d38475781a7dcb3c37808782f3609 259980 oracles
+download noto-sans-malayalam https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMalayalam/unhinted/variable-ttf/NotoSansMalayalam%5Bwdth%2Cwght%5D.ttf 021d71bd2437f79bdf7bcc8c6d4beec447387993fe0ae545360f79a8afe6fe4b 392048 oracles
+download noto-sans-myanmar https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMyanmar/unhinted/variable-ttf/NotoSansMyanmar%5Bwdth%2Cwght%5D.ttf e343a0b4a348095f666ed54007a1bbde3a6d593ff6b2e3340d18c02766be7735 656176 oracles
+download noto-sans-ol-chiki https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOlChiki/unhinted/variable-ttf/NotoSansOlChiki%5Bwght%5D.ttf cfc9cde094b69ba06c0ea60cc28b837e73d6cb518d8c54cfa79ec3e705e0d10a 25024 oracles
+download noto-sans-oriya https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOriya/unhinted/variable-ttf/NotoSansOriya%5Bwdth%2Cwght%5D.ttf f347ec8e38979b89718c0b673e7fc532b98bbac6e7d958fc18256022c2090956 533592 oracles
+download noto-sans-shavian https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansShavian/unhinted/ttf/NotoSansShavian-Regular.ttf d438d0b0df1fc1a70738418da70815336fa3b417b96323af7b9e3a678b9a5d56 6328 oracles
+download noto-sans-sinhala https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSinhala/unhinted/variable-ttf/NotoSansSinhala%5Bwdth%2Cwght%5D.ttf 1fa6c155406689439bbe060b55ec085f25da7f0b0604e59681ae41b9bb9fedd4 433652 oracles
+download noto-sans-tamil https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTamil/unhinted/variable-ttf/NotoSansTamil%5Bwdth%2Cwght%5D.ttf 1b29b0df004da1349788834621642324210cd7eec03ab060ce28babdc5f395e7 224256 oracles
+download noto-sans-telugu https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTelugu/unhinted/variable-ttf/NotoSansTelugu%5Bwdth%2Cwght%5D.ttf fc68d38500ce2022ccb4c01265b0f3be2183a3adcf1466d46bae81e60887869e 787664 oracles
+download noto-sans-thai https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansThai/unhinted/variable-ttf/NotoSansThai%5Bwdth%2Cwght%5D.ttf 70bcda1aae0976b35ff22660b918d0f610a4bd5c7136cf7313072c0fe0186825 94872 oracles
+download noto-serif-cjk https://raw.githubusercontent.com/notofonts/noto-cjk/Serif2.003/Serif/Variable/OTC/NotoSerifCJK-VF.otf.ttc 24720ea76c8b13e822059d155cefb0f9f6be1cfdee1e2bb67b61c96067de42c9 57488648 oracles
+download noto-serif-devanagari https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifDevanagari/unhinted/variable-ttf/NotoSerifDevanagari%5Bwdth%2Cwght%5D.ttf bc80ac535c9a7000611d004a060a15af0aa91689a69009fd943f720be4df2586 653808 oracles
+download noto-serif-hebrew https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifHebrew/unhinted/variable-ttf/NotoSerifHebrew%5Bwdth%2Cwght%5D.ttf 7f706322e67dd54500fe8ff02e9dd9728da1e6442b083d583efa4b07a9a6196e 65584 oracles
+download noto-serif-thai https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifThai/unhinted/variable-ttf/NotoSerifThai%5Bwdth%2Cwght%5D.ttf b0e508c83cde48206044f0cd293ccd9db39432902ef19213eb20c40a2b8c03eb 130920 oracles
+download noto-serif-tibetan https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifTibetan/unhinted/variable-ttf/NotoSerifTibetan%5Bwght%5D.ttf 91f22dcbb8f53430bcae1ef994bf2ef892e4ebecefa7b3869fd6fc2bbb6aa7d3 1968044 oracles
 package 7zip 25.01+dfsg-1~deb13u2 amd64 b2cb210bee3be6a10230b38b8645d71846d19364b157f44fd08e1a54cae1652f 1573700 http://deb.debian.org/debian/pool/main/7/7zip/7zip_25.01+dfsg-1~deb13u2_amd64.deb oracles
 package adduser 3.152 all e50984d2e1ef6300e3fd51303839842189a077b10cb5cadff1923df10c61c493 190932 http://deb.debian.org/debian/pool/main/a/adduser/adduser_3.152_all.deb oracles
 package adwaita-icon-theme 48.1-1 all f60b0577aee314d43d6908ca7f0b8f07dc48e2bb766e7e25035330817e0e827c 504356 http://deb.debian.org/debian/pool/main/a/adwaita-icon-theme/adwaita-icon-theme_48.1-1_all.deb oracles
@@ -74,9 +99,6 @@ package fontconfig-config 2.15.0-2.3 amd64 0475c00d02660c07a15085051818625331bb5
 package fonts-cantarell 0.303.1-4 all 21f8160696cd2b51ac104e735fd63d0e2245cd84cf75f17919f1425dce4ea258 113824 http://deb.debian.org/debian/pool/main/f/fonts-cantarell/fonts-cantarell_0.303.1-4_all.deb oracles
 package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12 840460 http://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb oracles
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 http://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
-package fonts-noto-cjk 1:20240730+repack1-1 all f5dc28a754e17327d99f0a612134d92c8dd6187314ae967cb77f25df60860139 56674044 http://deb.debian.org/debian/pool/main/f/fonts-noto-cjk/fonts-noto-cjk_20240730+repack1-1_all.deb oracles
-package fonts-noto-core 20201225-2 all 97978d09b68445fcf85342b106cd2e812d7813e3d5626f9884a5f344c3a55973 12188336 http://deb.debian.org/debian/pool/main/f/fonts-noto/fonts-noto-core_20201225-2_all.deb oracles
-package fonts-noto-mono 20201225-2 all 7636f002caeb4a4082f69e2d9b8eb89da6c50b9c67f55db84e68638049b06006 397580 http://deb.debian.org/debian/pool/main/f/fonts-noto/fonts-noto-mono_20201225-2_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 http://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
 package grep 3.11-4 amd64 2d78ed07d86a530ebf538f05cb2415f37c8daf908596bc32fc2563cc7e88c55a 431488 http://deb.debian.org/debian/pool/main/g/grep/grep_3.11-4_amd64.deb oracles
 package groff-base 1.23.0-9 amd64 cb13bd856be0837d683377d618f2c0cc9b56b4abb2a821aafe33baf2b8ac215c 1187176 http://deb.debian.org/debian/pool/main/g/groff/groff-base_1.23.0-9_amd64.deb oracles

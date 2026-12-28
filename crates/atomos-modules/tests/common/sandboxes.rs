@@ -21,6 +21,7 @@ use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::packages::{Chosen, Packages, Root, Variant};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
+use atomos_modules::fonts::Shown;
 
 /// The month of DB-IP's IP to Country Lite a build of the tests pins, cut
 /// to three ranges: 1.0.0.0/24 in Australia, 5.1.0.0/25 in Germany, and a
@@ -42,13 +43,51 @@ pub(crate) fn month_pinned() -> Pin {
 }
 
 /// What a test's build gives a step that downloads: [`MONTH`], under the
-/// name the threats module pins it by, a few bytes in k3s's place -- which
-/// the engine, not the module, holds to the release (decision 0148) -- and
+/// name the threats module pins it by, a few bytes in k3s's place and in
+/// each face's and the faces' licence's -- which the engine, not the
+/// module, holds to their releases (decision 0148; the fonts library) -- and
 /// nothing else.
 pub(crate) struct Months;
 
 /// What stands in for k3s's binary.
 pub(crate) const K3S: &[u8] = b"k3s, as a test's build stands it in\n";
+
+/// What stands in for the faces' licence.
+pub(crate) const OFL: &[u8] = b"SIL Open Font License, as a test's build stands it in\n";
+
+/// What stands in for the face whose download is `name`: a font file of
+/// that face's family and nothing else ([`named`]), so that a test tells the
+/// faces apart.
+pub(crate) fn face(name: &str) -> Vec<u8> {
+    let family = Shown::ScreenAndDocuments
+        .faces()
+        .find(|face| face.download.name == name)
+        .map_or(name, |face| face.family);
+    named(family)
+}
+
+/// A font file of one face, of `family` and nothing else: the table
+/// directory of ISO/IEC 14496-22 section 4.5.1 and a `name` table of one
+/// record, the family (name 1) in Windows' Unicode for English.
+fn named(family: &str) -> Vec<u8> {
+    let name: Vec<u8> = family.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let length = u16::try_from(name.len()).expect("a short name");
+    let mut table = Vec::new();
+    for field in [0_u16, 1, 18, 3, 1, 0x0409, 1, length, 0] {
+        table.extend_from_slice(&field.to_be_bytes());
+    }
+    table.extend_from_slice(&name);
+    let mut font = vec![0, 1, 0, 0];
+    for field in [1_u16, 16, 0, 0] {
+        font.extend_from_slice(&field.to_be_bytes());
+    }
+    font.extend_from_slice(b"name");
+    font.extend_from_slice(&0_u32.to_be_bytes());
+    font.extend_from_slice(&28_u32.to_be_bytes());
+    font.extend_from_slice(&u32::try_from(table.len()).expect("small").to_be_bytes());
+    font.extend_from_slice(&table);
+    font
+}
 
 /// [`K3S`] pinned at k3s's address.
 pub(crate) fn k3s_pinned() -> Pin {
@@ -59,11 +98,39 @@ pub(crate) fn k3s_pinned() -> Pin {
     }
 }
 
+/// Every face's stand-in, the screen's and the documents', and the
+/// licence's [`OFL`], each pinned at its release's address under its
+/// download's name.
+pub(crate) fn faces_pinned() -> Vec<(&'static str, Pin)> {
+    let pinned = |template: &str, bytes: &[u8]| Pin {
+        url: template.to_owned(),
+        sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
+        size: u64::try_from(bytes.len()).expect("small"),
+    };
+    let licence = &atomos_modules::fonts::LICENCE_TEXT;
+    std::iter::once((licence.name, pinned(licence.template, OFL)))
+        .chain(Shown::ScreenAndDocuments.faces().map(|each| {
+            let download = &each.download;
+            (
+                download.name,
+                pinned(download.template, &face(download.name)),
+            )
+        }))
+        .collect()
+}
+
 impl Downloads for Months {
     fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
         match name {
             atomos_feeds::floor::NAME => Ok(MONTH.to_vec()),
             atomos_modules::k3s::BINARY_NAME => Ok(K3S.to_vec()),
+            name if atomos_modules::fonts::LICENCE_TEXT.name == name => Ok(OFL.to_vec()),
+            name if Shown::ScreenAndDocuments
+                .faces()
+                .any(|face| face.download.name == name) =>
+            {
+                Ok(face(name))
+            }
             _ => Err(Refusal(format!("a test's build gives no download {name}"))),
         }
     }

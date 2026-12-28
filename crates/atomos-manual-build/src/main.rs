@@ -308,7 +308,12 @@ fn main() -> ExitCode {
             &tasks.task,
             (&plain(Path::new(manual::SOURCE)), &target),
             &output,
-            (&registry, &download, &pdf_lab::Lab::pinned()),
+            (
+                &registry,
+                &download,
+                &pdf_lab::Lab::pinned(),
+                &oracles::images_own(),
+            ),
         )
     }) {
         Ok(()) => ExitCode::SUCCESS,
@@ -381,12 +386,18 @@ fn target_of(program: &Path, stated: Option<&Path>) -> Result<PathBuf, manual::E
 /// A task, on the manual in `source` and the workspace above it, its output
 /// under `target` where it is not told where; what it pins pinned from the
 /// archive the modules of `registry` describe, and what it fetches fetched
-/// with `download`; the PDF corpus's tasks on `lab`.
+/// with `download`; the PDF corpus's tasks on `lab`; the oracles pinned
+/// and laid out with the image's `own` files beside their packages.
 fn run(
     task: &Task,
     (source, target): (&Path, &Path),
     output: &Output,
-    (registry, download, lab): (&Registry, oracles::Download<'_>, &pdf_lab::Lab),
+    (registry, download, lab, own): (
+        &Registry,
+        oracles::Download<'_>,
+        &pdf_lab::Lab,
+        &[oracles::Own],
+    ),
 ) -> Result<(), Error> {
     match task {
         Task::Manual { what } => match what {
@@ -446,31 +457,12 @@ fn run(
             }
             .map_err(Error::from)
         }
-        Task::Oracles { what } => {
-            let workspace = plain(&source.join(".."));
-            match what {
-                OraclesTask::Pin => {
-                    let lock =
-                        oracles::pin(&workspace, registry, download, std::time::SystemTime::now())?;
-                    output.note(&format!(
-                        "{} pins {} packages",
-                        oracles::LOCK,
-                        lock.packages().len()
-                    ));
-                }
-                OraclesTask::Lay { lock, into } => {
-                    let laid = oracles::lay(
-                        &lock
-                            .clone()
-                            .unwrap_or_else(|| workspace.join(oracles::LOCK)),
-                        &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
-                        download,
-                    )?;
-                    atomos_output::say!("{}", laid.display());
-                }
-            }
-            Ok(())
-        }
+        Task::Oracles { what } => oracles_task(
+            what,
+            (&plain(&source.join("..")), target),
+            output,
+            (registry, download, own),
+        ),
         Task::Wayland { what } => wayland_task(
             what,
             &plain(&source.join("..").join(wayland::CRATE)),
@@ -512,6 +504,47 @@ fn generate_task(
         }
         if written.is_empty() {
             output.note("every generated file is as its generator writes it");
+        }
+    }
+    Ok(())
+}
+
+/// `what` done with the oracles' environment of the workspace at
+/// `workspace`: its lock list pinned from the archive `registry` describes
+/// and the image's `own` downloads, or laid out, by default under
+/// `target`; what it fetches fetched with `download`.
+fn oracles_task(
+    what: &OraclesTask,
+    (workspace, target): (&Path, &Path),
+    output: &Output,
+    (registry, download, own): (&Registry, oracles::Download<'_>, &[oracles::Own]),
+) -> Result<(), Error> {
+    match what {
+        OraclesTask::Pin => {
+            let lock = oracles::pin(
+                workspace,
+                registry,
+                download,
+                std::time::SystemTime::now(),
+                own,
+            )?;
+            output.note(&format!(
+                "{} pins {} packages and {} downloads",
+                oracles::LOCK,
+                lock.packages().len(),
+                lock.downloads().len()
+            ));
+        }
+        OraclesTask::Lay { lock, into } => {
+            let laid = oracles::lay(
+                &lock
+                    .clone()
+                    .unwrap_or_else(|| workspace.join(oracles::LOCK)),
+                &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
+                download,
+                own,
+            )?;
+            atomos_output::say!("{}", laid.display());
         }
     }
     Ok(())
@@ -589,7 +622,7 @@ mod tests {
             &task(None),
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned(), &[]),
         )
         .expect("built");
         let compositor = target
@@ -612,7 +645,7 @@ mod tests {
                 &task(Some(elsewhere.path().to_owned())),
                 (&source, target.path()),
                 &output,
-                (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+                (&registry, &nothing, &crate::pdf_lab::Lab::pinned(), &[]),
             ),
             Err(Error::Desktop(desktop::Error::Destination { .. }))
         ));
@@ -640,7 +673,7 @@ mod tests {
             &task(ManualTask::Build { into: None }),
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned(), &[]),
         )
         .expect("built");
         assert!(target.path().join("manual/html/index.html").is_file());
@@ -652,7 +685,7 @@ mod tests {
             }),
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned(), &[]),
         )
         .expect("followed");
         std::fs::remove_file(target.path().join("manual/html/desktop/calculator.html"))
@@ -663,7 +696,7 @@ mod tests {
             }),
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned(), &[]),
         )
         .expect_err("a page is missing");
         assert!(
@@ -675,7 +708,7 @@ mod tests {
             &task(ManualTask::Check),
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned(), &[]),
         )
         .expect("checked");
     }
@@ -729,7 +762,7 @@ mod tests {
                 },
                 (&source, target.path()),
                 &output,
-                (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+                (&registry, &nothing, &crate::pdf_lab::Lab::pinned(), &[]),
             )
         };
         // The manual is built first, where the site takes it from.
@@ -746,7 +779,7 @@ mod tests {
             },
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned(), &[]),
         )
         .expect("the manual built");
         let release = site::tests::released();
@@ -787,7 +820,7 @@ mod tests {
             },
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            (&registry, &nothing, &crate::pdf_lab::Lab::pinned(), &[]),
         )
         .expect("followed");
         // Without a release, where it is told: the download page says that
@@ -830,6 +863,7 @@ mod tests {
                 &oracles::tests::registry(false),
                 &nothing,
                 &crate::pdf_lab::Lab::pinned(),
+                &[],
             ),
         )
         .expect("pinned");
@@ -857,7 +891,7 @@ mod tests {
             &task(OraclesTask::Pin),
             places,
             &output,
-            (&installing, &archive, &crate::pdf_lab::Lab::pinned()),
+            (&installing, &archive, &crate::pdf_lab::Lab::pinned(), &[]),
         )
         .expect("pinned");
         let lock = workspace.path().join(oracles::LOCK);
@@ -873,7 +907,7 @@ mod tests {
                 &task(OraclesTask::Pin),
                 places,
                 &output,
-                (&installing, &nothing, &crate::pdf_lab::Lab::pinned())
+                (&installing, &nothing, &crate::pdf_lab::Lab::pinned(), &[])
             ),
             Err(Error::Oracles(oracles::Error::Unasked(_)))
         ));
@@ -886,7 +920,7 @@ mod tests {
             &lay(None, None),
             places,
             &output,
-            (&installing, &archive, &crate::pdf_lab::Lab::pinned()),
+            (&installing, &archive, &crate::pdf_lab::Lab::pinned(), &[]),
         )
         .expect("laid out");
         let laid: Vec<_> = std::fs::read_dir(target.path().join(oracles::LAID))
@@ -906,7 +940,7 @@ mod tests {
             &lay(Some(elsewhere), Some(into.clone())),
             places,
             &output,
-            (&installing, &archive, &crate::pdf_lab::Lab::pinned()),
+            (&installing, &archive, &crate::pdf_lab::Lab::pinned(), &[]),
         )
         .expect("laid out");
         assert_eq!(std::fs::read_dir(&into).expect("laid out there").count(), 1);
@@ -915,7 +949,7 @@ mod tests {
                 &lay(None, None),
                 places,
                 &output,
-                (&installing, &archive, &crate::pdf_lab::Lab::pinned())
+                (&installing, &archive, &crate::pdf_lab::Lab::pinned(), &[])
             ),
             Err(Error::Oracles(oracles::Error::File { .. }))
         ));
@@ -939,7 +973,7 @@ mod tests {
                 &task(WaylandTask::Update),
                 places,
                 &output,
-                (&registry, &download, &crate::pdf_lab::Lab::pinned()),
+                (&registry, &download, &crate::pdf_lab::Lab::pinned(), &[]),
             )
             .expect("updated");
         }
@@ -959,7 +993,7 @@ mod tests {
                 &task(WaylandTask::Update),
                 places,
                 &output,
-                (&registry, &download, &crate::pdf_lab::Lab::pinned())
+                (&registry, &download, &crate::pdf_lab::Lab::pinned(), &[])
             ),
             Err(Error::Wayland(_))
         ));
@@ -983,7 +1017,7 @@ mod tests {
                 },
                 places,
                 &output,
-                (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+                (&registry, &nothing, &crate::pdf_lab::Lab::pinned(), &[]),
             )
         };
         // Without the driver's names, its row is of no generator.
@@ -1115,7 +1149,7 @@ mod tests {
             },
             (&plain(Path::new(manual::SOURCE)), target.path()),
             &Output::new(false),
-            (&oracles::tests::registry(false), &nothing, &lab),
+            (&oracles::tests::registry(false), &nothing, &lab, &[]),
         )
         .expect_err("a corpus table that does not read");
         assert!(

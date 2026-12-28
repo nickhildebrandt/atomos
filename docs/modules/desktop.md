@@ -71,13 +71,12 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
 - **Their libraries and what those load**, Debian's packages: GTK 4,
   libadwaita, GtkSourceView, GStreamer's core and base libraries, libinput,
   GBM, EGL and Mesa's drivers (the software rasteriser among them), the
-  keymaps, Cantarell and DejaVu, Noto's faces for the scripts beyond
-  Latin -- Greek, Cyrillic, Hebrew, Arabic, Devanagari, Thai and the CJK
-  families, from which the PDF engine draws a document's fonts where the
-  document embeds none ([decision
+  keymaps, Cantarell and DejaVu (Noto's faces are no package: the
+  [fonts library](../desktop/faces.md) lays them, the screen's and those the
+  PDF engine draws a document's text with where the document embeds none,
+  [decision
   0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md)
-  section 5; `fonts-noto-core`, `fonts-noto-cjk`, about 132 MiB
-  installed) --, the Adwaita and hicolor icon themes, the
+  section 5), the Adwaita and hicolor icon themes, the
   MIME database, the SVG loader, dconf, and the person's own bus
   (`dbus-user-session`) (`atomos_modules::desktop::PACKAGES`, and the
   compositor's own, `COMPOSITOR_PACKAGES`, which a [kiosk](kiosk.md)
@@ -1220,5 +1219,8 @@ class with Files, the Calculator and the Console alone.
 - [`system-file`](system-file.md) -- which writes `mimeapps.list`
 - [The app profile](../desktop/app-profile.md) -- each app's rights, laid
   with its unit
+- [The faces of every script](../desktop/faces.md) -- beside Cantarell and
+  DejaVu, and colour emoji, with the order by language, laid by this module's
+  step of the fonts library
 - [`users`](users.md) -- the people the session is for
 - [The `desktop` block](../schema/README.md#a-desktop-session-is-for-the-people-it-names)

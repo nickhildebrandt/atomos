@@ -47,7 +47,7 @@ mod scoring;
 pub mod usage;
 
 pub use candidate::{Candidate, LONGEST_CANDIDATE};
-pub use folding::folded;
+pub use folding::{folded, is_default_ignorable};
 pub use pattern::{LONGEST_TERM, MOST_TERMS, Match, MatchKind, Pattern, Rank};
 
 /// The one Unicode version of atomos's text: that of the decompositions

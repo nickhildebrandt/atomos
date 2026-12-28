@@ -247,6 +247,19 @@ impl Module for Kiosk {
     }
 }
 
+/// The step that lays the faces of every script and colour emoji (the
+/// fonts library), for a kiosk on its graphical display on a machine with no
+/// desktop, whose session lays them: a page or a program shows any
+/// language, declared by the block at `declared`. None for a kiosk on the
+/// console, or beside a desktop.
+fn faces_step(config: &Config, declared: atomos_config::error::Location) -> Option<Step> {
+    matches!(
+        atomos_config::schema::desktop::carried(config),
+        Some(atomos_config::schema::desktop::Carried::Compositor)
+    )
+    .then(|| crate::fonts::faces_step(ID, "kiosk", declared, crate::fonts::Shown::Screen))
+}
+
 impl Legacy for Kiosk {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(block) = &config.kiosk else {
@@ -370,12 +383,18 @@ impl Legacy for Kiosk {
             SeatSession::Kiosk(block),
             Shares::of(config),
         );
-        Ok(vec![step, held])
+        // The account's bound last, as the desktop's: it waits for the
+        // account, which waits for the install.
+        let steps = [Some(step), faces_step(config, at(block)), Some(held)];
+        Ok(steps.into_iter().flatten().collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if crate::memory::holds(step) {
             return crate::memory::held(build, ID, step);
+        }
+        if crate::fonts::lays(step) {
+            return crate::fonts::laid(build, step);
         }
         let input = |name: &str| {
             step.inputs.get(name).ok_or_else(|| Error::Unsupported {

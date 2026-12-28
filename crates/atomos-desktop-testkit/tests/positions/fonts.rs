@@ -3,16 +3,19 @@
 //! The configuration of fontconfig the positions are laid out with, and
 //! where what they were laid out in is recorded: the desktop image's own
 //! packages', pinned as every oracle's are (`ci/oracles/packages`, decision
-//! 0077) and laid out by `cargo xtask oracles lay`, never the faces of the
-//! machine the tests run on, which neither has nor needs the image's.
+//! 0077), and its own faces and order of the faces, the fonts library's of
+//! `atomos-modules` -- the faces pinned in the same lock list as downloads
+//! -- each laid out by `cargo xtask oracles lay` where the image has it -- never the faces of the machine the tests run on, which
+//! neither has nor needs the image's.
 //!
 //! The configuration ([`configuration`]) names the laid-out
 //! `/usr/share/fonts` alone and includes, in their order, the files of
 //! fontconfig's configuration the packages lay into `/etc/fonts/conf.d`,
 //! those `fontconfig-config`'s maintainer script links there
-//! ([`LINKED_AT_INSTALL`]), and the one the image adds, `atomos-modules`'s own [`IMAGES_OWN`] -- but
-//! [`LOCAL`]. The faces are what the packages carry, as fontconfig lists
-//! them, and nothing keeps a list of them by hand.
+//! ([`LINKED_AT_INSTALL`]), and the one the image adds, the fonts
+//! library's order, laid there too -- but [`LOCAL`]. The faces are what the
+//! packages and the library lay, as fontconfig lists them, and nothing
+//! keeps a list of them by hand.
 //!
 //! What the positions were laid out in is this crate's
 //! `data/desktop-image-faces.txt` ([`recorded`]), which `tests/faces.rs`
@@ -35,11 +38,6 @@ const FONTS: &str = "/usr/share/fonts";
 /// machine's own `/etc/fonts/local.conf`, which the image does not have,
 /// and a build machine's must never reach the layout.
 const LOCAL: &str = "51-local.conf";
-
-/// The file of fontconfig's configuration the image adds to the packages'
-/// (`atomos_modules::desktop::FONT_ORDER`): `atomos-modules`'s data, from
-/// this crate's directory.
-const IMAGES_OWN: &str = "../atomos-modules/data/desktop/59-atomos-desktop.conf";
 
 /// Where fontconfig's packages put the files of configuration that a link
 /// in [`CONFIGURATION_DIRECTORY`] turns on.
@@ -99,8 +97,8 @@ fn normalised(path: &str) -> String {
 }
 
 /// The image's files of fontconfig's configuration, by name, in order,
-/// each where it is read from: the packages' laid out beneath `root`, and
-/// [`IMAGES_OWN`].
+/// each where it is read from: the packages' and the image's own laid out
+/// beneath `root`.
 pub(crate) fn configuration_files(root: &Path) -> Vec<(String, PathBuf)> {
     let directory = root.join(CONFIGURATION_DIRECTORY.trim_start_matches('/'));
     let mut files: Vec<(String, PathBuf)> = std::fs::read_dir(&directory)
@@ -130,17 +128,12 @@ pub(crate) fn configuration_files(root: &Path) -> Vec<(String, PathBuf)> {
             ));
         }
     }
-    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join(IMAGES_OWN);
-    let name = own
-        .file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-    files.push((name, own));
     files.sort();
     files
 }
 
 /// The configuration of fontconfig the positions are laid out with: the
-/// faces the packages laid out beneath `root` and no other -- but those in
+/// faces the packages and the fonts library laid out beneath `root` and no other -- but those in
 /// `left_out`, directories as the image has them, rejected -- each file of
 /// the image's configuration included by its path in order but [`LOCAL`],
 /// and the cache in `cache`. A file that is not there makes fontconfig drop

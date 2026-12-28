@@ -278,6 +278,9 @@ atomos-namespace = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
+# The faces the PDF engine's substitutes draw (decision 0254 section 5),
+# which the fonts library's tests hold laid on a desktop.
+atomos-pdf-font = { workspace = true }
 # The program that writes the ARC's most of the share the storage module
 # carries, whose own reader and parameter are what the module writes: the
 # two held together, as the dyndns module's are.

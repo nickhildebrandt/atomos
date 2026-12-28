@@ -57,11 +57,11 @@ use super::desktop::as_ada;
 ///   first face it sorts.
 /// - `faces`: every face the image carries, by its file, in byte order,
 ///   with its family and the SHA-256 of its content: the packages'
-///   `atomos_modules::desktop::PACKAGES` names.
+///   `atomos_modules::desktop::PACKAGES` names, and the fonts library's.
 /// - `configuration`: the files of fontconfig's configuration the image
 ///   carries in `/etc/fonts/conf.d`, by name, in byte order, each with the
 ///   SHA-256 of its content: the packages' and the image's own order of the
-///   families (`atomos_modules::desktop::FONT_ORDER`).
+///   faces (`atomos_modules::fonts::ORDER`).
 /// - `packages`: the packages that lay the text out besides the faces, each
 ///   with its version: the positions' machine's, and here the image's, as
 ///   the build's own record of every package in the image has it

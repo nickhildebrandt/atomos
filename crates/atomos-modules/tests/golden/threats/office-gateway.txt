@@ -26,6 +26,7 @@ passed osv-vulnerabilities.storage.googleapis.com
 passed pki.goog
 passed ptbtime1.ptb.de
 passed ptbtime4.ptb.de
+passed raw.githubusercontent.com
 passed release-assets.githubusercontent.com
 passed sectigo.com
 passed security-tracker.debian.org
@@ -411,6 +412,7 @@ $TTL 300
 ; pki.goog: Google Trust Services' revocation lists and OCSP
 ; ptbtime1.ptb.de: a server the clock is kept from
 ; ptbtime4.ptb.de: a server the clock is kept from
+; raw.githubusercontent.com: where GitHub serves a repository's files at a tag: the Noto faces a desktop carries
 ; release-assets.githubusercontent.com: where GitHub serves a release's files
 ; sectigo.com: Sectigo's revocation lists and OCSP
 ; security-tracker.debian.org: the vulnerability feeds, which atomos scan asks for
@@ -423,7 +425,7 @@ $TTL 300
 ; www.cisa.gov: the vulnerability feeds, which atomos scan asks for
 ; www.ecb.europa.eu: the European Central Bank's reference rates, which atomos-exchange-rates asks for
 ; www.spamhaus.org: where Spamhaus DROP is fetched from
-@ SOA localhost. nobody.invalid. 3639603707 3600 600 86400 300
+@ SOA localhost. nobody.invalid. 1008276232 3600 600 86400 300
 @ NS localhost.
 api.met.no CNAME rpz-passthru.
 *.api.met.no CNAME rpz-passthru.
@@ -463,6 +465,8 @@ ptbtime1.ptb.de CNAME rpz-passthru.
 *.ptbtime1.ptb.de CNAME rpz-passthru.
 ptbtime4.ptb.de CNAME rpz-passthru.
 *.ptbtime4.ptb.de CNAME rpz-passthru.
+raw.githubusercontent.com CNAME rpz-passthru.
+*.raw.githubusercontent.com CNAME rpz-passthru.
 release-assets.githubusercontent.com CNAME rpz-passthru.
 *.release-assets.githubusercontent.com CNAME rpz-passthru.
 sectigo.com CNAME rpz-passthru.

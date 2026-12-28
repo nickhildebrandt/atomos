@@ -176,6 +176,7 @@ fn the_names_never_refused_are_what_the_machine_needs_each_once() {
             "pki.goog",
             "ptbtime1.ptb.de",
             "ptbtime4.ptb.de",
+            "raw.githubusercontent.com",
             "release-assets.githubusercontent.com",
             "sectigo.com",
             "security-tracker.debian.org",
