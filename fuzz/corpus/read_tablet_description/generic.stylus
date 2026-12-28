@@ -1,0 +1,15 @@
+[0x0:0xfffff]
+Name=General Pen
+Group=generic-with-eraser
+PairedStylusIds=0x0:0xffffe;
+Buttons=2
+Type=General
+IsGenericStylus=true
+
+[0x0:0xffffe]
+Name=General Pen Eraser
+Group=generic-with-eraser
+PairedStylusIds=0x0:0xfffff;
+EraserType=Invert
+Type=General
+IsGenericStylus=true
