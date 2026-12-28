@@ -1,3 +1,11 @@
+# Generated code is mutated in its generator, never in what it generated
+# (CONTRIBUTING §7, as coverage measures it): the Wayland protocols' code,
+# which `check_protocol_code_generated` holds byte for byte to its
+# generator: a mutant of it is a hand edit of generated code, which the
+# contract stage refuses before any test is asked -- 4 694 mutants of the
+# workspace's 103 516 (measurement 0224).
+exclude_globs = ["crates/atomos-wayland-protocols/src/generated/**"]
+
 # What cargo-mutants may leave alive, and why (CONTRIBUTING, "A mutant that
 # survives is a missing test"). Each is a mutant no test can tell from the
 # code: a change at a boundary nothing can stand on, or one that changes how
