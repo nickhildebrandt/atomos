@@ -523,9 +523,7 @@ fn reminded(display: &str, read: &atomos_config::project::Project) -> Result<Vec
 /// reminders are said to them. Read without its passphrase, and nobody's
 /// where it is not there.
 pub(crate) fn own_public_key() -> Option<atomos_vault::administrator::PublicKey> {
-    let file = crate::admin::public_file(&crate::vault::key_file().ok()?);
-    let written = std::fs::read_to_string(file).ok()?;
-    atomos_vault::administrator::PublicKey::read(written.trim()).ok()
+    crate::vault::public_key().ok()
 }
 
 /// What [`located`] found to say of the project's administrators' keys, said
