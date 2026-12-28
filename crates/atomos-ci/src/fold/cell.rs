@@ -495,6 +495,7 @@ impl Resolver for Union {
         vec![united.map_or_else(
             || {
                 Piece::Conflict(Conflict {
+                    base: Vec::new(),
                     ours: our_texts,
                     theirs: their_texts,
                     why: String::new(),
