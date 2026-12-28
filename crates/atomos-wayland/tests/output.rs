@@ -8,11 +8,11 @@ mod common;
 use atomos_display_scale::Scale;
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Mode, Output, State};
+use atomos_wayland_server::DisconnectReason;
+use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy;
 use wayland_client::WEnum;
 use wayland_client::protocol::wl_output::{self, WlOutput};
-use wayland_server::Resource as _;
-use wayland_server::backend::DisconnectReason;
 
 use common::World;
 use common::client::Event;
@@ -292,11 +292,11 @@ fn a_surface_whose_client_ended_leaves_its_output_without_a_word() {
     world
         .handle()
         .backend_handle()
-        .kill_client(world.client.id(), DisconnectReason::ConnectionClosed);
+        .kill_client(&world.client.id(), DisconnectReason::ConnectionClosed);
     // The display cleans up after the next thing the client sends.
     let _callback = world.connection.display().sync(&world.queue(), ());
     world.pump();
-    assert!(wayland_server::Resource::client(&one).is_none());
+    assert!(atomos_wayland_server::Resource::client(&one).is_none());
     world.server.output.leave(&one);
     assert!(!world.server.output.shows(&one));
     assert!(world.server.output.shows(&other));

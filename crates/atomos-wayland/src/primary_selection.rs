@@ -30,9 +30,12 @@ use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_o
 use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_source_v1::{
     self, ZwpPrimarySelectionSourceV1,
 };
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{ClientId, GlobalId};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
 
+use crate::compositor::IMPLEMENTATION;
 use crate::data_control::Held;
 use crate::locking::locked;
 use crate::retained::RetainedHandler;
@@ -212,6 +215,7 @@ impl<D> GlobalDispatch<ZwpPrimarySelectionDeviceManagerV1, (), D> for PrimarySel
 where
     D: GlobalDispatch<ZwpPrimarySelectionDeviceManagerV1, ()>
         + Dispatch<ZwpPrimarySelectionDeviceManagerV1, ()>
+        + Make<ZwpPrimarySelectionDeviceManagerV1, ()>
         + 'static,
 {
     fn bind(
@@ -221,38 +225,62 @@ where
         resource: New<ZwpPrimarySelectionDeviceManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<ZwpPrimarySelectionDeviceManagerV1, (), D> for PrimarySelectionState
 where
-    D: Dispatch<ZwpPrimarySelectionDeviceManagerV1, ()>
+    D: Dispatch<ZwpPrimarySelectionDeviceManagerV1, ()> + 'static,
+{
+    fn request(
+        _state: &mut D,
+        _client: &Client,
+        _manager: &ZwpPrimarySelectionDeviceManagerV1,
+        request: zwp_primary_selection_device_manager_v1::Request,
+        _data: &(),
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            // The destructor: the backend forgets the object.
+            zwp_primary_selection_device_manager_v1::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<ZwpPrimarySelectionDeviceManagerV1, (), D> for PrimarySelectionState
+where
+    D: Make<ZwpPrimarySelectionDeviceManagerV1, ()>
         + Dispatch<ZwpPrimarySelectionSourceV1, PrimarySourceData>
         + Dispatch<ZwpPrimarySelectionDeviceV1, PrimaryDeviceData>
         + Dispatch<ZwpPrimarySelectionOfferV1, PrimaryOfferData>
         + 'static,
 {
-    fn request(
+    fn make(
         _state: &mut D,
         client: &Client,
         _manager: &ZwpPrimarySelectionDeviceManagerV1,
-        request: zwp_primary_selection_device_manager_v1::Request,
+        making: zwp_primary_selection_device_manager_v1::Making,
         _data: &(),
         handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        match request {
-            zwp_primary_selection_device_manager_v1::Request::CreateSource { id } => {
-                data_init.init(id, PrimarySourceData::default());
+    ) -> Taken {
+        match making {
+            zwp_primary_selection_device_manager_v1::Making::CreateSource { id } => {
+                data_init.init(id, PrimarySourceData::default()).1
             }
-            zwp_primary_selection_device_manager_v1::Request::GetDevice { id, seat } => {
+            zwp_primary_selection_device_manager_v1::Making::GetDevice { id, seat } => {
                 let Some(shared) = selection::seat_of(client, handle, &seat) else {
-                    return;
+                    return data_init.refuse_on_display(
+                        id,
+                        IMPLEMENTATION,
+                        crate::data_device::NO_SEAT_OF_OURS,
+                    );
                 };
                 let inner = Arc::clone(shared.inner());
-                let device = data_init.init(
+                let (device, taken) = data_init.init(
                     id,
                     PrimaryDeviceData {
                         shared,
@@ -262,9 +290,8 @@ where
                 locked(&inner)
                     .selections
                     .add_device::<Primary>(client, handle, device);
+                taken
             }
-            // The destructor: the backend forgets the object.
-            zwp_primary_selection_device_manager_v1::Request::Destroy => {}
         }
     }
 }
@@ -383,7 +410,7 @@ where
             return;
         };
         let live = selection::still_offered::<Primary>(&data.seat, &data.source, &client.id());
-        selection::forward::<Primary>(live, &data.source, mime_type, fd.as_fd());
+        selection::forward::<Primary>(live, &data.source, mime_type, fd.get().as_fd());
     }
 }
 
@@ -392,10 +419,11 @@ where
 #[macro_export]
 macro_rules! delegate_primary_selection {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1: ()] => $crate::primary_selection::PrimarySelectionState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1: ()] => $crate::primary_selection::PrimarySelectionState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1: $crate::primary_selection::PrimarySourceData] => $crate::primary_selection::PrimarySelectionState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1: $crate::primary_selection::PrimaryDeviceData] => $crate::primary_selection::PrimarySelectionState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1: $crate::primary_selection::PrimaryOfferData] => $crate::primary_selection::PrimarySelectionState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1: ()] => $crate::primary_selection::PrimarySelectionState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1: ()] => $crate::primary_selection::PrimarySelectionState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1: ()] => $crate::primary_selection::PrimarySelectionState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1: $crate::primary_selection::PrimarySourceData] => $crate::primary_selection::PrimarySelectionState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1: $crate::primary_selection::PrimaryDeviceData] => $crate::primary_selection::PrimarySelectionState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1: $crate::primary_selection::PrimaryOfferData] => $crate::primary_selection::PrimarySelectionState);
     };
 }

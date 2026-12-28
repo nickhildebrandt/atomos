@@ -19,11 +19,16 @@ use atomos_wayland_protocols::ext_idle_notify::server::ext_idle_notification_v1:
 use atomos_wayland_protocols::ext_idle_notify::server::ext_idle_notifier_v1::{
     self, ExtIdleNotifierV1,
 };
-use wayland_server::backend::ClientData;
-use wayland_server::protocol::wl_seat::{self, WlSeat};
-use wayland_server::{
-    Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, New, Resource as _,
+use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
+use atomos_wayland_server::ClientData;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, Make, New, Resource as _,
+    Taken,
 };
+
+/// `wl_display.error`'s `implementation`: what a client asking for what
+/// this compositor does not serve is ended with.
+const IMPLEMENTATION: u32 = 3;
 
 /// What the compositor offers.
 #[derive(Debug, Clone, Copy)]
@@ -161,7 +166,7 @@ fn serve(
             }
             Ok(Order::Withdraw) => {
                 if let Some(spare) = spare.clone() {
-                    handle.remove_global::<Served>(spare);
+                    handle.remove_global(&spare);
                 }
             }
             Ok(Order::End) => return,
@@ -179,10 +184,11 @@ impl GlobalDispatch<WlSeat, ()> for Served {
         seat: New<WlSeat>,
         (): &(),
         init: &mut DataInit<'_, Self>,
-    ) {
+    ) -> Taken {
         // What it has, said at once, as a compositor says it.
-        let seat = init.init(seat, ());
-        seat.capabilities(wl_seat::Capability::Pointer | wl_seat::Capability::Keyboard);
+        let (seat, taken) = init.init(seat, ());
+        seat.capabilities(wl_seat::Capability::POINTER | wl_seat::Capability::KEYBOARD);
+        taken
     }
 }
 
@@ -199,6 +205,27 @@ impl Dispatch<WlSeat, ()> for Served {
     }
 }
 
+impl Make<WlSeat, ()> for Served {
+    fn make(
+        _: &mut Self,
+        _: &Client,
+        _: &WlSeat,
+        making: wl_seat::Making,
+        (): &(),
+        _: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) -> Taken {
+        // The settings daemon asks for no device of the seat: one asked is
+        // refused as a compositor of none would refuse it.
+        let said = "this compositor serves no device of its seat";
+        match making {
+            wl_seat::Making::GetPointer { id } => init.refuse_on_display(id, IMPLEMENTATION, said),
+            wl_seat::Making::GetKeyboard { id } => init.refuse_on_display(id, IMPLEMENTATION, said),
+            wl_seat::Making::GetTouch { id } => init.refuse_on_display(id, IMPLEMENTATION, said),
+        }
+    }
+}
+
 impl GlobalDispatch<ExtIdleNotifierV1, ()> for Served {
     fn bind(
         _: &mut Self,
@@ -207,32 +234,48 @@ impl GlobalDispatch<ExtIdleNotifierV1, ()> for Served {
         notifier: New<ExtIdleNotifierV1>,
         (): &(),
         init: &mut DataInit<'_, Self>,
-    ) {
-        init.init(notifier, ());
+    ) -> Taken {
+        init.init(notifier, ()).1
     }
 }
 
 impl Dispatch<ExtIdleNotifierV1, ()> for Served {
     fn request(
+        _: &mut Self,
+        _: &Client,
+        _: &ExtIdleNotifierV1,
+        _: ext_idle_notifier_v1::Request,
+        (): &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+    }
+}
+
+impl Make<ExtIdleNotifierV1, ()> for Served {
+    fn make(
         served: &mut Self,
         _: &Client,
         _: &ExtIdleNotifierV1,
-        request: ext_idle_notifier_v1::Request,
+        making: ext_idle_notifier_v1::Making,
         (): &(),
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
-    ) {
-        if let ext_idle_notifier_v1::Request::GetIdleNotification { id, timeout, .. } = request {
-            let notification = init.init(id, ());
-            served
-                .asked
-                .lock()
-                .expect("the notifications")
-                .insert(notification.id().protocol_id(), timeout);
-            served
-                .notifications
-                .insert(notification.id().protocol_id(), notification);
-        }
+    ) -> Taken {
+        // Idle by any input or only by the person's: one notification to
+        // this compositor, which tells idleness alone.
+        let (ext_idle_notifier_v1::Making::GetIdleNotification { id, timeout, .. }
+        | ext_idle_notifier_v1::Making::GetInputIdleNotification { id, timeout, .. }) = making;
+        let (notification, taken) = init.init(id, ());
+        served
+            .asked
+            .lock()
+            .expect("the notifications")
+            .insert(notification.id().protocol_id(), timeout);
+        served
+            .notifications
+            .insert(notification.id().protocol_id(), notification);
+        taken
     }
 }
 

@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_V1_INTERFACE;
 use crate::linux_dmabuf::server::{
@@ -66,7 +69,7 @@ pub const EVENT_MODIFIER_SINCE: u32 = 3;
 /// This event's opcode on the wire.
 pub const EVENT_MODIFIER_OPCODE: u16 = 1;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// unbind the factory
@@ -78,6 +81,21 @@ pub enum Request {
     ///
     /// A destructor: once it is received, the object is gone.
     Destroy,
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Destroy => 0,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// create a temporary object for buffer parameters
     ///
     /// ```text
@@ -124,12 +142,11 @@ pub enum Request {
     },
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::Destroy => 0,
             Self::CreateParams { .. } => 1,
             Self::GetDefaultFeedback { .. } => 2,
             Self::GetSurfaceFeedback { .. } => 3,
@@ -322,6 +339,8 @@ impl std::hash::Hash for ZwpLinuxDmabufV1 {
 impl Resource for ZwpLinuxDmabufV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -344,7 +363,7 @@ impl Resource for ZwpLinuxDmabufV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -361,8 +380,8 @@ impl Resource for ZwpLinuxDmabufV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -378,8 +397,9 @@ impl Resource for ZwpLinuxDmabufV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -387,10 +407,14 @@ impl Resource for ZwpLinuxDmabufV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_create_params(display, arguments),
-            2 => read_get_default_feedback(display, arguments),
-            3 => read_get_surface_feedback(display, arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_create_params(display, permit, arguments).map(Parsed::Making),
+            2 => {
+                read_get_default_feedback(display, permit, arguments).map(Parsed::Making)
+            }
+            3 => {
+                read_get_surface_feedback(display, permit, arguments).map(Parsed::Making)
+            }
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -436,53 +460,79 @@ impl Resource for ZwpLinuxDmabufV1 {
 /// `create_params`, read from its arguments; none where they are not what its table says.
 fn read_create_params(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(params_id)) = arguments.next() else {
         return None;
     };
-    let params_id = New::wrap(
-        zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1::from_id(display, params_id)
-            .ok()?,
-    );
-    Some(Request::CreateParams { params_id })
+    let params_id = permit
+        .new_object(
+            zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1::from_id(
+                    display,
+                    params_id,
+                )
+                .ok()?,
+        );
+    Some(Making::CreateParams { params_id })
 }
 
 /// `get_default_feedback`, read from its arguments; none where they are not what its table says.
 fn read_get_default_feedback(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(id)) = arguments.next() else {
         return None;
     };
-    let id = New::wrap(
-        zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1::from_id(display, id)
-            .ok()?,
-    );
-    Some(Request::GetDefaultFeedback { id })
+    let id = permit
+        .new_object(
+            zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1::from_id(display, id)
+                .ok()?,
+        );
+    Some(Making::GetDefaultFeedback { id })
 }
 
 /// `get_surface_feedback`, read from its arguments; none where they are not what its table says.
 fn read_get_surface_feedback(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::NewId(id)), Some(Argument::Object(surface))) = (
         arguments.next(),
         arguments.next(),
     ) else {
         return None;
     };
-    let id = New::wrap(
-        zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1::from_id(display, id)
-            .ok()?,
-    );
+    let id = permit
+        .new_object(
+            zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1::from_id(display, id)
+                .ok()?,
+        );
     let surface = wl_surface::WlSurface::from_id(display, surface).ok()?;
-    Some(Request::GetSurfaceFeedback {
+    Some(Making::GetSurfaceFeedback {
         id,
         surface,
     })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for ZwpLinuxDmabufV1 {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl ZwpLinuxDmabufV1 {
@@ -543,8 +593,8 @@ impl ZwpLinuxDmabufV1 {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: ZWP_LINUX_DMABUF_V1_INTERFACE.name,
         opcode,

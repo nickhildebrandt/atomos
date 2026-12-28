@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::xdg_shell::interfaces::XDG_SURFACE_INTERFACE;
 use crate::xdg_shell::server::{xdg_popup, xdg_positioner, xdg_toplevel};
@@ -131,7 +134,7 @@ pub const EVENT_CONFIGURE_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_CONFIGURE_OPCODE: u16 = 0;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// destroy the `xdg_surface`
@@ -144,39 +147,6 @@ pub enum Request {
     ///
     /// A destructor: once it is received, the object is gone.
     Destroy,
-    /// assign the `xdg_toplevel` surface role
-    ///
-    /// ```text
-    /// This creates an xdg_toplevel object for the given xdg_surface and gives
-    /// the associated wl_surface the xdg_toplevel role.
-    ///
-    /// See the documentation of xdg_toplevel for more details about what an
-    /// xdg_toplevel is and how it is used.
-    /// ```
-    GetToplevel {
-        /// The new `xdg_toplevel`.
-        id: New<xdg_toplevel::XdgToplevel>,
-    },
-    /// assign the `xdg_popup` surface role
-    ///
-    /// ```text
-    /// This creates an xdg_popup object for the given xdg_surface and gives
-    /// the associated wl_surface the xdg_popup role.
-    ///
-    /// If null is passed as a parent, a parent surface must be specified using
-    /// some other protocol, before committing the initial state.
-    ///
-    /// See the documentation of xdg_popup for more details about what an
-    /// xdg_popup is and how it is used.
-    /// ```
-    GetPopup {
-        /// The new `xdg_popup`.
-        id: New<xdg_popup::XdgPopup>,
-        /// parent surface for this popup
-        parent: Option<XdgSurface>,
-        /// positioner for this popup
-        positioner: xdg_positioner::XdgPositioner,
-    },
     /// set the new window geometry
     ///
     /// ```text
@@ -279,10 +249,57 @@ impl Request {
     pub fn opcode(&self) -> u16 {
         match self {
             Self::Destroy => 0,
-            Self::GetToplevel { .. } => 1,
-            Self::GetPopup { .. } => 2,
             Self::SetWindowGeometry { .. } => 3,
             Self::AckConfigure { .. } => 4,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
+    /// assign the `xdg_toplevel` surface role
+    ///
+    /// ```text
+    /// This creates an xdg_toplevel object for the given xdg_surface and gives
+    /// the associated wl_surface the xdg_toplevel role.
+    ///
+    /// See the documentation of xdg_toplevel for more details about what an
+    /// xdg_toplevel is and how it is used.
+    /// ```
+    GetToplevel {
+        /// The new `xdg_toplevel`.
+        id: New<xdg_toplevel::XdgToplevel>,
+    },
+    /// assign the `xdg_popup` surface role
+    ///
+    /// ```text
+    /// This creates an xdg_popup object for the given xdg_surface and gives
+    /// the associated wl_surface the xdg_popup role.
+    ///
+    /// If null is passed as a parent, a parent surface must be specified using
+    /// some other protocol, before committing the initial state.
+    ///
+    /// See the documentation of xdg_popup for more details about what an
+    /// xdg_popup is and how it is used.
+    /// ```
+    GetPopup {
+        /// The new `xdg_popup`.
+        id: New<xdg_popup::XdgPopup>,
+        /// parent surface for this popup
+        parent: Option<XdgSurface>,
+        /// positioner for this popup
+        positioner: xdg_positioner::XdgPositioner,
+    },
+}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::GetToplevel { .. } => 1,
+            Self::GetPopup { .. } => 2,
         }
     }
 }
@@ -421,6 +438,8 @@ impl std::hash::Hash for XdgSurface {
 impl Resource for XdgSurface {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -443,7 +462,7 @@ impl Resource for XdgSurface {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -460,8 +479,8 @@ impl Resource for XdgSurface {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -477,8 +496,9 @@ impl Resource for XdgSurface {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -486,11 +506,11 @@ impl Resource for XdgSurface {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_get_toplevel(display, arguments),
-            2 => read_get_popup(display, arguments),
-            3 => read_set_window_geometry(arguments),
-            4 => read_ack_configure(arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_get_toplevel(display, permit, arguments).map(Parsed::Making),
+            2 => read_get_popup(display, permit, arguments).map(Parsed::Making),
+            3 => read_set_window_geometry(arguments).map(Parsed::Request),
+            4 => read_ack_configure(arguments).map(Parsed::Request),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -524,20 +544,22 @@ impl Resource for XdgSurface {
 /// `get_toplevel`, read from its arguments; none where they are not what its table says.
 fn read_get_toplevel(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(id)) = arguments.next() else {
         return None;
     };
-    let id = New::wrap(xdg_toplevel::XdgToplevel::from_id(display, id).ok()?);
-    Some(Request::GetToplevel { id })
+    let id = permit.new_object(xdg_toplevel::XdgToplevel::from_id(display, id).ok()?);
+    Some(Making::GetToplevel { id })
 }
 
 /// `get_popup`, read from its arguments; none where they are not what its table says.
 fn read_get_popup(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (
         Some(Argument::NewId(id)),
         Some(Argument::Object(parent)),
@@ -545,14 +567,14 @@ fn read_get_popup(
     ) = (arguments.next(), arguments.next(), arguments.next()) else {
         return None;
     };
-    let id = New::wrap(xdg_popup::XdgPopup::from_id(display, id).ok()?);
+    let id = permit.new_object(xdg_popup::XdgPopup::from_id(display, id).ok()?);
     let parent = if parent.is_null() {
         None
     } else {
         Some(XdgSurface::from_id(display, parent).ok()?)
     };
     let positioner = xdg_positioner::XdgPositioner::from_id(display, positioner).ok()?;
-    Some(Request::GetPopup {
+    Some(Making::GetPopup {
         id,
         parent,
         positioner,
@@ -561,7 +583,7 @@ fn read_get_popup(
 
 /// `set_window_geometry`, read from its arguments; none where they are not what its table says.
 fn read_set_window_geometry(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Int(x)),
@@ -581,12 +603,29 @@ fn read_set_window_geometry(
 
 /// `ack_configure`, read from its arguments; none where they are not what its table says.
 fn read_ack_configure(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(serial)) = arguments.next() else {
         return None;
     };
     Some(Request::AckConfigure { serial })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for XdgSurface {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl XdgSurface {
@@ -616,8 +655,8 @@ impl XdgSurface {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: XDG_SURFACE_INTERFACE.name,
         opcode,

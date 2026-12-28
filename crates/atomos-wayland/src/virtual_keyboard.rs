@@ -44,8 +44,10 @@ use atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_v1:
     self, ZwpVirtualKeyboardV1,
 };
 use atomos_wayland_protocols::wayland::server::wl_keyboard::{KeyState, KeymapFormat};
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::exhausted;
 use crate::input_method::Filter;
@@ -178,6 +180,7 @@ impl<D> GlobalDispatch<ZwpVirtualKeyboardManagerV1, VirtualKeyboardGlobalData, D
 where
     D: GlobalDispatch<ZwpVirtualKeyboardManagerV1, VirtualKeyboardGlobalData>
         + Dispatch<ZwpVirtualKeyboardManagerV1, VirtualKeyboardManagerData>
+        + Make<ZwpVirtualKeyboardManagerV1, VirtualKeyboardManagerData>
         + 'static,
 {
     fn bind(
@@ -187,14 +190,16 @@ where
         resource: New<ZwpVirtualKeyboardManagerV1>,
         global_data: &VirtualKeyboardGlobalData,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(
-            resource,
-            VirtualKeyboardManagerData {
-                keymap: Arc::clone(&global_data.keymap),
-                keyboards: Arc::clone(&global_data.keyboards),
-            },
-        );
+    ) -> Taken {
+        data_init
+            .init(
+                resource,
+                VirtualKeyboardManagerData {
+                    keymap: Arc::clone(&global_data.keymap),
+                    keyboards: Arc::clone(&global_data.keyboards),
+                },
+            )
+            .1
     }
 
     fn can_view(client: Client, global_data: &VirtualKeyboardGlobalData) -> bool {
@@ -205,22 +210,38 @@ where
 impl<D> Dispatch<ZwpVirtualKeyboardManagerV1, VirtualKeyboardManagerData, D>
     for VirtualKeyboardManagerState
 where
-    D: Dispatch<ZwpVirtualKeyboardManagerV1, VirtualKeyboardManagerData>
-        + Dispatch<ZwpVirtualKeyboardV1, VirtualKeyboardData>
-        + 'static,
+    D: Dispatch<ZwpVirtualKeyboardManagerV1, VirtualKeyboardManagerData> + 'static,
 {
     fn request(
         _state: &mut D,
-        client: &Client,
+        _client: &Client,
         _manager: &ZwpVirtualKeyboardManagerV1,
         request: zwp_virtual_keyboard_manager_v1::Request,
+        _data: &VirtualKeyboardManagerData,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        // The protocol's one request makes a keyboard: none is left here.
+        match request {}
+    }
+}
+
+impl<D> Make<ZwpVirtualKeyboardManagerV1, VirtualKeyboardManagerData, D>
+    for VirtualKeyboardManagerState
+where
+    D: Dispatch<ZwpVirtualKeyboardV1, VirtualKeyboardData> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        client: &Client,
+        _manager: &ZwpVirtualKeyboardManagerV1,
+        making: zwp_virtual_keyboard_manager_v1::Making,
         data: &VirtualKeyboardManagerData,
         handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        // The protocol's one request.
-        let zwp_virtual_keyboard_manager_v1::Request::CreateVirtualKeyboard { id, .. } = request;
-        let keyboard = data_init.init(
+    ) -> Taken {
+        let zwp_virtual_keyboard_manager_v1::Making::CreateVirtualKeyboard { id, .. } = making;
+        let (keyboard, taken) = data_init.init(
             id,
             VirtualKeyboardData {
                 seat_keymap: Arc::clone(&data.keymap),
@@ -246,9 +267,10 @@ where
                     quota::VIRTUAL_KEYBOARDS
                 ),
             );
-            return;
+            return taken;
         }
         keyboards.push(keyboard);
+        taken
     }
 }
 
@@ -268,7 +290,10 @@ where
         let mut instance = locked(&data.instance);
         match request {
             zwp_virtual_keyboard_v1::Request::Keymap { format, fd, size } => {
-                let keymap = named(&data.seat_keymap, format, &File::from(fd), size);
+                // Read once, and closed with its count as it goes.
+                let file = fd.map(File::from);
+                let keymap = named(&data.seat_keymap, format, file.get(), size);
+                drop(file);
                 let refused = keymap == Keymap::Foreign && instance.keymap != Keymap::Foreign;
                 instance.keymap = keymap;
                 // A keymap that is not the seat's types nothing, the release
@@ -364,9 +389,10 @@ where
 #[macro_export]
 macro_rules! delegate_virtual_keyboard {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1: $crate::virtual_keyboard::VirtualKeyboardGlobalData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1: $crate::virtual_keyboard::VirtualKeyboardManagerData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1: $crate::virtual_keyboard::VirtualKeyboardData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1: $crate::virtual_keyboard::VirtualKeyboardGlobalData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1: $crate::virtual_keyboard::VirtualKeyboardManagerData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1: $crate::virtual_keyboard::VirtualKeyboardManagerData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1: $crate::virtual_keyboard::VirtualKeyboardData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
     };
 }
 

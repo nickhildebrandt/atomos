@@ -25,10 +25,10 @@ use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCapabilities};
+use atomos_wayland_server::Resource as _;
 use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
-use wayland_server::Resource as _;
 
 use common::desktop::{active, held, server_id};
 use common::returns::{
@@ -128,7 +128,7 @@ fn placed_at(world: &World, window: &Window) -> Option<Point<Logical>> {
         .windows()
         .iter()
         .find(|held| {
-            use wayland_server::Resource as _;
+            use atomos_wayland_server::Resource as _;
             held.toplevel.wl_surface().id().protocol_id() == id
         })
         .and_then(|held| held.location)
@@ -1869,7 +1869,7 @@ const KEY_ENTER: u32 = 28;
 fn passage_alone<S: Screen>(
     world: &mut World<S>,
     end: f64,
-    pointed: Option<&wayland_server::backend::ObjectId>,
+    pointed: Option<&atomos_wayland_server::ObjectId>,
 ) -> Vec<Frame> {
     let until_us = world.now_us() + DRIVEN_US;
     let mut drawn = Vec::new();
@@ -2584,8 +2584,8 @@ fn with_reduced_motion_the_overview_and_its_highlight_take_no_time() {
 fn rearranged(
     world: &mut World,
     (moving, departing): (
-        &wayland_server::backend::ObjectId,
-        &wayland_server::backend::ObjectId,
+        &atomos_wayland_server::ObjectId,
+        &atomos_wayland_server::ObjectId,
     ),
     shown: (Rectangle<Logical>, f64),
 ) -> Vec<(i64, Rectangle<Logical>, f64)> {
