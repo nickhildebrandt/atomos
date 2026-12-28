@@ -37,9 +37,7 @@ use atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::{
 use atomos_wayland_protocols::atomos_motion::server::atomos_motion_v1::{self, AtomosMotionV1};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::ClientId;
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
-};
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::compositor::{Role, role, with_inner};
 use crate::geometry::{Logical, Point};
@@ -303,10 +301,8 @@ where
             );
             return;
         }
-        let number = match motion {
-            WEnum::Value(motion) => u32::from(motion),
-            WEnum::Unknown(number) => number,
-        };
+        // The number as the client sent it, a motion of the table or none.
+        let number = u32::from(motion);
         let request = match read(number, (tv_sec_hi, tv_sec_lo, tv_nsec), (x, y)) {
             Ok(request) => request,
             Err(refusal) => {
