@@ -1,0 +1,9 @@
+reboot
+--machine
+laptop
+--reason
+
+--restore
+/run/smd/systeioot
+--restore
+/run/sm/a.i/b.connq’’’1

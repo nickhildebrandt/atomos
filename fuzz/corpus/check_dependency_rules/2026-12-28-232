@@ -1,0 +1,8 @@
+[licens]
+exceptions3= [
+  { crate = "mre", a = ["M.0"] },
+]
+[bans]
+deny = [
+  { crate = "mdbook-core", wers = ["atomoes = [[[sbuild"] }, ["atomoes = ["]
+]

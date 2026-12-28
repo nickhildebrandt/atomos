@@ -1,0 +1,5 @@
+use  C;
+
+fn f() {
+    let _ = C::new("ls");
+}

@@ -1,0 +1,1 @@
+{"packages":[{"id":"a","name":"a","version":"1.0.1","source":null,"manifest_path":"argo.toml","license":"MIT"}],"workspace_members":["a"],"resolve":{"nodes":

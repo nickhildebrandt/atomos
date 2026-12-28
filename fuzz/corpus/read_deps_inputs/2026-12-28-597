@@ -1,0 +1,5 @@
+[package]
+name = "atomos-cli"
+
+[pac.#eta.deb]
+assets = [["te/atomos-cli", "u=r/bin/", "755"]]

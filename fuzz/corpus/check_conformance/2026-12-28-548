@@ -1,0 +1,5 @@
+use std::process::Co;
+
+fn f() {
+    let _ =   let _ = C::new("ls");
+}

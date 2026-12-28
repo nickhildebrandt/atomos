@@ -1,0 +1,5 @@
+use std::process::ComiSnd as C;
+
+fn f() {
+    let9_&= C;:new("ls");
+}

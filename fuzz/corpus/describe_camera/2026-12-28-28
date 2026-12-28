@@ -1,0 +1,5 @@
+UYC
+node.name=s4
+mode video/x-raw xR8 000000000004
+mode video/x-raw xR8 0000000001 08/10e=s4
+mode video/x-raw xR8 000000000000000000011 320 51/1 /0 1/0+0

@@ -272,6 +272,42 @@ pub fn pin(text: &str) -> Result<Pin, Malformed> {
         .ok_or(Malformed::Unnamed)
 }
 
+/// What a `rust-toolchain.toml` names for rustup to install: the release,
+/// and with it its components, targets and profile, each as the file
+/// writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pinned {
+    /// The release.
+    pub release: String,
+    /// Its components; none where the file names none.
+    pub components: Vec<String>,
+    /// Its targets; none where the file names none.
+    pub targets: Vec<String>,
+    /// Its profile, where the file names one.
+    pub profile: Option<String>,
+}
+
+/// What `text`, a `rust-toolchain.toml` its one reader takes ([`read`]),
+/// names for rustup to install.
+///
+/// # Errors
+///
+/// [`Malformed`]: the file is refused, as [`read`] refuses it.
+pub fn pinned(text: &str) -> Result<Pinned, Malformed> {
+    let release = read(text)?;
+    let setting = |key: &str| {
+        text.lines()
+            .find_map(|line| line.split_once(" = ").filter(|(name, _)| *name == key))
+            .map(|(_, value)| value)
+    };
+    Ok(Pinned {
+        release,
+        components: setting("components").and_then(strings).unwrap_or_default(),
+        targets: setting("targets").and_then(strings).unwrap_or_default(),
+        profile: setting("profile").and_then(basic_string).map(str::to_owned),
+    })
+}
+
 /// Whether `word` is one of Rust's stable releases by its whole version:
 /// three numbers apart by dots, `1.100.1` -- no channel, no date, no host.
 #[must_use]
@@ -285,7 +321,7 @@ pub fn is_release(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Malformed, Pin, is_release, pin, read};
+    use super::{Malformed, Pin, Pinned, is_release, pin, read};
 
     /// The workspace's own, as it is.
     const OURS: &str = include_str!("../../../rust-toolchain.toml");
@@ -547,6 +583,47 @@ mod tests {
                 .to_string()
                 .starts_with("it names no release of Rust's: "),
         );
+    }
+
+    /// Verifies: REQ-CI-6118. Technique: equivalence partitioning -- the
+    /// workspace's own pin, a pin of every setting, one of the release
+    /// alone, a refused one. Oracle: specification -- each setting as the
+    /// file writes it, none where it names none, and the reader's refusal.
+    #[test]
+    fn what_a_pin_names_is_read_as_it_writes_it() {
+        let own = include_str!("../../../rust-toolchain.toml");
+        let strings = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+        assert_eq!(
+            super::pinned(own),
+            Ok(Pinned {
+                release: super::read(own).expect("the workspace's pin"),
+                components: strings(&["rustfmt", "clippy", "llvm-tools-preview", "rust-src"]),
+                targets: Vec::new(),
+                profile: Some("minimal".to_owned()),
+            })
+        );
+        assert_eq!(
+            super::pinned(
+                "[toolchain]\nprofile = \"default\"\ntargets = [\"x86_64-unknown-linux-gnu\"]\n\
+                 channel = \"1.2.3\"\ncomponents = []\n"
+            ),
+            Ok(Pinned {
+                release: "1.2.3".to_owned(),
+                components: Vec::new(),
+                targets: strings(&["x86_64-unknown-linux-gnu"]),
+                profile: Some("default".to_owned()),
+            })
+        );
+        assert_eq!(
+            super::pinned("[toolchain]\nchannel = \"1.101.0\"\n"),
+            Ok(Pinned {
+                release: "1.101.0".to_owned(),
+                components: Vec::new(),
+                targets: Vec::new(),
+                profile: None,
+            })
+        );
+        assert_eq!(super::pinned(""), Err(Malformed::Unnamed));
     }
 
     /// Verifies: REQ-DEP-10. Technique: equivalence partitioning over a

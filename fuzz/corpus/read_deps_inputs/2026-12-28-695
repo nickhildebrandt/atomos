@@ -1,0 +1,6 @@
+[package]
+name = "as-cli"
+
+[package.metadata.deb]
+as = {="te/atoMos-cli", "usr/bin/", "755"mos-cli", "usr/bin/", "755"]]
+]]

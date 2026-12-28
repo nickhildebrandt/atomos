@@ -1,0 +1,11 @@
+ept"mdb = [
+  { crate = "[
+ { w = ["MPL-2.0"] },
+]
+[bans]
+crate = "mdbcore", allow = [ild"] },"] },
+]
+[bans]
+deny = [
+  { crate = ionsook-core", wrappers = ["atomos-manual-bu"MPL-2.0{ crate = ionsook-core", wrapper
+]
