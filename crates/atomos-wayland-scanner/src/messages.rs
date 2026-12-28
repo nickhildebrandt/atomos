@@ -33,6 +33,7 @@
 //! written out, the argument withheld (CONTRIBUTING §5d rule 48, which the
 //! derived one would break).
 
+use atomos_secret_patterns::names::{Naming, naming};
 use proc_macro2::{Ident, Literal, TokenStream};
 use quote::{format_ident, quote};
 
@@ -43,42 +44,21 @@ use crate::protocol::{Argument, Interface, Kind, Message};
 use crate::scope::{Scope, named};
 use crate::{Error, Side};
 
-/// The words that name a secret, as rule 48 of CONTRIBUTING §5d reads a
-/// name split at `_` (`atomos-conformance`'s `secrets`), in the singular
-/// or the plural.
-const SECRET_WORDS: &[&str] = &[
-    "authorization",
-    "passphrase",
-    "password",
-    "private",
-    "psk",
-    "secret",
-    "token",
-];
-
-/// The words that name a secret only as bytes and as the whole name, in the
-/// singular, as rule 48 reads them.
-const MATERIAL_WORDS: &[&str] = &["credential", "key"];
-
-/// The words that say a name holds no secret though a secret's word is in
-/// it, as rule 48 reads them.
-const CLEARING_WORDS: &[&str] = &["handle", "name", "no", "public", "reference"];
-
-/// Whether `argument` holds a secret as text or bytes by rule 48's words:
-/// one its message's `Debug` withholds.
+/// Whether `argument` holds a secret as text or bytes by rule 48's words
+/// (CONTRIBUTING §5d, the one list of `atomos_secret_patterns::names`), its
+/// name split at `_`: one its message's `Debug` withholds. A secret's word
+/// counts in a string or an array; key material only in an array, and only
+/// as the whole name.
 fn is_secret(argument: &Argument) -> bool {
     if !matches!(argument.kind, Kind::String | Kind::Array) {
         return false;
     }
     let words: Vec<&str> = argument.name.split('_').collect();
-    if words.iter().any(|word| CLEARING_WORDS.contains(word)) {
-        return false;
+    match naming(&words) {
+        Naming::Secret => true,
+        Naming::Material => argument.kind == Kind::Array && words.len() == 1,
+        Naming::Neither => false,
     }
-    let names = |word: &str, secret: &str| word == secret || word.strip_suffix('s') == Some(secret);
-    words
-        .iter()
-        .any(|word| SECRET_WORDS.iter().any(|secret| names(word, secret)))
-        || (argument.kind == Kind::Array && MATERIAL_WORDS.contains(&argument.name.as_str()))
 }
 
 /// Which way a message goes, seen from the side whose code it is.

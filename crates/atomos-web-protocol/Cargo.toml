@@ -1,0 +1,37 @@
+[package]
+name = "atomos-web-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The browser's seam protocol (roadmap M22.701): its messages generated from one CDDL schema, encoded on atomos-cbor in the deterministic form within one record of 64 KiB, the schema's digest the first message, carried over a channel of records with sealed memory files beside a record"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one CBOR codec (decision 0322): each message one value, written in the
+# deterministic form and read in it alone.
+atomos-cbor = { workspace = true }
+# The channel of records and the sealed memory files beside a record: the
+# seam's transport, shared with the confined helpers' own.
+atomos-confinement = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The raw sends the breakers make past the seam's own checks.
+atomos-syscall = { workspace = true }
+# The differential test's vectors, written as a golden file (§5d rule 32).
+atomos-testkit = { workspace = true }
+# The differential test's vectors, bytes as hexadecimal for the C++ side.
+hex = { workspace = true }
+# Every message drawn, and arbitrary bytes read without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

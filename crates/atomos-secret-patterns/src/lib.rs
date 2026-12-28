@@ -72,8 +72,15 @@
 //! when fewer characters end it, and a second token on it is no less a
 //! secret. The recovery code is the scan's own form: `ci/secrets.py` knew
 //! the Bech32m key that went before it.
+//!
+//! And it holds the words that name a secret in a field's name, by which no
+//! derived `Debug` prints one (CONTRIBUTING §5d rule 48, [`names`]): the
+//! lint stage's rule over Rust's fields, the Wayland generator and the
+//! generator of protocols each read a name's words through its one matcher.
 
 #![forbid(unsafe_code)]
+
+pub mod names;
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};

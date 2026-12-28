@@ -26,6 +26,13 @@
 //!   and ends the process at any other. A helper that cannot lay a layer
 //!   ends.
 //!
+//! What a parent and its child say passes through [`channel`], a channel
+//! of records over a `SOCK_SEQPACKET` pair with descriptors beside a
+//! record, each bound the channel's owner states; what is larger than a
+//! record travels as a memory file [`sealed`] by its sender, read whole by
+//! its receiver only with every seal. The browser's surface and its engine
+//! host speak over them too (roadmap M22.701).
+//!
 //! A helper's list is [`system_calls`]' file, made from a [`trace`] of the
 //! helper doing its work: every call it made after it confined itself, as
 //! a listener of a seccomp filter saw them, on the same kernel and C
@@ -48,9 +55,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod channel;
 pub mod launch;
 pub mod layers;
 pub mod notify;
 pub mod program;
+pub mod sealed;
 pub mod system_calls;
 pub mod trace;

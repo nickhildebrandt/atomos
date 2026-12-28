@@ -755,8 +755,15 @@ atomos-display-scale = { path = "../crates/atomos-display-scale" }
 # A Wayland protocol's XML, read and generated as the protocols' checked-in
 # code is (`read_wayland_protocol`, roadmap M22.74).
 atomos-wayland-scanner = { path = "../crates/atomos-wayland-scanner" }
+# A CDDL schema (RFC 8610), read and generated as the browser's seam
+# protocol is (`read_cddl`, roadmap M22.701).
+atomos-cddl = { path = "../crates/atomos-cddl" }
+# The browser's seam protocol, each message decoded as the surface decodes
+# the engine's (`decode_web_protocol`, roadmap M22.701).
+atomos-web-protocol = { path = "../crates/atomos-web-protocol" }
 # Each file generated from it parsed again, as rustc would read it: the
-# generator hands on no code that is no Rust (`read_wayland_protocol`).
+# generator hands on no code that is no Rust (`read_wayland_protocol`,
+# `read_cddl`).
 syn = { version = "3.0.6", default-features = false, features = ["full", "parsing"] }
 # The interfaces `drive_compositor` makes the client's requests of: the
 # compositor's own, the checked-in code of `atomos-wayland-protocols`
@@ -3444,3 +3451,11 @@ path = "targets/check_printer_raster_page.rs"
 [[bin]]
 name = "read_printer_raster"
 path = "targets/read_printer_raster.rs"
+
+[[bin]]
+name = "read_cddl"
+path = "targets/read_cddl.rs"
+
+[[bin]]
+name = "decode_web_protocol"
+path = "targets/decode_web_protocol.rs"

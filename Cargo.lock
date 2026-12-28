@@ -602,6 +602,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-cddl"
+version = "0.1.0"
+dependencies = [
+ "atomos-checksum",
+ "atomos-secret-patterns",
+ "atomos-testkit",
+ "atomos-text-location",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-checksum"
 version = "0.1.0"
 dependencies = [
@@ -1085,9 +1097,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-cargo-workspace",
+ "atomos-cddl",
  "atomos-error",
  "atomos-journal",
  "atomos-roadmap",
+ "atomos-secret-patterns",
  "atomos-testkit",
  "atomos-tsv",
  "atomos-unit-file",
@@ -2743,6 +2757,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
+ "atomos-cddl",
  "atomos-cli",
  "atomos-compliance",
  "atomos-config",
@@ -5459,6 +5474,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-secret-patterns",
  "atomos-testkit",
  "atomos-text-location",
  "atomos-xml",
@@ -5528,6 +5544,19 @@ dependencies = [
  "atomos-places",
  "atomos-testkit",
  "jiff",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-web-protocol"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-confinement",
+ "atomos-syscall",
+ "atomos-testkit",
+ "hex",
  "proptest",
  "thiserror",
 ]
