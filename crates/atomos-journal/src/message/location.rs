@@ -20,10 +20,11 @@ messages! {
                       reads the settings the build wrote, /etc/atomos/location, \
                       the key of a lookup service that needs one from the \
                       credential systemd hands it, and keeps the machine's \
-                      offset in its state directory; it takes no argument but \
-                      --version. It ended at once, for the reason the entry \
-                      says: it was given an argument, systemd handed it no \
-                      socket, the settings could not be read, the key was not \
+                      offset in its state directory; it takes no word of its \
+                      own (a refused one is said as command-line-refused). It \
+                      ended at once, for the reason the entry says: systemd \
+                      handed it no socket, the settings could not be read, \
+                      the key was not \
                       handed or is no key, or the offset could not be kept. No \
                       application is told where the machine is until it \
                       starts.",

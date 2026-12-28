@@ -376,25 +376,6 @@ pub struct Told {
     pub others: Vec<String>,
 }
 
-/// The words after `cluster-join`: `founder` or `member`, then each other
-/// member's IPv4 address. None for anything else.
-#[must_use]
-pub fn told(words: &[String]) -> Option<Told> {
-    let (first, others) = words.split_first()?;
-    let founder = match first.as_str() {
-        "founder" => true,
-        "member" => false,
-        _ => return None,
-    };
-    others
-        .iter()
-        .all(|address| address.parse::<std::net::Ipv4Addr>().is_ok())
-        .then(|| Told {
-            founder,
-            others: others.to_vec(),
-        })
-}
-
 /// Where the servers' authority is, under `data`.
 #[must_use]
 pub fn servers_authority(data: &Path) -> PathBuf {
@@ -600,7 +581,6 @@ mod tests {
 
     use super::{
         Error, Joining, KERNEL, Laid, Places, Told, authorities, join, joined, joining, lay_down,
-        told,
     };
 
     fn scratch() -> tempfile::TempDir {
@@ -991,29 +971,6 @@ mod tests {
             "# Written by atomos-node: this member joins 10.0.0.12.\nserver: \
              https://10.0.0.12:6443\n"
         );
-    }
-
-    #[test]
-    fn the_words_are_founder_or_member_and_addresses() {
-        let words =
-            |text: &str| -> Vec<String> { text.split_whitespace().map(str::to_owned).collect() };
-        assert_eq!(
-            told(&words("founder 10.0.0.12 10.0.0.13")),
-            Some(Told {
-                founder: true,
-                others: words("10.0.0.12 10.0.0.13")
-            })
-        );
-        assert_eq!(
-            told(&words("member")),
-            Some(Told {
-                founder: false,
-                others: Vec::new()
-            })
-        );
-        for refused in ["", "voter 10.0.0.1", "member node2", "founder 10.0.0.1 ::1"] {
-            assert_eq!(told(&words(refused)), None, "{refused:?}");
-        }
     }
 
     #[test]
