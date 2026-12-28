@@ -7,22 +7,16 @@
 //! straight from the bytes, by the specification's layout, as the oracle
 //! -- and the widths to the metric compatibility the faces were made for.
 
+mod common;
+
 use atomos_font::{Face, Malformed, Undrawn, read};
 
-/// The big-endian `u16` at `at` in `bytes`.
-fn u16_at(bytes: &[u8], at: usize) -> u16 {
-    u16::from_be_bytes([bytes[at], bytes[at + 1]])
-}
-
-/// The big-endian `u32` at `at` in `bytes`.
-fn u32_at(bytes: &[u8], at: usize) -> u32 {
-    u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
-}
+use common::{u16_at, u32_at};
 
 /// The bytes of the table `tag` of the font `font`, by its table directory
 /// (OpenType, "Table directory": a 12-byte header, then 16-byte records
 /// of tag, checksum, offset and length).
-fn table(font: &[u8], tag: [u8; 4]) -> &[u8] {
+fn directory_table(font: &[u8], tag: [u8; 4]) -> &[u8] {
     let (offset, length) = place(font, tag);
     &font[offset..offset + length]
 }
@@ -86,8 +80,8 @@ fn glyph(cmap: &[u8], code: u16) -> u16 {
 /// The advance `hmtx` holds for `glyph`: its own long metric's, or the
 /// last long metric's for a glyph past them (OpenType, "hmtx").
 fn advance(font: &[u8], glyph: u16) -> u16 {
-    let long_metrics = usize::from(u16_at(table(font, *b"hhea"), 34));
-    let hmtx = table(font, *b"hmtx");
+    let long_metrics = usize::from(u16_at(directory_table(font, *b"hhea"), 34));
+    let hmtx = directory_table(font, *b"hmtx");
     let index = usize::from(glyph).min(long_metrics - 1);
     u16_at(hmtx, 4 * index)
 }
@@ -98,7 +92,7 @@ fn every_character_of_the_basic_plane_has_the_advance_the_font_s_own_tables_give
     for face in Face::ALL {
         let program = face.program();
         let metrics = face.metrics();
-        let cmap = table(program, *b"cmap");
+        let cmap = directory_table(program, *b"cmap");
         let mut drawn = 0_u32;
         for code in 0..=u16::MAX {
             let Some(character) = char::from_u32(u32::from(code)) else {
@@ -124,8 +118,8 @@ fn the_line_metrics_are_hhea_s_and_the_em_is_head_s() {
     for face in Face::ALL {
         let program = face.program();
         let metrics = face.metrics();
-        let hhea = table(program, *b"hhea");
-        let head = table(program, *b"head");
+        let hhea = directory_table(program, *b"hhea");
+        let head = directory_table(program, *b"head");
         assert_eq!(metrics.units_per_em(), u16_at(head, 18), "{face:?}");
         assert_eq!(
             metrics.ascender().to_be_bytes(),
@@ -198,7 +192,7 @@ fn a_character_mapped_beyond_the_font_s_glyphs_is_not_drawn() {
     // Liberation Mono with `maxp` counting as many glyphs as the number
     // `cmap` gives the space's: the space's is the first beyond them.
     let mut cut = Face::MonoRegular.program().to_vec();
-    let space = glyph(table(&cut, *b"cmap"), 0x20);
+    let space = glyph(directory_table(&cut, *b"cmap"), 0x20);
     assert!(space > 0, "the release maps the space");
     let at = place(&cut, *b"maxp").0 + 4;
     cut[at..at + 2].copy_from_slice(&space.to_be_bytes());
