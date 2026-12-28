@@ -2470,6 +2470,10 @@ fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
     // Requirement: the brief trialoffline, item 3, and decision 0078 as
     // amended 2026-12-26 (REQ-UPDATE-230) -- on a desktop, whose default

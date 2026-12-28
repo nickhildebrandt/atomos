@@ -905,14 +905,7 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
     // from this checkout as the oracle starts.
     let reload = directive("ExecReload");
     assert_eq!(reload, atomos_programs::UNBOUND_RELOAD.path, "{unit}");
-    let built_reload = atomos_testkit::workspace::program(
-        atomos_programs::UNBOUND_RELOAD.package,
-        atomos_programs::UNBOUND_RELOAD.name,
-        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
-    );
-    let laid = at.join(reload.trim_start_matches('/'));
-    std::fs::create_dir_all(laid.parent().expect("beneath the root")).expect("a directory");
-    std::fs::copy(&built_reload, &laid).expect("the program laid");
+    reload_laid(at, &reload);
     let confined =
         common::units::confined(&built.image, &resolver_unit_file(), &at.join("unbound.bpf"));
     // As its unit says: its account, its capabilities ambient and its
@@ -972,6 +965,19 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
         ],
         "{out}"
     );
+}
+
+/// atomos's reload of the resolver, built from this checkout, laid in the
+/// root `at` at `reload`, where its unit runs it.
+fn reload_laid(at: &std::path::Path, reload: &str) {
+    let built = atomos_testkit::workspace::program(
+        atomos_programs::UNBOUND_RELOAD.package,
+        atomos_programs::UNBOUND_RELOAD.name,
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
+    );
+    let laid = at.join(reload.trim_start_matches('/'));
+    std::fs::create_dir_all(laid.parent().expect("beneath the root")).expect("a directory");
+    std::fs::copy(&built, &laid).expect("the program laid");
 }
 
 /// Requirement: the resolver's unit is one systemd reads whole -- every
