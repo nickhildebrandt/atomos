@@ -6728,11 +6728,16 @@ group) and fails the step that left a process running
     file. A move of what exists already -- a file renamed by a person, a
     directory into the trash, a laid tree into its name, a folder an
     operation made under a hidden name -- is the same module's `moved`,
-    `Existing::Refused` where nothing may be overwritten. A file system
-    that refuses `RENAME_NOREPLACE` (NFS, 9p, FUSE) is answered by its one
-    fallback, and no program writes another: a file or a link takes the
-    name by `linkat(2)`, which a name taken in between refuses, and then
-    loses its old one; a directory by `mkdirat(2)`, which a name taken in
+    `Existing::Refused` where nothing may be overwritten; a laid tree that
+    takes the place of one before, which no rename may replace while it
+    holds anything, is `exchanged` with it in one step (`RENAME_EXCHANGE`),
+    the one before then removed under the laid tree's name; a file system
+    that refuses the exchange is an error said, with no fallback, for no
+    other step puts a filled tree in a filled one's place whole. A file
+    system that refuses `RENAME_NOREPLACE` (NFS, 9p, FUSE) is answered by
+    its one fallback, and no program writes another: a file or a link
+    takes the name by `linkat(2)`, which a name taken in between refuses,
+    and then loses its old one; a directory by `mkdirat(2)`, which a name taken in
     between refuses, and `rename(2)` over the empty directory made, which
     fails rather than replace one filled meanwhile (REQ-FILE-6). A cache
     entry is such a move: its name, the digest of what it holds, is known
@@ -10355,9 +10360,21 @@ without a second definition. `cargo xtask schedule install` writes the
 timers on every machine that runs stage 1 or 2, running a copy of the
 task program that installed them, and removes what an install before
 left that nothing runs any more; `cargo xtask schedule check <job>` says
-whether the snapshot is current and whether its timer runs this program
--- one that does not refreshes what an older program reads, and a stage
-that judges by the snapshot names that check. Given a checkout, `check
+whether the snapshot is current and whether its timer runs a program
+built from this one's schedule code -- one that does not refreshes what
+an older program reads, and a stage that judges by the snapshot names
+that check. The two programs meet at two places, and each says what the
+other needs (roadmap M0.582): a snapshot of atomos's own form -- the
+toolchain's -- says its form beside its files (`atomos-form`), and a
+reader that meets another names the older or newer program that wrote it
+and the install that renews it, reading nothing else of it; and the
+install records beside the copy the schedule's code it was built from
+(`atomos-xtask.code`), which a tree's check holds to its own file by file
+-- the files, not the program's bytes, which hold the checkout's path.
+The verifier installed beside the copy (`atomos-manual-build`) is still
+held by its bytes, and so fails the check of `toolchain-snapshot` run by
+another tree than the one that installed it, even where the record of
+the code matches: open under roadmap M0.582. Given a checkout, `check
 advisory-snapshot <checkout>` also holds the snapshot to every release
 the checkout's adopted code follows, naming each it keeps, and is not
 current while one has no entry or the checkout's register of adopted
@@ -10367,8 +10384,10 @@ from them (`atomos_ci::schedule::CODE`, listed by `cargo xtask schedule
 code`), the readers of other crates it reads a checkout with among them,
 and `cargo xtask schedule code <checkout>` says whether the checkout
 holds them the same -- the files themselves compared, no date and no
-version -- so that a gate host installs the program anew from the
-checkout it is handed where they differ. The jobs and their schedules are
+version -- so that a gate host installs the program anew from a
+checkout of the live head, develop or the newest line QA has pinned,
+never from a lane's tree (decision 0200, the ruling of 2026-12-25), where
+they differ. The jobs and their schedules are
 listed in [docs/ci.md](docs/ci.md#scheduled-jobs), written from that
 definition.
 
