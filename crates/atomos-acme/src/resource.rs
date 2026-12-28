@@ -272,7 +272,7 @@ pub struct NewAccount {
     pub only_return_existing: bool,
     /// Its binding to an account outside ACME (RFC 8555 section 7.3.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub external_account_binding: Option<crate::jws::Jws>,
+    pub external_account_binding: Option<atomos_cryptography::jose::Jws>,
 }
 
 /// A change of an account (RFC 8555 sections 7.3.2 and 7.3.6): its
