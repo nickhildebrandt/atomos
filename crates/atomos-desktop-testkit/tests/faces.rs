@@ -2,8 +2,9 @@
 
 //! What the Pango positions (`tests/positions.rs`, roadmap M22.462) are
 //! laid out in, recorded from the desktop image's own packages, pinned as
-//! every oracle's are and laid out by `cargo xtask oracles lay` (decision
-//! 0077): this crate's `data/desktop-image-faces.txt`, blessed with
+//! every oracle's are, and its faces and order of the fonts library's,
+//! each laid out by `cargo xtask oracles lay` where the image has it
+//! (decision 0077): this crate's `data/desktop-image-faces.txt`, blessed with
 //! `ATOMOS_BLESS=1`, in the form `atomos-cli`'s QEMU test
 //! `desktop_session::a_desktop_machine_resolves_the_faces_its_text_goldens_were_laid_out_in`
 //! reads a booted desktop machine's answers in, and holds them to.
@@ -229,7 +230,8 @@ fn faces_recorded() -> String {
 
 /// Verifies: the positions are laid out in the desktop image's own faces
 /// and configuration (roadmap M22.462). Technique: golden. Oracle: Debian's
-/// fontconfig, pinned as the image installs it, over the image's packages.
+/// fontconfig, pinned as the image installs it, over the image's packages
+/// and the fonts library's faces.
 #[test]
 #[ignore = "an oracle: needs pinned fc-match fc-list unshare, and the mechanism stage runs it"]
 fn the_faces_laid_out_are_the_image_s_packages_as_recorded() {
