@@ -103,7 +103,7 @@ use atomos_wayland_server::Resource;
 
 use super::chrome::CLOSE_DIAMETER;
 use super::expose;
-use super::ready::{Awaited, Typing};
+use super::ready::{Awaited, OverviewSaid, Typing};
 use super::shell::{ShellChange, ShellSurface, WindowNumber};
 use super::transition::{FrameTime, Transition};
 use super::{Changed, Desktop};
@@ -245,6 +245,9 @@ pub(super) struct Overview {
     /// What becomes of what is typed while an opening awaits its
     /// component: held for it alone, in order, until it shows (`ready`).
     pub(super) typing: Typing,
+    /// What is to be said at debug of the component held ready and of
+    /// each opening, until it is taken (`ready`, decision 0352).
+    pub(super) said: Vec<OverviewSaid>,
 }
 
 /// What moved the overview's highlight last, and whether the pointer may
@@ -366,6 +369,7 @@ impl Default for Overview {
             awaited: None,
             held_configure: None,
             typing: Typing::Free,
+            said: Vec::new(),
         }
     }
 }

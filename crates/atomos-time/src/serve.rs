@@ -55,6 +55,7 @@ use atomos_cryptography::tls::{self, NtsServer, Stream, Uninterrupted};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTP_ANSWER_UNSENT, NTP_DATAGRAM_DROPPED, NTS_CONNECTION_NOT_ACCEPTED,
@@ -345,13 +346,10 @@ impl Journal {
             self.locked().say(kind.priority(), kind.message(), text);
             return;
         }
-        let (count, text) = (
-            passed_over.to_string(),
-            format!("{text} (and {passed_over} more like it not said since the last)"),
-        );
+        let text = format!("{text} (and {passed_over} more like it not said since the last)");
         self.locked().record(
             &Entry::new(kind.priority(), kind.message(), &text)
-                .with(&[(PASSED_OVER, count.as_str())]),
+                .with(&[Field::new(PASSED_OVER, &passed_over)]),
         );
     }
 
@@ -614,9 +612,9 @@ fn turned(
     };
     if let Some(cookie::Rotated { made, forgotten }) = rotated {
         let (made_word, forgotten_word) = (made.to_string(), forgotten.map(|key| key.to_string()));
-        let mut fields = vec![(COOKIE_KEY, made_word.as_str())];
+        let mut fields = vec![Field::new(COOKIE_KEY, &Technical(&made_word))];
         if let Some(forgotten) = &forgotten_word {
-            fields.push((COOKIE_KEY_FORGOTTEN, forgotten.as_str()));
+            fields.push(Field::new(COOKIE_KEY_FORGOTTEN, &Technical(forgotten)));
         }
         let text = format!(
             "cookies sealed under key {made} from now on{}",

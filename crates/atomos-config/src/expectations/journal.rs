@@ -24,7 +24,9 @@
 use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted};
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
-use crate::schema::journal::{DATASET, DIRECTORY, RETENTION, VOLATILE_DIRECTORY, for_journald};
+use crate::schema::journal::{
+    DATASET, DIRECTORY, RECORD_DIRECTORY, RETENTION, VOLATILE_DIRECTORY, for_journald,
+};
 use crate::schema::storage::dataset;
 
 /// The one login record a machine keeps under `/var/log` (Q-145): `sshd`'s,
@@ -110,8 +112,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             origin: Origin::defaulted("journal"),
             check: Check::NoLogFiles {
                 root: LOGS.to_owned(),
+                // And the diagnostic record's dataset where the image
+                // raises detail: journald's namespace, beside the journal
+                // by its link (decision 0352).
                 excused: std::iter::once(DIRECTORY)
                     .chain(LOGIN_RECORDS.iter().copied())
+                    .chain(config.diagnostics.as_ref().map(|_| RECORD_DIRECTORY))
                     .map(str::to_owned)
                     .collect(),
             },

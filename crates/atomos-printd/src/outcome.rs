@@ -24,6 +24,7 @@
 use std::fmt::Write as _;
 
 use atomos_journal::entry::FieldName;
+use atomos_journal::field::{Field, Personal, Technical};
 
 use crate::jobs::{Job, State};
 
@@ -52,8 +53,9 @@ pub const STATE: FieldName = FieldName::new("ATOMOS_PRINT_STATE");
 pub const REASON: FieldName = FieldName::new("ATOMOS_PRINT_REASON");
 
 /// Each value of `job`'s outcome, in the line's order: its name in the
-/// line, its field, and the value.
-fn values(job: &Job) -> [(&'static str, FieldName, String); 7] {
+/// line, and its field: the account, and the printer by the name its
+/// owner gave it, personal detail; the rest technical.
+fn values(job: &Job) -> [(&'static str, Field); 7] {
     let impressions = job
         .impressions
         .map_or_else(|| "unknown".to_owned(), |count| count.to_string());
@@ -62,13 +64,16 @@ fn values(job: &Job) -> [(&'static str, FieldName, String); 7] {
         other => other.reason().to_owned(),
     };
     [
-        ("job-uuid", JOB_UUID, job.uuid.clone()),
-        ("user", USER, job.account.clone()),
-        ("printer", PRINTER, job.printer.clone()),
-        ("format", FORMAT, job.format.clone()),
-        ("impressions", IMPRESSIONS, impressions),
-        ("state", STATE, job.state.word().to_owned()),
-        ("reason", REASON, why),
+        ("job-uuid", Field::new(JOB_UUID, &Technical(&job.uuid))),
+        ("user", Field::new(USER, &Personal(&job.account))),
+        ("printer", Field::new(PRINTER, &Personal(&job.printer))),
+        ("format", Field::new(FORMAT, &Technical(&job.format))),
+        (
+            "impressions",
+            Field::new(IMPRESSIONS, &Technical(&impressions)),
+        ),
+        ("state", Field::new(STATE, &Technical(job.state.word()))),
+        ("reason", Field::new(REASON, &Technical(&why))),
     ]
 }
 
@@ -76,8 +81,8 @@ fn values(job: &Job) -> [(&'static str, FieldName, String); 7] {
 #[must_use]
 pub fn line(job: &Job) -> String {
     let mut line = format!("job {} is over:", job.id);
-    for (name, _, value) in values(job) {
-        let _ = write!(line, " {name}={}", quoted(&value));
+    for (name, field) in values(job) {
+        let _ = write!(line, " {name}={}", quoted(field.value()));
     }
     line
 }
@@ -85,13 +90,9 @@ pub fn line(job: &Job) -> String {
 /// The fields of the entry that records `job`'s outcome: its number, then
 /// each value of [`line()`], in its order, as it is.
 #[must_use]
-pub fn fields(job: &Job) -> Vec<(FieldName, String)> {
-    std::iter::once((JOB, job.id.to_string()))
-        .chain(
-            values(job)
-                .into_iter()
-                .map(|(_, field, value)| (field, value)),
-        )
+pub fn fields(job: &Job) -> Vec<Field> {
+    std::iter::once(Field::new(JOB, &job.id))
+        .chain(values(job).into_iter().map(|(_, field)| field))
         .collect()
 }
 
@@ -224,8 +225,8 @@ mod tests {
         );
         aborted.impressions = None;
         let fields: Vec<(String, String)> = fields(&aborted)
-            .into_iter()
-            .map(|(name, value)| (name.word().to_owned(), value))
+            .iter()
+            .map(|field| (field.name().word().to_owned(), field.value().to_owned()))
             .collect();
         assert_eq!(
             fields,

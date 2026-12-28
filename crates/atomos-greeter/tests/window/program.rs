@@ -347,19 +347,23 @@ fn run(arguments: &[&str]) -> (Option<i32>, String) {
 }
 
 /// Whether `said`, what the program said on its standard error, holds an
-/// entry of `message` at `priority` that names `datum`: a line that begins
-/// with the entry's priority and its message's name, `<3>[name] `, as a
-/// stream shows an entry -- read by its identity, never by its prose
-/// (decision 0256).
+/// entry of `message` at `priority` that names `datum`: a line the journal
+/// writes as that entry on a stream, `<3>[name] ` and its text -- read by
+/// its identity, never by its prose (decision 0256), and by the journal's
+/// own form of it.
 fn said_as(
     said: &str,
     priority: Priority,
-    message: &atomos_journal::message::Message,
+    message: &'static atomos_journal::message::Message,
     datum: &str,
 ) -> bool {
-    let entry = format!("<{}>[{}] ", priority.level(), message.name);
-    said.lines()
-        .any(|line| line.starts_with(&entry) && line.contains(datum))
+    said.lines().any(|line| {
+        line.split_once("] ").is_some_and(|(_, text)| {
+            text.contains(datum)
+                && atomos_journal::entry::Entry::new(priority, message, text).text()
+                    == format!("{line}\n")
+        })
+    })
 }
 
 /// Requirement: a greeter whose command line names no absolute path of
