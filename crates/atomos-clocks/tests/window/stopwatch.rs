@@ -37,6 +37,7 @@ use atomos_clocks_model::record::{self, NAME_LIMIT};
 use atomos_clocks_model::stopwatch::{Kept, LAP_LIMIT, LIMIT, Named, State};
 use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::empty_state::EmptyState;
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
@@ -46,7 +47,6 @@ use atomos_desktop_testkit::wait::{
 use atomos_journal::Priority;
 use atomos_journal::message::clocks::CLOCKS_LAPS_NOT_EXPORTED;
 use atomos_palette::Accent;
-use glib::translate::IntoGlib;
 
 use crate::{
     MINUTE, SECOND, START, TENTH, act, bus_drained, clock, fresh_settings, key_pressed, looks,
@@ -1061,7 +1061,7 @@ fn page_alone() {
     assert!(!directory.path().join("laps.csv").exists());
     page.export_laps();
     bus_drained();
-    assert!(choosers().is_empty(), "no file asked for");
+    assert!(Chooser::shown().is_empty(), "no file asked for");
     act(&page, "stopwatch.delete", None);
     assert_eq!(deleted.get(), 0);
 
@@ -1399,34 +1399,13 @@ fn closed_waiting() {
     assert!(!path.exists(), "nothing written after the window closed");
 }
 
-/// The file choosers GTK shows without a portal.
-fn choosers() -> Vec<gtk::Window> {
-    gtk::Window::list_toplevels()
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
-        .filter(|shown| shown.is_visible() && shown.type_().name() == "GtkFileChooserDialog")
-        .collect()
-}
-
 /// Answers the file chooser GTK shows without a portal with `response`,
-/// its folder `folder` where one is given.
-#[expect(
-    deprecated,
-    reason = "GTK shows GtkFileChooserDialog where no portal answers, and its folder is set only through GtkFileChooser"
-)]
-fn chooser_answered(response: gtk::ResponseType, folder: Option<&Path>) {
-    until_undrained("the file chooser shows", || !choosers().is_empty());
-    for shown in choosers() {
-        if let Some(folder) = folder {
-            shown
-                .dynamic_cast_ref::<gtk::FileChooser>()
-                .unwrap_or_else(|| panic!("no file chooser"))
-                .set_current_folder(Some(&gio::File::for_path(folder)))
-                .unwrap_or_else(|error| panic!("{}", said(&error)));
-        }
-        shown.emit_by_name::<()>("response", &[&response.into_glib()]);
-    }
-    until_undrained("the file chooser closes", || choosers().is_empty());
+/// moved to `folder` once it shows its first folder (the test kit's
+/// `chooser`).
+fn chooser_answered(response: gtk::ResponseType, folder: &Path) {
+    let shown = Chooser::only();
+    shown.moved(folder);
+    shown.answered(response);
 }
 
 /// Export Laps asks GTK's file chooser where to write: cancelled, or
@@ -1447,9 +1426,9 @@ fn exported_by_chooser() {
             .count()
     };
     act(&page, "stopwatch.export-laps", None);
-    chooser_answered(gtk::ResponseType::Cancel, Some(directory.path()));
+    chooser_answered(gtk::ResponseType::Cancel, directory.path());
     act(&page, "stopwatch.export-laps", None);
-    chooser_answered(gtk::ResponseType::Close, Some(directory.path()));
+    chooser_answered(gtk::ResponseType::Close, directory.path());
     // GTK answers a chooser closed by its application as cancelled, which
     // is no dismissal by the person.
     let failure = journal::awaited(Sought::Message(&CLOCKS_LAPS_NOT_EXPORTED));
@@ -1457,7 +1436,7 @@ fn exported_by_chooser() {
     bus_drained();
     assert_eq!(listed(), 0, "nothing exported unless a file is chosen");
     act(&page, "stopwatch.export-laps", None);
-    chooser_answered(gtk::ResponseType::Accept, Some(directory.path()));
+    chooser_answered(gtk::ResponseType::Accept, directory.path());
     let exported = directory.path().join("Stopwatch 2024-03-05.csv");
     until_undrained("the laps exported", || {
         std::fs::read_to_string(&exported).ok().as_deref()
