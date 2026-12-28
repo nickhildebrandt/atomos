@@ -12,18 +12,14 @@
 use std::net::IpAddr;
 
 use atomos_ip_address::Prefix;
-use atomos_netlink::route::{address_family, route_message, rule_message};
+use atomos_netlink::attributes::{Overlong, Writer};
+use atomos_netlink::route::{
+    AddressMessage, LinkMessage, RouteNetlinkMessage, address_attribute, address_family, bond,
+    bridge, inet, link_attribute, link_flags, link_information, macvlan, route_attribute,
+    route_message, rule_message, vlan,
+};
+use atomos_netlink::{family, flags};
 use atomos_network_plan::{BondMode, MacvlanMode};
-use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
-use netlink_packet_route::RouteNetlinkMessage;
-use netlink_packet_route::address::{
-    AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage, AddressProtocol,
-};
-use netlink_packet_route::link::{
-    AfSpecInet, AfSpecUnspec, BondLacpRate, InetDevConf, InfoBond, InfoBridge, InfoData, InfoKind,
-    InfoMacVlan, InfoVlan, LinkAttribute, LinkFlags, LinkInfo, LinkMessage, MacVlanMode, VlanFlags,
-};
-use netlink_packet_route::route::RouteScope;
 
 use crate::kernel::{Action, Made, PROTOCOL};
 
@@ -32,145 +28,157 @@ use crate::kernel::{Action, Made, PROTOCOL};
 const LINK_CHECKED_EVERY: u32 = 100;
 
 /// The message and the flags of one write.
-pub(crate) fn of(action: &Action) -> (RouteNetlinkMessage, u16) {
-    let made = NLM_F_CREATE | NLM_F_EXCL;
-    match action {
+///
+/// # Errors
+///
+/// [`Overlong`] where a value -- a link's name -- is longer than an
+/// attribute can say.
+pub(crate) fn of(action: &Action) -> Result<(RouteNetlinkMessage, u16), Overlong> {
+    let made = flags::CREATE | flags::EXCLUSIVE;
+    Ok(match action {
         Action::Create { name, made: kind } => {
-            (RouteNetlinkMessage::NewLink(created(name, kind)), made)
+            (RouteNetlinkMessage::NewLink(created(name, kind)?), made)
         }
         Action::Enslave { link, master } => {
-            let mut message = LinkMessage::default();
-            message.header.index = link.index;
-            message.attributes.push(LinkAttribute::Controller(
+            let mut writer = Writer::new();
+            writer.u32(
+                link_attribute::MASTER,
                 master.as_ref().map_or(0, |master| master.index),
-            ));
+            );
+            let message = LinkMessage {
+                index: link.index,
+                attributes: writer.bytes()?.into_vec(),
+                ..LinkMessage::default()
+            };
             (RouteNetlinkMessage::SetLink(message), 0)
         }
         Action::Promote(link) => {
             // The one value of the link's IPv4 configuration that is not
             // zero is the one sent (`IFLA_INET_CONF`, nested): the others
             // stay as they are.
-            let mut conf = InetDevConf::default();
-            conf.promote_secondaries = 1;
-            let mut message = LinkMessage::default();
-            message.header.index = link.index;
-            message
-                .attributes
-                .push(LinkAttribute::AfSpecUnspec(vec![AfSpecUnspec::Inet(vec![
-                    AfSpecInet::DevConfRequest(conf),
-                ])]));
+            let mut configuration = Writer::new();
+            configuration.nest(inet::CONFIGURATION, |values| {
+                values.u32(inet::PROMOTE_SECONDARIES, 1);
+            });
+            let mut by_family = Writer::new();
+            by_family.nested(u16::from(family::INET), &configuration);
+            let mut writer = Writer::new();
+            writer.nested(link_attribute::FAMILY_SPECIFIC, &by_family);
+            let message = LinkMessage {
+                index: link.index,
+                attributes: writer.bytes()?.into_vec(),
+                ..LinkMessage::default()
+            };
             (RouteNetlinkMessage::SetLink(message), 0)
         }
         Action::SetUp { link, up } => {
-            let mut message = LinkMessage::default();
-            message.header.index = link.index;
-            message.header.change_mask = LinkFlags::Up;
-            if *up {
-                message.header.flags = LinkFlags::Up;
-            }
+            let message = LinkMessage {
+                index: link.index,
+                flags: if *up { link_flags::UP } else { 0 },
+                change: link_flags::UP,
+                ..LinkMessage::default()
+            };
             (RouteNetlinkMessage::SetLink(message), 0)
         }
         Action::AddAddress { link, local } => (
-            RouteNetlinkMessage::NewAddress(address_message(link.index, *local)),
+            RouteNetlinkMessage::NewAddress(address_message(link.index, *local)?),
             made,
         ),
         Action::DeleteAddress { link, local } => (
-            RouteNetlinkMessage::DelAddress(address_message(link.index, *local)),
+            RouteNetlinkMessage::DeleteAddress(address_message(link.index, *local)?),
             0,
         ),
-        Action::AddRoute(route, _) => (RouteNetlinkMessage::NewRoute(route_message(route)), made),
+        Action::AddRoute(route, _) => (RouteNetlinkMessage::NewRoute(route_message(route)?), made),
         Action::ReplaceRoute(route, _) => (
-            RouteNetlinkMessage::NewRoute(route_message(route)),
-            NLM_F_CREATE | NLM_F_REPLACE,
+            RouteNetlinkMessage::NewRoute(route_message(route)?),
+            flags::CREATE | flags::REPLACE,
         ),
         Action::DeleteRoute(route) => {
             // Asked by its key, its type and atomos's protocol, of any scope
             // (`RT_SCOPE_NOWHERE`): the kernel takes away the route of that
             // type alone, and none another made.
-            let mut message = route_message(route);
-            message.header.scope = RouteScope::NoWhere;
-            (RouteNetlinkMessage::DelRoute(message), 0)
+            let mut message = route_message(route)?;
+            message.scope = route_attribute::SCOPE_NOWHERE;
+            (RouteNetlinkMessage::DeleteRoute(message), 0)
         }
-        Action::AddRule(rule) => (RouteNetlinkMessage::NewRule(rule_message(rule)), made),
-        Action::DeleteRule(rule) => (RouteNetlinkMessage::DelRule(rule_message(rule)), 0),
-    }
+        Action::AddRule(rule) => (RouteNetlinkMessage::NewRule(rule_message(rule)?), made),
+        Action::DeleteRule(rule) => (RouteNetlinkMessage::DeleteRule(rule_message(rule)?), 0),
+    })
 }
 
 /// A link made: its name, its kind and its kind's data, the link it is on,
 /// and no `IFF_UP` -- it is made down, and brought up in phase T5.
-fn created(name: &str, made: &Made) -> LinkMessage {
-    let mut message = LinkMessage::default();
-    message
-        .attributes
-        .push(LinkAttribute::IfName(name.to_owned()));
+fn created(name: &str, made: &Made) -> Result<LinkMessage, Overlong> {
     let (kind, data, parent) = match made {
         Made::Bond { mode } => {
-            let mut bond = vec![
-                InfoBond::Mode(bond_mode(*mode)),
-                InfoBond::MiiMon(LINK_CHECKED_EVERY),
-            ];
+            let mut data = Writer::new();
+            data.u8(bond::MODE, bond_mode(*mode))
+                .u32(bond::LINK_CHECK_INTERVAL, LINK_CHECKED_EVERY);
             // LACP's own messages every second rather than every thirty, as
             // the keyfiles have it (Q-116).
             if *mode == BondMode::Lacp {
-                bond.push(InfoBond::AdLacpRate(BondLacpRate::Fast));
+                data.u8(bond::LACP_RATE, bond::LACP_FAST);
             }
-            (InfoKind::Bond, Some(InfoData::Bond(bond)), None)
+            ("bond", Some(data), None)
         }
-        Made::Vlan { parent, id } => (
-            InfoKind::Vlan,
-            Some(InfoData::Vlan(vec![
-                InfoVlan::Id(*id),
-                // Reordered headers: what every other VLAN device looks like
-                // to the programs above it.
-                InfoVlan::Flags((VlanFlags::ReorderHdr, VlanFlags::ReorderHdr)),
-            ])),
-            Some(*parent),
-        ),
-        Made::Bridge { vlan_filtering } => (
-            InfoKind::Bridge,
-            Some(InfoData::Bridge(vec![InfoBridge::VlanFiltering(
-                *vlan_filtering,
-            )])),
-            None,
-        ),
-        Made::Dummy => (InfoKind::Dummy, None, None),
-        Made::Macvlan { parent, mode } => (
-            InfoKind::MacVlan,
-            Some(InfoData::MacVlan(vec![InfoMacVlan::Mode(macvlan_mode(
-                *mode,
-            ))])),
-            Some(*parent),
-        ),
-        Made::Wireguard => (InfoKind::Wireguard, None, None),
+        Made::Vlan { parent, id } => {
+            // Reordered headers: what every other VLAN device looks like to
+            // the programs above it (`struct ifla_vlan_flags`: the flags,
+            // then the mask of those set).
+            let mut flags = vlan::REORDER_HEADER.to_ne_bytes().to_vec();
+            flags.extend_from_slice(&vlan::REORDER_HEADER.to_ne_bytes());
+            let mut data = Writer::new();
+            data.u16(vlan::ID, *id).put(vlan::FLAGS, &flags);
+            ("vlan", Some(data), Some(*parent))
+        }
+        Made::Bridge { vlan_filtering } => {
+            let mut data = Writer::new();
+            data.u8(bridge::VLAN_FILTERING, u8::from(*vlan_filtering));
+            ("bridge", Some(data), None)
+        }
+        Made::Dummy => ("dummy", None, None),
+        Made::Macvlan { parent, mode } => {
+            let mut data = Writer::new();
+            data.u32(macvlan::MODE, macvlan_mode(*mode));
+            ("macvlan", Some(data), Some(*parent))
+        }
+        Made::Wireguard => ("wireguard", None, None),
     };
-    let mut info = vec![LinkInfo::Kind(kind)];
-    info.extend(data.map(LinkInfo::Data));
-    message.attributes.push(LinkAttribute::LinkInfo(info));
-    if let Some(parent) = parent {
-        message.attributes.push(LinkAttribute::Link(parent));
+    let mut information = Writer::new();
+    information.string(link_information::KIND, kind);
+    if let Some(data) = data {
+        information.nested(link_information::DATA, &data);
     }
-    message
+    let mut writer = Writer::new();
+    writer.string(link_attribute::NAME, name);
+    writer.nested(link_attribute::INFORMATION, &information);
+    if let Some(parent) = parent {
+        writer.u32(link_attribute::LINK, parent);
+    }
+    Ok(LinkMessage {
+        attributes: writer.bytes()?.into_vec(),
+        ..LinkMessage::default()
+    })
 }
 
 /// A bond's mode, in the kernel's words.
-fn bond_mode(mode: BondMode) -> netlink_packet_route::link::BondMode {
-    use netlink_packet_route::link::BondMode as Kernel;
+fn bond_mode(mode: BondMode) -> u8 {
     match mode {
-        BondMode::Lacp => Kernel::Ieee8023Ad,
-        BondMode::ActiveBackup => Kernel::ActiveBackup,
-        BondMode::BalanceRr => Kernel::BalanceRr,
-        BondMode::BalanceXor => Kernel::BalanceXor,
-        BondMode::BalanceTlb => Kernel::BalanceTlb,
-        BondMode::BalanceAlb => Kernel::BalanceAlb,
+        BondMode::Lacp => bond::LACP,
+        BondMode::ActiveBackup => bond::ACTIVE_BACKUP,
+        BondMode::BalanceRr => bond::ROUND_ROBIN,
+        BondMode::BalanceXor => bond::XOR,
+        BondMode::BalanceTlb => bond::TRANSMIT_BALANCE,
+        BondMode::BalanceAlb => bond::ADAPTIVE_BALANCE,
     }
 }
 
 /// A macvlan link's mode, in the kernel's words.
-fn macvlan_mode(mode: MacvlanMode) -> MacVlanMode {
+fn macvlan_mode(mode: MacvlanMode) -> u32 {
     match mode {
-        MacvlanMode::Private => MacVlanMode::Private,
-        MacvlanMode::Vepa => MacVlanMode::Vepa,
-        MacvlanMode::Bridge => MacVlanMode::Bridge,
+        MacvlanMode::Private => macvlan::PRIVATE,
+        MacvlanMode::Vepa => macvlan::VEPA,
+        MacvlanMode::Bridge => macvlan::BRIDGE,
     }
 }
 
@@ -182,40 +190,35 @@ fn macvlan_mode(mode: MacvlanMode) -> MacVlanMode {
 /// machine on a network it is the authority of (RFC 4862, section 5.4: a
 /// node may skip it), so that it is never left tentative or failed and
 /// unused while the reconciler counts it held.
-fn address_message(index: u32, local: Prefix) -> AddressMessage {
-    let mut message = AddressMessage::default();
-    message.header.family = address_family(local.family());
-    message.header.prefix_len = local.length();
-    message.header.index = index;
-    message
-        .attributes
-        .push(AddressAttribute::Address(local.address()));
+fn address_message(index: u32, local: Prefix) -> Result<AddressMessage, Overlong> {
+    let mut flags = 0;
+    let mut writer = Writer::new();
+    writer.address(address_attribute::ADDRESS, local.address());
     match local.address() {
         IpAddr::V4(_) => {
-            message
-                .attributes
-                .push(AddressAttribute::Local(local.address()));
+            writer.address(address_attribute::LOCAL, local.address());
             // The network's last address, its broadcast (RFC 919), where a
             // /31 or a /32 has none (RFC 3021).
             if let IpAddr::V4(broadcast) = local.last()
                 && local.length() <= 30
             {
-                message
-                    .attributes
-                    .push(AddressAttribute::Broadcast(broadcast));
+                writer.address(address_attribute::BROADCAST, IpAddr::V4(broadcast));
             }
         }
         IpAddr::V6(_) => {
-            message.header.flags = AddressHeaderFlags::Nodad;
-            message
-                .attributes
-                .push(AddressAttribute::Flags(AddressFlags::Nodad));
+            flags = address_attribute::HEADER_NO_DAD;
+            writer.u32(address_attribute::FLAGS, address_attribute::NO_DAD);
         }
     }
-    message
-        .attributes
-        .push(AddressAttribute::Protocol(AddressProtocol::from(PROTOCOL)));
-    message
+    writer.u8(address_attribute::PROTOCOL, PROTOCOL);
+    Ok(AddressMessage {
+        family: address_family(local.family()),
+        prefix_length: local.length(),
+        flags,
+        index,
+        attributes: writer.bytes()?.into_vec(),
+        ..AddressMessage::default()
+    })
 }
 
 #[cfg(test)]
@@ -224,22 +227,14 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use atomos_ip_address::{Family, Prefix};
+    use atomos_netlink::attributes::{self, Writer};
     use atomos_netlink::route::{
-        Congestion, KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule,
-        UNICAST,
+        AddressMessage, Congestion, KernelAddress, KernelKind, KernelRoute, KernelRule,
+        LinkMessage, Observed, ObservedRule, RouteNetlinkMessage, UNICAST, address_attribute, inet,
+        link_attribute, link_flags, route_attribute,
     };
+    use atomos_netlink::{Payload, Readable, family, flags};
     use atomos_network_plan::{BondMode, MacvlanMode};
-    use netlink_packet_core::{
-        NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NetlinkHeader, NetlinkMessage, NetlinkPayload,
-    };
-    use netlink_packet_route::address::{
-        AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
-    };
-    use netlink_packet_route::link::{
-        AfSpecInet, AfSpecUnspec, InetDevConf, LinkAttribute, LinkFlags, LinkMessage,
-    };
-    use netlink_packet_route::route::{RouteAttribute, RouteScope, RouteType};
-    use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
     use super::of;
     use crate::kernel::{Action, Made, PROTOCOL, Subject};
@@ -247,15 +242,10 @@ mod tests {
     /// `message`, which reads back from its bytes as it is: what the kernel
     /// is sent is what was built.
     fn wire(message: RouteNetlinkMessage) -> RouteNetlinkMessage {
-        let mut packet = NetlinkMessage::new(
-            NetlinkHeader::default(),
-            NetlinkPayload::InnerMessage(message.clone()),
-        );
-        packet.finalize();
-        let mut bytes = vec![0; packet.buffer_len()];
-        packet.serialize(&mut bytes);
-        let parsed = NetlinkMessage::<RouteNetlinkMessage>::deserialize(&bytes).expect("a message");
-        assert_eq!(parsed, packet);
+        let mut bytes = atomos_netlink::Buffer::new();
+        message.write(&mut bytes);
+        let parsed = RouteNetlinkMessage::read(message.message_type(), &bytes).expect("a message");
+        assert_eq!(parsed, message);
         message
     }
 
@@ -263,12 +253,17 @@ mod tests {
     /// a deletion read as the object it deletes.
     fn read(message: RouteNetlinkMessage) -> Observed {
         let as_dumped = match message {
-            RouteNetlinkMessage::DelAddress(message) => RouteNetlinkMessage::NewAddress(message),
-            RouteNetlinkMessage::DelRoute(message) => RouteNetlinkMessage::NewRoute(message),
-            RouteNetlinkMessage::DelRule(message) => RouteNetlinkMessage::NewRule(message),
+            RouteNetlinkMessage::DeleteAddress(message) => RouteNetlinkMessage::NewAddress(message),
+            RouteNetlinkMessage::DeleteRoute(message) => RouteNetlinkMessage::NewRoute(message),
+            RouteNetlinkMessage::DeleteRule(message) => RouteNetlinkMessage::NewRule(message),
             other => other,
         };
         atomos_netlink::route::observed(iter::once(&as_dumped))
+    }
+
+    /// The write of `action`, which every action has.
+    fn written(action: &Action) -> (RouteNetlinkMessage, u16) {
+        of(action).expect("written")
     }
 
     fn subject(index: u32, name: &str) -> Subject {
@@ -324,11 +319,11 @@ mod tests {
             ));
         }
         for (made, kind, parent) in cases {
-            let (message, flags) = of(&Action::Create {
+            let (message, flags) = written(&Action::Create {
                 name: "made0".to_owned(),
                 made: made.clone(),
             });
-            assert_eq!(flags, NLM_F_CREATE | NLM_F_EXCL, "{made}");
+            assert_eq!(flags, flags::CREATE | flags::EXCLUSIVE, "{made}");
             assert!(matches!(message, RouteNetlinkMessage::NewLink(_)), "{made}");
             let observed = read(wire(message));
             let link = &observed.links[0];
@@ -343,25 +338,37 @@ mod tests {
     fn promotion_sends_its_one_value_and_no_other() {
         // `IFLA_AF_SPEC`, then `AF_INET`, then `IFLA_INET_CONF` (nested),
         // then the one value: `IPV4_DEVCONF_PROMOTE_SECONDARIES` (20) = 1.
-        let (message, flags) = of(&Action::Promote(subject(5, "lan_a")));
+        let (message, flags) = written(&Action::Promote(subject(5, "lan_a")));
         assert_eq!(flags, 0);
-        let mut conf = InetDevConf::default();
-        conf.promote_secondaries = 1;
-        let mut expected = LinkMessage::default();
-        expected.header.index = 5;
-        expected
-            .attributes
-            .push(LinkAttribute::AfSpecUnspec(vec![AfSpecUnspec::Inet(vec![
-                AfSpecInet::DevConfRequest(conf),
-            ])]));
-        assert_eq!(message, RouteNetlinkMessage::SetLink(expected));
-        let mut packet = NetlinkMessage::new(
-            NetlinkHeader::default(),
-            NetlinkPayload::InnerMessage(message),
+        // Every nest flagged as holding attributes (`NLA_F_NESTED`), as the
+        // kernel's netlink specifications write a nest.
+        let mut values = Writer::new();
+        values.u32(inet::PROMOTE_SECONDARIES, 1);
+        let mut configuration = Writer::new();
+        configuration.put(
+            inet::CONFIGURATION | attributes::NESTED,
+            &values.bytes().expect("written"),
         );
-        packet.finalize();
-        let mut bytes = vec![0; packet.buffer_len()];
-        packet.serialize(&mut bytes);
+        let mut by_family = Writer::new();
+        by_family.put(
+            u16::from(family::INET) | attributes::NESTED,
+            &configuration.bytes().expect("written"),
+        );
+        let mut specific = Writer::new();
+        specific.put(
+            link_attribute::FAMILY_SPECIFIC | attributes::NESTED,
+            &by_family.bytes().expect("written"),
+        );
+        let expected = LinkMessage {
+            index: 5,
+            attributes: specific.bytes().expect("written").into_vec(),
+            ..LinkMessage::default()
+        };
+        assert_eq!(message, RouteNetlinkMessage::SetLink(expected));
+        let bytes = atomos_netlink::Requests::default()
+            .framed(&message, 0)
+            .bytes()
+            .to_vec();
         // The netlink header (16), the link's header (16), then the four
         // nested headers and the value: 4 + 4 + 4 + 4 + 4 bytes.
         let attributes = &bytes[32..];
@@ -373,52 +380,59 @@ mod tests {
 
     #[test]
     fn membership_and_up_are_one_set_link_each() {
+        let master = |index| {
+            let mut writer = Writer::new();
+            writer.u32(link_attribute::MASTER, index);
+            writer.bytes().expect("written").into_vec()
+        };
         let cases = [
             (
                 Action::Enslave {
                     link: subject(5, "lan_a"),
                     master: Some(subject(7, "lan")),
                 },
-                Some(LinkAttribute::Controller(7)),
-                LinkFlags::empty(),
-                LinkFlags::empty(),
+                master(7),
+                0,
+                0,
             ),
             (
                 Action::Enslave {
                     link: subject(5, "lan_a"),
                     master: None,
                 },
-                Some(LinkAttribute::Controller(0)),
-                LinkFlags::empty(),
-                LinkFlags::empty(),
+                master(0),
+                0,
+                0,
             ),
             (
                 Action::SetUp {
                     link: subject(5, "lan_a"),
                     up: true,
                 },
-                None,
-                LinkFlags::Up,
-                LinkFlags::Up,
+                Vec::new(),
+                link_flags::UP,
+                link_flags::UP,
             ),
             (
                 Action::SetUp {
                     link: subject(5, "lan_a"),
                     up: false,
                 },
-                None,
-                LinkFlags::empty(),
-                LinkFlags::Up,
+                Vec::new(),
+                0,
+                link_flags::UP,
             ),
         ];
-        for (action, attribute, flags, mask) in cases {
-            let (message, request) = of(&action);
+        for (action, attributes, flags, mask) in cases {
+            let (message, request) = written(&action);
             assert_eq!(request, 0, "{action}");
-            let mut expected = LinkMessage::default();
-            expected.header.index = 5;
-            expected.header.flags = flags;
-            expected.header.change_mask = mask;
-            expected.attributes.extend(attribute);
+            let expected = LinkMessage {
+                index: 5,
+                flags,
+                change: mask,
+                attributes,
+                ..LinkMessage::default()
+            };
             assert_eq!(
                 wire(message),
                 RouteNetlinkMessage::SetLink(expected),
@@ -436,38 +450,36 @@ mod tests {
             ("2001:db8::1/64", None),
         ] {
             let local = prefix(text);
-            let (message, flags) = of(&Action::AddAddress {
+            let (message, flags) = written(&Action::AddAddress {
                 link: subject(9, "lan"),
                 local,
             });
-            assert_eq!(flags, NLM_F_CREATE | NLM_F_EXCL);
-            let mut expected = AddressMessage::default();
-            expected.header.family = if local.family() == Family::Ipv4 {
-                AddressFamily::Inet
-            } else {
-                AddressFamily::Inet6
+            assert_eq!(flags, flags::CREATE | flags::EXCLUSIVE);
+            let mut expected = AddressMessage {
+                family: if local.family() == Family::Ipv4 {
+                    family::INET
+                } else {
+                    family::INET6
+                },
+                prefix_length: local.length(),
+                index: 9,
+                ..AddressMessage::default()
             };
-            expected.header.prefix_len = local.length();
-            expected.header.index = 9;
-            expected.attributes = vec![AddressAttribute::Address(local.address())];
+            let mut attributes = Writer::new();
+            attributes.address(address_attribute::ADDRESS, local.address());
             if local.family() == Family::Ipv4 {
-                expected
-                    .attributes
-                    .push(AddressAttribute::Local(local.address()));
+                attributes.address(address_attribute::LOCAL, local.address());
             } else {
                 // The plan's IPv6 address, the network's authority's: no
                 // duplicate address detection, so never left tentative.
-                expected.header.flags = AddressHeaderFlags::Nodad;
-                expected
-                    .attributes
-                    .push(AddressAttribute::Flags(AddressFlags::Nodad));
+                expected.flags = u8::try_from(address_attribute::NO_DAD).expect("eight bits");
+                attributes.u32(address_attribute::FLAGS, address_attribute::NO_DAD);
             }
-            expected
-                .attributes
-                .extend(broadcast.map(AddressAttribute::Broadcast));
-            expected
-                .attributes
-                .push(AddressAttribute::Protocol(PROTOCOL.into()));
+            if let Some(broadcast) = broadcast {
+                attributes.address(address_attribute::BROADCAST, IpAddr::V4(broadcast));
+            }
+            attributes.u8(address_attribute::PROTOCOL, PROTOCOL);
+            expected.attributes = attributes.bytes().expect("written").into_vec();
             assert_eq!(message, RouteNetlinkMessage::NewAddress(expected), "{text}");
             let added = KernelAddress {
                 link: 9,
@@ -476,12 +488,12 @@ mod tests {
                 failed: false,
             };
             assert_eq!(read(wire(message)).addresses, [added]);
-            let (message, flags) = of(&Action::DeleteAddress {
+            let (message, flags) = written(&Action::DeleteAddress {
                 link: subject(9, "lan"),
                 local,
             });
             assert_eq!(flags, 0);
-            assert!(matches!(message, RouteNetlinkMessage::DelAddress(_)));
+            assert!(matches!(message, RouteNetlinkMessage::DeleteAddress(_)));
             assert_eq!(read(wire(message)).addresses, [added]);
         }
     }
@@ -501,7 +513,7 @@ mod tests {
                     kind: UNICAST,
                     congestion: Some(Congestion::BBR),
                 },
-                RouteScope::Universe,
+                route_attribute::SCOPE_UNIVERSE,
             ),
             (
                 KernelRoute {
@@ -514,7 +526,7 @@ mod tests {
                     kind: UNICAST,
                     congestion: None,
                 },
-                RouteScope::Link,
+                route_attribute::SCOPE_LINK,
             ),
             (
                 KernelRoute {
@@ -527,7 +539,7 @@ mod tests {
                     kind: UNICAST,
                     congestion: Congestion::named("cubic"),
                 },
-                RouteScope::Universe,
+                route_attribute::SCOPE_UNIVERSE,
             ),
             // A route of the kernel's that leaves by no one link, as one of
             // several ways does: taken away by its key alone.
@@ -542,34 +554,37 @@ mod tests {
                     kind: UNICAST,
                     congestion: None,
                 },
-                RouteScope::Universe,
+                route_attribute::SCOPE_UNIVERSE,
             ),
         ];
         for (route, scope) in routes {
-            let (message, flags) = of(&Action::AddRoute(route, subject(4, "wan")));
-            assert_eq!(flags, NLM_F_CREATE | NLM_F_EXCL);
+            let (message, flags) = written(&Action::AddRoute(route, subject(4, "wan")));
+            assert_eq!(flags, flags::CREATE | flags::EXCLUSIVE);
             // A table larger than a byte is said by its attribute alone.
             let table = if route.table > 255 { 0 } else { route.table };
             assert!(matches!(
                 &message,
                 RouteNetlinkMessage::NewRoute(message)
-                    if message.header.scope == scope && u32::from(message.header.table) == table
+                    if message.scope == scope && u32::from(message.table) == table
             ));
             assert_eq!(read(wire(message)).routes, [route]);
-            let (message, flags) = of(&Action::ReplaceRoute(route, subject(4, "wan")));
+            let (message, flags) = written(&Action::ReplaceRoute(route, subject(4, "wan")));
             assert_eq!(
                 flags,
-                NLM_F_CREATE | NLM_F_REPLACE,
+                flags::CREATE | flags::REPLACE,
                 "in one write, never EXCL"
             );
             assert_eq!(read(wire(message)).routes, [route]);
-            let (message, flags) = of(&Action::DeleteRoute(route));
+            let (message, flags) = written(&Action::DeleteRoute(route));
             assert_eq!(flags, 0);
             assert!(matches!(
                 &message,
-                RouteNetlinkMessage::DelRoute(message)
-                    if message.attributes.contains(&RouteAttribute::Table(route.table))
-                        && message.header.scope == RouteScope::NoWhere
+                RouteNetlinkMessage::DeleteRoute(message)
+                    if attributes::read(&message.attributes).expect("read").iter().any(
+                        |attribute| attribute.kind == route_attribute::TABLE
+                            && attribute.u32() == Ok(route.table)
+                    )
+                        && message.scope == route_attribute::SCOPE_NOWHERE
             ));
             assert_eq!(read(wire(message)).routes, [route]);
         }
@@ -586,15 +601,15 @@ mod tests {
             link: None,
             metric: 0,
             protocol: PROTOCOL,
-            kind: u8::from(RouteType::BlackHole),
+            kind: route_attribute::BLACKHOLE,
             congestion: None,
         };
-        let (message, _) = of(&Action::DeleteRoute(route));
+        let (message, _) = written(&Action::DeleteRoute(route));
         assert!(matches!(
             &message,
-            RouteNetlinkMessage::DelRoute(message)
-                if message.header.kind == RouteType::BlackHole
-                    && message.header.scope == RouteScope::NoWhere
+            RouteNetlinkMessage::DeleteRoute(message)
+                if message.kind == route_attribute::BLACKHOLE
+                    && message.scope == route_attribute::SCOPE_NOWHERE
         ));
         assert_eq!(read(wire(message)).routes, [route]);
     }
@@ -619,13 +634,13 @@ mod tests {
                 protocol: PROTOCOL,
             },
         ] {
-            let (message, flags) = of(&Action::AddRule(rule));
-            assert_eq!(flags, NLM_F_CREATE | NLM_F_EXCL);
+            let (message, flags) = written(&Action::AddRule(rule));
+            assert_eq!(flags, flags::CREATE | flags::EXCLUSIVE);
             assert!(matches!(message, RouteNetlinkMessage::NewRule(_)));
             assert_eq!(read(wire(message)).rules, [ObservedRule::Marked(rule)]);
-            let (message, flags) = of(&Action::DeleteRule(rule));
+            let (message, flags) = written(&Action::DeleteRule(rule));
             assert_eq!(flags, 0);
-            assert!(matches!(message, RouteNetlinkMessage::DelRule(_)));
+            assert!(matches!(message, RouteNetlinkMessage::DeleteRule(_)));
             assert_eq!(read(wire(message)).rules, [ObservedRule::Marked(rule)]);
         }
     }

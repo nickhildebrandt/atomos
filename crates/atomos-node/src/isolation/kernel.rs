@@ -18,8 +18,8 @@ use std::ops::ControlFlow;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::time::Duration;
 
-use atomos_netlink::route::KernelNeighbour;
-use atomos_netlink::{Answer, Heard, NLM_F_DUMP, NeighbourMessage, Requests, RouteNetlinkMessage};
+use atomos_netlink::route::{KernelNeighbour, NeighbourMessage, RouteNetlinkMessage};
+use atomos_netlink::{Answer, Heard, Requests, flags};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
@@ -81,6 +81,10 @@ fn refused(call: &'static str) -> impl FnOnce(Errno) -> Error {
 /// # Errors
 ///
 /// [`Error`]: what the kernel refused, or an answer it did not end.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "asks the kernel's route family for its neighbour table, a netlink request (ci/raw-datagram-senders.tsv)"
+)]
 pub fn neighbours() -> Result<Vec<KernelNeighbour>, Error> {
     let socket =
         atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, Waiting::Returns)
@@ -91,8 +95,8 @@ pub fn neighbours() -> Result<Vec<KernelNeighbour>, Error> {
     let mut buffer = vec![0_u8; DATAGRAM];
     atomos_netlink::redumped(|| {
         let request = requests.framed(
-            RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
-            NLM_F_DUMP,
+            &RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
+            flags::DUMP,
         );
         atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
             .map_err(refused("asking for the neighbour table"))?;
@@ -135,7 +139,7 @@ pub fn read(
     datagram: &[u8],
     found: &mut Vec<KernelNeighbour>,
 ) -> Result<bool, atomos_netlink::Error> {
-    let heard = answer.read(datagram, |message| {
+    let heard = answer.read(datagram, |message: RouteNetlinkMessage| {
         if let RouteNetlinkMessage::NewNeighbour(message) = message {
             found.extend(atomos_netlink::route::neighbour(&message));
         }
@@ -259,33 +263,34 @@ fn drained(read_now: Result<usize, Errno>, heard: bool) -> ControlFlow<Result<bo
 
 #[cfg(test)]
 mod tests {
+    use std::net::{IpAddr, Ipv4Addr};
     use std::ops::ControlFlow;
     use std::time::Duration;
 
-    use atomos_netlink::{
-        AddressFamily, DoneMessage, LinkMessage, NLM_F_DUMP, NLM_F_MULTIPART, NeighbourAddress,
-        NeighbourAttribute, NeighbourMessage, NeighbourState, NetlinkHeader, NetlinkMessage,
-        NetlinkPayload, Requests, RouteNetlinkMessage,
+    use atomos_netlink::attributes::Writer;
+    use atomos_netlink::route::{
+        LinkMessage, NeighbourMessage, NeighbourState, RouteNetlinkMessage, neighbour_attribute,
     };
+    use atomos_netlink::{Buffer, CONTROL_DONE, Payload as _, Requests, family, flags, frame};
     use atomos_syscall_process::Errno;
 
     use super::{Announcements, Error, drained, indexed, neighbours, polled, read, received};
 
-    /// `messages` of the dump of sequence 1, as the kernel writes them.
-    fn datagram(messages: Vec<NetlinkPayload<RouteNetlinkMessage>>) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        for payload in messages {
-            let mut header = NetlinkHeader::default();
-            header.sequence_number = 1;
-            header.flags = NLM_F_MULTIPART;
-            let mut message = NetlinkMessage::new(header, payload);
-            message.finalize();
-            let mut buffer = vec![0; message.buffer_len()];
-            message.serialize(&mut buffer);
-            bytes.extend_from_slice(&buffer);
-        }
-        bytes
+    /// `message` as a part of the dump of sequence 1, as the kernel writes
+    /// it.
+    fn datagram(message: &RouteNetlinkMessage) -> Vec<u8> {
+        let mut payload = Buffer::new();
+        message.write(&mut payload);
+        frame(message.message_type(), flags::MULTIPART, 1, &payload)
     }
+
+    /// The end of the dump of sequence 1, its code nought.
+    fn ended() -> Vec<u8> {
+        frame(CONTROL_DONE, flags::MULTIPART, 1, &0_i32.to_ne_bytes())
+    }
+
+    /// `NUD_STALE` (`linux/neighbour.h`).
+    const STALE: u16 = 0x04;
 
     /// Verifies: a dump's neighbours are read with their link, address,
     /// hardware address and state, and the dump's end ends the reading.
@@ -293,26 +298,32 @@ mod tests {
     /// rtnetlink(7)'s neighbour message.
     #[test]
     fn a_dump_s_neighbours_are_read_until_its_end() {
-        let mut message = NeighbourMessage::default();
-        message.header.family = AddressFamily::Inet;
-        message.header.ifindex = 3;
-        message.header.state = NeighbourState::Stale;
-        message.attributes = vec![
-            NeighbourAttribute::Destination(NeighbourAddress::Inet([192, 168, 10, 23].into())),
-            NeighbourAttribute::LinkLayerAddress(vec![2, 0, 0, 0, 0, 23]),
-        ];
+        let mut attributes = Writer::new();
+        attributes
+            .address(
+                neighbour_attribute::DESTINATION,
+                IpAddr::V4(Ipv4Addr::new(192, 168, 10, 23)),
+            )
+            .put(
+                neighbour_attribute::LINK_LAYER_ADDRESS,
+                &[2, 0, 0, 0, 0, 23],
+            );
+        let message = NeighbourMessage {
+            family: family::INET,
+            index: 3,
+            state: STALE,
+            attributes: attributes.bytes().expect("written").into_vec(),
+            ..NeighbourMessage::default()
+        };
         let request = Requests::default().framed(
-            RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
-            NLM_F_DUMP,
+            &RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
+            flags::DUMP,
         );
         let mut answer = request.answer();
         let mut found = Vec::new();
-        let first = datagram(vec![NetlinkPayload::InnerMessage(
-            RouteNetlinkMessage::NewNeighbour(message),
-        )]);
+        let first = datagram(&RouteNetlinkMessage::NewNeighbour(message));
         assert!(!read(&mut answer, &first, &mut found).expect("read"));
-        let end = datagram(vec![NetlinkPayload::Done(DoneMessage::default())]);
-        assert!(read(&mut answer, &end, &mut found).expect("read"));
+        assert!(read(&mut answer, &ended(), &mut found).expect("read"));
         assert_eq!(found.len(), 1);
         assert_eq!(
             (found[0].link, found[0].address.to_string(), found[0].state),
@@ -412,14 +423,12 @@ mod tests {
     #[test]
     fn a_message_of_a_dump_that_is_no_neighbour_is_passed_over() {
         let request = Requests::default().framed(
-            RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
-            NLM_F_DUMP,
+            &RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
+            flags::DUMP,
         );
         let mut answer = request.answer();
         let mut found = Vec::new();
-        let other = datagram(vec![NetlinkPayload::InnerMessage(
-            RouteNetlinkMessage::NewLink(LinkMessage::default()),
-        )]);
+        let other = datagram(&RouteNetlinkMessage::NewLink(LinkMessage::default()));
         assert!(!read(&mut answer, &other, &mut found).expect("read"));
         assert_eq!(found.len(), 0, "{found:?}");
     }
