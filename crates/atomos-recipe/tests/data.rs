@@ -3,8 +3,8 @@
 //! The format's crate holds no recipe of the line: the line's recipes, keys,
 //! tags, toolchain and kernel configurations are `atomos-base-line`'s, which
 //! the code that carries a plan out never links (roadmap M24.4, as amended
-//! on 2026-12-25), and the probe the toolchain's check compiles is all of
-//! this crate's data.
+//! on 2026-12-25), and the probe the toolchain's check compiles, with its
+//! breakers, is all of this crate's data.
 
 use std::path::Path;
 
@@ -34,7 +34,7 @@ fn listed(directory: &Path) -> Vec<String> {
 /// the line lies in the format's crate (roadmap M24.4; the coordinator's
 /// ruling on buildpath, 2026-12-27). Technique: inventory. Oracle: the
 /// crate's `data/` as the file system lists it -- the probe's directory
-/// alone, holding its two sources.
+/// alone, holding its two sources and their breakers'.
 #[test]
 fn the_format_s_data_is_the_probe_alone() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
@@ -43,5 +43,8 @@ fn the_format_s_data_is_the_probe_alone() {
         ["probe"],
         "data/ of atomos-recipe: the line's files are atomos-base-line's"
     );
-    assert_eq!(listed(&data.join("probe")), ["probe.c", "probe.cpp"]);
+    assert_eq!(
+        listed(&data.join("probe")),
+        ["breaker.c", "probe.c", "probe.cpp"]
+    );
 }
