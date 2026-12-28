@@ -206,12 +206,13 @@ impl Host {
                 })
         };
         // The account read by its one parser (`atomos_syscall_process::meminfo`).
-        let account = atomos_syscall_process::meminfo::read(meminfo.as_bytes()).map_err(
-            |source| Error::Malformed {
-                path: self.meminfo.clone(),
-                source,
-            },
-        )?;
+        let account =
+            atomos_syscall_process::meminfo::read(meminfo.as_bytes()).map_err(|source| {
+                Error::Malformed {
+                    path: self.meminfo.clone(),
+                    source,
+                }
+            })?;
         let available = said(account.bytes("MemAvailable"), "MemAvailable in kilobytes")?;
         let total = said(account.total(), "MemTotal in kilobytes")?;
         let least = |groups: &[(PathBuf, u64)]| -> Result<Option<u64>, Error> {

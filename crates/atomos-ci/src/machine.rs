@@ -270,9 +270,7 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Kernel, Told, bounding_group, cores, group_limit, key, measured, measured_by,
-    };
+    use super::{Kernel, Told, bounding_group, cores, group_limit, key, measured, measured_by};
 
     fn told(cores: Option<&str>, cargo_jobs: Option<&str>) -> Told {
         Told {
