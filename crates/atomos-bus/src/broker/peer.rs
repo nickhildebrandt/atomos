@@ -13,7 +13,7 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Message};
 use atomos_syscall::net::MAX_DESCRIPTORS;
 
-use super::ledger::{Count, Held};
+use super::ledger::{CONNECTION_DESCRIPTORS, Count, Held};
 use super::outbox::Outbox;
 use super::principal::{Place, Principal};
 use super::{Credentials, PeerId};
@@ -86,14 +86,23 @@ pub enum Unadmitted {
         /// How many it holds.
         connections: usize,
     },
-    /// Its user holds its share of the descriptors the bus may hold: the
-    /// connection's own would take it over ([`super::Broker::descriptors_of`]).
-    #[error("its user {user} holds {held} of the bus's descriptors, its share of them")]
+    /// What is charged to the bus's users leaves no room for what the
+    /// connection takes -- its socket and its process's pidfd -- and, where
+    /// it is its user's first, its user's reserve
+    /// ([`super::Broker::descriptors_charged`]).
+    #[error(
+        "its user {user} would take {needed} of the bus's descriptors, and its users are charged \
+         {charged} of the {shared} they share"
+    )]
     Descriptors {
         /// The user.
         user: u32,
-        /// How many of the bus's descriptors it holds.
-        held: usize,
+        /// What the connection would add to what is charged.
+        needed: usize,
+        /// What is charged to the bus's users.
+        charged: usize,
+        /// What they share.
+        shared: usize,
     },
 }
 
@@ -121,11 +130,6 @@ pub enum Ending {
     #[error("who it is could not be settled")]
     Unidentified(#[source] Unidentified),
 }
-
-/// The most descriptors that may wait on a connection: those of a message
-/// not yet whole, and of the next, whose first bytes may come in the read
-/// that ends the first.
-pub(super) const WAITING: usize = 2 * MAX_DESCRIPTORS;
 
 /// One connection.
 #[derive(Debug)]
@@ -156,13 +160,12 @@ pub(super) struct Peer {
     /// the bytes a batch came with, so a batch is the message's whose bytes
     /// it came by its end.
     fds: VecDeque<(usize, Vec<OwnedFd>)>,
-    /// What it holds itself, counted for its user and the bus: its socket,
-    /// its process's pidfd and the descriptors waiting in `fds`
-    /// ([`super::ledger`]).
-    own: Held,
-    /// The descriptors of its frames that outboxes hold, counted while they
-    /// do ([`super::ledger`]).
-    pub(super) sent: Count,
+    /// Its socket and its process's pidfd, counted for its user and the
+    /// bus while it lives ([`super::ledger`]).
+    _own: Held,
+    /// The descriptors waiting in `fds`, counted where the ledger says
+    /// ([`super::Ledger::waiting`]).
+    waiting: Held,
     /// What waits to be written to it.
     pub(super) outbox: Outbox,
     /// Whether the bus is to end it.
@@ -196,8 +199,8 @@ impl Peer {
             received: 0,
             position: 0,
             fds: VecDeque::new(),
-            own,
-            sent: Count::default(),
+            _own: own,
+            waiting: Held::new(0, Vec::new()),
             outbox: Outbox::default(),
             ending: false,
         }
@@ -228,14 +231,15 @@ impl Peer {
     }
 
     /// How many descriptors came from it that no message took yet.
-    pub(super) fn waiting_fds(&self) -> usize {
-        self.fds.iter().map(|(_, batch)| batch.len()).sum()
+    pub(super) const fn waiting_fds(&self) -> usize {
+        self.waiting.count()
     }
 
-    /// The descriptors it holds of its own: those that came from it that no
-    /// message took yet, and those of its frames that outboxes hold.
-    pub(super) fn own_fds(&self) -> usize {
-        self.waiting_fds() + self.sent.get()
+    /// The descriptors waiting counted in `counts` from now on: counted
+    /// there before they are let go of where they were counted, so that
+    /// they are never uncounted between.
+    pub(super) fn count_waiting(&mut self, counts: Vec<Count>) {
+        self.waiting = Held::new(self.waiting.count(), counts);
     }
 
     /// `bytes` and `fds` that came. Whether the descriptors may come, and
@@ -245,15 +249,17 @@ impl Peer {
     /// # Errors
     ///
     /// [`Violation::Descriptors`] for more descriptors waiting than
-    /// [`WAITING`], which would hold the bus's descriptors.
+    /// [`CONNECTION_DESCRIPTORS`] -- those of a message not yet whole, and
+    /// of the next, whose first bytes may come in the read that ends the
+    /// first --, which would hold the bus's descriptors.
     pub(super) fn take(&mut self, bytes: &[u8], fds: Vec<OwnedFd>) -> Result<(), Violation> {
-        if self.waiting_fds() + fds.len() > WAITING {
+        if self.waiting_fds() + fds.len() > CONNECTION_DESCRIPTORS {
             return Err(Violation::Descriptors);
         }
         self.inbound.extend_from_slice(bytes);
         self.received += bytes.len();
         if !fds.is_empty() {
-            self.own.more(fds.len());
+            self.waiting.more(fds.len());
             self.fds.push_back((self.received, fds));
         }
         Ok(())
@@ -313,7 +319,7 @@ impl Peer {
             fds.extend(batch);
         }
         // Taken: counted with the frame they make, or let go of.
-        self.own.fewer(fds.len());
+        self.waiting.fewer(fds.len());
         let declared = usize::try_from(message.unix_fds()).unwrap_or(usize::MAX);
         if fds.len() != declared || declared > MAX_DESCRIPTORS || (declared > 0 && !self.unix_fds) {
             return Err(Violation::Descriptors);

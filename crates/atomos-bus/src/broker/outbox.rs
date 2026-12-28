@@ -59,11 +59,23 @@ use super::{Limits, PeerId};
 pub(super) struct Frame {
     bytes: Rc<[u8]>,
     fds: Rc<[Rc<OwnedFd>]>,
-    /// Its descriptors as its sender's connection holds them, counted
-    /// while any outbox holds the frame ([`super::ledger`]): none for a
-    /// frame the bus made, whose descriptors -- a connection's pidfd --
-    /// are counted with that connection.
-    held: Option<Rc<Held>>,
+    /// How its descriptors are counted ([`super::ledger`]); none where it
+    /// carries none, or before a frame the bus made is queued.
+    held: Option<Rc<Counting>>,
+}
+
+/// How a frame's descriptors are counted: one record, so that a frame
+/// costs its outbox no more for being counted.
+#[derive(Debug)]
+struct Counting {
+    /// The user of the connection its descriptors came from, whose doing
+    /// they are; none for a frame the bus made.
+    sender: Option<u32>,
+    /// Counted once in what the bus holds while any outbox holds the
+    /// frame, where they came from a connection: shared by every copy.
+    once: Option<Rc<Held>>,
+    /// Charged to the receiver whose outbox holds this copy, while it does.
+    _charged: Option<Held>,
 }
 
 impl Frame {
@@ -76,10 +88,33 @@ impl Frame {
         }
     }
 
-    /// The same frame, its descriptors counted as `held` says.
-    pub(super) fn held(mut self, held: Option<Held>) -> Self {
-        self.held = held.map(Rc::new);
+    /// The same frame, its descriptors come from a connection of `sender`,
+    /// counted once as `once` says.
+    pub(super) fn carried(mut self, once: Held, sender: u32) -> Self {
+        self.held = Some(Rc::new(Counting {
+            sender: Some(sender),
+            once: Some(Rc::new(once)),
+            _charged: None,
+        }));
         self
+    }
+
+    /// This frame's copy for one receiver, its descriptors charged as
+    /// `charged` says to the receiver whose outbox is to hold it.
+    pub(super) fn charged(mut self, charged: Held) -> Self {
+        let held = self.held.take();
+        self.held = Some(Rc::new(Counting {
+            sender: held.as_ref().and_then(|held| held.sender),
+            once: held.and_then(|held| held.once.clone()),
+            _charged: Some(charged),
+        }));
+        self
+    }
+
+    /// The user whose doing its descriptors are, where they came from a
+    /// connection.
+    pub(super) fn sender(&self) -> Option<u32> {
+        self.held.as_ref().and_then(|held| held.sender)
     }
 
     /// How many descriptors go with it.
@@ -139,6 +174,11 @@ impl Cost {
             bytes: self.bytes - other.bytes,
             fds: self.fds - other.fds,
         }
+    }
+
+    /// Its descriptors.
+    pub(super) const fn fds(self) -> usize {
+        self.fds
     }
 
     /// Whether this is within `limits`' budget.
