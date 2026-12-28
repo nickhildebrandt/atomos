@@ -61,9 +61,11 @@
 //! which it does through ZFS's own libraries (`atomos-zfs`), never a shell
 //! and never `zpool` or `zfs`. Those calls are the program's own crate,
 //! `atomos-pools`: this library decides, and links no ZFS, so that the
-//! build and the installer, which link it for its names and its list, link
-//! none either -- nor need the sysroot ZFS's libraries are linked from,
-//! which the build lays.
+//! installer, which links it for a member's least size, links none either
+//! -- nor needs the sysroot ZFS's libraries are linked from, which the
+//! build lays. The members' type, names and list are
+//! `atomos_pool_members`', which the build and the installer link for
+//! them.
 //!
 //! The pool a creating unit asks for, `create data 2 1 internal`, and what
 //! becomes of it as its members are seen: waited for while one is missing,
@@ -504,12 +506,13 @@ pub fn verdict(pool: &Pool, hostid: u32, seen: &[Seen]) -> Verdict {
     Verdict::Create(layout(&devices, laid))
 }
 
-/// Where the machine shows its disks and keeps the list of their members
-/// ([`Places`]), its host ID, and where it keeps the GUID of each pool it
-/// created.
+/// Where the machine shows its disks and keeps what says which partitions
+/// are its pools' members ([`Places`]), its host ID, and where it keeps the
+/// GUID of each pool it created.
 #[derive(Debug, Clone)]
 pub struct Machine {
-    /// Its disks, and the list of their members.
+    /// Where it shows its disks and keeps what says which are its pools'
+    /// members.
     pub places: Places,
     /// `/etc/hostid`, which `atomos-init` writes at every start, of the
     /// machine's ID, and which ZFS writes into every label of a pool the
