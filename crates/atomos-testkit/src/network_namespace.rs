@@ -89,12 +89,12 @@ use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{AddressFamily as SocketFamily, RecvFlags, SocketType, Waiting};
 use atomos_syscall_process::thread::UnshareFlags;
-use atomos_test_harness::{Failed, Threads, Trial};
 use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL};
 use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
 use netlink_packet_route::link::{LinkFlags, LinkMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
+use crate::namespaces::{self, Failure, harnessed};
 use crate::timeout::Timeout;
 
 /// The port a resolver is asked on (RFC 1035, 4.2).
@@ -157,13 +157,16 @@ pub struct Error {
     pub why: String,
 }
 
+impl From<Failure> for Error {
+    fn from(Failure { step, why }: Failure) -> Self {
+        Self { step, why }
+    }
+}
+
 /// What turns a failure of `step` into an [`Error`].
 fn failed<E: std::error::Error>(step: impl Into<String>) -> impl FnOnce(E) -> Error {
-    let step = step.into();
-    move |error| Error {
-        step,
-        why: atomos_error::said(&error),
-    }
+    let failed = namespaces::failed(step);
+    move |error| Error::from(failed(error))
 }
 
 /// One test of a target [`run`] runs: its name, as libtest lists it, and its
@@ -201,25 +204,6 @@ pub fn administered(tests: &[Test]) -> ExitCode {
     harnessed(tests, administering)
 }
 
-/// libtest's arguments read, the network `entered` -- unless the tests are
-/// only listed -- and `tests` run by the harness of decision 0104.
-fn harnessed(tests: &[Test], entered: impl FnOnce() -> Result<(), Error>) -> ExitCode {
-    atomos_test_harness::main(Threads::Asked, |arguments| {
-        let entered = if arguments.lists() { Ok(()) } else { entered() };
-        tests
-            .iter()
-            .map(|test| {
-                let (entered, body) = (entered.clone(), test.body);
-                Trial::test(test.name, move || {
-                    entered.map_err(|why| Failed::from(atomos_error::said(&why)))?;
-                    body();
-                    Ok(())
-                })
-            })
-            .collect()
-    })
-}
-
 /// The calling process, which has no other thread yet, given a user and a
 /// network namespace of its own, the loopback up with `resolvers` and `own`
 /// on it -- addresses of the machine's own, on which nothing listens --
@@ -254,13 +238,7 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
     }
     // Every capability given up while this is the one thread, so that the
     // threads made below hold none either: accepting needs none.
-    let none = atomos_syscall::thread::CapabilitySet::empty();
-    atomos_syscall::thread::set_capabilities(atomos_syscall::thread::CapabilitySets {
-        effective: none,
-        permitted: none,
-        inheritable: none,
-    })
-    .map_err(failed("its capabilities given up"))?;
+    namespaces::capabilities_given_up()?;
     for (listener, resolver) in listening {
         std::thread::spawn(move || served(&listener, resolver));
     }
@@ -288,19 +266,7 @@ fn administering() -> Result<(), Error> {
 /// the kernel of the namespace, asked over route netlink, and the
 /// loopback's index.
 fn loopback_up() -> Result<(Rtnetlink, u32), Error> {
-    let (user, group) = (
-        atomos_syscall::process::geteuid().as_raw(),
-        atomos_syscall::process::getegid().as_raw(),
-    );
-    atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNET)
-        .map_err(failed("a user and a network namespace"))?;
-    for (file, written) in [
-        ("/proc/self/setgroups", "deny".to_owned()),
-        ("/proc/self/uid_map", format!("{user} {user} 1")),
-        ("/proc/self/gid_map", format!("{group} {group} 1")),
-    ] {
-        std::fs::write(file, written).map_err(failed(file))?;
-    }
+    namespaces::mapped(UnshareFlags::NEWNET, "a user and a network namespace")?;
     loopback()
 }
 

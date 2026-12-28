@@ -137,6 +137,7 @@ pub mod linked;
 pub mod listening;
 pub mod logind;
 pub mod measured;
+mod namespaces;
 pub mod network_namespace;
 pub mod oracle;
 pub mod own_time;
