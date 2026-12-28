@@ -19,7 +19,8 @@ use std::time::Duration;
 
 use atomos_directories::{Base, Directories, Variable};
 use atomos_output::Output;
-use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+use atomos_syscall_process::replacement::{Attributes, Existing, Name, exchanged, moved, replace};
+use atomos_syscall_process::temporary::TemporaryDirectory;
 use jiff::Timestamp;
 
 use crate::process::Program;
@@ -615,13 +616,28 @@ pub enum Failed {
         #[source]
         unmatched: toolchain::Unmatched,
     },
-    /// The program the timers run is not this one: where this one keeps
-    /// its snapshots elsewhere, the timers refresh a place no run reads.
+    /// The program the timers run is built from other schedule code than
+    /// this one ([`CODE`], as the install recorded it beside that program):
+    /// its refreshes write what this program may not read, and read a
+    /// checkout as another line does.
     #[error(
-        "the timers run {}, which is not this program: reinstall them with cargo xtask schedule install",
+        "the timers run {}, built from other schedule code than this program: {diverging} differ; install them anew from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's: cargo xtask schedule install",
+        installed.display()
+    )]
+    Outdated {
+        /// The program the timers run.
+        installed: PathBuf,
+        /// The files of the schedule's code that differ, said.
+        diverging: String,
+    },
+    /// The program the timers run keeps no record of the schedule's code
+    /// it was built from beside it: an older program installed it, or an
+    /// install stopped before it laid the record.
+    #[error(
+        "the timers run {}, which keeps no record of the schedule's code it was built from beside it -- an older program installed it, or an install stopped before the record: reinstall them from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's: cargo xtask schedule install",
         .0.display()
     )]
-    Outdated(PathBuf),
+    Unrecorded(PathBuf),
     /// This program is not built from the schedule's code a checkout
     /// holds: installed, its timers would read that checkout's declarations as
     /// another line wrote them.
@@ -639,7 +655,7 @@ pub enum Failed {
     /// where the engine's key or the verifier's word changed, the timers'
     /// refreshes fail, and the snapshot goes stale a day later.
     #[error(
-        "the timers' verifier {} is not the one this checkout builds: reinstall them with cargo xtask schedule install",
+        "the timers' verifier {} is not the one this checkout builds: reinstall them from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's: cargo xtask schedule install",
         .0.display()
     )]
     VerifierOutdated(PathBuf),
@@ -743,8 +759,10 @@ pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <
     \x20                the same, the index entries of the crates the checkout's adopted code\n\
     \x20                follows recorded and kept, fetched with the Rust release it pins; a\n\
     \x20                checkout whose manifests or pin cannot be read fails it\n\
-    \x20 check <job>    whether the snapshot the job keeps is current, and its timer runs this\n\
-    \x20                program; exit 1 where either is not\n\
+    \x20 check <job>    whether the snapshot the job keeps is current and in the form this\n\
+    \x20                program reads, and its timer runs a program built from this one's\n\
+    \x20                schedule code, by the record the install laid beside it; exit 1 where\n\
+    \x20                one is not\n\
     \x20 check advisory-snapshot <checkout>\n\
     \x20                the same, and whether it keeps the index entry of every release the\n\
     \x20                checkout's adopted code follows, each named; exit 1 where one is not,\n\
@@ -762,7 +780,8 @@ pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <
     \x20                whether this program is built from the schedule's code the checkout\n\
     \x20                holds; exit 1, naming each file that differs, where it is not\n\
     \x20 install        this machine's jobs as systemd user timers, the task program copied\n\
-    \x20                to ~/.local/libexec/atomos so that no checkout need stay in place\n";
+    \x20                to ~/.local/libexec/atomos so that no checkout need stay in place,\n\
+    \x20                the schedule's code it was built from recorded beside it\n";
 
 /// `cargo xtask schedule`: what the process exits with.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
@@ -916,6 +935,17 @@ const LIBEXEC: &str = ".local/libexec/atomos";
 /// The program the timers run, in [`LIBEXEC`].
 const INSTALLED: &str = "atomos-xtask";
 
+/// The record of the schedule's code the program the timers run was built
+/// from, beside it in `~/.local/libexec/atomos`: a directory holding each
+/// file of [`CODE`] by its path, laid by `cargo xtask schedule install` and
+/// read by a tree's `schedule check`. The files themselves rather than a
+/// digest of them: a copy is compared by [`diverging`], the one comparison
+/// `schedule code <checkout>` makes, and names each file that differs,
+/// where a digest says only that one does -- and would be a program's to
+/// make, coreutils' `sha256sum`, the driver linking no maker of one
+/// (decision 0200).
+pub const RECORD: &str = "atomos-xtask.code";
+
 /// What an install before this one left there and nothing runs any more:
 /// the advisory snapshot's Python job, whose units the install replaces.
 const SUPERSEDED: &[&str] = &["advisory-snapshot.py"];
@@ -940,10 +970,16 @@ fn built_from(checkout: &Path, output: &Output) -> Result<(), Failed> {
 }
 
 /// `kind`'s snapshot judged, `current` its verdict, and the program its
-/// timer runs held to be this one: a timer that runs another refreshes what
-/// that one reads, and a run of this one goes red a day later with nothing
-/// to say why. The toolchain's says the candidate it records, and holds
-/// the timers' verifier to this checkout's.
+/// timer runs held to be built from this one's schedule code ([`CODE`]),
+/// by the record the install laid beside it ([`RECORD`]): a timer that
+/// runs another refreshes what that one reads, in its form, and a run of
+/// this one goes red with nothing to say why. Its code, not its bytes: a
+/// program built from the same files in another checkout is another file
+/// (the checkout's path is in it), and the same schedule. Run by a tree's
+/// program, it says whether the installed one is that tree's schedule; by
+/// the installed copy, it holds the copy to its own record. The
+/// toolchain's says the candidate it records, and holds the timers'
+/// verifier to this checkout's.
 fn checked(
     kind: Kind,
     current: Result<snapshot::Current, snapshot::NotCurrent>,
@@ -968,8 +1004,8 @@ fn checked(
         return Ok(());
     };
     let installed = home.join(LIBEXEC).join(INSTALLED);
-    let theirs = match std::fs::read(&installed) {
-        Ok(bytes) => bytes,
+    match std::fs::metadata(&installed) {
+        Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             output.note("no timer refreshes it here: cargo xtask schedule install installs them");
             return Ok(());
@@ -980,20 +1016,97 @@ fn checked(
                 source,
             });
         }
-    };
-    let program = std::env::current_exe().map_err(Failed::Program)?;
-    let ours = std::fs::read(&program).map_err(Failed::Program)?;
-    if theirs != ours {
-        return Err(Failed::Outdated(installed));
+    }
+    let record = installed.with_file_name(RECORD);
+    match std::fs::metadata(&record) {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(Failed::Unrecorded(installed));
+        }
+        Err(source) => {
+            return Err(Failed::Unread {
+                path: record,
+                source,
+            });
+        }
+    }
+    let diverging = diverging(&record);
+    if !diverging.is_empty() {
+        return Err(Failed::Outdated {
+            installed,
+            diverging: diverging.join(", "),
+        });
     }
     output.note(&format!(
-        "its timer runs this program, {}",
-        installed.display()
+        "its timer runs {}, built from this program's schedule code, its {} files the same",
+        installed.display(),
+        CODE.len()
     ));
     if kind == Kind::Toolchain {
+        let program = std::env::current_exe().map_err(Failed::Program)?;
         verified(&program, &installed, output)?;
     }
     Ok(())
+}
+
+/// The schedule's code this program was built from ([`CODE`]) laid in
+/// `libexec`, beside the copy the timers run, as [`RECORD`]: each file by
+/// its path, as [`diverging`] reads a checkout. Laid whole under a name of
+/// its own and put in the record's place in one step -- exchanged with the
+/// record before, which then goes with that name, or moved into a name
+/// none holds (§5d rule 52) -- so that a check meets the old record or the
+/// new, never half of one. What an install stopped before its exchange left
+/// under such a name goes first, and one that cannot be removed fails the
+/// install with its name. The names are not synced: a record lost
+/// to a crash is said by the check, and the install laid again.
+fn record(libexec: &Path) -> Result<(), Failed> {
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    let written = |path: &Path| {
+        let path = path.to_owned();
+        move |source| Failed::Written { path, source }
+    };
+    let target = libexec.join(RECORD);
+    let prefix = format!(".{RECORD}-");
+    let unread = |source| Failed::Unread {
+        path: libexec.to_owned(),
+        source,
+    };
+    for left in std::fs::read_dir(libexec).map_err(unread)? {
+        let left = left.map_err(unread)?;
+        if left.file_name().to_string_lossy().starts_with(&prefix) {
+            std::fs::remove_dir_all(left.path()).map_err(|source| Failed::Removed {
+                path: left.path(),
+                source,
+            })?;
+        }
+    }
+    let laying = TemporaryDirectory::new_in(libexec, &prefix).map_err(written(&target))?;
+    std::fs::set_permissions(laying.path(), std::fs::Permissions::from_mode(0o755))
+        .map_err(written(&target))?;
+    for (path, bytes) in CODE {
+        let file = laying.path().join(path);
+        std::fs::create_dir_all(atomos_syscall_process::replacement::directory_of(&file))
+            .map_err(written(&target))?;
+        replace(
+            &file,
+            Attributes::mode(0o644),
+            Existing::Refused,
+            |mut file| file.write_all(bytes),
+        )
+        .map_err(written(&target))?;
+    }
+    // The temporary name holds the record before, which goes with it;
+    // where there was none, the new one takes the name.
+    match exchanged(Name::path(laying.path()), Name::path(&target)) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => moved(
+            Name::path(laying.path()),
+            Name::path(&target),
+            Existing::Refused,
+        ),
+        exchanged => exchanged,
+    }
+    .map_err(written(&target))
 }
 
 /// The verifier the timers run, beside `installed`, held to the one this
@@ -1043,6 +1156,8 @@ fn compared(release: &str, places: &Places, output: &Output) -> Result<(), Faile
     ) else {
         return Err(Failed::Unverifiable);
     };
+    // Its records kept, read and written in the form this program reads.
+    snapshot::formed(Kind::Toolchain, &place)?;
     let installed = rustup
         .join("toolchains")
         .join(format!("{release}-{}", atomos_toolchain_file::TARGET));
@@ -1071,7 +1186,9 @@ fn compared(release: &str, places: &Places, output: &Output) -> Result<(), Faile
 }
 
 /// This machine's jobs installed for the person: the running task program
-/// and the toolchain snapshot's verifier copied to `~/.local/libexec/atomos`, each job's units written to
+/// and the toolchain snapshot's verifier copied to `~/.local/libexec/atomos`,
+/// the schedule's code the program was built from recorded beside them
+/// ([`record`]), each job's units written to
 /// `$XDG_CONFIG_HOME/systemd/user`, and their timers started; what an
 /// install before it left that nothing runs any more, removed.
 fn install(places: &Places, output: &Output) -> Result<(), Failed> {
@@ -1111,6 +1228,7 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
         )
         .map_err(written(&to))?;
     }
+    record(&libexec)?;
     for (path, text) in installed(&libexec, &units) {
         std::fs::write(&path, text).map_err(written(&path))?;
     }
@@ -1609,6 +1727,110 @@ mod tests {
             )
         );
         super::built_from(&workspace, &output).expect("this workspace's");
+    }
+
+    /// Verifies: REQ-CI-6147. Technique: state transition testing over the
+    /// record -- none, one laid, one of an older line laid over, a place
+    /// that cannot hold one. Oracle: specification -- each file of the
+    /// schedule's code by its path, as this program was built from it; the
+    /// record before replaced whole, nothing of it or of the laying left;
+    /// a failure said with the record's path.
+    #[test]
+    fn the_install_records_the_schedule_s_code_whole_beside_the_program() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let libexec = directory.path().join("libexec");
+        std::fs::create_dir_all(&libexec).expect("made");
+        let record = libexec.join(super::RECORD);
+        super::record(&libexec).expect("laid");
+        assert_eq!(super::diverging(&record), Vec::<String>::new());
+        for (path, bytes) in super::CODE {
+            assert_eq!(std::fs::read(record.join(path)).expect("recorded"), bytes);
+        }
+        let mode =
+            |path: &Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o7777;
+        assert_eq!(mode(&record), 0o755);
+        assert_eq!(mode(&record.join(super::CODE[0].0)), 0o644);
+        // One of an older line, with a file the schedule no longer has.
+        std::fs::write(
+            record.join("crates/atomos-ci/src/adopted.rs"),
+            "//! an older reader\n",
+        )
+        .expect("written");
+        std::fs::write(record.join("an older file"), "").expect("written");
+        assert_eq!(
+            super::diverging(&record),
+            ["crates/atomos-ci/src/adopted.rs".to_owned()]
+        );
+        super::record(&libexec).expect("laid again");
+        assert_eq!(super::diverging(&record), Vec::<String>::new());
+        assert!(!record.join("an older file").exists());
+        let names: Vec<String> = std::fs::read_dir(&libexec)
+            .expect("listed")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(names, [super::RECORD]);
+        // What an install stopped before its exchange left goes.
+        let left = libexec.join(format!(".{}-0123456789abcdef", super::RECORD));
+        std::fs::create_dir_all(left.join("crates")).expect("made");
+        super::record(&libexec).expect("laid again");
+        assert!(!left.exists());
+        assert_eq!(super::diverging(&record), Vec::<String>::new());
+    }
+
+    /// What the install cannot sweep, read or lay fails it with the name,
+    /// never left unsaid: a leftover it may not remove (one an install by
+    /// another user left), a place it may not list, one it may not write.
+    #[test]
+    fn the_install_fails_naming_what_it_cannot_sweep_read_or_lay() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let libexec = directory.path().join("libexec");
+        std::fs::create_dir_all(&libexec).expect("made");
+        let set = |path: &Path, mode: u32| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
+        };
+        let failed =
+            |libexec: &Path| atomos_error::said(&super::record(libexec).expect_err("refused"));
+        let left = libexec.join(format!(".{}-0123456789abcdef", super::RECORD));
+        let held = left.join("crates");
+        std::fs::create_dir_all(&held).expect("made");
+        std::fs::write(held.join("lib.rs"), "").expect("written");
+        set(&held, 0o500);
+        let said = failed(&libexec);
+        set(&held, 0o755);
+        assert!(
+            said.starts_with(&format!("{} could not be removed: ", left.display())),
+            "{said}"
+        );
+        assert!(left.exists());
+        assert!(!libexec.join(super::RECORD).exists());
+        std::fs::remove_dir_all(&left).expect("removed");
+        set(&libexec, 0o300);
+        let said = failed(&libexec);
+        set(&libexec, 0o755);
+        assert!(
+            said.starts_with(&format!("{} could not be read: ", libexec.display())),
+            "{said}"
+        );
+        set(&libexec, 0o500);
+        let said = failed(&libexec);
+        set(&libexec, 0o755);
+        assert!(
+            said.starts_with(&format!(
+                "{} could not be written: ",
+                libexec.join(super::RECORD).display()
+            )),
+            "{said}"
+        );
+        assert!(!libexec.join(super::RECORD).exists());
+        super::record(&libexec).expect("laid");
     }
 
     /// The code of a Rust file of [`super::CODE`]: its lines up to its first

@@ -502,6 +502,92 @@ fn the_toolchain_s_stable_releases_are_kept_with_their_days_and_the_candidate_be
     );
 }
 
+/// Verifies: REQ-CI-6146, REQ-CI-6147. Technique: scenario -- the state
+/// every build VM was in on 2026-12-28: a toolchain snapshot an older
+/// installed program refreshed (its list undated, no form said) and no
+/// record of the code beside that program; then the install and the
+/// refresh the check names. Oracle: the brief schedulerenewed: the
+/// check names the older program and the install, never a count of
+/// versions; after both it passes, the place in this program's form.
+#[test]
+fn a_snapshot_an_older_program_wrote_is_named_so_until_the_install_renews_it() {
+    let home = Home::new();
+    let rustup = home.path("rustup");
+    let place = rustup.join("atomos-toolchain-snapshot");
+    let environment = [("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))];
+    let stamp = Run::new("date")
+        .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
+        .output()
+        .expect("date ran");
+    std::fs::create_dir_all(&place).expect("made");
+    std::fs::write(place.join("atomos-refreshed"), &stamp.stdout).expect("stamped");
+    std::fs::write(place.join("stable"), "1.91.0\n1.92.0\n").expect("written");
+    let libexec = home.path("home/.local/libexec/atomos");
+    std::fs::create_dir_all(&libexec).expect("made");
+    std::fs::write(libexec.join("atomos-xtask"), "an older program").expect("written");
+    let check = || {
+        home.run(
+            &["schedule", "check", "toolchain-snapshot"],
+            &environment,
+            &[],
+        )
+    };
+    let said = check();
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "the toolchain snapshot in {} was written by an older program, which says no form, \
+             and this one reads form {}: run cargo xtask schedule install from a checkout of \
+             the live head -- develop, or the newest line QA has pinned -- never a lane's, then \
+             cargo xtask schedule run toolchain-snapshot",
+            place.display(),
+            atomos_ci::snapshot::TOOLCHAIN_FORM
+        )),
+        "{}",
+        said.all
+    );
+    let said = home.install(&[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let said = home.run_as(
+        &libexec.join("atomos-xtask"),
+        &["schedule", "run", "toolchain-snapshot"],
+        &environment,
+        &[],
+    );
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let cargo = home.path("bin/cargo");
+    let said = home.run(
+        &["schedule", "check", "toolchain-snapshot"],
+        &[
+            environment[0],
+            ("CARGO", cargo.to_str().expect("a UTF-8 path")),
+        ],
+        &[],
+    );
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "its timer runs {}, built from this program's schedule code",
+            libexec.join("atomos-xtask").display()
+        )),
+        "{}",
+        said.all
+    );
+    assert_eq!(
+        std::fs::read_to_string(place.join("stable")).expect("kept"),
+        "1.91.0 2025-10-30\n1.92.0 2025-12-11\n"
+    );
+    // Its form said with the moment of its stamp.
+    assert_eq!(
+        std::fs::read_to_string(place.join("atomos-form")).expect("its form said"),
+        format!(
+            "{} {}",
+            atomos_ci::snapshot::TOOLCHAIN_FORM,
+            std::fs::read_to_string(place.join("atomos-refreshed")).expect("stamped")
+        )
+    );
+}
+
 /// Verifies: REQ-CI-15, REQ-CI-20. Technique: fault injection -- the
 /// stable release believed, then the list of Rust's manifests refused by
 /// its server, or not asked for at all: curl along PATH alone, and taken
@@ -648,6 +734,20 @@ fn the_toolchain_installed_for_a_release_is_held_to_its_signed_record() {
     assert_eq!(said.code, Some(3), "{}", said.all);
     assert!(
         said.all.contains("stable is no Rust release"),
+        "{}",
+        said.all
+    );
+    // The snapshot refreshed since by a program older than its form: its
+    // records are neither read nor written (REQ-CI-6146).
+    std::fs::remove_file(rustup.join("atomos-toolchain-snapshot/atomos-form")).expect("removed");
+    installed(&rustup, "1.92.0", 'a');
+    let said = check("1.92.0", &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "the toolchain snapshot in {} was written by an older program, which says no form",
+            rustup.join("atomos-toolchain-snapshot").display()
+        )),
         "{}",
         said.all
     );
@@ -857,8 +957,9 @@ fn the_check_holds_the_timers_verifier_to_the_one_this_checkout_builds() {
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all.contains(&format!(
-            "the timers' verifier {} is not the one this checkout builds: reinstall them with \
-             cargo xtask schedule install",
+            "the timers' verifier {} is not the one this checkout builds: reinstall them from \
+             a checkout of the live head -- develop, or the newest line QA has pinned -- never \
+             a lane's: cargo xtask schedule install",
             libexec.join("atomos-manual-build").display()
         )),
         "{}",
@@ -888,9 +989,10 @@ fn the_check_holds_the_timers_verifier_to_the_one_this_checkout_builds() {
 }
 
 /// Verifies: REQ-CI-19. Technique: state transition testing over the
-/// install: none, this program's, another's, one that cannot be read; a
-/// predecessor present, absent, not removable. Oracle: specification --
-/// the check's verdict and what it says, the predecessor's presence.
+/// install: none, none findable without a home, this program's, a place
+/// where the program cannot be looked for; a predecessor present, absent,
+/// not removable. Oracle: specification -- the check's verdict and what it
+/// says, the predecessor's presence.
 #[test]
 fn the_check_holds_the_timers_program_to_this_one_and_install_removes_its_predecessor() {
     let home = Home::new();
@@ -924,28 +1026,21 @@ fn the_check_holds_the_timers_program_to_this_one_and_install_removes_its_predec
     let said = home.install(&[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
     assert!(!predecessor.exists(), "the Python job is removed");
+    let installed = libexec.join("atomos-xtask");
     let said = check(&[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
     assert!(
-        said.all.contains("its timer runs this program, "),
-        "{}",
-        said.all
-    );
-    // A program of an earlier install: the timers refresh what it reads.
-    let installed = libexec.join("atomos-xtask");
-    std::fs::write(&installed, "an earlier build").expect("written");
-    let said = check(&[]);
-    assert_eq!(said.code, Some(1), "{}", said.all);
-    assert!(
         said.all.contains(&format!(
-            "the timers run {}, which is not this program: reinstall them with cargo xtask schedule install",
-            installed.display()
+            "its timer runs {}, built from this program's schedule code, its {} files the same",
+            installed.display(),
+            atomos_ci::schedule::CODE.len()
         )),
         "{}",
         said.all
     );
-    std::fs::remove_file(&installed).expect("removed");
-    std::fs::create_dir(&installed).expect("made");
+    // A place where the program cannot be looked for.
+    std::fs::remove_dir_all(&libexec).expect("removed");
+    std::fs::write(&libexec, "a file").expect("written");
     let said = check(&[]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
@@ -954,7 +1049,7 @@ fn the_check_holds_the_timers_program_to_this_one_and_install_removes_its_predec
         "{}",
         said.all
     );
-    std::fs::remove_dir(&installed).expect("removed");
+    std::fs::remove_file(&libexec).expect("removed");
     // A predecessor that is no file: said, and the install stops.
     std::fs::create_dir_all(predecessor.join("kept")).expect("made");
     let said = home.install(&[], &[]);
@@ -965,6 +1060,89 @@ fn the_check_holds_the_timers_program_to_this_one_and_install_removes_its_predec
         "{}",
         said.all
     );
+}
+
+/// Verifies: REQ-CI-6147. Technique: state transition testing over the
+/// record beside the program the timers run: this program's code; the
+/// program another build of it; a record of an older line, one file
+/// differing; no record; one that cannot be looked at; laid again by the
+/// install. Oracle: specification -- the check's verdict and what it says:
+/// the code compared, never the program's bytes, and each differing file
+/// named.
+#[test]
+fn the_check_holds_the_record_of_the_timers_program_to_this_one_s_code() {
+    let home = Home::new();
+    let cargo_home = home.path("home/.cargo");
+    let environment = [("CARGO_HOME", cargo_home.to_str().expect("a UTF-8 path"))];
+    let said = home.run(&["schedule", "run", "advisory-snapshot"], &[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let check = || {
+        home.run(
+            &["schedule", "check", "advisory-snapshot"],
+            &environment,
+            &[],
+        )
+    };
+    let said = home.install(&[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let libexec = home.path("home/.local/libexec/atomos");
+    let installed = libexec.join("atomos-xtask");
+    // Another build of the same schedule code -- the same files built in
+    // another checkout, whose path is in it -- is the same schedule.
+    std::fs::write(&installed, "another build of the same code").expect("written");
+    let said = check();
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    // An install from an older line, whose reader of the snapshot differs:
+    // the timers refresh what it reads, in its form.
+    let record = libexec.join(atomos_ci::schedule::RECORD);
+    std::fs::write(
+        record.join("crates/atomos-ci/src/snapshot/mod.rs"),
+        "//! an older reader\n",
+    )
+    .expect("written");
+    let said = check();
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "the timers run {}, built from other schedule code than this program: \
+             crates/atomos-ci/src/snapshot/mod.rs differ; install them anew from a checkout of \
+             the live head -- develop, or the newest line QA has pinned -- never a lane's: cargo \
+             xtask schedule install",
+            installed.display()
+        )),
+        "{}",
+        said.all
+    );
+    // An install by a program older than the record: none beside it.
+    std::fs::remove_dir_all(&record).expect("removed");
+    let said = check();
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "the timers run {}, which keeps no record of the schedule's code it was built from \
+             beside it -- an older program installed it, or an install stopped before the \
+             record: reinstall them from a checkout of the live head -- develop, or the newest \
+             line QA has pinned -- never a lane's: cargo xtask schedule install",
+            installed.display()
+        )),
+        "{}",
+        said.all
+    );
+    // A record that cannot be looked at: a link to itself.
+    std::os::unix::fs::symlink(&record, &record).expect("linked");
+    let said = check();
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all
+            .contains(&format!("{} could not be read: ", record.display())),
+        "{}",
+        said.all
+    );
+    std::fs::remove_file(&record).expect("removed");
+    // Renewed by the install: the record laid again, and the check passes.
+    let said = home.install(&[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert_eq!(check().code, Some(0));
 }
 
 /// Verifies: REQ-CI-6, REQ-CI-650. Technique: scenario -- the program
