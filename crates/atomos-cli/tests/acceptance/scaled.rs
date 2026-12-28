@@ -75,7 +75,7 @@ pub(crate) const DENSE: Monitor = Monitor {
 };
 
 /// The same mode on a monitor whose density asks for a scale of 1.
-const PLAIN: Monitor = Monitor {
+pub(crate) const PLAIN: Monitor = Monitor {
     pixels: (1920, 1200),
     millimetres: (520, 330),
 };
@@ -138,7 +138,7 @@ fn body(picture: &Picture) -> Option<Edges> {
 
 /// A logical length or place in the monitor's pixels at [`SCALE`], the
 /// nearer pixel where it falls between two.
-const fn scaled(logical: usize) -> usize {
+pub(crate) const fn scaled(logical: usize) -> usize {
     (logical * SCALE.0 + SCALE.1 / 2) / SCALE.1
 }
 
@@ -163,7 +163,7 @@ fn pixel(at: usize) -> u32 {
 }
 
 /// The Calculator's identifier, its name on the session bus.
-fn calculator() -> &'static str {
+pub(crate) fn calculator() -> &'static str {
     atomos_programs::desktop()
         .into_iter()
         .find(|program| program.name == APP)
@@ -195,7 +195,7 @@ fn held_to_its_reference(shown: &Picture, name: &str) {
 /// `shown` without the bar's clock at [`SCALE`]: the date and the time of
 /// day, which no reference can hold, painted black on the black bar, as
 /// `desktop::timeless` leaves out [`CLOCK`] at the scale of 1.
-fn clock_left_out(shown: &Picture) -> Picture {
+pub(crate) fn clock_left_out(shown: &Picture) -> Picture {
     let [left, top, right, bottom] = CLOCK.map(scaled);
     let mut shown = shown.clone();
     for row in top..bottom.min(shown.height) {
@@ -208,7 +208,7 @@ fn clock_left_out(shown: &Picture) -> Picture {
 
 /// The EDID QEMU 10.0.13 makes of [`DENSE`], as the machine's kernel
 /// hands it over (the module's fixture).
-const DENSE_EDID: &[u8] = include_bytes!(
+pub(crate) const DENSE_EDID: &[u8] = include_bytes!(
     "../../../../fuzz/corpus/read_edid/qemu-10.0.13-virtio-gpu-1920x1200-300x190.edid"
 );
 
@@ -377,7 +377,7 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
 }
 
 /// The screen once it is still and shows a window, `what`.
-fn drawn(machine: &Machine, what: &str) -> Picture {
+pub(crate) fn drawn(machine: &Machine, what: &str) -> Picture {
     let shown = settled(machine, what);
     assert!(
         shown.share_of(BACKGROUND, 2) < 0.95,
