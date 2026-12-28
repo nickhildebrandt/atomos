@@ -418,7 +418,8 @@ mod tests {
     /// A memory file of the name `name`, holding `bytes`, sealed with
     /// `seals`.
     fn sealed(name: &str, bytes: &[u8], seals: SealFlags) -> std::fs::File {
-        let file = fs::memfd_create(name, MemfdFlags::ALLOW_SEALING).expect("a memory file");
+        let file = fs::memfd_create(name, MemfdFlags::ALLOW_SEALING)
+            .expect("a memory file");
         let mut file = std::fs::File::from(file);
         file.write_all(bytes).expect("its bytes");
         fs::fcntl_add_seals(&file, seals).expect("its seals");

@@ -895,7 +895,8 @@ mod tests {
     /// shrinking, as `mm` maps one -- what a file of the verified layer's
     /// mapping stands for on a host, which has none.
     fn a_mapping_of(bytes: &[u8]) -> mm::Mapping {
-        let file = fs::memfd_create("mapping", MemfdFlags::ALLOW_SEALING).expect("a memory file");
+        let file = fs::memfd_create("mapping", MemfdFlags::ALLOW_SEALING)
+            .expect("a memory file");
         let mut written = std::fs::File::from(file);
         written.write_all(bytes).expect("its bytes");
         fs::fcntl_add_seals(&written, SealFlags::WRITE | SealFlags::SHRINK).expect("its seals");
