@@ -413,6 +413,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-objects",
  "hex",
+ "serde",
  "thiserror",
 ]
 
@@ -1839,6 +1840,7 @@ dependencies = [
 name = "atomos-objects"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "thiserror",
 ]
 
