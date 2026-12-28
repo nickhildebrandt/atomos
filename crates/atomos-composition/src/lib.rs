@@ -48,12 +48,16 @@
 //!   realisation a pure function of its resource and what it reads through
 //!   one [`realise::View`], every read recorded and held to the resource's
 //!   footprint ([`realise::Realisers::realise`], roadmap M3.137).
+//! - [`UnitRealiser`], [`DropInRealiser`], [`EnablementRealiser`]: units,
+//!   their drop-ins and their links realised, one writer of a unit's text
+//!   ([`unit_text`]; roadmap M3.142).
 
 #![forbid(unsafe_code)]
 
 mod accounts;
 mod declaration;
 mod effect;
+pub mod escaping;
 mod footprint;
 mod kernel;
 mod met;
@@ -70,6 +74,7 @@ mod record_term;
 pub mod resource;
 mod socket;
 mod term;
+mod units;
 
 pub use accounts::{Accounts, NoAccounts};
 pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resource};
@@ -93,3 +98,4 @@ pub use socket::{
     AbstractName, Endpoint, InetSocket, NetworkNamespace, Port, Sharing, SocketKey, SocketPath,
     Transport, UnixType,
 };
+pub use units::{DropInRealiser, EnablementRealiser, UnitRealiser, Unsayable, unit_text};

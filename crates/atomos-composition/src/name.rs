@@ -244,6 +244,12 @@ impl SectionName {
     pub fn read(text: &str) -> Result<Self, Invalid> {
         identifier(text, "section name").map(Self)
     }
+
+    /// A section of this crate's own, named in its source as [`Self::read`]
+    /// takes it (`Service`): its tests read every one.
+    pub(crate) fn built(text: &'static str) -> Self {
+        Self(text.to_owned())
+    }
 }
 
 /// A directive's name in systemd's unit syntax (`ExecStart`, `User`), by
@@ -261,6 +267,12 @@ impl DirectiveName {
     /// [`Invalid`] for a text that is not such a name.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         identifier(text, "directive name").map(Self)
+    }
+
+    /// A directive of this crate's own, named in its source as
+    /// [`Self::read`] takes it (`User`): its tests read every one.
+    pub(crate) fn built(text: &'static str) -> Self {
+        Self(text.to_owned())
     }
 }
 
@@ -338,6 +350,36 @@ impl UnitType {
             Self::Scope => "scope",
         }
     }
+
+    /// The section a unit of the type reads beside `[Unit]` and
+    /// `[Install]` (systemd.unit(5)): none for a target and a device, which
+    /// have none of their own.
+    #[must_use]
+    pub fn section(self) -> Option<&'static str> {
+        match self {
+            Self::Service => Some("Service"),
+            Self::Socket => Some("Socket"),
+            Self::Mount => Some("Mount"),
+            Self::Automount => Some("Automount"),
+            Self::Swap => Some("Swap"),
+            Self::Path => Some("Path"),
+            Self::Timer => Some("Timer"),
+            Self::Slice => Some("Slice"),
+            Self::Scope => Some("Scope"),
+            Self::Target | Self::Device => None,
+        }
+    }
+
+    /// Whether systemd starts processes for a unit of the type, its own
+    /// section saying how they run (systemd.exec(5): "service, socket, mount
+    /// and swap units"); a scope's processes are started by another.
+    #[must_use]
+    pub fn executes(self) -> bool {
+        matches!(
+            self,
+            Self::Service | Self::Socket | Self::Mount | Self::Swap
+        )
+    }
 }
 
 /// A systemd unit's name, always with its type's suffix
@@ -387,6 +429,21 @@ impl UnitName {
             return Err(refused("its prefix is empty or it holds more than one @"));
         }
         Ok(Self(name))
+    }
+
+    /// The name of the file systemd loads it from when no file of its own
+    /// name is there: a template's instance's (`getty@tty1.service`) its
+    /// template's (`getty@.service`), any other unit's its own
+    /// (systemd.unit(5), "Description").
+    #[must_use]
+    pub fn file(&self) -> Self {
+        match self.0.split_once('@') {
+            Some((prefix, rest)) if !rest.starts_with('.') => {
+                let suffix = rest.rsplit_once('.').map_or("", |(_, suffix)| suffix);
+                Self(format!("{prefix}@.{suffix}"))
+            }
+            _ => self.clone(),
+        }
     }
 
     /// Its type, by its suffix.
@@ -929,6 +986,25 @@ mod tests {
             SectionName::read(&"S".repeat(256)).map_err(|error| error.what),
             Err("section name")
         );
+    }
+
+    /// Verifies: REQ-RESOURCE-53. Technique: partition. Oracle: specification.
+    ///
+    /// The classes of a unit's name -- a template's instance, its dots
+    /// among them, a template, a plain unit -- and the file systemd loads
+    /// each from (systemd.unit(5), "Description").
+    #[test]
+    fn a_unit_is_loaded_from_its_own_file_or_its_template_s() {
+        for (text, file) in [
+            ("getty@tty1.service", "getty@.service"),
+            ("a@b.c.socket", "a@.socket"),
+            ("getty@.service", "getty@.service"),
+            ("nftables.service", "nftables.service"),
+        ] {
+            let unit = UnitName::read(text)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            assert_eq!(unit.file().text(), file, "{text}");
+        }
     }
 
     /// Verifies: REQ-RESOURCE-1, REQ-RESOURCE-2. Technique: metamorphic (with

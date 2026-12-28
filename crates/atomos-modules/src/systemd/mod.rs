@@ -50,16 +50,18 @@ mod targets;
 mod timers;
 mod user;
 
-mod escaping;
 mod sayable;
 // A package's services of a person's, confined by a drop-in.
 mod user_daemon;
 
 use std::fmt::Write as _;
 
+use atomos_composition::ResourceKind;
+use atomos_composition::escaping::{command_line, listed, quoted};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
 use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
+use atomos_modulekit::declare::Base;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
@@ -74,7 +76,6 @@ use atomos_program_manifest::{
 
 use crate::systemfile::{self, SystemFile};
 use drop_ins::unloadable;
-use escaping::{command_line, listed, quoted};
 use sayable::{left_behind, unsayable};
 
 pub use accepting::{Accepting, Address, Answers};
@@ -241,9 +242,10 @@ pub enum Starts {
 }
 
 /// What a condition checks, `value`, as the unit says it: a `%` the value
-/// holds doubled, so that systemd reads it as it is and no specifier.
+/// holds doubled, so that systemd reads it as it is and no specifier
+/// ([`atomos_composition::escaping::literal`], no variables expanded there).
 fn literal(value: &str) -> String {
-    value.replace('%', "%%")
+    atomos_composition::escaping::literal(value, false)
 }
 
 impl Service {
@@ -1190,6 +1192,33 @@ fn unknown_to_systemd(unit: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// What frames this module's declarations for its callers, and the kinds
+/// it alone declares: a unit, a drop-in and an enablement (decision 0275
+/// point 3; roadmap M3.142), so that a unit's walls, once its constructor
+/// compiles them from its program's manifest, are decided here, and no
+/// module declares a unit past them (REQ-RESOURCE-62). It has no
+/// constructor of these kinds yet: the units are still written as text
+/// (`write_unit`) until roadmap M3.142's constructor. No other code names
+/// it ([`atomos_modulekit::declare::Framing`]; this module's own
+/// [`Framing`] is a socket's).
+static BASE: atomos_modulekit::declare::Framing = atomos_modulekit::declare::Framing::owning(
+    ID,
+    &[
+        ResourceKind::Unit,
+        ResourceKind::DropIn,
+        ResourceKind::Enablement,
+    ],
+);
+
+/// This module as a base module, for a registry ([`Base`]): what lets its
+/// constructors frame what they declare, and refuses a unit, a drop-in or
+/// an enablement any other module declares. It hands out no framing -- a
+/// registry holds it, and only this module's code frames by it.
+#[must_use]
+pub fn base() -> Base {
+    Base::new(&BASE)
 }
 
 /// The module, for the registry.

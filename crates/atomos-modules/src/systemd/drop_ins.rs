@@ -9,6 +9,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_composition::escaping::command_line;
 use atomos_config::expectations::{CREDENTIALS_DROP_IN, HARDENING_DROP_IN, VARLINK_DROP_IN};
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::FALLBACK;
@@ -18,7 +19,6 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::unit_file;
 use atomos_program_manifest::{AddressFamily, BASELINE, Capability};
 
-use super::escaping::command_line;
 use super::sayable::{is_condition, not_by_its_path, sayable_value};
 use super::{DIRECTORY, ID, PACKAGED};
 use crate::systemfile::{self, SystemFile};

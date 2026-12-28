@@ -33,7 +33,7 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use atomos_composition::resource::{Content, File, Mode, Owner};
-use atomos_composition::{Name, NormalPath, Resource};
+use atomos_composition::{DropInTarget, Name, NormalPath, Resource, ResourceKind};
 use atomos_config::schema::UNIT_DIRECTORIES;
 use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
@@ -45,7 +45,7 @@ use atomos_modulekit::rootfs::Rootfs;
 /// somebody else can change, and a file that is not world-readable is one a
 /// service running as its own user cannot read — which is the arrangement
 /// every service here uses (§12).
-const MODE: u16 = 0o644;
+const MODE: Mode = Mode::READ_BY_ALL;
 
 /// A system file declared by [`system_file`]: what another resource names
 /// it by. Its field is private, so only [`system_file`] makes one, and
@@ -85,17 +85,36 @@ impl FileRef {
 /// whose declarations `out` gathers: `0644`, owned by `root`, as every
 /// system file is, through this module's frame.
 ///
+/// A path where systemd reads units, their links or drop-ins is no system
+/// file's: a unit, a drop-in and an enablement are resources of kinds of
+/// their own, each its realiser's (roadmap M3.142; Q-099), so that the
+/// claims on a unit's directives are derived and no plain file writes
+/// past them.
+///
 /// # Errors
 ///
-/// [`Error::Unsupported`] where the vocabulary refuses this module's own
-/// mode or owner, which it takes as they are written.
+/// [`Error::Unsupported`] for a path in a directory systemd reads units
+/// from (`atomos_config::schema::UNIT_DIRECTORIES`) or a drop-in directory
+/// of systemd's configuration or of a udev link file
+/// ([`DropInTarget::holding`]), and where the vocabulary refuses this
+/// module's own owner, which it takes as it is written.
 pub fn system_file(
     out: &mut Declarations<'_>,
     path: NormalPath,
     content: Content,
 ) -> Result<FileRef, Error> {
+    if in_a_unit_directory(path.text()) || DropInTarget::holding(&path).is_some() {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "{path} is where systemd reads units, their links or drop-ins from: declare a \
+                 unit, a drop-in or an enablement, each a resource of its own kind, never a \
+                 plain file there"
+            ),
+        });
+    }
     let root = Name::read("root").map_err(Error::vocabulary(ID, "the owner root"))?;
-    let mode = Mode::new(MODE).map_err(Error::vocabulary(ID, "the mode 0644"))?;
+    let mode = MODE;
     out.within(&FRAMING, None, |out| {
         out.declare(Resource::File(File {
             path: path.clone(),
@@ -112,8 +131,18 @@ pub fn system_file(
 }
 
 /// What frames this module's declarations for its callers: no other code
-/// names it ([`Framing`]).
-static FRAMING: Framing = Framing::new(ID);
+/// names it ([`Framing`]). It owns the kinds of the tree's plain entries,
+/// so that no module declares a file, a directory or a link but through
+/// this module's constructors, which refuse one where systemd reads units,
+/// their links or drop-ins (REQ-RESOURCE-55).
+static FRAMING: Framing = Framing::owning(
+    ID,
+    &[
+        ResourceKind::File,
+        ResourceKind::Directory,
+        ResourceKind::Link,
+    ],
+);
 
 /// This module as a base module, for a registry ([`Base`]): what lets
 /// its constructor frame what it declares. It hands out no framing --
@@ -237,7 +266,7 @@ fn put(rootfs: &mut Rootfs, file: &SystemFile, mut contents: String) -> Result<(
         contents.push('\n');
     }
     rootfs
-        .write(&file.path, contents.as_bytes(), u32::from(MODE))
+        .write(&file.path, contents.as_bytes(), u32::from(MODE.bits()))
         .map_err(|source| Error::tree(ID, format!("writing {}", file.path), source))
 }
 

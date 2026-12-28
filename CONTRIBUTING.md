@@ -3031,11 +3031,16 @@ inherited from the workspace, each by the crate it is:
   a dependency (roadmap M16.12), and no program depends on it.
 - `atomos-composition` depends on `atomos-graph`, whose graph it keeps,
   on `atomos-cryptography`, for the record's and the catalogue's digests,
-  and on `atomos-kernel-modules`, whose module tree it draws a module's
-  edges from, and on nothing else of this project. It is the vocabulary of
-  what an image is made of -- artefacts, roots of intent, components,
-  interfaces, owned objects and files, why each edge is drawn, and the
-  record they are kept in -- and of what a module declares ([decision
+  on `atomos-kernel-modules`, whose module tree it draws a module's
+  edges from, and on `atomos-program-manifest`, for what the systemd every
+  image ships reads in a unit's section, which its unit realisers refuse a
+  unit past, and the directives a program's compiled walls say, which a
+  unit claims as its own (roadmap M3.142), and on nothing else of this
+  project. It is
+  the vocabulary of what an image is made of -- artefacts, roots of
+  intent, components, interfaces, owned objects and files, why each edge
+  is drawn, and the record they are kept in -- and of what a module
+  declares ([decision
   0275](docs/decisions/0275-resources-every-change-a-typed-declaration.md))
   and the interface its realisers meet, each read through one view and held
   to its resource's footprint (roadmap M3.137), and reads no file, resolves

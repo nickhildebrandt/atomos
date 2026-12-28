@@ -417,6 +417,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-graph",
  "atomos-kernel-modules",
+ "atomos-program-manifest",
  "hex",
  "thiserror",
 ]

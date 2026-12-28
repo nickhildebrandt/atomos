@@ -21,6 +21,12 @@ atomos-graph = { workspace = true }
 # `kernel-dependency`, `softdep`, `weakdep` and `firmware` draw (roadmap
 # M15.71).
 atomos-kernel-modules = { workspace = true }
+# What the systemd every image ships reads in a unit's section (its own
+# `systemd --dump-configuration-items`, `facts::systemd_knows`): a unit or
+# a drop-in saying what it would ignore is refused as it is realised
+# (roadmap M3.142). A leaf but for the table of atomos's programs, both
+# pure.
+atomos-program-manifest = { workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 

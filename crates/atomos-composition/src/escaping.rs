@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! How a unit file says a word so that systemd reads back exactly that
-//! word: a command line's words, an assignment's, and a list of paths --
-//! each escaped for what systemd does to the directive it is in, and
-//! nothing else changed.
+//! word: a command line's words, an assignment's, a list of paths and a
+//! value said as it is -- each escaped for what systemd does to the
+//! directive it is in, and nothing else changed. The one escaping of every
+//! writer of units: the unit module's builder and [`crate::unit_text`].
 
 use std::fmt::Write as _;
 
 /// A command as systemd reads it back: the same words, in the same order.
-pub(super) fn command_line(argv: &[String]) -> String {
+#[must_use]
+pub fn command_line(argv: &[String]) -> String {
     argv.iter()
         .map(|part| word(part))
         .collect::<Vec<_>>()
@@ -37,7 +39,8 @@ fn word(text: &str) -> String {
 /// Quoted when it holds a space or is empty, with every quote, backslash and
 /// control character escaped and `%` doubled. `$` is doubled only where
 /// systemd expands variables, which is a command line and not an assignment.
-pub(super) fn quoted(text: &str, expanded: bool) -> String {
+#[must_use]
+pub fn quoted(text: &str, expanded: bool) -> String {
     let quoted = text.is_empty() || text.contains(' ');
     let mut out = String::with_capacity(text.len() + 2);
     if quoted {
@@ -78,8 +81,10 @@ pub(super) fn quoted(text: &str, expanded: bool) -> String {
 /// anything escaped: a directory's name is read a second time, and there an
 /// escaped single quote is refused unless it was inside double ones. Neither
 /// resolves C escapes the way a command does, so a control character cannot be
-/// written at all, and [`super::sayable::unsayable`] refuses it.
-pub(super) fn listed(paths: &[String]) -> String {
+/// written at all, and the unit module's check of what a unit can say
+/// refuses it.
+#[must_use]
+pub fn listed(paths: &[String]) -> String {
     let mut out = String::new();
     for (n, path) in paths.iter().enumerate() {
         if n > 0 {
@@ -101,6 +106,26 @@ pub(super) fn listed(paths: &[String]) -> String {
         }
         if quoted {
             out.push('"');
+        }
+    }
+    out
+}
+
+/// A value as it is, said so that systemd reads back exactly it: every `%`
+/// doubled, which systemd would otherwise read as a specifier when it loads
+/// the unit (`%n` the unit's name, `%h` a home; systemd.unit(5),
+/// "Specifiers"), and, where `expanded` -- a command line, which systemd
+/// expands variables in when it starts it (systemd.service(5), "Command
+/// lines") -- every `$` doubled as well. Nothing else is changed: the
+/// value's words, quotes and prefixes are its own.
+#[must_use]
+pub fn literal(text: &str, expanded: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '%' => out.push_str("%%"),
+            '$' if expanded => out.push_str("$$"),
+            c => out.push(c),
         }
     }
     out
