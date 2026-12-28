@@ -20,6 +20,9 @@ kind = "own"
 # A directory that cannot be read, said by the one error of reading one
 # that the resolved features' inputs and the cache epochs share.
 atomos-cargo = { workspace = true }
+# A member's name pattern matched by the one matcher of shell patterns, as
+# Cargo's glob reads it without escapes.
+atomos-fnmatch = { workspace = true }
 # The repository's URL an origin declares, read by the one reader of URI
 # references (RFC 3986): a leaf.
 atomos-uri = { workspace = true }
