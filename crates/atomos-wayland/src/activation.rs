@@ -55,8 +55,10 @@ use atomos_wayland_protocols::xdg_activation::server::xdg_activation_token_v1::{
     self, XdgActivationTokenV1,
 };
 use atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::{self, XdgActivationV1};
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::access::{Access, access_of, holder_of};
 use crate::clients::connections::Holder;
@@ -283,7 +285,10 @@ struct Requested {
 
 impl<D> GlobalDispatch<XdgActivationV1, (), D> for ActivationState
 where
-    D: GlobalDispatch<XdgActivationV1, ()> + Dispatch<XdgActivationV1, ()> + 'static,
+    D: GlobalDispatch<XdgActivationV1, ()>
+        + Dispatch<XdgActivationV1, ()>
+        + Make<XdgActivationV1, ()>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -292,8 +297,8 @@ where
         resource: New<XdgActivationV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
@@ -311,12 +316,9 @@ where
         request: xdg_activation_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
-            xdg_activation_v1::Request::GetActivationToken { id } => {
-                data_init.init(id, TokenRequest::default());
-            }
             xdg_activation_v1::Request::Activate { token, surface } => {
                 let now_us = state.monotonic_us();
                 // An unknown token is ignored, as the protocol allows.
@@ -327,6 +329,27 @@ where
             // The tokens asked for through the object stay, as the protocol
             // says.
             xdg_activation_v1::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<XdgActivationV1, (), D> for ActivationState
+where
+    D: Make<XdgActivationV1, ()> + Dispatch<XdgActivationTokenV1, TokenRequest> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _activation: &XdgActivationV1,
+        making: xdg_activation_v1::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {
+            xdg_activation_v1::Making::GetActivationToken { id } => {
+                data_init.init(id, TokenRequest::default()).1
+            }
         }
     }
 }
@@ -424,9 +447,10 @@ where
 #[macro_export]
 macro_rules! delegate_activation {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_token_v1::XdgActivationTokenV1: $crate::activation::TokenRequest] => $crate::activation::ActivationState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_token_v1::XdgActivationTokenV1: $crate::activation::TokenRequest] => $crate::activation::ActivationState);
     };
 }
 

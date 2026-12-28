@@ -38,8 +38,8 @@ use atomos_wayland::seat::{AxisFrame, CursorImage, Gesture, GestureUpdate};
 use atomos_wayland::serial::Serial;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
-use wayland_server::Resource;
-use wayland_server::backend::{ClientId, ObjectId};
+use atomos_wayland_server::Resource;
+use atomos_wayland_server::{ClientId, ObjectId};
 
 use super::outputs::centred;
 use super::prompt::takes_pointer;
