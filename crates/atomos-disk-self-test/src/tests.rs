@@ -6,6 +6,9 @@
 
 use atomos_hardware::self_test::{Kind, ata, nvme};
 use atomos_journal::Priority;
+use atomos_journal::message::disk_self_test::{
+    DISK_SELF_TEST_DISK_IN_DOUBT, DISK_SELF_TEST_REFUSED, DISK_SELF_TEST_STARTED,
+};
 use atomos_pool_members::held::{Because, Found, Held};
 use atomos_syscall::passthrough::{NvmeDone, ScsiDone};
 use atomos_syscall_process::Errno;
@@ -166,7 +169,7 @@ impl Commands for NvmeDisk {
 
 /// The priorities of `told`'s lines.
 fn priorities(told: &Told) -> Vec<Priority> {
-    told.lines.iter().map(|(priority, _)| *priority).collect()
+    told.lines.iter().map(|(priority, _, _)| *priority).collect()
 }
 
 /// CHECK POWER MODE, SMART READ DATA and SMART EXECUTE OFF-LINE IMMEDIATE,
@@ -188,7 +191,7 @@ fn an_awake_ata_disk_is_given_its_self_test() {
         assert_eq!(disk.handed[2], ata::smart_execute(kind));
         assert_eq!(priorities(&told), [Priority::Info]);
         assert_eq!(
-            told.lines[0].1,
+            told.lines[0].2,
             format!("the ATA disk sda was given its {} self-test", kind.word())
         );
         assert!(!told.failed);
@@ -206,7 +209,7 @@ fn a_disk_in_standby_is_asked_nothing_more() {
     };
     let told = tested(Kind::Short, "sda", CommandSet::Sat(Said::Ata), &mut disk);
     assert_eq!(disk.commands(), [POWER]);
-    assert!(told.lines[0].1.contains("in standby and is not woken"));
+    assert!(told.lines[0].2.contains("in standby and is not woken"));
 }
 
 // Requirement: a test that runs is never cut short (ACS-4 7.48.5.2: a new
@@ -218,7 +221,7 @@ fn a_test_that_runs_is_not_cut_short() {
     let mut disk = AtaDisk::awake(0xf3);
     let told = tested(Kind::Extended, "sda", CommandSet::Sat(Said::Ata), &mut disk);
     assert_eq!(disk.commands(), [POWER, READ]);
-    assert!(told.lines[0].1.contains("not cut short"));
+    assert!(told.lines[0].2.contains("not cut short"));
     let mut controller = NvmeDisk {
         current: 2,
         ..NvmeDisk::testing()
@@ -230,7 +233,7 @@ fn a_test_that_runs_is_not_cut_short() {
         ..NvmeDisk::testing()
     };
     let told = tested(Kind::Short, "nvme0n1", CommandSet::Nvme(1), &mut refused);
-    assert!(told.lines[0].1.contains("not cut short"), "{told:?}");
+    assert!(told.lines[0].2.contains("not cut short"), "{told:?}");
 }
 
 // Requirement: a disk whose last self-test failed is said at the
@@ -278,7 +281,7 @@ fn a_disk_that_cannot_test_itself_is_not_asked_to() {
     };
     let told = tested(Kind::Short, "sda", CommandSet::Sat(Said::Ata), &mut disk);
     assert_eq!(disk.commands(), [POWER, READ]);
-    assert!(told.lines[0].1.contains("cannot test itself"));
+    assert!(told.lines[0].2.contains("cannot test itself"));
     let mut controller = NvmeDisk {
         oacs: 0x07,
         ..NvmeDisk::testing()
@@ -316,18 +319,18 @@ fn in_doubt_a_disk_is_not_tested() {
     assert_eq!(priorities(&told), [Priority::Warning]);
     assert!(
         told.lines[0]
-            .1
+            .2
             .starts_with("the ATA disk sdb takes no ATA command")
     );
-    assert!(told.lines[0].1.ends_with("in doubt, it is not tested"));
+    assert!(told.lines[0].2.ends_with("in doubt, it is not tested"));
     let told = tested(Kind::Short, "sda", CommandSet::Sat(Said::Ata), &mut Silent);
     assert!(
         told.lines[0]
-            .1
+            .2
             .contains("does not say whether it is in standby")
     );
     let told = tested(Kind::Short, "nvme0n1", CommandSet::Nvme(1), &mut Silent);
-    assert!(told.lines[0].1.contains("no Identify Controller data"));
+    assert!(told.lines[0].2.contains("no Identify Controller data"));
 }
 
 // Requirement: an `NVMe` disk's test is of its controller and its own
@@ -421,15 +424,15 @@ fn the_run_opens_the_held_disks_alone() {
         [
             (
                 Priority::Warning.level(),
-                "atomos-disk-self-test: a doubt".to_owned()
+                "a doubt".to_owned()
             ),
             (
                 Priority::Notice.level(),
-                "atomos-disk-self-test: sdc holds atomos beside another system".to_owned()
+                "sdc holds atomos beside another system".to_owned()
             ),
             (
                 Priority::Info.level(),
-                "atomos-disk-self-test: the ATA disk sdb was given its short self-test".to_owned()
+                "the ATA disk sdb was given its short self-test".to_owned()
             ),
         ]
     );
@@ -458,7 +461,7 @@ fn the_run_opens_the_held_disks_alone() {
         journal.0[2],
         (
             Priority::Warning.level(),
-            "atomos-disk-self-test: /dev/sdb cannot be opened: permission denied: it is not \
+            "/dev/sdb cannot be opened: permission denied: it is not \
              tested"
                 .to_owned()
         )
@@ -495,7 +498,7 @@ fn the_run_takes_one_kind_and_says_when_it_has_no_disk() {
         journal.0,
         [(
             Priority::Info.level(),
-            "atomos-disk-self-test: no disk is held whole: no extended self-test is started"
+            "no disk is held whole: no extended self-test is started"
                 .to_owned()
         )]
     );
@@ -535,6 +538,7 @@ fn a_disk_is_asked_in_the_command_set_of_its_kind() {
         told.lines,
         [(
             Priority::Info,
+            &DISK_SELF_TEST_STARTED,
             "the SCSI disk sdb was given its short self-test".to_owned()
         )]
     );
@@ -663,7 +667,7 @@ fn a_refused_command_leaves_the_disk_alone_and_is_said() {
         disk.refuses = Some(refused);
         let told = tested(Kind::Short, "sda", CommandSet::Sat(Said::Ata), &mut disk);
         assert_eq!(priorities(&told), [Priority::Warning], "{told:?}");
-        assert!(told.lines[0].1.starts_with(said), "{told:?}");
+        assert!(told.lines[0].2.starts_with(said), "{told:?}");
     }
     let mut unread = NvmeDisk::testing();
     unread.log = 0x2;
@@ -672,6 +676,7 @@ fn a_refused_command_leaves_the_disk_alone_and_is_said() {
         told.lines,
         [(
             Priority::Warning,
+            &DISK_SELF_TEST_DISK_IN_DOUBT,
             "the NVMe disk nvme0n1 gave no Device Self-test log that reads: in doubt, it is not \
              tested"
                 .to_owned()
@@ -684,6 +689,7 @@ fn a_refused_command_leaves_the_disk_alone_and_is_said() {
         told.lines,
         [(
             Priority::Warning,
+            &DISK_SELF_TEST_REFUSED,
             "the NVMe disk nvme0n1 refused its short self-test (status 0x002)".to_owned()
         )]
     );
@@ -693,7 +699,7 @@ fn a_refused_command_leaves_the_disk_alone_and_is_said() {
     assert_eq!(priorities(&told), [Priority::Warning]);
     assert!(
         told.lines[0]
-            .1
+            .2
             .starts_with("the NVMe disk nvme0n1 was not given its extended self-test ("),
         "{told:?}"
     );
