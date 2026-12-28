@@ -111,6 +111,91 @@ fn the_sound_server_of_a_person_at_no_screen_is_refused_and_said() {
     assert!(matches!(refused, Refusal::Untold(_)), "{refused:?}");
 }
 
+/// The person's desktop `c1` and their text console's session `c2`, both
+/// on seat0.
+const DESKTOP_AND_CONSOLE: &str = "STATE=active\nDISPLAY=c1\nSESSIONS=c1 c2\nSEATS=seat0\n";
+
+/// Writes logind's record of the text console's session `c2` of `uid`'s,
+/// opened by `login(1)` on seat0 at the machine, in `state`, as systemd
+/// 263 writes it, and its scope, in `uid`'s slice, holding its leader.
+fn at_the_console(roots: &Roots, uid: u32, state: &str) {
+    std::fs::write(
+        roots.sessions.join("c2"),
+        format!(
+            "UID={uid}\nSTATE={state}\nREMOTE=0\nCLASS=user\nSCOPE=session-c2.scope\n\
+             SEAT=seat0\nSERVICE=login\nLEADER=9\n"
+        ),
+    )
+    .expect("a record");
+    let scope = roots
+        .groups
+        .join(format!("user.slice/user-{uid}.slice/session-c2.scope"));
+    std::fs::create_dir_all(&scope).expect("a scope");
+    std::fs::write(scope.join("cgroup.procs"), "9\n").expect("its processes");
+}
+
+/// The roots of [`rooted`] for this process in the person's `unit`, their
+/// desktop `c1` behind another session.
+fn desktop_behind(at: &Path, unit: &atomos_peer::UserUnit<'_>) -> Roots {
+    let uid = own_uid();
+    let roots = rooted(at, &group_of(uid, unit), DESKTOP_AND_CONSOLE);
+    std::fs::write(roots.sessions.join("c1"), desktop(uid, 7, "online")).expect("a record");
+    roots
+}
+
+/// The sound server of the person at a text console, their desktop behind
+/// it, may ask: a session of theirs, whichever, in front of a seat is the
+/// person in front (decision 0253, as the coordinator ruled on
+/// 2026-12-28) -- PipeWire, and its server of PulseAudio's protocol.
+#[test]
+fn the_sound_server_of_the_person_at_a_text_console_may_ask_with_the_desktop_behind() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let uid = own_uid();
+    let pid = std::process::id();
+    for unit in [SOUND_SERVER, PULSE_SERVER] {
+        let roots = desktop_behind(directory.path(), &unit);
+        at_the_console(&roots, uid, "active");
+        assert_eq!(
+            asker(&own_pidfd(), pid, uid, &roots).ok(),
+            Some(Asker::SoundServer),
+            "{unit:?}"
+        );
+    }
+}
+
+/// The sound server of a person while another person's session is in
+/// front of the seat, theirs behind it, is refused and said.
+#[test]
+fn the_sound_server_of_a_person_while_another_is_in_front_is_refused() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let uid = own_uid();
+    let pid = std::process::id();
+    let roots = desktop_behind(directory.path(), &SOUND_SERVER);
+    at_the_console(&roots, uid.wrapping_add(1), "active");
+    let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
+    assert_eq!(
+        atomos_error::said(&refused),
+        format!("user {uid} is at no seat's screen")
+    );
+}
+
+/// The sound server of a person while nobody of theirs is in front of the
+/// seat -- their desktop and their console both switched away from -- is
+/// refused and said.
+#[test]
+fn the_sound_server_while_nobody_is_in_front_is_refused() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let uid = own_uid();
+    let pid = std::process::id();
+    let roots = desktop_behind(directory.path(), &SOUND_SERVER);
+    at_the_console(&roots, uid, "online");
+    let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
+    assert_eq!(
+        atomos_error::said(&refused),
+        format!("user {uid} is at no seat's screen")
+    );
+}
+
 #[test]
 fn anybody_else_is_refused_and_said() {
     let directory = tempfile::tempdir().expect("a directory");
