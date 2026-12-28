@@ -11,6 +11,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_hardware::throttling::{Gpus, Throttling};
+use atomos_statistics::{Level, Sample};
 
 /// Readings timed of each tree, after the first, which is timed alone.
 const RUNS: usize = 1_000;
@@ -90,25 +91,30 @@ fn laptop(root: &Path) {
 }
 
 /// The first reading's time, then the fastest, the median, the 99th
-/// percentile and the slowest of [`RUNS`] more, and what one said.
+/// percentile -- each by the one definition of a quantile
+/// ([`Sample::quantile`], Hyndman and Fan's eighth) -- and the slowest of
+/// [`RUNS`] more, and what one said.
 fn timed(root: &Path, gpus: Gpus<'_>) -> (Duration, [Duration; 4], Throttling) {
     let started = Instant::now();
     let reading = Throttling::of(root, gpus);
     let first = started.elapsed();
-    let mut runs: Vec<Duration> = (0..RUNS)
+    let runs: Vec<i64> = (0..RUNS)
         .map(|_| {
             let started = Instant::now();
             let _ = std::hint::black_box(Throttling::of(root, gpus));
-            started.elapsed()
+            i64::try_from(started.elapsed().as_nanos()).expect("nanoseconds within i64")
         })
         .collect();
-    runs.sort_unstable();
+    let runs = Sample::of_integers(&runs).expect("runs");
     let summary = [
-        runs[0],
-        runs[RUNS / 2],
-        runs[RUNS * 99 / 100],
-        runs[RUNS - 1],
-    ];
+        runs.least_rounded(),
+        runs.median_rounded(),
+        runs.quantile_rounded(Level::percent::<99>()),
+        runs.most_rounded(),
+    ]
+    .map(|nanoseconds| {
+        Duration::from_nanos(u64::try_from(nanoseconds).expect("a time no less than nought"))
+    });
     (first, summary, reading)
 }
 

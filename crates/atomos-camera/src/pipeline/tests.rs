@@ -16,6 +16,7 @@ use atomos_encoding::codec::VideoCodec;
 use atomos_encoding::unit::Unit;
 use atomos_journal::Priority;
 use atomos_qr::{CharacterSet, Segment};
+use atomos_statistics::Sample;
 use gstreamer::prelude::*;
 
 use super::{
@@ -1253,13 +1254,20 @@ fn way_through(format: &str) -> (Duration, bool) {
         .and_then(|element| element.downcast::<gstreamer_base::BaseTransform>().ok())
         .is_some_and(|convert| gstreamer_base::prelude::BaseTransformExt::is_passthrough(&convert));
     let _ = pipeline.set_state(gstreamer::State::Null);
-    let mut times = times
+    let nanoseconds: Vec<i64> = times
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    assert_eq!(times.len(), 60);
-    times.sort_unstable();
-    (times[times.len() / 2], untouched)
+        .iter()
+        .map(|time| i64::try_from(time.as_nanos()).expect("a frame's nanoseconds within i64"))
+        .collect();
+    assert_eq!(nanoseconds.len(), 60);
+    let median = Sample::of_integers(&nanoseconds)
+        .expect("frames")
+        .median_rounded();
+    (
+        Duration::from_nanos(u64::try_from(median).expect("a time no less than nought")),
+        untouched,
+    )
 }
 
 /// Verifies: R22.7. Technique: scenario. Oracle: specification.
