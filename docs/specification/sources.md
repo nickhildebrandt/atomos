@@ -248,6 +248,7 @@ entered by the block that adds it.
 | [0376](../decisions/0376-high-availability-in-the-application-one-replication-path-per-data-class.md) | amended 2026-12-26 | in force | owed: CLUSTER, STORAGE, BACKUP |
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | owed: VM, CLUSTER, IDENTITY |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | owed: CLUSTER, CONFIG, STORAGE |
+| [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | - | in force | REQ-FIREWALL-179, REQ-FIREWALL-180, REQ-FIREWALL-181, REQ-FIREWALL-182, REQ-FIREWALL-183, REQ-FIREWALL-184, REQ-FIREWALL-188, REQ-IDS-1, REQ-IDS-2, REQ-IDS-3, REQ-IDS-4, REQ-IDS-5, REQ-IDS-6, REQ-IDS-7, REQ-IDS-8, REQ-IDS-9, REQ-IDS-10, REQ-IDS-11 |
 
 ## Settled questions
 
@@ -757,7 +758,7 @@ entered by the block that adds it.
 | Q-502 | - | in force | REQ-DIAGRAM-20; owed: DOCS |
 | Q-503 | - | in force | REQ-DIAGRAM-20; owed: DOCS |
 | Q-504 | - | in force | REQ-DOCUMENT-6, REQ-DOCUMENT-7; owed: DOCS |
-| Q-505 | - | in force | REQ-SIGN-104, REQ-UPDATE-147; owed: IMAGE, INSTALL |
+| Q-505 | - | in force | REQ-FIREWALL-182, REQ-SIGN-104, REQ-UPDATE-147; owed: IMAGE, INSTALL |
 | Q-506 | - | in force | REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-157, REQ-UPDATE-161, REQ-UPDATE-163, REQ-UPDATE-169, REQ-UPDATE-170, REQ-UPDATE-172 |
 | Q-507 | amended by Q-518 | in force | REQ-STORAGE-341, REQ-STORAGE-342, REQ-STORAGE-343, REQ-STORAGE-344, REQ-STORAGE-345, REQ-STORAGE-346, REQ-STORAGE-347, REQ-STORAGE-348; owed: STORAGE |
 | Q-508 | - | in force | REQ-BOOT-138; owed: STORAGE, INSTALL |
@@ -1406,7 +1407,7 @@ entered by the block that adds it.
 | M5.55 | amended 2026-12-16 | in force | REQ-FIREWALL-99, REQ-FIREWALL-102, REQ-FIREWALL-113, REQ-FIREWALL-122; owed: SCAN |
 | M5.56 | - | in force | REQ-FIREWALL-123; owed: SCAN |
 | M5.57 | - | in force | REQ-FIREWALL-98 |
-| M5.58 | amended 2026-12-20 | in force | REQ-FIREWALL-82, REQ-FIREWALL-179, REQ-FIREWALL-180, REQ-FIREWALL-181, REQ-SIGN-33; owed: BUILD |
+| M5.58 | amended 2026-12-28 | in force | REQ-FIREWALL-82, REQ-FIREWALL-179, REQ-FIREWALL-180, REQ-FIREWALL-181, REQ-SIGN-33; owed: BUILD |
 | M5.59 | - | in force | REQ-FIREWALL-98; owed: NET |
 | M5.60 | amended 2026-12-20 | in force | REQ-FIREWALL-175; owed: NET |
 | M5.61 | amended 2026-12-22 | in force | REQ-FIREWALL-176, REQ-FIREWALL-177, REQ-FIREWALL-178; owed: NET |
@@ -1418,20 +1419,20 @@ entered by the block that adds it.
 | M5.67 | - | in force | REQ-FIREWALL-68; owed: NET |
 | M5.68 | - | in force | owed: NET |
 | M5.69 | - | in force | REQ-FIREWALL-72; owed: DOCS |
-| M5.70 | - | in force | REQ-FIREWALL-181, REQ-FIREWALL-182 |
+| M5.70 | 2026-12-28 | superseded by [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | REQ-FIREWALL-181, REQ-FIREWALL-182 |
 | M5.71 | - | in force | REQ-FIREWALL-71; owed: NET |
 | M5.72 | amended 2026-12-22 | in force | owed: NET, IDENTITY |
 | M5.73 | - | in force | owed: IDENTITY, NET, DOCS |
 | M5.74 | - | in force | REQ-FIREWALL-190; owed: IDENTITY |
 | M5.75 | - | in force | REQ-FIREWALL-72; owed: TEST |
 | M5.76 | amended 2026-12-20 | in force | none: spikes whose findings inform other rows |
-| M5.77 | - | in force | REQ-FIREWALL-183; owed: SCAN |
-| M5.78 | - | in force | REQ-FIREWALL-82, REQ-FIREWALL-184, REQ-FIREWALL-185, REQ-FIREWALL-186 |
-| M5.79 | amended 2026-12-22 | in force | REQ-FIREWALL-188; owed: SCAN |
+| M5.77 | amended 2026-12-28 | in force | REQ-FIREWALL-183; owed: SCAN |
+| M5.78 | amended 2026-12-28 | in force | REQ-FIREWALL-82, REQ-FIREWALL-184, REQ-FIREWALL-185, REQ-FIREWALL-186 |
+| M5.79 | amended 2026-12-28 | in force | REQ-FIREWALL-188; owed: SCAN |
 | M5.80 | - | in force | owed: OBSERVE |
-| M5.81 | - | in force | REQ-FIREWALL-179, REQ-FIREWALL-185, REQ-FIREWALL-188; owed: TEST |
+| M5.81 | 2026-12-28 | superseded by [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md), M5.264 | REQ-FIREWALL-179, REQ-FIREWALL-185, REQ-FIREWALL-188; owed: TEST |
 | M5.82 | - | in force | REQ-FIREWALL-189 |
-| M5.83 | - | in force | owed: DEP |
+| M5.83 | 2026-12-28 | superseded by [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | owed: DEP |
 | M5.84 | amended 2026-12-21 | in force | owed: CLUSTER, DATABASE |
 | M5.85 | - | in force | owed: CLUSTER, DATABASE |
 | M5.86 | amended 2026-12-21 | superseded by M5.141 | owed: CLUSTER, DATABASE |
@@ -1514,6 +1515,18 @@ entered by the block that adds it.
 | M5.216 | - | in force | owed: SECRETS, CLUSTER |
 | M5.217 | - | in force | owed: SECRETS, CLUSTER |
 | M5.218 | amended 2026-12-26 | in force | owed: TEST, CLUSTER |
+| M5.252 | - | in force | REQ-IDS-1, REQ-IDS-2, REQ-IDS-3, REQ-IDS-4, REQ-IDS-5, REQ-IDS-6, REQ-IDS-7, REQ-IDS-8, REQ-IDS-9, REQ-IDS-10, REQ-IDS-11 |
+| M5.255 | - | in force | owed: IDS |
+| M5.257 | - | in force | owed: IDS |
+| M5.258 | - | in force | owed: IDS |
+| M5.259 | - | in force | owed: IDS |
+| M5.260 | - | in force | owed: IDS |
+| M5.261 | - | in force | owed: IDS |
+| M5.262 | - | superseded by [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | none: not taken, the engine stays passive (decision 0402, the owner's answer to O1) |
+| M5.263 | - | in force | owed: IDS |
+| M5.264 | - | in force | owed: IDS |
+| M5.265 | - | in force | owed: IDS |
+| M5.266 | - | in force | owed: IDS |
 | M6.1 | amended 2026-12-12 | superseded by M6.5 | owed: IDENTITY, BUILD |
 | M6.2 | amended 2026-12-12 | superseded by M6.9 | owed: IDENTITY, CLUSTER |
 | M6.3 | amended 2026-12-12 | superseded by M6.14 | owed: IDENTITY |

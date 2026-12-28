@@ -1,0 +1,48 @@
+[package]
+name = "atomos-intrusion-rules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Suricata 8's rule language read into one typed, normal form (decision 0402): every keyword of the carried set its own type, every content bound to its buffer, the fast pattern chosen as Suricata chooses it, and a rule outside the set refused whole with its keyword named, never read in part"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A rule's addresses held as the one vocabulary's prefixes, their sets
+# covered by its arithmetic (decision 0364).
+atomos-ip-address = { workspace = true }
+# A refusal's place, line and column, in the one place type every reader
+# of a text format names (C-REFUSALS-1).
+atomos-yaml = { workspace = true }
+# A content's bytes written as the rule language's hexadecimal runs by the
+# one hexadecimal codec (decision 0053).
+hex = { workspace = true }
+# Every refusal an error of the one form (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The vendored ET Open archive's gzip, unpacked by the one bounded decoder
+# (roadmap M4.80).
+atomos-archive-decoder = { workspace = true }
+# Its tar, read by the one reader of tar (decision 0135).
+atomos-archive-read = { workspace = true }
+# The archive held to its pinned SHA-256 (decision 0074).
+atomos-cryptography = { workspace = true }
+# A test's failure said whole, as every crate says an error (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The normal form written and read again over generated rules, and no
+# input that panics (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

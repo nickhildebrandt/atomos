@@ -228,6 +228,7 @@ crates/atomos-security-documents/tests/measurement.rs	Duration::from_millis(80)	
 crates/atomos-testd/src/settling.rs	Duration::from_secs(37)	the claim's time on a virtual clock: a router's clock synchronising took 36.6 s (measurement 0084)
 crates/atomos-testd/src/settling.rs	Duration::from_millis(5)	a pause handed to the code under test, and the claim: the clock moves by it
 crates/atomos-manual-build/src/oracles.rs	Duration::from_hours(497_625)	a moment, 2026-10-08T09:00:00Z, after the test archive's release file was signed
+crates/atomos-manual-build/src/intrusion_rules.rs	Duration::from_hours(499_548)	a moment, 2026-12-27T12:00:00Z, the day a pin is dated by
 crates/atomos-testd/src/probe/forged.rs	Duration::from_micros(95_500)	the least a paced flood takes: its last SYN is due 191 half-milliseconds after its first
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(1)	what a frame cost the stand-in kernel, which the claim says
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(38)	what a frame passed cost the stand-in kernel, which the claim says
@@ -258,6 +259,7 @@ crates/atomos-ingress/src/clients.rs	Duration::from_secs(60)	the watchdog's time
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(30)	the half of the watchdog's time, which the writer must wait no longer than
 crates/atomos-ingress/src/joined.rs	Duration::from_millis(50)	the deadline the wait for a bond's cards is given, its running out the test's subject: nothing announced, the look after it judged
 crates/atomos-ingress/tests/bond.rs	Duration::from_millis(200)	the deadline the wait for a bond's cards is given, its running out the test's subject: a card never enslaved, named once it ran out
+crates/atomos-intrusion-rules/tests/census.rs	Duration::from_millis(4_300)	the absolute budget's limit of the pinned set read whole, half as much again as the least of 19 reads (2.84 s), which the budget test asserts the read took
 crates/atomos-journal/src/notify.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it
 crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
 crates/atomos-network-manager/tests/checkpoint.rs	Duration::from_secs(30)	a checkpoint's time to be confirmed, on the model's clock, which the test moves on itself: nothing waits for it

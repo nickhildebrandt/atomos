@@ -1011,6 +1011,7 @@ dependencies = [
  "atomos-init",
  "atomos-installer",
  "atomos-intake",
+ "atomos-intrusion-rules",
  "atomos-ip-address",
  "atomos-ipp",
  "atomos-jinja",
@@ -1330,6 +1331,16 @@ name = "atomos-intake"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-intrusion-rules"
+version = "0.1.0"
+dependencies = [
+ "atomos-ip-address",
+ "atomos-yaml",
+ "hex",
  "thiserror",
 ]
 

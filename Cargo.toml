@@ -115,6 +115,7 @@ members = [
     "crates/atomos-report-oracles",
     "crates/atomos-textdomain",
     "crates/atomos-ip-address",
+    "crates/atomos-intrusion-rules",
     "crates/atomos-network-plan",
     "crates/atomos-ruleset",
     "crates/atomos-network-manager",

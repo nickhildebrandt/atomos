@@ -424,6 +424,7 @@ parser boundary):
 | `read_weekly_time` | A weekly time, a site's `hours` (decision 0084): days by their whole English names, a range of them, a span, windows joined by `, `, or `always` -- read or refused, never a panic; what reads written as its very text and read back as itself, holding some of the week and all of it only as `always`. Seeds: `always`, a working week with a Saturday morning, a range past Sunday with a span past midnight, and two windows that share hours | The project's file, written by its operator |
 | `read_kubernetes_object` | What Kubernetes' API server answers, as `atomos-kubernetes` reads it (decision 0389): an object or a list of them, its metadata held to the API's names and versions; what reads, written back whole, reads as itself; a Lease, a node and a pod each read or refused by its view. Its seeds are a pod with a claim, a list of Leases and a node not heard | A cluster's API server, and whatever stands where it is reached |
 | `read_kubernetes_status` | A refusal of Kubernetes' API server, its `Status`, as `atomos-kubernetes` reads it (decision 0389): read with an HTTP status, or refused. Its seeds are a conflict and a role's refusal | A cluster's API server |
+| `read_intrusion_rules` | Rule files in Suricata 8's rule language as `atomos-intrusion-rules` reads them (decision 0402): every rule carried or refused whole at a line and a column, never a panic; every rule carried, written in its normal form, reads back as itself; the same bytes read as `classification.config` and `reference.config`. Its seeds are rules of the pinned ET Open set, one rule file of each kind of buffer and keyword, its dictionary the rule language's keywords | Whoever publishes a rule set atomos takes, or a rule file a person writes |
 
 The seeds of `read_pdf_cross_reference` named `corpus-<source>-<name>` are files of the PDF engine's corpus (decision 0254 section 8): the small ones of terms that let them be redistributed, which the corpus's survey marks as seeds and `cargo xtask pdf-lab seeds` writes here as the whole set, removing a `corpus-` file the table no longer makes a seed. Each one's source, origin and SHA-256 are its row of `crates/atomos-pdf-lab/data/corpus.tsv`, which atomos-pdf-lab's test `the_committed_seeds_are_the_seed_rows_files` holds them to, and its terms -- the Apache License 2.0 of pdf.js's and PDFBox's repositories, the BSD 3-Clause licence of PDFium's, the veraPDF corpus's Creative Commons Attribution 4.0 -- are `terms.tsv` beside it, which is their attribution.
 
@@ -491,6 +492,9 @@ A number's text reaches MPFR only through its alphabet, and the exponent
 range's ends are nine digits AFL seldom writes: a campaign on
 `read_multiprecision_numbers` gives it the specials, the signs and the
 edges' exponents, with `-x fuzz/dict/read_multiprecision_numbers.dict`.
+A rule is keywords, sticky buffers and their punctuation: a campaign on
+`read_intrusion_rules` gives it them, with
+`-x fuzz/dict/read_intrusion_rules.dict`.
 
 `AFL_SKIP_CPUFREQ` because AFL otherwise refuses to start on any machine whose
 governor is on demand, which is every laptop. It costs throughput, and for a

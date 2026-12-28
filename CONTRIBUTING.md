@@ -1679,6 +1679,7 @@ can test.
 | `atomos-ingress-definition` | The XDP ingress program's one definition (decision 0086), as the build, its units and the test daemon share it: its sources and the maps they define, where its object lies and what is pinned where, the budgets, a network's attachment and its reader, Kea's leases, each network's statement and the units' names -- data and readers, no call to the kernel |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-ip-address` | An IP address's prefix and scope, said one way (decision 0364): the prefix with every computation on its bits, and the scopes of IANA's special-purpose and address space registries held as data, held to dated copies of them -- whence every set of addresses a program admits or refuses, the local network, the firewall's bogons, a resolver's refusals, is drawn |
+| `atomos-intrusion-rules` | Suricata 8's rule language read into one typed, normal form (decision 0402): every keyword of the carried set its own type, every content bound to its buffer, the fast pattern chosen as Suricata chooses it, and a rule outside the set refused whole with its keyword named, never read in part |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
@@ -2588,6 +2589,17 @@ inherited from the workspace, each by the crate it is:
   `atomos-ruleset` alone does not reach it: the proof computes its own
   intervals, so that what generates a ruleset and what proves it share no
   arithmetic (decision 0309).
+- `atomos-intrusion-rules` depends on `atomos-ip-address`, whose
+  prefixes a rule's address sets are drawn in, and `atomos-yaml`, whose
+  one place type its refusals name, and of the libraries on `hex`, the
+  one hexadecimal codec (decision 0053), by which a written content's
+  bytes and a DCERPC interface's UUID are spelt, and `thiserror`. It
+  reads Suricata 8's rule language into one normal form
+  (decision 0402): pure, no input or output and no clock, so that the
+  intrusion detection engine, its comparison with Suricata and the
+  traffic generator read a rule one way, and a rule outside the carried
+  set is refused whole with its keyword named. Its tests read the pinned
+  ET Open set, vendored with its licence as test data.
 - `atomos-ruleset` depends on nothing of this project, and of the
   libraries on `thiserror` alone. It reads the text the kernel loads and
   proves it against an intent its caller says (decision 0309): what

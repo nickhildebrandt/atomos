@@ -317,14 +317,13 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M5.54: Category filtering DNS and IP (ads, adult, gambling)
 - M5.55: IP reputation sets and country narrowing
 - M5.56: ASN reputation option (IPinfo Lite)
-- M5.58: Suricata IDS on forwarding machines, graduated response
+- M5.58: IDS on forwarding machines, graduated response
 - M5.61: DNS bypass closed: port 53 redirect, DoT refused, canaries
 - M5.64: Network rate and connection ceilings
 - M5.67: Client isolation on the provider by default
-- M5.70: Suricata engines per network (multi-tenant)
 - M5.77: ET Open rules via atomos-feeds
-- M5.78: Suricata responder: graduated quarantine policy
-- M5.79: Suricata datasets: threat names on SNI, DNS, host
+- M5.78: IDS responder: graduated quarantine policy
+- M5.79: IDS name tables: threat names on SNI, DNS, host
 - M5.92: Workload ingress: routes, TLS options, headers, limits
 - M5.124: Egress default with denylist, drops logged
 - M5.125: Guest network bundle (for: guests)
@@ -939,8 +938,8 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M5.25: One time across sites: UTC inside, local display
 - M5.38: Continuity measured: replication lag, newest backup, site RTT
 - M5.44: Port census: MACs per port, flapping, LLDP neighbours
-- M5.58: Suricata IDS on forwarding machines, graduated response
-- M5.80: Suricata metrics, dashboard rows, alert rules
+- M5.58: IDS on forwarding machines, graduated response
+- M5.80: IDS metrics, dashboard rows, alert rules
 - M5.97: Workload telemetry OTLP receiver attributed by SVID
 - M5.99: Dashboards and alerts per workload, SLOs
 - M5.100: Teams: workload-scoped telemetry access
@@ -1237,7 +1236,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M4.50: Last clean backup chosen and verified after compromise
 - M4.53: Incident exercise mode against simulation
 - M5.30: Primary site promotion by majority; restore-key parts
-- M5.78: Suricata responder: graduated quarantine policy
+- M5.78: IDS responder: graduated quarantine policy
 - M5.118: Machine out-of-service / in-service signed acts
 - M5.127: Containment engine: freeze and fence, never shut down
 - M7.34: Vault not opening: verified image runs without secrets

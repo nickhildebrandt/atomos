@@ -8,7 +8,10 @@ build sandbox"), §15 · **Amended by:** [0300](0300-the-exit-from-debian.md)
 everything atomos brings; 2026-12-24: one hermetic build environment on
 every host, D-20261224-0027), [0371](0371-the-image-store.md)
 (2026-12-27, Q-709: at the person's build nothing of a person's own
-software is built, and no container image)
+software is built, and no container image),
+[0402](0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md)
+(2026-12-27: no release builds Suricata, which D-20261222-2201 had a
+release build; atomos's own engine replaces it)
 
 > **Amended 2026-12-24** by the owner's word, carried by
 > [decision 0300](0300-the-exit-from-debian.md) (voice, 00:27,

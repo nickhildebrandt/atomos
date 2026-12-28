@@ -1,0 +1,139 @@
+# The pinned ET Open set read whole: its enabled rules carried and refused, by
+# protocol, by keyword of the normal form, and by what refused them.
+rules	53291
+carried	53290
+refused	1
+protocol	bittorrent-dht	1	0
+protocol	dcerpc	1	0
+protocol	dns	14046	0
+protocol	ftp	68	0
+protocol	ftp-data	3	0
+protocol	http	22505	0
+protocol	http1	1066	0
+protocol	http2	3	0
+protocol	icmp	62	0
+protocol	ike	1	0
+protocol	ip	467	0
+protocol	rdp	118	0
+protocol	sip	1	0
+protocol	smb	48	0
+protocol	smtp	153	0
+protocol	snmp	1	0
+protocol	ssh	17	0
+protocol	tcp	4167	0
+protocol	tcp-pkt	269	0
+protocol	tcp-stream	1	0
+protocol	telnet	1	0
+protocol	tls	9915	0
+protocol	udp	376	0
+keyword	app-layer-event	3
+keyword	app-layer-protocol	16
+keyword	asn1	4
+keyword	base64_data	59
+keyword	base64_decode	59
+keyword	bsize	14081
+keyword	byte_extract	28
+keyword	byte_jump	571
+keyword	byte_math	4
+keyword	byte_test	680
+keyword	classtype	53290
+keyword	content	51952
+keyword	dcerpc.iface	27
+keyword	dcerpc.opnum	24
+keyword	dcerpc.stub_data	24
+keyword	depth	1899
+keyword	detection_filter	4
+keyword	distance	9606
+keyword	dns.query	13958
+keyword	dotprefix	5405
+keyword	dsize	845
+keyword	endswith	16641
+keyword	fast_pattern	31688
+keyword	file.data	3472
+keyword	file.magic	9
+keyword	filesize	1
+keyword	flags	27
+keyword	flow	37321
+keyword	flowbits	2723
+keyword	flowint	9
+keyword	ftpbounce	1
+keyword	gid	53290
+keyword	header_lowercase	354
+keyword	http.accept	165
+keyword	http.accept_enc	80
+keyword	http.accept_lang	41
+keyword	http.connection	165
+keyword	http.content_len	193
+keyword	http.content_type	887
+keyword	http.cookie	408
+keyword	http.header	1074
+keyword	http.header.raw	36
+keyword	http.header_names	3087
+keyword	http.host	4486
+keyword	http.host.raw	12
+keyword	http.location	60
+keyword	http.method	9113
+keyword	http.protocol	39
+keyword	http.referer	130
+keyword	http.request_body	4430
+keyword	http.request_header	105
+keyword	http.request_line	351
+keyword	http.response_header	34
+keyword	http.response_line	15
+keyword	http.server	69
+keyword	http.start	127
+keyword	http.stat_code	1116
+keyword	http.uri	13004
+keyword	http.uri.raw	395
+keyword	http.user_agent	3002
+keyword	http2.frametype	1
+keyword	http2.window	1
+keyword	icmp_id	1
+keyword	icmp_seq	1
+keyword	icmpv4.hdr	2
+keyword	icmpv6.hdr	2
+keyword	icode	21
+keyword	ip_proto	2
+keyword	ipv6.hdr	1
+keyword	isdataat	837
+keyword	itype	49
+keyword	ja3.hash	99
+keyword	ja3.string	1
+keyword	ja3s.hash	7
+keyword	metadata	53290
+keyword	msg	53290
+keyword	noalert	428
+keyword	nocase	26485
+keyword	offset	1049
+keyword	pcre	7650
+keyword	pkt_data	4545
+keyword	rawbytes	3
+keyword	reference	43439
+keyword	rev	53290
+keyword	sid	53290
+keyword	snmp.version	1
+keyword	ssh.proto	1
+keyword	ssh.software	3
+keyword	startswith	7705
+keyword	stream_size	207
+keyword	strip_pseudo_headers	118
+keyword	strip_whitespace	55
+keyword	tag	8
+keyword	target	8694
+keyword	threshold	2567
+keyword	tls.cert_fingerprint	1
+keyword	tls.cert_issuer	313
+keyword	tls.cert_serial	68
+keyword	tls.cert_subject	779
+keyword	tls.certs	446
+keyword	tls.random	1
+keyword	tls.sni	8508
+keyword	tls.version	6
+keyword	to_lowercase	2418
+keyword	to_sha1	7
+keyword	urilen	751
+keyword	url_decode	264
+keyword	window	1
+keyword	within	3061
+keyword	xbits	89
+refused by	keyword within	1
