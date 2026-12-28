@@ -87,6 +87,20 @@ impl Outcome {
         }
     }
 
+    /// How a person reads it ([`atomos_output::Outcome`]'s one
+    /// vocabulary): the one map of the record's words onto it, which the
+    /// reasons the reports carry say it in -- `not asked: ...`.
+    pub(crate) const fn told(self) -> atomos_output::Outcome {
+        match self {
+            Self::Held => atomos_output::Outcome::Held,
+            Self::Failed => atomos_output::Outcome::Failed,
+            Self::NotAsked => atomos_output::Outcome::NotAsked,
+            Self::NotBuilt => atomos_output::Outcome::NotBuilt,
+            Self::HeldWhileBroken => atomos_output::Outcome::HeldWhileBroken,
+            Self::NotBreakable => atomos_output::Outcome::NotBreakable,
+        }
+    }
+
     /// CTRF's status for it (decision 0277 §6): `held` passed; `failed` and
     /// `held_while_broken` failed; `not_asked` and `not_built` skipped, with
     /// the reason; `not_breakable` other.
@@ -739,6 +753,11 @@ impl Subject {
             Broken::Unheld(why) => (
                 Outcome::Failed,
                 "did not hold before anything was broken",
+                why,
+            ),
+            Broken::Unjudged(why) => (
+                Outcome::Failed,
+                "was not judged before anything was broken",
                 why,
             ),
             Broken::None(why) => (Outcome::NotBreakable, "nothing broke it", why),

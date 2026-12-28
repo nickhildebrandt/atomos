@@ -51,6 +51,21 @@ impl Verdict {
             Self::Undecided => "undecided",
         }
     }
+
+    /// How a person reads it ([`atomos_output::Outcome`]'s one
+    /// vocabulary), in the evidence a record says of another claim: the one
+    /// map of the record's words onto it, as the driver's copy has its own.
+    #[must_use]
+    pub const fn told(self) -> atomos_output::Outcome {
+        match self {
+            Self::Held => atomos_output::Outcome::Held,
+            Self::Failed => atomos_output::Outcome::Failed,
+            Self::Unmet => atomos_output::Outcome::NotApplicable,
+            Self::Invalid => atomos_output::Outcome::Invalid,
+            Self::Recorded => atomos_output::Outcome::Recorded,
+            Self::Undecided => atomos_output::Outcome::Undecided,
+        }
+    }
 }
 
 /// The unit a measure is counted in.
@@ -206,16 +221,21 @@ mod tests {
 
     #[test]
     fn every_word_is_the_one_the_record_writes() {
-        for verdict in [
-            Verdict::Held,
-            Verdict::Failed,
-            Verdict::Unmet,
-            Verdict::Invalid,
-            Verdict::Recorded,
-            Verdict::Undecided,
+        // The person's word beside it, by the one map onto atomos-output's
+        // vocabulary (docs/cli/standard.md, "Outcomes"): `unmet` is read as
+        // not applicable.
+        use atomos_output::Outcome;
+        for (verdict, told) in [
+            (Verdict::Held, Outcome::Held),
+            (Verdict::Failed, Outcome::Failed),
+            (Verdict::Unmet, Outcome::NotApplicable),
+            (Verdict::Invalid, Outcome::Invalid),
+            (Verdict::Recorded, Outcome::Recorded),
+            (Verdict::Undecided, Outcome::Undecided),
         ] {
             let written = atomos_json::to_string(&verdict).expect("a word");
             assert_eq!(written, format!("\"{}\"", verdict.word()));
+            assert_eq!(verdict.told(), told, "{verdict:?}");
         }
         for unit in [
             Unit::Nanoseconds,

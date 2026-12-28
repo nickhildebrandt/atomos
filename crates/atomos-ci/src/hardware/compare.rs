@@ -594,7 +594,7 @@ pub fn made(comparison: &Comparison, output: &Output) -> u8 {
         }
         let left_out = rows.iter().filter(|row| !measured(row)).count();
         output.note(&format!(
-            "the {name}: {} records of image {}, {left_out} invalid or unmet left out",
+            "the {name}: {} records of image {}, {left_out} invalid or not applicable left out",
             rows.len(),
             found.into_iter().next().unwrap_or("none")
         ));

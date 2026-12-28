@@ -2317,7 +2317,8 @@ pub(super) mod tests {
         assert!(started.elapsed() < Timeout::Answer.duration(), "{refused}");
         assert!(
             refused.starts_with(
-                "gw's test daemon ended before the summary of what it broke: [  975.6] \
+                "gw's test daemon ended before the summary of what it broke: the kernel killed \
+                 its process for want of memory (systemd: oom-kill); the console: [  975.6] \
                  systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.; the kernel's \
                  last kill for memory before it: [  975.4] Out of memory: Killed process 1060 \
                  (atomos-testd) total-vm:164112kB\n"
@@ -2325,14 +2326,31 @@ pub(super) mod tests {
             "{refused}"
         );
         drop(running);
-        // A daemon that ended with no kill for memory says its own line alone.
+        // A daemon that ended with no kill for memory says what its result
+        // means and its own line alone; a result systemd's table does not
+        // name is one atomos does not know, never guessed.
         assert_eq!(
             super::daemon_ended(
                 "x\nsystemd[1]: atomos-testd.service: Failed with result 'exit-code'.\n",
                 &[]
             )
             .as_deref(),
-            Some("systemd[1]: atomos-testd.service: Failed with result 'exit-code'.")
+            Some(
+                "its process exited with an error, an exit code other than nought (systemd: \
+                 exit-code); the console: systemd[1]: atomos-testd.service: Failed with result \
+                 'exit-code'."
+            )
+        );
+        assert_eq!(
+            super::daemon_ended(
+                "systemd[1]: atomos-testd.service: Failed with result 'lost'.\n",
+                &[]
+            )
+            .as_deref(),
+            Some(
+                "a word atomos does not know (systemd: lost); the console: systemd[1]: \
+                 atomos-testd.service: Failed with result 'lost'."
+            )
         );
         assert_eq!(super::daemon_ended("TESTD summary 3 2 1\n", &[]), None);
     }

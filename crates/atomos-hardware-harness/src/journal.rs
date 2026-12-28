@@ -68,10 +68,12 @@ pub const fn priority(verdict: Verdict) -> Priority {
     }
 }
 
-/// The record's sentence: its claim, its verdict and its measures.
+/// The record's sentence: its claim, its verdict as a person reads it
+/// (`not applicable`, docs/cli/standard.md "Outcomes"; the record's own
+/// word is the VERDICT field's) and its measures.
 #[must_use]
 pub fn message(record: &Record) -> String {
-    let mut message = format!("hardware claim {} {}", record.claim, record.verdict.word());
+    let mut message = format!("hardware claim {} {}", record.claim, record.verdict.told());
     let measures: Vec<String> = record
         .measures
         .iter()
@@ -253,6 +255,36 @@ mod tests {
         let mut bare = record();
         bare.measures.clear();
         assert_eq!(message(&bare), "hardware claim suspend held");
+    }
+
+    /// Requirement: the journal's sentence says a verdict in the one
+    /// vocabulary a person reads, the record's own word kept in its
+    /// VERDICT field (docs/cli/standard.md, "Outcomes"; the review of
+    /// outcomewords, finding 5). Technique: decision table over the
+    /// verdicts whose words differ, and one that does not. Oracle:
+    /// `Verdict::told`.
+    #[test]
+    fn the_journal_s_sentence_says_the_person_s_word_and_its_field_the_record_s() {
+        for (verdict, said, word) in [
+            (
+                Verdict::Unmet,
+                "hardware claim suspend not applicable",
+                "unmet",
+            ),
+            (Verdict::Held, "hardware claim suspend held", "held"),
+        ] {
+            let mut bare = record();
+            bare.measures.clear();
+            bare.verdict = verdict;
+            assert_eq!(message(&bare), said);
+            let written = fields(&entry(&bare));
+            assert!(
+                written
+                    .iter()
+                    .any(|(name, value)| name == "ATOMOS_VERDICT" && value == word),
+                "{written:?}"
+            );
+        }
     }
 
     #[test]

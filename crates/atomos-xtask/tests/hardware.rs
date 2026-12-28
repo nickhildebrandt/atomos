@@ -304,7 +304,7 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
     );
     assert_eq!(rows[0]["time"].as_str().map(str::len), Some(20));
     assert!(
-        errors.contains("camera held: capture-nodes 1 count"),
+        errors.contains("\u{2713} camera: capture-nodes 1 count"),
         "{errors}"
     );
     assert!(errors.contains("uvcvideo drives HP HD Camera"), "{errors}");
@@ -313,11 +313,14 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
 
 #[test]
 fn each_verdict_ends_the_run_with_its_own_status() {
-    for (verdict, expected) in [
-        ("recorded", 0),
-        ("failed", 1),
-        ("unmet", 2),
-        ("invalid", 75),
+    // Each verdict is said in the one vocabulary of outcomes, its mark
+    // before the claim and its word beside it where the mark alone does
+    // not say it (docs/cli/standard.md, "Outcomes").
+    for (verdict, expected, said) in [
+        ("recorded", 0, "- camera: recorded"),
+        ("failed", 1, "\u{2717} camera"),
+        ("unmet", 2, "- camera: not applicable"),
+        ("invalid", 75, "? camera: invalid"),
     ] {
         let case = Case::new("old");
         case.set("record", &record(verdict));
@@ -332,7 +335,7 @@ fn each_verdict_ends_the_run_with_its_own_status() {
         case.set("states", if exit == "0" { "exited" } else { "failed" });
         let (status, _, errors) = case.camera();
         assert_eq!(status, Some(expected), "{verdict}: {errors}");
-        assert!(errors.contains(&format!("camera {verdict}")), "{errors}");
+        assert!(errors.contains(said), "{verdict}: {errors}");
         let rows = case.rows();
         assert_eq!(rows[0]["record"]["verdict"], verdict);
         assert_eq!(rows[0]["status"].to_string(), exit);
@@ -1294,7 +1297,7 @@ fn a_capture_is_pulled_into_the_private_archive_for_its_owner_alone_and_taken_aw
         "{evidence}"
     );
     assert!(
-        errors.contains("capture-power recorded: archive-bytes 19 bytes"),
+        errors.contains("- capture-power: recorded: archive-bytes 19 bytes"),
         "{errors}"
     );
 }

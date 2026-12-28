@@ -19,16 +19,16 @@ A pool's health, as ZFS says it: online, or degraded where it runs on less redun
 
 No threshold, because ZFS says a pool's health itself, in its own words: a disk lost to a redundant pool leaves it degraded, and lost beyond its redundancy, faulted.
 
-| State | Verdict |
-| --- | --- |
-| `ONLINE` | fine |
-| `DEGRADED` | warning |
-| `FAULTED` | fault |
-| `UNAVAIL` | fault |
-| `OFFLINE` | fault |
-| `REMOVED` | fault |
-| `SUSPENDED` | fault |
-| any other | unknown |
+| ZFS says | What it means | Verdict |
+| --- | --- | --- |
+| `ONLINE` | online, every device of it working | fine |
+| `DEGRADED` | running without its full redundancy: a device of it is missing or failing, and enough copies remain to go on | warning |
+| `FAULTED` | stopped: devices of it are missing or failing beyond its redundancy, or what they hold does not match what it should, and too few copies remain to go on | fault |
+| `UNAVAIL` | its devices could not be opened | fault |
+| `OFFLINE` | taken offline on purpose, by `zpool offline` | fault |
+| `REMOVED` | its device was removed while the machine ran | fault |
+| `SUSPENDED` | its input and output stopped after a failure it could not get past -- most often its disks lost: it waits until they answer again and its errors are cleared | fault |
+| any other | a word atomos does not know | unknown |
 
 ## What to do
 

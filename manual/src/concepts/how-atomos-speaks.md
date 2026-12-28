@@ -46,14 +46,23 @@ Then it walks the route:
 - **A failed step says so in its place on the route**, `failed after` its
   time, and the route stops there. What went wrong follows it, as an
   error.
+- **A step that asked and got no answer says so in its place**, `no
+  answer after` its time, in the colour of a warning rather than of a
+  failure: the command goes on without what it asked for, and its answer
+  says what it lacks. `atomos dns why` asks the machine's resolver this
+  way, and answers from what it has when the machine cannot be reached.
 
 A step is named by what it does, in plain words, such as *Check schema and
 coherence*. A command that checks things on a running machine, such as
 `atomos test`, says each outcome as it arrives, under the step that asked
-it: a check mark for a claim that holds, a cross for one that does not, a
-dash for one about what is not built yet and a question mark for a
-measurement that proves nothing either way. A claim that does not hold
-says why.
+it: a check mark for a claim that held, a cross for one that failed, a
+question mark for one with no verdict yet -- not asked, or a measurement
+that cannot be trusted -- and a dash for one there was nothing to judge
+of, such as a claim about what is not built yet. Every outcome but held
+and failed says its word after the claim, `not asked` or `held while
+broken`, and why. Each word means one thing wherever atomos says it, and
+none is a word of `atomos status`'s verdicts: the command-line standard
+lists them all, with what each means.
 
 At the end, a command gives its **summary**: what it found or made, laid
 out in a frame with a title, rows and sections. The summary of
@@ -255,7 +264,7 @@ says before its route.
 With the environment variable `ATOMOS_TIMINGS` set to the path of a file, a
 command writes its **timeline** into that file as it goes. The timeline
 holds every step of every route: when it began, how long it took and how
-it ended, `ran`, `cached` or `failed`. It also holds the spans that parts
+it ended, `ran`, `cached`, `unanswered` or `failed`. It also holds the spans that parts
 of atomos time inside those steps, each named by what it does: `resolve`
 for the package resolver, `recipe` for a recipe built or taken from the
 cache, `sign` for a signature made.

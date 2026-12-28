@@ -3,6 +3,8 @@
 //! How a reading is judged: a row of the one table of thresholds, a list
 //! of a source's states, or the marks a source states itself.
 
+use core::fmt;
+
 use super::{Exact, Measure};
 use crate::status::Verdict;
 
@@ -103,15 +105,52 @@ impl Threshold {
 pub struct State {
     /// The source's word for it, as it says it.
     pub word: &'static str,
+    /// What it means, as the source's own documentation defines the word,
+    /// shortened where a person needs less: a phrase, no full stop --
+    /// systemd's table of unit states, `zpoolconcepts(7)`'s device states.
+    /// A person reads it with the word beside it ([`States::of`]).
+    pub meaning: &'static str,
     /// Its verdict.
     pub verdict: Verdict,
     /// What to do in it: none where it is fine.
     pub remedy: Option<&'static str>,
 }
 
+/// What a person reads of a word a source said that its list does not
+/// name: never guessed.
+pub const UNLISTED_MEANING: &str = "a word atomos does not know";
+
+/// A word another program said, as a person reads it: what it means, and
+/// the program's own word beside it for the one who searches for it --
+/// `running without its full redundancy: ... (ZFS: DEGRADED)`. Its
+/// [`Display`](fmt::Display) is that text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Meant<'word> {
+    /// Who said it: `systemd`, `ZFS`.
+    pub source: &'static str,
+    /// What it means; [`UNLISTED_MEANING`] for a word its list does not
+    /// name.
+    pub meaning: &'static str,
+    /// The word as the source said it.
+    pub word: &'word str,
+}
+
+impl fmt::Display for Meant<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "{} ({}: {})",
+            self.meaning, self.source, self.word
+        )
+    }
+}
+
 /// A check's states: the source's words, each with its verdict.
 #[derive(Debug, PartialEq, Eq)]
 pub struct States {
+    /// Who says the words, as a person names it beside a word: `systemd`,
+    /// `ZFS`.
+    pub source: &'static str,
     /// Why there is no threshold.
     pub because: &'static str,
     /// Every state the source names.
@@ -140,6 +179,19 @@ impl States {
     pub fn remedy(&self, word: &str) -> Option<&'static str> {
         self.state(word)
             .map_or(Some(self.unlisted), |state| state.remedy)
+    }
+
+    /// `word` as a person reads it, with what it means; a word the list
+    /// does not name is one atomos does not know, never guessed.
+    #[must_use]
+    pub fn of<'word>(&self, word: &'word str) -> Meant<'word> {
+        Meant {
+            source: self.source,
+            meaning: self
+                .state(word)
+                .map_or(UNLISTED_MEANING, |state| state.meaning),
+            word,
+        }
     }
 
     /// The state named `word`.

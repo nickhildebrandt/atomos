@@ -6934,7 +6934,17 @@ installing a machine — not for one of them.
   never a second line for the same step.
 - **A finished step is a line of its own with a check mark**, and the next step
   starts below it. A failed one says so in the same place, and the run stops
-  there.
+  there. *(Amended 2026-12-28, block outcomewords, for the coordinator's
+  intake; clarity round 6, O12:)* a step that asked another -- a resolver,
+  a server, a feed -- and got nothing it could use, where the command goes
+  on without it and its answer says what it lacks, ends `no answer after`
+  its time, in the colour of a warning (`Route::ask`): `failed` and the
+  colour of a failure stand only where the command fails with the step.
+- *(Added 2026-12-28, block outcomewords, for the coordinator's intake:)*
+  **how something came out is said in the command-line standard's one
+  vocabulary of outcomes** -- its words, their meanings and the rules are
+  docs/cli/standard.md's, "Outcomes" (CLI-045 to CLI-048), and stand there
+  alone.
 - **Steps are named as what they do**, in precise, sober words — "Install
   packages: nftables, unbound", not a phrase that plays — and fine enough that the
   list says what happens.

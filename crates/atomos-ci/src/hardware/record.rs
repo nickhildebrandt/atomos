@@ -57,6 +57,20 @@ impl Verdict {
         }
     }
 
+    /// How a person reads it ([`atomos_output::Outcome`]'s one
+    /// vocabulary): the one map of the harness's words onto it.
+    #[must_use]
+    pub const fn told(self) -> atomos_output::Outcome {
+        match self {
+            Self::Held => atomos_output::Outcome::Held,
+            Self::Failed => atomos_output::Outcome::Failed,
+            Self::Unmet => atomos_output::Outcome::NotApplicable,
+            Self::Invalid => atomos_output::Outcome::Invalid,
+            Self::Recorded => atomos_output::Outcome::Recorded,
+            Self::Undecided => atomos_output::Outcome::Undecided,
+        }
+    }
+
     /// What the harness's program ends with for it: 1 failed, 75 invalid
     /// or undecided, and 0 for every other
     /// (`atomos_hardware_harness::record::status`).
@@ -448,14 +462,19 @@ mod tests {
 
     #[test]
     fn every_word_is_the_one_the_harness_writes_and_ends_the_run_so() {
-        for (verdict, status) in [
-            (Verdict::Held, 0),
-            (Verdict::Failed, 1),
-            (Verdict::Unmet, 2),
-            (Verdict::Invalid, 75),
-            (Verdict::Recorded, 0),
-            (Verdict::Undecided, 75),
+        // The person's word for each, by the one map onto atomos-output's
+        // vocabulary (docs/cli/standard.md, "Outcomes"): the harness's
+        // `unmet` is read as not applicable.
+        use atomos_output::Outcome;
+        for (verdict, status, told) in [
+            (Verdict::Held, 0, Outcome::Held),
+            (Verdict::Failed, 1, Outcome::Failed),
+            (Verdict::Unmet, 2, Outcome::NotApplicable),
+            (Verdict::Invalid, 75, Outcome::Invalid),
+            (Verdict::Recorded, 0, Outcome::Recorded),
+            (Verdict::Undecided, 75, Outcome::Undecided),
         ] {
+            assert_eq!(verdict.told(), told, "{verdict:?}");
             assert_eq!(
                 atomos_json::to_string(&verdict).expect("a word"),
                 format!("\"{}\"", verdict.word())

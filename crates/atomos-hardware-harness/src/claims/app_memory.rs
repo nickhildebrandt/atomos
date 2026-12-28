@@ -534,7 +534,7 @@ pub fn refused(renderer: &Record, gpu: &Gpu) -> Option<Record> {
         (Gpu::None, verdict) => unmet(format!(
             "the machine has no GPU (the renderer claim is {}: {why}): R22.9's bound is the GPU \
              path's, answered on a machine with one",
-            verdict.word()
+            verdict.told()
         )),
         (Gpu::Unknown(drivers), _) => unmet(format!(
             "the machine's GPU is driven by {}, whose render engine's work the gpu claim's reader \
@@ -549,7 +549,7 @@ pub fn refused(renderer: &Record, gpu: &Gpu) -> Option<Record> {
             vec![format!(
                 "the session's renderer is not proven (the renderer claim is {}: {why}): a \
                  measurement here would be of the wrong renderer, and none is made",
-                verdict.word()
+                verdict.told()
             )],
         )),
     }
@@ -1226,7 +1226,7 @@ mod tests {
                 [format!(
                     "the machine has no GPU (the renderer claim is {}: softpipe): R22.9's bound \
                      is the GPU path's, answered on a machine with one",
-                    verdict.word()
+                    verdict.told()
                 )]
             );
             let unknown = refused(
@@ -1253,7 +1253,7 @@ mod tests {
                 [format!(
                     "the session's renderer is not proven (the renderer claim is {}: why): a \
                      measurement here would be of the wrong renderer, and none is made",
-                    verdict.word()
+                    verdict.told()
                 )]
             );
             assert_eq!(record.claim, "app-memory");
