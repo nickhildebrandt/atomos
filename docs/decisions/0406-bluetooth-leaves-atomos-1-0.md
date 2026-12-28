@@ -174,5 +174,11 @@ it is in the kernel's half, which a missing `bluetoothd` does not close.
   Bluetooth half is present on USB with no driver bound while `iwlwifi`
   drives its Wi-Fi -- the claims of point 4 run there, and the harness's
   `devices` capture records the interface and its driver.
+- The requirements written for Bluetooth beside 0226 are superseded by
+  this record, each named: REQ-PERIPHERAL-32, REQ-PERIPHERAL-33,
+  REQ-PERIPHERAL-35, REQ-PERIPHERAL-106, REQ-PERIPHERAL-112, REQ-MODULE-38,
+  REQ-SEC-73 and REQ-STORAGE-53. Their tests left with the code they
+  verified; what each says now is that it is not built before 1.0, and
+  REQ-PERIPHERAL-133's claims hold the absence turned round.
 - Reversing it after 1.0 is a new decision: the crate and everything of
   0226 are in Git's history, at the commit before this record's.
