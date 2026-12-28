@@ -17,7 +17,7 @@ use crate::testing::report::{self, Answer, Claim};
 const CLAIMS: &str = "\
         tests:forwarding-off\t4\ttests.forwarding-off:14:7\tfile-equals\t/proc/sys/net/ipv4/ip_forward\t0\n\
         tests:portal\t4\ttests.portal:20:7\tport-open\tprivate\ttcp/443\tprivate\n\
-        system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
+        system:hostname/live\t4\thostname:4:11\tcommand-contains\tgw\thostname\n\
         dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
         ssh:reachable/uplink\t4\tssh.reachable_from:20\tport-closed\tuplink\ttcp/22\tuplink\n\
         vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
@@ -31,7 +31,7 @@ const CLAIMS: &str = "\
 /// time, the journal's prefix, a carriage return.
 const IMAGE: &str = "[    3.1] Welcome to gw!\n\
         TESTD failed tests:forwarding-off [tests.forwarding-off:14:7]\t/proc/sys/net/ipv4/ip_forward holds \"1\"\ttook=3\texpected=0\tfound=1\n\
-        TESTD ok system:hostname/live [hostname:4]\t\ttook=1\r\n\
+        TESTD ok system:hostname/live [hostname:4:11]\t\ttook=1\r\n\
         [   12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing answered\ttook=2004\texpected=an address\n\
         TESTD elsewhere tests:portal [tests.portal:20:7]\ta port is answered from a network, not from here\n\
         TESTD elsewhere ssh:reachable/uplink [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
