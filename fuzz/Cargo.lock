@@ -2321,6 +2321,7 @@ dependencies = [
 name = "atomos-pool-members"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-hardware",
  "atomos-init",
  "thiserror",

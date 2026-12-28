@@ -306,6 +306,26 @@ pub const DEVICE_SIGNER: Program = Program {
     opens_beneath: false,
 };
 
+/// `atomos-disk-self-test`, built by `crates/atomos-disk-self-test`.
+pub const DISK_SELF_TEST: Program = Program {
+    name: "atomos-disk-self-test",
+    package: "atomos-disk-self-test",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-disk-self-test",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    plane: false,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
 /// `atomos-document-scanner`, built by `crates/atomos-document-scanner`.
 pub const DOCUMENT_SCANNER: Program = Program {
     name: "atomos-document-scanner",
@@ -1283,6 +1303,7 @@ pub const PROGRAMS: &[Program] = &[
     CONSOLE,
     CONSOLE_HOST,
     DEVICE_SIGNER,
+    DISK_SELF_TEST,
     DOCUMENT_SCANNER,
     DYNDNS,
     EXCHANGE_RATES,
