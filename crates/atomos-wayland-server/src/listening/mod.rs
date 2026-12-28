@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-server 0.31.14's `socket.rs` by Elinor Berger and the
-// wayland-rs contributors, under the MIT licence (ATTRIBUTION.md); the lock
-// taken through atomos-syscall-process's `Locked` guard, and its name
-// appended as libwayland appends it, are atomos's own.
 
+//! Follows `wayland-server`: `src/socket.rs`; the lock taken through
+//! atomos-syscall-process's `Locked` guard, and its name appended as libwayland
+//! appends it, are atomos's own.
+//!
 //! A listening socket clients connect to, at a path the server holds by a
 //! lock beside it, as libwayland holds `wayland-N` by `wayland-N.lock`.
 //!

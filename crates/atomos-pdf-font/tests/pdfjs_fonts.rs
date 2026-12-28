@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The fonts of the files strand C of the engine's research named for the
-//! font layer: nine files of the pdf.js test suite (Apache-2.0), in
-//! `tests/fixtures/strand-c/` with their source, digests and terms in its
+//! The fonts of nine files of the pdf.js test suite (Apache-2.0) that
+//! decision 0254's research named for the font layer, in
+//! `tests/fixtures/pdfjs-fonts/` with their source, digests and terms in its
 //! `README.md`. Each stands for a class of fonts viewers have failed on;
 //! each test reads the strings the file's first page shows, in the fonts it
 //! shows them in, and holds the font layer to what the class needs.
@@ -117,14 +117,15 @@ fn character(code: CharacterCode) -> char {
 }
 
 /// Verifies: REQ-PDF-45, REQ-PDF-38, REQ-PDF-210. Technique: partition.
-/// Oracle: reference (pdf.js issue 2537: a subset whose `head` gives
-/// `indexToLocFormat` 256, whose `hhea` counts more metrics than glyphs, and
+/// Oracle: reference (pdf.js issue 2537
+/// (<https://github.com/mozilla/pdf.js/issues/2537>): a subset whose `head`
+/// gives `indexToLocFormat` 256, whose `hhea` counts more metrics than glyphs, and
 /// whose `ToUnicode` maps nothing; fontTools reads its long `loca`, its
 /// glyphs' boxes and their `post` names, which spell `LINE UP`; the format
 /// read by the table's length is said).
 #[test]
 fn a_program_of_an_undefined_loca_format_and_an_empty_to_unicode_draws_and_reads_its_text() {
-    let document = open(include_bytes!("fixtures/strand-c/issue2537r.pdf").to_vec());
+    let document = open(include_bytes!("fixtures/pdfjs-fonts/issue2537r.pdf").to_vec());
     let fonts = fonts_of(&document, SystemFonts::empty());
     let font = fonts.read(&font_dict(&document, "F1")).unwrap();
     let text = shown_in(&document, "F1");
@@ -171,13 +172,14 @@ fn a_program_of_an_undefined_loca_format_and_an_empty_to_unicode_draws_and_reads
 }
 
 /// Verifies: REQ-PDF-45, REQ-PDF-209. Technique: partition. Oracle:
-/// reference (pdf.js issue 11131: a subset whose `loca` offsets are out of
-/// order, each glyph's data as long as its own data says; fontTools reads
-/// each shown glyph's box there, and the file's `/W` its width; the glyphs
-/// moved are said).
+/// reference (pdf.js issue 11131
+/// (<https://github.com/mozilla/pdf.js/issues/11131>): a subset whose `loca`
+/// offsets are out of order, each glyph's data as long as its own data says;
+/// fontTools reads each shown glyph's box there, and the file's `/W` its
+/// width; the glyphs moved are said).
 #[test]
 fn a_program_whose_loca_offsets_are_out_of_order_draws_each_glyph_from_its_own_data() {
-    let document = open(include_bytes!("fixtures/strand-c/issue11131_reduced.pdf").to_vec());
+    let document = open(include_bytes!("fixtures/pdfjs-fonts/issue11131_reduced.pdf").to_vec());
     let fonts = fonts_of(&document, SystemFonts::empty());
     let font = fonts.read(&font_dict(&document, "C2_0")).unwrap();
     let boxes = [
@@ -229,7 +231,7 @@ fn a_font_s22pdf_wrote_reads_gbk_codes_and_draws_them_from_a_face_of_simplified_
         ],
     );
     let (_directory, system) = machine(&[&face]);
-    let document = open(include_bytes!("fixtures/strand-c/XiaoBiaoSong.pdf").to_vec());
+    let document = open(include_bytes!("fixtures/pdfjs-fonts/XiaoBiaoSong.pdf").to_vec());
     let fonts = fonts_of(&document, system);
     let font = fonts.read(&font_dict(&document, "TT0")).unwrap();
     let shown = shown(&document);
@@ -270,9 +272,10 @@ fn a_font_s22pdf_wrote_reads_gbk_codes_and_draws_them_from_a_face_of_simplified_
 }
 
 /// Verifies: REQ-PDF-42, REQ-PDF-35. Technique: partition. Oracle: reference
-/// (pdf.js issue 8372: a CIDFont of Adobe-GB1 the file does not embed, shown
-/// through `UniGB-UTF16-H`; pdf.js reads the Chinese for "contents"; the
-/// machine's face of simplified Chinese draws it).
+/// (pdf.js issue 8372 (<https://github.com/mozilla/pdf.js/issues/8372>): a
+/// CIDFont of Adobe-GB1 the file does not embed, shown through
+/// `UniGB-UTF16-H`; pdf.js reads the Chinese for "contents"; the machine's
+/// face of simplified Chinese draws it).
 #[test]
 fn a_cid_font_not_embedded_draws_chinese_from_a_face_of_the_machine_that_covers_it() {
     let face = Design::new(
@@ -281,7 +284,7 @@ fn a_cid_font_not_embedded_draws_chinese_from_a_face_of_the_machine_that_covers_
     );
     let (_directory, system) =
         machine(&[&Design::new("Test Latin", Script::Latin.samples()), &face]);
-    let document = open(include_bytes!("fixtures/strand-c/issue8372.pdf").to_vec());
+    let document = open(include_bytes!("fixtures/pdfjs-fonts/issue8372.pdf").to_vec());
     let fonts = fonts_of(&document, system);
     let font = fonts.read(&font_dict(&document, "F1")).unwrap();
     let text = shown_in(&document, "F1");
@@ -332,7 +335,7 @@ const ORIGIN: Vec2 = Vec2::new(-500.0, -880.0);
 #[test]
 fn each_vertical_font_advances_and_displaces_its_glyphs_by_its_w2_dw2_and_w() {
     let document =
-        open(include_bytes!("fixtures/strand-c/vertical_rotated_fallback_glyphs.pdf").to_vec());
+        open(include_bytes!("fixtures/pdfjs-fonts/vertical_rotated_fallback_glyphs.pdf").to_vec());
     let fonts = fonts_of(&document, SystemFonts::empty());
     for (name, dash_advance, dash_origin, advance, origin) in VERTICAL {
         let font = fonts.read(&font_dict(&document, name)).unwrap();
@@ -363,7 +366,7 @@ fn a_vertical_cid_font_not_embedded_draws_each_character_from_a_face_that_covers
     let face = Design::new("Test Sans JP", &characters);
     let (_directory, system) = machine(&[&face]);
     let document =
-        open(include_bytes!("fixtures/strand-c/vertical_rotated_fallback_glyphs.pdf").to_vec());
+        open(include_bytes!("fixtures/pdfjs-fonts/vertical_rotated_fallback_glyphs.pdf").to_vec());
     let fonts = fonts_of(&document, system);
     for (name, ..) in VERTICAL {
         let font = fonts.read(&font_dict(&document, name)).unwrap();
@@ -388,7 +391,7 @@ fn a_standard_font_showing_a_script_its_face_lacks_draws_it_from_a_face_of_the_m
     let face = Design::new("Test Hebrew", &hebrew);
     let (_directory, system) =
         machine(&[&Design::new("Test Latin", Script::Latin.samples()), &face]);
-    let document = open(include_bytes!("fixtures/strand-c/poor_man_bold.pdf").to_vec());
+    let document = open(include_bytes!("fixtures/pdfjs-fonts/poor_man_bold.pdf").to_vec());
     let fonts = fonts_of(&document, system);
     for name in ["F1", "F2"] {
         let font = fonts.read(&font_dict(&document, name)).unwrap();
@@ -420,15 +423,16 @@ fn a_standard_font_showing_a_script_its_face_lacks_draws_it_from_a_face_of_the_m
     }
 }
 
-/// The Russian for "policy number", the text of pdf.js issue 2840.
+/// The Russian for "policy number", the text of pdf.js issue 2840
+/// (<https://github.com/mozilla/pdf.js/issues/2840>).
 const POLICY_NUMBER: &str =
     "\u{41D}\u{43E}\u{43C}\u{435}\u{440} \u{43F}\u{43E}\u{43B}\u{438}\u{441}\u{430}";
 
 /// Verifies: REQ-PDF-42, REQ-PDF-38. Technique: partition. Oracle: reference
-/// (pdf.js issue 2840: a CIDFont named `Arial,Bold`, not embedded, its
-/// `ToUnicode` giving Cyrillic -- pdf.js reads the Russian for "policy
-/// number" -- which Helvetica's face lacks: the machine's bold Cyrillic face
-/// draws it).
+/// (pdf.js issue 2840 (<https://github.com/mozilla/pdf.js/issues/2840>): a
+/// CIDFont named `Arial,Bold`, not embedded, its `ToUnicode` giving Cyrillic
+/// -- pdf.js reads the Russian for "policy number" -- which Helvetica's face
+/// lacks: the machine's bold Cyrillic face draws it).
 #[test]
 fn a_cid_font_named_for_a_standard_family_draws_a_script_its_face_lacks_from_the_machine() {
     let mut cyrillic = Script::Cyrillic.samples().to_vec();
@@ -436,7 +440,7 @@ fn a_cid_font_named_for_a_standard_family_draws_a_script_its_face_lacks_from_the
     let face = Design::new("Test Sans Cyrillic", &cyrillic).styled(700, false);
     let (_directory, system) =
         machine(&[&Design::new("Test Latin", Script::Latin.samples()), &face]);
-    let document = open(include_bytes!("fixtures/strand-c/issue2840.pdf").to_vec());
+    let document = open(include_bytes!("fixtures/pdfjs-fonts/issue2840.pdf").to_vec());
     let fonts = fonts_of(&document, system);
     let font = fonts.read(&font_dict(&document, "F1")).unwrap();
     let text = shown_in(&document, "F1");
@@ -455,10 +459,11 @@ fn a_cid_font_named_for_a_standard_family_draws_a_script_its_face_lacks_from_the
 }
 
 /// Verifies: REQ-PDF-42, REQ-PDF-38. Technique: partition. Oracle: reference
-/// (pdf.js issue 5244: a CIDFont named `TimesNewRoman,Bold`, not embedded,
-/// its `ToUnicode` giving Polish letters -- pdf.js reads them -- of which the
-/// Times face has the two of the stroke alone: the machine's Latin face draws
-/// the others, so that every letter is drawn).
+/// (pdf.js issue 5244 (<https://github.com/mozilla/pdf.js/issues/5244>): a
+/// CIDFont named `TimesNewRoman,Bold`, not embedded, its `ToUnicode` giving
+/// Polish letters -- pdf.js reads them -- of which the Times face has the two
+/// of the stroke alone: the machine's Latin face draws the others, so that
+/// every letter is drawn).
 #[test]
 fn a_cid_font_named_for_a_standard_family_draws_letters_its_face_lacks_from_the_machine() {
     let letters = "\u{104}\u{141}\u{105}\u{142}\u{119}\u{17C}\u{15B}\u{107}\u{17A}\u{144}\u{118}";
@@ -468,7 +473,7 @@ fn a_cid_font_named_for_a_standard_family_draws_letters_its_face_lacks_from_the_
         .serifed()
         .styled(700, false);
     let (_directory, system) = machine(&[&face]);
-    let document = open(include_bytes!("fixtures/strand-c/issue5244.pdf").to_vec());
+    let document = open(include_bytes!("fixtures/pdfjs-fonts/issue5244.pdf").to_vec());
     let fonts = fonts_of(&document, system);
     let font = fonts.read(&font_dict(&document, "F1")).unwrap();
     let text = shown_in(&document, "F1");
@@ -485,13 +490,15 @@ fn a_cid_font_named_for_a_standard_family_draws_letters_its_face_lacks_from_the_
 }
 
 /// Verifies: REQ-PDF-35, REQ-PDF-38. Technique: partition. Oracle: reference
-/// (Mozilla bug 1650302: an embedded subset whose CIDs reach their glyphs
-/// through a `/CIDToGIDMap` stream, its `ToUnicode` the name `Identity-H`;
-/// pdf.js reads the Czech "Vybava na prani" with its accents, the stream
-/// gives each CID's glyph, its `glyf` table each glyph's points).
+/// (Mozilla bug 1650302
+/// (<https://bugzilla.mozilla.org/show_bug.cgi?id=1650302>): an embedded
+/// subset whose CIDs reach their glyphs through a `/CIDToGIDMap` stream, its
+/// `ToUnicode` the name `Identity-H`; pdf.js reads the Czech "Vybava na
+/// prani" with its accents, the stream gives each CID's glyph, its `glyf`
+/// table each glyph's points).
 #[test]
 fn a_cid_font_maps_cids_by_its_stream_and_reads_text_from_a_cmap_it_names() {
-    let document = open(include_bytes!("fixtures/strand-c/bug1650302_reduced.pdf").to_vec());
+    let document = open(include_bytes!("fixtures/pdfjs-fonts/bug1650302_reduced.pdf").to_vec());
     let fonts = fonts_of(&document, SystemFonts::empty());
     let font = fonts.read(&font_dict(&document, "C2_0")).unwrap();
     let text = shown_in(&document, "C2_0");

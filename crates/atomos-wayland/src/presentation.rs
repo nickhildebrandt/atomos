@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! presentation-time: when a surface's content was shown, at version 2
 //! (`wp_presentation`, stable).
 //!

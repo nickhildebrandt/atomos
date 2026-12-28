@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/congestion.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Adopted
-// and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/congestion.rs`; `Bbr`, `NewReno`, `metrics`,
+//! `ControllerMetrics` and `into_any` removed.
+//!
 //! Congestion control (RFC 9002 section 7): the interface every controller
 //! answers through, and the one a connection runs, CUBIC (RFC 9438). BBR
 //! version 1 is not among them (05-quicbbr).

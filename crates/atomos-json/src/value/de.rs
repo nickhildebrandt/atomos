@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/value/de.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/value/de.rs`; changed for atomos, an empty tuple
+//! variant read back.
+//!
 //! A [`Value`] read through serde: as the deserializer of any type, and as a
 //! type any format's deserializer makes.
 

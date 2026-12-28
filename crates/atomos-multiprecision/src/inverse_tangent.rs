@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The angle part of the inverse tangent and of the inverse hyperbolic
 //! tangent beyond the unit strip, where MPC's error bound does not hold,
 //! taken by the crate's own way.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `zwp_primary_selection_device_manager_v1` and its source, device and
 //! offer: the primary selection, the text last selected, which a middle
 //! click pastes.

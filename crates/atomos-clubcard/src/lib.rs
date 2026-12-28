@@ -3,12 +3,10 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
-//
-// From clubcard 0.3.4 (src/lib.rs) and clubcard-crlite 0.6.2 (src/lib.rs)
-// by John M. Schanck, Mozilla; adopted and changed for atomos as decision
-// 0415 records. Their notice and what was changed are in this crate's
-// ATTRIBUTION.md.
 
+//! Follows `clubcard`: `src/lib.rs`; the description and exports of the query
+//! alone.
+//!
 //! The clubcard's query, as CRLite asks it (decision 0415): whether a
 //! certificate is in the set of revoked certificates a filter of Mozilla's
 //! encodes.

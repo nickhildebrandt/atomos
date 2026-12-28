@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `utils` by Armin Ronacher, under the Apache License
-// 2.0 (ATTRIBUTION.md); changed for atomos: Jinja2's `StrictUndefined` the one
-// behaviour.
 
+//! Follows `minijinja`: `minijinja/src/utils.rs`; changed: Jinja2's
+//! `StrictUndefined` the one behaviour.
+//!
 //! Jinja2's `StrictUndefined`, the engine's one way with a name nobody set:
 //! an undefined value is refused where it is used -- printed, iterated, tested
 //! for truth -- and only `is defined` and `|default` may look at it.

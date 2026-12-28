@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `wayland-backend`: `src/test/protocol_error.rs`; its case of a new
+//! object refused written anew against this crate's interface.
+//!
 //! The typed layer the protocol's generated code builds on, as the
 //! compositor's handlers meet it: a global bound and a request's new object
 //! made or refused through `DataInit`, an object's `Resource`, `Weak` and

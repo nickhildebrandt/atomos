@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! One connection: what it reads, and what it sends -- the descriptors no
 //! more at once than a peer reads, the bytes in order.
 

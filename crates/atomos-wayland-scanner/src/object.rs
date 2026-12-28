@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-scanner 0.31.11 (what `src/server_gen.rs` and
-// `src/client_gen.rs` both write) by Elinor Berger and the wayland-rs
-// contributors, under the MIT licence, whose notice is in this crate's
-// ATTRIBUTION.md; restructured for atomos.
 
+//! Follows `wayland-scanner`: `src/client_gen.rs`, `src/server_gen.rs`; what
+//! both of its generators write, in one place.
+//!
 //! What the type an object is held by has on either side: its identity --
 //! two values are the same object where their IDs are -- the parameters
 //! of the methods that send its messages, and the error of a message that

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: hayro-font at upstream commit abc33a272 substitutes only
-// the standard 14 and leaves every other face to its embedder's resolver.
 
+//! atomos's own.
+//!
 //! A font a document names but does not embed, and which is none of the
 //! standard 14, drawn from a face of the machine's fonts chosen by the
-//! script of its text and its style (decision 0254 section 5).
+//! script of its text and its style (decision 0254 section 5). Upstream's
+//! hayro-font substitutes only the standard 14 and leaves every other face
+//! to its embedder's resolver.
 //!
 //! The desktop image carries Noto's faces for the scripts beyond Latin
 //! (Q10): Greek and Cyrillic in Noto Sans and Noto Serif, Hebrew, Arabic,

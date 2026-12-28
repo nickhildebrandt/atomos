@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/sign.rs`; the nonce type and ML-DSA's context string
+//! set on `Signer` and `Verifier`.
+//!
 //! Signatures and MACs: a [`Signer`] signs data with a private key, or
 //! computes its MAC with an HMAC key, and a [`Verifier`] checks a signature
 //! with the public key (`EVP_DigestSign*`, `EVP_DigestVerify*`). Each sets
@@ -12,8 +11,8 @@
 //! FIPS 204's context string (`EVP_PKEY_CTX_set_params`).
 //!
 //! A signature is written only into a buffer at least as long as OpenSSL
-//! asks for: upstream's fix of 2026-12-18 (commit `9c5f077`) for MAC keys,
-//! whose providers do not all bound their writes by the length given.
+//! asks for: openssl pull request 2740's fix for MAC keys, whose providers
+//! do not all bound their writes by the length given.
 //!
 //! # Examples
 //!
@@ -886,7 +885,7 @@ mod tests {
 
     // The short buffers below are prefixes of longer ones, so that a write
     // past the end of the output slice shows in the bytes after it instead
-    // of corrupting memory (upstream's commit 9c5f077).
+    // of corrupting memory (openssl pull request 2740).
 
     /// Checks that a signer `new_signer` makes refuses buffers of no, one
     /// and one byte too few, writes nothing past them, and still signs

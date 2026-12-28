@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-backend 0.3.17's `rs/wire.rs` by Elinor Berger and the
-// wayland-rs contributors, under the MIT licence (ATTRIBUTION.md): the
-// server's half. A request is read as libwayland 1.23's
-// `wl_connection_demarshal` reads it, which is atomos's own.
 
+//! Follows `wayland-backend`: `src/rs/wire.rs`; the server's half, a request
+//! read as libwayland 1.23's `wl_connection_demarshal` reads it, which is
+//! atomos's own.
+//!
 //! The wire format of the Wayland protocol, as a server reads a request and
 //! writes an event.
 //!

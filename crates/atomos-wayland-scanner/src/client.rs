@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-scanner 0.31.11 (`src/client_gen.rs`) by Elinor Berger and
-// the wayland-rs contributors, under the MIT licence, whose notice is in
-// this crate's ATTRIBUTION.md; restructured for atomos.
 
+//! Follows `wayland-scanner`: `src/client_gen.rs`; restructured for atomos.
+//!
 //! An interface's client side: the type a client holds an object of the
 //! interface by, which `wayland-client` reads each event into and writes
 //! each request from, and a method for each request -- one that makes an

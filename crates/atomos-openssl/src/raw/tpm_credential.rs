@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The symmetric primitive of TPM 2.0's credential protection, bound to
 //! that one construction by this module's name and offered nowhere else in
 //! the binding (decision 0261): AES in CFB mode with a full block of

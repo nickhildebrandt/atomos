@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-backend 0.3.17's `server_api.rs`, `types/server.rs` and
-// `rs/server_impl/mod.rs` by Elinor Berger and the wayland-rs contributors,
-// under the MIT licence (ATTRIBUTION.md).
 
+//! Follows `wayland-backend`: `src/rs/server_impl/mod.rs`, `src/server_api.rs`,
+//! `src/types/server.rs`; restructured into one module of the names of what a
+//! server holds.
+//!
 //! The names of what a server holds: an object of a client, a client, a
 //! global; and why an id names nothing, and why a client went.
 //!

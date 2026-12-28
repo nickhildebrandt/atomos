@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Text strings (ISO 32000-2 section 7.9.2.2): the strings a person reads
 //! -- an outline item's title, the document's information, a form field's
 //! value, an annotation's contents, a signature's name and reason -- and

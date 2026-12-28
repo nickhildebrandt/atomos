@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What one client may make the server hold of its connection, each a
 //! named constant (desktop-quality ST-7, rules R22.33): the descriptors it
 //! has the server keep, and the events queued for it that it has not read.

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From calloop 0.14.5's `loop_logic` and `list` by Elinor Berger and the
-// calloop contributors, under the MIT licence (ATTRIBUTION.md); cut down to
-// what atomos's sources use, every failure returned rather than logged.
 
+//! Follows `calloop`: `src/list.rs`, `src/loop_logic.rs`; cut down to what
+//! atomos's sources use, every failure returned rather than logged.
+//!
 //! The loop: the sources in it, and one dispatch of their events.
 
 use std::cell::{Cell, RefCell};
