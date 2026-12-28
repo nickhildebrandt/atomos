@@ -2451,6 +2451,7 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/unsynchronised.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/way.rs | major | Q-272; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers which way out the machine reaches the world by, so an error passes a multi-WAN failover that does not hold |
 | crates/atomos-testd/src/wayland_log.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
+| crates/atomos-testd/src/woken.rs | major | Q-230; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/written.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testkit/ | minor | CONTRIBUTING §7; CONTRIBUTING §7a | the test harness, for developers alone; no program of a release links it |
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
