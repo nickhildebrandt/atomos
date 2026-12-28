@@ -139,7 +139,7 @@ use atomos_replication::generation::Generation;
 use atomos_replication::lease::{Action, Agent, Answer, Record, State, Survey, View};
 use atomos_replication::timing::{Drift, Spans, Timing};
 use atomos_testkit::simulation::{
-    self, Clock, Draws, Failure, Fault, Members, Rate, Schedule, Seed, Space, Step,
+    self, Clock, Draws, Failure, Fault, Members, Rate, Schedule, Seed, Space, Step, orders,
 };
 
 /// The model's real time: a tick is half a second, and the machines have
@@ -1249,25 +1249,6 @@ fn lease(holder: Option<&str>, transitions: u32, version: &str) -> Record {
     .expect("a Lease")
 }
 
-/// Every order `count` writes may be applied in.
-fn orders(count: usize) -> Vec<Vec<usize>> {
-    if count == 0 {
-        return vec![Vec::new()];
-    }
-    (0..count)
-        .flat_map(|first| {
-            orders(count - 1).into_iter().map(move |rest| {
-                let mut order = vec![first];
-                order.extend(
-                    rest.into_iter()
-                        .map(|index| if index >= first { index + 1 } else { index }),
-                );
-                order
-            })
-        })
-        .collect()
-}
-
 /// The faults a run under `mutant` meets: each kind of the module's list
 /// on one machine, a partition's side of one machine or of a majority --
 /// and the steps of a wall clock for the mutant that reads one.
@@ -2029,14 +2010,4 @@ proptest::proptest! {
     fn a_seed_draws_the_same_history_twice(seed in proptest::prelude::any::<u64>()) {
         proptest::prop_assert_eq!(history(Seed(seed)), history(Seed(seed)));
     }
-}
-
-/// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-5. Technique: exhaustive. Oracle: specification.
-#[test]
-fn concurrent_writes_are_applied_in_every_order() {
-    assert_eq!(orders(0), vec![Vec::<usize>::new()]);
-    assert_eq!(orders(2), vec![vec![0, 1], vec![1, 0]]);
-    let three = orders(3);
-    assert_eq!(three.len(), 6);
-    assert!(three.contains(&vec![2, 0, 1]));
 }

@@ -23,6 +23,8 @@
 //!   [`Seed`] draws from it, by swarm testing (Groce et al., ISSTA 2012):
 //!   each seed enables some of the kinds and draws its faults among them,
 //!   so that a kind's faults are not always diluted by every other's;
+//! - [`orders`]: every order of the events a model lets fall in one tick,
+//!   each followed;
 //! - [`first_failure`], which checks a list of cases on every core and
 //!   reports the first that fails in the list's order, as one thread would
 //!   find it; and [`simulate`], which runs a range of seeds through it, or
@@ -479,6 +481,28 @@ fn sets(members: usize, size: usize) -> Vec<Members> {
         .collect()
 }
 
+/// Every order of `count` events, each the list of their indices, each
+/// order once and in the order of the lists: `count`! of them, the one
+/// order of none among them.
+#[must_use]
+pub fn orders(count: usize) -> Vec<Vec<usize>> {
+    if count == 0 {
+        return vec![Vec::new()];
+    }
+    (0..count)
+        .flat_map(|first| {
+            orders(count - 1).into_iter().map(move |rest| {
+                let mut order = vec![first];
+                order.extend(
+                    rest.into_iter()
+                        .map(|index| if index >= first { index + 1 } else { index }),
+                );
+                order
+            })
+        })
+        .collect()
+}
+
 /// How a case failed: its check's error, or its panic.
 enum Failed<E> {
     Error(E),
@@ -708,7 +732,7 @@ mod tests {
 
     use super::{
         Clock, Draws, Fault, MOST_MEMBERS, Members, Rate, Schedule, Seed, Space, Step, Unread,
-        Unsound, chosen, first_failure, panicked,
+        Unsound, chosen, first_failure, orders, panicked,
     };
 
     /// A model's kinds of fault, for the tests: a partition and two
@@ -1130,6 +1154,39 @@ mod tests {
             ],
         };
         assert_eq!(lasting.ended(), None);
+    }
+
+    /// Verifies: REQ-SIMULATION-8. Technique: combinatorial, exhaustive. Oracle: specification.
+    #[test]
+    fn the_orders_of_some_events_are_each_of_their_permutations_once_in_order() {
+        assert_eq!(orders(0), vec![Vec::<usize>::new()]);
+        assert_eq!(orders(1), vec![vec![0]]);
+        assert_eq!(orders(2), vec![vec![0, 1], vec![1, 0]]);
+        assert_eq!(
+            orders(3),
+            vec![
+                vec![0, 1, 2],
+                vec![0, 2, 1],
+                vec![1, 0, 2],
+                vec![1, 2, 0],
+                vec![2, 0, 1],
+                vec![2, 1, 0],
+            ]
+        );
+        for count in 0..=6 {
+            let all = orders(count);
+            let factorial: usize = (1..=count).product();
+            assert_eq!(all.len(), factorial);
+            assert!(
+                all.windows(2).all(|pair| pair[0] < pair[1]),
+                "in order, each once"
+            );
+            for order in &all {
+                let mut sorted = order.clone();
+                sorted.sort_unstable();
+                assert_eq!(sorted, (0..count).collect::<Vec<_>>());
+            }
+        }
     }
 
     /// Verifies: REQ-SIMULATION-4. Technique: fault-injection. Oracle: specification.
