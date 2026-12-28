@@ -40,8 +40,8 @@ use crate::places::{Held, Places};
 use crate::protocol::{
     self, Call, Error, Method, Note, NoteKind, PromptStyle, Reply, Step, Unreadable,
 };
-use crate::say;
 use crate::session::Sessions;
+use crate::say;
 
 /// The most connections served at once: the greeter's and lock screens',
 /// with room for a restart of either while the old connection closes. The
@@ -672,7 +672,19 @@ impl Connection<'_> {
                 })
             }
             Ok(Event::Ended { notes, outcome }) => self.ended(account, notes, outcome, &secrets),
-            Err(_) => Reply::Error(Error::Unavailable),
+            Err(silent) => {
+                crate::record(
+                    Priority::Warning,
+                    &catalogue::AUTHENTICATION_STEP_MISSING,
+                    &[],
+                    format_args!(
+                        "{} asked to authenticate {account}: {}",
+                        self.who(),
+                        authentication::silent_said(silent, self.daemon.step_within)
+                    ),
+                );
+                Reply::Error(Error::Unavailable)
+            }
         }
     }
 

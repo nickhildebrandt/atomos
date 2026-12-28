@@ -21,7 +21,7 @@ use std::time::Duration;
 use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::system_calls::AllowList;
 use atomos_files_model::thumbnail::{
-    self, Answer, Error, MAXIMUM_IMAGE_BYTES, Malformed, Refusal, Request, Thumbnail, make,
+    self, Answer, Error, MAXIMUM_IMAGE_BYTES, Malformed, Refusal, Request, Stop, Thumbnail, make,
 };
 use atomos_files_thumbnailer::{SYSTEM_CALLS, decode, fitted, orientation, serve, system_calls};
 use atomos_metadata::Orientation;
@@ -52,7 +52,13 @@ fn written(directory: &TempDir, name: &str, bytes: &[u8]) -> PathBuf {
 fn made_of(bytes: &[u8], size: u32) -> Result<Thumbnail, Error> {
     let directory = directory();
     let image = written(&directory, "image", bytes);
-    make(Path::new(HELPER), &image, size, Timeout::Answer.duration())
+    make(
+        Path::new(HELPER),
+        &image,
+        size,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    )
 }
 
 /// The pixel of `thumbnail` at `x`, `y`.
@@ -154,7 +160,13 @@ fn a_thumbnail_is_made_while_the_user_holds_many_descriptors_in_flight() {
         atomos_syscall::net::SendFlags::NOSIGNAL,
     )
     .expect("64 descriptors in flight");
-    let made = make(Path::new(HELPER), &image, 32, Timeout::Answer.duration());
+    let made = make(
+        Path::new(HELPER),
+        &image,
+        32,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
     drop(unread);
     let Ok(thumbnail) = &made else {
         panic!("the thumbnail: {}", summary(&made))
@@ -172,7 +184,13 @@ fn an_image_no_larger_than_the_size_keeps_its_own_and_a_line_keeps_a_pixel() {
     // Waited for without a deadline: as long as it takes.
     let directory = directory();
     let image = written(&directory, "line", &images::png(3000, 2));
-    let line = make(Path::new(HELPER), &image, 256, Duration::MAX);
+    let line = make(
+        Path::new(HELPER),
+        &image,
+        256,
+        Duration::MAX,
+        &Stop::default(),
+    );
     let Ok(line) = &line else {
         panic!("a line: {}", summary(&line))
     };
@@ -290,7 +308,7 @@ fn a_helper_that_has_not_answered_by_the_deadline_is_ended() {
     let directory = directory();
     let helper = script(&directory, "exec /bin/sleep 3601");
     let image = written(&directory, "image", &images::png(8, 8));
-    let made = make(&helper, &image, 256, Duration::ZERO);
+    let made = make(&helper, &image, 256, Duration::ZERO, &Stop::default());
     assert!(
         matches!(
             made,
@@ -308,6 +326,47 @@ fn a_helper_that_has_not_answered_by_the_deadline_is_ended() {
     );
 }
 
+/// A helper running as its asker goes -- a window closed -- is ended at
+/// once, before its deadline, and its call waits for it: the call ends with
+/// the helper's end by `SIGKILL`, which only its reaping tells, never with
+/// the deadline's.
+#[test]
+fn a_helper_running_as_its_asker_goes_is_ended_and_waited_for() {
+    let directory = directory();
+    let started = directory.path().join("started");
+    atomos_testkit::told::pipe(&started);
+    let helper = script(
+        &directory,
+        &format!(
+            "echo started > '{}'\nexec /bin/sleep 3604",
+            started.display()
+        ),
+    );
+    let image = written(&directory, "image", &images::png(8, 8));
+    let stop = Stop::default();
+    let asker = stop.clone();
+    // A deadline of its own, an answer's: a stop that ended nothing fails
+    // the test as the deadline's end, never as a wait without one.
+    let call =
+        std::thread::spawn(move || make(&helper, &image, 256, Timeout::Answer.duration(), &asker));
+    assert_eq!(
+        atomos_testkit::told::told("the helper's start", &started, Timeout::Answer),
+        "started\n"
+    );
+    stop.stop();
+    let made = call.join().expect("the call ended");
+    assert!(
+        matches!(
+            made,
+            Err(Error::Ended {
+                status: ChildStatus::Killed(Signal::KILL)
+            })
+        ),
+        "{}",
+        summary(&made)
+    );
+}
+
 #[test]
 fn a_helper_that_ends_before_it_answers_is_said_with_how_it_ended() {
     let directory = directory();
@@ -317,6 +376,7 @@ fn a_helper_that_ends_before_it_answers_is_said_with_how_it_ended() {
         &image,
         256,
         Timeout::Answer.duration(),
+        &Stop::default(),
     );
     assert!(
         matches!(
@@ -331,7 +391,13 @@ fn a_helper_that_ends_before_it_answers_is_said_with_how_it_ended() {
     // One that ends with half the request unread, which the kernel says as
     // a reset of the channel.
     let helper = script(&directory, "/usr/bin/head -c 4 <&1 >/dev/null");
-    let made = make(&helper, &image, 256, Timeout::Answer.duration());
+    let made = make(
+        &helper,
+        &image,
+        256,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
     assert!(
         matches!(
             made,
@@ -348,7 +414,13 @@ fn a_helper_that_ends_before_it_answers_is_said_with_how_it_ended() {
         &directory,
         "/usr/bin/head -c 8 <&1 >/dev/null\nexec 1>&-\nexec /bin/sleep 3602",
     );
-    let made = make(&helper, &image, 256, Timeout::Answer.duration());
+    let made = make(
+        &helper,
+        &image,
+        256,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
     assert!(
         matches!(
             made,
@@ -370,7 +442,13 @@ fn an_answer_that_does_not_read_or_is_larger_than_asked_for_is_refused() {
     let two_by_one = "printf 'ATMT\\000\\002\\000\\000\\000\\001\\000\\000\\000\\010\\000\\000\\000\
                       \\001\\002\\003\\004\\005\\006\\007\\010'\nexec /bin/sleep 3603";
     let helper = script(&directory, two_by_one);
-    let made = make(&helper, &image, 2, Timeout::Answer.duration());
+    let made = make(
+        &helper,
+        &image,
+        2,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
     assert_eq!(
         made.as_ref().ok(),
         Some(&Thumbnail {
@@ -382,7 +460,13 @@ fn an_answer_that_does_not_read_or_is_larger_than_asked_for_is_refused() {
         "{}",
         summary(&made)
     );
-    let larger = make(&helper, &image, 1, Timeout::Answer.duration());
+    let larger = make(
+        &helper,
+        &image,
+        1,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
     assert!(
         matches!(
             larger,
@@ -396,7 +480,13 @@ fn an_answer_that_does_not_read_or_is_larger_than_asked_for_is_refused() {
         summary(&larger)
     );
     let helper = script(&directory, "printf 'ATMX'\nexec /bin/sleep 3603");
-    let magic = make(&helper, &image, 256, Timeout::Answer.duration());
+    let magic = make(
+        &helper,
+        &image,
+        256,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
     assert!(
         matches!(magic, Err(Error::Answer(Malformed::Magic))),
         "{}",
@@ -404,7 +494,13 @@ fn an_answer_that_does_not_read_or_is_larger_than_asked_for_is_refused() {
     );
     // A refusal and a byte after it.
     let helper = script(&directory, "printf 'ATMT\\006!'\nexec /bin/sleep 3603");
-    let trailing = make(&helper, &image, 256, Timeout::Answer.duration());
+    let trailing = make(
+        &helper,
+        &image,
+        256,
+        Timeout::Answer.duration(),
+        &Stop::default(),
+    );
     assert!(
         matches!(
             trailing,
