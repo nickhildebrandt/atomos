@@ -2937,7 +2937,7 @@ What to do: Where a person started it by hand, nothing: it is started by its soc
 Subject: The location service started
 Defined-By: atomos
 
-atomos-location read its settings and serves its socket. The entry says what the settings told it: the lookup service it asks, and at which address, or that it looks nothing up; and which units of a person's session may call it, and what.
+atomos-location read its settings and serves its socket. The entry says what the settings told it: the lookup service it asks, and at which address; and which units of a person's session may call it, and what.
 
 What to do: Nothing.
 
@@ -2988,14 +2988,6 @@ Defined-By: atomos
 The location portal opened a session of the location service for the application the entry names, which its person granted the machine's position: the service gives it where the machine is, coarsened or exact as granted, for as long as the session lasts, and the shell shows that it is used.
 
 What to do: Nothing.
-
--- 1b2c44a936744b1aac8dc76afa13b69f
-Subject: An application was told that nothing measures the position
-Defined-By: atomos
-
-An application the entry names asked where the machine is, and the project chose no lookup service, so that nothing can measure it: the session was refused, and the application was told that no source is available. The entry says how many were refused so far, and is said at the first refusal, the second, the fourth and on.
-
-What to do: Nothing, where the project means its machines to give no position. Otherwise choose a lookup service in the project's location.lookup.
 
 -- 16d3cb3e053246399a5f0382cace37cd
 Subject: The login daemon serves its socket

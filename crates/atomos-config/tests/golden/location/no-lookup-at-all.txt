@@ -1,0 +1,5 @@
+location.lookup: none is no lookup any more: a project never sets or presupposes a person's privacy, and on a machine with persons the person in front alone allows an application the position (decision 0274, D-20261222-2231). Write `beacondb`, which asks with no key, or `google` with the project's key
+ --> atomos.project.yaml:6:11
+  |
+6 |   lookup: ****
+  |           ^^^^

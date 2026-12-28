@@ -42,9 +42,8 @@ messages! {
         subject: "The location service started",
         explanation: "atomos-location read its settings and serves its socket. \
                       The entry says what the settings told it: the lookup \
-                      service it asks, and at which address, or that it looks \
-                      nothing up; and which units of a person's session may \
-                      call it, and what.",
+                      service it asks, and at which address; and which units \
+                      of a person's session may call it, and what.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -155,20 +154,4 @@ messages! {
         finding: None,
     };
 
-    /// A session was refused: nothing measures where the machine is.
-    LOCATION_SESSION_UNMEASURED = Message {
-        id: 0x1b2c_44a9_3674_4b1a_ac8d_c76a_fa13_b69f,
-        name: "location-session-unmeasured",
-        subject: "An application was told that nothing measures the position",
-        explanation: "An application the entry names asked where the machine \
-                      is, and the project chose no lookup service, so that \
-                      nothing can measure it: the session was refused, and \
-                      the application was told that no source is available. \
-                      The entry says how many were refused so far, and is said \
-                      at the first refusal, the second, the fourth and on.",
-        remedy: "Nothing, where the project means its machines to give no \
-                 position. Otherwise choose a lookup service in the \
-                 project's location.lookup.",
-        finding: None,
-    };
 }
