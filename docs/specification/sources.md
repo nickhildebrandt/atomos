@@ -2349,6 +2349,7 @@ entered by the block that adds it.
 | M24.69 | - | in force | none: a removal, of the `.deb`-header check M15.6 built; the requirements it ends name it as what supersedes them |
 | M24.81 | - | in force | REQ-BUILD-702, REQ-BUILD-703, REQ-BUILD-704, REQ-BUILD-705, REQ-BUILD-706, REQ-IMAGE-324 |
 | M22.621 | - | in force | REQ-CI-6088, REQ-DIRECTORIES-1, REQ-DIRECTORIES-2, REQ-DIRECTORIES-3, REQ-DIRECTORIES-4, REQ-DIRECTORIES-5, REQ-DIRECTORIES-6, REQ-DIRECTORIES-7 |
+| M22.637 | - | in force | REQ-COLOUR-1, REQ-COLOUR-2, REQ-COLOUR-3, REQ-COLOUR-4, REQ-COLOUR-5 |
 | M24.66 | - | in force | REQ-BUILD-719; owed: BUILD |
 | M24.84 | - | in force | REQ-BUILD-719 |
 
