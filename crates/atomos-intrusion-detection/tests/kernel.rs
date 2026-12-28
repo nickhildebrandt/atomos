@@ -50,9 +50,6 @@ const SENDER_V4: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 2);
 const RECEIVER_V6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
 const SENDER_V6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 2);
 
-/// The port the test's socket reads on.
-const PORT: u16 = 4000;
-
 fn main() -> ExitCode {
     atomos_testkit::network_namespace::administered(&[Test {
         name: "linux_and_the_engine_join_or_discard_the_same_fragments_alike",
@@ -188,13 +185,13 @@ impl Version {
     }
 }
 
-/// The UDP datagram of `payload` from port 1000 to [`PORT`] of `version`,
+/// The UDP datagram of `payload` from port 1000 to `port` of `version`,
 /// its checksum right over the pseudo-header.
-fn udp(version: Version, payload: &[u8]) -> Vec<u8> {
+fn udp_datagram(version: Version, port: u16, payload: &[u8]) -> Vec<u8> {
     let length = u16::try_from(8 + payload.len()).expect("short");
     let mut datagram = [
         &1000_u16.to_be_bytes()[..],
-        &PORT.to_be_bytes(),
+        &port.to_be_bytes(),
         &length.to_be_bytes(),
     ]
     .concat();
@@ -281,12 +278,13 @@ fn fragment(
     framed(version, &packet)
 }
 
-/// The frame of `version`'s unfragmented datagram carrying `payload`.
-fn whole(version: Version, identification: u16, payload: &[u8]) -> Vec<u8> {
+/// The frame of `version`'s unfragmented datagram to `port` carrying
+/// `payload`.
+fn whole(version: Version, port: u16, identification: u16, payload: &[u8]) -> Vec<u8> {
+    let datagram = udp_datagram(version, port, payload);
     match version {
-        Version::V4 => fragment(version, identification, 0, false, &udp(version, payload)),
+        Version::V4 => fragment(version, identification, 0, false, &datagram),
         Version::V6 => {
-            let datagram = udp(version, payload);
             let length = u16::try_from(datagram.len()).expect("short");
             let mut header = vec![0x60, 0, 0, 0];
             header.extend_from_slice(&length.to_be_bytes());
@@ -366,14 +364,14 @@ fn linux_and_the_engine_join_or_discard_the_same_fragments_alike() {
     .expect("made");
     let mut identification = 100_u16;
     for version in [Version::V4, Version::V6] {
-        let receiver =
-            UdpSocket::bind(SocketAddr::new(version.addresses().1, PORT)).expect("bound");
+        let receiver = UdpSocket::bind(SocketAddr::new(version.addresses().1, 0)).expect("bound");
+        let port = receiver.local_addr().expect("its address").port();
         receiver.set_nonblocking(true).expect("not waiting");
         for case in &CASES {
             identification += 1;
             let mark = identification.to_be_bytes()[1];
             let payload: Vec<u8> = (0..48).map(|byte| byte ^ mark).collect();
-            let mut datagram = udp(version, &payload);
+            let mut datagram = udp_datagram(version, port, &payload);
             datagram.resize(64, 0);
             let mut joined = Vec::new();
             let before = engine.defragmenter().counters().discarded;
@@ -386,14 +384,14 @@ fn linux_and_the_engine_join_or_discard_the_same_fragments_alike() {
                 assert_eq!(net::send(&out, &frame), Ok(frame.len()));
                 engine.observe(watched, &frame, None, Moment(0), |observed| {
                     if let Transport::Udp(udp) = observed.packet.transport
-                        && udp.destination_port == PORT
+                        && udp.destination_port == port
                     {
                         joined.push(udp.payload.to_vec());
                     }
                 });
             }
             let probe = format!("probe {identification}").into_bytes();
-            let frame = whole(version, 0, &probe);
+            let frame = whole(version, port, 0, &probe);
             assert_eq!(net::send(&out, &frame), Ok(frame.len()));
             let delivered = read_until(&receiver, &probe);
             let wanted: Vec<Vec<u8>> = if case.delivered {
