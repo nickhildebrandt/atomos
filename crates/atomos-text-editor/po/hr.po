@@ -91,23 +91,14 @@ msgstr "Datoteka je promijenjena od strane drugog programa."
 msgid "_Discard Changes and Reload"
 msgstr "_Odbaci promjene i ponovno učitaj"
 
-msgid "Document Restored"
-msgstr "Dokument je obnovljen"
-
-msgid "Unsaved document has been restored."
-msgstr "Nespremljeni dokument je obnovljen."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "_Spremi kao"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "Promjene skice su obnovljene"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Nespremljene promjene u dokumentu su obnovljene."
 
 msgid "_Discard"
 msgstr "_Odbaci"
@@ -198,8 +189,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr ""
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Vrati prijašnju sesiju kada se uređivač teksta pokrene"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Ukloni povijest"
@@ -239,9 +230,6 @@ msgstr "Znakova (bez razmaka)"
 
 msgid "All Characters"
 msgstr "Svi znakovi"
-
-msgid "Remove"
-msgstr ""
 
 msgid "Replace"
 msgstr "Zamijeni"
@@ -519,6 +507,10 @@ msgstr "Oko jedne godine"
 msgid "An hour ago"
 msgstr "Prije jednog sata"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr ""
 
@@ -527,6 +519,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -562,8 +561,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Upravo sada"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -576,6 +582,9 @@ msgid "New Document"
 msgstr "Novi dokument"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -606,6 +615,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -663,9 +678,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "Postoje nespremljeni dokumenti"
 
-msgid "This action cannot be undone"
-msgstr ""
-
 msgid "Today"
 msgstr ""
 
@@ -706,6 +718,9 @@ msgid "_Cancel"
 msgstr "_Odustani"
 
 msgid "_Clear All"
+msgstr ""
+
+msgid "_Delete Draft"
 msgstr ""
 
 msgid "_Discard All"

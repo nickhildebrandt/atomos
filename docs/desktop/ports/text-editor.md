@@ -177,21 +177,52 @@ and runs the quit: every window closes where the session is not kept; else
 the session writes, and an alert over the current window says what it could
 not keep.
 
-Drafts are `drafts/<uuid>` beside it, written by the document itself
+Drafts are the app's store of unsaved work's, the one store of every app
+(`atomos-drafts`, D-20261224-1434-7), in
+`$XDG_STATE_HOME/atomos/text-editor/drafts`: each document's draft is the
+draft named by its `<uuid>`, one part `text` a version
+(`crate::drafts`), written by the document itself
 (`document::Document::write_draft`):
 
 - the text as GtkSourceView's saver would write it, in UTF-8, with the
   document's line ends and its implicit last line end;
-- `FileCreateFlags::PRIVATE | REPLACE_DESTINATION`: readable by the owner
-  alone (item 44), replaced atomically;
+- whole or not at all, by the store: each file of a version by atomos's
+  one replacement, synced by itself and named, its part before its index,
+  a part never written over (REQ-FILE-1, REQ-FILE-2), readable by the
+  owner alone (item 44), under the draft's own lock;
 - one write after another, a change during a write causing one more, and
-  a write asked meanwhile answering once that one ended (item 45);
-- the directory made with mode 0700 on `gio::spawn_blocking`, and set so
-  where it was there already (items 44, 94);
+  a write asked meanwhile answering once that one ended (item 45), on
+  GIO's pool (item 94); a write that fails is said once in the journal
+  and in a banner over the page, and tried again a delay later until it
+  succeeds, with no edit needed;
 - listed in the session file before a document's first draft is written,
-  and deleted when a file's document is no longer modified (item 45).
+  and ended when a file's document is no longer modified (item 45);
+- ended otherwise only as the person agreed: Discard in the question
+  before a window or a tab closes, or Delete Draft in the open popover,
+  which asks "Delete “<title>”? Its text is lost." first, the row's button
+  saying "Delete Draft" in its tooltip and as its name; Remove From List
+  forgets a file of the history and never a draft;
+- named "Draft" everywhere: the restored bar, headed "Draft Restored",
+  and a draft's row in the open popover say when it was last changed (its
+  index's modification time, in the person's zone), a draft's properties
+  say "Not saved yet" and show no location, and Restore Session says that
+  drafts are kept when it is off (clarity round 2, item 2).
 
-The print settings and page setup are kept beside them, in
+A process that has no state directory to keep drafts in -- no absolute
+home and no absolute `XDG_STATE_HOME` -- starts all the same, with the
+store of no place (`atomos_drafts::Store::nowhere`, the store's one rule
+for every app): each page's draft banner says that its unsaved changes
+are not kept, and why, and the journal says why once; `--version` and
+`--help` need no state directory.
+
+The last window's closing writes its drafts and the session file, as
+ended, before the window goes; where either cannot be written the window
+stays, and an alert in it says what was not kept, as a quit does. The
+session file it writes keeps the window's pages, their cursors and
+languages, the drafts' list and the window's size, which the next start
+restores.
+
+The print settings and page setup are kept beside the session file, in
 `print-settings` and `page-setup` (`print`, item 99).
 
 GVfs metadata is not used: it is not kept by every backend (item 33) and
@@ -202,7 +233,8 @@ outlives the session's own switches (item 48). No earlier format is read
 
 - A document's file is read through the document's own `GtkSourceFile`, so
   that its compression and time of change reach the save (item 21). Its
-  draft is read through a `GtkSourceFile` of its own.
+  draft, read whole from the store, is read through a `GtkSourceFile` of
+  its own from the bytes.
 - A draft, where one exists, is read instead of the file (upstream; item
   15).
 - An encoding a person chooses is applied by reading the bytes and
@@ -989,9 +1021,13 @@ departs from upstream.
 35. **D** #869 drafts are written even with Restore Session off. Kept
     (`Session::queue_draft`); recommendation: keep crash recovery, say it in
     the preferences.
-36. **F** orphaned drafts are never deleted; **D** for an expiry. Port:
-    orphans are removed at every start of a kept session
-    (`Session::delete_unused_drafts`, `State::unused_drafts`); no expiry.
+36. **F** orphaned drafts are never deleted; **D** for an expiry. Port: a
+    draft the session file does not name is offered in the open popover,
+    untitled, at every start of a kept session (`State::unnamed_drafts`,
+    `Session::adopt_drafts`), and goes only as the person deletes it; no
+    expiry: nothing typed is lost to a rule of the program's
+    (D-20261224-1434-7). The store's sweep removes only what a write cut
+    short left.
 37. **F** a corrupt session file leads to every draft being deleted. Port:
     a file that cannot be read -- its information asked with any error but
     its absence (a link that loops, say), its bytes, its form -- or is
@@ -1081,15 +1117,12 @@ departs from upstream.
     108) until a later write lists it, the list having room again
     (`Session::list_draft`).
 46. **F** `delete_unused` deletes temporary files and newer drafts. Port:
-    only names of a draft identifier's form that the session lists neither
-    as a draft nor as a page's are deleted, with what atomos's one
-    replacement leaves of a draft's write a crash cut short where it wrote
-    under a name of its own (`.atomos-draft-` and 16 lowercase hexadecimal
-    digits, the model's `DRAFT_STAGING`, which the program hands the
-    replacement; CONTRIBUTING §5d rule 52); a file of any other name is left
-    alone (`State::unused_drafts`). The directory is listed before the start
-    makes a document, and only the primary, session-keeping process writes
-    drafts, so no newer draft is among the names; no age is checked.
+    the program deletes no draft by its name: the store's sweep removes
+    only what a write cut short left -- a part no index names, a file
+    under the store's own staging name, a draft whose first index was never
+    named -- under the store's lock, which every write holds too, so no
+    newer draft is touched; a file of any other name is left alone; no age
+    is checked.
 47. **D** #503 no question after an unclean shutdown. Kept
     (`State::restoration` restores without asking).
 48. **D** #764 positions are kept with restore off. Kept

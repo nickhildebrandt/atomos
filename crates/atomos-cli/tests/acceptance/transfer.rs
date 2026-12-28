@@ -43,15 +43,17 @@ const EDITOR: &str = "de.ts13.atomos.TextEditor";
 /// The Text Editor's unit.
 const TEXT_EDITOR: &str = "app-de.ts13.atomos.TextEditor.service";
 
-/// The Text Editor's session and drafts, kept aside before the step starts
-/// it and put back once it is stopped, so that the steps after -- Files
-/// opening a note in it, held to a reference picture -- find the Text
-/// Editor as it was, without the draft pasted into here. The copy's name
-/// is none `drafted` reads.
-const KEEP_STATE: &str = "d=~/.local/share/de.ts13.atomos.TextEditor && rm -rf \"$d.kept\" && \
-     { [ ! -e \"$d\" ] || cp -a \"$d\" \"$d.kept\"; }";
-const RESTORE_STATE: &str = "d=~/.local/share/de.ts13.atomos.TextEditor && rm -rf \"$d\" && \
-     { [ ! -e \"$d.kept\" ] || mv \"$d.kept\" \"$d\"; }";
+/// The Text Editor's session and its store of drafts, kept aside before
+/// the step starts it and put back once it is stopped, so that the steps
+/// after -- Files opening a note in it, held to a reference picture -- find
+/// the Text Editor as it was, without the draft pasted into here. The
+/// copies' names are none `drafted` reads.
+const KEEP_STATE: &str = "for d in ~/.local/share/de.ts13.atomos.TextEditor \
+     ~/.local/state/atomos/text-editor; do rm -rf \"$d.kept\" && \
+     { [ ! -e \"$d\" ] || cp -a \"$d\" \"$d.kept\"; } || exit 1; done";
+const RESTORE_STATE: &str = "for d in ~/.local/share/de.ts13.atomos.TextEditor \
+     ~/.local/state/atomos/text-editor; do rm -rf \"$d\" && \
+     { [ ! -e \"$d.kept\" ] || mv \"$d.kept\" \"$d\"; } || exit 1; done";
 
 /// The size the Text Editor's window opens at, its default
 /// (`crates/atomos-text-editor/data/ui/window.ui`, upstream's), which
@@ -476,14 +478,16 @@ fn drafted(
     }
 }
 
-/// The Text Editor's newest draft, empty while it has saved none.
+/// The Text Editor's newest draft, empty while it has saved none: the
+/// newest part of its store of unsaved work, a version's text (a part is
+/// named by its number, the index beside it by its word).
 fn draft(port: u16, key: &Path) -> String {
     as_ada(
         port,
         key,
-        "newest=$(find \"$HOME\" -path '*/de.ts13.atomos.TextEditor/drafts/*' -type f \
-         ! -name '.*' -printf '%T@ %p\\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-); \
-         [ -z \"$newest\" ] || cat \"$newest\"",
+        "newest=$(find \"$HOME/.local/state/atomos/text-editor/drafts\" -mindepth 2 \
+         -type f -regex '.*/[0-9]+' -printf '%T@ %p\\n' 2>/dev/null | sort -n | tail -n 1 \
+         | cut -d' ' -f2-); [ -z \"$newest\" ] || cat \"$newest\"",
         "the Text Editor's drafts could not be read",
     )
 }

@@ -22,8 +22,10 @@ pub struct Session {
     /// The preferences, the ones the program opened.
     #[property(get, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,
-    /// Where the session file and the drafts are kept.
+    /// Where the session file is kept.
     pub(super) directory: OnceCell<PathBuf>,
+    /// Where the app's store of unsaved work keeps the drafts.
+    pub(super) drafts: OnceCell<PathBuf>,
     /// The desktop's privacy settings, where their schema is installed.
     pub(super) privacy: OnceCell<Option<gio::Settings>>,
     /// The application held while the session writes.
@@ -58,6 +60,9 @@ pub struct Session {
     pub(super) draft_timeouts: RefCell<HashMap<String, glib::SourceId>>,
     /// Whether the program is quitting.
     pub(super) quitting: Cell<bool>,
+    /// Whether the last window's closing wrote the session as ended, its
+    /// drafts with it, before the window went.
+    pub(super) closed_written: Cell<bool>,
     /// Whether a write of the session file runs.
     pub(super) writing: Cell<bool>,
     /// Whether the shutdown write was asked and no window opened since: no
@@ -76,6 +81,7 @@ impl Default for Session {
         Self {
             settings: OnceCell::new(),
             directory: OnceCell::new(),
+            drafts: OnceCell::new(),
             privacy: OnceCell::new(),
             application: glib::WeakRef::new(),
             state: RefCell::new(State::default()),
@@ -90,6 +96,7 @@ impl Default for Session {
             write_timeout: RefCell::new(None),
             draft_timeouts: RefCell::new(HashMap::new()),
             quitting: Cell::new(false),
+            closed_written: Cell::new(false),
             writing: Cell::new(false),
             ended: Cell::new(false),
             unlisted: RefCell::new(HashSet::new()),

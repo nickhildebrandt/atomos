@@ -99,11 +99,8 @@ msgstr "Le fichier a été modifié par un autre programme."
 msgid "_Discard Changes and Reload"
 msgstr "_Abandonner les modifications et recharger"
 
-msgid "Document Restored"
-msgstr "Document récupéré"
-
-msgid "Unsaved document has been restored."
-msgstr "Le document non sauvegardé a été restauré."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Enregistrer _sous"
@@ -111,12 +108,6 @@ msgstr "Enregistrer _sous"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Fermer"
-
-msgid "Draft Changes Restored"
-msgstr "Modifications du brouillon rétablies"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Les modifications non enregistrées du document ont été restaurées."
 
 msgid "_Discard"
 msgstr "_Abandonner"
@@ -213,8 +204,8 @@ msgstr "Enregistrer les documents liés à un fichier deux secondes après chaqu
 msgid "_Restore Session"
 msgstr "_Restaurer la session"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Revenir à votre session précédente au lancement de l’éditeur de texte"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Effacer l’historique"
@@ -254,9 +245,6 @@ msgstr "Caractères, sans espace"
 
 msgid "All Characters"
 msgstr "Tous les caractères"
-
-msgid "Remove"
-msgstr "Supprimer"
 
 msgid "Replace"
 msgstr "Remplacer"
@@ -564,6 +552,10 @@ msgstr "Il y a un an"
 msgid "An hour ago"
 msgstr "Il y a une heure"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Effacer l’historique des fichiers ?"
 
@@ -574,6 +566,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "Impossible d’exécuter « %s »"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -611,8 +610,15 @@ msgstr "La coloration syntaxique est désactivée pour les très longues lignes 
 msgid "Highlighting is off for this large document"
 msgstr "La coloration syntaxique est désactivée pour ce document volumineux"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "À l’instant"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -627,6 +633,9 @@ msgstr "Nouveau document"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Page suivante"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Les documents ouverts contiennent des modifications non enregistrées. Celles-ci seront définitivement perdues."
@@ -661,6 +670,12 @@ msgstr "Aperçu avant impression"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "Paramètres d’impression non conservés"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Réinitialiser le zoom"
@@ -725,9 +740,6 @@ msgstr "Les modifications non enregistrées de « %s » n’ont pas pu être c
 msgid "There are unsaved documents"
 msgstr "Il y a des documents non enregistrés"
 
-msgid "This action cannot be undone"
-msgstr "Cette action est irréversible"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Aujourd’hui"
@@ -771,6 +783,9 @@ msgstr "A_nnuler"
 
 msgid "_Clear All"
 msgstr "_Tout effacer"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_Tout abandonner"

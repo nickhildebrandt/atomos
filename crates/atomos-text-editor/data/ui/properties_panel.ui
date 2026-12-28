@@ -28,6 +28,10 @@
             <child>
               <object class="AdwActionRow" id="location">
                 <property name="title" translatable="yes">Location</property>
+                <!-- A draft has no location, and no folder to open. -->
+                <binding name="visible">
+                  <lookup name="can-open">properties</lookup>
+                </binding>
                 <property name="activatable">True</property>
                 <property name="action-name">panel.open-folder</property>
                 <binding name="subtitle">

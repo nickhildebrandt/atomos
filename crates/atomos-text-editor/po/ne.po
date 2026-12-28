@@ -91,23 +91,14 @@ msgstr "अर्को कार्यक्रमद्वारा फाइ�
 msgid "_Discard Changes and Reload"
 msgstr "परिवर्तनहरू छोड्नुहोस् र पुन: लोड गर्नुहोस्"
 
-msgid "Document Restored"
-msgstr "कागजात पूर्वावस्थामा ल्याइयो"
-
-msgid "Unsaved document has been restored."
-msgstr "बचत नगरिएका कागजात पूर्वावस्थामा ल्याइएको छ ।"
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "बचत गर्नुहोस्"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "ड्राफ्ट परिवर्तनहरू पूर्वावस्थामा ल्याइयो"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "कागजातमा बचत नगरिएका परिवर्तनहरू पूर्वावस्थामा ल्याइएको छ ।"
 
 msgid "_Discard"
 msgstr "छोड्नुहोस्"
@@ -198,8 +189,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr "सत्र पूर्वावस्थामा ल्याउनुहोस्"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "पाठ सम्पादक सुरु भएको बेलामा तपाईँको अघिल्लो सत्रमा फर्कनुहोस्"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "इतिहास खाली गर्नुहोस्"
@@ -239,9 +230,6 @@ msgstr "वर्णहरू, खाली स्थान छैन"
 
 msgid "All Characters"
 msgstr "सबै वर्ण"
-
-msgid "Remove"
-msgstr "हटाउने"
 
 msgid "Replace"
 msgstr "बदलनुहोस्"
@@ -512,6 +500,10 @@ msgstr "करिव १ वर्ष अगाडि"
 msgid "An hour ago"
 msgstr "एक धण्टा अगाडि"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr ""
 
@@ -520,6 +512,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -555,8 +554,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "अहिले"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -569,6 +575,9 @@ msgid "New Document"
 msgstr "नयाँ कागजात"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -599,6 +608,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -656,9 +671,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "बचत नभएको कागजातहरू"
 
-msgid "This action cannot be undone"
-msgstr ""
-
 msgid "Today"
 msgstr ""
 
@@ -699,6 +711,9 @@ msgid "_Cancel"
 msgstr "रद्द गर्नुहोस्"
 
 msgid "_Clear All"
+msgstr ""
+
+msgid "_Delete Draft"
 msgstr ""
 
 msgid "_Discard All"

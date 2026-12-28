@@ -17,7 +17,8 @@
 //! read and freed (Q-510, as amended on 2026-12-24). And the server's
 //! attack round, on a start of its own (decision 0152). And, measured on
 //! demand, OpenZFS's open defects met by the loads that reproduce them
-//! (measurement 0250), and what a copy costs with cloning off (0348).
+//! (measurement 0250), what a copy costs with cloning off (0348), and how
+//! long an app's draft takes to be kept beside a large copy (0494).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, workspace};
@@ -37,7 +38,7 @@ use crate::acceptance::natives::keeps_an_update_on_trial_whose_pool_lost_a_datas
 use crate::acceptance::pooled::{
     a_move_s_place_taken_between_is_refused_on_openzfs,
     answers_the_backup_s_calls_as_openzfs_was_recorded, attacks_asked_again_measured,
-    copies_measured, imports_its_own_pool_after_its_power_is_cut,
+    copies_measured, drafts::draft_writes_measured, imports_its_own_pool_after_its_power_is_cut,
     its_pool_created_during_a_stop_is_whole_or_made_anew, journal_at_its_largest_measured,
     journal_rooms_measured, keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep,
     keeps_its_journal_on_the_pool_across_a_restart,
@@ -363,6 +364,16 @@ fn what_a_copy_costs_with_block_cloning_on_and_off_is_measured_on_a_machine_with
     // off, five rounds each, its time and the room it takes, printed as
     // `MEASURED cloning`.
     copies_measured(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when how an app's draft is made durable changes, or its time beside a large copy is asked again (measurement 0494)"]
+fn a_draft_s_write_beside_a_large_copy_is_measured_on_a_machine_with_a_pool() {
+    // Measurement 0494: forty versions of a draft written into a store on
+    // the pool, quiet and while a file of 384 MiB is copied again and
+    // again into the same dataset, each write's time printed as
+    // `MEASURED quiet` and `MEASURED beside`.
+    draft_writes_measured(&workspace());
 }
 
 #[test]

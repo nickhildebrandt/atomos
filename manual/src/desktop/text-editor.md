@@ -42,12 +42,27 @@ Ctrl+S saves the document; a new document asks where. **Save As**, or
 Shift+Ctrl+S, saves it under another name. **Discard Changes** in the main
 menu reads the file again, without your changes.
 
-Text Editor keeps every document with unsaved changes as a draft, written
-three seconds after a change, in your own data folder and readable by you
-alone. With **Restore Session** on in Preferences, as it is at first,
-quitting keeps the open windows and documents, drafts included, and the
-next start shows them as you left them. Closing a tab or a window with
-unsaved changes asks whether to save them.
+Unsaved text is kept automatically until you save or delete it: Text
+Editor keeps every document with unsaved changes as a draft, written three
+seconds after a change, in `~/.local/state/atomos/text-editor/drafts`,
+readable by you alone. If a draft cannot be written -- the disk is full,
+say -- a bar over the text says so, and Text Editor tries again until it
+can. If you have no place to keep drafts in -- no home folder, say --
+Text Editor still starts, and the same bar says that the changes are not
+kept, and why. A restored draft's bar says when it was last changed, and
+the properties of a draft say **Not saved yet**. With **Restore Session**
+on in Preferences, as it is at first, quitting keeps the open windows and
+documents, drafts included, and the next start shows them as you left
+them; with it off, the drafts are kept all the same and listed under
+**Open**. Closing a tab or a window with unsaved changes asks whether to
+save them; closing the last window keeps it open, and says why, if Text
+Editor cannot write down what it keeps.
+
+A draft whose document is not open is listed in the **Open** popover.
+Its row says when it was last changed. Removing it there, **Delete
+Draft**, asks first and says that its text is lost; **Remove From List**
+only takes a file off the list. **Clear History**
+removes the recent files from the list and keeps the drafts.
 
 {{#picture text-editor-save-changes}}
 

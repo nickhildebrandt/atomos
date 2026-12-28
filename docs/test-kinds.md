@@ -348,5 +348,6 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-test-harness | yes | yes | yes | no -- it parses nothing of its own: a test program's words are read by atomos-arguments' reader, which `read_command_line` fuzzes, and the harness takes what it read |
 | atomos-tree-digest | no -- its one function is held through its public interface, by the tests of `tests/`, as every reader of a tree calls it | yes | yes | no -- it parses nothing: a tree is handed to it typed, entry by entry, and its property tests drive it over any tree read in any order |
 | atomos-identity | yes | yes | yes | no -- it reads no serialized form: an act, a name and a published configuration are typed values its callers make, the names by the configuration's reader of names (fuzzed there); the management API's reader of a request is roadmap M9.17's |
+| atomos-drafts | yes | yes | yes | yes |
 | atomos-quic | yes | yes | yes | yes |
 | atomos-unit-file | yes | yes | yes | yes |

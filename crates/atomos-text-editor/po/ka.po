@@ -100,11 +100,8 @@ msgstr "ფაილი სხვა პროგრამის მიერ �
 msgid "_Discard Changes and Reload"
 msgstr "_ცვლილებების გაუქმება და თავიდან ჩატვირთვა"
 
-msgid "Document Restored"
-msgstr "დოკუმენტი აღდგენილია"
-
-msgid "Unsaved document has been restored."
-msgstr "შეუნახავი დოკუმენტი აღდგენილია."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "შე_ნახვა, როგორც"
@@ -112,12 +109,6 @@ msgstr "შე_ნახვა, როგორც"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "დახურვა"
-
-msgid "Draft Changes Restored"
-msgstr "მონახაზის ცვლილებები აღდგენილია"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "დოკუმენტის შეუნახავი ცვლილებები აღდგენილია."
 
 msgid "_Discard"
 msgstr "_მოცილება"
@@ -214,8 +205,8 @@ msgstr "ფაილის მქონე დოკუმენტების 
 msgid "_Restore Session"
 msgstr "_სესიის აღდგენა"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "თქვენს წინა სესიაში დაბრუნება ტექსტური რედაქტორის გაშვებისას"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "დაბრუნების ისტორიის გა_წმენდა"
@@ -255,9 +246,6 @@ msgstr "სიმბოლოები ჰარეების არჩათ�
 
 msgid "All Characters"
 msgstr "ყველა სიმბოლო"
-
-msgid "Remove"
-msgstr "წაშლა"
 
 msgid "Replace"
 msgstr "ჩანაცვლება"
@@ -561,6 +549,10 @@ msgstr "დაახლოებით ერთ წლის წინ"
 msgid "An hour ago"
 msgstr "1 საათის წინ"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "გავასუფთავო ფაილის ისტორია?"
 
@@ -571,6 +563,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "\"%s\"-ის გაშვება შეუძლებელია"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -608,8 +607,15 @@ msgstr "ამ დოკუმენტის ძალიან გრძელ
 msgid "Highlighting is off for this large document"
 msgstr "ამ დიდი დოკუმენტისთვის გამოკვეთა გამორთულია"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "ახლა"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -624,6 +630,9 @@ msgstr "ახალი დოკუმენტი"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "შემდეგი გვერდი"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "ღია დოკუმენტები შეუნახავ ცვლილებებს შეიცავს. ცვლილებები, რომლებსაც არ შეინახავთ, სამუდამოდ დაიკარგება."
@@ -658,6 +667,12 @@ msgstr "დასაბეჭდის გადახედვა"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "ბეჭდვის პარამეტრები არ შენახულა"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "გადიდების ჩამოყრა"
@@ -722,9 +737,6 @@ msgstr "\"%s\"-ის შეუნახავი ცვლილებები
 msgid "There are unsaved documents"
 msgstr "არსებობს არ-შენახული დოკუმენტები"
 
-msgid "This action cannot be undone"
-msgstr "ეს ქმედება შეუქცევადია"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "დღეს"
@@ -768,6 +780,9 @@ msgstr "გაუქმება"
 
 msgid "_Clear All"
 msgstr "_ყველაფრის მოცილება"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_ყველაფრის მოცილება"

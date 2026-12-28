@@ -99,11 +99,8 @@ msgstr "بۇ ھۆججەت باش ئەپتە ئۆزگەرتىلگەن."
 msgid "_Discard Changes and Reload"
 msgstr "ئۆزگەرتىشنى تاشلىۋەت ۋە قايتا يۈكلە(_D)"
 
-msgid "Document Restored"
-msgstr "پۈتۈك ئەسلىگە قايتۇرۇلدى"
-
-msgid "Unsaved document has been restored."
-msgstr "ساقلانمىغان پۈتۈك ئەسلىگە قايتۇرۇلغان."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "باشقا ئاتتا ساقلا(_A)"
@@ -111,12 +108,6 @@ msgstr "باشقا ئاتتا ساقلا(_A)"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "ياپ"
-
-msgid "Draft Changes Restored"
-msgstr "دەسلەپكى نۇسخا ئۆزگەرتىشى ئەسلىگە قايتۇرۇلدى"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "پۈتۈكنىڭ ساقلانمىغان ئۆزگەرتىشلىرى ئەسلىگە قايتۇرۇلغان."
 
 msgid "_Discard"
 msgstr "تاشلىۋەت(_D)"
@@ -212,8 +203,8 @@ msgstr "ھۆججىتى بار پۈتۈكلەرنى ھەر قېتىم ئۆزگە�
 msgid "_Restore Session"
 msgstr "ئەڭگىمەنى ئەسلىگە قايتۇر(_R)"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "تېكىست تەھرىرلىگۈچ قوزغالغاندا ئالدىنقى قېتىملىق ئەڭگىمەگە قايتىدۇ"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "تارىخنى تازىلا(_C)"
@@ -253,9 +244,6 @@ msgstr "ھەرپ، بوشلۇق يوق"
 
 msgid "All Characters"
 msgstr "بارلىق ھەرپ"
-
-msgid "Remove"
-msgstr "چىقىرىۋەت"
 
 msgid "Replace"
 msgstr "ئالماشتۇر"
@@ -561,6 +549,10 @@ msgstr "تەخمىنەن 1 يىل ئىلگىرى"
 msgid "An hour ago"
 msgstr "بىر سائەت ئىلگىرى"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "ھۆججەت تارىخىنى تازىلامدۇ؟"
 
@@ -571,6 +563,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "«%s» نى ئىجرا قىلالمىدى"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -608,8 +607,15 @@ msgstr "بۇ پۈتۈكنىڭ ناھايىتى ئۇزۇن قۇرلىرى ئۈچ�
 msgid "Highlighting is off for this large document"
 msgstr "بۇ چوڭ پۈتۈك ئۈچۈن يورۇتۇش تاقالغان"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "ھازىر"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -624,6 +630,9 @@ msgstr "يېڭى پۈتۈك"
 # Taken from GNOME's papers catalogue (main, dbb0a526751e).
 msgid "Next Page"
 msgstr "كېيىنكى بەت"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "ئېچىلغان پۈتۈكتە ساقلانمىغان ئۆزگىرىش بار. ساقلانمىغان ئۆزگىرىش مەڭگۈلۈك يوقىلىدۇ."
@@ -658,6 +667,12 @@ msgstr "بېسىشنى ئالدىن كۆر"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "بېسىش تەڭشىكى ساقلانمىدى"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "چوڭلۇقىنى ئەسلىگە قايتۇر"
@@ -722,9 +737,6 @@ msgstr "«%s» نىڭ ساقلانمىغان ئۆزگەرتىشلىرىنى سا
 msgid "There are unsaved documents"
 msgstr "ساقلانمىغان پۈتۈكلەر بار"
 
-msgid "This action cannot be undone"
-msgstr "بۇ مەشغۇلاتتىن يېنىۋالغىلى بولمايدۇ"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "بۈگۈن"
@@ -768,6 +780,9 @@ msgstr "ۋاز كەچ(_C)"
 
 msgid "_Clear All"
 msgstr "ھەممىنى تازىلا(_C)"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "ھەممىنى تاشلىۋەت(_D)"
