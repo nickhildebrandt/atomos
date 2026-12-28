@@ -16,11 +16,17 @@ console.
 | --- | --- | --- | --- | --- |
 | `keyboard` | string | none: a choice | yes | One X keyboard layout code in lowercase letters — `de`, `ch`, `fr`. `us` is recommended, and `atomos init` writes it ([decision 0100](../decisions/0100-no-implicit-choices.md)) |
 
-There is no field for a model, a variant or options — and so **one layout, not a
-list**: switching between layouts is an XKB option, and without one a second
-layout could never be reached on the console, nor in a kiosk with no desktop of
-its own to switch. A list is refused rather than accepted and half delivered
-(Q-088).
+There is no field for a model, a variant or options — and so `keyboard` holds
+**one layout**: switching between layouts is an XKB option, and without one a
+second layout could never be reached on the console, nor in a kiosk with no
+desktop of its own to switch; `de,us` is refused at `keyboard` (Q-088). That
+one layout is the machine's: the console's, the early prompts', the login
+screen's at its start, and that of persons who chose none. Several layouts
+are offered by the project's `keyboards` (decision 0282's layout, M3.180),
+and a person's own layouts are the desktop's `Person` setting among them,
+chosen in the Settings and switched with Super+Space, the login screen
+taking the chosen person's last ([decision 0413](../decisions/0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md) point 4;
+built by its own block, not by this module).
 
 ```yaml refused keyboard
 # gw01.atomos.yaml
