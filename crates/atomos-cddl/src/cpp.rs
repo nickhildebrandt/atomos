@@ -1,0 +1,1067 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The C++ a model generates for Chromium's tree: a type for each
+//! definition and its encoding on `//components/cbor` (Chromium's CBOR
+//! codec, RFC 8949), in Chromium's own style, and a GN gtest of it.
+//!
+//! Three files are written, each under the mark `@generated`:
+//!
+//! - `protocol.h`: the schema's digest, the bound on a message, a struct
+//!   for each record, a struct holding a `std::variant` of its records for
+//!   each choice (a struct of its own, so that two choices of the same
+//!   records stay two types), an `enum class` for each enumeration, in the
+//!   order their members need; and `Encode` and `Decode` for each;
+//! - `protocol.cc`: their encoding, every bound of the schema checked both
+//!   ways, through `cbor::Reader` and `cbor::Writer`. The reader refuses
+//!   what the Rust side's reader refuses -- an integer in more bytes than
+//!   it needs, an indefinite length, a float, a tag, a simple value other
+//!   than `false`, `true` and `null` where one is read --, since the
+//!   protocol has arrays and no maps, whose orders of keys are the one
+//!   place the two codecs' forms differ;
+//! - `protocol_unittest.cc`: the differential test against the Rust codec
+//!   -- each vector the Rust codec wrote decodes and encodes again to the
+//!   same bytes, each it refuses is refused -- and a `FUZZ_TEST` that holds
+//!   decoding total and a decoded message encoded again to the bytes it
+//!   came from.
+//!
+//! The code includes its header as `atomos/web/protocol/protocol.h`: the
+//! engine host's tree is laid beside Chromium's at `//atomos/web`.
+
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+
+use crate::Generated;
+use crate::layout::{COLUMNS, called, declared, listed};
+use crate::model::{Definition, Kind, Model, Record, Shape, Value};
+use crate::naming::{grouped, snake, upper_camel};
+
+/// Where the code lies in Chromium's tree.
+const DIRECTORY: &str = "atomos/web/protocol";
+
+/// The namespace the code is in.
+const NAMESPACE: &str = "atomos::web::protocol";
+
+/// The C++ of `model`, for a schema whose FNV-1a of 128 bits is `digest` and whose
+/// file the code names as `schema`; `roots` are the choices that are a
+/// message of one side, which the test decodes vectors as.
+#[must_use]
+pub fn generated(
+    model: &Model,
+    digest: &[u8; 16],
+    schema: &str,
+    most_message: u64,
+    roots: &[&str],
+) -> Generated {
+    let order = ordered(model);
+    let generator = Generator { model, order };
+    vec![
+        (
+            "protocol.h".to_owned(),
+            generator.header(digest, schema, most_message),
+        ),
+        ("protocol.cc".to_owned(), generator.source(schema)),
+        ("protocol_unittest.cc".to_owned(), test(schema, roots)),
+    ]
+}
+
+/// What the files are generated from.
+#[derive(Debug)]
+struct Generator<'a> {
+    /// The model.
+    model: &'a Model,
+    /// The definitions in the order C++ needs them: each after every
+    /// definition its members name.
+    order: Vec<&'a Definition>,
+}
+
+/// The definitions of `model`, each after those it names.
+fn ordered(model: &Model) -> Vec<&Definition> {
+    let mut placed = BTreeSet::new();
+    let mut order = Vec::new();
+    for definition in &model.definitions {
+        place(model, definition, &mut placed, &mut order);
+    }
+    order
+}
+
+/// `definition` placed after every definition it names.
+fn place<'a>(
+    model: &'a Model,
+    definition: &'a Definition,
+    placed: &mut BTreeSet<&'a str>,
+    order: &mut Vec<&'a Definition>,
+) {
+    if !placed.insert(definition.name.as_str()) {
+        return;
+    }
+    let mut names = Vec::new();
+    match &definition.kind {
+        Kind::Record(record) => {
+            for field in &record.fields {
+                named(&field.shape, &mut names);
+            }
+        }
+        Kind::Choice(records) => names.extend(records.iter().map(String::as_str)),
+        Kind::Enumeration(_) => {}
+    }
+    // Each name a member or a choice gives is a definition of the model.
+    for found in names.into_iter().filter_map(|name| model.definition(name)) {
+        place(model, found, placed, order);
+    }
+    order.push(definition);
+}
+
+/// The definitions `shape` names, into `names`.
+fn named<'a>(shape: &'a Shape, names: &mut Vec<&'a str>) {
+    match shape {
+        Shape::Named(name) => names.push(name),
+        Shape::List { item, .. } => named(item, names),
+        Shape::Optional(inner) => named(inner, names),
+        Shape::Integer { .. }
+        | Shape::Bool
+        | Shape::Text { .. }
+        | Shape::Bytes { .. }
+        | Shape::Descriptor(_) => {}
+    }
+}
+
+/// The head every file begins with: the schema's path on a line of its
+/// own where the line naming it would be longer than Chromium's style
+/// takes.
+fn heading(schema: &str) -> String {
+    let named = format!("// @generated by atomos-cddl from {schema}.");
+    let named = if named.len() <= COLUMNS {
+        named
+    } else {
+        format!("// @generated by atomos-cddl from\n// {schema}.")
+    };
+    format!(
+        "// SPDX-License-Identifier: Apache-2.0\n//\n{named}\n\
+         // Never edited by hand: ci/generated.tsv names the command that writes it.\n\n"
+    )
+}
+
+/// `lines` as a comment at `indent`; `otherwise` where there are none.
+fn commented(lines: &[String], indent: &str, otherwise: &str) -> String {
+    let mut written = String::new();
+    if lines.iter().all(String::is_empty) {
+        let _ = writeln!(written, "{indent}// {otherwise}");
+        return written;
+    }
+    for line in lines {
+        if line.is_empty() {
+            let _ = writeln!(written, "{indent}//");
+        } else {
+            let _ = writeln!(written, "{indent}// {}", line.replace('`', ""));
+        }
+    }
+    written
+}
+
+/// A number as C++ writes a literal, grouped by `'`.
+fn literal(number: i128) -> String {
+    grouped(number, '\'')
+}
+
+/// The C++ integer type that holds `low..=high`.
+fn integer_type(low: i64, high: i64) -> &'static str {
+    if low < 0 {
+        "int64_t"
+    } else if high <= i64::from(u8::MAX) {
+        "uint8_t"
+    } else if high <= i64::from(u16::MAX) {
+        "uint16_t"
+    } else if high <= i64::from(u32::MAX) {
+        "uint32_t"
+    } else {
+        "uint64_t"
+    }
+}
+
+/// The C++ type of `shape`.
+fn cpp_type(shape: &Shape) -> String {
+    match shape {
+        Shape::Integer { low, high } => integer_type(*low, *high).to_owned(),
+        Shape::Bool => "bool".to_owned(),
+        Shape::Text { .. } => "std::string".to_owned(),
+        Shape::Bytes { .. } => "std::vector<uint8_t>".to_owned(),
+        Shape::Descriptor(_) => "Descriptor".to_owned(),
+        Shape::List { item, .. } => format!("std::vector<{}>", cpp_type(item)),
+        Shape::Optional(inner) => format!("std::optional<{}>", cpp_type(inner)),
+        Shape::Named(name) => upper_camel(name),
+    }
+}
+
+/// The initialiser a member of `shape` is given in its struct, where its
+/// type has no default of its own.
+fn initialiser(shape: &Shape, model: &Model) -> &'static str {
+    match shape {
+        Shape::Integer { .. } => " = 0",
+        Shape::Bool => " = false",
+        Shape::Named(name) => {
+            let enumeration = model.definitions.iter().any(|definition| {
+                definition.name == *name && matches!(definition.kind, Kind::Enumeration(_))
+            });
+            if enumeration { "{}" } else { "" }
+        }
+        Shape::Text { .. }
+        | Shape::Bytes { .. }
+        | Shape::Descriptor(_)
+        | Shape::List { .. }
+        | Shape::Optional(_) => "",
+    }
+}
+
+impl Generator<'_> {
+    /// `protocol.h`.
+    fn header(&self, digest: &[u8; 16], schema: &str, most_message: u64) -> String {
+        let guard = "ATOMOS_WEB_PROTOCOL_PROTOCOL_H_";
+        let mut out = heading(schema);
+        let _ = writeln!(out, "#ifndef {guard}\n#define {guard}\n");
+        out.push_str(
+            "#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <optional>\n\
+             #include <string>\n#include <variant>\n#include <vector>\n\n\
+             #include \"base/containers/span.h\"\n\n",
+        );
+        let _ = writeln!(out, "namespace {NAMESPACE} {{\n");
+        out.push_str(
+            "// The FNV-1a of 128 bits of the schema the protocol is generated from:\n\
+             // the first message each side sends, and the only one it reads before\n\
+             // it has compared it with its own.\n",
+        );
+        let bytes: Vec<String> = digest.iter().map(|byte| format!("0x{byte:02x}")).collect();
+        let _ = writeln!(
+            out,
+            "inline constexpr std::array<uint8_t, 16> kSchemaDigest = {{\n    {}}};\n",
+            wrapped(&bytes, 4)
+        );
+        let _ = writeln!(
+            out,
+            "// The most bytes one message takes, encoded: one record of the seam's\n\
+             // socket.\ninline constexpr size_t kMostMessage = {};\n",
+            literal(i128::from(most_message))
+        );
+        out.push_str(
+            "// An index into the descriptors that travel beside a message: each\n\
+             // descriptor member of a message, in the order they come, is the next\n\
+             // index from 0.\nstruct Descriptor {\n  uint32_t index = 0;\n\n\
+             \x20 friend bool operator==(const Descriptor&, const Descriptor&) = default;\n};\n\n",
+        );
+        self.types(&mut out);
+        out.push_str(
+            "// Each type's encoding. `Encode` writes it in the deterministic form,\n\
+             // or nothing where a member breaks a bound of the schema. `Decode` reads\n\
+             // `bytes` as one whole value, every bound checked, and the count of the\n\
+             // descriptors it names, or refuses them.\n",
+        );
+        for definition in &self.order {
+            let name = upper_camel(&definition.name);
+            let _ = writeln!(
+                out,
+                "{}\n{}",
+                listed(
+                    "",
+                    "std::optional<std::vector<uint8_t>> Encode",
+                    ('(', ')'),
+                    &[format!("const {name}& item")],
+                    ";"
+                ),
+                listed(
+                    "",
+                    "bool Decode",
+                    ('(', ')'),
+                    &decode_parameters(&name),
+                    ";"
+                )
+            );
+        }
+        let _ = writeln!(out, "\n}}  // namespace {NAMESPACE}\n\n#endif  // {guard}");
+        out
+    }
+
+    /// Each definition's C++ type, in the order C++ needs them.
+    fn types(&self, out: &mut String) {
+        for definition in &self.order {
+            let name = upper_camel(&definition.name);
+            let otherwise = format!("The rule `{}` of the schema.", definition.name);
+            out.push_str(&commented(&definition.documentation, "", &otherwise));
+            match &definition.kind {
+                Kind::Record(record) => {
+                    let _ = writeln!(out, "struct {name} {{");
+                    for field in &record.fields {
+                        let otherwise = format!("Its {}.", field.name);
+                        out.push_str(&commented(&field.documentation, "  ", &otherwise));
+                        let _ = writeln!(
+                            out,
+                            "  {} {}{};",
+                            cpp_type(&field.shape),
+                            snake(&field.name),
+                            initialiser(&field.shape, self.model)
+                        );
+                    }
+                    if !record.fields.is_empty() {
+                        out.push('\n');
+                    }
+                    let _ = writeln!(out, "{}\n}};\n", equality(&name));
+                }
+                Kind::Choice(records) => {
+                    let alternatives: Vec<String> =
+                        records.iter().map(|one| upper_camel(one)).collect();
+                    let _ = writeln!(
+                        out,
+                        "struct {name} {{\n{}\n\n{}\n}};\n",
+                        declared("  ", "std::variant", &alternatives, "alternative"),
+                        equality(&name)
+                    );
+                }
+                Kind::Enumeration(values) => {
+                    let _ = writeln!(out, "enum class {name} : uint64_t {{");
+                    for value in values {
+                        let otherwise = format!("{}.", value.name);
+                        out.push_str(&commented(&value.documentation, "  ", &otherwise));
+                        let _ = writeln!(
+                            out,
+                            "  k{} = {},",
+                            upper_camel(&value.name),
+                            literal(i128::from(value.number))
+                        );
+                    }
+                    out.push_str("};\n\n");
+                }
+            }
+        }
+    }
+
+    /// `protocol.cc`.
+    fn source(&self, schema: &str) -> String {
+        let mut out = heading(schema);
+        let _ = writeln!(out, "#include \"{DIRECTORY}/protocol.h\"\n");
+        out.push_str(
+            "#include <limits>\n#include <utility>\n\n#include \"base/strings/string_util.h\"\n\
+             #include \"components/cbor/reader.h\"\n#include \"components/cbor/values.h\"\n\
+             #include \"components/cbor/writer.h\"\n\n",
+        );
+        let _ = writeln!(out, "namespace {NAMESPACE} {{\n\nnamespace {{\n");
+        out.push_str(RUNTIME);
+        out.push('\n');
+        for definition in &self.order {
+            let name = upper_camel(&definition.name);
+            let _ = writeln!(out, "{}\n{}", write_head(&name, ";"), read_head(&name, ";"));
+        }
+        out.push('\n');
+        out.push_str(WRITE_ITEM);
+        out.push('\n');
+        for definition in &self.order {
+            self.codec(&mut out, definition);
+        }
+        out.push_str("}  // namespace\n\n");
+        for definition in &self.order {
+            let name = upper_camel(&definition.name);
+            let most = literal(i128::from(definition.most));
+            let _ = writeln!(
+                out,
+                "{}\n  Writing writing;\n  return Encoded(Write(item, writing), {most});\n}}\n\n\
+                 {}\n  Reading reading;\n  std::optional<cbor::Value> value = Decoded(bytes, {most});\n\
+                 \x20 if (!value || !Read(*value, reading, out)) {{\n    return false;\n  }}\n\
+                 \x20 descriptors = reading.next;\n  return true;\n}}\n",
+                listed(
+                    "",
+                    "std::optional<std::vector<uint8_t>> Encode",
+                    ('(', ')'),
+                    &[format!("const {name}& item")],
+                    " {"
+                ),
+                listed(
+                    "",
+                    "bool Decode",
+                    ('(', ')'),
+                    &decode_parameters(&name),
+                    " {"
+                )
+            );
+        }
+        let _ = writeln!(out, "}}  // namespace {NAMESPACE}");
+        out
+    }
+
+    /// The `Write` and `Read` of `definition`.
+    fn codec(&self, out: &mut String, definition: &Definition) {
+        let name = upper_camel(&definition.name);
+        match &definition.kind {
+            Kind::Record(record) => record_codec(out, &name, record),
+            Kind::Choice(records) => self.choice_codec(out, &name, records),
+            Kind::Enumeration(values) => enumeration_codec(out, &name, values),
+        }
+    }
+
+    /// A choice's `Write` and `Read`: by the record's kind.
+    fn choice_codec(&self, out: &mut String, name: &str, records: &[String]) {
+        let _ = writeln!(
+            out,
+            "{}\n\
+             \x20 return std::visit(\n      [&writing](const auto& record) {{ return Write(record, writing); }},\n\
+             \x20     item.alternative);\n}}\n",
+            write_head(name, " {")
+        );
+        let _ = writeln!(
+            out,
+            "{}\n\
+             \x20 std::optional<int64_t> kind = KindOf(value);\n  if (!kind) {{\n    return false;\n  }}\n\
+             \x20 switch (*kind) {{",
+            read_head(name, " {")
+        );
+        for record in records {
+            let variant = upper_camel(record);
+            let kind = self
+                .model
+                .record(record)
+                .and_then(|found| found.kind)
+                .unwrap_or_default();
+            let _ = writeln!(
+                out,
+                "    case {}: {{\n      {variant} record;\n      if (!Read(value, reading, record)) {{\n        return false;\n      }}\n      out.alternative = std::move(record);\n      return true;\n    }}",
+                literal(i128::from(kind))
+            );
+        }
+        out.push_str("    default:\n      return false;\n  }\n}\n\n");
+    }
+}
+
+/// `Write`'s head for `name`, followed by `tail`.
+fn write_head(name: &str, tail: &str) -> String {
+    listed(
+        "",
+        "std::optional<cbor::Value> Write",
+        ('(', ')'),
+        &[format!("const {name}& item"), "Writing& writing".to_owned()],
+        tail,
+    )
+}
+
+/// `Read`'s head for `name`, followed by `tail`.
+fn read_head(name: &str, tail: &str) -> String {
+    listed(
+        "",
+        "bool Read",
+        ('(', ')'),
+        &[
+            "const cbor::Value& value".to_owned(),
+            "Reading& reading".to_owned(),
+            format!("{name}& out"),
+        ],
+        tail,
+    )
+}
+
+/// `Decode`'s parameters for `name`.
+fn decode_parameters(name: &str) -> Vec<String> {
+    vec![
+        "base::span<const uint8_t> bytes".to_owned(),
+        format!("{name}& out"),
+        "uint32_t& descriptors".to_owned(),
+    ]
+}
+
+/// The defaulted equality of `name`, a member of its struct.
+fn equality(name: &str) -> String {
+    let operand = format!("const {name}&");
+    listed(
+        "  ",
+        "friend bool operator==",
+        ('(', ')'),
+        &[operand.clone(), operand],
+        " = default;",
+    )
+}
+
+/// A record's `Write` and `Read`: a statement for each member, each
+/// failing the whole where the member breaks the schema.
+fn record_codec(out: &mut String, name: &str, record: &Record) {
+    let count = record.fields.len() + usize::from(record.kind.is_some());
+    let _ = writeln!(
+        out,
+        "{}\n  cbor::Value::ArrayValue array;\n  array.reserve({count});",
+        write_head(name, " {")
+    );
+    if let Some(kind) = record.kind {
+        let _ = writeln!(
+            out,
+            "  array.emplace_back(int64_t{{{}}});",
+            literal(i128::from(kind))
+        );
+    }
+    for field in &record.fields {
+        let access = format!("item.{}", snake(&field.name));
+        write_statement(out, &field.shape, &access, "array", 1, 1);
+    }
+    if record.fields.is_empty() {
+        out.push_str("  (void)item;\n  (void)writing;\n");
+    }
+    out.push_str("  return cbor::Value(std::move(array));\n}\n\n");
+    let kind = record.kind.map_or_else(
+        || "std::nullopt".to_owned(),
+        |kind| format!("int64_t{{{}}}", literal(i128::from(kind))),
+    );
+    let _ = writeln!(
+        out,
+        "{}\n{}\n  if (!items) {{\n    return false;\n  }}",
+        read_head(name, " {"),
+        called(
+            "  ",
+            "const cbor::Value::ArrayValue* items = ",
+            "Record",
+            &["value".to_owned(), count.to_string(), kind],
+            ";"
+        )
+    );
+    if record.fields.is_empty() {
+        out.push_str("  (void)reading;\n  (void)out;\n");
+    }
+    let first = usize::from(record.kind.is_some());
+    for (index, field) in record.fields.iter().enumerate() {
+        let item = format!("(*items)[{}]", index + first);
+        let into = format!("out.{}", snake(&field.name));
+        read_statement(out, &field.shape, &item, &into, 1, 1);
+    }
+    out.push_str("  return true;\n}\n\n");
+}
+
+/// The indentation of `level`, two columns each.
+fn indentation(level: usize) -> String {
+    "  ".repeat(level)
+}
+
+/// The statement that appends `access`, of `shape`, to the array `target`
+/// at `level`, returning `std::nullopt` where it breaks the schema; lists
+/// and optionals nest, their names numbered by `depth`.
+fn write_statement(
+    out: &mut String,
+    shape: &Shape,
+    access: &str,
+    target: &str,
+    level: usize,
+    depth: usize,
+) {
+    let indent = indentation(level);
+    let checked = |out: &mut String, function: &str, arguments: Vec<String>| {
+        let _ = writeln!(
+            out,
+            "{}\n{indent}  return std::nullopt;\n{indent}}}",
+            called(&indent, "if (!", function, &arguments, ") {")
+        );
+    };
+    match shape {
+        Shape::Integer { low, high } => checked(
+            out,
+            "WriteInteger",
+            vec![
+                target.to_owned(),
+                access.to_owned(),
+                integer_literal(*low),
+                integer_literal(*high),
+            ],
+        ),
+        Shape::Bool => {
+            let _ = writeln!(out, "{indent}{target}.emplace_back({access});");
+        }
+        Shape::Text { least, most } => checked(
+            out,
+            "WriteText",
+            vec![
+                target.to_owned(),
+                access.to_owned(),
+                size(*least),
+                size(*most),
+            ],
+        ),
+        Shape::Bytes { least, most } => checked(
+            out,
+            "WriteBytes",
+            vec![
+                target.to_owned(),
+                access.to_owned(),
+                size(*least),
+                size(*most),
+            ],
+        ),
+        Shape::Descriptor(_) => checked(
+            out,
+            "writing.WriteDescriptor",
+            vec![target.to_owned(), access.to_owned()],
+        ),
+        Shape::Named(_) => checked(
+            out,
+            "WriteItem",
+            vec![target.to_owned(), access.to_owned(), "writing".to_owned()],
+        ),
+        Shape::Optional(inner) => {
+            let _ = writeln!(
+                out,
+                "{indent}if (!{access}) {{\n{indent}  AppendNull({target});\n{indent}}} else {{"
+            );
+            write_statement(
+                out,
+                inner,
+                &dereferenced(inner, access),
+                target,
+                level + 1,
+                depth,
+            );
+            let _ = writeln!(out, "{indent}}}");
+        }
+        Shape::List { item, least, most } => {
+            checked(
+                out,
+                "Counted",
+                vec![format!("{access}.size()"), size(*least), size(*most)],
+            );
+            let list = format!("list{depth}");
+            let one = format!("one{depth}");
+            let _ = writeln!(
+                out,
+                "{indent}{{\n{indent}  cbor::Value::ArrayValue {list};\n\
+                 {indent}  {list}.reserve({access}.size());\n\
+                 {indent}  for (const auto& {one} : {access}) {{"
+            );
+            write_statement(out, item, &one, &list, level + 2, depth + 1);
+            let _ = writeln!(
+                out,
+                "{indent}  }}\n{indent}  {target}.emplace_back(std::move({list}));\n{indent}}}"
+            );
+        }
+    }
+}
+
+/// The statement that reads `value`, a `const cbor::Value&` of `shape`,
+/// into `into` at `level`, returning `false` where it breaks the schema;
+/// lists and optionals nest, their names numbered by `depth`.
+fn read_statement(
+    out: &mut String,
+    shape: &Shape,
+    value: &str,
+    into: &str,
+    level: usize,
+    depth: usize,
+) {
+    let indent = indentation(level);
+    let checked = |out: &mut String, function: &str, arguments: Vec<String>| {
+        let _ = writeln!(
+            out,
+            "{}\n{indent}  return false;\n{indent}}}",
+            called(&indent, "if (!", function, &arguments, ") {")
+        );
+    };
+    match shape {
+        Shape::Integer { low, high } => checked(
+            out,
+            "ReadInteger",
+            vec![
+                value.to_owned(),
+                integer_literal(*low),
+                integer_literal(*high),
+                into.to_owned(),
+            ],
+        ),
+        Shape::Bool => checked(out, "ReadBool", vec![value.to_owned(), into.to_owned()]),
+        Shape::Text { least, most } => checked(
+            out,
+            "ReadText",
+            vec![value.to_owned(), size(*least), size(*most), into.to_owned()],
+        ),
+        Shape::Bytes { least, most } => checked(
+            out,
+            "ReadBytes",
+            vec![value.to_owned(), size(*least), size(*most), into.to_owned()],
+        ),
+        Shape::Descriptor(_) => checked(
+            out,
+            "reading.ReadDescriptor",
+            vec![value.to_owned(), into.to_owned()],
+        ),
+        Shape::Named(_) => checked(
+            out,
+            "Read",
+            vec![value.to_owned(), "reading".to_owned(), into.to_owned()],
+        ),
+        Shape::Optional(inner) => {
+            let _ = writeln!(
+                out,
+                "{indent}if ({value}.is_null()) {{\n{indent}  {into}.reset();\n{indent}}} else {{\n\
+                 {indent}  {into}.emplace();"
+            );
+            read_statement(
+                out,
+                inner,
+                value,
+                &dereferenced(inner, into),
+                level + 1,
+                depth,
+            );
+            let _ = writeln!(out, "{indent}}}");
+        }
+        Shape::List { item, least, most } => {
+            let list = format!("list{depth}");
+            let one = format!("one{depth}");
+            let _ = writeln!(
+                out,
+                "{indent}{{\n{}\n{indent}  if (!{list}) {{\n{indent}    return false;\n{indent}  }}\n\
+                 {indent}  {into}.clear();\n{indent}  for (const cbor::Value& {one} : *{list}) {{\n\
+                 {indent}    {into}.emplace_back();",
+                called(
+                    &indentation(level + 1),
+                    &format!("const cbor::Value::ArrayValue* {list} = "),
+                    "Listed",
+                    &[value.to_owned(), size(*least), size(*most)],
+                    ";"
+                )
+            );
+            read_statement(
+                out,
+                item,
+                &one,
+                &format!("{into}.back()"),
+                level + 2,
+                depth + 1,
+            );
+            let _ = writeln!(out, "{indent}  }}\n{indent}}}");
+        }
+    }
+}
+
+/// What an optional's value is reached by: `*access`, or `(*access)`
+/// where a list's members follow it.
+fn dereferenced(inner: &Shape, access: &str) -> String {
+    if matches!(inner, Shape::List { .. }) {
+        format!("(*{access})")
+    } else {
+        format!("*{access}")
+    }
+}
+
+/// A count of bytes or items as a `size_t` literal.
+fn size(count: u64) -> String {
+    format!("{}u", literal(i128::from(count)))
+}
+
+/// An enumeration's `Write` and `Read`: its value's number, written only
+/// for a value the schema names -- a number cast into the type is refused
+/// as the reader refuses it.
+fn enumeration_codec(out: &mut String, name: &str, values: &[Value]) {
+    let _ = writeln!(
+        out,
+        "{}\n  (void)writing;\n  switch (item) {{",
+        write_head(name, " {")
+    );
+    for value in values {
+        let _ = writeln!(out, "    case {name}::k{}:", upper_camel(&value.name));
+    }
+    out.push_str(
+        "      return cbor::Value(static_cast<int64_t>(item));\n  }\n  return std::nullopt;\n}\n\n",
+    );
+    let _ = writeln!(
+        out,
+        "{}\n  (void)reading;\n  if (!value.is_unsigned()) {{\n    return false;\n  }}\n\
+         \x20 switch (value.GetUnsigned()) {{",
+        read_head(name, " {")
+    );
+    for value in values {
+        let _ = writeln!(
+            out,
+            "    case {}:\n      out = {name}::k{};\n      return true;",
+            literal(i128::from(value.number)),
+            upper_camel(&value.name)
+        );
+    }
+    out.push_str("    default:\n      return false;\n  }\n}\n\n");
+}
+
+/// `items` joined by `, `, `per_line` on a line, the lines joined by the
+/// indentation of a continued initialiser.
+fn wrapped(items: &[String], per_line: usize) -> String {
+    items
+        .chunks(per_line.max(1) * 2)
+        .map(|chunk| chunk.join(", "))
+        .collect::<Vec<_>>()
+        .join(",\n    ")
+}
+
+/// An `int64_t` literal of `value`: the lowest as C++ must write it, since
+/// `-9223372036854775808` is the negation of a literal no `int64_t` holds.
+fn integer_literal(value: i64) -> String {
+    if value == i64::MIN {
+        "std::numeric_limits<int64_t>::min()".to_owned()
+    } else {
+        format!("int64_t{{{}}}", literal(i128::from(value)))
+    }
+}
+
+/// The helper that writes a member of a type of the schema, after the
+/// declarations of every `Write` it calls.
+const WRITE_ITEM: &str = "template <typename T>
+bool WriteItem(cbor::Value::ArrayValue& array,
+               const T& item,
+               Writing& writing) {
+  return Append(array, Write(item, writing));
+}
+";
+
+/// The helpers every generated `Write` and `Read` calls.
+const RUNTIME: &str = r"// The descriptors a message being written names, counted.
+struct Writing {
+  uint32_t next = 0;
+
+  bool WriteDescriptor(cbor::Value::ArrayValue& array,
+                       const Descriptor& descriptor) {
+    if (descriptor.index != next) {
+      return false;
+    }
+    ++next;
+    array.emplace_back(static_cast<int64_t>(descriptor.index));
+    return true;
+  }
+};
+
+// The descriptors a message being read names, counted.
+struct Reading {
+  uint32_t next = 0;
+
+  bool ReadDescriptor(const cbor::Value& value, Descriptor& out) {
+    if (!value.is_unsigned() || value.GetUnsigned() != next) {
+      return false;
+    }
+    out.index = next;
+    ++next;
+    return true;
+  }
+};
+
+bool Append(cbor::Value::ArrayValue& array, std::optional<cbor::Value> value) {
+  if (!value) {
+    return false;
+  }
+  array.push_back(std::move(*value));
+  return true;
+}
+
+void AppendNull(cbor::Value::ArrayValue& array) {
+  array.push_back(cbor::Value(cbor::Value::null));
+}
+
+bool Counted(size_t count, size_t least, size_t most) {
+  return count >= least && count <= most;
+}
+
+template <typename T>
+bool WriteInteger(cbor::Value::ArrayValue& array,
+                  T value,
+                  int64_t low,
+                  int64_t high) {
+  int64_t integer = static_cast<int64_t>(value);
+  if (integer < low || integer > high) {
+    return false;
+  }
+  array.emplace_back(integer);
+  return true;
+}
+
+bool WriteText(cbor::Value::ArrayValue& array,
+               const std::string& text,
+               size_t least,
+               size_t most) {
+  if (!Counted(text.size(), least, most) ||
+      !base::IsStringUTF8AllowingNoncharacters(text)) {
+    return false;
+  }
+  array.emplace_back(text);
+  return true;
+}
+
+bool WriteBytes(cbor::Value::ArrayValue& array,
+                const std::vector<uint8_t>& bytes,
+                size_t least,
+                size_t most) {
+  if (!Counted(bytes.size(), least, most)) {
+    return false;
+  }
+  array.emplace_back(base::span<const uint8_t>(bytes));
+  return true;
+}
+
+template <typename T>
+bool ReadInteger(const cbor::Value& value, int64_t low, int64_t high, T& out) {
+  if (!value.is_integer()) {
+    return false;
+  }
+  int64_t integer = value.GetInteger();
+  if (integer < low || integer > high) {
+    return false;
+  }
+  out = static_cast<T>(integer);
+  return true;
+}
+
+bool ReadBool(const cbor::Value& value, bool& out) {
+  if (!value.is_bool()) {
+    return false;
+  }
+  out = value.GetBool();
+  return true;
+}
+
+bool ReadText(const cbor::Value& value,
+              size_t least,
+              size_t most,
+              std::string& out) {
+  if (!value.is_string()) {
+    return false;
+  }
+  const std::string& text = value.GetString();
+  if (!Counted(text.size(), least, most)) {
+    return false;
+  }
+  out = text;
+  return true;
+}
+
+bool ReadBytes(const cbor::Value& value,
+               size_t least,
+               size_t most,
+               std::vector<uint8_t>& out) {
+  if (!value.is_bytestring()) {
+    return false;
+  }
+  const std::vector<uint8_t>& bytes = value.GetBytestring();
+  if (!Counted(bytes.size(), least, most)) {
+    return false;
+  }
+  out = bytes;
+  return true;
+}
+
+// The members of `value` where it is an array of `least` to `most`.
+const cbor::Value::ArrayValue* Listed(const cbor::Value& value,
+                                      size_t least,
+                                      size_t most) {
+  if (!value.is_array() || !Counted(value.GetArray().size(), least, most)) {
+    return nullptr;
+  }
+  return &value.GetArray();
+}
+
+// The members of `value` where it is an array of `count` that begins with
+// `kind`, where it has one.
+const cbor::Value::ArrayValue* Record(const cbor::Value& value,
+                                      size_t count,
+                                      std::optional<int64_t> kind) {
+  if (!value.is_array()) {
+    return nullptr;
+  }
+  const cbor::Value::ArrayValue& items = value.GetArray();
+  if (items.size() != count) {
+    return nullptr;
+  }
+  if (kind &&
+      (!items.front().is_unsigned() || items.front().GetUnsigned() != *kind)) {
+    return nullptr;
+  }
+  return &items;
+}
+
+// The kind `value` begins with, where it is an array that begins with one.
+std::optional<int64_t> KindOf(const cbor::Value& value) {
+  if (!value.is_array() || value.GetArray().empty() ||
+      !value.GetArray().front().is_unsigned()) {
+    return std::nullopt;
+  }
+  return value.GetArray().front().GetUnsigned();
+}
+
+std::optional<std::vector<uint8_t>> Encoded(std::optional<cbor::Value> value,
+                                            size_t most) {
+  if (!value) {
+    return std::nullopt;
+  }
+  std::optional<std::vector<uint8_t>> bytes = cbor::Writer::Write(*value);
+  if (!bytes || bytes->size() > most) {
+    return std::nullopt;
+  }
+  return bytes;
+}
+
+std::optional<cbor::Value> Decoded(base::span<const uint8_t> bytes,
+                                   size_t most) {
+  if (bytes.size() > most) {
+    return std::nullopt;
+  }
+  return cbor::Reader::Read(bytes);
+}
+";
+
+/// `protocol_unittest.cc`: the differential test and the fuzz test.
+fn test(schema: &str, roots: &[&str]) -> String {
+    let mut out = heading(schema);
+    let _ = writeln!(out, "#include \"{DIRECTORY}/protocol.h\"\n");
+    out.push_str(
+        "#include <cstdint>\n#include <string>\n#include <string_view>\n#include <vector>\n\n\
+         #include \"base/containers/span.h\"\n#include \"base/strings/string_number_conversions.h\"\n\
+         #include \"testing/gtest/include/gtest/gtest.h\"\n\
+         #include \"third_party/fuzztest/src/fuzztest/fuzztest.h\"\n\n",
+    );
+    let _ = writeln!(out, "namespace {NAMESPACE} {{\nnamespace {{\n");
+    out.push_str(
+        "// A vector the Rust codec wrote: the message it is read as, its name,\n\
+         // and its bytes in hexadecimal.\nstruct Vector {\n  std::string_view root;\n  \
+         std::string_view name;\n  std::string_view hex;\n};\n\n",
+    );
+    let _ = writeln!(out, "#include \"{DIRECTORY}/protocol_vectors.inc\"\n");
+    out.push_str(
+        "// Whether `bytes` decode as `root`, and the same bytes where they are\n\
+         // encoded again.\nbool DecodesAndEncodesAgain(std::string_view root,\n\
+         \x20                           const std::vector<uint8_t>& bytes,\n\
+         \x20                           std::vector<uint8_t>& again) {\n  uint32_t descriptors = 0;\n",
+    );
+    for root in roots {
+        let name = upper_camel(root);
+        let _ = writeln!(
+            out,
+            "  if (root == \"{root}\") {{\n    {name} message;\n    if (!Decode(bytes, message, descriptors)) {{\n      return false;\n    }}\n    std::optional<std::vector<uint8_t>> encoded = Encode(message);\n    if (!encoded) {{\n      return false;\n    }}\n    again = *encoded;\n    return true;\n  }}"
+        );
+    }
+    out.push_str("  return false;\n}\n\n");
+    out.push_str(
+        "TEST(AtomosWebProtocolTest, EveryMessageTheRustCodecWroteDecodesToItsBytes) {\n\
+         \x20 for (const Vector& vector : kAccepted) {\n    std::vector<uint8_t> bytes;\n\
+         \x20   ASSERT_TRUE(base::HexStringToBytes(vector.hex, &bytes)) << vector.name;\n\
+         \x20   std::vector<uint8_t> again;\n\
+         \x20   bool decoded = DecodesAndEncodesAgain(vector.root, bytes, again);\n\
+         \x20   EXPECT_TRUE(decoded) << vector.name;\n\
+         \x20   EXPECT_EQ(again, bytes) << vector.name;\n  }\n}\n\n\
+         TEST(AtomosWebProtocolTest, EveryMessageTheRustCodecRefusesIsRefused) {\n\
+         \x20 for (const Vector& vector : kRefused) {\n    std::vector<uint8_t> bytes;\n\
+         \x20   ASSERT_TRUE(base::HexStringToBytes(vector.hex, &bytes)) << vector.name;\n\
+         \x20   std::vector<uint8_t> again;\n\
+         \x20   bool decoded = DecodesAndEncodesAgain(vector.root, bytes, again);\n\
+         \x20   EXPECT_FALSE(decoded) << vector.name;\n  }\n}\n\n\
+         // Decoding any bytes ends, and a message decoded encodes to the bytes\n\
+         // it came from: the encoding is one way of writing each value.\n\
+         void DecodingIsTotalAndEncodesTheSameBytes(const std::string& input) {\n\
+         \x20 std::vector<uint8_t> bytes(input.begin(), input.end());\n",
+    );
+    for root in roots {
+        let arguments = [
+            format!("\"{root}\""),
+            "bytes".to_owned(),
+            "again".to_owned(),
+        ];
+        let _ = writeln!(
+            out,
+            "  {{\n    std::vector<uint8_t> again;\n{}\n      EXPECT_EQ(again, bytes);\n    }}\n  }}",
+            called("    ", "if (", "DecodesAndEncodesAgain", &arguments, ") {")
+        );
+    }
+    out.push_str(
+        "}\n\nFUZZ_TEST(AtomosWebProtocolFuzzTest, DecodingIsTotalAndEncodesTheSameBytes);\n\n",
+    );
+    let _ = writeln!(out, "}}  // namespace\n}}  // namespace {NAMESPACE}");
+    out
+}
