@@ -2,17 +2,19 @@
 
 //! The harness on its own display: where a test's process draws, what it
 //! sees of the machine, a widget held to its reference picture, its
-//! accessibility tree read, a language compiled for it, and the palette's
-//! accents held to libadwaita's.
+//! accessibility tree read, a language compiled for it, the palette's
+//! accents held to libadwaita's, and GTK's file chooser answered.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_kit::label::{self, Label};
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::{self, Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
@@ -96,7 +98,7 @@ fn tests() -> Vec<Test> {
 
 /// The tests of drawing, the display and what a run sees of the machine.
 fn drawing_tests() -> Vec<Test> {
-    vec![
+    let mut tests = vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
         Test::new(
             "what_the_app_says_to_its_journal_is_waited_for_from_any_thread",
@@ -151,6 +153,9 @@ fn drawing_tests() -> Vec<Test> {
         Test::new("a_widget_given_no_time_is_not_drawn", unpainted),
         Test::new("a_dialog_is_open_once_it_holds_the_focus", dialog_open),
         Test::new("a_dialog_given_no_time_has_not_opened", dialog_unopened),
+    ];
+    tests.extend(chooser_tests());
+    tests.extend([
         Test::new("blessing_writes_the_reference", blessing),
         Test::new("the_tree_names_each_accessible_and_what_it_shows", tree),
         Test::new("a_control_without_a_name_is_found", unnamed),
@@ -190,6 +195,29 @@ fn drawing_tests() -> Vec<Test> {
         Test::new(
             "a_variable_the_target_names_replaces_the_display_s",
             environment,
+        ),
+    ]);
+    tests
+}
+
+/// The tests of `atomos_desktop_testkit::chooser`.
+fn chooser_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "a_chooser_s_answer_is_taken_once_it_shows_its_folder",
+            chooser_answered_once_begun,
+        ),
+        Test::new(
+            "a_chooser_is_moved_once_it_shows_its_first_folder",
+            chooser_moved_once_begun,
+        ),
+        Test::new(
+            "a_chooser_to_save_given_no_folder_begins_in_the_working_directory",
+            chooser_begun_without_a_folder,
+        ),
+        Test::new(
+            "a_chooser_to_open_given_no_folder_begins_in_recent_and_a_file_is_chosen_there",
+            chooser_begun_in_recent,
         ),
     ]
 }
@@ -1950,4 +1978,209 @@ fn labelled_button(text: &'static str) -> gtk::Button {
         message.identifier.to_owned()
     });
     button
+}
+
+/// What a file dialog answers, once it has: the file chosen, or why there
+/// is none.
+type Saved = Rc<RefCell<Option<Result<gio::File, glib::Error>>>>;
+
+/// Asks to save `name` -- in `folder` first, where one is given -- over
+/// `parent`, as an app's `GtkFileDialog` asks: GTK shows its own chooser,
+/// in this turn of the main loop, where no portal answers. What the dialog
+/// answers is kept in the slot returned.
+fn saving(parent: Option<&gtk::Window>, folder: Option<&Path>, name: &str) -> Saved {
+    let dialog = gtk::FileDialog::builder().initial_name(name).build();
+    if let Some(folder) = folder {
+        dialog.set_initial_folder(Some(&gio::File::for_path(folder)));
+    }
+    let answer: Saved = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&answer);
+    dialog.save(parent, gio::Cancellable::NONE, move |answered| {
+        kept.replace(Some(answered));
+    });
+    answer
+}
+
+/// The path of the file `answer` chose, once the dialog has answered.
+#[track_caller]
+fn chosen(answer: &Saved) -> Option<PathBuf> {
+    wait::until("the dialog answers", || answer.borrow().is_some());
+    answer.borrow_mut().take().and_then(|answered| {
+        answered
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .path()
+    })
+}
+
+/// Whether `answer` says the dialog was dismissed, once it has answered.
+#[track_caller]
+fn dismissed(answer: &Saved) -> bool {
+    wait::until("the dialog answers", || answer.borrow().is_some());
+    matches!(
+        answer.borrow_mut().take(),
+        Some(Err(error)) if error.matches(gtk::DialogError::Dismissed)
+    )
+}
+
+/// The one chooser shown, as the dialog that asked showed it, in this turn
+/// of the main loop: no wait could pass GIO's answer for its folder first.
+#[track_caller]
+fn shown_at_once() -> Chooser {
+    let mut shown = Chooser::shown();
+    assert_eq!(shown.len(), 1, "the dialog showed its chooser at once");
+    shown
+        .pop()
+        .unwrap_or_else(|| panic!("the dialog showed no chooser"))
+}
+
+/// Verifies: STD-TEST-12. Technique: state-transition. Oracle: reference.
+/// GTK's chooser drops an accepting answer given before it has taken its
+/// first folder, as it reads the name against no folder; the kit's answer,
+/// given once the chooser shows the folder, is taken, and the dialog
+/// answers the file named there (roadmap M0.351). The first answer is
+/// given in the very turn of the main loop that showed the chooser, where
+/// GIO's answer for its folder cannot have been dispatched; its half is an
+/// oracle check of GTK 4.18 (`response_cb`, `check_save_entry`), the
+/// behaviour the kit's waits are built on, kept so that a GTK that changes
+/// it is seen (CONTRIBUTING §7a rule 17, kept with its reason).
+fn chooser_answered_once_begun() {
+    use glib::translate::IntoGlib as _;
+    let folder = directory();
+    let answer = saving(None, Some(folder.path()), "early.txt");
+    let early = shown_at_once();
+    early
+        .window()
+        .emit_by_name::<()>("response", &[&gtk::ResponseType::Accept.into_glib()]);
+    let begun = early.folder();
+    assert!(
+        begun.equal(&gio::File::for_path(folder.path())),
+        "{:?}",
+        begun.path()
+    );
+    assert!(
+        early.window().is_visible(),
+        "the chooser closed on the early answer"
+    );
+    assert!(
+        answer.borrow().is_none(),
+        "the dialog heard the early answer"
+    );
+    assert_eq!(early.name(), "early.txt");
+    early.answered(gtk::ResponseType::Accept);
+    assert_eq!(chosen(&answer), Some(folder.path().join("early.txt")));
+}
+
+/// Verifies: STD-TEST-12. Technique: state-transition. Oracle: reference.
+/// The kit's move, made once the chooser shows its first folder, shows the
+/// folder moved to, a move to the folder shown asks nothing, no window of
+/// GTK's says a folder could not be shown, and the dialog answers the file
+/// named in the folder moved to (roadmap M0.351). A folder set before the
+/// first is taken, which the kit's `moved` waits past, is read in GTK
+/// 4.18's source, not run: GTK cancels the question for the first and
+/// takes the cancelled answer for a folder it cannot show
+/// (`update_current_folder_get_info_cb`), and a chooser so moved may still
+/// be asking GIO as it is let go (measurement 0461).
+fn chooser_moved_once_begun() {
+    let root = directory();
+    let [first, second] = ["first", "second"].map(|name| root.path().join(name));
+    for folder in [&first, &second] {
+        std::fs::create_dir(folder)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    let visible = || {
+        gtk::Window::list_toplevels()
+            .into_iter()
+            .filter_map(|toplevel| toplevel.downcast::<gtk::Window>().ok())
+            .filter(WidgetExt::is_visible)
+            .count()
+    };
+    let before = visible();
+    let answer = saving(None, Some(&first), "moved.txt");
+    let chooser = Chooser::only();
+    chooser.moved(&first);
+    chooser.moved(&second);
+    chooser.named("named.txt");
+    chooser.answered(gtk::ResponseType::Accept);
+    assert_eq!(chosen(&answer), Some(second.join("named.txt")));
+    assert_eq!(
+        visible(),
+        before,
+        "the windows shown are not those shown before the kit's answers"
+    );
+}
+
+/// Verifies: STD-TEST-12. Technique: partition. Oracle: reference.
+/// A chooser to save that was given no first folder begins in the working
+/// directory, over the window it was asked over; cancelled once it has
+/// begun, it closes, and the dialog answers that it was dismissed (oracle:
+/// GTK 4.18's `switch_to_cwd`, and the dialog's error).
+fn chooser_begun_without_a_folder() {
+    let window = gtk::Window::new();
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let answer = saving(Some(&window), None, "nowhere.txt");
+    let shown = Chooser::over(&window);
+    let working =
+        std::env::current_dir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let begun = shown.folder();
+    assert!(
+        begun.equal(&gio::File::for_path(&working)),
+        "{:?}",
+        begun.path()
+    );
+    assert!(!shown.in_recent());
+    shown.answered(gtk::ResponseType::Cancel);
+    assert!(
+        dismissed(&answer),
+        "the cancelled chooser was not heard dismissed"
+    );
+    window.destroy();
+}
+
+/// Verifies: STD-TEST-12. Technique: partition. Oracle: reference.
+/// A chooser to open that was given no first folder begins in Recent, as
+/// GTK's settings say by their default, and has begun there, where the kit
+/// asked for its folder says it shows none; cancelled, it closes; asked
+/// again, a file selected in it is chosen, its folder shown first (oracle:
+/// GTK 4.18's `set_startup_mode` and `operation_mode_set_recent`, and the
+/// file the dialog answers).
+fn chooser_begun_in_recent() {
+    let folder = directory();
+    let path = folder.path().join("chosen.txt");
+    std::fs::write(&path, "chosen\n")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let opening = || {
+        let answer: Saved = Rc::new(RefCell::new(None));
+        let kept = Rc::clone(&answer);
+        gtk::FileDialog::new().open(
+            None::<&gtk::Window>,
+            gio::Cancellable::NONE,
+            move |answered| {
+                kept.replace(Some(answered));
+            },
+        );
+        answer
+    };
+    let answer = opening();
+    let recent = Chooser::only();
+    recent.begun();
+    assert!(recent.in_recent());
+    let asked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| recent.folder()));
+    assert_eq!(
+        asked
+            .err()
+            .as_ref()
+            .and_then(|said| said.downcast_ref::<&str>())
+            .copied(),
+        Some("the file chooser shows Recent, no folder")
+    );
+    recent.answered(gtk::ResponseType::Cancel);
+    assert!(
+        dismissed(&answer),
+        "the cancelled chooser was not heard dismissed"
+    );
+    let answer = opening();
+    let chooser = Chooser::only();
+    chooser.selected(&path);
+    chooser.answered(gtk::ResponseType::Accept);
+    assert_eq!(chosen(&answer), Some(path));
 }
