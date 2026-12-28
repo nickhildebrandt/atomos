@@ -596,7 +596,8 @@ impl Logged {
                 .get("PRIORITY")
                 .and_then(atomos_json::Value::as_str)
                 .and_then(|level| level.parse::<u8>().ok())
-                .is_some_and(|level| level <= severity.level())
+                .and_then(Priority::of_level)
+                .is_some_and(|priority| priority <= severity)
         });
         let id = field("MESSAGE_ID");
         let identifier = field("SYSLOG_IDENTIFIER");
@@ -1116,7 +1117,7 @@ impl Narrowing<'_> {
     fn words(&self) -> Vec<String> {
         let mut words: Vec<String> = self
             .severity
-            .map(|severity| format!("--priority={}", severity.level()))
+            .map(|severity| format!("--priority={}", severity.word()))
             .into_iter()
             .collect();
         if let Some(text) = self.text {
@@ -2108,8 +2109,8 @@ pub(crate) mod tests {
     }
 
     /// The narrowing's words, the oracle journalctl(1)'s matches: fields of
-    /// one name or'ed, of two and'ed, `+` between groups; `--priority=N`
-    /// the level and all more severe. Equivalence partitions: every line,
+    /// one name or'ed, of two and'ed, `+` between groups; `--priority=` and
+    /// the priority's word, the level and all more severe. Equivalence partitions: every line,
     /// with a `MESSAGE_ID`, at a severity; the unit's names, processes and
     /// users, a field with no value left out.
     #[test]
@@ -2132,7 +2133,7 @@ pub(crate) mod tests {
                 message_id: Some("39f53479d3a045ac8e11786248231fbf"),
                 text: None,
             }),
-            format!("--priority=3 {transports} MESSAGE_ID=39f53479d3a045ac8e11786248231fbf")
+            format!("--priority=err {transports} MESSAGE_ID=39f53479d3a045ac8e11786248231fbf")
         );
         let entries: Vec<atomos_json::Value> = WITH_SYSTEMD_S
             .lines()
