@@ -75,7 +75,17 @@ Of wayland-backend 0.3.17:
 - `src/rs/server_impl/client.rs` -> `client`: a client's next request
   judged in libwayland's order, and its events.
 - `src/rs/server_impl/registry.rs` -> `registry`: the globals and the
-  registries told of them.
+  registries told of them. Two departures keep a global hidden from a
+  client unnamed to it. A bind of a hidden global is refused first, byte
+  for byte as a name no global has, whatever interface and version it
+  names, where libwayland 1.23.1's `registry_bind` and upstream's
+  `check_bind` judge the interface and the version before whether the
+  client may see the global. A global disabled is told removed only to the
+  clients that may see it, where upstream's `disable_global` tells every
+  registry. Both are held by
+  `display::tests::a_global_hidden_from_a_client_is_refused_byte_for_byte_as_one_that_does_not_exist`
+  and
+  `display::tests::a_global_disabled_is_told_removed_and_bound_until_removed_and_one_hidden_is_never_told`.
 - `src/rs/server_impl/handle.rs` and `src/server_api.rs` -> `state`: the
   display's state and the handle its objects reach it by.
 - `src/rs/server_impl/common_poll.rs` -> `display`: the dispatch of one
