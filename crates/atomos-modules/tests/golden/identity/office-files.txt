@@ -1,0 +1,28 @@
+== /efi  directory, 0755, 0:0
+== /etc/atomos/hardware-floor  file, 0644, 0:0
+# Written by atomos: the least the configuration alone holds this machine to, which atomos Setup holds it to before it installs it and the hardware's reader at every start where it takes updates (Q-513, decision 0099).
+# Changes here are replaced on the next build; change the configuration instead.
+hardware-minimum boot 0 memory 17179869184 cores 0 disks none nvme 256000000000 ports 0 capabilities none
+hardware-recommended boot 0 memory 17179869184 cores 0 disks none nvme 256000000000 ports 0 capabilities none
+== /etc/atomos/target  file, 0644, 0:0
+installation
+== /etc/machine-id  file, 0444, 0:0
+== /etc/machine-info  file, 0644, 0:0
+# Written by atomos: the description, the machine's name for a person.
+# Changes here are replaced on the next build; change the configuration instead.
+PRETTY_HOSTNAME="File store for the Berlin office"
+== /etc/motd  file, 0644, 0:0
+    Machine: files
+Description: File store for the Berlin office
+     System: atomos 0.1.0
+== /etc/os-release  link to ../usr/lib/os-release, 0777, 0:0
+== /usr/lib/os-release  file, 0644, 0:0
+# Written by atomos: what the system is -- atomos, and the release of it -- and which image, which is how an image nobody has the configuration for still says what it is.
+# Changes here are replaced on the next build; change the configuration instead.
+NAME="atomos"
+ID=atomos
+VERSION_ID=0.1.0
+PRETTY_NAME="atomos 0.1.0"
+IMAGE_ID=files
+HOME_URL="https://atomos.ts13.de"
+BUG_REPORT_URL="mailto:info@ts13.de"

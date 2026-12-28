@@ -218,6 +218,13 @@ pub const SSH_POLICY: &[SshDirective] = &[
     // A client that has gone away is disconnected rather than held open.
     SshDirective::same("ClientAliveInterval", "300"),
     SshDirective::same("ClientAliveCountMax", "2"),
+    // The identification every client is sent before anything is agreed
+    // names the software alone, `SSH-2.0-OpenSSH_<version>`: not Debian's
+    // name and package revision, which Debian's sshd adds after it by
+    // default (roadmap M18.55, REQ-IMAGE-363). What remains is the
+    // protocol's, which clients choose their workarounds by (RFC 4253,
+    // section 4.2); OpenSSH has no setting for it.
+    SshDirective::same("DebianBanner", "no"),
 ];
 
 /// The unit that holds the machine's SSH host key in an `ssh-agent` of its
@@ -367,6 +374,18 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(certified(config));
     out.push(policy());
     out
+}
+
+/// Where a person's login is asked from, and as whom: the first network SSH
+/// answers on and the first account that logs in with a key the build made
+/// it (Q-159), whose private half the test is handed -- the login
+/// `ssh:logs_in` asks first. None where SSH is off or no account has such a
+/// key.
+pub(super) fn first_login(config: &Config) -> Option<(String, String)> {
+    let ssh = config.ssh.as_ref()?;
+    let network = ssh.reachable_from.value.first()?;
+    let granted = ssh.users.value.iter().find(|granted| granted.generates())?;
+    Some((network.value.clone(), granted.user.value.clone()))
 }
 
 /// What the image claims of the project's SSH host authority (decision
@@ -956,6 +975,20 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                 on: wanted.value.clone(),
             },
         });
+        // And what it says of itself before anything is agreed names the
+        // software alone: not Debian, nor the package's revision
+        // (`DebianBanner no`, roadmap M18.55).
+        out.push(Expectation {
+            // Debian's default, the name and revision said again.
+            breaker: identification_broken(),
+            id: format!("ssh:identified/{}", wanted.value),
+            level: Level::Four,
+            origin: Origin::declared("ssh.reachable_from", wanted.defined.line()),
+            check: Check::SshIdentified {
+                network: wanted.value.clone(),
+                on: wanted.value.clone(),
+            },
+        });
     }
 
     // Every declared network that was *not* named. This is the half that turns
@@ -1129,6 +1162,12 @@ fn first_said(lines: &str) -> Breaker {
 /// SHA-1's, which an auditor warns of -- and the running server told.
 pub(super) fn audit_broken() -> Breaker {
     first_said_to_the_server("MACs hmac-sha2-256-etm@openssh.com,hmac-sha1\n")
+}
+
+/// What breaks `ssh:identified/*`: Debian's default said first, so that the
+/// server's identification names Debian and its package's revision again.
+pub(super) fn identification_broken() -> Breaker {
+    first_said_to_the_server("DebianBanner yes\n")
 }
 
 /// [`first_said`], and the running server told, where what it offers a

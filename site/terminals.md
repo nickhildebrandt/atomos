@@ -102,7 +102,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  481                                                                                │
+│ Expectations  483                                                                                │
 │ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
@@ -119,7 +119,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ dnssec        every answer checked against     it serves private, admin, and its clients ask it  │
 │               the root's keys                                                                    │
 │ upstream      asked over TLS on port 853, as   every resolver `dns.upstream` names, from line    │
-│               dns.quad9.net                    58, is one atomos knows, and all prove that name  │
+│               dns.quad9.net                    59, is one atomos knows, and all prove that name  │
 │ threats       refused as the feeds list them:  this machine resolves upstream, and the project   │
 │               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 55 of its file)       │
 │               1.0, for any use)                                                                  │
@@ -206,9 +206,11 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                                packet socket sees a frame before the ruleset,    │
 │                                                and broadcast and multicast where this machine    │
 │                                                provides the network (decision 0086)              │
-│ built         uki                              `target: installation`, line 94: an installation  │
+│ built         uki                              `target: installation`, line 95: an installation  │
 │                                                boots its UKI, which the installer lays onto the  │
 │                                                machine's disks                                   │
+│ replaced      /etc/motd by ./motd              `replaces_atomos` says so at line 24, and atomos  │
+│                                                would write it otherwise                          │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
 │ Admission            22 not built (M5.72)                                                        │
 │ Isolation            6 at run time (M5.74), 2 not built (M5.71)                                  │

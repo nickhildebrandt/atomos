@@ -53,7 +53,6 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use self::audits::audited;
 use self::crossing::answering;
 use self::forged::source_port;
 use self::layout::{at_the_gateways, network_of, networks, plan, provided, wires};
@@ -726,14 +725,25 @@ impl Prober {
             // Nothing crosses at all -- tried on the echo port, which no
             // route open to some ports carries -- or not on this port.
             ("no-route", [from, to]) => self.crossing(from, to, CROSSING, false),
-            ("ssh-audited", [network, on]) => match self.approach(network, on) {
-                Ok((from, address)) => audited(&from.namespace, address),
-                Err(why) => unasked(why),
-            },
+            // The SSH server, audited or asked how it identifies itself, each
+            // by this daemon again, a pause after it for the connection it
+            // took (`ssh_asked`).
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill, of which the server's limiter says nothing"
+            )]
+            (kind @ ("ssh-audited" | "ssh-identified"), [network, on]) => {
+                self.ssh_asked(kind, (network, on), (&output_within, &std::thread::sleep))
+            }
             (kind @ ("joined" | "joined-out"), [network, name]) => {
                 self.as_device(network, name, kind == "joined-out")
             }
-            ("logs-in", [network, account]) => self.as_the_operator(network, account),
+            ("logs-in", [network, account]) => {
+                self.as_the_operator(network, account, &output_within)
+            }
+            ("greets", [network, account, greeting]) => {
+                self.as_a_person((network, account), greeting, &crate::answer::talk_to)
+            }
             ("kept", [domain]) => match &self.provided {
                 Ok((directory, target)) => kept(directory, domain, *target),
                 Err(why) => unasked(why.clone()),
@@ -873,7 +883,15 @@ impl Prober {
             ("latency", [network, on, port, within]) => {
                 self.waited((network, on), port, within, should)
             }
-            ("audited", [network, on, target]) => self.audited_by((network, on), target, should),
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the probe's pause, handed in so that its tests run without one: the client's share of the SSH server's connection limit let refill after an SSH audit, of which the server's limiter says nothing"
+            )]
+            ("audited", [network, on, target]) => self.audited_by(
+                (network, on),
+                (target, should),
+                (&output_within, &std::thread::sleep),
+            ),
             // What the machine's reflector passes between two networks, its
             // devices labelled anew each time it is asked.
             #[expect(
@@ -1556,6 +1574,21 @@ mod tests {
         }
     }
 
+    /// Requirement: roadmap M18.55, a login's greeting is the prober's to
+    /// ask, by its network, its account and the greeting the claim says.
+    /// Technique: the claim as the wire writes it, of a prober standing
+    /// nowhere. Oracle: not asked, saying the network it has no wire on.
+    #[test]
+    fn a_login_s_greeting_is_asked_by_the_prober_from_its_network() {
+        let (claims, _) = crate::claim::read(
+            "identity:greeting\t3\tidentity:-\tgreets\tlan\tnick\tMachine: gw\n",
+        );
+        assert_eq!(
+            standing_nowhere().answered(&claims[0], false),
+            Some(Answer::Failed("not asked: no wire is on lan".to_owned()))
+        );
+    }
+
     #[test]
     fn a_claim_failing_in_the_probers_round_is_asked_again_for_the_window_after_its_pass() {
         // The provider's record fails on every ask, as no provider was
@@ -2007,6 +2040,90 @@ mod tests {
             joined: Ok(Vec::new()),
             provided: Err("none".to_owned()),
             logins: std::collections::BTreeMap::new(),
+        }
+    }
+
+    /// A prober that is a client on `lan`, in the namespace `probe0`, where
+    /// the machine is at 192.0.2.1, handed `nick`'s key.
+    pub(super) fn on_lan() -> Prober {
+        let mut prober = standing(vec![super::Side {
+            network: super::Network {
+                name: "lan".to_owned(),
+                provider: false,
+                address: super::Address::Dhcp,
+                vlan: None,
+                internet: Internet::None,
+                range: None,
+                subnet: None,
+            },
+            wire: None,
+            namespace: "probe0".to_owned(),
+            stand: super::Stand::Client,
+            named: None,
+            another: None,
+        }]);
+        prober
+            .targets
+            .insert("lan".to_owned(), Ipv4Addr::new(192, 0, 2, 1));
+        prober.logins.insert(
+            "nick".to_owned(),
+            std::path::PathBuf::from("/run/atomos-probe/logins/nick"),
+        );
+        prober
+    }
+
+    /// What a test's asker was asked to run and within what bound, and
+    /// what its waiter waited for, in the order they were done.
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) enum Done {
+        /// A command run, with the bound it was run within.
+        Asked(Vec<String>, std::time::Duration),
+        /// A pause waited out.
+        Waited(std::time::Duration),
+    }
+
+    /// What a command run by the prober came to, as a stand-in of the
+    /// command answers: whether it `worked`, what it printed and what it
+    /// complained of -- run by `sh` for its exit status and its two streams.
+    pub(super) fn ran(
+        worked: bool,
+        printed: &str,
+        complained: &str,
+    ) -> Result<crate::answer::Ran, String> {
+        crate::answer::ran_once(
+            &[
+                "sh",
+                "-c",
+                "printf %s \"$1\"; printf %s \"$2\" >&2; exit \"$3\"",
+                "sh",
+                printed,
+                complained,
+                if worked { "0" } else { "1" },
+            ],
+            atomos_testkit::timeout::Timeout::Start.duration(),
+        )
+    }
+
+    /// Requirement: Q-159 and roadmap M18.55, M4.182 -- the SSH claims and
+    /// the operator's login are the prober's to ask, each from its network.
+    /// Technique: each kind as the wire writes it, of a prober standing
+    /// nowhere. Oracle: not asked, saying the network it has no wire on.
+    #[test]
+    fn the_ssh_claims_and_the_operator_s_login_are_asked_by_the_prober_from_their_network() {
+        let (claims, _) = crate::claim::read(
+            "ssh:audited/lan\t4\tssh.reachable_from:1\tssh-audited\tlan\tlan\n\
+             ssh:identified/lan\t4\tssh.reachable_from:1\tssh-identified\tlan\tlan\n\
+             tls:audited/lan\t4\tssh.reachable_from:1\taudited\tlan\tlan\tssh\n\
+             ssh:logs_in\t4\tssh.users:1\tlogs-in\tlan\tnick\n",
+        );
+        assert_eq!(claims.len(), 4);
+        for claim in &claims {
+            assert_eq!(
+                standing_nowhere().answered(claim, false),
+                Some(Answer::Failed("not asked: no wire is on lan".to_owned())),
+                "{}",
+                claim.id
+            );
         }
     }
 

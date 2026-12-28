@@ -856,7 +856,7 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "http" | "http-not" | "http-node" | "http-node-not" => Answer::Elsewhere(
             "a page is asked as a browser on a network asks it, at the machine's address there",
         ),
-        "ssh-audited" => Answer::Elsewhere(
+        "ssh-audited" | "ssh-identified" => Answer::Elsewhere(
             "an SSH server is audited as a client meets it, from a network, and not by \
              reading its configuration",
         ),
@@ -871,9 +871,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "what crossed the wires is read by the run that captured it, once every round is \
              over",
         ),
-        "logs-in" => Answer::Elsewhere(
-            "an account logs in as the operator does, from a network, with the key the build \
-             made it, which the machine holds no private half of",
+        "logs-in" | "greets" => Answer::Elsewhere(
+            "an account logs in from a network as the operator does -- running a command, or on \
+             a terminal as a person does -- with the key the build made it, which the machine \
+             holds no private half of",
         ),
         "kept" => Answer::Elsewhere(
             "a record is asked of the provider that keeps it, as the world finds it, and not of \
