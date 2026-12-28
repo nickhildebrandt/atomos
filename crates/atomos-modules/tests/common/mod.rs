@@ -198,6 +198,25 @@ fn shipped(unit: &str, service: &str, install: &str) -> String {
 /// `tmpfiles.d` that makes the link again at boot.
 const USER_DATABASE_FOR_SSHD: &str = "/usr/lib/systemd/sshd_config.d/20-systemd-userdb.conf";
 
+/// `entries`, each at its path, laid into `image` as dpkg unpacks a
+/// package's files and its presets link its units: systemd's directories
+/// open to it, as to the package manager.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+pub(crate) fn unpacked(image: &mut Rootfs, entries: Vec<(&str, Entry)>) {
+    image
+        .undergo(
+            &[],
+            entries
+                .into_iter()
+                .map(|(path, entry)| (path.trim_start_matches('/').to_owned(), entry))
+                .collect(),
+        )
+        .expect("laid as a package lays it");
+}
+
 /// The fragment for `sshd` of `systemd-userdbd`, where `packages` holds it,
 /// laid into `image` as dpkg would unpack it.
 pub(crate) fn installed_into(image: &mut Rootfs, packages: &[String]) {
