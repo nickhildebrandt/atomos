@@ -134,26 +134,7 @@ pub(crate) fn rights(
 ) -> Result<(), Error> {
     let display = project.display().to_string();
     let before = read(project)?;
-    let entry = before
-        .administrators
-        .iter()
-        .find(|entry| entry.name.value == name)
-        .with_context(|| format!("{display} lists nobody called {name:?}"))?;
-    anyhow::ensure!(
-        entry.admitted.is_some(),
-        "{name} asks to be admitted, and holds no right yet: `atomos admin add {name} --right …` \
-         admits them"
-    );
-    let was = before.appointment(&display, entry)?;
-    let appointment = Appointment {
-        rights: grants(specs)?,
-        external: external.unwrap_or(was.external),
-        ..was.clone()
-    };
-    anyhow::ensure!(
-        appointment != was,
-        "{name} is appointed so already: nothing was changed"
-    );
+    let (entry, was, appointment) = anew(&before, &display, name, (specs, external))?;
     let record = atomos_config::schema::administrators::read(&display, entry)?;
     let first = atomos_config::schema::administrators::renewed(&display, entry)?
         .into_iter()
@@ -242,6 +223,50 @@ pub(crate) fn rights(
     crate::register::listed(project, logging, output)?;
     output.summary(&summary);
     Ok(())
+}
+
+/// The administrator `name` of `before`, the project file read as
+/// `display`, appointed anew to the rights `specs` and, where it says,
+/// `external`: their entry, their appointment as it is, and the new one.
+///
+/// # Errors
+///
+/// Nobody of that name or one who asks, grants the catalogue refuses, a
+/// record that does not read, or an appointment that changes nothing.
+fn anew<'a>(
+    before: &'a atomos_config::project::Project,
+    display: &str,
+    name: &str,
+    (specs, external): (&[String], Option<bool>),
+) -> Result<
+    (
+        &'a atomos_config::schema::administrators::Administrator,
+        Appointment,
+        Appointment,
+    ),
+    Error,
+> {
+    let entry = before
+        .administrators
+        .iter()
+        .find(|entry| entry.name.value == name)
+        .with_context(|| format!("{display} lists nobody called {name:?}"))?;
+    anyhow::ensure!(
+        entry.admitted.is_some(),
+        "{name} asks to be admitted, and holds no right yet: `atomos admin add {name} --right …` \
+         admits them"
+    );
+    let was = before.appointment(display, entry)?;
+    let appointment = Appointment {
+        rights: grants(specs)?,
+        external: external.unwrap_or(was.external),
+        ..was.clone()
+    };
+    anyhow::ensure!(
+        appointment != was,
+        "{name} is appointed so already: nothing was changed"
+    );
+    Ok((entry, was, appointment))
 }
 
 /// Whether `name` may lose `full` in the project `read`: not where an
