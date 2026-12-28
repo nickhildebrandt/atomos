@@ -19,7 +19,12 @@ an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md
 its table of namespaces refined by 0276 point 1 (`listen:` and `dbus:`
 scoped, `control:` added; the table's edit 02-conflictdocs's); the
 coordinator's ruling of 2026-12-26 on the review of M3.137 (finding 3) --
-the realisers in a crate without input or output (below) · builds on 0010, 0022, 0049, 0056, 0091,
+the realisers in a crate without input or output (below); the
+coordinator's ruling of 2026-12-28 on the review of M3.138 (finding 1) --
+a kind realised a set at a time, by instance -- and his ruling of the same
+day at its laying: one entry a kind in two forms, and a set's key, and
+the tree's one refusal of the kernel's directories (below)
+· builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
 
 **Narrowed 2026-12-23** (the owner, 08:03; [decision
@@ -381,3 +386,59 @@ and output could not promise. A realiser written in a base module of
   the tree is the realiser's, in the pure crate.
 - Every row of wave 2 (M3.138-M3.144) inherits this; the rest of the
   record stands unchanged.
+
+## Amended 2026-12-28: a kind realised a set at a time, by instance
+
+The coordinator, 2026-12-28 00:55, ruling (a) on the review of M3.138
+(finding 1): **a kind whose resources are the lines of one instance's file
+is realised a set at a time** -- every resource of the kind one instance
+declares, together -- by a `SetRealiser`, its kind's entry in
+`Realisers` in the second of the entry's two forms (below), beside the
+per-resource `Realiser`: one realiser a kind, either way, and
+`Realisers::realise_set` the one way every kind is asked
+through by instance (a kind realised a resource at a time answers it with
+each resource realised alone and their patches joined). An `Instance` is
+the declaring instance as its realisation names and explains its files: its
+name and its reason. The reads of a set's realisation are recorded and held
+to the footprints of the set -- a read one of its resources declares is
+declared -- exactly as a single resource's are to its own; a resource of a
+set kind asked for alone is refused (`Refusal::Alone`), as its line is no
+file without the rest.
+
+- **Why:** a file a key was only simpler to write (the primitivesplan
+  study §11), and a file's lines are the set its instance declares: no
+  per-resource realisation can write the file, and each kind with such a
+  file (the kernel's parameters and modules, M3.138; then the tmpfiles
+  lines and the drop-ins of M3.139-M3.144) would otherwise grow its own
+  interface beside `Realiser`, unregistered, which M15.79's executor could
+  not ask.
+- **First implementors:** `realiser_sysctl` and `realiser_kmod` (M3.138)
+  -- the kernel's parameters into an instance's file of `sysctl.d`, its
+  modules into its files of `modules-load.d` and `modprobe.d` -- registered
+  by `Realisers::built`, the realisers this crate has, which each later row
+  adds its kinds to.
+- **Rows M3.139 to M3.144 use it** for every kind whose file is an
+  instance's; the grouping of what a module declares by instance and kind
+  is M15.79's executor's. The rest of the record stands unchanged.
+- **2026-12-28, the coordinator's ruling at the laying onto point 7's
+  registry:** one registry, `atomos_composition::realisers::Realisers`. A
+  kind has one entry (`Registered`), and the entry says how the kind is
+  realised: one resource at a time (`Registered::One`, a `Realiser`) or as
+  a set of its instance (`Registered::Set`, a `SetRealiser`) -- no second
+  register beside it. A set's key (`key::set`) is taken over the kind, the
+  kind's epoch, the instance and the sorted keys of its members
+  (`key::resource`), so that neither their order nor another kind's epoch
+  moves it, and a change to any member does.
+- **2026-12-28, the coordinator's second ruling at the laying:** one
+  idea, one mechanism. The image's tree refuses the directories the
+  kernel is set by as it refuses systemd's units: one refusal,
+  `Error::Reserved`, naming the class of directory (`Reserved::Units`,
+  `Reserved::Kernel`) and its one writer -- the unit builder, the
+  kernel's realisers, laid by the system file module's grant
+  (`Rootfs::lay_kernel`, `KernelGrant`) -- and the system file module's
+  own refusal goes, so a file that comes past it is refused as well.
+  The tree is the wall; the declaration is where it is said: a person's
+  copy into one of those directories is refused when the configuration is
+  read, at its line, by the tree's own answer (`KernelDirectory::holding`
+  and `decides`, systemd's directories by theirs).
+

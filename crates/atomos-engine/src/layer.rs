@@ -385,14 +385,14 @@ pub fn apply_from(
     for path in gone.iter().rev() {
         // What the unit builder placed and the step took back is the
         // builder's to take away. What else the step took away in or above
-        // systemd's directories, which no module removes -- a link a
-        // package's script made and the package facility took back, a
+        // systemd's directories or the kernel's, which no module removes -- a
+        // link a package's script made and the package facility took back, a
         // package dpkg took away -- goes as the step's programs left it.
         let removed = if image.placed_units().contains_key(path) {
             image.remove_unit(&absolute(path), placing())
         } else {
             match image.remove(&absolute(path)) {
-                Err(atomos_modulekit::rootfs::Error::UnitDirectory { .. }) => image
+                Err(atomos_modulekit::rootfs::Error::Reserved { .. }) => image
                     .undergo(std::slice::from_ref(path), Vec::new())
                     .map(|()| 0),
                 removed => removed,

@@ -32,7 +32,7 @@ What it decides, for every file it writes:
   -- is refused by `install`, `install_value`, `link` and `replace`, naming
   the path: the image's tree itself refuses it to every writer
   ([the module kit's `Rootfs`](../../crates/atomos-modulekit/src/rootfs.rs),
-  `Error::UnitDirectory`), and `replace` asks the tree (`Rootfs::admits`)
+  `Error::Reserved`, `Reserved::Units`), and `replace` asks the tree (`Rootfs::admits`)
   before it takes anything away. A file there is a unit or a unit's drop-in, and a link there
   enables or masks one -- systemd loads what it points at as a unit -- or
   runs a generator, which only the [unit module](systemd-unit.md) renders:
@@ -43,21 +43,54 @@ What it decides, for every file it writes:
   unit module's typed record rendered, or it is not written; the oracle
   that holds the built images to that is the unit module's
   ([its tests](systemd-unit.md#tests)).
+- **No kernel setting as text.** A path in a directory the kernel is set
+  by at boot (`atomos_objects::KernelDirectory::searched`: `sysctl.d`,
+  `modules-load.d` and `modprobe.d` under `/etc`, `/usr/local/lib`,
+  `/usr/lib` and `/lib`, and the files Debian's packages link into them,
+  `/etc/sysctl.conf` and `/etc/modules`) -- or above one -- is refused by
+  `install`, `install_value`, `link` and `replace`, naming the path: the
+  image's tree itself refuses it to every writer, as it refuses systemd's
+  directories, naming the class of directory and its one writer
+  (`Error::Reserved`, `Reserved::Kernel`; the primitivesplan study §2.10,
+  decision 0275), so a file that comes past this module is refused as
+  well. What is there is a module's kernel parameters, loaded modules and
+  modules' options, each a typed resource (`parameter`, `loaded`,
+  `options`), and `install_kernel` writes them through their realisers,
+  `atomos-composition`'s `realiser_sysctl` and `realiser_kmod` (roadmap
+  M3.138), each its kind's one entry in `Realisers`, of the form that is
+  asked a set at a time -- every resource of the kind the instance
+  declares, together (decision 0275, amended 2026-12-28):
+  one file an instance and directory, under the name it has always had
+  (`KernelDirectory::file`, the one spelling of its path), laid by the
+  tree's one door there (`Rootfs::lay_kernel`, by a grant this module
+  alone holds, `KernelGrant`, which lays the realisers' files and nothing
+  else), the header
+  above, then a line a key **in the order of the keys** -- so that a
+  file's bytes are a function of what was declared and never of the order
+  it was declared in -- and nothing at all where the instance sets nothing
+  there. Two spellings of one key are one line (`net/ipv4/ip_forward` is
+  `net.ipv4.ip_forward`; an interface's dot, `eth0.10`, is held as `/`;
+  a module's `-` is `_`); two values of one key, a key that starts with
+  `-` (sysctl.d(5)'s "ignore a failure"), and a blocked module -- which
+  only the kernel's command line keeps from loading however it is asked
+  for (`module_blacklist=`), as modprobe.d(5)'s `blacklist` stops an
+  alias alone -- are refused, naming them, in the asking module's name.
 
 ## Parameters
 
 None. Nothing in the configuration says "write this system file", and the schema
 has no field for it ([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)).
-The face other modules see is three functions
+The face other modules see is four functions
 ([§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)),
-and a fourth the unit module alone can call:
+and a fifth the unit module alone can call:
 
 | Function | What it writes | For |
 | --- | --- | --- |
-| `install(rootfs, &SystemFile)` | The header, then the contents | Every configuration file outside the unit directories |
-| `install_value(rootfs, &SystemFile)` | The contents and nothing else | A file whose whole content is one value. `/etc/hostname` is the machine's name; a header there is two comment lines that `hostname` and a shell script would read as part of the name. Refused in the unit directories as `install` refuses them |
+| `install(rootfs, &SystemFile)` | The header, then the contents | Every configuration file outside the unit directories and the directories the kernel is set by |
+| `install_value(rootfs, &SystemFile)` | The contents and nothing else | A file whose whole content is one value. `/etc/hostname` is the machine's name; a header there is two comment lines that `hostname` and a shell script would read as part of the name. Refused in the unit directories and the directories the kernel is set by, as `install` refuses them |
 | `install_unit(rootfs, &SystemFile, Builder)` (crate-private) | The header, then the contents, wherever the path is | A unit or a unit's drop-in, rendered by the [unit module](systemd-unit.md), the one holder of a `Builder` |
 | `link(rootfs, &SystemLink)` | A symbolic link, its target stored exactly as written | A setting that is a link: `/etc/localtime`, `/etc/vconsole.conf`, `/etc/default/locale` |
+| `install_kernel(rootfs, module, (kind, name), because, &[Resource])` | The header, then a line a kernel parameter, loaded module or module's options, in the order of their keys; `kind` the kind whose realiser writes, `ResourceKind::Sysctl` for `sysctl.d`, `ResourceKind::KernelModule` for `modules-load.d` and `modprobe.d` together | `sysctl.d`, `modules-load.d` and `modprobe.d`: the hardening's settings, a way out's and a tunnel's, the connection table's, ZFS's, bonding's and the wireless country |
 
 `SystemFile` has three fields: `path` (absolute, inside the image), `contents`,
 and `because` — one line saying why, which goes into the header, the build log
@@ -142,6 +175,9 @@ the modules that call it, at the level where the system reads the file.
 | `the_base_module_contributes_nothing_on_its_own` | L1 | A configuration produces no `system-file` step |
 | `the_base_module_says_so_if_a_step_ever_reaches_it` | L1 | A step that did reach it is refused, naming `systemfile::install`, rather than ignored ([§6a](../../CONTRIBUTING.md#6a-no-silent-behaviour)) |
 | `the_standard_library_has_an_order_that_can_be_satisfied` | L1 | Every module that names it as a predecessor is placed after it |
+| `the_system_file_writer_refuses_the_directories_the_kernel_is_set_by` | L1 | A file or a link in `sysctl.d`, `modules-load.d` or `modprobe.d`, wherever their readers look, is refused through every way by the tree, naming the path and the kernel's realisers as their one writer; beside them is written |
+| `the_kernel_s_settings_are_written_by_their_realiser_and_refused_in_the_asker_s_name` | L1 | `install_kernel` writes `0644`, root's, the lines in key order; a key, value, module, options, name or reason the vocabulary refuses, a resource of another kind and a path the tree refuses are each refused naming the asking module |
+| `a_module_s_load_and_options_are_its_instance_s_two_files` | L1 | One instance's load and options of a module, one set: its file of `modules-load.d` and its file of `modprobe.d`, each with the header |
 
 All of these are in `crates/atomos-modules/tests/build.rs`. The claims that show
 the system read what this module wrote belong to its callers — for example
