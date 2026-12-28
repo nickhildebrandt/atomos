@@ -41,7 +41,7 @@
 //! directory of one file system in memory held to the room of the step the
 //! recipe is built for (Q-308, [`super::room`]), so that what `statfs(2)`
 //! says, a block's size and a directory's order never follow the build
-//! machine's disk, and a build that writes more than its room is refused by
+//! host's disk, and a build that writes more than its room is refused by
 //! the kernel (roadmap M24.72).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -255,7 +255,7 @@ pub(super) fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
 fn mount(place: &Path) -> Result<(PathBuf, super::room::Own), Error> {
     use atomos_syscall::mount::{MountFlags, MountPropagationFlags};
 
-    // Nothing mounted from here on reaches back out to the build machine's
+    // Nothing mounted from here on reaches back out to the build host's
     // mount table.
     atomos_syscall::mount::mount_change(
         "/",
@@ -319,7 +319,7 @@ fn room(place: &Path) -> Result<super::room::Given, Error> {
 
 /// A file system in memory at `target`, held to `given`, its root the
 /// sandbox's alone: the same `statfs(2)`, the same order of a directory's
-/// entries and the same kinds of entry on every build machine, whatever
+/// entries and the same kinds of entry on every build host, whatever
 /// its disk (roadmap M24.72).
 fn in_memory(target: &Path, given: super::room::Given) -> Result<(), Error> {
     use atomos_syscall::mount::MountFlags;

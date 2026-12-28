@@ -77,7 +77,7 @@ plane: gw
 ```
 
 The machine is a single machine of the project, `instances: one`. atomos
-refuses at the line a class, `instances: many`, whose devices are any
+refuses at the line a class, `instances: many`, whose machines are any
 number; a router pair, `instances: pair`, whose two members would be two
 planes; and a machine the project does not have. `plane` is one field
 that names one machine, and nothing is written beneath it: the plane is
@@ -204,7 +204,7 @@ the files are refused, asking for one.
 **It is refused at its line** in three places. In an image project, which
 has no plane, the administrator's computer builds and tests, so the words
 would do nothing. On a class, `instances: many`, because a builder is
-enrolled and attested on its own, and a class's devices are any number.
+enrolled and attested on its own, and a class's machines are any number.
 On a router pair, whose two machines are built from one file, as the
 plane is never placed on one.
 
@@ -298,7 +298,7 @@ error[value-refused]: pools.holds: builds on a class
    |             ^^^^^^
    = expected: builds and tests on a pool of a single machine of a managed project
    = found:    builds, on desks
-   = help: a machine that builds or tests is enrolled and attested on its own, and a class's devices are any number, told apart only by the installer: hold it on a pool of a single machine
+   = help: a machine that builds or tests is enrolled and attested on its own, and a class's machines are any number, told apart only by the installer: hold it on a pool of a single machine
 error: refused: 1 refusal above
 ```
 

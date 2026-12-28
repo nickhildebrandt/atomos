@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The pool: every Debian package the build machine has fetched, kept once
+//! The pool: every Debian package the build host has fetched, kept once
 //! under the SHA-256 the archive's signed index gives it, for every build and
 //! every project ([the packages](../../../docs/build/packages.md)).
 //!
@@ -569,7 +569,7 @@ mod tests {
                 package(&format!("p{index}"), bytes)
             })
             .collect();
-        // Through the build machine's mirror, as a build takes them: each
+        // Through the build host's mirror, as a build takes them: each
         // package's path placed below its base.
         let origin = crate::recorded::Origin::Archive(
             crate::mirror::Mirrors::network().named("debian", &host.url("/debian")),

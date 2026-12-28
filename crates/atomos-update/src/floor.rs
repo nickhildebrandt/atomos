@@ -125,8 +125,9 @@ impl Minimum {
      that runs, as before the minimum was kept, and a version is held to the last one marked \
      good, as the TPM records it beside the counter (decision 0094). Nothing lowers \
      the counter: the state ends by itself on {day}, or \
-     with another TPM -- a firmware TPM whose NV memory the firmware's setup erases, or a \
-     discrete one replaced -- and the machine installed again (decision 0078)"
+     with another TPM -- a firmware TPM whose NV memory the {} clear, or a discrete one \
+     replaced -- and the machine installed again (decision 0078)",
+    atomos_terms::FIRMWARE_SETTINGS
 )]
 pub struct Ahead {
     /// The day it is of.
@@ -606,6 +607,12 @@ mod tests {
         ] {
             assert!(said.contains(told), "{told}: {said}");
         }
+        // The firmware's own place in the terminology's word (§8a).
+        let cleared = format!(
+            "a firmware TPM whose NV memory the {} clear",
+            atomos_terms::FIRMWARE_SETTINGS
+        );
+        assert!(said.contains(&cleared), "{said}");
     }
 
     #[test]

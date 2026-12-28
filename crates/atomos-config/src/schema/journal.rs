@@ -35,7 +35,7 @@ pub const DATASET: &str = "atomos-journal";
 /// journal at journald's most, the pool filled from above, every place
 /// written at once and one rotation --, in bytes: a measured tripwire, not
 /// a bound derived. The rule: twice the worst measured with journald's
-/// files at [`atomos_journal::room::FILE_MOST`]. The runs (QEMU, 2026-12-25, on build machines
+/// files at [`atomos_journal::room::FILE_MOST`]. The runs (QEMU, 2026-12-25, on build hosts
 /// at a load of one to two and a half per core): the router on a pool,
 /// 17622528, the worst; the flagship's gateway, 16324096; the pairwise
 /// variant v1, 13424128; and the measurements on a pool of 12 GiB, 8104448

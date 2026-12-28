@@ -36,7 +36,7 @@ At the end, you have the following:
 
 You need the following:
 
-- A build machine with Debian 13 and atomos installed, as
+- A build host with Debian 13 and atomos installed, as
   [Install atomos](install.md) describes.
 - QEMU, its UEFI firmware and a software TPM for the last step. These are the
   Debian packages `qemu-system-x86`, `ovmf`, `swtpm` and `swtpm-tools`, with
@@ -124,8 +124,8 @@ Each field says one thing about the machine:
   `atomos init` wrote it into `atomos.project.yaml` as `retention`
   ([retention](../concepts/retention.md)).
 
-Everything you leave out has a default. The next step shows which defaults
-atomos took, and why.
+Everything you leave out is atomos's standard or follows from what you
+wrote. The next step shows what atomos derived, and why.
 
 ## 3. Check the configuration
 

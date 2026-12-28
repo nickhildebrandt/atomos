@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos doctor`: this machine held to what it needs as a build machine,
-//! as a test machine and as a target (Q-318, M3.21, M8.12, M15.54, decision
+//! `atomos doctor`: this computer held to what it needs as a build host,
+//! as the computer `atomos test` runs on and as a target (Q-318, M3.21, M8.12, M15.54, decision
 //! 0099), each a role `--for` names alone.
 //!
-//! **As a build machine and as a test machine** it judges every row of the
+//! **As a build host and as the computer tests run on** it judges every row of the
 //! one requirements table ([`atomos_engine::host`]) the build's start and
 //! `atomos test` judge too, by the same functions -- the build sandbox
 //! proven by setting it up once ([`atomos_engine::sandbox::Sandbox::probe`])
@@ -200,7 +200,7 @@ fn judged_roles(
 /// The title of a role's table.
 const fn titled(role: Role) -> &'static str {
     match role {
-        Role::Build => "As a build machine",
+        Role::Build => "As a build host",
         Role::Test => "As a test machine",
     }
 }
@@ -234,7 +234,7 @@ fn refusing<'a>(
 }
 
 /// The rows among `roles` short or tight that refuse nothing, each as the
-/// catalogue's `build-machine-short` says it: a warning, which leaves the
+/// catalogue's `build-host-short` says it: a warning, which leaves the
 /// exit code as it is.
 fn warned(roles: &[(Role, Vec<(&'static Requirement, Outcome)>)]) -> Vec<String> {
     roles
@@ -276,7 +276,7 @@ fn examined(
         output.error(&atomos_engine::host::said(requirement, found));
     }
     for said in warned(&roles) {
-        output.finding(&atomos_config::warnings::BUILD_MACHINE_SHORT, &said);
+        output.finding(&atomos_config::warnings::BUILD_HOST_SHORT, &said);
     }
     if refusing(&roles).next().is_some() {
         short = true;
@@ -319,7 +319,7 @@ fn held_as_a_target(arguments: &DoctorArguments, found: &Found, output: &Output)
     }
     crate::reading::warned(output, &found.said);
     let unenforced = unenforced(found.inventory.secure_boot);
-    if let Some(why) = unenforced {
+    if let Some(why) = &unenforced {
         output.finding(&atomos_config::warnings::SECURE_BOOT_NOT_ENFORCED, why);
     }
     let refuses = found.judgement.refuses();
@@ -341,19 +341,20 @@ fn held_as_a_target(arguments: &DoctorArguments, found: &Found, output: &Output)
 /// What is wrong with Secure Boot in the state `state`: nothing where the
 /// firmware enforces it, or has none -- which the image's minimum, where
 /// one is named, says is short.
-fn unenforced(state: SecureBoot) -> Option<&'static str> {
+fn unenforced(state: SecureBoot) -> Option<String> {
+    let settings = atomos_terms::FIRMWARE_SETTINGS;
     match state {
         SecureBoot::On | SecureBoot::Absent => None,
-        SecureBoot::Off => Some(
+        SecureBoot::Off => Some(format!(
             "Secure Boot is off: the firmware starts whatever it is given, with whatever command \
              line a boot entry hands it, and nothing holds the machine to atomos's signed images \
-             -- turn it on in the firmware's setup",
-        ),
-        SecureBoot::SetupMode => Some(
+             -- turn it on in the {settings}"
+        )),
+        SecureBoot::SetupMode => Some(format!(
             "Secure Boot is in setup mode: the firmware holds no platform key, starts whatever it \
              is given, and lets anybody enrol their own keys -- enrol the project's (`atomos \
-             install` says how), or leave setup mode in the firmware's setup",
-        ),
+             install` says how), or leave setup mode in the {settings}"
+        )),
     }
 }
 
@@ -518,7 +519,7 @@ fn answered(
     let findings: Vec<Finding<'_>> = warned
         .iter()
         .map(|said| Finding {
-            entry: &atomos_config::warnings::BUILD_MACHINE_SHORT,
+            entry: &atomos_config::warnings::BUILD_HOST_SHORT,
             subject: None,
             severity: None,
             text: said,
@@ -816,11 +817,16 @@ pub(crate) mod tests {
         assert_eq!(unenforced(SecureBoot::Absent), None);
         let off = unenforced(SecureBoot::Off).expect("off");
         assert!(
-            off.starts_with("Secure Boot is off") && off.ends_with("in the firmware's setup"),
+            off.starts_with("Secure Boot is off")
+                && off.ends_with("turn it on in the firmware settings"),
             "{off}"
         );
         let setup = unenforced(SecureBoot::SetupMode).expect("setup mode");
-        assert!(setup.contains("enrol the project's"), "{setup}");
+        assert!(
+            setup.contains("enrol the project's")
+                && setup.ends_with("leave setup mode in the firmware settings"),
+            "{setup}"
+        );
     }
 
     #[test]
@@ -995,7 +1001,7 @@ pub(crate) mod tests {
     /// Requirement: `--json` answers each role asked with its rows by
     /// their ids and states, when each runs and what failing it does, the
     /// rows short that do not refuse said as the catalogue's operational
-    /// `build-machine-short`, and leaves the other roles out (M15.54 B3;
+    /// `build-host-short`, and leaves the other roles out (M15.54 B3;
     /// build-host §5: the matrix asserts on ids, never on text; decision
     /// 0154: what one operation met is operational). Technique: the
     /// doctor's own judging of a machine found in every state a row has --
@@ -1063,7 +1069,7 @@ pub(crate) mod tests {
                 .count();
             assert_eq!(findings.len(), short, "{text}");
             for finding in findings {
-                assert_eq!(finding["id"], "build-machine-short", "{text}");
+                assert_eq!(finding["id"], "build-host-short", "{text}");
                 assert_eq!(finding["kind"], "operational", "{text}");
             }
         }

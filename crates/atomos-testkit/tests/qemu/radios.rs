@@ -2,7 +2,7 @@
 
 //! nl80211 as a kernel says it, read by the Network Manager and held to
 //! `iw`, nl80211's own client (decision 0360, REQ-NETLINK-24): what only a
-//! machine whose kernel has cfg80211 can show -- a build machine's cloud
+//! machine whose kernel has cfg80211 can show -- a build host's cloud
 //! kernel has none. A guest of Debian's kernel loads the simulated radios
 //! (`mac80211_hwsim`, two of them) with what they need, reads the wiphys,
 //! their interfaces and the world's regulatory domain over generic netlink
@@ -152,7 +152,7 @@ pub(super) fn guest_image(
         .unwrap_or_else(|why| panic!("{}: {why}", environment.join(IW).display()));
     let mut files = with_their_libraries(Path::new("/"), vec![("init", me)]);
     // The environment's `iw` with the libraries the test's left out: a path
-    // the test's tree already gave is the build machine's.
+    // the test's tree already gave is the build host's.
     let mut added: BTreeSet<String> = files.iter().map(|(path, _)| path.clone()).collect();
     files.extend(
         with_their_libraries(environment, vec![(IW, iw)])

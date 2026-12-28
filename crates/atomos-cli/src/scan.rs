@@ -5,7 +5,7 @@
 //! vulnerabilities and FIRST's scores of exploitation say
 //! ([the scan](../../../docs/build/scan.md)).
 //!
-//! Run where images are built, never on a device (round 16). The feeds are
+//! Run where images are built, never on a machine (round 16). The feeds are
 //! fetched where they changed and kept in the cache -- live, always, as
 //! round 16 decided -- and `--feeds <REPORT>` takes exactly those an earlier
 //! report names, by their digests, to reproduce it, and says so. Each image

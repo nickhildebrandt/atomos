@@ -120,7 +120,7 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
             "{claim}:\n{said}"
         );
     }
-    // Nobody runs `lab`, its way out to nothing, and each holds a fixed
+    // Nobody runs `lab`, its way out to nothing, and each holds a static
     // address on it: told no name server, it asks nobody.
     let claim = "dns:the_machine_asks_nobody";
     assert_eq!(held_when_first_told(&said, claim), 2, "{claim}:\n{said}");

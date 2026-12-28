@@ -2937,7 +2937,7 @@ pub const SWITCH_WAIT_US: i64 = 2_000_000;
 /// The longest a frame takes where the software rasteriser draws a whole
 /// screen, with a margin, in microseconds: 0.69 to 1.02 s measured on the
 /// reference VM's virtio-vga at 1280x800 with the session's apps open, on
-/// loaded build machines (decision 0294).
+/// loaded build hosts (decision 0294).
 pub const SLOW_FRAME_US: i64 = 1_500_000;
 
 /// The longest a session asked to stop takes to give the screen up, in

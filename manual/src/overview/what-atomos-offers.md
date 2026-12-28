@@ -69,7 +69,7 @@ site has a cluster of its own; none is stretched over several sites.
 
 The router is a block of its own, on a machine that serves a network to
 others. Its parts can be switched off or replaced, each with a warning
-that fits it: fixed addresses without DHCP, or a DNS server you already
+that fits it: static addresses without DHCP, or a DNS server you already
 have instead of atomos's own. The router needs the
 atomos Management Plane of its own site, for the certificates of the
 devices it admits and for its alarms; its routing goes on without the

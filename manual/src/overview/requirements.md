@@ -66,10 +66,10 @@ The same comparison runs in three places:
 
 ## The computer that builds
 
-atomos builds images on a computer of your own, the build machine. It is
-Debian 13, trixie, on an x86-64 PC: the one build machine atomos supports
+atomos builds images on a computer of your own, the build host. It is
+Debian 13, trixie, on an x86-64 PC: the one build host atomos supports
 and tests, and the one its release is a package for. ARM is out of scope,
-as a build machine and as a machine atomos runs on. On another Linux
+as a build host and as a machine atomos runs on. On another Linux
 distribution, atomos can be built from its source, and is not supported;
 the programs an image carries are then built with it, as [Programs of
 atomos's own](../concepts/what-a-build-delivers.md#programs-of-atomoss-own)
@@ -101,7 +101,7 @@ The first build that installs packages needs what the sandbox runs in:
   before can be given one with
   `usermod --add-subuids 100000-165535 --add-subgids 100000-165535 <user>`.
 
-A build machine that lacks any of these is told so by name.
+A build host that lacks any of these is told so by name.
 
 Where `no_new_privs` is set, as in an agent's session or a container run
 with `no-new-privileges`, `newuidmap` cannot map the range. A build there

@@ -78,11 +78,11 @@ disallowed-methods = [
     { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's and the greeter's tests as their units start them, the tests of the testkit's watched wait, the processes test program's children, each a test's process of its own, and the hardware harness's storm, never installed (§3, decisions 0139 and 0263)", allow-invalid = true },
     # atomos-syscall's `fchmodat2`, Linux 6.6's call, which no fallback
     # answers on an older kernel: the image's own commands alone, which run
-    # on the image's kernel; nothing that runs on a build machine, whose
+    # on the image's kernel; nothing that runs on a build host, whose
     # kernel may be older, calls it. Its own crate's tests call it unrefused,
     # and the processes test program's child asks it of a kernel a seccomp
     # filter makes lack it, to see `ENOSYS` handed on and no emulation made.
-    { path = "atomos_syscall::fs::fchmodat2", reason = "changes a file's bits by Linux 6.6's call, which the image's kernel has and a build machine's may not: the image's own commands alone (roadmap M24.31, decision 0125)", allow-invalid = true },
+    { path = "atomos_syscall::fs::fchmodat2", reason = "changes a file's bits by Linux 6.6's call, which the image's kernel has and a build host's may not: the image's own commands alone (roadmap M24.31, decision 0125)", allow-invalid = true },
     # A test's directory is a tempfile::TempDir, removed when the test ends and
     # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
     # rule 31, decision 0052). Code outside the tests that needs the system's

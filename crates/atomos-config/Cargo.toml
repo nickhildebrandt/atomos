@@ -213,6 +213,9 @@ atomos-security-documents = { workspace = true }
 # by the settings file's own crate, which the build binds the image by and
 # writes beside it (roadmap M11.8).
 atomos-settings = { workspace = true }
+# The one terminology's words (manual/terminology.yaml), which its messages
+# name atomos Setup by: a leaf that depends on nothing.
+atomos-terms = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).

@@ -314,7 +314,8 @@ mod tests {
         let refused = said(other, &[]);
         assert!(
             refused.starts_with(&format!(
-                "{} is the device {}:{}, not the ESP of /dev/sdz, which the kernel lists as {}:{}",
+                "{} is the block device {}:{}, not the ESP of /dev/sdz, which the kernel lists as \
+                 {}:{}",
                 nodes.join(format!("{}:{}", other.0, other.1)).display(),
                 numbers.0,
                 numbers.1,

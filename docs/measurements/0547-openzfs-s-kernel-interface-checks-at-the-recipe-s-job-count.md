@@ -196,7 +196,7 @@ installed is in that root.
   once: the scope's peak rises by a median of 2.64 GiB a pair at 64 jobs
   (0.02 to 2.68 GiB), and
   with the page cache in it the figure is an upper bound; at 8 jobs it is
-  4.47 GiB. The count is the build machine's, as `make -j`'s already was:
+  4.47 GiB. The count is the build host's, as `make -j`'s already was:
   a machine with fewer processors compiles fewer checks at once. The one
   job server (roadmap M15.122, brief 05-recipejobs) is where the count
   and the memory a build may take become one admission.
@@ -214,6 +214,6 @@ machine shared with other work, about 3.5 minutes off a cold build of
 OpenZFS's modules, with no byte of any result changed and no check
 weakened. A quiet machine's figures are not measured here. What it costs
 is memory at once, bounded by the same count. What remains is the count's
-form: the job server's tokens rather than the build machine's processors
+form: the job server's tokens rather than the build host's processors
 (05-recipejobs), and the same switch in the base line's own recipe of
 OpenZFS (02-kernelsign).

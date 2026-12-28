@@ -148,7 +148,7 @@ const BRAKE_FIELDS: [(Class, &str, &str); Class::ALL.len()] = [
 /// The claims `updates:brake_<class>`: the image's limits are `limits`,
 /// the class's line -- one administrator's and the project's -- from its
 /// fields of `config`'s `brake` block where they are written there, the
-/// administrator's first, atomos's defaults otherwise.
+/// administrator's first, atomos's standard limits otherwise.
 fn braked(config: &Config, limits: &atomos_brake::limits::Limits) -> Vec<Expectation> {
     BRAKE_FIELDS
         .iter()
@@ -417,7 +417,7 @@ fn hardware_claims(origin: &Origin, draws: bool) -> Vec<Expectation> {
 /// the processor's capabilities read with CPUID -- no socket of any family
 /// (`RestrictAddressFamilies=none`, which `systemctl show --all` says as an
 /// empty list of the families allowed, where a unit that restricts none is
-/// shown `~`: systemd 257, read on a booted image and a build machine on
+/// shown `~`: systemd 257, read on a booted image and a build host on
 /// 2026-12-22), in a PID namespace of its own, no device.
 const HARDWARE_CONFINED: &[&str] = &[
     "CapabilityBoundingSet=",

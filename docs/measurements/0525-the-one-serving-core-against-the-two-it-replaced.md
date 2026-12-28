@@ -303,7 +303,7 @@ the index at 16:36, tree 65330b9c, file fingerprint 6f09e9a1 -- against
 the base, the same harness (`--exact` case A alone, as the final tree's
 `measure.rs` holds a second ignored test), 7 runs each ABBA in batches of
 4 and 3 pairs, on atomos-build3 (64 processors, the lowest steady load of
-the build machines at 16:47; one-minute load 32 to 118, 0.50 to 1.85 a
+the build hosts at 16:47; one-minute load 32 to 118, 0.50 to 1.85 a
 core), 2026-12-29 16:52 to 17:31; every vm-run exited 0. Medians of the
 runs, ranges in brackets:
 

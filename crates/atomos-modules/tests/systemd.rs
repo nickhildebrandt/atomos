@@ -1145,7 +1145,7 @@ fn a_ceiling_on_open_files_below_a_program_s_fewest_is_refused() {
 /// anything: `systemd --test` loads them, as any user, and prints every unit
 /// as it understood it. Debian stable's (§12c), pinned and laid over the
 /// machine's (decision 0077): the systemd the image runs, never the build
-/// machine's.
+/// host's.
 ///
 /// Answers what it printed, and its complaints about the units' own files.
 /// `test` names the directory, since the tests of one process run side by side.

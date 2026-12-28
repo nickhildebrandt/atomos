@@ -44,13 +44,13 @@
 //!   another machine's, which a pod would ask in the clear
 //!   ([`PODS_RESOLVER`], `Config::pods_resolver`).
 //! - **The network the members speak on**: the one network every member is
-//!   on at a fixed address -- a consequence, printed as a decision; where
+//!   on at a static address -- a consequence, printed as a decision; where
 //!   they share several, a choice two operators may rightly answer apart
 //!   (decision 0100), `advertised_on:` written -- Kubernetes's advertise
 //!   address, the one the members know each other by -- and refused as
 //!   `choice-not-written` with nothing recommended -- asked with the
 //!   project's other choices not written, all at once (S-CLASS-7): the
-//!   networks each member is to be on at a fixed address are known from
+//!   networks each member is to be on at a static address are known from
 //!   its file and the project before any machine is assembled
 //!   ([`unwritten`], from `choices::settle`), as assembling them puts the
 //!   addresses -- written, its network's first host where it provides it,
@@ -316,7 +316,7 @@ pub struct SiteCluster {
     /// first named founds it.
     pub machines: Vec<Spanned<String>>,
     /// The network its members know each other by, where they share
-    /// several at fixed addresses: a choice there, refused written where
+    /// several at static addresses: a choice there, refused written where
     /// they share one, which is a consequence.
     #[serde(default)]
     pub advertised_on: Option<Spanned<String>>,
@@ -352,13 +352,13 @@ impl registry::Described for SiteCluster {
                     "advertised_on",
                     registry::Kind::Choice,
                     registry::Absence::Unwritten(
-                        "choice-not-written: where the members share several networks at fixed \
+                        "choice-not-written: where the members share several networks at static \
                             addresses, the one they know each other by; nothing is recommended, \
                             as only the operator knows which carries the cluster's traffic; \
                             refused written where they share one, which is the cluster's",
                     ),
                     "The network the members know each other by, where they share several at \
-                        fixed addresses.",
+                        static addresses.",
                 ),
             ],
         }
@@ -382,7 +382,7 @@ pub struct Cluster {
     /// The network its members speak on.
     pub network: String,
     /// Whether the network is written in the block, rather than the one
-    /// network every member shares at a fixed address.
+    /// network every member shares at a static address.
     pub network_written: bool,
     /// Every member, in the order the block names them: the first the
     /// founder.
@@ -592,7 +592,7 @@ pub(super) fn check(project: &Project, path: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// A member is one machine: a class's devices are many, which a voter of
+/// A member is one machine: a class's machines are many, which a voter of
 /// etcd cannot be, and a pair is two machines of one entry.
 fn single(path: &str, named: &Spanned<String>, entry: &Entry) -> Result<(), Error> {
     if entry.instances.value == Instances::One {
@@ -608,7 +608,7 @@ fn single(path: &str, named: &Spanned<String>, entry: &Entry) -> Result<(), Erro
         ),
         format!("{:?}, of {:?}", named.value, entry.instances.value),
         "each member is a voter of the cluster's etcd, known by its name and its address: a \
-         class's devices are any number of one image, and a pair is two machines under one \
+         class's machines are any number of one image, and a pair is two machines under one \
          name. Name a machine of `instances: one`",
     ))
 }
@@ -687,7 +687,7 @@ fn voters(path: &str, block: &Spanned<SiteCluster>) -> Result<(), Error> {
 ///
 /// [`Error::Invalid`] at the block in the project file `path`: a member not
 /// read with the others, one that has no pool, members that share no network
-/// at fixed addresses, a network written that is one consequence or none of
+/// at static addresses, a network written that is one consequence or none of
 /// theirs, or a network within the pods' or the services' addresses;
 /// [`crate::choices::Unwritten`] naming every site whose members share
 /// several networks and whose block names none -- which [`unwritten`] asks
@@ -818,7 +818,7 @@ fn kept(path: &str, named: &Spanned<String>, config: &Config) -> Result<(), Erro
     Ok(())
 }
 
-/// A member's fixed address on `network`, without the prefix length: none
+/// A member's static address on `network`, without the prefix length: none
 /// where it is not on it, or takes its address by DHCP or a session.
 fn fixed(config: &Config, network: &str) -> Option<std::net::Ipv4Addr> {
     let on = config
@@ -831,7 +831,7 @@ fn fixed(config: &Config, network: &str) -> Option<std::net::Ipv4Addr> {
         .map(crate::schema::networks::Fixed::host)
 }
 
-/// The networks every member is on at a fixed address, in the first
+/// The networks every member is on at a static address, in the first
 /// member's order: `fixed` each member's.
 fn shared<'n>(fixed: &[Vec<&'n str>]) -> Vec<&'n str> {
     fixed
@@ -844,7 +844,7 @@ fn shared<'n>(fixed: &[Vec<&'n str>]) -> Vec<&'n str> {
 }
 
 /// The network the members speak on, and whether the block writes it: the
-/// one they share at fixed addresses, or the one written among several --
+/// one they share at static addresses, or the one written among several --
 /// none where they share several and the block names none, which is added
 /// to `missing`, the choice of the site at its index in the project's.
 fn network<'c>(
@@ -879,7 +879,7 @@ fn network<'c>(
             at(block),
             "sites.cluster.machines",
             (
-                "members that share no network at fixed addresses",
+                "members that share no network at static addresses",
                 "a network every member is on, each at an address of its own",
             ),
             "none".to_owned(),
@@ -901,7 +901,7 @@ fn network<'c>(
                 "no `advertised_on:`: the one network they share is the cluster's",
             ),
             format!("{:?}, where {one:?} is the only one", written.value),
-            "the members share one network at fixed addresses, and that is the cluster's: take \
+            "the members share one network at static addresses, and that is the cluster's: take \
              `advertised_on:` out",
         )),
         (Some(written), several) => several
@@ -914,7 +914,7 @@ fn network<'c>(
                     at(written),
                     "sites.cluster.advertised_on",
                     (
-                        "a network not every member is on at a fixed address",
+                        "a network not every member is on at a static address",
                         "one of the networks they share",
                     ),
                     format!("{:?}; they share {}", written.value, listed()),
@@ -925,7 +925,7 @@ fn network<'c>(
 }
 
 /// The choice of the network a site's cluster speaks on, among the
-/// `several` its members share at fixed addresses, not written in its
+/// `several` its members share at static addresses, not written in its
 /// `block` of the project file `path`: the site's at its index in the
 /// project's, nothing recommended.
 fn asked(
@@ -960,7 +960,7 @@ fn asked(
         ),
         recommended: None,
         why: format!(
-            "the members of {}'s cluster share several networks at fixed addresses -- {} -- \
+            "the members of {}'s cluster share several networks at static addresses -- {} -- \
              and which one etcd and the API servers speak on, and the pods' tunnels cross, is \
              the operator's to choose: two may rightly choose apart, by what each network \
              carries and how fast it is (decision 0100)",
@@ -980,12 +980,12 @@ fn asked(
     }
 }
 
-/// Each site's cluster whose members share several networks at fixed
+/// Each site's cluster whose members share several networks at static
 /// addresses and whose block names none, added to `missing` with the
 /// project's other choices not written (S-CLASS-7): asked of the machines
 /// `read` of the project file `project_path` -- each its entry, its file's
 /// path and the file read -- before any is assembled, from the networks
-/// each member is to be on at a fixed address. A cluster some member of
+/// each member is to be on at a static address. A cluster some member of
 /// which is not read is asked nothing here: where the members are
 /// assembled, it is refused ([`clustered`]).
 ///
@@ -1040,7 +1040,7 @@ pub(crate) fn unwritten(
     Ok(())
 }
 
-/// The networks the machine `read` is to be on at a fixed address, in its
+/// The networks the machine `read` is to be on at a static address, in its
 /// file's order, as assembling it puts its addresses: one of `from_names`,
 /// derived from its name, or the address its attachment writes or its
 /// network's range gives its provider.

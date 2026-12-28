@@ -50,7 +50,7 @@ pub fn profile_loader(profile: &str) -> String {
 
 /// The systemd every image ships, as the first line of its
 /// `systemctl --version` says it: Debian's, never one built of atomos's own
-/// (Q-490), measured on the build machines (measurement 0207). Read here,
+/// (Q-490), measured on the build hosts (measurement 0207). Read here,
 /// as a recorded line, until the recipe that builds the image says it
 /// (01-systemdrecipe).
 pub const SYSTEMD: &str = "systemd 257 (257.13-1~deb13u1)";

@@ -182,7 +182,7 @@ atomos-hardware = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
-# The proxy the build machine's environment names, read as the clients the
+# The proxy the build host's environment names, read as the clients the
 # fetch scheduler makes take it (the owner's decision: atomos uses a proxy
 # it is given and hosts none); the client `atomos dns why` fetches Feodo
 # Tracker with, of atomos-feeds' policy; and the client `atomos scan`'s
@@ -297,6 +297,10 @@ atomos-syscall-process = { workspace = true }
 # commands, their statuses and their output where the notation is read
 # (CONTRIBUTING §8).
 atomos-terminal-text = { workspace = true }
+# The one terminology's words (manual/terminology.yaml), which its messages
+# name the installation medium, the firmware settings and a disk to erase
+# by: a leaf that depends on nothing.
+atomos-terms = { workspace = true }
 # The image a test boots, made from the image that ships with the test
 # fitting declared once (Q-184).
 atomos-test-image = { workspace = true }

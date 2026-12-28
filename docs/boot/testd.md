@@ -148,7 +148,7 @@ unescaped is part of the field it is in.
 | `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time`, which prints what the clock answered (its leap indicator, stratum, mode and length) as the claim's raw answer -- or, `not-clocked`, that nothing answers |
 | `nts-time` | network, the name, the port; the claim is that the machine's clock, at its address on that network, serves a client there over NTS (RFC 8915) as a client takes it: the daemon, run again in the network's namespace as `ask-nts <address> <name> <port> <roots>`, agrees keys on the port naming the name, the server's certificate verified for it against the instance's root alone, and sends one time request with the first cookie the exchange handed, sealed under the client-to-server key -- its own client, composed of atomos-ntp's records and packets and atomos-cryptography's `NtsClient`, never the time service's synchroniser. It holds where the answer is authenticated -- opened under the server-to-client key, the request's unique identifier and origin back, and no negative acknowledgement (`NTSN`) -- its leap indicator not the alarm (3), its stratum 1 to 15 (one a clock read straight from a reference -- the world's true clock, or a machine's hypervisor's --, sixteen unsynchronised), its root distance -- its root dispersion and half its root delay -- within RFC 5905's MAXDIST of one second (section 7.2), beyond which no client takes a clock -- and within 100 ms at stratum 1, a machine on its hypervisor's clock, which leaves it no offset to slew once it is marked synchronised (decision 0207, amended 2026-12-24) --, and its offset (RFC 5905 section 8) within its root dispersion, half its root delay, half the round trip and the 10 ms the prober's clock is kept to of the true one ([the world's clock](#the-worlds-clock)); it fails saying which, and what the answer said. The connection, the key exchange and the time request are given ten seconds each. Asked only as a claim that should hold |
 | `leased`, `not-leased` | network, where the address is to be: `any`, or a run of addresses `first-last`; the claim is that a DHCP client on that network, busybox's, is handed an address within it by this machine -- or, `not-leased`, is handed none within it |
-| `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, the first to ask for it while that lease lasts, and a second device of the same name is answered by none |
+| `apart` | network; the claim is that the machine under test, a class's machine, and another machine of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, the first to ask for it while that lease lasts, and a second device of the same name is answered by none |
 | `neighbour-told`, `neighbour-untold` | link, network; the claim is that the atomos Network Manager's model -- its objects of the kind `neighbour`, as `Subscribe` lists them to root at `/run/atomos-network-manager/de.ts13.atomos.NetworkManager` -- holds on that link a neighbour that describes itself, by LLDP's system description, as `the prober on <network>`: the prober's LLDP agent on that network's wire, which every side's listener runs wherever a claim of either kind is handed to the prober; or, `neighbour-untold`, holds none -- another wire's agent is never told on this link. The machine answers it, asked again while it settles; a model it cannot ask answers neither (roadmap M21.6, REQ-NET-809) |
 | `wireguard-listens` | device, port, another port; the claim is that the WireGuard device answers on the port, as the kernel holds it -- read over WireGuard's generic family through `atomos_netlink::wireguard` (`WG_CMD_GET_DEVICE`), never by `wg`, which no product image carries -- the prober's alone, the test world's device (roadmap M21.10). The other port is the one its breaking moves it to: one no tunnel of the machine answers on. Every field of a WireGuard kind is read before the kernel is asked: a claim it cannot read fails, the kernel unasked |
 | `wireguard-keyed` | device; the claim is that the device holds a private key, which the kernel says by the public key beside it |
@@ -472,7 +472,7 @@ for a machine held to more than every machine is -- the Management Plane's
 (Q-513) -- `floor`, its memory in bytes and the least bytes its NVMe disk
 holds or `0`, which `atomos test` boots it on
 ([the world's disks](#the-worlds-disks));
-for each way out it is on at a fixed address, `gateway`, the network
+for each way out it is on at a static address, `gateway`, the network
 and the provider's router that address leaves through (Q-275), which the
 prober stands at as the world;
 for a machine a backup hub pulls, `hub`, the hub's name and the machine's own,
@@ -1832,12 +1832,12 @@ as the claims are, it takes its lease from that network's provider as any
 client does, and finds the machine under test by asking that provider --
 the router its lease names, whose resolver answers the machines on it by
 their leases' names -- for the name, until it answers or the machine's time
-to arrive is up. A class's device makes its name itself at boot
+to arrive is up. A class's machine makes its name itself at boot
 ([Q-273](../QUESTIONS.md)), which nothing outside it knows: for it the line
 names the hardware address of its card there instead -- six pairs of hex
 digits, which no name is -- and the prober finds it by that, in an ARP scan
-(`nmap -sn`) of the network it took its lease on. Where another device of its
-class is booted beside it, a third field names that device's card there,
+(`nmap -sn`) of the network it took its lease on. Where another machine of its
+class is booted beside it, a third field names that machine's card there,
 which `apart` asks of. A network the machine
 joins at an address of its own it stands beside as alone. Not handed `provided`, it is the network wherever the
 machine only joins one, as it always was: on one the internet reaches into,
@@ -1890,7 +1890,7 @@ routing the others' networks along it (in RFC 6598's `100.64.0.0/24`), and
 everything else to the one the world's resolvers and clocks answer on.
 What crosses from one to the other never passes the machine under test, as
 what it routes between its own networks does. On a way out the
-machine is on at a fixed address, it stands at the router that address
+machine is on at a static address, it stands at the router that address
 leaves through, as the world file's `gateway` names it.
 
 What it could not stand up is
@@ -1901,7 +1901,7 @@ What it could not stand up is
 wires, it waits for the machine on each, up to three minutes: on a network
 it runs, until the machine has taken the address it hands; beyond a
 provider, until anything of the machine's session arrives; beside the
-machine at its fixed address, until the machine answers for that address on
+machine at its static address, until the machine answers for that address on
 the wire -- one ARP request a second (`busybox arping`), which no firewall
 of the machine's filters. On a network it is the machine's client on, the
 machine is there once it hands the prober an address: one exchange of
@@ -1920,7 +1920,7 @@ first route from that wire was refused ("Nexthop has invalid gateway"), and
 that refusal stood instead of the cause, for every network at once (the
 threat feeds' gateway, 2026-12-25, whose DHCP server of `voice` never
 answered). And before that, it asked as
-soon as it stood beside a machine with a fixed address -- on one whose
+soon as it stood beside a machine with a static address -- on one whose
 encrypted pool and vault took 95 s to its network, its window closed 150 ms
 before the card had its address, the receiver of pushed versions, listening
 for three seconds already, was found answering nowhere, and the claims that
@@ -2158,7 +2158,7 @@ Wherever the prober is the machine's way out, the resolvers the world file's
 `resolver` lines name answer at their own addresses -- on the first way out
 it hands the machine an address on or stands beyond its provider on, or,
 where it does neither on any, on the first it stands at the router of beside
-a fixed address (Q-275), where what the machine sends anywhere else arrives;
+a static address (Q-275), where what the machine sends anywhere else arrives;
 its clocks and pages answer on each such side. The prober adds each to
 the loopback of the namespace once and runs itself there, `serve-dns
 <address> <zone> [<certificate> <key>]`, answering from [the world's

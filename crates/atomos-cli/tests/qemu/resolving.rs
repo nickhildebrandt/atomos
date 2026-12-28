@@ -12,7 +12,7 @@ use crate::acceptance::vaulted::PASSPHRASE;
 #[test]
 fn a_server_behind_somebody_s_router_asks_the_resolvers_it_names_through_its_own() {
     // Where a machine asks, one derived answer (roadmap M3.188): a server
-    // at a fixed address on a network nobody in the project runs, its
+    // at a static address on a network nobody in the project runs, its
     // resolvers named in its `dns` block, asks them through a resolver of
     // its own -- over TLS, every answer checked -- and nothing else: its
     // resolver file names the loopback, its Unbound answers a name there

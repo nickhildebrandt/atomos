@@ -102,7 +102,7 @@ const INSTALL_LIMIT: &str = "151min";
 
 /// What the image `config` declares its installation is held to and lays
 /// out ([`atomos_installer::declared`]): its machine's name and who names
-/// it -- a class's device its image, a single machine its settings -- the
+/// it -- a class's machine its image, a single machine its settings -- the
 /// networks it addresses by PPPoE, what its configuration asks of the
 /// machine's hardware ([`atomos_config::requirements::asked`], every boot
 /// disk's fixed share [`atomos_image::disk::BOOT_DISK`], the record

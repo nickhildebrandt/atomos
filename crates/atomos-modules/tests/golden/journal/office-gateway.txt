@@ -6413,7 +6413,7 @@ atomos-update-hardware.service read the firmware's Secure Boot state as off or i
 
 The build says the same as the finding secure-boot-not-enforced, which atomos's documentation explains.
 
-What to do: Turn Secure Boot on in the firmware's setup, with the platform key enrolled.
+What to do: Turn Secure Boot on in the firmware settings, with the platform key enrolled.
 
 -- d64fb2ae682b4e02b15d81c840b2df11
 Subject: The machine is short of the floor its configuration holds it to

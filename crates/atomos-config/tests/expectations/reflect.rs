@@ -355,7 +355,7 @@ fn each_claim_is_broken_by_its_reflector_s_table_laid_over_without_what_it_annou
 #[test]
 fn within_an_isolated_network_a_client_speaking_for_a_machine_is_claimed_unseen() {
     // Technique: equivalence partitioning -- a network that keeps its
-    // clients apart, a machine of the project on it at a fixed address
+    // clients apart, a machine of the project on it at a static address
     // answering SSH there, and no other network. Oracle: C3 and C4 -- the
     // machine's opening announced by a client unseen, no rate claim where
     // nothing is announced into another network; said of the machine's

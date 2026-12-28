@@ -23,7 +23,7 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 /// Verifies: REQ-TPM-12, REQ-TPM-9. Technique: fault-injection. Oracle: specification.
 #[test]
 fn the_program_without_the_image_s_admissions_says_so_and_ends() {
-    // The build machine keeps no admissions at the image's path.
+    // The build host keeps no admissions at the image's path.
     assert!(!std::path::Path::new(atomos_signer::admission::ADMISSIONS).exists());
     let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-device-signer"))
         .output()

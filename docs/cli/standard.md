@@ -434,7 +434,7 @@ generated from the API (M6.19) one mechanical step.
 | `publish` | yes | Hand a version of the project to its machines, through the plane where there is one; where there is none, the way is the owner's open question sshc-1 (05-updatehandin) |
 | `approve` | yes | Sign a statement a second administrator must consent to |
 | `scan` | no | Hold a bill of materials to the advisories |
-| `doctor` | no | Say every requirement of this host and its state (Q-318) |
+| `doctor` | no | Say every requirement of this computer and its state (Q-318) |
 | `diff` | no | Show what a change of the project changes in each image, against its baseline |
 | `completion` | no | Write a shell's completion script |
 
@@ -920,7 +920,7 @@ table extends.
 | Flag | Short | Value | Global | Meaning |
 | --- | --- | --- | --- | --- |
 | `--verbose` | `-v` | -- | yes | Everything logged, between the steps; a switch, never a count (§6b) |
-| `--yes` | `-y` | `<NAME>` | yes | Nobody is there: every confirmation given, every answer from an argument, a file or `-`; `--yes=<NAME>` confirms writing over the device of that name (decision 0133) |
+| `--yes` | `-y` | `<NAME>` | yes | Nobody is there: every confirmation given, every answer from an argument, a file or `-`; `--yes=<NAME>` confirms erasing the disk of that name (decision 0133) |
 | `--json` | -- | -- | yes | The answer as one JSON document on standard output (CLI-041) |
 | `--dry-run` | `-n` | -- | no | Check everything, change nothing, say what would be done (CLI-060) |
 | `--project` | `-p` | `<PATH>` | no | The project (CLI-022) |

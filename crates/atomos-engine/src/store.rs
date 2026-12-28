@@ -414,7 +414,7 @@ impl Cache {
         kept_in(store, &under, &sealed(&under, &record))
     }
 
-    /// The mirror this build machine's last race chose for the archive
+    /// The mirror this build host's last race chose for the archive
     /// `archive` ([`crate::mirror::race`]), where one is kept.
     #[must_use]
     pub fn mirror(&self, archive: &str) -> Option<crate::mirror::race::Kept> {

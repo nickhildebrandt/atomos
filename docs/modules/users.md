@@ -131,7 +131,7 @@ the ids.
 `shadow_s_own_checkers_find_nothing_wrong_with_the_accounts` runs `pwck -r`
 and `grpck -r` inside a copy of the image's `/etc` (`-R`, in a namespace of
 their own, so that a group's members are looked up among the image's accounts
-rather than the build machine's), for a person in two of Debian's groups and
+rather than the build host's), for a person in two of Debian's groups and
 a service user beside it: both find nothing; and `pwck` speaks up for a line
 cut short. The `mechanism` stage runs it.
 

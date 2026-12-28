@@ -86,6 +86,9 @@ atomos-syscall-process = { workspace = true }
 # another's text on a line (§6b), and the administrator's command reads them
 # back whole: a pure leaf.
 atomos-terminal-text = { workspace = true }
+# The one terminology's words (manual/terminology.yaml), which its messages
+# name the firmware settings by: a leaf that depends on nothing.
+atomos-terms = { workspace = true }
 # The one wait for the clock, beside the time service's record (decision
 # 0207) -- a leaf, never the time service's program (§5d rule 4): what the
 # check of the minimum waits by, in its own process, where its verdict needs

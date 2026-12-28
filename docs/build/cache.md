@@ -653,7 +653,7 @@ name hold each other's roots while either is built, never longer.
 
 **Two caps, each of its own, both optional** ([Q-213](../QUESTIONS.md)):
 
-- **The build machine's**, its operator's `--cache-size` or
+- **The build host's**, its operator's `--cache-size` or
   `ATOMOS_CACHE_SIZE` -- a size as a configuration writes one, `80GiB`, the
   flag before the variable -- bounds the whole cache. Past it, once
   everything unreached is taken, what is reached goes, longest unused first

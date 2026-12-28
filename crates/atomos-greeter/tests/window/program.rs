@@ -175,7 +175,7 @@ fn a_lost_connection_ends_the_greeter_unavailable() {
 /// the test's process by `kill(2)`, as kill(1) sends it, once the future
 /// was first waited for. Oracle: the future completes, woken by the
 /// signal's dispatch. The test sends the signal itself: kill(1), started
-/// for it on a build machine short of memory, once spent more than an
+/// for it on a build host short of memory, once spent more than an
 /// answer's bound reading its own pages back from the disk (40 major
 /// faults, where a start from memory has none; 2026-12-28).
 fn the_end_is_asked_by_a_signal() {

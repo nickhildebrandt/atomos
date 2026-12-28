@@ -5,7 +5,7 @@
 # locations, and these are the paths a release names them by. One scheme
 # for every build of the release programs, read from here by
 # `cargo xtask release programs` (atomos-ci's release::programs), the one
-# build of the release programs on the build machine -- the effect stage's,
+# build of the release programs on the build host -- the effect stage's,
 # the release step's, the README's -- which remaps the checkout and cargo's
 # and rustup's homes to these paths (--remap-path-prefix); the release
 # programs' recipe (roadmap M2.2) is to lay them at these very paths.

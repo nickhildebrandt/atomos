@@ -644,7 +644,7 @@ mod tests {
     /// Verifies: REQ-BUILD-773. Technique: partition. Oracle: specification.
     ///
     /// OpenZFS's configure is told, by `TEST_JOBS` on its command line, the
-    /// count of jobs its compile has -- the build machine's, in both halves
+    /// count of jobs its compile has -- the build host's, in both halves
     /// -- so that its kernel-interface checks are not compiled one at a time
     /// by the one processor the sandbox answers its own count with. The
     /// classes refused, each a breaker of the oracle: a configure left to

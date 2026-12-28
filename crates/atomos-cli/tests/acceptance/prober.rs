@@ -436,7 +436,7 @@ pub(crate) fn the_prober_asked_every_one(
     // What the reflector passes from the DMZ into the private network,
     // which the route between them lets reach three ports (roadmap M5.68):
     // every kind of its claims but the one within a network, which a
-    // machine of the project's with a fixed address on a network that
+    // machine of the project's with a static address on a network that
     // keeps its clients apart makes, and the gateway's project has none.
     for kind in [
         "reflect:mdns/dmz/private",

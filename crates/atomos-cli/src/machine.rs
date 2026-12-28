@@ -284,11 +284,11 @@ pub(crate) fn every_network_is_bound(
 
 /// The settings file `--settings` would bind the machine `config` describes
 /// by, as a remedy names it: the one whose `hostname` is its name, or -- for
-/// a class's device, whose settings name none -- the one without a
+/// a class's machine, whose settings name none -- the one without a
 /// `hostname`, given where the class alone is built ([`crate::assignment`]).
 fn settings_file(config: &Config) -> String {
     match config.device_of() {
-        Some(_) => "its settings file, which has no `hostname` as a class's device's has none, \
+        Some(_) => "its settings file, which has no `hostname` as a class's machine's has none, \
                     with the class alone"
             .to_owned(),
         None => format!(
@@ -540,7 +540,7 @@ pub(crate) fn bind(
                     .any(|wiring| wiring.network == network.name)
         })
         .collect();
-    // The settings' name, or -- for a class's device, whose settings name
+    // The settings' name, or -- for a class's machine, whose settings name
     // none -- the class's as the image writes it, `kiosk-????????`, which
     // `atomos-init` fills from the machine ID at boot (Q-273).
     let hostname = settings
@@ -605,7 +605,7 @@ pub(crate) fn bind(
 }
 
 /// The settings at `path` of a machine of the project installed, and what
-/// the installation calls it: their name, or -- for a device of the class
+/// the installation calls it: their name, or -- for a machine of the class
 /// `entry`, whose image names it at boot from the machine ID the
 /// installation makes -- the class's. Held to who names it by the build.
 ///
@@ -625,8 +625,8 @@ pub(crate) fn installed(
 }
 
 /// Who names the machine `config` describes (round 15, a single machine or a
-/// class, rule 4): a single machine its settings, and a class's device its
-/// image, at boot -- so that a class's settings, which carry the device's
+/// class, rule 4): a single machine its settings, and a class's machine its
+/// image, at boot -- so that a class's settings, which carry the machine's
 /// wiring and disks, carry no name that would be one device's in the image
 /// every device boots.
 pub(crate) fn naming(config: &Config) -> atomos_settings::Naming {
@@ -897,7 +897,7 @@ fn summarised(path: &std::path::Path, settings: &Settings) -> atomos_output::Sum
         settings
             .hostname
             .as_deref()
-            .unwrap_or("none: a device of a class, named by its image at boot"),
+            .unwrap_or("none: a machine of a class, named by its image at boot"),
     ]);
     match &settings.layout {
         Some(layout) => summary.row(["Layout", layout.as_str()]),
@@ -1677,7 +1677,7 @@ mod tests {
         );
         assert!(said.contains("--settings"), "{said}");
         // The socket a class takes is named first in the remedy: its slot,
-        // which every device of the class has alike (benchgate, 2026-12-22;
+        // which every machine of the class has alike (benchgate, 2026-12-22;
         // a class refuses a card's hardware address).
         let slot = said
             .find("the PCI slot its card is in")
@@ -1883,7 +1883,7 @@ mod tests {
 
     #[test]
     fn a_class_s_settings_bind_its_wiring_and_name_no_device() {
-        // Rule 4: a class's device is named by its image at boot (Q-273), and
+        // Rule 4: a class's machine is named by its image at boot (Q-273), and
         // its settings carry its wiring and disks alone.
         let mut class = desk("many");
         let settings = read_for(&wired(None), &class).expect("a class's wiring and disks");
@@ -2020,7 +2020,7 @@ mod tests {
         );
         assert!(said.contains("lab"), "{said}");
         assert!(config.machine.is_none());
-        // A class's device is named by its image (Q-273): settings that name
+        // A class's machine is named by its image (Q-273): settings that name
         // it otherwise give it two names.
         let mut class = desk("many");
         let said = format!(
@@ -2106,7 +2106,7 @@ mod tests {
                 Some((100, 1_001, 33_001, 34_001, 35_001))
             ]
         );
-        // A fixed address there is told no resolver: its `dns` block names
+        // A static address there is told no resolver: its `dns` block names
         // the resolvers its own resolver asks, and its profile names none --
         // the machine asks itself.
         let fixed = on(
@@ -2132,7 +2132,7 @@ mod tests {
             clock: None,
         });
         assert_eq!(super::declared(&provided)[0].resolvers, ["192.168.1.1"]);
-        // A fixed address with no way out and none written is told none.
+        // A static address with no way out and none written is told none.
         let storage = on(
             "networks:\n  - name: storage\n    internet: none\n",
             "files",
@@ -2445,7 +2445,7 @@ mod tests {
             super::summarised(std::path::Path::new("desk.settings.yaml"), &class)
         );
         assert!(
-            said.contains("none: a device of a class, named by its image at boot"),
+            said.contains("none: a machine of a class, named by its image at boot"),
             "{said}"
         );
     }
@@ -2486,7 +2486,7 @@ mod tests {
         let class = refused(&mut desk("many"), None);
         assert!(
             class.contains(
-                "naming its settings file, which has no `hostname` as a class's device's has \
+                "naming its settings file, which has no `hostname` as a class's machine's has \
                  none, with the class alone, whose `networks` bind each to its socket"
             ),
             "{class}"

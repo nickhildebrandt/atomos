@@ -404,14 +404,14 @@
     },
     "Cache": {
       "type": "object",
-      "description": "How much of the build machine's cache what the project's own builds alone use may take (decision 0091).",
+      "description": "How much of the build host's cache what the project's own builds alone use may take (decision 0091).",
       "properties": {
         "size": {
           "description": "How much what the project's roots alone reach may take: `80GiB`.",
           "type": "string",
           "x-atomos-value": "size",
           "x-atomos-kind": "narrowing",
-          "x-atomos-absent": "none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well"
+          "x-atomos-absent": "none: reachability alone decides what the build host's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well"
         }
       },
       "additionalProperties": false
@@ -1451,7 +1451,7 @@
           "x-atomos-absent": "choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201)"
         },
         "cache": {
-          "description": "How much of the build machine's disk the project's builds may keep in atomos's cache; without it, what an image or a record still uses is kept and nothing else (the owner, 2026-12-15).",
+          "description": "How much of the build host's disk the project's builds may keep in atomos's cache; without it, what an image or a record still uses is kept and nothing else (the owner, 2026-12-15).",
           "allOf": [
             {
               "$ref": "#/definitions/Cache"
@@ -2024,11 +2024,11 @@
           "x-atomos-absent": "Refused: which machines run the site's cluster, each a server and a voter of its etcd; nothing else says which machines are its servers"
         },
         "advertised_on": {
-          "description": "The network the members know each other by, where they share several at fixed addresses.",
+          "description": "The network the members know each other by, where they share several at static addresses.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "choice",
-          "x-atomos-absent": "choice-not-written: where the members share several networks at fixed addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's"
+          "x-atomos-absent": "choice-not-written: where the members share several networks at static addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's"
         }
       },
       "required": [
@@ -2291,11 +2291,11 @@
           "x-atomos-absent": "GET: the request curl sends, a page asked for"
         },
         "body": {
-          "description": "The file a page's request carries as its content: a path on the build machine, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image.",
+          "description": "The file a page's request carries as its content: a path on the build host, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image"
+          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image"
         },
         "json": {
           "description": "A JSONPath query (RFC 9535) into a page's answer: it holds where it selects a node -- with `value`, a node that is that value.",
@@ -2691,11 +2691,11 @@
           "x-atomos-absent": "GET: the request curl sends, a page asked for"
         },
         "body": {
-          "description": "The file a page's request carries as its content: a path on the build machine, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image (Q-146).",
+          "description": "The file a page's request carries as its content: a path on the build host, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image (Q-146).",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image"
+          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image"
         },
         "json": {
           "description": "A JSONPath query (RFC 9535) into a page's answer: it holds where it selects a node -- with `value`, a node that is that value.",
@@ -2855,7 +2855,7 @@
       "description": "A file a test places on the machine just before it is asked, and removes after it (roadmap M3.151, decision 0277 §4): an entry of the `files` block's shape -- each of its four fields the same value, read by the same reader -- and nothing else of that block's: a test places one file, of its owner and root's group, and never one atomos writes.",
       "properties": {
         "from": {
-          "description": "Source path on the build machine, relative to the file that names it: the machine's, or the project's for a test the project writes.",
+          "description": "Source path on the build host, relative to the file that names it: the machine's, or the project's for a test the project writes.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
@@ -3191,14 +3191,14 @@
           "x-atomos-absent": "none; one of `value`, `file` and `command` is written"
         },
         "file": {
-          "description": "Read from a file on the build machine, trimmed.",
+          "description": "Read from a file on the build host, trimmed.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `value`, `file` and `command` is written"
         },
         "command": {
-          "description": "A program run on the build machine, its absolute path first and then its arguments, whose output is the value.",
+          "description": "A program run on the build host, its absolute path first and then its arguments, whose output is the value.",
           "type": "array",
           "items": {
             "type": "string",
