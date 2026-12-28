@@ -113,6 +113,7 @@ use atomos_graphics::{
     CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size,
 };
 use atomos_journal::entry::Entry;
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_EDID_NOT_READ,
     COMPOSITOR_FIRST_FRAME_AFTER_MODE_SET, COMPOSITOR_MONITOR_NOT_SHOWN, COMPOSITOR_MONITOR_SHOWN,
@@ -873,7 +874,10 @@ impl Kms {
         let (priority, message, line) =
             drawn_with(renderer.name(), renderer.is_software(), &drawn_on);
         let node = drawn_on.display().to_string();
-        let fields = [(RENDERER, renderer.name()), (NODE, node.as_str())];
+        let fields = [
+            Field::new(RENDERER, &Technical(renderer.name())),
+            Field::new(NODE, &Technical(&node)),
+        ];
         atomos_journal::record(&Entry::new(priority, message, &line).with(&fields));
         let (cursor_width, cursor_height) = cursor::plane_size(&card);
         let mut kms = Self {

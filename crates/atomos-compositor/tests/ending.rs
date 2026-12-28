@@ -169,12 +169,16 @@ struct SessionEnd {
 
 /// `serving` ended on `bus`.
 fn the_end_said(serving: Serving, bus: &Bus) -> SessionEnd {
-    the_end_said_beside(serving, bus, &mut Vec::new())
+    the_end_said_beside(serving, bus, &mut Vec::<u8>::new())
 }
 
 /// [`the_end_said`], the debug detail written to `journal` as the
 /// compositor's journal takes it.
-fn the_end_said_beside(mut serving: Serving, bus: &Bus, journal: &mut Vec<u8>) -> SessionEnd {
+fn the_end_said_beside(
+    mut serving: Serving,
+    bus: &Bus,
+    journal: &mut dyn atomos_journal::Journal,
+) -> SessionEnd {
     let mut said = Vec::new();
     let started = Instant::now();
     ending::end(
@@ -277,24 +281,34 @@ fn the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say() {
         return;
     }
     let mut serving = a_display_server();
+    serving
+        .session
+        .set_detail(atomos_journal::detail::Detail::Debug);
     serving.session.set_debug_detail(true);
     let socket = serving.socket.clone();
     let client = a_paired_client(&mut serving);
     let bus = Bus::start("compositor-ending");
     let asked = manager(&bus, socket, client);
-    let mut journal = Vec::new();
+    let mut journal = atomos_journal::Detailed {
+        journal: atomos_journal::Recording::default(),
+        detail: atomos_journal::detail::Detail::Debug,
+    };
     let SessionEnd { said, .. } = the_end_said_beside(serving, &bus, &mut journal);
     first_asked(&asked);
-    let journal = String::from_utf8(journal).expect("the journal's text");
-    assert!(journal.contains("ended its connection"), "{journal}");
-    let debug = format!("<{}>", Priority::Debug.level());
+    let entries = &journal.journal.entries;
     assert!(
-        journal.lines().all(|line| line.starts_with(&debug)),
-        "{journal}"
+        entries
+            .iter()
+            .any(|entry| entry.text == "a client ended its connection"),
+        "{entries:?}"
+    );
+    assert!(
+        entries.iter().all(|entry| entry.priority.word() == "debug"),
+        "{entries:?}"
     );
     assert!(
         said.iter()
-            .all(|(priority, _, _)| *priority != Priority::Debug),
+            .all(|(priority, _, _)| priority.word() != "debug"),
         "{said:?}"
     );
     assert!(
