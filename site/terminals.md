@@ -71,7 +71,7 @@ the recovery key's 27 words, typed back from your paper:
 │ Machine      ./office.atomos.yaml                                                                │
 │ Vault        ./atomos.project.vault                                                              │
 │ Keys         ./atomos.project.keys                                                               │
-│ Secure Boot  db key and certificate made in ./atomos.project.keys/office                         │
+│ Secure Boot  db key and certificate made in ./atomos.project.keys                                │
 │ PCR policy   pcr-policy.key made in ./atomos.project.keys/office                                 │
 │ .gitignore   /atomos.project.keys/                                                               │
 │ AGENTS.md    written: the loop and the limits for agents                                         │
@@ -155,7 +155,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ filesystem    ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build   │
 │               image's kernel                  compiles the OpenZFS release this atomos pins,     │
 │                                               once per kernel, and signs its module with the     │
-│                                               machine's Secure Boot db key                       │
+│                                               project's Secure Boot db key                       │
 │ journal       kept on the pool system, a      because it is the pool that holds the machine's    │
 │               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
 │                                               there, which atomos's standard bounds; the journal │
@@ -286,7 +286,7 @@ note: [..] claims, each said as it is answered
 $ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.example.com
 Verify the build at build/gw.efi · 2 steps
  ✓ [1/2] Hold it to build/gw.manifest.json                                                     0.0 s
- ✓ [2/2] Hold its UKI to office/atomos.project.keys/gw/secure-boot-db.crt                      0.0 s
+ ✓ [2/2] Hold its UKI to office/atomos.project.keys/secure-boot-db.crt                         0.0 s
 note: gw counts 1 publications by ada (20261216T0900Z): the actor's 1 in the last hour of a limit of 5 and 1 in the last day of 20, the project's 1 of 10 and 1 of 40
 note: Push 20261216T0900Z to gw
 note: Waiting for 20261216T0900Z: it was not reached: [..]

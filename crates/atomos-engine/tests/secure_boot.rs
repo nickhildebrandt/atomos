@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
+use atomos_engine::audit;
 use atomos_engine::secure_boot::{Error, Signer, Vouching};
+use atomos_modulekit::rootfs::{Entry, Rootfs};
 
 /// A small PE32+ image, as a linker lays one out: headers, then two sections
 /// of code and data, each its own bytes.
@@ -511,4 +513,35 @@ fn a_module_is_signed_byte_for_byte_as_sign_file_signs_it() {
     );
     let theirs = std::fs::read(scratch.at("module.ko")).expect("signed in place");
     assert_eq!(db.sign_module(&module).expect("signed"), theirs);
+}
+
+/// Verifies: REQ-SEC-142.
+#[test]
+fn the_project_s_db_key_never_ships_in_an_image_and_its_certificate_does() {
+    // Class S, REQ-SEC-142 for the one key whose holder signs what every
+    // machine of the project starts (decision 0063): no machine carries the
+    // project's Secure Boot db key -- it lies in the project's keys alone
+    // (REQ-SIGN-62), and the build hands the image its signatures, never the
+    // key. The audit's own tests (tests/audit.rs) write its patterns by
+    // hand; this is the key in the form `atomos init` writes it, so that a
+    // change of that form the audit does not know is caught. Technique:
+    // partition, the key and its certificate. Oracle: the audit's refusal,
+    // by the path.
+    let (key, certificate) =
+        atomos_engine::secure_boot::made_for_a_project("office").expect("a db key");
+    let holding = |path: &str, contents: &str| {
+        let mut entries = std::collections::BTreeMap::new();
+        entries.insert("etc".to_owned(), Entry::directory(0o755));
+        entries.insert(path.to_owned(), Entry::file(contents, 0o600));
+        Rootfs::seeded(entries).expect("a tree the image can hold")
+    };
+    let image = holding("etc/secure-boot-db.key", key.expose_secret());
+    let Err(audit::Carries::Secret { path }) = audit::fit_to_ship(&image) else {
+        panic!("the project's db key is a private key");
+    };
+    assert_eq!(path, "/etc/secure-boot-db.key");
+    assert!(
+        audit::fit_to_ship(&holding("etc/secure-boot-db.crt", &certificate)).is_ok(),
+        "its certificate is public, as every medium carries it"
+    );
 }

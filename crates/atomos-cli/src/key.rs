@@ -7,10 +7,11 @@
 //! refused as usage and `--help` lists those it has (CLI-027).
 //!
 //! - **`create`** makes a key where there is none: the project's recovery
-//!   key (Q-384), whose words are shown once and typed back from the paper,
-//!   or a machine's PCR policy key (decision 0065), which a build never
-//!   makes, since one made where the machine's was lost seals nothing an
-//!   installed machine opens.
+//!   key (Q-384), whose words are shown once and typed back from the paper;
+//!   the project's Secure Boot db key (Q-405), in its keys directory above
+//!   its machines' own, for a project that has none; or a machine's PCR
+//!   policy key (decision 0065), which a build never makes, since one made
+//!   where the machine's was lost seals nothing an installed machine opens.
 //! - **`rotate`** replaces a key by a new one and records the old as
 //!   replaced: the recovery key, the administrator's own key (Q-389), and
 //!   what the project derives into its vault ([`crate::derived`]).
@@ -72,12 +73,12 @@ pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Err
                     pcr_policy(&project, (machine, keys.as_deref()), *rehearsal, output)
                 }
                 Created::SecureBootDb => {
-                    alone("secure-boot-db", &recovery_flags(writing))?;
-                    let machine = machine.as_deref().context(
-                        "a Secure Boot db key is kept with a machine's keys: name the machine \
-                         with --machine",
+                    alone(
+                        "secure-boot-db",
+                        &[("--machine", machine.is_some()), ("--keys", keys.is_some())],
                     )?;
-                    secure_boot_db(&project, (machine, keys.as_deref()), *rehearsal, output)
+                    alone("secure-boot-db", &recovery_flags(writing))?;
+                    secure_boot_db(&project, *rehearsal, output)
                 }
             }
         }
@@ -222,44 +223,25 @@ fn keys_of(
     Ok(keys.map_or_else(|| place.keys(), Path::to_path_buf))
 }
 
-/// `atomos key create secure-boot-db --machine <machine>`: the project's
-/// Secure Boot db key and its certificate, for a project none of whose
-/// machines holds one, made in the keys directory of its machine `machine`
-/// -- `keys`, or the project's directory of its keys -- as `atomos init`
-/// makes them for the first, named after the project (Q-405); never over a
-/// half that is there (decision 0063), and never a second for the project,
-/// whose machines all take a copy of its one. Rehearsed, every check made
-/// and nothing written.
+/// `atomos key create secure-boot-db`: the project's Secure Boot db key and
+/// its certificate, for a project that has none, made in the project's keys
+/// directory, above its machines' own -- the one place every build,
+/// installation and test of its machines reads them -- as `atomos init`
+/// makes them, named after the project (Q-405); never over a half that is
+/// there (decision 0063). Rehearsed, every check made and nothing written.
 ///
 /// # Errors
 ///
-/// No such machine, a directory that cannot be trusted, a half there or in
-/// another machine's keys, or a pair that cannot be made or kept.
-fn secure_boot_db(
-    project: &Path,
-    (machine, keys): (&str, Option<&Path>),
-    rehearsal: Rehearsal,
-    output: &Output,
-) -> Result<(), Error> {
-    let reading::Located { places, .. } = reading::located(Some(project))?;
-    let kept = places
-        .iter()
-        .find_map(|place| material::secure_boot_half(&place.keys()));
-    let directory = keys_of(places, (machine, keys))?;
+/// A directory that cannot be trusted, a half there, or a pair that cannot
+/// be made or kept.
+fn secure_boot_db(project: &Path, rehearsal: Rehearsal, output: &Output) -> Result<(), Error> {
+    let directory = material::beside(project);
     let named = admin::read(project)?.name.value;
     material::no_secure_boot_key(&directory)?;
-    if let Some(kept) = kept {
-        anyhow::bail!(
-            "{} is the project's Secure Boot db key, and a project has one, made once and \
-             copied to every machine of it: copy it and its certificate into {}",
-            kept.display(),
-            directory.display()
-        );
-    }
     let title = if rehearsal.dry_run {
         "Secure Boot db key would be made"
     } else {
-        let route = output.route(format!("Make {machine}'s Secure Boot db key"));
+        let route = output.route(format!("Make {named}'s Secure Boot db key"));
         let making = route.add(format!(
             "Make a Secure Boot db key and its certificate in {}",
             directory.display()
@@ -269,7 +251,7 @@ fn secure_boot_db(
         "Secure Boot db key made"
     };
     let mut summary = Summary::new(title);
-    summary.row(["Machine", machine]);
+    summary.row(["Project", &named]);
     summary.row([
         "Files",
         &format!(
@@ -280,9 +262,9 @@ fn secure_boot_db(
     ]);
     summary.row([
         "Images",
-        "every image of the machine is signed with it from its next build on: a machine \
-         whose firmware trusts another db certificate starts it only once this one is \
-         enrolled",
+        "every image of every machine of the project is signed with it from its next build \
+         on: a machine whose firmware trusts another db certificate starts it only once this \
+         one is enrolled",
     ]);
     output.summary(&summary);
     Ok(())

@@ -201,7 +201,6 @@ atomos installer write
     <DESTINATION>
     [CONFIG]
     --images <DIRECTORY>
-    --keys <KEYS>
     --settings <MACHINE=FILE>...
     --cache <CACHE>
     --sector-size <BYTES>

@@ -104,7 +104,7 @@ fn a_path_wider_than_the_summary_s_column_is_said_whole_and_read_back_whole() {
     );
     assert_eq!(
         common::summary::report_line(&said, "Secure Boot"),
-        "db key and certificate made in ./atomos.project.keys/gw",
+        "db key and certificate made in ./atomos.project.keys",
         "{said}"
     );
     let framed: Vec<&str> = said
@@ -145,16 +145,34 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     let mode = |path: &Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
     assert_eq!(mode(&at.join("atomos.project.vault")), 0o600);
     assert_eq!(mode(&at.join("atomos.project.keys")), 0o700);
-    // The machine's Secure Boot db key, the builder's alone, and its
-    // certificate (Q-405): what every build signs with.
-    let machine_keys = at.join("atomos.project.keys/office-gw");
+    // The project's Secure Boot db key, the builder's alone, and its
+    // certificate (Q-405), in the project's keys: what every build of every
+    // machine of it signs with.
+    let project_keys = at.join("atomos.project.keys");
+    assert_eq!(mode(&project_keys.join("secure-boot-db.key")), 0o600);
+    assert_eq!(mode(&project_keys.join("secure-boot-db.crt")), 0o644);
+    assert!(
+        said.contains("db key and certificate made in ./atomos.project.keys"),
+        "{said}"
+    );
+    // The machine's own directory holds its own PCR policy key (decision
+    // 0065) and nothing else: what its images sign the policy with, made
+    // here so that no build makes one unasked.
+    let machine_keys = project_keys.join("office-gw");
     assert_eq!(mode(&machine_keys), 0o700);
-    assert_eq!(mode(&machine_keys.join("secure-boot-db.key")), 0o600);
-    assert_eq!(mode(&machine_keys.join("secure-boot-db.crt")), 0o644);
-    assert!(said.contains("db key and certificate made in"), "{said}");
-    // And its own PCR policy key (decision 0065): what its images sign the
-    // policy with, made here so that no build makes one unasked.
     assert_eq!(mode(&machine_keys.join("pcr-policy.key")), 0o600);
+    let mut held: Vec<String> = std::fs::read_dir(&machine_keys)
+        .expect("the machine's keys")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    held.sort();
+    assert_eq!(held, ["pcr-policy.key"], "the machine's own key alone");
     assert!(said.contains("pcr-policy.key made in"), "{said}");
     assert_eq!(
         std::fs::read_to_string(at.join(".gitignore")).expect("there"),
