@@ -11,6 +11,7 @@
 //! failure and has no advice.
 
 use atomos_gettext::Message;
+use atomos_pdf_write::image::Unwritten;
 
 use crate::export;
 use crate::options::Unoffered;
@@ -308,11 +309,15 @@ pub fn of_page(undecodable: &Undecodable) -> Advice {
 pub fn of_saving(error: &export::Error) -> Advice {
     match error {
         export::Error::Page { source, .. } => of_page(source),
-        export::Error::Encoding { page, .. } => Advice {
-            heading: Text::with(UNABLE_TO_ENCODE, &[&page.to_string()]),
-            advice: Text::of(ENCODE_FAILED),
-        },
-        export::Error::Write(_) => Advice::of(FAILED_TO_SAVE, WRITE_FAILED),
+        // A page too small or too large for a PDF/A page is one the
+        // format cannot encode: PNG holds it.
+        export::Error::Encoding { page, .. } | export::Error::Pdf(Unwritten::Size { page }) => {
+            Advice {
+                heading: Text::with(UNABLE_TO_ENCODE, &[&page.to_string()]),
+                advice: Text::of(ENCODE_FAILED),
+            }
+        }
+        export::Error::Pdf(_) | export::Error::Write(_) => Advice::of(FAILED_TO_SAVE, WRITE_FAILED),
         export::Error::Empty => Advice::of(FAILED_TO_SAVE, NOTHING_TO_SAVE),
     }
 }

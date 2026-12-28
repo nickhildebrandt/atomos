@@ -2,8 +2,9 @@
 
 //! Each compression a stream is written in, encoded by Debian's library of
 //! it ([decision 0039](../../../docs/decisions/0039-linked-against-debian.md)):
-//! gzip by zlib, bzip2 by libbz2, xz and lzma by liblzma, Zstandard by
-//! libzstd -- the encoders, and nothing that decodes.
+//! gzip and zlib's own format (RFC 1950, PDF's `FlateDecode`) by zlib,
+//! bzip2 by libbz2, xz and lzma by liblzma, Zstandard by libzstd -- the
+//! encoders, and nothing that decodes.
 //!
 //! The crates of those libraries each hold a decoder beside their encoder.
 //! A crate that writes compressed streams and must decode none -- the
@@ -25,6 +26,9 @@ pub enum Encoding {
     Plain,
     /// gzip, at a level of 0 to 9.
     Gzip(u32),
+    /// zlib's format (RFC 1950): what PDF's `FlateDecode` reads, at a
+    /// level of 0 to 9.
+    Zlib(u32),
     /// bzip2, at a level of 1 to 9.
     Bzip2(u32),
     /// xz, at a preset of 0 to 9.
@@ -44,6 +48,8 @@ enum Inner<W: Write> {
     Plain(W),
     /// gzip.
     Gzip(flate2::write::GzEncoder<W>),
+    /// zlib's format.
+    Zlib(flate2::write::ZlibEncoder<W>),
     /// bzip2.
     Bzip2(bzip2::write::BzEncoder<W>),
     /// xz or lzma.
@@ -67,6 +73,10 @@ impl<W: Write> Encoder<W> {
             Encoding::Gzip(level) => Inner::Gzip(flate2::write::GzEncoder::new(
                 writer,
                 flate2::Compression::new(within(level, 0..=9, "gzip")?),
+            )),
+            Encoding::Zlib(level) => Inner::Zlib(flate2::write::ZlibEncoder::new(
+                writer,
+                flate2::Compression::new(within(level, 0..=9, "zlib")?),
             )),
             Encoding::Bzip2(level) => Inner::Bzip2(bzip2::write::BzEncoder::new(
                 writer,
@@ -94,6 +104,7 @@ impl<W: Write> Encoder<W> {
         match self.0 {
             Inner::Plain(writer) => Ok(writer),
             Inner::Gzip(encoder) => encoder.finish(),
+            Inner::Zlib(encoder) => encoder.finish(),
             Inner::Bzip2(encoder) => encoder.finish(),
             Inner::Xz(encoder) => encoder.finish(),
             Inner::Zstd(encoder) => encoder.finish(),
@@ -108,6 +119,7 @@ impl<W: Write> fmt::Debug for Encoder<W> {
         let method = match &self.0 {
             Inner::Plain(_) => "plain",
             Inner::Gzip(_) => "gzip",
+            Inner::Zlib(_) => "zlib",
             Inner::Bzip2(_) => "bzip2",
             Inner::Xz(_) => "xz",
             Inner::Zstd(_) => "zstd",
@@ -121,6 +133,7 @@ impl<W: Write> Write for Encoder<W> {
         match &mut self.0 {
             Inner::Plain(writer) => writer.write(bytes),
             Inner::Gzip(encoder) => encoder.write(bytes),
+            Inner::Zlib(encoder) => encoder.write(bytes),
             Inner::Bzip2(encoder) => encoder.write(bytes),
             Inner::Xz(encoder) => encoder.write(bytes),
             Inner::Zstd(encoder) => encoder.write(bytes),
@@ -133,7 +146,9 @@ impl<W: Write> Write for Encoder<W> {
     fn flush(&mut self) -> io::Result<()> {
         match &mut self.0 {
             Inner::Plain(writer) => writer.flush(),
-            Inner::Gzip(_) | Inner::Bzip2(_) | Inner::Xz(_) | Inner::Zstd(_) => Ok(()),
+            Inner::Gzip(_) | Inner::Zlib(_) | Inner::Bzip2(_) | Inner::Xz(_) | Inner::Zstd(_) => {
+                Ok(())
+            }
         }
     }
 }
@@ -211,6 +226,19 @@ mod tests {
             (&gzip[..2], back.as_slice()),
             (&[0x1f, 0x8b][..], bytes.as_slice())
         );
+        let (zlib, back) = decoded(Encoding::Zlib(6), &|stream| {
+            Box::new(flate2::read::ZlibDecoder::new(stream))
+        });
+        // RFC 1950: deflate with a 32 KiB window (0x78), its check bits
+        // making the first two bytes a multiple of 31.
+        assert_eq!(
+            (
+                zlib[0],
+                u16::from_be_bytes([zlib[0], zlib[1]]) % 31,
+                back.as_slice()
+            ),
+            (0x78, 0, bytes.as_slice())
+        );
         let (bzip2, back) = decoded(Encoding::Bzip2(9), &|stream| {
             Box::new(bzip2::read::BzDecoder::new(stream))
         });
@@ -245,6 +273,7 @@ mod tests {
     fn an_encoder_of_a_level_its_method_has_not_is_refused_not_aborted() {
         for (encoding, kind) in [
             (Encoding::Gzip(10), Some(std::io::ErrorKind::InvalidInput)),
+            (Encoding::Zlib(10), Some(std::io::ErrorKind::InvalidInput)),
             (Encoding::Bzip2(0), Some(std::io::ErrorKind::InvalidInput)),
             (Encoding::Bzip2(10), Some(std::io::ErrorKind::InvalidInput)),
             (Encoding::Xz(10), None),
@@ -258,6 +287,8 @@ mod tests {
         for encoding in [
             Encoding::Gzip(0),
             Encoding::Gzip(9),
+            Encoding::Zlib(0),
+            Encoding::Zlib(9),
             Encoding::Bzip2(1),
             Encoding::Xz(0),
             Encoding::Xz(9),

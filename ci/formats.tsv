@@ -54,7 +54,7 @@
 # columns:	format	owner	access	libraries	fuzz	[foreign:]	[tests:]	[standard:]	[versions:]	why
 PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-document-scanner,atomos-openraster,atomos-pdf-lab,atomos-qr	decision 0247: the decode helper decodes a picture in a confined process of its own
 JPEG	atomos-picture-loader	reads	zune-jpeg	decode_picture_jpeg	tests: atomos-qr	decision 0247: the decode helper decodes a picture in a confined process of its own
-ICC profiles	atomos-colour	reads	moxcms	read_icc_profile	tests: atomos-paint,atomos-picture-loader	decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper
+ICC profiles	atomos-colour	reads and writes	moxcms	read_icc_profile	tests: atomos-paint,atomos-picture-loader	decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper
 PNG's framing	atomos-png	reads and writes	-	read_png	decision 0251: one reader of a PNG's framing
 a picture's metadata	atomos-metadata	reads and writes	-	read_picture_metadata	decision 0233: one metadata reader, run in the decode helper
 OpenRaster	atomos-openraster	reads and writes	-	read_openraster,read_openraster_png,read_openraster_stack,read_openraster_svg	decision 0248: the project file is OpenRaster with atomos's namespace
@@ -97,3 +97,4 @@ Grafana provisioning files	atomos-grafana	writes	-	-	standard: Grafana's file pr
 npm locks	atomos-ecosystem	reads	-	read_npm_lock	standard: npm's package-lock.json, lockfileVersion 2 and 3	versions: crates/atomos-ecosystem/src/npm.rs .lockfile_version	D-20261226-2153 (each core technology exists once) and decision 0326 point 21: atomos-ecosystem reads a project's npm lock and pins it, a lock of the lockfileVersion 2 or 3 that npm 7 and later write
 tab-separated values	atomos-tsv	reads and writes	-	check_tsv_table	roadmap M0.296 and decision 0200: the one reader of every table of the workspace, the CI's lists and the product's alike
 the user directories of xdg-user-dirs (user-dirs.dirs)	atomos-directories	reads	-	read_user_directories	CONTRIBUTING.md §5d rule 28 and roadmap M22.621: a person's directories read once, by atomos-directories, for every program
+PDF	atomos-pdf-write	writes	-	apply_pdf_overlay	decision 0254 section 6: the one PDF writer, every object of every file atomos writes as PDF written and proven by it

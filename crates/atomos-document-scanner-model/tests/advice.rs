@@ -16,6 +16,7 @@ use atomos_document_scanner_model::pixels::{Format, Undecodable};
 use atomos_document_scanner_model::scanner::{Condition, Input, Key, Refusal};
 use atomos_document_scanner_model::text::{self, Text};
 use atomos_gettext::Message;
+use atomos_pdf_write::image::Unwritten;
 
 /// The heading and advice of `advice`, as messages.
 fn said(advice: &Advice) -> (Message, Message) {
@@ -222,6 +223,19 @@ fn a_save_that_failed_says_what_to_do_and_names_the_page() {
     assert_eq!(
         said(&advice::of_saving(&export::Error::Write(
             std::io::ErrorKind::StorageFull.into()
+        ))),
+        (advice::FAILED_TO_SAVE, advice::WRITE_FAILED)
+    );
+    // A page PDF/A cannot hold: another format can.
+    let small = advice::of_saving(&export::Error::Pdf(Unwritten::Size { page: 5 }));
+    assert_eq!(
+        said(&small),
+        (advice::UNABLE_TO_ENCODE, advice::ENCODE_FAILED)
+    );
+    assert_eq!(small.heading.to_string(), "Unable to encode page 5");
+    assert_eq!(
+        said(&advice::of_saving(&export::Error::Pdf(
+            Unwritten::Compressed(std::io::ErrorKind::OutOfMemory.into())
         ))),
         (advice::FAILED_TO_SAVE, advice::WRITE_FAILED)
     );

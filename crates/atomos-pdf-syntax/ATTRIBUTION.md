@@ -207,7 +207,7 @@ The Apache License, Version 2.0, is atomos's own licence, in
 
 - `hayro-syntax:src/lib.rs` -> `src/lib.rs` -- the crate's description and its modules; the root re-exports none of another crate's items
 - `hayro-syntax:src/pdf.rs` -> `src/document.rs` -- a document opened from its bytes and a context; encryption recognised and refused by name (M22.189) in place of hayro's decryption; the page index
-- `hayro-syntax:src/xref.rs` -> `src/cross_reference/mod.rs` -- cross-reference tables, streams and hybrids, object streams, `/Prev` walked with a cycle check
+- `hayro-syntax:src/xref.rs` -> `src/cross_reference/mod.rs` -- cross-reference tables, streams and hybrids, object streams, `/Prev` walked with a cycle check; the offset the last `startxref` names given to the writer, whose update's `/Prev` names it
 - `hayro-syntax:src/xref.rs` -> `src/cross_reference/section.rs` -- the sections, entries of 19, 20 and 21 bytes, walked without recursion
 - `hayro-syntax:src/xref.rs` -> `src/cross_reference/repair.rs` -- hayro's repair rebuilt as one deterministic pass with scored candidates, each choice a diagnostic
 - `hayro-syntax:src/xref.rs` -> `src/cross_reference/revision.rs` -- the revisions of a file with their byte offsets, atomos's own

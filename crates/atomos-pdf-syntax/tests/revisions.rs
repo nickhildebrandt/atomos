@@ -363,3 +363,39 @@ fn a_linearised_file_is_one_revision_and_an_update_adds_one() {
     assert_eq!(ends, [end as u64, updated as u64]);
     assert_eq!(codes(&document), []);
 }
+
+/// Verifies: REQ-PDF-3. Technique: equivalence partitioning (a linearised
+/// file, whose chain starts at a section no revision is counted for; a
+/// file of one table; a file without `startxref`). Oracle: specification
+/// (ISO 32000-2 section 7.5.5: the last `startxref` names the section a
+/// reader starts at; Annex F: in a linearised file the first-page one).
+#[test]
+fn the_last_startxref_names_the_head_of_the_chain() {
+    let mut writer = Writer::new("1.7");
+    let first_page = linearised(&mut writer);
+    let streamed = open(&writer.finish()).expect("a linearised file");
+    let mut writer = Writer::new("1.7");
+    let table = first_revision(&mut writer);
+    let plain = open(&writer.finish()).expect("a file");
+    let mut cut = writer.finish();
+    let at = cut
+        .windows(9)
+        .rposition(|window| window == b"startxref")
+        .expect("startxref");
+    cut.truncate(at);
+    let repaired = open(&cut).expect("a repaired file");
+    assert_eq!(
+        (
+            streamed.cross_reference().startxref(),
+            streamed
+                .revisions()
+                .iter()
+                .map(|revision| revision.cross_reference_offset)
+                .collect::<Vec<_>>()
+                .contains(&Some(first_page as u64)),
+            plain.cross_reference().startxref(),
+            repaired.cross_reference().startxref(),
+        ),
+        (Some(first_page), false, Some(table), None)
+    );
+}

@@ -1603,6 +1603,7 @@ can test.
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
+| `atomos-pdf-write` | The one PDF writer (decision 0254): a revision overlay over an opened document, incremental updates that keep every byte of the original and never reuse an object number, every save proven by a fresh read, the clean copy, page operations, new documents of image pages, every object written checked against the Arlington PDF Model |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
@@ -1713,12 +1714,12 @@ can test.
 | `atomos-metadata` | A picture's metadata, the one reader and writer of it: the EXIF of a JPEG, a PNG or a TIFF read bounded through its allow-list, the orientation the picture is shown in, and a fresh EXIF block written into a JPEG or a PNG |
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
-| `atomos-colour` | ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface |
+| `atomos-colour` | ICC profiles read, encoded, and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface |
 | `atomos-archive` | The archive formats atomos writes itself, tar as ustar with pax where it must and ZIP with ZIP64, byte for byte the same from the same entries; and what a reader and a writer of either share |
 | `atomos-archive-read` | The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
 | `atomos-archive-decoder` | Each compression a stream is read in, decoded by Debian's libraries -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2 -- within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short; and nothing that encodes one |
-| `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
+| `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, zlib, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives listed and read by a confined reader of their own, every name, size and link it answers checked again, extracted beneath their destination and written, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-archive-reader` | The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages |
@@ -2564,6 +2565,19 @@ inherited from the workspace, each by the crate it is:
   output (decision 0254), so that the interpreter, the text extraction
   and the appearance writer read glyphs one way and inherit nothing
   through it.
+- `atomos-pdf-write` depends on nothing of this project but
+  `atomos-pdf-syntax`, the one reader of PDF, by which every object it
+  takes from a document is read and every save is proven by a fresh read,
+  `atomos-budget`, which that read is held to, `atomos-archive-encoder`,
+  whose zlib compresses every Flate stream it writes, `atomos-colour`,
+  which encodes the sRGB profile of a PDF/A file's output intent,
+  `atomos-cryptography`, whose SHA-256 makes a revision's `/ID`,
+  `atomos-syscall-process`, whose replacement puts a saved file on the
+  disk, synced before it is named, and `atomos-xml`, whose one escaping
+  writes the text of a PDF/A file's XMP metadata. It is the one PDF writer (decision
+  0254 §6): everything atomos writes as PDF -- the Document Viewer's
+  saves, the Document Scanner's documents, Files' conversions -- is
+  written by it, and nothing else writes a PDF.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, `atomos-dns`, which
   reads and writes option 119's names, `atomos-publicsuffix`, whose

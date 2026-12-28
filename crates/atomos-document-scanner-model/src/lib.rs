@@ -21,7 +21,8 @@
 //! - [`draft`]: the document kept between runs until it is saved, its
 //!   pages as the scanner sent them and an index of what was done to each.
 //! - [`export`]: the document saved -- as one PDF, or as one PNG or JPEG
-//!   file a page -- the PDF written by the model itself.
+//!   file a page -- the PDF written to PDF/A-2b's rules by atomos's one
+//!   PDF writer, claiming no conformance before veraPDF has passed it.
 //! - [`text`]: every message the model says, untranslated, as upstream
 //!   wrote it or as the port adds it.
 //!
