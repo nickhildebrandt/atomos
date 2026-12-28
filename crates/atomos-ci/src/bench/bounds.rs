@@ -110,11 +110,14 @@ pub fn read(path: &Path, base: Option<&str>) -> Result<BTreeMap<String, Bounded>
             accepted: None,
         };
         if let (Some(accepted), Some(base)) = (&budget.accepted, base) {
-            if !accepted.base.eq_ignore_ascii_case(base) {
+            // An A/B regression's cell names its release (the table's
+            // reader holds it).
+            let written = accepted.base.clone().unwrap_or_default();
+            if !written.eq_ignore_ascii_case(base) {
                 return Err(Error::Spent {
                     path: path.to_owned(),
                     line: budget.line,
-                    written: accepted.base.clone(),
+                    written,
                     base: base.to_owned(),
                 });
             }

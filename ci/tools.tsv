@@ -11,21 +11,21 @@
 # pin file's, rust-toolchain.toml), the stages that need it -- stage names, `all`,
 # `compile` for every stage that compiles, `workspace` for those that
 # compile every crate, the Desktop's apps among them (clippy, docbuild,
-# replay, affected, mechanism, coverage, flakes, fuzz, mutation, budgets,
-# sanitizers), `tests` for those that run the crates' tests (affected,
-# mechanism, coverage, flakes, mutation, whose baseline and mutants run
-# them, budgets and sanitizers), `by-hand` for none: a tool of a
-# measurement done by hand, which ci/host-setup.sh run for every row
+# replay, affected, mechanism, coverage, flakes, counts, fuzz, mutation,
+# budgets, sanitizers), `tests` for those that run the crates' tests
+# (affected, mechanism, coverage, flakes, counts, mutation, whose baseline
+# and mutants run them, budgets and sanitizers), `by-hand` for none: a tool
+# of a measurement done by hand, which ci/host-setup.sh run for every row
 # installs and no preflight asks for -- comma-separated; the file that uses
 # it (`used by`): the file that starts the program, reads the device or
 # checks the setting, or, for a tool of a measurement done by hand, the
 # measurement's record -- the path alone where it names the row's name, or
-# with the word it names in parentheses, the program a package brings, so that
-# the lists' rule C-LISTS-3 finds a row whose last user went (the owner's
-# weekly sweep, D-20261225-0926-6): a record is the user of a by-hand row
-# alone, a row a stage needs names the code or the script that uses it, and
-# ci/host-setup.sh, which sets up every row, is a row's user only by a
-# program it starts itself -- and why.
+# with the word it names in parentheses, the program a package brings, so
+# that the lists' rule C-LISTS-3 finds a row whose last user went (the
+# owner's weekly sweep, D-20261225-0926-6): a record is the user of a
+# by-hand row alone, a row a stage needs names the code or the script that
+# uses it, and ci/host-setup.sh, which sets up every row, is a row's user
+# only by a program it starts itself -- and why.
 # Tab-separated.
 #
 # The base: what reads the tree and runs the script's stages. Before the list,
@@ -78,7 +78,7 @@ package	libgl1-mesa-dri	-	tests	crates/atomos-compositor/tests/session.rs (llvmp
 package	libclang1-19	-	deps,tests	crates/atomos-ci/src/binding/generator.rs (libclang)	libclang, which bindgen reads Mesa's gbm.h with when atomos-graphics' declarations of libgbm are held to it (decision 0113), and OpenSSL's and Linux-PAM's headers with when the C libraries' bindings are generated again (decision 0261)
 package	libclang-common-19-dev	-	tests	crates/atomos-syscall/src/raw/bpf.rs (stddef.h)	clang's own headers, stddef.h and stdint.h among them, which gbm.h includes when bindgen reads it (decision 0113)
 package	libasan8	-	tests	crates/atomos-zfs/src/raw/mod.rs (libasan)	GCC's address sanitiser, which atomos-zfs's test of the buffer nvlist_pack allocates preloads, so that the free of that foreign buffer is held to the allocator (ZF-6)
-package	valgrind	-	tests	crates/atomos-testkit/src/retained/mod.rs	memcheck, which the graphics crate's foreign calls run under (decision 0113) and which, with its vgdb, counts what a long-running program keeps of repeated work (atomos_testkit::retained)
+package	valgrind	-	tests,bench	crates/atomos-testkit/src/retained/mod.rs	memcheck, which the graphics crate's foreign calls run under (decision 0113) and which, with its vgdb, counts what a long-running program keeps of repeated work (atomos_testkit::retained); callgrind, dhat and callgrind_annotate, by which the counts stage counts each counted scenario's instructions, system calls and allocations on the candidate and its base and names the functions whose instructions grew (atomos_ci::counts, measurement 0498); and callgrind, by which the bench stage counts the instructions the candidate's atomos validate executes over the schema's reference project (atomos_ci::bench::instructions, measurement 0492)
 package	xkb-data	-	tests	crates/atomos-compositor/src/input/layout.rs (xkb)	XKB's data, which the compositor's keymaps are compiled from (block D-3)
 package	weston	-	tests	crates/atomos-desktop-testkit/src/display.rs	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
 package	libwayland-server0	-	tests	crates/atomos-wayland/tests/wire_refusals/libwayland.rs (libwayland-server)	libwayland-server, the reference the differential test of atomos-wayland-server loads (tests/wire_refusals; the coordinator's ruling of 2026-12-27)
@@ -149,7 +149,7 @@ package	dbus-user-session	-	effect,measurements	ci/legacy.sh (XDG_RUNTIME_DIR/bu
 package	clang-19	-	deps,tests	crates/atomos-syscall/src/raw/bpf.rs	clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261), and the compiler atomos-ingress's oracle compiles its XDP program with, as Debian's clang-19 compiles it
 package	clang-tools-19	-	deps	crates/atomos-ci/src/binding/generator.rs (c-index-test)	c-index-test, which says which header declares each item of the C libraries' bindings when they are generated again (decision 0261)
 package	graphviz	-	docbuild,coverage,effect,package,measurements,bench	ci/manual-diagrams.sh (dot)	dot, which draws the manual's diagrams, in docbuild and in the manual `cargo xtask release programs` builds beside the programs, which the package carries (decision 0087)
-package	util-linux	-	replay,tests,contract	crates/atomos-ci/src/replay.rs (prlimit)	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180), under whose memory-lock limit of nought atomos-syscall-process's and atomos-secret's tests run a program that is refused secret memory by name, and under whose limit of 64 KiB atomos-cli's tests/validate.rs runs a build that is refused before its first step; unshare and setpriv, by which the runner of the test steps' programs starts each in a network of its own and with no capability (decision 0144, CONTRIBUTING section 5d rule 33); and unshare, which also starts a program under memcheck in a user namespace of its test's own, where vgdb reaches it however it guards itself (atomos_testkit::retained)
+package	util-linux	-	replay,tests,contract	crates/atomos-ci/src/replay.rs (prlimit)	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180), under whose memory-lock limit of nought atomos-syscall-process's and atomos-secret's tests run a program that is refused secret memory by name, and under whose limit of 64 KiB atomos-cli's tests/validate.rs runs a build that is refused before its first step; unshare and setpriv, by which the runner of the test steps' programs starts each in a network of its own and with no capability (decision 0144, CONTRIBUTING section 5d rule 33); and unshare, which also starts a program under memcheck in a user namespace of its test's own, where vgdb reaches it however it guards itself (atomos_testkit::retained); taskset, by which the counts stage holds each scenario it counts to one processor (atomos_ci::counts, measurement 0498)
 package	e2fsprogs	-	tests	crates/atomos-ci/src/shares.rs (debugfs)	debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180)
 package	iproute2	-	tests,contract	crates/atomos-ci/src/programs/network.rs (ip)	ip, by which the runner of the test steps' programs brings up the loopback of a program's own network (decision 0144), and the addresses and links of the network oracles' namespaces
 package	dpkg-dev	-	package	ci/release-package.sh (dpkg-shlibdeps)	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
