@@ -39,6 +39,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The desktop's journal line, translations and one motion, as every program
 # of the atomos Desktop has them.
 atomos-desktop-kit = { workspace = true }
@@ -55,6 +58,10 @@ atomos-journal = { workspace = true }
 # The connection to the login daemon, and the prompt, which the lock
 # screen shares.
 atomos-login-client = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The top bar's clock: gnome-desktop's formats finished as the shell's
 # clock finishes them -- one clock for the desktop and its login screen,
 # as gnome-shell draws both.

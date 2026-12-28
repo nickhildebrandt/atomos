@@ -40,6 +40,9 @@ harness = false
 name = "program"
 
 [dependencies]
+# The broker's and its launcher's command lines' trees, by which each reads
+# its words and answers `--help` and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The bus's policy, which its launcher compiles and its broker judges
 # every message by: the one compiler the build and the modules share
 # (decision 0228).
@@ -59,6 +62,10 @@ atomos-journal = { workspace = true }
 # The errors the bus answers with, each a name the specification's
 # namespace holds (decision 0319).
 atomos-namespace = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # Who a connection is: the unit its process runs in, judged by the one
 # reader of a process's control group (decision 0216); and the one mapping
 # of a session's activatable name to the person's unit that starts it.

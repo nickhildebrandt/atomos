@@ -510,7 +510,8 @@ opens, and **the browser** it opens in, offline.
   until it is acknowledged ([`state-in-memory`](../warnings/state-in-memory.md)).
   With it comes OpenSSL, which it links.
 - **The person's search of their files' names** ([decision 0205](../decisions/0205-the-central-search-s-names-index.md), roadmap M22.48):
-  - *The search service*, `atomos-search serve`: a user unit,
+  - *The search service*, `atomos-search serve` (its one command; it
+    answers `--help` and `--version` as every program does): a user unit,
     `/usr/lib/systemd/user/atomos-search.service`, of the session's
     infrastructure, owning `de.ts13.atomos.Search` on the person's session
     bus, started with the graphical session and by that name, opening local

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-realtime` does run as a program: says its version, as
-//! every atomos program does (decision 0068); serves the bus
+//! What `atomos-realtime` does run as a program: answers its command line
+//! as its tree says, `--help` and `--version` among it; serves the bus
 //! `DBUS_SYSTEM_BUS_ADDRESS` names -- a bus of the test's own -- once it
 //! holds its name, saying `READY=1` to the socket `NOTIFY_SOCKET` names,
 //! and refuses this test, which is neither a compositor nor a sound server
@@ -52,18 +52,19 @@ fn ended_saying(child: Child) -> (Option<i32>, String) {
     )
 }
 
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_realtime::command_line::COMMAND_LINE`: the help, the version
+/// line of decision 0068, GNU's refusal with the usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-realtime"))
-        .args(["--version"])
-        .output()
-        .expect("the program runs");
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-realtime"))
+        atomos_testkit::command_line::unanswered(
+            std::path::Path::new(env!("CARGO_BIN_EXE_atomos-realtime")),
+            &atomos_realtime::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
 
 #[test]

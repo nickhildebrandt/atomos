@@ -23,15 +23,16 @@
 //!   [`authentication`]): the agent never tells polkitd anything itself.
 //!   No program is started.
 //!
-//! The program is `src/main.rs`, which only runs [`program::run`]. The
-//! rest is a library so that the window tests in `tests/` (a `harness =
-//! false` target on a headless display) drive the same agent the program
-//! runs.
+//! The program is `src/main.rs`, which reads its words by its tree
+//! ([`command_line`]) and runs [`program::run`]. The rest is a library so
+//! that the window tests in `tests/` (a `harness = false` target on a
+//! headless display) drive the same agent the program runs.
 
 #![forbid(unsafe_code)]
 
 pub mod agent;
 pub mod authentication;
+pub mod command_line;
 pub mod dialog;
 mod fault;
 pub mod helper;

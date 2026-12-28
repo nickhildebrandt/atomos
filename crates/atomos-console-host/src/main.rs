@@ -3,13 +3,17 @@
 //! `atomos-console-host`, the Console's host-spawn service: started by the
 //! session bus on the first call to `de.ts13.atomos.ConsoleHost`, as the
 //! person's user service `atomos-console-host.service`, and ended after a
-//! minute without one ([`atomos_console_host`]).
+//! minute without one ([`atomos_console_host`]). It takes no word of its
+//! own ([`atomos_console_host::command_line`]) and answers `--help` and
+//! `--version`.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_console_host::command_line::COMMAND_LINE;
 use atomos_console_host::inspect::Kernel;
 use atomos_console_host::manager;
 use atomos_console_host::service::{self, Settings};
@@ -19,9 +23,8 @@ use atomos_journal::Priority;
 use atomos_journal::message::console_host::CONSOLE_HOST_ENDED;
 
 fn main() -> ExitCode {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         return ExitCode::from(status);
     }
     let Some(address) = std::env::var_os("DBUS_SESSION_BUS_ADDRESS") else {
