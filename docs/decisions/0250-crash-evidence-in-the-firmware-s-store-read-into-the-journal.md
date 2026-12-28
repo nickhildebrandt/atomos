@@ -10,6 +10,18 @@ named gap any more) · **Paragraphs:** §7, §11b, §12b
 **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): ERST
 follows the hardware that has it, glossed no longer as "servers".
 
+**Amended 2026-12-27** (criticalkept; [measurement
+0460](../measurements/0460-what-keeps-a-critical-line-through-a-panic.md)):
+a line said at the critical level is not written to the pool "at once".
+journald hands the sync it starts at such a line to a thread, and the next
+line it writes cancels that sync if it comes before the thread's `fsync`:
+on the pooled machine 1 to 8 of 100 lines followed at once in the same
+stream and 0 to 1 of 100 followed 10 ms after (three runs), and every one
+while journald's main thread ran at `SCHED_FIFO`. Decision 3 says what
+the journal on the pool holds instead -- what journald synced -- and the
+acceptance test proves it by `journalctl --sync`, which returns only once
+every line said before it is on the disk.
+
 ## Context
 
 The test laptop panicked on 2026-12-17 at 06:39:28Z, during a release run's
@@ -58,10 +70,14 @@ room", and to say how the choice is made per machine.
    (`state::REBUILT`): decision 0094's gap is closed.
 3. **The boot before's journal on the pool** is what `journal` already
    keeps (Q-136, Q-287): a tenth of the pool at most 4 GiB, a reservation
-   of its own. A line said at the critical level or above is written to
-   the pool at once (journald syncs on `CRIT`, `ALERT` and `EMERG`); what is
-   said below it is written when journald next syncs, and may be lost to a
-   panic -- which is what the kernel's own record is for.
+   of its own. A line is on the pool once journald has synced it: at once
+   where a program asks for it (`journalctl --sync`, which returns only
+   then), and otherwise when journald next syncs. At a line said at the
+   critical level or above (`CRIT`, `ALERT`, `EMERG`) journald starts a sync
+   in a thread, which the next line it writes cancels if the thread has
+   not yet begun its `fsync` (amended 2026-12-27, measurement 0460); what
+   was not synced may be lost to a panic -- which is what the kernel's own
+   record is for.
 4. **Four claims on every machine** (`health:crash_store`,
    `health:crash_room`, `health:crash_records_read`,
    `health:crash_records_journalled`), and an acceptance test in QEMU that
@@ -166,6 +182,9 @@ built for Secure Boot (Debian's `OVMF_CODE_4M.secboot.fd`), swtpm, Debian
   level. A line said at the informational level two seconds before the
   panic was not there, in both panics of the passing run: what journald
   had not synced was lost, as its rule for `SyncIntervalSec=` says.
+  The critical line was there most likely because the thread of its sync
+  had begun its `fsync` before the next line came, which holds for most
+  lines and not for all (amended 2026-12-27, measurement 0460).
 - **Taken out of the store, though efivarfs still lists it.** After
   `systemd-pstore` unlinked the records, `efi_pstore` loaded again found
   no record in the store -- its erase had worked -- yet efivarfs, mounted
