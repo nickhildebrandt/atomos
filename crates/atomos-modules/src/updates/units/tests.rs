@@ -388,6 +388,77 @@ fn no_unit_of_root_s_the_updater_writes_may_open_a_socket_but_with_a_run_of_its_
     }
 }
 
+/// Verifies: REQ-PERM-61. Technique: exhaustive. Oracle: specification
+/// (decision 0078 as amended 2026-12-26, decision 0074 as amended
+/// 2026-12-28, systemd.resource-control(5) `DeviceAllow=`).
+///
+/// The updater links the TPM Software Stack and asks the TPM itself, and
+/// it speaks to the network too: of every service the updates module
+/// writes, on each kind of machine -- the clock settable or not, pushed to
+/// or not, a server of a cluster -- the units that ask the TPM, the
+/// minimum's read and raise and the velocity brake's clock, alone are
+/// given `/dev/tpmrm0` and the group `tss`; no other -- the receiver of a
+/// push, a slot's writer, the report, the cluster's -- names the device,
+/// the group or a TPM tool's device.
+#[test]
+fn only_the_units_that_ask_the_tpm_are_given_its_device_and_its_group() {
+    // Settable, pushed to, a server of the cluster.
+    let kinds = [
+        (true, true, false),
+        (true, false, false),
+        (false, true, false),
+        (false, false, false),
+        (true, true, true),
+    ];
+    for (index, (settable, pushed, of_the_cluster)) in kinds.into_iter().enumerate() {
+        let config = if of_the_cluster {
+            clustered()
+        } else {
+            machine(settable, pushed)
+        };
+        let rootfs = written_of(&config);
+        let (mut asking, mut others) = (0, 0);
+        for (path, entry) in rootfs.entries() {
+            let Content::File(bytes) = &entry.content else {
+                continue;
+            };
+            let text = String::from_utf8_lossy(bytes);
+            if !path.ends_with(".service") {
+                continue;
+            }
+            let asks = [FLOOR, RAISE, BRAKE_CLOCK]
+                .iter()
+                .any(|name| path.ends_with(name));
+            let device = values(&text, "DeviceAllow")
+                .iter()
+                .any(|allowed| allowed.contains("tpm"));
+            let group = values(&text, "SupplementaryGroups")
+                .into_iter()
+                .chain(values(&text, "Group"))
+                .any(|groups| groups.split_whitespace().any(|group| group == "tss"));
+            assert_eq!(device, asks, "/{path}:\n{text}");
+            assert_eq!(group, asks, "/{path}:\n{text}");
+            if asks {
+                asking += 1;
+            } else {
+                assert!(!text.contains("tpmrm0"), "/{path}:\n{text}");
+                others += 1;
+            }
+        }
+        // The brake's clock where versions are pushed, and the minimum's
+        // read and raise on every machine.
+        assert_eq!(config.receives_pushes(), pushed, "machine {index}");
+        assert_eq!(asking, if pushed { 3 } else { 2 }, "machine {index}");
+        // The receiver, both slots' writers and the report at least, where
+        // versions are pushed; the fallback, the reboot and the hardware's
+        // on every machine.
+        assert!(
+            others >= if pushed { 7 } else { 3 },
+            "{others} services beside the TPM's, machine {index}"
+        );
+    }
+}
+
 /// Verifies: REQ-UPDATE-10, REQ-UPDATE-138, REQ-UPDATE-6. Technique: partition.
 /// Oracle: specification (decision 0098, systemd.socket(5) `Accept=yes` and the socket's
 /// owner and mode, systemd.exec(5) the streams of a socket's instance and

@@ -1289,4 +1289,13 @@ fn the_programs_beside_the_command_line_are_the_modules_and_the_init_and_the_tes
     assert_eq!(run, beside);
     // Each once: no two modules run one program.
     assert_eq!(registry.programs().len() + 3, beside.len());
+    // The test's stand-in for Setup links the TPM Software Stack, which
+    // only the programs that ask the TPM link (decision 0074 as amended
+    // 2026-12-28): no module runs it, so no machine's image carries it.
+    assert!(
+        !registry
+            .programs()
+            .iter()
+            .any(|program| program.name == atomos_programs::TEST_SETUP.name)
+    );
 }
