@@ -690,6 +690,21 @@ fn a_lock_list_held(work: &Path) {
         "{said}"
     );
     assert!(said.contains("atomos-test-boot"), "{said}");
+    // A lock list held that names no state of the archive: nothing to lay
+    // from, refused before the archive is asked.
+    let stateless = Locking {
+        lock: Lock::default(),
+        image: IMAGE.to_owned(),
+        mode: Mode::Held,
+    };
+    let refused = laid_as(Variant::Required, &stateless);
+    let said = came_to(&refused);
+    assert!(
+        matches!(refused, Err(environment::Error::Archive(_))),
+        "{said}"
+    );
+    assert!(said.contains("names no state of the archive"), "{said}");
+    assert_eq!(lays.load(Ordering::SeqCst), 2);
 }
 
 fn a_lock_list_held_without_a_state(work: &Path) {
