@@ -85,8 +85,8 @@ use crate::acceptance::desktop_served::{
 };
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::{
-    the_console_stays_its_holder_s, the_graphics_device_is_the_compositor_s_alone,
-    the_undriven_graphics_rule_reads_in_udev,
+    the_console_race_built, the_console_stays_its_holder_s,
+    the_graphics_device_is_the_compositor_s_alone, the_undriven_graphics_rule_reads_in_udev,
 };
 use crate::acceptance::help::the_manual_and_its_browser_answered;
 use crate::acceptance::portal::only_the_portal_takes_a_picture;
@@ -1583,6 +1583,7 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
     // first login, as it ends the session: the console held against every
     // way her processes took it, and the session ended with its holder.
     let at = workspace();
+    let console_race = the_console_race_built(&at);
     let DesktopMachine {
         mut machine,
         port,
@@ -1591,7 +1592,7 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
     } = a_desktop_machine(&at).session();
     let root = at.join("keys/ssh-root");
     until_logged_in(&machine, port, &key);
-    the_console_stays_its_holder_s(&machine, port, (&key, &root));
+    the_console_stays_its_holder_s(&machine, port, (&key, &root), &console_race);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
