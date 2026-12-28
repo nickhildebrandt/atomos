@@ -3,7 +3,9 @@
 //! What a transcript shows, held to what the program printed: the one rule
 //! for every transcript of the documentation and of the manual
 //! (CONTRIBUTING.md §8 and §8a), so that a page in `docs/` and a page of
-//! the manual can never read one notation two ways.
+//! the manual can never read one notation two ways. The notation's markers
+//! are `atomos_terminal_text::transcript`'s, which renders it for readers
+//! too.
 //!
 //! The notation is trycmd's, and narrower where trycmd's is wide:
 //!
@@ -13,18 +15,14 @@
 //! - **`...` on a line of its own** stands for any number of lines, none
 //!   among them: what the page leaves out.
 //! - **`[..]` stands for one field of the line**: one or more characters
-//!   that are not white space -- a cache key, a digest, a duration, the
-//!   rest of a box's border. White space beside it stands for any run of
+//!   that are not white space -- a cache key, a digest, a duration, a path
+//!   that is each reader's own. White space beside it stands for any run of
 //!   white space, so that a column the field fills keeps its width on the
 //!   page. Every other character is held as it is: `[..]  2 min` does not
 //!   pass `12 min`, and `error: [..]` does not pass an error of several
 //!   words, which the page shows as it is.
 
-/// A line of its own that stands for any number of lines.
-pub const LINES_LEFT_OUT: &str = "...";
-
-/// What stands for one field of a line.
-pub const FIELD: &str = "[..]";
+use atomos_terminal_text::transcript::{FIELD, is_left_out};
 
 /// One part of a shown line, as [`line_holds`] reads it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,7 +114,8 @@ pub enum Mismatch {
         line: String,
     },
     /// The program printed more after the transcript's last line, and the
-    /// transcript does not leave it out with [`LINES_LEFT_OUT`].
+    /// transcript does not leave it out with a line of
+    /// [`LINES_LEFT_OUT`](atomos_terminal_text::transcript::LINES_LEFT_OUT).
     #[error("the program prints `{line}` after the last line it shows, and it leaves nothing out")]
     PrintsMore {
         /// The first line printed after the last the transcript shows.
@@ -125,8 +124,9 @@ pub enum Mismatch {
 }
 
 /// Whether the output a transcript shows, `shown`, holds of what the
-/// program printed, `said`: every line in order and whole, each
-/// [`LINES_LEFT_OUT`] any number of lines, and nothing after the last.
+/// program printed, `said`: every line in order and whole, each line of
+/// [`LINES_LEFT_OUT`](atomos_terminal_text::transcript::LINES_LEFT_OUT) any
+/// number of lines, and nothing after the last.
 ///
 /// # Errors
 ///
@@ -142,7 +142,7 @@ pub fn holds(shown: &str, said: &str) -> Result<(), Mismatch> {
     reached[0] = true;
     for (index, line) in shown.iter().enumerate() {
         let mut next = vec![false; said.len() + 1];
-        if line.trim() == LINES_LEFT_OUT {
+        if is_left_out(line) {
             let first = reached.iter().position(|&at| at).unwrap_or(said.len());
             next[first..].fill(true);
         } else {

@@ -13,8 +13,13 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-manual-build");
 /// The manual's sources, which no build may empty.
 const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
 
+/// Verifies: REQ-DOCS-271. Technique: scenario (the manual built where
+/// asked, from the working directory, as `cargo xtask manual` builds it;
+/// its first tutorial's page read as its reader's browser shows it).
+/// Oracle: the built pages, and the golden
+/// [`first_tutorial_s_validate_transcripts`] holds them to.
 #[test]
-fn the_manual_is_built_where_asked_from_the_working_directory() {
+fn the_manual_is_built_where_asked_and_shows_its_transcripts_as_the_terminal_showed_them() {
     let directory = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
@@ -31,6 +36,7 @@ fn the_manual_is_built_where_asked_from_the_working_directory() {
         String::from_utf8_lossy(&ran.stderr)
     );
     assert!(directory.path().join("html/index.html").is_file());
+    first_tutorial_s_validate_transcripts(&directory.path().join("html"));
 }
 
 #[test]
@@ -160,6 +166,78 @@ fn nothing_is_emptied_outside_the_target_directory_cargo_states() {
     assert!(
         !directory.path().join("target/manual/html").exists(),
         "nothing was built"
+    );
+}
+
+/// What every `<pre>` of the page `html` holds, as a reader's browser
+/// shows it: its characters, their references decoded, its tags gone.
+fn preformatted(html: &str) -> Vec<String> {
+    use std::cell::RefCell;
+
+    use html5ever::tendril::StrTendril;
+    use html5ever::tokenizer::{
+        BufferQueue, Tag, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
+    };
+
+    /// The blocks read so far, and whether the tokenizer is in one.
+    #[derive(Default)]
+    struct Blocks {
+        /// What each `<pre>` held, in the page's order.
+        found: RefCell<Vec<String>>,
+        /// Whether the characters handed over are a `<pre>`'s.
+        inside: RefCell<bool>,
+    }
+
+    impl TokenSink for Blocks {
+        type Handle = ();
+
+        fn process_token(&self, token: Token, _: u64) -> TokenSinkResult<()> {
+            match token {
+                Token::TagToken(Tag { kind, name, .. }) if &*name == "pre" => {
+                    let opened = kind == TagKind::StartTag;
+                    if opened {
+                        self.found.borrow_mut().push(String::new());
+                    }
+                    *self.inside.borrow_mut() = opened;
+                }
+                Token::CharacterTokens(text) if *self.inside.borrow() => {
+                    if let Some(block) = self.found.borrow_mut().last_mut() {
+                        block.push_str(&text);
+                    }
+                }
+                _ => {}
+            }
+            TokenSinkResult::Continue
+        }
+    }
+
+    let tokenizer = Tokenizer::new(Blocks::default(), TokenizerOpts::default());
+    let queue = BufferQueue::default();
+    queue.push_back(StrTendril::from(html));
+    let _ = tokenizer.feed(&queue);
+    tokenizer.end();
+    tokenizer.sink.found.take()
+}
+
+/// The built manual in `html`: its first tutorial's `validate`
+/// transcripts as its reader's browser shows them, held to their golden,
+/// blessed with `ATOMOS_BLESS=1` and read as a person reads it: the
+/// transcripts' notation -- `? failed`, `[..]`, a step's time -- nowhere,
+/// the terminal's lines as it showed them.
+fn first_tutorial_s_validate_transcripts(html: &Path) {
+    let page = std::fs::read_to_string(html.join("get-started/first-image.html"))
+        .expect("the first tutorial's page is built");
+    let shown: Vec<String> = preformatted(&page)
+        .into_iter()
+        .filter(|block| block.starts_with("$ atomos validate\n"))
+        .collect();
+    assert_eq!(shown.len(), 2, "the valid run and the refused one");
+    atomos_testkit::golden::held(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/golden/transcripts/first-image-validate.txt"
+        ),
+        shown.join("\n"),
     );
 }
 

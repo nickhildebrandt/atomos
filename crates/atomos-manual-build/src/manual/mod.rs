@@ -23,6 +23,7 @@ mod pages;
 mod pictures;
 mod structure;
 pub(crate) mod terminology;
+mod transcripts;
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
