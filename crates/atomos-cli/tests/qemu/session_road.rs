@@ -92,10 +92,19 @@ fn opened_by_typing(machine: &mut Machine, (id, name): (&str, &str)) -> Opening 
 /// put it (after the time and the daemon's name). A failure is an answer:
 /// the wait ends on it at once, and [`opening_read`] fails with its text.
 fn answer_in(said: &str, id: &str) -> Option<String> {
-    let answers = [
-        format!("TESTD opened {id}\t"),
-        format!("TESTD opened failed {id}\t"),
-    ];
+    word_in(
+        said,
+        &[
+            format!("TESTD opened {id}\t"),
+            format!("TESTD opened failed {id}\t"),
+        ],
+    )
+}
+
+/// The first whole line in what the machine `said` that holds one of the
+/// daemon's `answers`, from that word on: wherever on its line the
+/// console's journal put it, after the time and the daemon's name.
+fn word_in(said: &str, answers: &[String]) -> Option<String> {
     said.split_inclusive('\n')
         .filter(|line| line.ends_with('\n'))
         .find_map(|line| {
@@ -156,11 +165,7 @@ fn an_app_is_opened_by_typing_its_name_as_a_person_does_and_again_once_it_ended(
     // keyboard, and the session lets the key go.
     let abandoned = desktop.machine.told(
         "abandon leftctrl",
-        |said| {
-            said.lines()
-                .find(|line| line.starts_with("TESTD abandoned "))
-                .map(str::to_owned)
-        },
+        |said| word_in(said, &["TESTD abandoned ".to_owned()]),
         Timeout::Scenario.duration(),
     );
     assert!(
