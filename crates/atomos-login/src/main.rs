@@ -27,6 +27,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::io::Read as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
