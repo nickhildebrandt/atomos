@@ -261,8 +261,12 @@ PAM):
   by the calls that make them before the one that starts the child, each
   object destroyed on every path (SC-13, [decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
-  each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-18) it relies on. The crate is
+  and, beside it, the mapping of `raw/mm.rs`: one value that owns what
+  `mmap` made, readable and private, of a file nothing can change, lends
+  its bytes as a slice and unmaps it when dropped (SC-20, SC-21, [decision
+  0393](docs/decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+  the owner's F1), each `SAFETY:` comment
+  naming the preconditions (SC-1 to SC-21) it relies on. The crate is
   rustix adopted: taken in, restructured, trimmed to what atomos calls, on
   its libc backend alone, and watched upstream (the owner's decision A-2 of
   2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
