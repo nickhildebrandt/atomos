@@ -12,7 +12,7 @@ use std::marker::PhantomData;
 use std::ptr;
 
 use crate::cvt_p;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::sys as ffi;
 use crate::util;
 
@@ -49,9 +49,9 @@ impl<'a> MemBioSlice<'a> {
     pub(crate) fn new(bytes: &'a [u8]) -> Result<MemBioSlice<'a>, ErrorStack> {
         ffi::init();
         let Ok(length) = c_int::try_from(bytes.len()) else {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::TooLong(
                 "more bytes than a memory BIO counts in a C int",
-            ));
+            )));
         };
         // SAFETY: OS-2: initialised above. OS-6: the BIO reads `length`
         // bytes, all the slice's, in place; OS-3: the lifetime `'a` keeps
@@ -103,6 +103,27 @@ impl MemBio {
         Ok(MemBio(bio))
     }
 
+    /// An empty BIO whose memory OpenSSL cleanses when it frees it, from
+    /// its secure heap where one is set up (`BIO_s_secmem`): for private
+    /// key material, of which no copy is left in freed memory.
+    ///
+    /// # Errors
+    ///
+    /// Where OpenSSL cannot make the BIO.
+    pub(crate) fn new_secret() -> Result<MemBio, ErrorStack> {
+        ffi::init();
+        // SAFETY: OS-2: initialised above. `BIO_s_secmem` answers a static
+        // method table, never null; OS-4: a null BIO is refused by `cvt_p`.
+        let bio = unsafe { cvt_p(ffi::BIO_new(ffi::BIO_s_secmem()))? };
+        Ok(MemBio(bio))
+    }
+
+    /// What was written into the BIO so far, copied into a box that wipes
+    /// it when it goes.
+    pub(crate) fn secret(&self) -> atomos_secret::Bytes {
+        atomos_secret::bytes(self.bytes())
+    }
+
     /// The BIO, for a call that writes into it.
     pub(crate) fn as_ptr(&self) -> *mut ffi::BIO {
         self.0
@@ -131,6 +152,7 @@ mod tests {
     use super::{MemBio, MemBioSlice};
     use crate::pkey::PKey;
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
     #[test]
     fn an_empty_memory_bio_holds_no_bytes() {
         let bio = MemBio::new().expect("a memory BIO");
@@ -140,6 +162,7 @@ mod tests {
         assert_eq!(format!("{slice:?}"), "MemBioSlice");
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: relation.
     #[test]
     fn what_a_writer_writes_into_a_memory_bio_is_what_it_holds_and_reads_back() {
         let key = PKey::generate_ed25519().expect("an Ed25519 key");
@@ -149,6 +172,7 @@ mod tests {
         assert!(read.public_eq(&key));
     }
 
+    /// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
     #[test]
     fn more_bytes_than_a_c_int_counts_are_refused_before_openssl_sees_them() {
         // Zeroed, so the pages are mapped and never written.

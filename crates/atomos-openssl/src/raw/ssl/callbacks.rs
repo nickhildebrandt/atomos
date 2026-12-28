@@ -18,11 +18,10 @@
 //! of the closure is caught at the boundary, refuses the certificate, and
 //! is resumed once OpenSSL has returned (OS-8), as the stream's are.
 
+use core::ffi::{c_int, c_uchar, c_uint, c_void};
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, PoisonError};
-
-use libc::{c_int, c_uchar, c_uint, c_void};
 
 use crate::error::ErrorStack;
 use crate::raw::foreign::ForeignTypeRef;
@@ -75,8 +74,9 @@ fn kept(ssl: &SslRef) -> Option<VerifyCallback> {
     ssl.ex_data(verify_callback_index().ok()?).cloned()
 }
 
-/// The panic the verification of `ssl`, its choice of a protocol or its
-/// reading of a client's hello raised, taken, if one raised one.
+/// The panic the verification of `ssl`, its choice of a protocol, its
+/// reading of a client's hello or QUIC's pre-shared key's callbacks raised,
+/// taken, if one raised one.
 pub(super) fn take_panic(ssl: &SslRef) -> Option<Box<dyn Any + Send>> {
     kept(ssl)
         .and_then(|verifier| verifier.take_panic())
@@ -143,10 +143,20 @@ impl Selector {
     }
 }
 
-/// The panic a session's choice of a protocol or reading of a client's
-/// hello raised, kept in the session until its handshake returns and
-/// resumes it.
+/// The panic a callback of a session raised -- its choice of a protocol,
+/// its reading of a client's hello, QUIC's pre-shared key's -- kept in the
+/// session until the call into OpenSSL returns and resumes it (OS-8).
 pub(super) type CallbackPanic = Mutex<Option<Box<dyn Any + Send>>>;
+
+/// Keeps `panic`, which a callback of `ssl` raised and caught before it
+/// reached OpenSSL, in the session, for the caller of the call into
+/// OpenSSL to resume ([`take_panic`]). Not kept (out of memory), it is
+/// dropped: the callback still answered its refusal, so the handshake
+/// still ends refused.
+pub(super) fn keep_panic(ssl: &mut SslRef, panic: Box<dyn Any + Send>) {
+    let kept: CallbackPanic = Mutex::new(Some(panic));
+    let _kept = callback_panic_index().and_then(|index| ssl.set_ex_data(index, kept));
+}
 
 /// The protocols of `list`, ALPN's wire form (RFC 7301 section 3.1), each
 /// with its length byte: the entries up to the first that is empty or cut
@@ -193,10 +203,7 @@ pub(super) extern "C" fn select_alpn(
         Ok(Ok(chosen)) => chosen,
         Ok(Err(_)) => return ffi::SSL_TLSEXT_ERR_ALERT_FATAL,
         Err(panic) => {
-            let kept: CallbackPanic = Mutex::new(Some(panic));
-            // Not kept (out of memory), the panic is dropped: the handshake
-            // still ends refused.
-            let _kept = callback_panic_index().and_then(|index| ssl.set_ex_data(index, kept));
+            keep_panic(ssl, panic);
             return ffi::SSL_TLSEXT_ERR_ALERT_FATAL;
         }
     };
@@ -269,10 +276,7 @@ pub(super) extern "C" fn client_hello(
         Ok(Ok(())) => ffi::SSL_CLIENT_HELLO_SUCCESS,
         Ok(Err(_)) => refused(),
         Err(panic) => {
-            let kept: CallbackPanic = Mutex::new(Some(panic));
-            // Not kept (out of memory), the panic is dropped: the handshake
-            // still ends refused.
-            let _kept = callback_panic_index().and_then(|index| ssl.set_ex_data(index, kept));
+            keep_panic(ssl, panic);
             refused()
         }
     }

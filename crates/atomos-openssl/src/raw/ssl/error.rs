@@ -8,13 +8,12 @@
 //! call (`SSL_get_error`), with the cause it names -- the stream's error or
 //! OpenSSL's own -- and a handshake that did not finish.
 
+use core::ffi::c_int;
 use std::io;
-
-use libc::c_int;
 
 use crate::error::ErrorStack;
 use crate::raw::sys as ffi;
-use crate::ssl::{MidHandshakeSslStream, SslRef};
+use crate::ssl::SslRef;
 use crate::x509::X509VerifyResult;
 
 /// What an operation on a TLS session met instead of its result.
@@ -160,11 +159,11 @@ pub enum Unfinished<S> {
     SetupFailure(#[source] ErrorStack),
     /// The handshake failed, and the session with it.
     #[error("the TLS handshake failed")]
-    Failure(#[source] MidHandshakeSslStream<S>),
+    Failure(#[source] crate::ssl::MidHandshakeSslStream<S>),
     /// The handshake waits for its stream, which would have blocked; never
     /// returned for a blocking stream.
     #[error("the TLS handshake was interrupted")]
-    WouldBlock(#[source] MidHandshakeSslStream<S>),
+    WouldBlock(#[source] crate::ssl::MidHandshakeSslStream<S>),
 }
 
 /// The verification's verdict on the peer's certificate where it refused
@@ -180,7 +179,7 @@ impl<S> Unfinished<S> {
     /// The session the handshake left, where one was set up: what a
     /// callback of the handshake noted in it is read there.
     #[must_use]
-    pub fn midway(&self) -> Option<&MidHandshakeSslStream<S>> {
+    pub fn midway(&self) -> Option<&crate::ssl::MidHandshakeSslStream<S>> {
         match self {
             Unfinished::Failure(midway) | Unfinished::WouldBlock(midway) => Some(midway),
             Unfinished::SetupFailure(_) => None,
@@ -222,7 +221,9 @@ mod tests {
             .map(io::Error::kind)
     }
 
-    /// Oracle: OpenSSL's `<openssl/sslerr.h>` and `<openssl/ssl.h>` -- a
+    /// Verifies: REQ-CRYPTO-275. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// OpenSSL's `<openssl/sslerr.h>` and `<openssl/ssl.h>` -- a
     /// received alert is the reason `SSL_AD_REASON_OFFSET` and its number
     /// (`SSL_R_SSLV3_ALERT_HANDSHAKE_FAILURE` 1040, `SSL_R_TLSV1_ALERT_
     /// PROTOCOL_VERSION` 1070), an alert's number one byte (RFC 8446
@@ -246,6 +247,7 @@ mod tests {
         assert_eq!(unshared(ffi::SSL_R_UNEXPECTED_EOF_WHILE_READING), None);
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn a_close_notify_is_the_session_closed() {
         let error = outcome(ffi::SSL_ERROR_ZERO_RETURN, None, nothing());
@@ -254,6 +256,7 @@ mod tests {
         assert!(error.source().is_none());
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn a_wait_names_its_direction_and_carries_the_stream_s_error() {
         let read = outcome(
@@ -276,6 +279,7 @@ mod tests {
         assert!(write.would_block());
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_protocol_failure_is_openssl_s_refusal_with_its_errors() {
         let error = outcome(ffi::SSL_ERROR_SSL, None, refusal());
@@ -288,6 +292,7 @@ mod tests {
         assert!(!error.would_block());
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_system_failure_is_the_stream_s_then_openssl_s_then_none() {
         let broken = outcome(
@@ -307,6 +312,7 @@ mod tests {
         assert!(matches!(silent, Error::Stream(None)), "{silent:?}");
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn an_outcome_these_calls_do_not_have_is_named_by_its_number() {
         let error = outcome(4, None, nothing());
@@ -317,6 +323,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn the_stream_s_own_error_is_the_io_error_and_others_are_wrapped() {
         let stream = Error::Stream(Some(io::ErrorKind::ConnectionReset.into()));
@@ -335,6 +342,8 @@ mod tests {
         assert_eq!(silent.kind(), io::ErrorKind::Other);
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
+    ///
     /// A truncation is read through `Read` as the standard library names
     /// an end that came too soon, the session's error under it.
     #[test]

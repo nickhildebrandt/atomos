@@ -15,7 +15,7 @@
 //! atomos's own, not taken from rust-openssl, whose binding offers the call
 //! only through `openssl-sys`, as `unsafe` code.
 
-use libc::c_int;
+use core::ffi::c_int;
 
 use crate::raw::sys as ffi;
 
@@ -28,10 +28,10 @@ use crate::raw::sys as ffi;
 #[error("OpenSSL was built without its thread pool")]
 pub struct Unthreaded;
 
-/// Lifts the limit of the default library context's thread pool to the
-/// widest OpenSSL counts (`u64::MAX`): every thread a computation asks for
-/// is allowed, so that no computation is refused or kept waiting for one
-/// that runs beside it. A limit, never a target: a thread is started only
+/// `OSSL_set_max_threads()` (`openssl/thread.h`): lifts the limit of the
+/// default library context's thread pool to the widest OpenSSL counts
+/// (`u64::MAX`): every thread a computation asks for is allowed, so that no
+/// computation is refused or kept waiting for one that runs beside it. A limit, never a target: a thread is started only
 /// for a computation that asks for one, and ends with it; what bounds them
 /// is each computation's own count (Argon2's lanes). The one form offered:
 /// a lower limit, set process-wide, would refuse the computations of every
@@ -46,7 +46,7 @@ pub fn lift_limit() -> Result<(), Unthreaded> {
     set_max_threads(u64::MAX)
 }
 
-/// `OSSL_set_max_threads()` (`<openssl/thread.h>`, OpenSSL 3.2 and later;
+/// `OSSL_set_max_threads()` (`openssl/thread.h`, OpenSSL 3.2 and later;
 /// `CRYPTO_THREAD_run_once(3)`) for the default library context: how many
 /// threads OpenSSL may run at once for the computations it divides among
 /// threads. Zero allows none, as before any limit is set. Lower limits

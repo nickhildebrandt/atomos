@@ -26,13 +26,12 @@ mod montgomery;
 mod passphrase;
 
 use atomos_openssl::bn::BigNum;
-use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::ec::EcGroup;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{HasPublic, Id, PKey, PKeyRef, Private, Public};
-use atomos_openssl::rsa::{self, Padding};
+use atomos_openssl::rsa::Padding;
 use atomos_openssl::sign::{Signer, Verifier};
-use atomos_secret::Zeroize as _;
 use atomos_secret::{SecretBox, SecretString};
 
 use crate::Refused;
@@ -114,15 +113,11 @@ const EXPONENT: [u8; 3] = [1, 0, 1];
 fn kind_of<T: HasPublic>(key: &PKeyRef<T>) -> Option<Kind> {
     match key.id() {
         Id::ED25519 => Some(Kind::Ed25519),
-        Id::EC => key
-            .ec_key()
-            .ok()
-            .filter(|ec| ec.group().curve_name() == Some(Nid::SECP384R1))
-            .map(|_| Kind::EcdsaP384),
+        Id::EC => (key.ec_curve() == Some(Nid::SECP384R1)).then_some(Kind::EcdsaP384),
         Id::RSA => key
-            .rsa()
+            .rsa_public_exponent()
             .ok()
-            .filter(|rsa| rsa.public_exponent().to_vec() == EXPONENT)
+            .filter(|exponent| exponent.to_vec() == EXPONENT)
             .and_then(|_| RsaBits::of(key.bits()))
             .map(Kind::Rsa),
         _ => None,
@@ -154,10 +149,11 @@ impl PrivateKey {
     pub fn generate(kind: Kind) -> Result<Self, Refused> {
         let key = match kind {
             Kind::Ed25519 => PKey::generate_ed25519()?,
-            Kind::EcdsaP384 => PKey::from_ec_key(EcKey::generate(&*EcGroup::from_curve_name(
-                Nid::SECP384R1,
-            )?)?)?,
-            Kind::Rsa(bits) => PKey::from_rsa(rsa::Rsa::generate(bits.bits())?)?,
+            Kind::EcdsaP384 => {
+                let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
+                PKey::generate_ec(&group)?
+            }
+            Kind::Rsa(bits) => PKey::generate_rsa(bits.bits())?,
         };
         Ok(Self { key })
     }
@@ -183,13 +179,12 @@ impl PrivateKey {
         if self.kind() != Some(Kind::Ed25519) {
             return Err(Refused::policy("only an Ed25519 key has a seed"));
         }
-        let mut raw = self.key.raw_private_key()?;
+        let raw = self.key.raw_private_key()?;
         let seed = SecretBox::init_with_mut(|seed: &mut [u8; SEED]| {
-            for (to, from) in seed.iter_mut().zip(&raw) {
+            for (to, from) in seed.iter_mut().zip(raw.expose_secret()) {
                 *to = *from;
             }
         });
-        raw.zeroize();
         Ok(seed)
     }
 
@@ -211,10 +206,10 @@ impl PrivateKey {
     ///
     /// [`Refused`] where OpenSSL would not write it.
     pub fn pem(&self) -> Result<SecretString, Refused> {
-        let mut written = self.key.private_key_to_pem_pkcs8()?;
-        let pem = SecretString::from(String::from_utf8_lossy(&written).into_owned());
-        written.zeroize();
-        Ok(pem)
+        let written = self.key.private_key_to_pem_pkcs8()?;
+        Ok(SecretString::from(
+            String::from_utf8_lossy(written.expose_secret()).into_owned(),
+        ))
     }
 
     /// A P-384 key in SEC 1's form (`ECPrivateKey`, its curve named), PEM
@@ -232,10 +227,10 @@ impl PrivateKey {
                 "only a P-384 key is written in SEC 1's form",
             ));
         }
-        let mut written = self.key.private_key_to_pem_traditional()?;
-        let pem = SecretString::from(String::from_utf8_lossy(&written).into_owned());
-        written.zeroize();
-        Ok(pem)
+        let written = self.key.private_key_to_pem_traditional()?;
+        Ok(SecretString::from(
+            String::from_utf8_lossy(written.expose_secret()).into_owned(),
+        ))
     }
 
     /// What the key is, where the policy names its kind; `None` for one it
@@ -364,9 +359,8 @@ impl PublicKey {
     /// [`Refused`] where OpenSSL would not make one of the two.
     pub fn rsa(modulus: &[u8], exponent: &[u8]) -> Result<Self, Refused> {
         let (modulus, exponent) = (BigNum::from_slice(modulus)?, BigNum::from_slice(exponent)?);
-        let rsa = rsa::Rsa::from_public_components(modulus, exponent)?;
         Ok(Self {
-            key: PKey::from_rsa(rsa)?,
+            key: PKey::public_key_from_rsa_components(&modulus, &exponent)?,
         })
     }
 
@@ -374,8 +368,9 @@ impl PublicKey {
     /// of an RSA key; `None` for a key of another kind.
     #[must_use]
     pub fn rsa_components(&self) -> Option<(Vec<u8>, Vec<u8>)> {
-        let rsa = self.key.rsa().ok()?;
-        Some((rsa.modulus().to_vec(), rsa.public_exponent().to_vec()))
+        let modulus = self.key.rsa_modulus().ok()?;
+        let exponent = self.key.rsa_public_exponent().ok()?;
+        Some((modulus.to_vec(), exponent.to_vec()))
     }
 
     /// An RSA key as PKCS #1 writes it (RFC 8017, A.1.1): the DER of a
@@ -505,7 +500,7 @@ impl PublicKey {
         message: &[u8],
         signature: &[u8],
     ) -> Result<bool, Refused> {
-        if self.key.ec_key()?.group().curve_name() != Some(curve.nid()) {
+        if self.key.ec_curve() != Some(curve.nid()) {
             return Err(Refused::policy("the key is not on the curve named"));
         }
         Ok(self.verified_named(Algorithm::Ecdsa(curve.sha2()), message, signature)?)
@@ -536,12 +531,7 @@ impl PublicKey {
         if self.key.id() != Id::EC {
             return Err(Unverifiable::Kind("elliptic-curve"));
         }
-        let named = self
-            .key
-            .ec_key()
-            .map_err(Refused::from)?
-            .group()
-            .curve_name();
+        let named = self.key.ec_curve();
         FOREIGN_SIGNATURES
             .curves
             .iter()

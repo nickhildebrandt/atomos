@@ -31,7 +31,8 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::ptr;
 
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
+use crate::ossl_param::OsslParamBuilder;
 use crate::pkey::{HasPrivate, HasPublic, PKeyRef};
 use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
@@ -65,16 +66,15 @@ impl fmt::Debug for Deriver<'_> {
     }
 }
 
-#[expect(
-    clippy::len_without_is_empty,
-    reason = "the length of a secret to come, which is never empty"
-)]
 impl<'a> Deriver<'a> {
-    /// A deriver with the private key `key` (`EVP_PKEY_derive_init`).
+    /// `EVP_PKEY_CTX_new()` and `EVP_PKEY_derive_init()` (`openssl/evp.h`): a
+    /// deriver with the private key `key`.
     ///
     /// # Errors
     ///
     /// If the key's kind agrees on no secret.
+    #[doc(alias = "EVP_PKEY_CTX_new")]
+    #[doc(alias = "EVP_PKEY_derive_init")]
     pub fn new<T>(key: &'a PKeyRef<T>) -> Result<Deriver<'a>, ErrorStack>
     where
         T: HasPrivate,
@@ -92,11 +92,13 @@ impl<'a> Deriver<'a> {
         Ok(deriver)
     }
 
-    /// Sets the peer's public key `key` (`EVP_PKEY_derive_set_peer`).
+    /// `EVP_PKEY_derive_set_peer()` (`openssl/evp.h`): sets the peer's public
+    /// key `key`.
     ///
     /// # Errors
     ///
     /// If the peer's key is not of the private key's kind or group.
+    #[doc(alias = "EVP_PKEY_derive_set_peer")]
     pub fn set_peer<T>(&mut self, key: &'a PKeyRef<T>) -> Result<(), ErrorStack>
     where
         T: HasPublic,
@@ -108,25 +110,33 @@ impl<'a> Deriver<'a> {
     }
 
     /// Asks for a finite-field Diffie-Hellman secret written as the
-    /// group's full length, its leading zeros kept
-    /// (`EVP_PKEY_CTX_set_dh_pad`), as the Secret Service's transfer reads
-    /// it ([`crate::secret_service`]).
+    /// group's full length, its leading zeros kept (the exchange's
+    /// parameter `pad`, `EVP_PKEY_CTX_set_params`), as the Secret Service's
+    /// transfer reads it ([`crate::secret_service`]). An exchange of
+    /// another kind of key takes no such parameter and lets it pass.
     ///
     /// # Errors
     ///
-    /// If the key is no Diffie-Hellman key.
+    /// If OpenSSL cannot build or set the parameter.
     pub(crate) fn set_dh_pad(&mut self) -> Result<(), ErrorStack> {
-        // SAFETY: OS-3: the context is live and reached through `&mut`.
-        cvt(unsafe { ffi::EVP_PKEY_CTX_set_dh_pad(self.context, 1) })?;
+        let mut builder = OsslParamBuilder::new()?;
+        builder.add_uint(c"pad", 1)?;
+        let params = builder.finish()?;
+        // SAFETY: OS-3: the context is live and reached through `&mut`; the
+        // parameters are live for the call, and OpenSSL copies what it
+        // keeps of them.
+        cvt(unsafe { ffi::EVP_PKEY_CTX_set_params(self.context, params.as_ptr()) })?;
         Ok(())
     }
 
-    /// The length of the shared secret, as OpenSSL asks for it.
+    /// `EVP_PKEY_derive()` (`openssl/evp.h`), with no buffer: the length of
+    /// the shared secret, as OpenSSL asks for it.
     ///
     /// # Errors
     ///
     /// If no peer was set.
-    pub fn len(&mut self) -> Result<usize, ErrorStack> {
+    #[doc(alias = "EVP_PKEY_derive")]
+    pub(crate) fn len(&mut self) -> Result<usize, ErrorStack> {
         let mut length = 0;
         // SAFETY: OS-3: the context is live and reached through `&mut`.
         // OS-6: a null buffer asks for the length alone, which OpenSSL
@@ -135,16 +145,20 @@ impl<'a> Deriver<'a> {
         Ok(length)
     }
 
-    /// Writes the shared secret into `buffer`, and returns its length.
+    /// `EVP_PKEY_derive()` (`openssl/evp.h`): writes the shared secret into
+    /// `buffer`, a secret's memory of the caller's own, and returns its
+    /// length; nothing of it is copied elsewhere.
     ///
     /// # Errors
     ///
-    /// If `buffer` is shorter than [`Deriver::len`], or no peer was set.
+    /// [`Refusal::ShortBuffer`] if `buffer` is shorter than [`Deriver::len`],
+    /// or OpenSSL's error stack if no peer was set.
+    #[doc(alias = "EVP_PKEY_derive")]
     pub fn derive(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorStack> {
         if buffer.len() < self.len()? {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::ShortBuffer(
                 "a shared secret's output buffer is shorter than OpenSSL asks for",
-            ));
+            )));
         }
         let mut length = buffer.len();
         // SAFETY: OS-3: the context is live and reached through `&mut`.
@@ -158,17 +172,17 @@ impl<'a> Deriver<'a> {
 #[cfg(test)]
 mod tests {
     use super::Deriver;
-    use crate::ec::{EcGroup, EcKey};
+    use crate::ec::EcGroup;
     use crate::nid::Nid;
     use crate::pkey::{PKey, Private};
-    use crate::rsa::Rsa;
 
     /// A P-256 key, made anew.
     fn p256() -> PKey<Private> {
         let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a PKey")
+        PKey::generate_ec(&group).expect("a key")
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: relation.
     #[test]
     fn both_sides_of_ecdh_derive_the_same_secret() {
         let (ours, theirs) = (p256(), p256());
@@ -187,6 +201,7 @@ mod tests {
         assert_eq!(format!("{deriver:?}"), "Deriver { .. }");
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: state-transition. Oracle: specification.
     #[test]
     fn without_a_peer_no_secret_is_derived() {
         let key = p256();
@@ -195,9 +210,10 @@ mod tests {
         assert!(deriver.derive(&mut [0; 32]).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_that_agrees_on_nothing_and_a_peer_of_another_kind_are_refused() {
-        let rsa = PKey::from_rsa(Rsa::generate(2048).expect("a key")).expect("a PKey");
+        let rsa = PKey::generate_rsa(2048).expect("a key");
         assert!(Deriver::new(&rsa).is_err());
         let key = PKey::generate_x25519().expect("X25519");
         let ed25519 = PKey::generate_ed25519().expect("Ed25519");
@@ -205,6 +221,7 @@ mod tests {
         assert!(deriver.set_peer(&ed25519).is_err());
     }
 
+    /// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
     #[test]
     fn a_buffer_shorter_than_the_secret_is_refused_and_not_written_past() {
         let (ours, theirs) = (

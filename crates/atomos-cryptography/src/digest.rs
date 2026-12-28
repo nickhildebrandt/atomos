@@ -271,6 +271,15 @@ impl Hashing {
     pub fn finish(self) -> [u8; SHA256] {
         self.state.finish()
     }
+
+    /// The digest of everything fed in, and the digest started again, of
+    /// nothing yet and of what it was of, on the state it holds: for a
+    /// caller that digests many short inputs in turn -- a verity tree's
+    /// blocks -- with one state for all, none made or freed per input.
+    #[must_use]
+    pub fn finish_reset(&mut self) -> [u8; SHA256] {
+        self.state.finish_reset()
+    }
 }
 
 /// How much a stream is read at once to be hashed ([`Hashing::update_from`],
@@ -1167,6 +1176,24 @@ mod tests {
         }
         let (fastest, median) = summary(&floor);
         println!("in memory, no read\t{fastest:.1}\t{median:.1}");
+    }
+
+    /// Technique: known answer, each input in turn on one state started
+    /// again after each, then back; oracle: FIPS 180-2's SHA-256 of each
+    /// input alone, and of nothing after the last.
+    #[test]
+    fn a_digest_finished_and_started_again_answers_each_input_alone() {
+        let mut kept = Hashing::standard(Standard::DmVerity);
+        for (input, expected) in KNOWN.iter().chain(KNOWN.iter().rev()) {
+            kept.update(input);
+            assert_eq!(hex::encode(kept.finish_reset()), *expected);
+        }
+        assert_eq!(
+            format!("{kept:?}"),
+            "Hashing(Standard(DmVerity))",
+            "started again, it is of what it was of"
+        );
+        assert_eq!(kept.finish(), content(b""));
     }
 
     #[test]

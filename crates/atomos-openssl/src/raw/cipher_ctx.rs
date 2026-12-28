@@ -14,7 +14,7 @@ use std::ffi::{c_int, c_uchar, c_ulong};
 use std::{fmt, ptr};
 
 use crate::cipher::CipherRef;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
 use crate::{cvt, cvt_p};
@@ -54,10 +54,29 @@ type Initialise = unsafe extern "C" fn(
     *const c_uchar,
 ) -> c_int;
 
+/// The refusal of a key of another length than the cipher's.
+pub(crate) const OTHER_KEY: Refusal =
+    Refusal::WrongLength("a key of another length than the cipher's");
+
+/// The refusal of an IV of another length than the cipher's.
+pub(crate) const OTHER_IV: Refusal =
+    Refusal::WrongLength("an IV of another length than the cipher's");
+
+/// The refusal of an output shorter than the cipher's block, which the
+/// last block may fill.
+const SHORTER_THAN_A_BLOCK: Refusal =
+    Refusal::ShortBuffer("an output shorter than the cipher's block");
+
+/// The length of the tag of every AEAD cipher the crate offers, whole:
+/// GCM's and GCM-SIV's (SP 800-38D section 5.2.1.2, RFC 8452 section 4),
+/// SIV's V (RFC 5297 section 2.6) and Poly1305's (RFC 8439 section 2.8),
+/// 16 bytes each.
+pub(crate) const AEAD_TAG_LENGTH: usize = 16;
+
 /// A length handed to OpenSSL as a C `int`; refused where it does not fit
 /// (OS-6).
 fn c_length(length: usize, what: &'static str) -> Result<c_int, ErrorStack> {
-    c_int::try_from(length).map_err(|_| ErrorStack::internal_error(what))
+    c_int::try_from(length).map_err(|_| ErrorStack::refused(Refusal::TooLong(what)))
 }
 
 /// A length OpenSSL answered as a C `int`, never negative; were it, none.
@@ -66,11 +85,13 @@ fn answered(length: c_int) -> usize {
 }
 
 impl CipherCtx {
-    /// A new context, of no cipher yet (`EVP_CIPHER_CTX_new`).
+    /// `EVP_CIPHER_CTX_new()` (`openssl/evp.h`): a new context, of no cipher
+    /// yet.
     ///
     /// # Errors
     ///
     /// Where OpenSSL cannot make the context.
+    #[doc(alias = "EVP_CIPHER_CTX_new")]
     pub fn new() -> Result<Self, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2: initialised above. OS-4: a null answer is refused by
@@ -83,14 +104,16 @@ impl CipherCtx {
 }
 
 impl CipherCtxRef {
-    /// Readies the context to encrypt (`EVP_EncryptInit_ex`): with the
-    /// cipher, the key and the IV given, each of which may come in a later
-    /// call (a cipher first, then a key and IV of lengths set between).
+    /// `EVP_EncryptInit_ex()` (`openssl/evp.h`): readies the context to
+    /// encrypt: with the cipher, the key and the IV given, each of which may
+    /// come in a later call (a cipher first, then a key and IV of lengths set
+    /// between).
     ///
     /// # Errors
     ///
     /// Where a key or an IV is given before any cipher, either is shorter
     /// than the cipher's, or OpenSSL refuses.
+    #[doc(alias = "EVP_EncryptInit_ex")]
     pub fn encrypt_init(
         &mut self,
         cipher: Option<&CipherRef>,
@@ -100,12 +123,13 @@ impl CipherCtxRef {
         self.cipher_init(cipher, key, iv, ffi::EVP_EncryptInit_ex)
     }
 
-    /// Readies the context to decrypt (`EVP_DecryptInit_ex`), as
-    /// [`encrypt_init`](Self::encrypt_init) readies it to encrypt.
+    /// `EVP_DecryptInit_ex()` (`openssl/evp.h`): readies the context to
+    /// decrypt, as [`encrypt_init`](Self::encrypt_init) readies it to encrypt.
     ///
     /// # Errors
     ///
     /// As [`encrypt_init`](Self::encrypt_init)'s.
+    #[doc(alias = "EVP_DecryptInit_ex")]
     pub fn decrypt_init(
         &mut self,
         cipher: Option<&CipherRef>,
@@ -130,20 +154,16 @@ impl CipherCtxRef {
                 Some(cipher) => (cipher.key_length(), cipher.iv_length()),
                 None => (self.key_length()?, self.iv_length()?),
             };
-            if key.is_some_and(|key| key.len() < key_length) {
-                return Err(ErrorStack::internal_error(
-                    "a key shorter than the cipher's",
-                ));
+            if key.is_some_and(|key| key.len() != key_length) {
+                return Err(ErrorStack::refused(OTHER_KEY));
             }
-            if iv.is_some_and(|iv| iv.len() < iv_length) {
-                return Err(ErrorStack::internal_error(
-                    "an IV shorter than the cipher's",
-                ));
+            if iv.is_some_and(|iv| iv.len() != iv_length) {
+                return Err(ErrorStack::refused(OTHER_IV));
             }
         }
         // SAFETY: OS-3: the context is borrowed mutably, and the cipher,
         // where given, is live, for the call. OS-6: OpenSSL reads the key
-        // and the IV, where given, as the cipher's lengths, which they hold
+        // and the IV, where given, as the cipher's lengths, which they are
         // (checked above); null leaves each as it is. No engine (null).
         unsafe {
             cvt(initialise(
@@ -163,9 +183,7 @@ impl CipherCtxRef {
         // its cipher, borrowed, or null where it has none.
         let cipher = unsafe { ffi::EVP_CIPHER_CTX_get0_cipher(self.as_ptr()) };
         if cipher.is_null() {
-            return Err(ErrorStack::internal_error(
-                "a cipher context of no cipher yet: give it one first",
-            ));
+            return Err(ErrorStack::refused(Refusal::NoCipher));
         }
         Ok(cipher)
     }
@@ -210,7 +228,7 @@ impl CipherCtxRef {
     /// # Errors
     ///
     /// Where the context has no cipher yet.
-    pub fn block_size(&self) -> Result<usize, ErrorStack> {
+    pub(crate) fn block_size(&self) -> Result<usize, ErrorStack> {
         self.cipher()?;
         // SAFETY: OS-3: the context is live for the call.
         Ok(answered(unsafe {
@@ -224,7 +242,7 @@ impl CipherCtxRef {
     /// # Errors
     ///
     /// Where the context has no cipher yet.
-    pub fn key_length(&self) -> Result<usize, ErrorStack> {
+    pub(crate) fn key_length(&self) -> Result<usize, ErrorStack> {
         self.cipher()?;
         // SAFETY: OS-3: the context is live for the call.
         Ok(answered(unsafe {
@@ -238,7 +256,7 @@ impl CipherCtxRef {
     /// # Errors
     ///
     /// Where the context has no cipher yet.
-    pub fn iv_length(&self) -> Result<usize, ErrorStack> {
+    pub(crate) fn iv_length(&self) -> Result<usize, ErrorStack> {
         self.cipher()?;
         // SAFETY: OS-3: the context is live for the call.
         Ok(answered(unsafe {
@@ -246,15 +264,34 @@ impl CipherCtxRef {
         }))
     }
 
-    /// Writes the authentication tag of an AEAD cipher's encryption into
-    /// `tag`, as many bytes as it holds (`EVP_CTRL_AEAD_GET_TAG`); called
-    /// after the encryption was finished.
+    /// The length of `tag` as OpenSSL counts it, where it is the whole tag
+    /// of the context's AEAD cipher, [`AEAD_TAG_LENGTH`] bytes: a tag cut
+    /// short would be checked as short (`EVP_CTRL_AEAD_SET_TAG` takes 1 to
+    /// 16 bytes of GCM's) and a forger's chance grow with every byte cut, so
+    /// one binding holds one standard -- the whole tag, as ChaCha20-Poly1305
+    /// and RFC 5116's `AEAD_AES_256_GCM` take it.
+    fn whole_tag(&self, tag: &[u8]) -> Result<c_int, ErrorStack> {
+        let aead = self.flags()? & ffi::EVP_CIPH_FLAG_AEAD_CIPHER as c_ulong != 0;
+        if !aead || tag.len() != AEAD_TAG_LENGTH {
+            return Err(ErrorStack::refused(Refusal::WrongLength(
+                "a tag of another length than its cipher's",
+            )));
+        }
+        c_length(tag.len(), "a tag longer than OpenSSL counts in a C int")
+    }
+
+    /// `EVP_CIPHER_CTX_ctrl()` (`openssl/evp.h`): writes the authentication tag
+    /// of an AEAD cipher's encryption into `tag`, which is as long as the
+    /// cipher's tag (`EVP_CTRL_AEAD_GET_TAG`); called after the encryption was
+    /// finished.
     ///
     /// # Errors
     ///
-    /// Where the cipher has no tag of that length, or is no AEAD cipher.
+    /// [`Refusal::WrongLength`] for a buffer of another length than the
+    /// cipher's tag, or a cipher that is no AEAD one.
+    #[doc(alias = "EVP_CIPHER_CTX_ctrl")]
     pub fn tag(&self, tag: &mut [u8]) -> Result<(), ErrorStack> {
-        let length = c_length(tag.len(), "a tag longer than OpenSSL counts in a C int")?;
+        let length = self.whole_tag(tag)?;
         // SAFETY: OS-3: the context is live for the call. OS-6: OpenSSL
         // writes `length` bytes, the buffer's own, or refuses a length its
         // cipher has no tag of.
@@ -269,14 +306,17 @@ impl CipherCtxRef {
         Ok(())
     }
 
-    /// Sets the authentication tag an AEAD cipher's decryption is checked
-    /// against (`EVP_CTRL_AEAD_SET_TAG`).
+    /// `EVP_CIPHER_CTX_ctrl()` (`openssl/evp.h`): sets the authentication tag
+    /// an AEAD cipher's decryption is checked against, the whole tag
+    /// (`EVP_CTRL_AEAD_SET_TAG`).
     ///
     /// # Errors
     ///
-    /// Where the cipher has no tag of that length, or is no AEAD cipher.
+    /// [`Refusal::WrongLength`] for a tag of another length than the
+    /// cipher's, or a cipher that is no AEAD one.
+    #[doc(alias = "EVP_CIPHER_CTX_ctrl")]
     pub fn set_tag(&mut self, tag: &[u8]) -> Result<(), ErrorStack> {
-        let length = c_length(tag.len(), "a tag longer than OpenSSL counts in a C int")?;
+        let length = self.whole_tag(tag)?;
         // SAFETY: OS-3: the context is borrowed mutably for the call. OS-6:
         // OpenSSL copies `length` bytes, the slice's own, and writes none
         // (the header's pointer is not `const` for the controls that do).
@@ -291,15 +331,16 @@ impl CipherCtxRef {
         Ok(())
     }
 
-    /// Runs `input` through the cipher (`EVP_CipherUpdate`), writing into
-    /// `output` and answering how many bytes it wrote; without an output,
-    /// an AEAD cipher takes `input` as additional authenticated data.
+    /// `EVP_CipherUpdate()` (`openssl/evp.h`): runs `input` through the cipher,
+    /// writing into `output` and answering how many bytes it wrote; without an
+    /// output, an AEAD cipher takes `input` as additional authenticated data.
     ///
     /// # Errors
     ///
     /// Where `output` is shorter than the cipher may write for `input` (the
     /// input and a block), no output is given to a cipher that is no AEAD
     /// one, the context has no cipher yet, or OpenSSL refuses.
+    #[doc(alias = "EVP_CipherUpdate")]
     pub fn cipher_update(
         &mut self,
         input: &[u8],
@@ -312,16 +353,16 @@ impl CipherCtxRef {
         match &output {
             Some(output) => {
                 if output.len() < self.output_size(input, input_length)? {
-                    return Err(ErrorStack::internal_error(
+                    return Err(ErrorStack::refused(Refusal::ShortBuffer(
                         "an output shorter than the cipher may write",
-                    ));
+                    )));
                 }
             }
             None => {
                 if self.flags()? & ffi::EVP_CIPH_FLAG_AEAD_CIPHER as c_ulong == 0 {
-                    return Err(ErrorStack::internal_error(
+                    return Err(ErrorStack::refused(Refusal::Unsupported(
                         "no output for a cipher that takes no authenticated data",
-                    ));
+                    )));
                 }
             }
         }
@@ -344,13 +385,15 @@ impl CipherCtxRef {
         Ok(answered(written))
     }
 
-    /// [`cipher_update`](Self::cipher_update) into the end of `output`,
-    /// which grows by what the cipher wrote.
+    /// `EVP_CipherUpdate()` (`openssl/evp.h`):
+    /// [`cipher_update`](Self::cipher_update) into the end of `output`, which
+    /// grows by what the cipher wrote.
     ///
     /// # Errors
     ///
     /// As [`cipher_update`](Self::cipher_update)'s; `output` is then as it
     /// was.
+    #[doc(alias = "EVP_CipherUpdate")]
     pub fn cipher_update_vec(
         &mut self,
         input: &[u8],
@@ -367,22 +410,23 @@ impl CipherCtxRef {
         updated
     }
 
-    /// Finishes the encryption or decryption (`EVP_CipherFinal`), writing
-    /// what remains -- a padded last block -- at the start of `output` and
-    /// answering how many bytes it wrote; a decryption with an AEAD cipher
-    /// is checked against its tag here. An output of a caller's own -- a
-    /// secret's memory -- is written in place, and nothing of it is copied.
+    /// `EVP_CipherFinal()` (`openssl/evp.h`): finishes the encryption or
+    /// decryption, writing what remains -- a padded last block -- at the
+    /// start of `output` and answering how many bytes it wrote; a decryption
+    /// with an AEAD cipher is checked against its tag here. An output of a
+    /// caller's own -- a secret's memory -- is written in place, and nothing
+    /// of it is copied.
     ///
     /// # Errors
     ///
-    /// Where `output` is shorter than a block, the padding or the tag does
-    /// not check, or the context has no cipher yet; nothing is written then.
+    /// [`Refusal::ShortBuffer`] where `output` is shorter than a block, or
+    /// OpenSSL's error stack where the padding or the tag does not check, or
+    /// the context has no cipher yet; nothing is written then.
+    #[doc(alias = "EVP_CipherFinal")]
     pub fn cipher_final(&mut self, output: &mut [u8]) -> Result<usize, ErrorStack> {
         let block_size = self.block_size()?;
         if output.len() < block_size {
-            return Err(ErrorStack::internal_error(
-                "an output shorter than the cipher's block",
-            ));
+            return Err(ErrorStack::refused(SHORTER_THAN_A_BLOCK));
         }
         let mut written = 0;
         // SAFETY: OS-3: the context is borrowed mutably for the call. OS-6:
@@ -392,13 +436,15 @@ impl CipherCtxRef {
         Ok(answered(written).min(block_size))
     }
 
-    /// [`cipher_final`](Self::cipher_final) into the end of `output`, which
+    /// `EVP_CipherFinal()` (`openssl/evp.h`), as
+    /// [`cipher_final`](Self::cipher_final), into the end of `output`, which
     /// grows by what the cipher wrote.
     ///
     /// # Errors
     ///
     /// As [`cipher_final`](Self::cipher_final)'s; `output` is then as it
     /// was.
+    #[doc(alias = "EVP_CipherFinal")]
     pub fn cipher_final_vec(&mut self, output: &mut Vec<u8>) -> Result<usize, ErrorStack> {
         let base = output.len();
         output.resize(base + self.block_size()?, 0);
@@ -412,8 +458,9 @@ impl CipherCtxRef {
 mod tests {
     use std::ffi::c_int;
 
-    use super::{CipherCtx, c_length};
+    use super::{CipherCtx, OTHER_IV, OTHER_KEY, SHORTER_THAN_A_BLOCK, c_length};
     use crate::cipher::Cipher;
+    use crate::error::Refusal;
 
     /// SP 800-38A's F.2.1, CBC-AES128.Encrypt: its key, IV, two blocks of
     /// plaintext and their ciphertext, in hexadecimal.
@@ -428,12 +475,11 @@ mod tests {
         hex::decode(text).expect("hexadecimal")
     }
 
+    /// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
+    ///
     /// The last block is written into a slice of the caller's own, at its
     /// start, where it holds a block; one byte less is refused before
-    /// OpenSSL is called, and the slice left as it was (boundary values of
-    /// the output's length).
-    ///
-    /// Verifies: OS-6
+    /// OpenSSL is called, by its kind, and the slice left as it was.
     #[test]
     fn the_last_block_is_written_into_a_slice_that_holds_a_block() {
         let cipher = Cipher::fetch(c"AES-128-CBC").expect("AES-128-CBC");
@@ -452,10 +498,9 @@ mod tests {
         );
         let mut short = [0_u8; 15];
         let refused = context.cipher_final(&mut short).expect_err("short");
-        assert!(
-            refused
-                .to_string()
-                .contains("shorter than the cipher's block"),
+        assert_eq!(
+            refused.refusal(),
+            Some(SHORTER_THAN_A_BLOCK),
             "{}",
             atomos_error::said(&refused)
         );
@@ -464,6 +509,7 @@ mod tests {
         assert_eq!(&out[..32], &sealed[..]);
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn aes_128_cbc_encrypts_sp_800_38a_s_blocks_and_decrypts_them_back() {
         let cipher = Cipher::fetch(c"AES-128-CBC").expect("AES-128-CBC");
@@ -494,6 +540,7 @@ mod tests {
         assert_eq!(context.block_size().expect("a block size"), 16);
     }
 
+    /// Verifies: REQ-CRYPTO-268, OS-6. Technique: partition. Oracle: specification.
     #[test]
     fn bad_padding_is_refused_and_the_output_left_as_it_was() {
         let cipher = Cipher::fetch(c"AES-128-CBC").expect("AES-128-CBC");
@@ -514,6 +561,7 @@ mod tests {
         assert_eq!(opened, before);
     }
 
+    /// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
     #[test]
     fn an_output_shorter_than_the_cipher_may_write_is_refused_before_openssl_writes() {
         let cipher = Cipher::fetch(c"AES-256-CBC").expect("AES-256-CBC");
@@ -526,7 +574,7 @@ mod tests {
             .cipher_update(&[0; 17], Some(&mut output))
             .expect_err("refused: 17 bytes and a block need 33");
         assert!(
-            refused.to_string().contains("an output shorter"),
+            matches!(refused.refusal(), Some(Refusal::ShortBuffer(_))),
             "{}",
             atomos_error::said(&refused)
         );
@@ -537,6 +585,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-275, OS-6. Technique: partition. Oracle: specification.
     #[test]
     fn no_output_is_refused_for_a_cipher_that_takes_no_authenticated_data() {
         let cipher = Cipher::fetch(c"AES-256-CBC").expect("AES-256-CBC");
@@ -546,12 +595,13 @@ mod tests {
             .expect("ready to encrypt");
         let refused = context.cipher_update(&[0; 32], None).expect_err("refused");
         assert!(
-            refused.to_string().contains("no output for a cipher"),
+            matches!(refused.refusal(), Some(Refusal::Unsupported(_))),
             "{}",
             atomos_error::said(&refused)
         );
     }
 
+    /// Verifies: REQ-CRYPTO-268, REQ-CRYPTO-271. Technique: partition. Oracle: relation.
     #[test]
     fn aes_256_gcm_binds_its_authenticated_data_and_tag() {
         let cipher = Cipher::fetch(c"AES-256-GCM").expect("AES-256-GCM");
@@ -589,35 +639,97 @@ mod tests {
         assert!(context.tag(&mut [0; 17]).is_err(), "no tag of 17 bytes");
     }
 
+    /// Verifies: REQ-CRYPTO-271. Technique: boundary. Oracle: specification.
+    ///
+    /// One binding, one standard for an AEAD tag: the whole tag (archreview-r91
+    /// Q2-2 (i)). Inputs: boundary (0, 1, 15, 16, 17 bytes; each AEAD cipher
+    /// the crate offers, and one that is none). Decided by: RFC 5116 section 5.1
+    /// and 5.2 (`AEAD_AES_128_GCM`'s and `AEAD_AES_256_GCM`'s tag is 16 octets),
+    /// RFC 8439 section 2.8 (Poly1305's is 16), RFC 5297 section 2.6 (SIV's V
+    /// is 16).
     #[test]
-    fn a_key_or_iv_shorter_than_the_cipher_s_is_refused() {
+    fn a_tag_is_taken_and_written_whole_alone() {
+        let key = [1_u8; 64];
+        for (name, key_length, nonce) in [
+            (c"AES-128-GCM", 16, &[2_u8; 12][..]),
+            (c"AES-256-GCM", 32, &[2; 12]),
+            (c"ChaCha20-Poly1305", 32, &[2; 12]),
+            (c"AES-128-SIV", 32, &[]),
+        ] {
+            let cipher = Cipher::fetch(name).expect("the cipher");
+            let nonce = (!nonce.is_empty()).then_some(nonce);
+            let mut context = CipherCtx::new().expect("a context");
+            context
+                .decrypt_init(Some(&cipher), Some(&key[..key_length]), nonce)
+                .expect("ready to decrypt");
+            for length in [0, 1, 15, 17] {
+                let refused = context.set_tag(&vec![0; length]).expect_err("refused");
+                assert!(
+                    matches!(refused.refusal(), Some(Refusal::WrongLength(_))),
+                    "{name:?} {length}"
+                );
+                let refused = context.tag(&mut vec![0; length]).expect_err("refused");
+                assert!(
+                    matches!(refused.refusal(), Some(Refusal::WrongLength(_))),
+                    "{name:?} {length}"
+                );
+            }
+            context.set_tag(&[0; 16]).expect("the whole tag");
+        }
+        let cipher = Cipher::fetch(c"AES-128-CBC").expect("AES-128-CBC");
+        let mut context = CipherCtx::new().expect("a context");
+        context
+            .encrypt_init(Some(&cipher), Some(&key[..16]), Some(&[0; 16]))
+            .expect("ready");
+        let refused = context.set_tag(&[0; 16]).expect_err("no AEAD cipher");
+        assert!(matches!(refused.refusal(), Some(Refusal::WrongLength(_))));
+    }
+
+    /// Verifies: REQ-CRYPTO-271, OS-6. Technique: boundary. Oracle: specification.
+    ///
+    /// A key or an IV of another length than the cipher's -- shorter,
+    /// which OpenSSL would read past, or longer, whose rest it would leave
+    /// unread -- is refused before OpenSSL reads either; the cipher's own
+    /// lengths are taken. Inputs: boundary values (length - 1, length,
+    /// length + 1).
+    #[test]
+    fn a_key_or_iv_of_another_length_than_the_cipher_s_is_refused() {
         let cipher = Cipher::fetch(c"AES-256-GCM").expect("AES-256-GCM");
         let mut context = CipherCtx::new().expect("a context");
-        let refused = context
-            .encrypt_init(Some(&cipher), Some(&[1; 31]), None)
-            .expect_err("a short key refused");
-        assert!(
-            refused.to_string().contains("a key shorter"),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        let refused = context
-            .encrypt_init(Some(&cipher), None, Some(&[1; 11]))
-            .expect_err("a short IV refused");
-        assert!(
-            refused.to_string().contains("an IV shorter"),
-            "{}",
-            atomos_error::said(&refused)
-        );
+        for key in [&[1_u8; 31][..], &[1; 33]] {
+            let refused = context
+                .encrypt_init(Some(&cipher), Some(key), None)
+                .expect_err("a key of another length refused");
+            assert!(
+                refused.refusal() == Some(OTHER_KEY),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+        for iv in [&[1_u8; 11][..], &[1; 13]] {
+            let refused = context
+                .encrypt_init(Some(&cipher), None, Some(iv))
+                .expect_err("an IV of another length refused");
+            assert!(
+                refused.refusal() == Some(OTHER_IV),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
         context
-            .encrypt_init(Some(&cipher), None, None)
-            .expect("a cipher");
+            .encrypt_init(Some(&cipher), Some(&[1; 32]), Some(&[1; 12]))
+            .expect("the cipher's own lengths");
         assert!(
             context.encrypt_init(None, Some(&[1; 31]), None).is_err(),
             "its own length"
         );
+        assert!(
+            context.encrypt_init(None, None, Some(&[1; 13])).is_err(),
+            "its own length"
+        );
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn openssl_refuses_to_ready_a_context_given_no_cipher_at_all() {
         let mut context = CipherCtx::new().expect("a context");
@@ -633,6 +745,7 @@ mod tests {
         assert!(context.decrypt_init(None, None, None).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn a_context_of_no_cipher_refuses_what_needs_one() {
         let mut context = CipherCtx::new().expect("a context");
@@ -646,7 +759,7 @@ mod tests {
         ] {
             let refused = refused.expect("refused");
             assert!(
-                refused.to_string().contains("of no cipher yet"),
+                refused.refusal() == Some(Refusal::NoCipher),
                 "{}",
                 atomos_error::said(&refused)
             );
@@ -655,6 +768,7 @@ mod tests {
         assert_eq!(format!("{:?}", *context), "CipherCtxRef");
     }
 
+    /// Verifies: REQ-CRYPTO-268, OS-6. Technique: partition. Oracle: specification.
     #[test]
     fn aes_256_wrap_answers_rfc_3394_s_known_answer() {
         // RFC 3394, 4.3: 128 bits of key data wrapped with a 256-bit key.
@@ -675,6 +789,7 @@ mod tests {
         );
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
     #[test]
     fn a_length_beyond_a_c_int_is_refused() {
         assert_eq!(c_length(16, "unused").ok(), Some(16));

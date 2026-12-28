@@ -17,9 +17,10 @@
 
 use crate::raw::sys as ffi;
 
-/// Whether `a` and `b` hold the same bytes, in a time that depends on
-/// their length alone. Values of two lengths are not equal; that answer
-/// tells their lengths apart, which are no secret.
+/// `CRYPTO_memcmp()` (`openssl/crypto.h`): whether `a` and `b` hold the same
+/// bytes, in a time that depends on their length alone. Values of two lengths
+/// are not equal; that answer tells their lengths apart, which are no secret.
+#[doc(alias = "CRYPTO_memcmp")]
 #[must_use]
 pub fn eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
@@ -35,6 +36,7 @@ pub fn eq(a: &[u8], b: &[u8]) -> bool {
 mod tests {
     use super::eq;
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn the_same_bytes_are_equal_and_any_other_bytes_are_not() {
         assert!(eq(&[], &[]));
@@ -43,6 +45,7 @@ mod tests {
         assert!(!eq(&[1, 2, 3], &[0, 2, 3]));
     }
 
+    /// Verifies: OS-6. Technique: partition. Oracle: specification.
     #[test]
     fn values_of_two_lengths_are_not_equal() {
         assert!(!eq(&[], &[1]));

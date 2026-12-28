@@ -21,12 +21,21 @@
 //! It is the one place of atomos where `unsafe` code calls OpenSSL: every
 //! such line is in its `raw` module, and only `atomos-cryptography` depends
 //! on the crate.
+//!
+//! Each public function opens its documentation with the C functions of
+//! OpenSSL 3.5 it calls and the header that declares them --
+//! `` `EVP_DigestInit_ex()` (`openssl/evp.h`) `` -- and carries each one's
+//! name as an alias where its own differs, so that a search of these pages
+//! for the C name finds it (CONTRIBUTING §3, "A binding names what it
+//! binds"). The references resolve in OpenSSL 3.5's manual, section 3
+//! (`man 3 EVP_DigestInit_ex`), and in the headers of Debian 13's
+//! libssl-dev the binding is generated from (`bindings.h`).
 
 #![deny(unsafe_code)]
 
 mod raw;
 
-use libc::c_int;
+use core::ffi::c_int;
 
 use crate::error::ErrorStack;
 use raw::{bio, ossl_param, util};
@@ -35,12 +44,12 @@ pub use raw::init;
 pub use raw::{
     asn1, base64, bn, cipher, cipher_ctx, derive, ec, ecdsa, error, ex_data, hash, kdf, md, memcmp,
     nid, pem, pkcs5, pkey, pkey_ctx, quic, rand, rsa, secret_service, sha, sign, ssl, stack,
-    string, symm, thread, version, x509,
+    string, symm, thread, x509,
 };
 
 /// The C type OpenSSL counts a buffer's length in, where a call takes one
 /// as an `int`.
-type LenType = libc::c_int;
+type LenType = c_int;
 
 /// A pointer OpenSSL returned, or the error it queued if that is null: the
 /// null check of precondition OS-4, which every constructor passes its
@@ -75,6 +84,10 @@ fn cvt_n(r: c_int) -> Result<c_int, ErrorStack> {
 mod tests {
     use super::{cvt, cvt_n, cvt_p};
 
+    /// Verifies: OS-4. Technique: partition. Oracle: specification.
+    ///
+    /// A pointer OpenSSL answers is checked for null before anything wraps
+    /// it: null is OpenSSL's error, any other pointer is passed on.
     #[test]
     fn a_null_pointer_is_refused_and_any_other_passed_on() {
         let mut object = 0_u8;
@@ -83,6 +96,7 @@ mod tests {
         assert!(cvt_p(std::ptr::null_mut::<u8>()).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
     #[test]
     fn an_answer_above_zero_is_success_and_zero_or_below_an_error() {
         assert_eq!(cvt(1).ok(), Some(1));
@@ -91,6 +105,7 @@ mod tests {
         assert!(cvt(-1).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
     #[test]
     fn a_count_of_zero_is_a_result_and_only_a_negative_answer_an_error() {
         assert_eq!(cvt_n(0).ok(), Some(0));
@@ -98,6 +113,8 @@ mod tests {
         assert!(cvt_n(-1).is_err());
     }
 
+    /// Verifies: REQ-CI-39. Technique: partition. Oracle: specification.
+    ///
     /// The binding says in its manifest that it does cryptography: the
     /// category the contract stage's cryptography audit knows a crate by
     /// (decision 0261), so that the audit holds every edge into it to

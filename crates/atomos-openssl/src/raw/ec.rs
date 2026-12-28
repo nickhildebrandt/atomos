@@ -12,26 +12,36 @@
 use std::{fmt, ptr};
 
 use crate::bn::{BigNumContextRef, BigNumRef};
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::nid::Nid;
-use crate::pkey::{HasParams, HasPublic, Private, Public};
-use crate::raw::foreign::{
-    ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync,
-    generic_foreign_type_and_impl_send_sync,
-};
+use crate::raw::foreign::{ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
-use crate::util::ForeignTypeRefExt;
 use crate::{cvt, cvt_p};
+
+/// The first byte of a point in SEC 1's uncompressed form (section
+/// 2.3.3).
+const UNCOMPRESSED_TAG: u8 = 0x04;
 
 /// How a point is written as bytes (SEC 1, section 2.3.3). atomos writes
 /// and reads P-384's points in one form alone, the uncompressed one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct PointConversionForm(ffi::point_conversion_form_t);
 
 impl PointConversionForm {
     /// `0x04`, then the x and the y coordinate, each as wide as the field.
     pub const UNCOMPRESSED: PointConversionForm =
         PointConversionForm(ffi::point_conversion_form_t_POINT_CONVERSION_UNCOMPRESSED);
+}
+
+impl fmt::Debug for PointConversionForm {
+    /// The name the crate gives the value (`PointConversionForm::UNCOMPRESSED`), or the
+    /// number OpenSSL gives one the crate names not.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::UNCOMPRESSED => f.write_str("PointConversionForm::UNCOMPRESSED"),
+            Self(other) => f.debug_tuple("PointConversionForm").field(&other).finish(),
+        }
+    }
 }
 
 foreign_type_and_impl_send_sync! {
@@ -46,7 +56,8 @@ foreign_type_and_impl_send_sync! {
 }
 
 impl EcGroup {
-    /// The group of the named curve `nid` (`EC_GROUP_new_by_curve_name`).
+    /// `EC_GROUP_new_by_curve_name()` (`openssl/ec.h`): the group of the named
+    /// curve `nid`.
     ///
     /// # Errors
     ///
@@ -56,14 +67,16 @@ impl EcGroup {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// use atomos_openssl::ec::{EcGroup, EcKey};
+    /// use atomos_openssl::ec::EcGroup;
     /// use atomos_openssl::nid::Nid;
+    /// use atomos_openssl::pkey::PKey;
     ///
     /// let group = EcGroup::from_curve_name(Nid::SECP384R1)?;
-    /// let key = EcKey::generate(&group)?;
-    /// assert_eq!(key.group().curve_name(), Some(Nid::SECP384R1));
+    /// let key = PKey::generate_ec(&group)?;
+    /// assert_eq!(key.ec_curve(), Some(Nid::SECP384R1));
     /// # Ok(()) }
     /// ```
+    #[doc(alias = "EC_GROUP_new_by_curve_name")]
     pub fn from_curve_name(nid: Nid) -> Result<EcGroup, ErrorStack> {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
@@ -76,25 +89,24 @@ impl EcGroup {
 }
 
 impl EcGroupRef {
-    /// The name of the group's curve, if it is a named curve; a group read
-    /// from explicit parameters that match no named curve has none.
+    /// `EC_GROUP_get_curve_name()` (`openssl/ec.h`): the name of the group's
+    /// curve: every group of this crate is made by
+    /// [`EcGroup::from_curve_name`], so it is a named curve's, and none of
+    /// explicit parameters is ever made.
+    #[doc(alias = "EC_GROUP_get_curve_name")]
     #[must_use]
-    pub fn curve_name(&self) -> Option<Nid> {
+    pub fn curve_name(&self) -> Nid {
         // SAFETY: OS-3: the group is live for the call.
-        let nid = unsafe { ffi::EC_GROUP_get_curve_name(self.as_ptr()) };
-        if nid > 0 {
-            Some(Nid::from_raw(nid))
-        } else {
-            None
-        }
+        Nid::from_raw(unsafe { ffi::EC_GROUP_get_curve_name(self.as_ptr()) })
     }
 
-    /// The order of the group's generator, written to `order`
-    /// (`EC_GROUP_get_order`).
+    /// `EC_GROUP_get_order()` (`openssl/ec.h`): the order of the group's
+    /// generator, written to `order`.
     ///
     /// # Errors
     ///
     /// If OpenSSL cannot copy it.
+    #[doc(alias = "EC_GROUP_get_order")]
     pub fn order(
         &self,
         order: &mut BigNumRef,
@@ -109,9 +121,9 @@ impl EcGroupRef {
 }
 
 impl fmt::Debug for EcGroupRef {
-    /// The curve's short name, or `None` for a group without one.
+    /// The curve's short name, or `None` where OpenSSL's table has none.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let name = self.curve_name().and_then(|nid| nid.short_name().ok());
+        let name = self.curve_name().short_name().ok();
         f.debug_struct("EcGroup").field("curve", &name).finish()
     }
 }
@@ -133,12 +145,13 @@ foreign_type_and_impl_send_sync! {
 }
 
 impl EcPoint {
-    /// A new point of `group` (`EC_POINT_new`): the point at infinity
-    /// until it is set.
+    /// `EC_POINT_new()` (`openssl/ec.h`): a new point of `group`: the point at
+    /// infinity until it is set.
     ///
     /// # Errors
     ///
     /// If OpenSSL cannot make the point.
+    #[doc(alias = "EC_POINT_new")]
     pub fn new(group: &EcGroupRef) -> Result<EcPoint, ErrorStack> {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-3: the group is live for the
@@ -147,13 +160,39 @@ impl EcPoint {
         unsafe { Ok(EcPoint::from_ptr(cvt_p(ffi::EC_POINT_new(group.as_ptr()))?)) }
     }
 
-    /// The point of `group` that `bytes` write (`EC_POINT_oct2point`), in
-    /// any of SEC 1's forms; a point that is not on the curve is refused.
+    /// `EC_POINT_new()` and `EC_POINT_oct2point()` (`openssl/ec.h`): the point
+    /// of `group` that `bytes` write in SEC 1's uncompressed form (section
+    /// 2.3.3): `0x04`, then the x and the y coordinate, each as wide as the
+    /// field. The one form atomos writes is the one it reads, so one point has
+    /// one byte string: the compressed form (`0x02`, `0x03`), the hybrid form
+    /// (`0x06`, `0x07`, which RFC 5480 section 2.2 says MUST NOT be used) and
+    /// the point at infinity (`0x00`), which is no public key (SEC 1, section
+    /// 3.2.2), are refused, and so is a point that is not on the curve.
     ///
     /// # Errors
     ///
-    /// If `bytes` write no point of the group.
+    /// [`Refusal::Malformed`](crate::error::Refusal::Malformed) for a form
+    /// other than the uncompressed one; OpenSSL's error where `bytes`
+    /// write no point of the group.
+    #[doc(alias = "EC_POINT_new")]
+    #[doc(alias = "EC_POINT_oct2point")]
     pub fn from_bytes(
+        group: &EcGroupRef,
+        bytes: &[u8],
+        context: &mut BigNumContextRef,
+    ) -> Result<EcPoint, ErrorStack> {
+        if bytes.first() != Some(&UNCOMPRESSED_TAG) {
+            return Err(ErrorStack::refused(Refusal::Malformed(
+                "a point in another form than SEC 1's uncompressed one",
+            )));
+        }
+        Self::from_any_form(group, bytes, context)
+    }
+
+    /// The point of `group` that `bytes` write in any of SEC 1's forms
+    /// (`EC_POINT_oct2point`): for what OpenSSL itself wrote of a key it
+    /// holds, which the crate then writes uncompressed.
+    pub(crate) fn from_any_form(
         group: &EcGroupRef,
         bytes: &[u8],
         context: &mut BigNumContextRef,
@@ -176,12 +215,13 @@ impl EcPoint {
 }
 
 impl EcPointRef {
-    /// The point set to `group`'s generator times `scalar`
-    /// (`EC_POINT_mul`): the public point of the private scalar.
+    /// `EC_POINT_mul()` (`openssl/ec.h`): the point set to `group`'s generator
+    /// times `scalar`: the public point of the private scalar.
     ///
     /// # Errors
     ///
     /// If the point is not of `group`, or OpenSSL cannot multiply.
+    #[doc(alias = "EC_POINT_mul")]
     pub fn mul_generator(
         &mut self,
         group: &EcGroupRef,
@@ -205,11 +245,12 @@ impl EcPointRef {
         Ok(())
     }
 
-    /// The point written in `form` (`EC_POINT_point2oct`).
+    /// `EC_POINT_point2oct()` (`openssl/ec.h`): the point written in `form`.
     ///
     /// # Errors
     ///
     /// If the point is not of `group`.
+    #[doc(alias = "EC_POINT_point2oct")]
     pub fn to_bytes(
         &self,
         group: &EcGroupRef,
@@ -258,137 +299,11 @@ impl fmt::Debug for EcPoint {
     }
 }
 
-generic_foreign_type_and_impl_send_sync! {
-    type CType = ffi::EC_KEY;
-    fn drop = ffi::EC_KEY_free;
-
-    /// An elliptic curve key, its group and its public point and, where
-    /// it is tagged [`Private`], its private scalar; owned.
-    pub struct EcKey<T>;
-    /// An elliptic curve key, borrowed.
-    pub struct EcKeyRef<T>;
-}
-
-impl<T> EcKeyRef<T>
-where
-    T: HasParams,
-{
-    /// The group the key is a key of (`EC_KEY_get0_group`), borrowed for as
-    /// long as the key is.
-    #[must_use]
-    pub fn group(&self) -> &EcGroupRef {
-        // SAFETY: OS-3: the key is live for the call. OS-11: a key tagged
-        // `HasParams` holds its parameters, so the group is not null. OS-4:
-        // `get0` lends the group, borrowed here for the key's lifetime.
-        unsafe { EcGroupRef::from_const_ptr(ffi::EC_KEY_get0_group(self.as_ptr())) }
-    }
-}
-
-impl<T> EcKeyRef<T>
-where
-    T: HasPublic,
-{
-    /// The key's public point (`EC_KEY_get0_public_key`), borrowed for as
-    /// long as the key is.
-    #[must_use]
-    pub fn public_key(&self) -> &EcPointRef {
-        // SAFETY: OS-3: the key is live for the call. OS-11: a key tagged
-        // `HasPublic` holds its public point, so the point is not null.
-        // OS-4: `get0` lends the point, borrowed here for the key's
-        // lifetime.
-        unsafe { EcPointRef::from_const_ptr(ffi::EC_KEY_get0_public_key(self.as_ptr())) }
-    }
-}
-
-impl EcKey<Public> {
-    /// The public key of the point `public_key` on `group`
-    /// (`EC_KEY_set_public_key`).
-    ///
-    /// # Errors
-    ///
-    /// If OpenSSL cannot make the key, or the point is not of the group.
-    pub fn from_public_key(
-        group: &EcGroupRef,
-        public_key: &EcPointRef,
-    ) -> Result<EcKey<Public>, ErrorStack> {
-        let key = Self::of_group(group)?;
-        // SAFETY: OS-3: the key and the point are live for the call; the
-        // key keeps a copy of the point of its own.
-        cvt(unsafe { ffi::EC_KEY_set_public_key(key.as_ptr(), public_key.as_ptr()) })?;
-        Ok(key)
-    }
-}
-
-impl<T> EcKey<T> {
-    /// A key of `group` with nothing else in it yet, typed `T` by the
-    /// caller, which sets what `T` says it holds before handing it on
-    /// (OS-11).
-    fn of_group(group: &EcGroupRef) -> Result<EcKey<T>, ErrorStack> {
-        crate::init();
-        // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
-        // null, and `new` hands its one reference over.
-        let key = unsafe { EcKey::from_ptr(cvt_p(ffi::EC_KEY_new())?) };
-        // SAFETY: OS-3: the key and the group are live for the call; the
-        // key keeps a copy of the group of its own.
-        cvt(unsafe { ffi::EC_KEY_set_group(key.as_ptr(), group.as_ptr()) })?;
-        Ok(key)
-    }
-}
-
-impl EcKey<Private> {
-    /// The key pair of the private scalar `private_number` and its public
-    /// point `public_key` on `group` (`EC_KEY_set_private_key`,
-    /// `EC_KEY_set_public_key`): the caller computes the point
-    /// ([`EcPointRef::mul_generator`]), which OpenSSL takes as said.
-    ///
-    /// # Errors
-    ///
-    /// If OpenSSL cannot make the key, or refuses the scalar or the point.
-    pub fn from_private_components(
-        group: &EcGroupRef,
-        private_number: &BigNumRef,
-        public_key: &EcPointRef,
-    ) -> Result<EcKey<Private>, ErrorStack> {
-        let key = Self::of_group(group)?;
-        // SAFETY: OS-3: the key and the number are live for the call; the
-        // key keeps a copy of the number of its own.
-        cvt(unsafe { ffi::EC_KEY_set_private_key(key.as_ptr(), private_number.as_ptr()) })?;
-        // SAFETY: OS-3: the key and the point are live for the call; the
-        // key keeps a copy of the point of its own.
-        cvt(unsafe { ffi::EC_KEY_set_public_key(key.as_ptr(), public_key.as_ptr()) })?;
-        Ok(key)
-    }
-
-    /// A new key pair on `group` (`EC_KEY_generate_key`).
-    ///
-    /// # Errors
-    ///
-    /// If OpenSSL cannot make the key.
-    pub fn generate(group: &EcGroupRef) -> Result<EcKey<Private>, ErrorStack> {
-        let key = Self::of_group(group)?;
-        // SAFETY: OS-3: the key is live, owned above.
-        cvt(unsafe { ffi::EC_KEY_generate_key(key.as_ptr()) })?;
-        Ok(key)
-    }
-}
-
-impl<T> fmt::Debug for EcKeyRef<T> {
-    /// The type's name alone; nothing of the key itself.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("EcKey").finish_non_exhaustive()
-    }
-}
-
-impl<T> fmt::Debug for EcKey<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&**self, f)
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{EcGroup, EcKey, EcPoint, PointConversionForm};
+    use super::{EcGroup, EcPoint, PointConversionForm};
     use crate::bn::{BigNum, BigNumContext};
+    use crate::error::Refusal;
     use crate::nid::Nid;
     use crate::pkey::PKey;
     use crate::raw::sys as ffi;
@@ -407,32 +322,38 @@ nVVdwVJ6RrGbgZhTrPbBLB6BGDg6NcmQxBZvYf8cx8AOWCu05cZhPsDqvs+4zws=
 -----END PUBLIC KEY-----
 ";
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_generated_on_a_named_curve_is_a_key_of_that_curve() {
         let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
-        assert_eq!(group.curve_name(), Some(Nid::SECP384R1));
+        assert_eq!(group.curve_name(), Nid::SECP384R1);
         assert_eq!(
             format!("{group:?}"),
             "EcGroup { curve: Some(\"secp384r1\") }"
         );
-        let key = EcKey::generate(&group).expect("a key");
-        assert_eq!(key.group().curve_name(), Some(Nid::SECP384R1));
-        assert_eq!(format!("{key:?}"), "EcKey { .. }");
+        let key = PKey::generate_ec(&group).expect("a key");
+        assert_eq!(key.ec_curve(), Some(Nid::SECP384R1));
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_name_that_is_no_curve_is_refused() {
         assert!(EcGroup::from_curve_name(Nid::SHA1).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_group_of_explicit_parameters_that_match_no_curve_has_no_name() {
         let key = PKey::public_key_from_pem(UNNAMED.as_bytes()).expect("a key");
-        let key = key.ec_key().expect("an EC key");
-        assert_eq!(key.group().curve_name(), None);
-        assert_eq!(format!("{:?}", key.group()), "EcGroup { curve: None }");
+        assert_eq!(key.id(), crate::pkey::Id::EC);
+        assert_eq!(key.ec_curve(), None);
     }
 
+    /// Verifies: OS-1. Technique: partition. Oracle: specification.
+    ///
+    /// The declarations of the enum of point forms are OpenSSL's: bindgen
+    /// declares each of its forms, and each is SEC 1's first byte of that
+    /// form.
     #[test]
     fn the_forms_are_sec_1_s_first_bytes_and_atomos_names_the_uncompressed_alone() {
         // SEC 1, 2.3.3: 0x02 or 0x03 a compressed point, 0x04 an
@@ -442,6 +363,7 @@ nVVdwVJ6RrGbgZhTrPbBLB6BGDg6NcmQxBZvYf8cx8AOWCu05cZhPsDqvs+4zws=
         assert_eq!(ffi::point_conversion_form_t_POINT_CONVERSION_HYBRID, 6);
     }
 
+    /// Verifies: REQ-CRYPTO-268, REQ-CRYPTO-272. Technique: partition. Oracle: specification.
     #[test]
     fn p_384_s_order_and_generator_are_the_standard_s() {
         // FIPS 186-5's P-384 (SP 800-186, 3.2.1.4): n, and G = 1 * G.
@@ -483,6 +405,50 @@ nVVdwVJ6RrGbgZhTrPbBLB6BGDg6NcmQxBZvYf8cx8AOWCu05cZhPsDqvs+4zws=
         assert!(EcPoint::from_bytes(&group, &off, &mut context).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-272. Technique: partition. Oracle: specification.
+    ///
+    /// The strict elliptic curve constructors (archreview-r46 Q2-3,
+    /// archreview-r91 Q2-3). Inputs: partition (each of SEC 1's forms of one
+    /// point, and the point at infinity). Decided by: SEC 1, section 2.3.3 (the
+    /// forms' first bytes), RFC 5480 section 2.2 (the hybrid form MUST NOT be
+    /// used).
+    #[test]
+    fn a_point_is_read_in_the_uncompressed_form_alone() {
+        let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
+        let mut context = BigNumContext::new().expect("a context");
+        let mut point = EcPoint::new(&group).expect("a point");
+        point
+            .mul_generator(&group, &BigNum::from_u32(5).expect("5"), &mut context)
+            .expect("multiplied");
+        let uncompressed = point
+            .to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)
+            .expect("written");
+        let odd = uncompressed[64] & 1;
+        let mut compressed = vec![0x02 | odd];
+        compressed.extend_from_slice(&uncompressed[1..33]);
+        let mut hybrid = uncompressed.clone();
+        hybrid[0] = 0x06 | odd;
+        // Each form is a point OpenSSL itself reads; the crate reads one.
+        for other in [&compressed, &hybrid] {
+            assert!(EcPoint::from_any_form(&group, other, &mut context).is_ok());
+            let refused = EcPoint::from_bytes(&group, other, &mut context).expect_err("refused");
+            assert!(
+                matches!(refused.refusal(), Some(Refusal::Malformed(_))),
+                "{other:02x?}"
+            );
+        }
+        let infinity = EcPoint::new(&group)
+            .expect("the point at infinity")
+            .to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)
+            .expect("written");
+        assert_eq!(infinity, [0]);
+        let refused = EcPoint::from_bytes(&group, &infinity, &mut context).expect_err("refused");
+        assert!(matches!(refused.refusal(), Some(Refusal::Malformed(_))));
+        assert!(EcPoint::from_bytes(&group, &[], &mut context).is_err());
+        assert!(EcPoint::from_bytes(&group, &uncompressed, &mut context).is_ok());
+    }
+
+    /// Verifies: REQ-CRYPTO-272. Technique: partition. Oracle: specification.
     #[test]
     fn a_point_is_written_and_moved_only_with_its_own_group() {
         let p384 = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
@@ -500,7 +466,22 @@ nVVdwVJ6RrGbgZhTrPbBLB6BGDg6NcmQxBZvYf8cx8AOWCu05cZhPsDqvs+4zws=
                 .is_err()
         );
         // A key is not made of a point of another group either.
-        assert!(EcKey::from_public_key(&p256, &point).is_err());
-        assert!(EcKey::from_private_components(&p256, &one, &point).is_err());
+        assert!(PKey::public_key_from_ec_point(&p256, &point).is_err());
+    }
+
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_form_shows_its_name() {
+        assert_eq!(
+            format!("{:?}", PointConversionForm::UNCOMPRESSED),
+            "PointConversionForm::UNCOMPRESSED"
+        );
+        assert_eq!(
+            format!(
+                "{:?}",
+                PointConversionForm(ffi::point_conversion_form_t_POINT_CONVERSION_HYBRID)
+            ),
+            "PointConversionForm(6)"
+        );
     }
 }

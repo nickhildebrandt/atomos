@@ -9,7 +9,7 @@
 use std::sync::OnceLock;
 
 use atomos_openssl::bn::{BigNum, BigNumContext};
-use atomos_openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+use atomos_openssl::ec::{EcGroup, EcPoint, PointConversionForm};
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
 use atomos_secret::SecretBox;
@@ -237,9 +237,7 @@ fn an_agreed_x_with_a_leading_zero_byte_is_written_in_all_48_bytes() {
         point
     };
     let one = BigNum::from_u32(1).expect("one");
-    let generator = multiple(1, &mut context);
-    let own = EcKey::from_private_components(&group, &one, &generator).expect("a key");
-    let own = PKey::from_ec_key(own).expect("a key");
+    let own = PKey::private_key_from_ec_scalar(&group, &one).expect("a key");
     // The first multiple of the generator whose x begins with a zero byte:
     // one in 256 of them.
     let (point, x) = (2..10_000)
@@ -251,8 +249,8 @@ fn an_agreed_x_with_a_leading_zero_byte_is_written_in_all_48_bytes() {
             (bytes[1] == 0).then(|| (point, bytes[1..49].to_vec()))
         })
         .expect("a multiple");
-    let theirs = EcKey::from_public_key(&group, &point).expect("a key");
-    let agreed = hybrid::agreed(&own, &PKey::from_ec_key(theirs).expect("a key")).expect("agreed");
+    let theirs = PKey::public_key_from_ec_point(&group, &point).expect("a key");
+    let agreed = hybrid::agreed(&own, &theirs).expect("agreed");
     assert_eq!(agreed.expose_secret().as_slice(), x.as_slice());
     assert_eq!(x.len(), 48);
 }
@@ -283,12 +281,13 @@ fn refusals(bytes: &[u8], at: usize, read: fn(&[u8]) -> Result<(), crate::Refuse
     }
     // SEC 1's hybrid form (section 2.3.3) is as long as the uncompressed
     // one, its tag 6 or 7 by the parity of y, and OpenSSL reads it as the
-    // same point; the draft takes the uncompressed form alone.
+    // same point; the draft takes the uncompressed form alone, and so does
+    // the binding's reader of a point (REQ-CRYPTO-272).
     let mut hybrid = bytes.to_vec();
     hybrid[at] = 0x06 | (bytes[bytes.len() - 1] & 1);
     let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
     let mut context = BigNumContext::new().expect("a context");
-    assert!(EcPoint::from_bytes(&group, &hybrid[at..], &mut context).is_ok());
+    assert!(EcPoint::from_bytes(&group, &hybrid[at..], &mut context).is_err());
     let said = atomos_error::said(&read(&hybrid).expect_err("refused"));
     assert!(said.contains("uncompressed form"), "{said}");
     // A point whose last coordinate's byte is changed is on no curve:

@@ -39,7 +39,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::ec::EcGroup;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::ssl::{
@@ -70,12 +70,12 @@ impl Identity {
     pub fn generated() -> Result<(SecretString, String), Error> {
         let made = (|| {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
+            let key = PKey::generate_ec(&curve)?;
             let private = key.private_key_to_pem_pkcs8()?;
             let public = key.public_key_to_pem()?;
             // PEM is ASCII alone: read as text, nothing is lost.
             Ok((
-                SecretString::from(String::from_utf8_lossy(&private).into_owned()),
+                SecretString::from(String::from_utf8_lossy(private.expose_secret()).into_owned()),
                 String::from_utf8_lossy(&public).into_owned(),
             ))
         })();
@@ -111,8 +111,7 @@ impl Pin {
 
     /// The pin of `key`, which has to be a P-384 key.
     fn of<T: atomos_openssl::pkey::HasPublic>(key: &PKey<T>) -> Result<Self, Error> {
-        let curve = key.ec_key().ok().and_then(|key| key.group().curve_name());
-        if curve != Some(Nid::SECP384R1) {
+        if key.ec_curve() != Some(Nid::SECP384R1) {
             return Err(Error::Unkeyed);
         }
         Ok(Self {
@@ -670,10 +669,8 @@ pub(super) mod tests {
         let curve =
             atomos_openssl::ec::EcGroup::from_curve_name(atomos_openssl::nid::Nid::SECP384R1)
                 .expect("P-384");
-        let middle = PKey::from_ec_key(atomos_openssl::ec::EcKey::generate(&curve).expect("k"))
-            .expect("a key");
-        let leaf = PKey::from_ec_key(atomos_openssl::ec::EcKey::generate(&curve).expect("k"))
-            .expect("a key");
+        let middle = PKey::generate_ec(&curve).expect("a key");
+        let leaf = PKey::generate_ec(&curve).expect("a key");
         let authority = certified("middle", "ada", &middle, &administrator, true);
         let shown = certified("leaf", "middle", &leaf, &middle, false);
         let (receiver, _, _) = receiver();
@@ -761,7 +758,14 @@ pub(super) mod tests {
     fn only_a_p_384_key_makes_a_receiver_or_a_pin_and_nothing_says_a_secret() {
         let ed25519 = atomos_openssl::pkey::PKey::generate_ed25519().expect("a key");
         let private = SecretString::from(
-            String::from_utf8(ed25519.private_key_to_pem_pkcs8().expect("pem")).expect("text"),
+            String::from_utf8(
+                ed25519
+                    .private_key_to_pem_pkcs8()
+                    .expect("pem")
+                    .expose_secret()
+                    .to_vec(),
+            )
+            .expect("text"),
         );
         let refused = Receiver::new("gw", &private, Vec::new(), Vec::new())
             .map(|_| ())

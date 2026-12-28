@@ -17,7 +17,7 @@
 /// `PEM_read_bio_PrivateKey`'s type.
 macro_rules! private_key_from_pem {
     ($(#[$m:meta])* $n:ident, $(#[$m2:meta])* $n2:ident, $(#[$m3:meta])* $n3:ident, $t:ty, $f:path) => {
-        crate::raw::macros::from_pem!($(#[$m])* $n, $t, $f);
+        crate::raw::macros::from_pem!($(#[$m])* pub $n, $t, $f);
 
         $(#[$m2])*
         pub fn $n2(pem: &[u8], passphrase: &[u8]) -> Result<$t, crate::error::ErrorStack> {
@@ -27,9 +27,9 @@ macro_rules! private_key_from_pem {
                 buffer
                     .get_mut(..passphrase.len())
                     .ok_or_else(|| {
-                        crate::error::ErrorStack::internal_error(
+                        crate::error::ErrorStack::refused(crate::error::Refusal::TooLong(
                             "a passphrase longer than OpenSSL's buffer",
-                        )
+                        ))
                     })?
                     .copy_from_slice(passphrase);
                 Ok(passphrase.len())
@@ -37,7 +37,7 @@ macro_rules! private_key_from_pem {
         }
 
         $(#[$m3])*
-        pub fn $n3<F>(pem: &[u8], callback: F) -> Result<$t, crate::error::ErrorStack>
+        pub(crate) fn $n3<F>(pem: &[u8], callback: F) -> Result<$t, crate::error::ErrorStack>
         where
             F: FnOnce(&mut [u8]) -> Result<usize, crate::error::ErrorStack>,
         {
@@ -71,8 +71,8 @@ macro_rules! private_key_from_pem {
 macro_rules! private_key_to_pem {
     ($(#[$m:meta])* $n:ident, $(#[$m2:meta])* $n2:ident, $f:path) => {
         $(#[$m])*
-        pub fn $n(&self) -> Result<Vec<u8>, crate::error::ErrorStack> {
-            let bio = crate::bio::MemBio::new()?;
+        pub fn $n(&self) -> Result<atomos_secret::Bytes, crate::error::ErrorStack> {
+            let bio = crate::bio::MemBio::new_secret()?;
             // SAFETY: OS-3: `bio` and the key `self` borrows live for the
             // call. With no cipher, no passphrase and no callback (all null,
             // the passphrase's length unset), OpenSSL writes the key as it is
@@ -89,7 +89,7 @@ macro_rules! private_key_to_pem {
                     ::std::ptr::null_mut(),
                 ))?;
             }
-            Ok(bio.bytes().to_owned())
+            Ok(bio.secret())
         }
 
         $(#[$m2])*
@@ -99,13 +99,15 @@ macro_rules! private_key_to_pem {
             passphrase: &[u8],
         ) -> Result<Vec<u8>, crate::error::ErrorStack> {
             let bio = crate::bio::MemBio::new()?;
-            let Ok(length) = ::libc::c_int::try_from(passphrase.len()) else {
-                return Err(crate::error::ErrorStack::internal_error(
-                    "a passphrase of more bytes than OpenSSL counts in a C int",
+            let Ok(length) = ::core::ffi::c_int::try_from(passphrase.len()) else {
+                return Err(crate::error::ErrorStack::refused(
+                    crate::error::Refusal::TooLong(
+                        "a passphrase of more bytes than OpenSSL counts in a C int",
+                    ),
                 ));
             };
-            // SAFETY: OS-3: `bio`, the key `self` borrows and the cipher, a
-            // static object of OpenSSL's, live for the call. OS-6: the
+            // SAFETY: OS-3: `bio`, the key `self` borrows and the cipher,
+            // fetched once and kept for the program, live for the call. OS-6: the
             // passphrase is read as `length` bytes, which the slice holds;
             // OpenSSL only reads it, through a pointer its header declares
             // without `const`. The memory BIO grows as it is written.
@@ -165,32 +167,43 @@ macro_rules! to_der {
     };
 }
 
-/// An object's reader from DER; `$f` is of `d2i_X509`'s type.
+/// An object's reader from DER; `$f` is of `d2i_X509`'s type. The whole
+/// of `der` is the one encoding read: bytes after it are refused, never
+/// left unread (DER is one value, X.690 section 10).
 macro_rules! from_der {
-    ($(#[$m:meta])* $n:ident, $t:ty, $f:path) => {
+    ($(#[$m:meta])* $v:vis $n:ident, $t:ty, $f:path) => {
         $(#[$m])*
-        pub fn $n(der: &[u8]) -> Result<$t, crate::error::ErrorStack> {
+        $v fn $n(der: &[u8]) -> Result<$t, crate::error::ErrorStack> {
             crate::raw::sys::init();
             // A slice is never longer than `isize::MAX`, which is
             // `c_long::MAX` on every target atomos builds for.
-            let length = ::libc::c_long::try_from(der.len()).unwrap_or(::libc::c_long::MAX);
+            let length = ::core::ffi::c_long::try_from(der.len()).unwrap_or(::core::ffi::c_long::MAX);
+            let mut cursor = der.as_ptr();
             // SAFETY: OS-2: initialised above. OS-6: OpenSSL reads at most
-            // `length` bytes, which the slice holds, through a copy of its
-            // pointer that it advances. OS-4: a null answer is refused by
-            // `cvt_p` before the owner takes the new object.
-            unsafe {
-                crate::cvt_p($f(::std::ptr::null_mut(), &mut der.as_ptr(), length))
-                    .map(|pointer| crate::raw::foreign::ForeignType::from_ptr(pointer))
+            // `length` bytes, which the slice holds, through `cursor`, a
+            // copy of its pointer that it advances past what it read. OS-4:
+            // a null answer is refused by `cvt_p` before the owner takes the
+            // new object, which frees it on every path from here on.
+            let object: $t = unsafe {
+                crate::cvt_p($f(::std::ptr::null_mut(), &mut cursor, length))
+                    .map(|pointer| crate::raw::foreign::ForeignType::from_ptr(pointer))?
+            };
+            // What OpenSSL read: the distance its cursor moved, at most the
+            // slice's length.
+            let read = cursor.addr().wrapping_sub(der.as_ptr().addr());
+            if read != der.len() {
+                return Err(crate::error::ErrorStack::refused(crate::error::Refusal::TrailingBytes));
             }
+            Ok(object)
         }
     };
 }
 
 /// An object's reader from PEM; `$f` is of `PEM_read_bio_X509`'s type.
 macro_rules! from_pem {
-    ($(#[$m:meta])* $n:ident, $t:ty, $f:path) => {
+    ($(#[$m:meta])* $v:vis $n:ident, $t:ty, $f:path) => {
         $(#[$m])*
-        pub fn $n(pem: &[u8]) -> Result<$t, crate::error::ErrorStack> {
+        $v fn $n(pem: &[u8]) -> Result<$t, crate::error::ErrorStack> {
             crate::raw::sys::init();
             let bio = crate::bio::MemBioSlice::new(pem)?;
             // SAFETY: OS-2: initialised above. OS-3: `bio` lives for the

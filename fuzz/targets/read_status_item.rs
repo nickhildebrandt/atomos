@@ -32,7 +32,10 @@ fn exercise(data: &[u8]) {
         }
         Err(Unnamed::Unknown { identifier }) => assert_eq!(identifier, text),
         Err(Unnamed::Subject { pattern }) => {
-            assert!(ALL.iter().any(|spec| spec.subject.is_some() && spec.pattern() == pattern));
+            assert!(
+                ALL.iter()
+                    .any(|spec| spec.subject.is_some() && spec.pattern() == pattern)
+            );
         }
         Err(Unnamed::Single { pattern }) => {
             panic!("{text:?} was refused as a subject of the single row {pattern}");

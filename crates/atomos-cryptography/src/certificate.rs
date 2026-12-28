@@ -121,9 +121,9 @@ impl Certificate {
     /// The certificate `der` is, held to DER: OpenSSL writes back what it
     /// read, byte for byte.
     ///
-    /// What the comparison holds: no bytes after the certificate, and its
-    /// outer structure -- the sequence, the signature's algorithm and value
-    /// -- in DER. The `tbsCertificate` is not held to DER by it: OpenSSL
+    /// The binding's reader refuses bytes after the certificate
+    /// (REQ-CRYPTO-270); what the comparison holds: its outer structure --
+    /// the sequence, the signature's algorithm and value -- in DER. The `tbsCertificate` is not held to DER by it: OpenSSL
     /// keeps that part's encoding as received, since the issuer's signature
     /// is over those bytes, and writes them back unchanged; a key, a
     /// subject and a digest are read from what was signed, as it was
@@ -131,8 +131,8 @@ impl Certificate {
     ///
     /// # Errors
     ///
-    /// [`Refused`] where `der` is no certificate OpenSSL reads, or one
-    /// with bytes after it or its outer structure not in DER.
+    /// [`Refused`] where `der` is no certificate OpenSSL reads, has bytes
+    /// after it, or its outer structure is not in DER.
     pub fn read_der(der: &[u8]) -> Result<Self, Refused> {
         let x509 = X509::from_der(der)?;
         if x509.to_der()? != der {

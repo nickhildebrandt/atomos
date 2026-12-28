@@ -15,13 +15,12 @@
 //! unwiped: a caller that may be handed a secret by mistake keeps its text
 //! where it is wiped.
 
+use core::ffi::{c_char, c_uchar, c_void};
 use std::ffi::{CStr, c_long};
 use std::ptr;
 
-use libc::{c_char, c_uchar, c_void};
-
 use crate::cvt;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::bio::{MemBio, MemBioSlice};
 use crate::raw::sys as ffi;
 use crate::raw::util;
@@ -112,18 +111,22 @@ unsafe fn copied(text: *const c_char) -> String {
         .into_owned()
 }
 
-/// `bytes` as one block labelled `label`, with no header lines: the first
-/// line `-----BEGIN <label>-----`, the base64 in lines of 64 characters,
-/// the last line `-----END <label>-----`, each line ended by a line feed.
+/// `PEM_write_bio()` (`openssl/pem.h`): `bytes` as one block labelled
+/// `label`, with no header lines: the first line `-----BEGIN <label>-----`,
+/// the base64 in lines of 64 characters, the last line
+/// `-----END <label>-----`, each line ended by a line feed.
 ///
 /// # Errors
 ///
 /// Where OpenSSL cannot write it, or `bytes` are none: `PEM_write_bio`
 /// answers the base64 it wrote, so that none written is no answer it can be
 /// told from a failure by.
+#[doc(alias = "PEM_write_bio")]
 pub fn encode(label: &CStr, bytes: &[u8]) -> Result<String, ErrorStack> {
     if bytes.is_empty() {
-        return Err(ErrorStack::internal_error("a PEM block of no bytes"));
+        return Err(ErrorStack::refused(Refusal::Malformed(
+            "a PEM block of no bytes",
+        )));
     }
     // A slice holds at most `isize::MAX` bytes, which a C `long` counts on
     // the 64-bit Linux atomos runs on (LP64): the conversion loses nothing.
@@ -182,9 +185,10 @@ fn read(text: &[u8]) -> Result<Allocated, ErrorStack> {
     Ok(allocated)
 }
 
-/// The bytes of the first block of `text`, which is to be labelled
-/// `label` and have no header lines: lines before it are skipped, as
-/// OpenSSL skips them, and what follows it is not read.
+/// `PEM_read_bio()` (`openssl/pem.h`): the bytes of the first block of
+/// `text`, which is to be labelled `label` and have no header lines: lines
+/// before it are skipped, as OpenSSL skips them, and what follows it is not
+/// read.
 ///
 /// # Errors
 ///
@@ -192,6 +196,7 @@ fn read(text: &[u8]) -> Result<Allocated, ErrorStack> {
 /// [`Undecoded::Label`] for a block of another label and
 /// [`Undecoded::Header`] for one with header lines; of these two, no byte
 /// is copied.
+#[doc(alias = "PEM_read_bio")]
 pub fn decode(text: &[u8], label: &CStr) -> Result<Vec<u8>, Undecoded> {
     let allocated = read(text).map_err(Undecoded::Unread)?;
     // SAFETY: OS-7: OpenSSL ends the label and the header it allocated in
@@ -210,7 +215,9 @@ pub fn decode(text: &[u8], label: &CStr) -> Result<Vec<u8>, Undecoded> {
 #[cfg(test)]
 mod tests {
     use super::{Allocated, Undecoded, copied, decode, encode, read};
+    use crate::error::Refusal;
 
+    /// Verifies: OS-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_c_string_is_copied_and_no_string_is_the_empty_one() {
         // SAFETY: OS-7: a literal ending in its NUL, and null.
@@ -219,6 +226,7 @@ mod tests {
         assert_eq!(none, "");
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_block_is_written_in_lines_of_64_and_read_back() {
         let bytes: Vec<u8> = (0..=255).collect();
@@ -237,6 +245,7 @@ mod tests {
         assert_eq!(decode(text.as_bytes(), c"PUBLIC KEY").expect("read"), bytes);
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: syntax. Oracle: specification.
     #[test]
     fn a_block_is_read_with_the_text_around_it_skipped() {
         // RFC 7468 section 5.2's lax reading: text before and after the
@@ -248,6 +257,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-275, REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_block_of_another_label_or_with_header_lines_is_refused() {
         let private = b"-----BEGIN PRIVATE KEY-----\nAAEC\n-----END PRIVATE KEY-----\n";
@@ -266,6 +276,7 @@ mod tests {
         assert_eq!(refused.to_string(), "a PEM block with header lines");
     }
 
+    /// Verifies: REQ-CRYPTO-274, OS-6. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_bytes_openssl_allocated_are_wiped_before_they_are_freed() {
         // What `drop` does before it frees: the bytes OpenSSL decoded are
@@ -277,6 +288,7 @@ mod tests {
         assert_eq!(allocated.bytes(), [0, 0, 0]);
     }
 
+    /// Verifies: OS-5, OS-6. Technique: boundary. Oracle: invariant.
     #[test]
     fn an_owner_of_nothing_holds_no_bytes_and_wipes_and_frees_nothing() {
         // What a failed read leaves: every pointer null. Its bytes are none,
@@ -293,6 +305,7 @@ mod tests {
         drop(nothing);
     }
 
+    /// Verifies: REQ-CRYPTO-275, REQ-CRYPTO-268. Technique: syntax. Oracle: specification.
     #[test]
     fn no_block_another_last_line_or_no_base64_is_refused() {
         for text in [
@@ -313,11 +326,11 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-275, REQ-CRYPTO-268. Technique: boundary. Oracle: specification.
     #[test]
     fn no_bytes_are_no_block_to_write() {
         let refused = encode(c"THING", b"").expect_err("refused");
-        let said = atomos_error::said(&refused);
-        assert!(said.contains("a PEM block of no bytes"), "{said}");
+        assert!(matches!(refused.refusal(), Some(Refusal::Malformed(_))));
         // One byte is a block of one line of four characters.
         let text = encode(c"THING", b"\0").expect("written");
         assert_eq!(text, "-----BEGIN THING-----\nAA==\n-----END THING-----\n");

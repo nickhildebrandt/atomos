@@ -47,7 +47,10 @@
 //!   start by `init`.
 //! - **OS-2** OpenSSL is initialised before an object is made: every
 //!   constructor calls `init` first, which runs `OPENSSL_init_ssl` once for
-//!   the process, under a `Once`, after the version check of OS-1. (OpenSSL
+//!   the process, under a `Once`, after the version check of OS-1; the
+//!   digests fetched once (`md`, `sha`), which reach libcrypto alone, call
+//!   its first half, `init_crypto` (`OPENSSL_init_crypto`, after the same
+//!   check), so that a program that only digests links no libssl. (OpenSSL
 //!   3 would initialise itself on a first call too; `init` comes first so
 //!   that nothing reaches a library the check refuses.)
 //! - **OS-3** A pointer handed to OpenSSL is that of a live object: it is
@@ -98,9 +101,9 @@
 //!   `Private` only by a function that made or read its private part, and
 //!   `Public` only by one that made or read its public part, so a key whose
 //!   parameter implements `HasPrivate`, `HasPublic` or `HasParams` holds
-//!   that part, and its `get0` accessors (`EC_KEY_get0_group`,
-//!   `RSA_get0_key`'s modulus and public exponent) answer pointers that are
-//!   not null.
+//!   that part, and a function that reads a part (signing, writing a PKCS#8
+//!   structure) is a method only of a key whose parameter says it holds
+//!   it.
 //! - **OS-12** A computation OpenSSL runs on threads of its own pool ends
 //!   them within the call that started them: Argon2's lanes, the pool's one
 //!   user in OpenSSL 3.5, are computed by threads started for each slice of
@@ -196,66 +199,144 @@ pub mod stack;
 pub mod string;
 pub mod symm;
 pub mod thread;
-pub mod version;
 pub mod x509;
 
 use std::sync::Once;
 
-/// The oldest OpenSSL this crate runs against, as `OpenSSL_version_num`
-/// reports it (`0xMNN00PP0`): 3.5.0.
-pub(crate) const MINIMUM_VERSION: u64 = 0x3050_0000;
+#[cfg(test)]
+use self::libcrypto::{CRYPTO, MINIMUM_VERSION, supported};
 
-/// Whether a version `OpenSSL_version_num` reports is one this crate runs
-/// against: 3.5.0 or newer.
-const fn supported(version: u64) -> bool {
-    version >= MINIMUM_VERSION
+pub(crate) use self::libcrypto::{init_crypto, kept};
+
+/// What reaches libcrypto alone -- the version check, libcrypto's
+/// initialisation and the slots of what is fetched once -- apart from
+/// [`init`]'s call into libssl. A program that only digests links no libssl
+/// because nothing it runs calls [`init`]: the linker rustc links with
+/// (LLD 23) takes the object that holds `init`'s call into such a program
+/// all the same, and counts no library as needed for a reference in code it then
+/// drops as unused -- measured 2026-12-28 (block opensslstandard):
+/// `init_crypto` defined beside `init` links no libssl into
+/// `tests/digests_alone.rs`'s program, `atomos-pools` or `atomos-login`,
+/// and a digest's fetch that calls `init` does, which that test fails on.
+/// Why the first form of this split, `init_crypto` beside `init`, linked
+/// libssl into `atomos-pools`' and `atomos-login`'s test builds earlier in
+/// that block is not proven: the same form, measured again, does not.
+mod libcrypto {
+    use std::sync::{Once, OnceLock};
+
+    use super::ffi;
+
+    /// What `slot` keeps, fetched by `fetch` into it where it holds nothing
+    /// yet: the one way the crate fetches an algorithm once for the program
+    /// (a digest, a cipher, a KDF; ossl-guide-libcrypto-introduction(7),
+    /// "Performance"). A slot that holds its value fetches no more, and
+    /// answers that value for the program; a fetch refused leaves it as it
+    /// was, to be tried again at the next call. Of two threads that fetch
+    /// at once the first's is kept, and the other's dropped: its owner's
+    /// drop gives its reference back (OS-5).
+    ///
+    /// # Errors
+    ///
+    /// What `fetch` refuses with.
+    pub(crate) fn kept<T, E>(
+        slot: &'static OnceLock<T>,
+        fetch: impl FnOnce() -> Result<T, E>,
+    ) -> Result<&'static T, E> {
+        if let Some(kept) = slot.get() {
+            return Ok(kept);
+        }
+        let fetched = fetch()?;
+        Ok(slot.get_or_init(|| fetched))
+    }
+
+    /// The oldest OpenSSL this crate runs against, as `OpenSSL_version_num`
+    /// reports it (`0xMNN00PP0`): 3.5.0.
+    pub(crate) const MINIMUM_VERSION: u64 = 0x3050_0000;
+
+    /// Whether a version `OpenSSL_version_num` reports is one this crate runs
+    /// against: 3.5.0 or newer.
+    pub(crate) const fn supported(version: u64) -> bool {
+        version >= MINIMUM_VERSION
+    }
+
+    /// One function libcrypto exports only from 3.5.0 on, under the symbol
+    /// version `OPENSSL_3.5.0`: `X509_VERIFY_PARAM_get_purpose`, a read of a
+    /// verification's parameters, which this crate uses, with no effect of its
+    /// own. Its address, held here and read by [`init_crypto`], makes every program
+    /// that reaches OpenSSL -- every one calls `init` or `init_crypto` first -- need that
+    /// version, so that the dynamic loader refuses to start it against an
+    /// older libcrypto (it reports the version `OPENSSL_3.5.0` not found)
+    /// instead of a call failing later. It is no `#[used]` static: one would
+    /// be linked into every program that links the crate, and make libcrypto
+    /// a library of one that reaches no OpenSSL at all (`atomos-login`, whose
+    /// test holds what it links).
+    // SAFETY: OS-1: the address is only held, so that the loader needs the
+    // symbol's version; it is never called.
+    pub(crate) static VERSION_GATE: unsafe extern "C" fn(
+        *const ffi::X509_VERIFY_PARAM,
+    ) -> core::ffi::c_int = ffi::X509_VERIFY_PARAM_get_purpose;
+
+    /// Whether [`init_crypto`] has run in this process: it runs its work once,
+    /// under this.
+    pub(crate) static CRYPTO: Once = Once::new();
+
+    /// `OpenSSL_version_num()` and `OPENSSL_init_crypto()` (`openssl/crypto.h`):
+    /// initialises libcrypto once for the process, after checking that the
+    /// library is 3.5 or newer: the first half of [`init`](super::init), and all a digest
+    /// fetched once needs (`md`, `sha`), so that a program that only digests
+    /// reaches -- and links -- no libssl. Calling it again does nothing.
+    ///
+    /// # Panics
+    ///
+    /// If the library linked reports a version older than 3.5.0, or OpenSSL
+    /// cannot initialise itself; neither can be worked around by a caller.
+    pub(crate) fn init_crypto() {
+        CRYPTO.call_once(|| {
+            std::hint::black_box(VERSION_GATE);
+            // SAFETY: OS-1: `OpenSSL_version_num` takes nothing and reads a
+            // constant of the library, which it may do before the library is
+            // initialised: the one call made before OS-2 holds.
+            let version = unsafe { ffi::OpenSSL_version_num() };
+            assert!(
+                supported(version),
+                "OpenSSL {version:#x} is older than 3.5.0, the oldest atomos runs against"
+            );
+            // No handler at exit: a thread of the program may still use OpenSSL
+            // while the process ends, and the kernel frees what it holds.
+            let options = ffi::OPENSSL_INIT_NO_ATEXIT as u64;
+            // SAFETY: OS-1, OS-2: the library is 3.5 or newer (checked above),
+            // and this is the one call, under `CRYPTO`; a null settings pointer
+            // asks for the defaults and is read as such.
+            let initialised = unsafe { ffi::OPENSSL_init_crypto(options, std::ptr::null()) };
+            assert_eq!(initialised, 1, "OpenSSL could not initialise itself");
+        });
+    }
 }
-
-/// One function libcrypto exports only from 3.5.0 on, under the symbol
-/// version `OPENSSL_3.5.0`: `X509_VERIFY_PARAM_get_purpose`, a read of a
-/// verification's parameters, which this crate uses, with no effect of its
-/// own. Its address, held here and read by [`init`], makes every program
-/// that reaches OpenSSL -- every one calls `init` first -- need that
-/// version, so that the dynamic loader refuses to start it against an
-/// older libcrypto (it reports the version `OPENSSL_3.5.0` not found)
-/// instead of a call failing later. It is no `#[used]` static: one would
-/// be linked into every program that links the crate, and make libcrypto
-/// a library of one that reaches no OpenSSL at all (`atomos-login`, whose
-/// test holds what it links).
-// SAFETY: OS-1: the address is only held, so that the loader needs the
-// symbol's version; it is never called.
-pub(crate) static VERSION_GATE: unsafe extern "C" fn(*const ffi::X509_VERIFY_PARAM) -> libc::c_int =
-    ffi::X509_VERIFY_PARAM_get_purpose;
 
 /// Whether [`init`] has run in this process: it runs its work once, under
 /// this.
 static INIT: Once = Once::new();
 
-/// Initialises OpenSSL once for the process: checks that the library is
-/// 3.5 or newer and loads libssl's error strings. Every constructor that
-/// reaches OpenSSL calls it first; calling it again does nothing.
+/// `OPENSSL_init_ssl()` (`openssl/ssl.h`), after `init_crypto`: initialises
+/// OpenSSL once for the process: checks that the library is 3.5 or newer
+/// and loads libssl's error strings. Every constructor that reaches OpenSSL
+/// calls it first; calling it again does nothing.
 ///
 /// # Panics
 ///
 /// If the library linked reports a version older than 3.5.0, or OpenSSL
 /// cannot initialise itself; neither can be worked around by a caller.
+#[doc(alias = "OpenSSL_version_num")]
+#[doc(alias = "OPENSSL_init_crypto")]
+#[doc(alias = "OPENSSL_init_ssl")]
 pub fn init() {
     INIT.call_once(|| {
-        std::hint::black_box(VERSION_GATE);
-        // SAFETY: OS-1: `OpenSSL_version_num` takes nothing and reads a
-        // constant of the library, which it may do before the library is
-        // initialised: the one call made before OS-2 holds.
-        let version = unsafe { ffi::OpenSSL_version_num() };
-        assert!(
-            supported(version),
-            "OpenSSL {version:#x} is older than 3.5.0, the oldest atomos runs against"
-        );
-        // No handler at exit: a thread of the program may still use OpenSSL
-        // while the process ends, and the kernel frees what it holds.
+        init_crypto();
+        // No handler at exit, as for `init_crypto`.
         let options = (ffi::OPENSSL_INIT_LOAD_SSL_STRINGS | ffi::OPENSSL_INIT_NO_ATEXIT) as u64;
-        // SAFETY: OS-1, OS-2: the library is 3.5 or newer (checked above),
-        // and this is the one call, under `INIT`; a null settings pointer
-        // asks for the defaults and is read as such.
+        // SAFETY: OS-1, OS-2: the library is 3.5 or newer (checked by
+        // `init_crypto` above), and this is the one call, under `INIT`; a
+        // null settings pointer asks for the defaults and is read as such.
         let initialised = unsafe { ffi::OPENSSL_init_ssl(options, std::ptr::null()) };
         assert_eq!(initialised, 1, "OpenSSL could not initialise itself");
     });
@@ -263,10 +344,14 @@ pub fn init() {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::collections::BTreeSet;
+    use std::sync::{Once, OnceLock};
 
-    use super::supported;
-    use super::{INIT, MINIMUM_VERSION, bio, cipher, cipher_ctx, error, ffi, hash, init, rand};
+    use super::{
+        CRYPTO, INIT, MINIMUM_VERSION, bio, cipher, cipher_ctx, error, ffi, hash, init, kept, md,
+        rand, sha, supported,
+    };
 
     /// The symbols `bindings.list` names, without its comments.
     fn listed() -> BTreeSet<&'static str> {
@@ -304,6 +389,7 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: OS-1. Technique: exhaustive. Oracle: specification.
     #[test]
     fn every_listed_symbol_is_declared_and_nothing_else() {
         let listed = listed();
@@ -360,12 +446,17 @@ mod tests {
         (
             "EVP_CIPHER_fetch",
             Offered::Standard,
-            "AES-256-GCM-SIV; AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915); AES-128-GCM and AES-256-GCM, QUIC's packets (RFC 9001 section 5), AES-256-GCM also the object seal's segments; and AES-128-ECB and AES-256-ECB inside `quic::HeaderProtection` alone, as the one-block mask of QUIC's header protection (RFC 9001 section 5.4.3); each by the crate's own name alone",
+            "AES-256-GCM-SIV; AES-128-SIV and AES-256-SIV, NTS's AEADs (RFC 8915); AES-128-GCM and AES-256-GCM, QUIC's packets (RFC 9001 section 5), AES-256-GCM also the object seal's segments; ChaCha20-Poly1305, age's key wrapping (RFC 8439); AES-128-ECB and AES-256-ECB inside `quic::HeaderProtection` alone, as the one-block mask of QUIC's header protection (RFC 9001 section 5.4.3); and, for the formats that dictate them, AES-256-CBC (PBES2 in an encrypted PKCS #8 key, RFC 8018) and AES-128-CBC (the Secret Service's transfer, EX-5, decision 0242); each fetched once by the crate's own name alone",
         ),
         (
             "EVP_KDF_fetch",
             Offered::Standard,
             "HKDF, TLS13-KDF (QUIC's packet keys, RFC 9001 section 5.1) and Argon2id, by the crate's own names alone",
+        ),
+        (
+            "EVP_MD_fetch",
+            Offered::Standard,
+            "every digest, each fetched once by the crate's own name alone (`md::Algorithm`): SHA-256, SHA-384 and SHA-512; and, for the formats that dictate them, MD5 (CHAP's response, dpkg's md5sums), SHA-1 (an OpenPGP v4 key's fingerprint and a revocation's digest, EX-5) and SHA-224 (an OpenPGP revocation's digest); SHA3-256, the HPKE suite MLKEM1024-P384's combiner (draft-irtf-cfrg-hybrid-kems), and SHAKE256, its key derivation and seed expansion (draft-ietf-hpke-pq)",
         ),
         (
             "EVP_PKEY_CTX_new_from_name",
@@ -381,11 +472,6 @@ mod tests {
         ),
         ("EVP_PKEY_HMAC", Offered::Standard, "HMAC-SHA-2"),
         (
-            "EVP_PKEY_POLY1305",
-            Offered::Recognised,
-            "a key of no signature, refused by the signer",
-        ),
-        (
             "EVP_PKEY_RSA",
             Offered::Exception,
             "RSA where a peer or firmware dictates it (EX-1, EX-3b), and a key someone else signed with (EX-5)",
@@ -397,87 +483,14 @@ mod tests {
         ),
         ("EVP_PKEY_X25519", Offered::Standard, "X25519"),
         (
-            "EVP_aes_128_cbc",
-            Offered::Exception,
-            "the Secret Service's transfer (EX-5, decision 0242)",
-        ),
-        (
-            "EVP_aes_256_cbc",
-            Offered::Exception,
-            "PBES2 in an encrypted PKCS #8 key (RFC 8018)",
-        ),
-        (
-            "EVP_chacha20_poly1305",
-            Offered::Standard,
-            "ChaCha20-Poly1305",
-        ),
-        (
-            "EVP_md5",
-            Offered::Exception,
-            "CHAP's response and dpkg's md5sums",
-        ),
-        (
             "EVP_md_null",
             Offered::Standard,
             "no digest: a signature over the message itself",
         ),
         (
-            "EVP_sha1",
-            Offered::Exception,
-            "an OpenPGP v4 key's fingerprint and a revocation's digest (EX-5)",
-        ),
-        (
-            "EVP_sha224",
-            Offered::Exception,
-            "an OpenPGP revocation's digest",
-        ),
-        ("EVP_sha256", Offered::Standard, "SHA-256"),
-        ("EVP_sha384", Offered::Standard, "SHA-384"),
-        ("EVP_sha512", Offered::Standard, "SHA-512"),
-        (
-            "EVP_sha3_256",
-            Offered::Standard,
-            "SHA3-256, the HPKE suite MLKEM1024-P384's combiner (draft-irtf-cfrg-hybrid-kems)",
-        ),
-        (
-            "EVP_shake256",
-            Offered::Standard,
-            "SHAKE256, the HPKE suite MLKEM1024-P384's key derivation and seed expansion (draft-ietf-hpke-pq)",
-        ),
-        (
             "NID_X9_62_prime256v1",
             Offered::Recognised,
             "a device's P-256 key, and a key someone else signed with, named",
-        ),
-        (
-            "NID_aes_128_ccm",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_128_ocb",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_192_ccm",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_192_ocb",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_256_ccm",
-            Offered::Recognised,
-            "a cipher's tag handling",
-        ),
-        (
-            "NID_aes_256_ocb",
-            Offered::Recognised,
-            "a cipher's tag handling",
         ),
         (
             "NID_authority_key_identifier",
@@ -548,19 +561,6 @@ mod tests {
             "RSASSA-PSS, set by a verifier alone (`sign::Verifier::set_rsa_pss`)",
         ),
         (
-            "SHA1",
-            Offered::Exception,
-            "an OpenPGP v4 key's fingerprint (EX-5)",
-        ),
-        (
-            "SHA224",
-            Offered::Exception,
-            "an OpenPGP revocation's digest",
-        ),
-        ("SHA256", Offered::Standard, "SHA-256"),
-        ("SHA384", Offered::Standard, "SHA-384"),
-        ("SHA512", Offered::Standard, "SHA-512"),
-        (
             "TLS1_1_VERSION",
             Offered::Exception,
             "the TLS checker's handshake, the test daemon's alone (decision 0074)",
@@ -612,6 +612,7 @@ mod tests {
             || symbol.starts_with("BN_get_rfc")
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: exhaustive. Oracle: specification.
     #[test]
     fn the_algorithms_the_binding_offers_are_these_and_no_more() {
         let found: BTreeSet<&str> = listed().into_iter().filter(|s| algorithmic(s)).collect();
@@ -637,14 +638,7 @@ mod tests {
             [
                 "BN_get_rfc2409_prime_1024",
                 "EVP_PKEY_RSA",
-                "EVP_aes_128_cbc",
-                "EVP_aes_256_cbc",
-                "EVP_md5",
-                "EVP_sha1",
-                "EVP_sha224",
                 "RSA_PKCS1_PADDING",
-                "SHA1",
-                "SHA224",
                 "TLS1_1_VERSION",
                 "TLS1_VERSION",
             ]
@@ -673,6 +667,7 @@ mod tests {
         assert!(!algorithmic("SSL_CTRL_SET_MIN_PROTO_VERSION"));
     }
 
+    /// Verifies: OS-1. Technique: exhaustive. Oracle: invariant.
     #[test]
     fn the_list_is_sorted_and_names_each_symbol_once() {
         let lines: Vec<&str> = include_str!("../../bindings.list")
@@ -685,6 +680,7 @@ mod tests {
         assert_eq!(lines, sorted);
     }
 
+    /// Verifies: OS-1. Technique: boundary. Oracle: specification.
     #[test]
     fn a_version_before_3_5_is_refused_and_3_5_and_later_are_run_against() {
         assert!(!supported(0x3040_0000), "3.4.0");
@@ -695,6 +691,47 @@ mod tests {
         assert!(supported(0x4000_0000), "4.0.0");
     }
 
+    /// Verifies: REQ-CRYPTO-269, OS-5. Technique: state-transition. Oracle: specification.
+    ///
+    /// The one slot of every algorithm fetched once: a refused fetch leaves
+    /// it empty; the first fetch is kept and answered after, no fetch made
+    /// again; and a fetch that finds the slot filled meanwhile -- another
+    /// thread's kept first -- is dropped, its reference given back.
+    #[test]
+    fn a_slot_keeps_its_first_fetch_and_gives_a_later_one_back() {
+        /// A fetched value that counts its drops.
+        #[derive(Debug, PartialEq, Eq)]
+        struct Counted(u8);
+        thread_local! {
+            static DROPPED: Cell<u32> = const { Cell::new(0) };
+        }
+        impl Drop for Counted {
+            fn drop(&mut self) {
+                DROPPED.with(|dropped| dropped.set(dropped.get() + 1));
+            }
+        }
+        static SLOT: OnceLock<Counted> = OnceLock::new();
+        static RACED: OnceLock<Counted> = OnceLock::new();
+        assert_eq!(kept(&SLOT, || Err::<Counted, _>("refused")), Err("refused"));
+        assert!(SLOT.get().is_none());
+        assert_eq!(kept(&SLOT, || Ok::<_, ()>(Counted(1))), Ok(&Counted(1)));
+        let fetched = Cell::new(false);
+        let again = kept(&SLOT, || {
+            fetched.set(true);
+            Ok::<_, ()>(Counted(2))
+        });
+        assert_eq!((again, fetched.get()), (Ok(&Counted(1)), false));
+        let before = DROPPED.with(Cell::get);
+        let raced = kept(&RACED, || {
+            assert!(RACED.set(Counted(3)).is_ok());
+            Ok::<_, ()>(Counted(4))
+        });
+        let after = DROPPED.with(Cell::get);
+        assert_eq!(after, before + 1, "the later fetch given back");
+        assert_eq!(raced.map(|kept| kept.0), Ok(3), "the first kept");
+    }
+
+    /// Verifies: OS-1, OS-2. Technique: partition. Oracle: observation.
     #[test]
     fn the_library_linked_is_3_5_or_newer_and_initialises() {
         init();
@@ -719,6 +756,7 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: OS-1. Technique: partition. Oracle: observation.
     #[test]
     fn the_program_needs_libcrypto_s_symbol_version_of_3_5() {
         init();
@@ -731,6 +769,7 @@ mod tests {
         );
     }
 
+    /// Verifies: OS-2, OS-9. Technique: partition. Oracle: specification.
     #[test]
     fn init_from_many_threads_at_once_returns_in_each_with_openssl_initialised() {
         let threads: Vec<_> = (0..8).map(|_| std::thread::spawn(init)).collect();
@@ -746,59 +785,75 @@ mod tests {
     const FIRST_CALL: &str = "ATOMOS_OPENSSL_FIRST_CALL";
 
     /// The constructors of the core modules, each by the name
-    /// [`FIRST_CALL`] gives it, and the call that makes its object.
-    const CONSTRUCTORS: [(&str, fn()); 9] = [
-        ("MemBio::new", || {
+    /// [`FIRST_CALL`] gives it, the initialisation it is to have run, and
+    /// the call that makes its object.
+    const CONSTRUCTORS: [(&str, &Once, fn()); 12] = [
+        ("MemBio::new", &INIT, || {
             drop(bio::MemBio::new().expect("a memory BIO"));
         }),
-        ("MemBioSlice::new", || {
+        ("MemBioSlice::new", &INIT, || {
             drop(bio::MemBioSlice::new(b"bytes").expect("a memory BIO over bytes"));
         }),
-        ("CipherCtx::new", || {
+        ("CipherCtx::new", &INIT, || {
             drop(cipher_ctx::CipherCtx::new().expect("a cipher context"));
         }),
-        ("Cipher::aes_256_gcm_siv", || {
+        ("Cipher::aes_256_gcm_siv", &INIT, || {
             drop(cipher::Cipher::aes_256_gcm_siv().expect("AES-256-GCM-SIV"));
         }),
-        ("Cipher::aes_256_gcm", || {
+        ("Cipher::aes_256_gcm", &INIT, || {
             drop(cipher::Cipher::aes_256_gcm().expect("AES-256-GCM"));
         }),
-        ("ErrorStack::get", || drop(error::ErrorStack::get())),
-        ("hash::hash", || {
+        ("ErrorStack::get", &INIT, || drop(error::ErrorStack::get())),
+        ("hash::hash", &INIT, || {
             assert!(
                 !hash::hash(hash::MessageDigest::sha256(), b"bytes")
                     .expect("a digest")
                     .is_empty()
             );
         }),
-        ("rand_bytes", || {
+        ("rand_bytes", &INIT, || {
             rand::rand_bytes(&mut [0; 8]).expect("random bytes");
         }),
-        ("rand_priv_bytes", || {
+        ("rand_priv_bytes", &INIT, || {
             rand::rand_priv_bytes(&mut [0; 8]).expect("random bytes");
+        }),
+        ("sha::sha256", &CRYPTO, || {
+            assert_eq!(sha::sha256(b"bytes").len(), 32);
+        }),
+        ("sha::Sha256::new", &CRYPTO, || {
+            drop(sha::Sha256::new());
+        }),
+        ("Md::sha256", &CRYPTO, || {
+            assert_eq!(md::Md::sha256().size(), 32);
         }),
     ];
 
-    /// OS-2, in a process of its own for each constructor, where nothing of
-    /// the crate ran before it: the constructor initialises OpenSSL before
-    /// it reaches it.
+    /// Verifies: OS-2. Technique: partition. Oracle: specification.
+    ///
+    /// In a process of its own for each constructor, where nothing of the
+    /// crate ran before it, the constructor initialises OpenSSL before it
+    /// reaches it: a digest fetched once libcrypto alone, every other the
+    /// whole library.
     #[test]
     fn a_constructor_initialises_openssl_first() {
         if let Ok(first) = std::env::var(FIRST_CALL) {
-            let (_, construct) = CONSTRUCTORS
+            let (_, initialised, construct) = CONSTRUCTORS
                 .iter()
-                .find(|(name, _)| *name == first)
+                .find(|(name, ..)| *name == first)
                 .expect("a constructor of the list");
             assert!(
-                !INIT.is_completed(),
+                !CRYPTO.is_completed() && !INIT.is_completed(),
                 "OpenSSL was initialised before {first} ran"
             );
             construct();
-            assert!(INIT.is_completed(), "{first} did not initialise OpenSSL");
+            assert!(
+                initialised.is_completed() && CRYPTO.is_completed(),
+                "{first} did not initialise OpenSSL"
+            );
             return;
         }
         let program = std::env::current_exe().expect("the test program");
-        for (name, _) in CONSTRUCTORS {
+        for (name, ..) in CONSTRUCTORS {
             let run = atomos_testkit::run::command(&program)
                 .args([
                     "--exact",

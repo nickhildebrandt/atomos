@@ -356,7 +356,10 @@ fn a_certificate_is_its_der_and_nothing_else() {
     let mut trailing = der;
     trailing.push(0);
     let refused = Certificate::read_der(&trailing).expect_err("refused");
-    assert!(atomos_error::said(&refused).contains("bytes after it"));
+    // Refused by the binding's reader, which reads one DER encoding and
+    // nothing after it (REQ-CRYPTO-270), before the comparison below.
+    let said = atomos_error::said(&refused);
+    assert!(said.contains("bytes after the one DER encoding"), "{said}");
     trailing.pop();
     let der = trailing;
     // The outer SEQUENCE, `30 82 hh ll`, its length in two bytes, and the

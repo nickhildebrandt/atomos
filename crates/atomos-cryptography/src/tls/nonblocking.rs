@@ -59,7 +59,7 @@
 use std::fmt;
 use std::io::{Read, Write};
 
-use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::ec::EcGroup;
 use atomos_openssl::error::ErrorStack;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
@@ -190,7 +190,7 @@ impl Acceptor {
     pub fn self_certified(name: &str, protocols: &[&[u8]]) -> Result<Self, Error> {
         let made = (|| -> Result<_, ErrorStack> {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
+            let key = PKey::generate_ec(&curve)?;
             let own = server::certified(name, &key)?;
             Ok((server::acceptor(&own, &key, Peer::Visitor(None))?, own))
         })();
@@ -491,7 +491,7 @@ fn unmet<S>(stream: &SslStream<S>, error: &ssl::Error) -> String {
 mod tests {
     use std::os::unix::net::UnixStream;
 
-    use atomos_openssl::ec::{EcGroup, EcKey};
+    use atomos_openssl::ec::EcGroup;
     use atomos_openssl::nid::Nid;
     use atomos_openssl::pkey::PKey;
     use atomos_openssl::ssl;
@@ -611,10 +611,14 @@ mod tests {
     #[test]
     fn a_server_presents_the_certificate_and_key_it_is_handed_with_the_chain_above() {
         let curve = EcGroup::from_curve_name(Nid::SECP384R1).expect("the curve");
-        let key = PKey::from_ec_key(EcKey::generate(&curve).expect("a key")).expect("the key");
+        let key = PKey::generate_ec(&curve).expect("the key");
         let own = server::certified("presented.test", &key).expect("a certificate");
         let pem = own.to_pem().expect("its PEM");
-        let key = key.private_key_to_pem_pkcs8().expect("the key's PEM");
+        let key = key
+            .private_key_to_pem_pkcs8()
+            .expect("the key's PEM")
+            .expose_secret()
+            .to_vec();
         // The certificate again stands for the chain above it.
         let chain = [pem.as_slice(), pem.as_slice()].concat();
         let acceptor = Acceptor::presenting(&chain, &key, &[b"h2"]).expect("a server");
@@ -716,7 +720,7 @@ mod tests {
         // A server of the world's in the classical group alone, to a client
         // of atomos's.
         let curve = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
-        let key = PKey::from_ec_key(EcKey::generate(&curve).expect("a key")).expect("a key");
+        let key = PKey::generate_ec(&curve).expect("a key");
         let own = server::certified("world.test", &key).expect("a certificate");
         let pem = own.to_pem().expect("its PEM");
         let (theirs, ours) = UnixStream::pair().expect("a pair");

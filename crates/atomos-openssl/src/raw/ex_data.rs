@@ -9,10 +9,9 @@
 //! program asked for once (`CRYPTO_get_ex_new_index`), through which a
 //! callback reaches the Rust value it belongs to.
 
+use core::ffi::c_int;
 use std::fmt;
 use std::marker::PhantomData;
-
-use libc::c_int;
 
 /// The index of one slot of extra data: a `U` kept in each `T` that has
 /// one, `T` the OpenSSL object (`Ssl`, `X509StoreContext`), `U` the Rust
@@ -48,14 +47,14 @@ impl<T, U> Index<T, U> {
     #[must_use]
     // SAFETY: OS-1: the function only records the number with its types; the
     // caller's contract above is what a read through the index rests on.
-    pub unsafe fn from_raw(index: c_int) -> Index<T, U> {
+    pub(crate) unsafe fn from_raw(index: c_int) -> Index<T, U> {
         Index(index, PhantomData)
     }
 
     /// OpenSSL's number for the slot, as `CRYPTO_get_ex_data` and
     /// `CRYPTO_set_ex_data` take it.
     #[must_use]
-    pub fn as_raw(self) -> c_int {
+    pub(crate) fn as_raw(self) -> c_int {
         self.0
     }
 }
@@ -64,6 +63,7 @@ impl<T, U> Index<T, U> {
 mod tests {
     use super::Index;
 
+    /// Verifies: OS-8. Technique: partition. Oracle: relation.
     #[test]
     fn an_index_keeps_openssl_s_number_and_shows_it() {
         // SAFETY: OS-8: the index is only read back and printed, never used to
