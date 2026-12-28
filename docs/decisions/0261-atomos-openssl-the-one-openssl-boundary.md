@@ -20,7 +20,9 @@ end; the owner's rule of 2026-12-22 for C libraries,
 binding); the coordinator's ruling of 2026-12-25 on the reactor's review:
 TLS 1.3 tickets for the servers of the edge; and the coordinator's ruling
 of 2026-12-26 on train M's finding: the tickets taken out again -- see the
-two amendments after it
+two amendments after it; and the owner's ruling D-20261224-1413-3, carried
+by block trustedlistport: a fourth class of the binding's algorithms,
+`Verified` -- see the last amendment
 
 ## Context
 
@@ -699,3 +701,26 @@ This list is the grant of CONTRIBUTING's line for the HPKE layer (a
 construction OpenSSL lacks, above its primitives in
 `atomos-cryptography`), which goes when OpenSSL's own HPKE offers the
 suite.
+
+## Amendment (2026-12-28, block trustedlistport): what is verified and never made
+
+The owner's ruling D-20261224-1413-3: a signature someone else made is
+verified with every algorithm in common use, RSA-PSS and P-521 included,
+and atomos signs with its highest standard alone. The fence of "The grant"
+point 3 takes a fourth class beside `Standard`, `Recognised` and
+`Exception`: `Verified`, an algorithm the binding verifies a foreign
+signature under and never makes one with (EX-5 of the cryptography
+standard). Its rows are `EVP_PKEY_RSA_PSS` (a key restricted to PSS),
+`NID_secp521r1` (P-521) and `RSA_PKCS1_PSS_PADDING`, set by
+`sign::Verifier::set_rsa_pss` alone, which takes the mask's digest and the
+salt's length with it; `Signer` has no such setter. The binding alone
+does not make "never made" true -- a key restricted to PSS signs PSS by
+OpenSSL's defaults, and a P-521 key signs -- so it is held where atomos
+signs: `atomos-cryptography`'s keys sign only by the kinds its policy
+names, and its tests hold a P-521 key and a key restricted to PSS refused
+by signing and by issuing. `NID_countryName`, an
+X.509 name's attribute, is `Standard`. Each wrapper's `unsafe` is a call
+under OS-3, as every setter of a key's context before it, and the fence
+test lists the three `Verified` rows by name. ECDSA's signature is written
+in DER by `atomos-cryptography`'s own writer in safe Rust, so that
+`ECDSA_SIG_*` stays outside the binding.

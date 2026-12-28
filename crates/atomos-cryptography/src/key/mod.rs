@@ -36,8 +36,10 @@ use atomos_secret::Zeroize as _;
 use atomos_secret::{SecretBox, SecretString};
 
 use crate::Refused;
+use crate::certificate::{Algorithm, NistCurve, Unverifiable};
 use crate::digest::{Revoking, Sha2};
-use crate::policy::Digest;
+use crate::policy::{Digest, FOREIGN_SIGNATURES};
+use crate::public_key::Curve;
 
 pub use passphrase::Unopened;
 
@@ -408,22 +410,169 @@ impl PublicKey {
             return false;
         };
         match digest_of(kind) {
-            None => Verifier::new_without_digest(&self.key)
-                .and_then(|mut verifier| verifier.verify_oneshot(signature, message)),
-            Some(digest) => self.verified(digest, message, signature),
+            None => self.verify_pure(message, signature),
+            Some(digest) => self.verified(digest, message, signature).unwrap_or(false),
         }
-        .unwrap_or(false)
+    }
+
+    /// Whether `signature` is this key's over `message` itself, in the
+    /// scheme of the key's algorithm that hashes nothing first and signs
+    /// under the empty context: Ed25519's (RFC 8032, pure) for a key of
+    /// [`Kind::Ed25519`], and ML-DSA's (FIPS 204, its context empty) for an
+    /// ML-DSA key, as a CMS signer of one signs (RFC 9882) -- the key's
+    /// parameter set is its caller's to have judged. False for what OpenSSL
+    /// cannot even read as a signature.
+    #[must_use]
+    pub(crate) fn verify_pure(&self, message: &[u8], signature: &[u8]) -> bool {
+        Verifier::new_without_digest(&self.key)
+            .and_then(|mut verifier| verifier.verify_oneshot(signature, message))
+            .unwrap_or(false)
     }
 
     /// Whether `signature` is this RSA key's, PKCS #1 v1.5 over `digest` of
     /// `message`, of any size and exponent: OpenPGP's signature packets,
     /// which name their digest (EX-5). False for a key of any other kind.
+    /// A case of [`PublicKey::verifies`], which judges no size.
     #[must_use]
     pub fn verify_rsa_with(&self, digest: Sha2, message: &[u8], signature: &[u8]) -> bool {
-        self.key.id() == Id::RSA
-            && self
-                .verified(digest.message_digest(), message, signature)
-                .unwrap_or(false)
+        matches!(
+            self.verifies(Algorithm::Pkcs1(digest), message, signature),
+            Ok(true)
+        )
+    }
+
+    /// Whether `signature` is this key's signature of `message` under
+    /// `algorithm`, a scheme someone else signed in (the policy's
+    /// [`crate::policy::Purpose::ForeignSignatures`], EX-5): RSASSA-PKCS1
+    /// v1.5 and PSS by an RSA key -- PSS by a key restricted to it too --,
+    /// and ECDSA, its signature the curve's two integers `r || s`, by a key
+    /// on one of the policy's curves. The one verification of a named
+    /// algorithm: the RSA key's size is its caller's to judge
+    /// ([`Certificate::verifies`](crate::certificate::Certificate::verifies)
+    /// holds the policy's floor).
+    ///
+    /// # Errors
+    ///
+    /// [`Unverifiable`], where the key is of another kind than the
+    /// algorithm's or on another curve, an ECDSA signature is not the
+    /// curve's two integers, or OpenSSL refused.
+    pub fn verifies(
+        &self,
+        algorithm: Algorithm,
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<bool, Unverifiable> {
+        let encoded = match algorithm {
+            Algorithm::Pkcs1(_) | Algorithm::Pss(_) => {
+                self.rsa_bits(algorithm)?;
+                signature.to_vec()
+            }
+            Algorithm::Ecdsa(_) => {
+                let wanted = 2 * self.curve()?.order_length();
+                if signature.len() != wanted {
+                    return Err(Unverifiable::Halves {
+                        found: signature.len(),
+                        wanted,
+                    });
+                }
+                let (r, s) = signature.split_at(wanted / 2);
+                // An integer of zero is no ECDSA signature (SEC 1, section
+                // 4.1.4: each lies in [1, n-1]): none of the key's.
+                match crate::public_key::ecdsa_signature(r, s) {
+                    Ok(encoded) => encoded,
+                    Err(_) => return Ok(false),
+                }
+            }
+        };
+        Ok(self
+            .verified_named(algorithm, message, &encoded)
+            .map_err(Refused::from)?)
+    }
+
+    /// Whether `signature`, ECDSA in DER, is this key's signature of
+    /// `message` on `curve`, over the curve's digest: atomos's own scheme
+    /// on each of its curves, as a TPM, a device's signer and an ACME
+    /// account key sign, verified as [`PublicKey::verifies`] verifies a
+    /// foreign one -- by the one verification of a named algorithm. A
+    /// signature OpenSSL cannot read as DER is no signature of the key's.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where the key is not on `curve`, or OpenSSL refused.
+    pub fn verifies_on(
+        &self,
+        curve: Curve,
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<bool, Refused> {
+        if self.key.ec_key()?.group().curve_name() != Some(curve.nid()) {
+            return Err(Refused::policy("the key is not on the curve named"));
+        }
+        Ok(self.verified_named(Algorithm::Ecdsa(curve.sha2()), message, signature)?)
+    }
+
+    /// The bits of this key, an RSA key -- or, for a PSS signature, an RSA
+    /// key restricted to PSS (RFC 4055, `id-RSASSA-PSS`) too -- for
+    /// `algorithm`, one of RSA's.
+    ///
+    /// # Errors
+    ///
+    /// [`Unverifiable::Kind`] for a key of another kind;
+    /// [`Unverifiable::Restricted`] for a key restricted to PSS under
+    /// another RSA scheme.
+    pub(crate) fn rsa_bits(&self, algorithm: Algorithm) -> Result<u32, Unverifiable> {
+        let id = self.key.id();
+        if id == Id::RSA_PSS && !matches!(algorithm, Algorithm::Pss(_)) {
+            Err(Unverifiable::Restricted)
+        } else if id == Id::RSA || id == Id::RSA_PSS {
+            Ok(self.key.bits())
+        } else {
+            Err(Unverifiable::Kind("RSA"))
+        }
+    }
+
+    /// The curve of this key, an elliptic-curve key on one of the policy's.
+    fn curve(&self) -> Result<NistCurve, Unverifiable> {
+        if self.key.id() != Id::EC {
+            return Err(Unverifiable::Kind("elliptic-curve"));
+        }
+        let named = self
+            .key
+            .ec_key()
+            .map_err(Refused::from)?
+            .group()
+            .curve_name();
+        FOREIGN_SIGNATURES
+            .curves
+            .iter()
+            .copied()
+            .find(|curve| Some(curve.nid()) == named)
+            .ok_or(Unverifiable::Curve)
+    }
+
+    /// Whether `encoded` is this key's signature of `message` under
+    /// `algorithm`, as OpenSSL verifies it, ECDSA's written in DER. A
+    /// signature OpenSSL cannot read is no signature of the key.
+    fn verified_named(
+        &self,
+        algorithm: Algorithm,
+        message: &[u8],
+        encoded: &[u8],
+    ) -> Result<bool, atomos_openssl::error::ErrorStack> {
+        let (Algorithm::Pkcs1(digest) | Algorithm::Pss(digest) | Algorithm::Ecdsa(digest)) =
+            algorithm;
+        let mut verifier = Verifier::new(digest.message_digest(), &self.key)?;
+        match algorithm {
+            Algorithm::Pkcs1(_) => verifier.set_rsa_padding(Padding::PKCS1)?,
+            // A digest's length is at most 64 bytes.
+            Algorithm::Pss(_) => verifier.set_rsa_pss(
+                digest.message_digest(),
+                u16::try_from(digest.length()).unwrap_or(u16::MAX),
+            )?,
+            Algorithm::Ecdsa(_) => {}
+        }
+        verifier.update(message)?;
+        Ok(verifier.verify(encoded).unwrap_or(false))
     }
 
     /// Whether `signature` is this RSA key's, PKCS #1 v1.5 over `digest` of
@@ -770,6 +919,56 @@ pub(crate) mod tests {
             );
             assert!(!public.verify(b"a message", b"anything"), "{options:?}");
         }
+    }
+
+    /// An ML-DSA key, of no [`Kind`], verifies a signature of the message
+    /// itself under the empty context -- what a CMS signer of ML-DSA makes
+    /// (RFC 9882) -- by the key's own pure verification, as an Ed25519 key
+    /// does; another message, or another key's signature, it does not.
+    #[test]
+    fn a_pure_signature_verifies_by_the_key_s_own_pure_verification() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path();
+        std::fs::write(path.join("message"), b"a message").expect("written");
+        for parameters in ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] {
+            let key = foreign(path, &["-algorithm", parameters]);
+            openssl(
+                path,
+                &[
+                    "pkeyutl",
+                    "-sign",
+                    "-rawin",
+                    "-inkey",
+                    "foreign.pem",
+                    "-in",
+                    "message",
+                    "-out",
+                    "signature",
+                ],
+            );
+            let signature = std::fs::read(path.join("signature")).expect("signed");
+            let public = key.public().expect("public");
+            assert_eq!(public.kind(), None, "{parameters}");
+            assert!(public.verify_pure(b"a message", &signature), "{parameters}");
+            assert!(
+                !public.verify_pure(b"a massage", &signature),
+                "{parameters}"
+            );
+            let other = foreign(path, &["-algorithm", parameters]);
+            assert!(
+                !other
+                    .public()
+                    .expect("public")
+                    .verify_pure(b"a message", &signature),
+                "{parameters}"
+            );
+        }
+        let ed25519 = PrivateKey::generate(Kind::Ed25519).expect("made");
+        let signature = ed25519.sign(b"a message").expect("signed");
+        let public = ed25519.public().expect("public");
+        assert!(public.verify_pure(b"a message", &signature));
+        assert!(public.verify(b"a message", &signature));
+        assert!(!public.verify_pure(b"a message", b"no signature"));
     }
 
     #[test]

@@ -18,8 +18,6 @@
 
 use std::collections::BTreeSet;
 
-use atomos_openssl::sign::Verifier;
-
 use super::{
     COMPOSITE, CONTENT_TYPE, ContentType, DATA, ECDSA_WITH_SHA384, INDIRECT_DATA, Identifier,
     MESSAGE_DIGEST, ML_DSA_44, ML_DSA_65, ML_DSA_87, RSA_ENCRYPTION, SHA256_WITH_RSA, SIGNED_DATA,
@@ -237,9 +235,7 @@ impl SignedData {
                 Verifying::Key(key),
             ) if is_ml_dsa(key, signer.algorithm) => {
                 // Pure ML-DSA, its context empty (RFC 9882).
-                Verifier::new_without_digest(&key.key)
-                    .and_then(|mut verifier| verifier.verify_oneshot(&signer.signature, message))
-                    .unwrap_or(false)
+                key.verify_pure(message, &signer.signature)
             }
             (CmsSignature::CompositeMlDsa87EcdsaP384, Verifying::Composite(key)) => {
                 key.verify_without_context(message, &signer.signature)
