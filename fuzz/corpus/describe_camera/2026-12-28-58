@@ -1,0 +1,10 @@
+Front Camera
+node.name=lmeri_inra.location=front
+api.le ibcamera,rotation=90
+mode video/x-raw - 640 480 72/1
+mode image/jpeg - 640 480 30/
+mode image/jpeg - 640 480 30/1
+
+Integrated IR Cam€rrrrrrrrrrrr=v4l2_input.ir
+mode x
+node-sbaw GRAY8 640 360 15/1

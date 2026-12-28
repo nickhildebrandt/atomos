@@ -1,0 +1,7 @@
+use std::process::Command as C;
+
+fn f() {
+    let _::pro::Coand as C;
+
+f::new("ls");
+}
