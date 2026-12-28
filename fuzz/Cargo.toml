@@ -402,6 +402,9 @@ atomos-pools = { path = "../crates/atomos-pools" }
 # (`drive_pooler_engine`), and the rows it reads off its servers' answers
 # (`read_pooler_rows`).
 atomos-pooler = { path = "../crates/atomos-pooler" }
+# A jsonb column's document as a service reads it (`read_db_document`,
+# roadmap M5.29).
+atomos-db = { path = "../crates/atomos-db" }
 # The portal front end's readers of the person's settings: GVariant, GVDB,
 # dconf's profile and the compiled schemas; of a call, and of the tokens in
 # its options that name a request or a session (`read_portal_input`,
@@ -1863,6 +1866,10 @@ path = "targets/drive_pooler_engine.rs"
 [[bin]]
 name = "read_pooler_rows"
 path = "targets/read_pooler_rows.rs"
+
+[[bin]]
+name = "read_db_document"
+path = "targets/read_db_document.rs"
 
 [[bin]]
 name = "read_socket_address"

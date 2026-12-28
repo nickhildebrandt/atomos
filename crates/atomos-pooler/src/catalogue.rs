@@ -113,9 +113,11 @@ pub const CHANNEL: &str = "atomos_catalogue";
 /// The event trigger that tells the pooler of every change of a database's
 /// catalogue, whoever makes it -- a migration under another role, through
 /// another node's pooler: after each DDL command it notifies [`CHANNEL`],
-/// delivered when the change commits. Made by the database's owner when
-/// the database is made (roadmap M5.29); the pooler listens and reads the
-/// catalogue again (`Engine::catalogue_changed`).
+/// delivered when the change commits. An event trigger only a superuser
+/// makes, so no database's owner can: the cluster's instance manager makes
+/// it once in `template1`, which every database made later is a copy of
+/// (`atomos_db::preparation::template`, roadmap M5.29); the pooler listens
+/// and reads the catalogue again (`Engine::catalogue_changed`).
 pub const EVENT_TRIGGER: &str = "\
 CREATE FUNCTION public.atomos_catalogue_changed() RETURNS event_trigger LANGUAGE plpgsql AS \
 $$BEGIN PERFORM pg_catalog.pg_notify('atomos_catalogue', pg_catalog.current_database()); END$$; \
