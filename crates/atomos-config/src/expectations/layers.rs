@@ -187,7 +187,13 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   the claim's shell started no program for 194 seconds, the units ran to
 ///   their `RuntimeMaxSec=`, and PID 1 then killed 45,890 processes one by
 ///   one, a line on the serial console each, for 228 seconds, the claim's
-///   answer and the run's summary past the harness's wait). Each unit's own
+///   answer and the run's summary past the harness's wait); and before the
+///   release, each unit started is admitted by the claim's own `admitted`,
+///   given the unit's name -- the prelude's admits every unit; a claim that
+///   holds its attacker to more than its slice defines its own, which fails
+///   before anything is released (roadmap M0.549). A unit placed outside the
+///   workload's slice is the test daemon's to see while the claim runs
+///   (decision 0152, amended 2026-12-27). Each unit's own
 ///   end is the kernel's too: killed by `SIGKILL` at once and never by a
 ///   `SIGKILL` sent later to what is left (`KillSignal=SIGKILL`,
 ///   `SendSIGKILL=no`) -- systemd logs one line for each process its last
@@ -316,7 +322,7 @@ const PRELUDE_BEGINS: &str = "set -u; \
 /// flagship's breaking run of 2026-12-27).
 fn attack_words() -> String {
     format!(
-        "attack() {{ pressing=1; ending \"$2\"; rm -f /tmp/atomos-attack-* \
+        "admitted() {{ :; }}; attack() {{ pressing=1; ending \"$2\"; rm -f /tmp/atomos-attack-* \
          /dev/shm/atomos-attack-*; ended_at=$(($2 + {ENDING})); local \
          release=/run/atomos-attack-release.$$; rm -f \"$release\"; mkfifo -m 600 \"$release\" && \
          exec {{released}}<>\"$release\" || fail \"the attack's release could not be set: no FIFO \
@@ -325,7 +331,8 @@ fn attack_words() -> String {
          KillSignal=SIGKILL -p SendSIGKILL=no \
          --property=\"${{PROPERTY:-RuntimeMaxSec=$ended_at}}\" bash -c 'read -r _ < \"$1\"; exec \
          bash -c \"$2\"' atomos-attack \"$release\" \"$3\" || fail \"the attack's unit $i did not \
-         start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; done; }}; "
+         start\"; admitted \"atomos-attack-$i\"; done; for i in $(seq 1 \"$1\"); do echo go \
+         >&\"$released\"; done; }}; "
     )
 }
 
