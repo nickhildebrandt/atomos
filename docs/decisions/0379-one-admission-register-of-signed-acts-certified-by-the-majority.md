@@ -23,7 +23,10 @@ administrator reaches older images through the register),
 keys from the register, not from key files),
 [0097](0097-the-velocity-brake.md) (the brake judged before an act is
 logged), [0161](0161-graded-containment.md) (containment stays outside the
-register) · **Research:** the coordination's study reports
+register), [0349](0349-the-project-ledger.md) (2026-12-27, block
+ledgeronregister: the project ledger keeps no administrators, recovery key
+or directory of its own, and asks the register who may sign each entry at
+the head it names) · **Research:** the coordination's study reports
 `revocationway-report.md` (sections 3 to 9; its lab runs in section 5) and
 `siteconcept2-report.md` (section 1.2, the one mechanism of every global
 record)

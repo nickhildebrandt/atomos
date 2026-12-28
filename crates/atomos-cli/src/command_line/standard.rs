@@ -111,6 +111,7 @@ pub const NOUNS: &[&str] = &[
     "device",
     "doc",
     "protection",
+    "ledger",
 ];
 
 /// The verbs below a noun (CLI-010): the closed vocabulary.
@@ -301,6 +302,7 @@ pub const WORDS: &[&str] = &[
     "keyring",
     "keys",
     "leave",
+    "ledger",
     "length",
     "lift",
     "list",

@@ -99,7 +99,9 @@ Every command says of each machine that keeps its journal on a pool that
 the journal is not tamper-evident: the warning `unbuilt-journal-sealing`.
 It is shown and never acknowledged, since there is nothing to choose.
 `atomos journal verify` says the same of the machine it is given and exits
-with 3: no verdict either way.
+with 3: no verdict either way. The same command verifies the project's
+signed ledger ([The project ledger](the-project-ledger.md)), so that one
+command answers whether what a project wrote was changed after.
 
 What protects the evidence meanwhile is a copy the machine cannot reach.
 A machine that ships its journal sends it to the project's receiver over

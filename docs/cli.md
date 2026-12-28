@@ -4286,10 +4286,72 @@ what to do instead.
 | --- | --- |
 | `--cache` | The cache, as `build`'s |
 | `--cache-size <size>` | For `prune`: the build machine's cap it prunes down to, as `build`'s; without it and `ATOMOS_CACHE_SIZE`, reachability alone decides. A project's `cache.size` bounds what its own builds alone use, at each of its builds |
+## `atomos ledger list [-p PATH]`
+
+Lists every act of the project ledger, in order: each by its position, the
+day it was signed on, its kind and its digest, the admission register's head
+it was judged against, then its actor, who alone signed it, by the
+register's opaque id of the person ([decision
+0349](decisions/0349-the-project-ledger.md), as amended 2026-12-27: no act
+needs a second administrator's approval, D-20261227-1912). The ledger is
+the project's replica, `atomos.project.store/` beside its file; the
+command reads it and writes nothing.
+
+Every entry is verified where it stands before anything is said, against
+the project's admission register beside its file ([decision
+0379](decisions/0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)),
+which alone says who may sign. A ledger put back under the checkpoint the
+replica verified last, a fork of it, or an entry that does not hold is said
+as the refusal it is, and nothing of it is listed. Where the register held
+here lags behind the ledger -- an entry names a register head it does not
+hold yet -- the entries before it are listed and the lag is said: no verdict
+on the rest until the register here holds that head (decision 0379 item 8).
+A project that keeps no ledger is said so. `atomos journal verify` gives the
+ledger's verdict.
+
+| Option | Meaning |
+| --- | --- |
+| `-p`, `--project <PATH>` | The project: its file, or its directory; the one in the working directory where none is named |
+
+```
+$ atomos ledger list -p office
+The project ledger in office/atomos.project.store: 3 entries, each verified where it stands (decision 0349).
+0 2026-12-24 version sha512:5e0c...41d7
+  judged against the register at 3 acts
+  by the person 01010101010101010101010101010101
+1 2026-12-24 publish sha512:7d12...c845
+  judged against the register at 3 acts
+  by the person 02020202020202020202020202020202
+2 2026-12-24 incident.close sha512:e4b8...9a61
+  judged against the register at 3 acts
+  by the person 01010101010101010101010101010101
+```
+
+The ledger is the unit test's (`crates/atomos-cli/src/ledger.rs`): a
+version proposed by one owner and published by another, and an incident
+closed by an owner with a sentence why, each by its actor alone; its
+digests are shortened here.
+
 ## `atomos journal verify [config]`
 
-Says whether a machine's journal was changed after it was written -- which
-nothing can tell yet. journald seals nothing on any machine (`Seal=no`,
+Says whether what a project wrote was changed after it was written: the
+project ledger, and the journal of the machine named, where one is.
+
+The project ledger is verified whole -- every entry where it stands,
+against the project's admission register, and the replica against the
+checkpoint it verified last ([decision
+0349](decisions/0349-the-project-ledger.md), as amended 2026-12-27): one
+that holds is said with its checkpoint, the register's head its last entry
+was judged against and the version published; one that does not is
+said as the refusal it is, a verdict of its own. A project that keeps no
+ledger yet has no verdict, and neither has a ledger whose entries name a
+register head the register here does not hold yet: the entries before the
+first such are verified and the lag is said (decision 0379 item 8). This is
+the ledger's one verb of verification; [`atomos ledger
+list`](#atomos-ledger-list--p-path) lists it.
+
+A machine's journal, nothing can tell yet. journald seals nothing on any
+machine (`Seal=no`,
 [`journal`](modules/journal.md#not-sealed-not-tamper-evident), Q-439 as
 amended 2026-12-22), and atomos's own sealer is not built (roadmap M4.123):
 until it is, a journal kept on a pool is not tamper-evident. The command
@@ -4298,9 +4360,17 @@ keeps its journal on a pool what every other command says of it, the
 warning [`unbuilt-journal-sealing`](warnings/unbuilt-journal-sealing.md) --
 with the copy the project's receiver holds where the machine ships its
 journal ([decision 0122](decisions/0122-the-journal-shipped-by-atomos-node.md))
--- and of one that keeps it in memory that it lasts one boot. It exits
-with 3 either way: no verdict, as `atomos scan` exits where it holds none
-([decision 0075](decisions/0075-the-vulnerability-scan.md)).
+-- and of one that keeps it in memory that it lasts one boot. A machine's
+journal is asked only where one machine is named, by its file or, in the
+project's directory, by its name: the project, its file or its directory,
+names none of its machines' journals, however many it has, and the command
+says so.
+
+It exits with 0 where everything verified holds, with 3 where any part has
+no verdict, as `atomos scan` exits where it holds none ([decision
+0075](decisions/0075-the-vulnerability-scan.md)), and with 4 where the
+ledger does not hold -- the exit of a signature or seal that does not
+verify ([the exit table](cli/standard.md)); the highest wins (CLI-050).
 
 Until 2026-12-22 the command verified a copy of a journal journald had
 sealed, with a verification key escrowed to the project's administrators;
@@ -4311,14 +4381,16 @@ both went with journald's sealing (decisions
 ```console
 $ atomos journal verify gw.atomos.yaml
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
+note: ./atomos.project.yaml keeps no project ledger yet, so nothing of it can be verified
 $ atomos journal verify db.atomos.yaml
 note: the journal of db is kept in memory and lasts one boot: it is not sealed, so nothing about it can be verified
+note: ./atomos.project.yaml keeps no project ledger yet, so nothing of it can be verified
 ```
 
 The transcript is the integration test's
-(`crates/atomos-cli/tests/journal.rs`), run 2026-12-22: `gw` keeps its
-journal on a pool and ships none, `db` has no pool; the command exited
-with 3 both times.
+(`crates/atomos-cli/tests/journal.rs`), run 2026-12-27: `gw` keeps its
+journal on a pool and ships none, `db` has no pool, and the project keeps
+no ledger; the command exited with 3 both times.
 
 ## How it speaks
 

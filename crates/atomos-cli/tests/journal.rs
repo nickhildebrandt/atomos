@@ -4,8 +4,9 @@
 //! atomos's own sealer is not built (roadmap M4.123), so the command says
 //! of a machine that keeps its journal on a pool that it is not
 //! tamper-evident, as the catalogue's `unbuilt-journal-sealing` says it, of
-//! one that keeps it in memory that it lasts one boot, and exits with 3 --
-//! no verdict either way (decision 0075).
+//! one that keeps it in memory that it lasts one boot, of a project that
+//! keeps no project ledger yet that it has none to verify (decision 0349),
+//! and exits with 3 -- no verdict either way (decision 0075).
 
 #[expect(
     dead_code,
@@ -49,18 +50,23 @@ fn a_machine_s_journal_is_said_not_tamper_evident_with_no_verdict() {
          is not built (M4.123)",
         "not tamper-evident: whoever becomes root on the machine can change or remove an entry \
          without a trace, and no copy of it is kept anywhere else",
+        "keeps no project ledger yet, so nothing of it can be verified",
     ] {
         assert!(says_whole(&said, shown), "{shown} is not said:\n{said}");
     }
-    let (code, said) = exited_as(&at, &key, &["journal", "verify", "db.atomos.yaml"], &[]);
-    eprintln!("atomos journal verify db.atomos.yaml, exited with {code:?}:\n{said}");
-    assert_eq!(code, Some(3), "{said}");
-    assert!(
-        says_whole(
-            &said,
-            "the journal of db is kept in memory and lasts one boot: it is not sealed, so \
-             nothing about it can be verified"
-        ),
-        "{said}"
-    );
+    // A machine by its file, and by its name in the project's directory,
+    // as `atomos build` takes it.
+    for db in ["db.atomos.yaml", "db"] {
+        let (code, said) = exited_as(&at, &key, &["journal", "verify", db], &[]);
+        eprintln!("atomos journal verify {db}, exited with {code:?}:\n{said}");
+        assert_eq!(code, Some(3), "{db}: {said}");
+        assert!(
+            says_whole(
+                &said,
+                "the journal of db is kept in memory and lasts one boot: it is not sealed, so \
+                 nothing about it can be verified"
+            ),
+            "{db}: {said}"
+        );
+    }
 }

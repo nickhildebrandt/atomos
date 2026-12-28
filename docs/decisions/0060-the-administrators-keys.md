@@ -14,7 +14,25 @@ engine, roadmap M4.166); the blank sheet's command line amended
 [0270](0270-one-password-policy-enforced-through-the-login-daemon.md),
 [0285](0285-the-command-line-standard.md);
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
-(the administrator list's acts signed in the register's namespaces)
+(the administrator list's acts signed in the register's namespaces);
+[0349](0349-the-project-ledger.md) (2026-12-27: which fact lives in the
+register and which in the project ledger)
+
+> **Amended 2026-12-27** by [decision 0349](0349-the-project-ledger.md) as
+> amended against
+> [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+> (block ledgeronregister): **where which fact lives.** Whether a key is an
+> administrator's -- its grant, renewal, scope, suspension and removal, the
+> day it expires on -- and which key is the recovery key are acts of the
+> admission register alone, each signed as above in its namespace
+> `atomos-register-<kind>`. Everything else the administrators decide about
+> the project -- a version proposed and published, a write of the vault,
+> an incident, the lock list raised, an erasure -- is an entry of the
+> project ledger, signed by its actor alone (D-20261227-1912) in the
+> namespace `atomos-project/<kind>`, which names the register's head its
+> actor was judged against and keeps no list of administrators of its
+> own: a key signs an entry where the register lists it at that head, on
+> a day before it expires.
 
 > **Amended 2026-12-26** by [decision 0285](0285-the-command-line-standard.md)
 > (the `key` noun, roadmap M3.43): the blank sheet is no act of its own.
@@ -322,4 +340,3 @@ with fewer mistakes than groups of characters, the mistake then located.
 The project's file, its signatures and the vault's recipients are as
 above; only the private half's form and derivation changed, and nothing
 reads the former form ([decision 0082](0082-no-compatibility-before-1-0.md)).
-

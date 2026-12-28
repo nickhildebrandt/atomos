@@ -114,7 +114,6 @@ cli-gap-147	CLI-070 atomos init	Q-501	until: 2027-01-31	row: M14.15	its line in 
 cli-gap-148	CLI-070 atomos install	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
 cli-gap-149	CLI-070 atomos installer	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
 cli-gap-150	CLI-070 atomos installer write	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
-cli-gap-151	CLI-070 atomos journal verify	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
 cli-gap-152	CLI-070 atomos lock	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
 cli-gap-153	CLI-070 atomos lock update	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
 cli-gap-154	CLI-070 atomos publish	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users

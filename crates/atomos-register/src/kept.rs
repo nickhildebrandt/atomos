@@ -12,11 +12,19 @@
 //! the rule, then the velocity brake over its own entries -- before it
 //! appends it ([`Kept::offer`]); nothing is appended that it refused, and
 //! nothing counts before it is appended.
+//!
+//! A record outside the register that names the register's head it was
+//! judged against -- an entry of the project ledger (decision 0349 as
+//! amended on 2026-12-27) -- is judged by the register as it stood there:
+//! the root of every size ([`Read::root`]) shows the head is this
+//! register's, a [`Replay`] stands where the register stood, and
+//! [`Read::before`] counts the acts the record's day cannot have missed.
 
 use std::path::Path;
 
 use atomos_brake::limits::Limits;
 use atomos_ledger::checkpoint::Checkpoint;
+use atomos_ledger::hash::{self, Frontier, Hash};
 use atomos_ledger::key::{Signer, Verifier};
 use atomos_ledger::log::{self, Log, Reader};
 use atomos_ledger::store::{Directory, Store};
@@ -122,6 +130,103 @@ pub struct Read {
     pub entries: Vec<Entry>,
     /// The head it was read at.
     pub checkpoint: Checkpoint,
+    /// The root of the tree of its first `n` entries, for every `n` up to
+    /// its size: the head it had at each size, its checkpoint's root last.
+    pub roots: Vec<Hash>,
+}
+
+impl Read {
+    /// The register of `project` before its first act, as a project that
+    /// keeps none reads: nobody admitted, and nobody who may sign.
+    #[must_use]
+    pub fn empty(project: &str) -> Self {
+        Self {
+            register: Register::new(project),
+            made: Vec::new(),
+            entries: Vec::new(),
+            checkpoint: Checkpoint {
+                origin: origin(project),
+                size: 0,
+                root: hash::EMPTY,
+                anchored: None,
+                pruned: None,
+            },
+            roots: vec![hash::EMPTY],
+        }
+    }
+
+    /// The root of the tree of its first `size` entries -- the head it had
+    /// at that size -- where it holds that many.
+    #[must_use]
+    pub fn root(&self, size: u64) -> Option<Hash> {
+        usize::try_from(size)
+            .ok()
+            .and_then(|size| self.roots.get(size))
+            .copied()
+    }
+
+    /// How many of its first entries the writer logged, every one of them,
+    /// on a day before `day`: asked for the day before a record's day, the
+    /// register that record cannot have missed (decision 0349 as amended on
+    /// 2026-12-27). The count ends at the first entry logged on `day` or
+    /// later, though an entry after it reads an earlier day -- a writer's
+    /// clock that ran slow: an act logged later never reaches back, and
+    /// the count errs toward a register too short, never toward a verdict.
+    #[must_use]
+    pub fn before(&self, day: Day) -> u64 {
+        self.entries
+            .iter()
+            .position(|entry| {
+                Day::at(i64::try_from(entry.logged / 1000).unwrap_or(i64::MAX)) >= day
+            })
+            .unwrap_or(self.entries.len()) as u64
+    }
+}
+
+/// The register as it stood at each size of its log, read forward: what a
+/// record outside the register asks of it at the head it names -- an entry
+/// of the project ledger (decision 0349 as 0379 amends it) -- without the
+/// register kept once for every size. Each act it takes again was judged
+/// when its [`Read`] was read.
+#[derive(Debug, Clone)]
+pub struct Replay {
+    register: Register,
+    size: usize,
+}
+
+impl Replay {
+    /// Before the first act of the register `read`.
+    #[must_use]
+    pub fn new(read: &Read) -> Self {
+        Self {
+            register: Register::new(read.register.project()),
+            size: 0,
+        }
+    }
+
+    /// How many of its acts it has taken.
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        self.size as u64
+    }
+
+    /// The register `read` as it stood once its first `size` acts were
+    /// logged -- all of them where it holds fewer -- read on from where
+    /// this replay stands, and from the first act where `size` is behind
+    /// it.
+    pub fn at(&mut self, read: &Read, size: u64) -> &Register {
+        let until = usize::try_from(size)
+            .unwrap_or(usize::MAX)
+            .min(read.entries.len());
+        if until < self.size {
+            *self = Self::new(read);
+        }
+        for entry in read.entries.iter().take(until).skip(self.size) {
+            self.register.enact(&entry.act);
+        }
+        self.size = self.size.max(until);
+        &self.register
+    }
 }
 
 /// What an act weighs and is counted as, judged against `register` as it
@@ -163,8 +268,12 @@ fn replayed<S: Store>(reader: &Reader<S>, project: &str) -> Result<Read, Error> 
     let mut register = Register::new(project);
     let mut made_ = Vec::new();
     let mut entries = Vec::new();
+    let mut tree = Frontier::new();
+    let mut roots = vec![tree.root()];
     for index in 0..reader.checkpoint().size {
         let bytes = reader.entry(index)?;
+        tree.push(hash::leaf(&bytes));
+        roots.push(tree.root());
         let entry = entry::read(&bytes).map_err(|why| Error::Entry { index, why })?;
         let weighs = weighed(&register, &entry.act);
         let signers = register
@@ -178,6 +287,7 @@ fn replayed<S: Store>(reader: &Reader<S>, project: &str) -> Result<Read, Error> 
         made: made_,
         entries,
         checkpoint: reader.checkpoint().clone(),
+        roots,
     })
 }
 
@@ -304,6 +414,7 @@ impl<G: Signer> Kept<G> {
             .made
             .push(made(&entry.act, &signers, weighs, entry.logged));
         self.read.checkpoint = self.log.reader().checkpoint().clone();
+        self.read.roots.push(self.read.checkpoint.root);
         let alarms = entry.alarms.clone();
         self.read.entries.push(entry);
         Ok(Logged {

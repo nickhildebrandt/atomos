@@ -1,0 +1,13 @@
+atomos-statement
+namespace atomos-project/incident.open
+day 2026-12-24
+after 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+register 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+subject an incident signed by OpenSSH
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgqjVt6XLwUQmwulVdJ4eNaCRmBK
+VB6EBj/czlZX0Uwd4AAAAcYXRvbW9zLXByb2plY3QvaW5jaWRlbnQub3BlbgAAAAAAAAAG
+c2hhNTEyAAAAUwAAAAtzc2gtZWQyNTUxOQAAAECOY4/Hkvs+Qku5RKpqGKJXkl5GGUAtM1
+S8DzCxD4wiIocVcqvk3tgvELPnTHFrpy1BxxOElll6z7gBnlupCwsG
+-----END SSH SIGNATURE-----

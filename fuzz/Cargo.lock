@@ -1109,6 +1109,7 @@ dependencies = [
  "atomos-power",
  "atomos-pppoe",
  "atomos-printd",
+ "atomos-project-ledger",
  "atomos-protobuf",
  "atomos-publicsuffix",
  "atomos-pulseaudio",
@@ -1139,6 +1140,7 @@ dependencies = [
  "atomos-shell-model",
  "atomos-signer",
  "atomos-sound-recorder-model",
+ "atomos-statement",
  "atomos-status",
  "atomos-syscall",
  "atomos-system-monitor-model",
@@ -2087,6 +2089,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-project-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-ledger",
+ "atomos-register",
+ "atomos-statement",
+ "atomos-syscall-process",
+ "atomos-vault",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-protobuf"
 version = "0.1.0"
 dependencies = [
@@ -2465,6 +2480,16 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-matching",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-statement"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-vault",
+ "hex",
  "thiserror",
 ]
 

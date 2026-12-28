@@ -14,11 +14,15 @@
 //!   strict reader.
 //! - [`standing`]: what the register says now, and the one rule of who
 //!   signs what, which the writer and every acceptor run before an entry is
-//!   logged -- over the register alone, reading no clock.
+//!   logged -- over the register alone, reading no clock -- and which a
+//!   record outside it asks of its own signers: the project ledger's
+//!   entries (decision 0349 as amended on 2026-12-27), which keep no list
+//!   of who may sign.
 //! - [`brake`]: the velocity brake's judgement, the writer's alone.
 //! - [`entry`]: an act as the writer logs it.
 //! - [`checkpoint`]: the register's head, and its strict reader.
-//! - [`kept`]: the register as a log in a directory, read and written.
+//! - [`kept`]: the register as a log in a directory, read and written, and
+//!   replayed to the head a record outside it names.
 //!
 //! **Nothing takes effect before it is logged** (0379 item 4): there is no
 //! pending act and no revert. Where a project has a plane, the writer and
