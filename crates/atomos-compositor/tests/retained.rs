@@ -24,9 +24,8 @@ use std::time::Instant;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use atomos_testkit::retained::{LEAST_WARM_UP, Memcheck};
+use atomos_testkit::retained::{LEAST_WARM_UP, Memcheck, WITHIN};
 use atomos_testkit::run;
-use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::shm::SHM_VERSION;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
@@ -60,7 +59,7 @@ impl Served {
             name,
             lines: said,
             ..
-        } = started_by(command, &[], &[]);
+        } = started_by(command, WITHIN, &[], &[]);
         // Its later lines are read as it says them, by a thread of their
         // own, so that a program that says a line for each client never
         // waits for a reader.
@@ -81,10 +80,10 @@ impl Served {
         }
     }
 
-    /// The first line it says that `wanted` holds of, within
-    /// [`Timeout::Start`]: memcheck runs it some twenty times slower.
+    /// The first line it says that `wanted` holds of, within [`WITHIN`],
+    /// the bound of a program under memcheck.
     fn line(&self, wanted: impl Fn(&str) -> bool, what: &str) -> String {
-        let deadline = Instant::now() + Timeout::Start.duration();
+        let deadline = Instant::now() + WITHIN.duration();
         let mut said = String::new();
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -107,7 +106,7 @@ impl Served {
     fn stopped(mut self) -> bool {
         let pid = Pid::from_child(self.child.0.id()).expect("its process");
         kill_process(pid, Signal::TERM).expect("the signal sent");
-        let ended = run::ended(&self.child.0, Timeout::Start).expect("its end waited for");
+        let ended = run::ended(&self.child.0, WITHIN).expect("its end waited for");
         let status = self.child.0.wait().expect("its status");
         ended && status.success()
     }
@@ -124,7 +123,7 @@ impl Drop for Served {
         if std::thread::panicking()
             && let Some(pid) = Pid::from_child(self.child.0.id())
             && kill_process(pid, Signal::TERM).is_ok()
-            && run::ended(&self.child.0, Timeout::Start).unwrap_or(false)
+            && run::ended(&self.child.0, WITHIN).unwrap_or(false)
         {
             // Its end closed its standard error, and the reader's channel
             // with it.
@@ -202,11 +201,11 @@ impl Client {
     }
 
     /// Reads and dispatches what the compositor says until `done` holds of
-    /// what the client was told, within [`Timeout::Start`] -- memcheck runs
-    /// the compositor some twenty times slower --; [`Ended`] where the
+    /// what the client was told, within [`WITHIN`] -- the bound of a
+    /// program under memcheck --; [`Ended`] where the
     /// connection ended first.
     fn until(&mut self, done: impl Fn(&Told) -> bool, what: &str) -> Result<(), Ended> {
-        let deadline = Instant::now() + Timeout::Start.duration();
+        let deadline = Instant::now() + WITHIN.duration();
         loop {
             if let Err(error) = self.queue.dispatch_pending(&mut self.told) {
                 return Err(Ended(format!(
@@ -313,8 +312,8 @@ impl Client {
     /// The client gone: its connection dropped and its socket shut for
     /// sending -- the end of the stream the compositor reads of a client
     /// that closed or crashed -- and what the compositor still says passed
-    /// over until the stream's end from its side, within
-    /// [`Timeout::Start`]: the kernel's word that no copy of the
+    /// over until the stream's end from its side, within [`WITHIN`]: the
+    /// kernel's word that no copy of the
     /// connection is open in the compositor any more, its event that it
     /// let go of the client. Until it, the client's connection is the
     /// compositor's still, and memcheck lists it (`atomos_testkit::retained`
@@ -336,7 +335,7 @@ impl Client {
                 atomos_error::said(&error)
             ))
         })?;
-        let deadline = Instant::now() + Timeout::Start.duration();
+        let deadline = Instant::now() + WITHIN.duration();
         let mut passed = [0_u8; 4096];
         loop {
             let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
@@ -347,7 +346,7 @@ impl Client {
             if poll(&mut waited, Some(&left)).expect("polled") == 0 {
                 return Err(Ended(format!(
                     "the compositor did not end the connection of a client gone within {:?}",
-                    Timeout::Start.duration()
+                    WITHIN.duration()
                 )));
             }
             match (&socket).read(&mut passed) {
@@ -359,7 +358,7 @@ impl Client {
                 Ok(_) => {
                     return Err(Ended(format!(
                         "the compositor still spoke to a client gone after {:?}",
-                        Timeout::Start.duration()
+                        WITHIN.duration()
                     )));
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => {
@@ -433,7 +432,7 @@ fn first_lived(served: &Served, tidy: bool) {
         "the client of process {} was disconnected: ",
         std::process::id()
     );
-    let deadline = Instant::now() + Timeout::Start.duration();
+    let deadline = Instant::now() + WITHIN.duration();
     while let Err(Ended(why)) = lived(&served.socket, tidy) {
         let line = served.line(|line| line.contains(&ours), "the client's end");
         assert!(
@@ -443,7 +442,7 @@ fn first_lived(served: &Served, tidy: bool) {
         assert!(
             Instant::now() < deadline,
             "no first life served to its end within {:?}: {line}",
-            Timeout::Start.duration()
+            WITHIN.duration()
         );
     }
 }
