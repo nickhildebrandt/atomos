@@ -372,8 +372,11 @@ const OPENED_ON_THE_DEVICE: &str =
 /// other entry says so here, not as a halt.
 fn setup_entry(at: &Path) -> String {
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
-    let recorded = atomos_engine::manifest::version(&record)
-        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let recorded = atomos_engine::recorded::Head::read(&record)
+        .unwrap_or_else(|unread| panic!("a build's record, {}: {record}", unread.why))
+        .version()
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"))
+        .to_owned();
     let version = atomos_image::entries::Version::new(&recorded).expect("a version");
     let entry = atomos_image::entries::id(version, atomos_image::entries::Kind::Setup);
     let laid = atomos_image::read::image(&its_raw_disk(at)).expect("the disk laid out");

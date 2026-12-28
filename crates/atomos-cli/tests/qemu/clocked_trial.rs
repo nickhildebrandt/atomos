@@ -72,8 +72,11 @@ pub(super) fn built_on_trial(
         built_answering(at, &source, (true, None), &[PASSPHRASE]);
     }
     let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
-    let version =
-        atomos_engine::manifest::version(&record).expect("a record that names its version");
+    let version = atomos_engine::recorded::Head::read(&record)
+        .expect("a build's record")
+        .version()
+        .expect("a record that names its version")
+        .to_owned();
     let earlier = crate::acceptance::slots::days_before(&version, 2);
     installed_with(at, configuration, &earlier);
     let mut named = vec![(version.as_str(), "+3")];
