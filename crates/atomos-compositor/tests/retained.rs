@@ -6,8 +6,9 @@
 //! dying with everything they made still alive, or destroying it first --
 //! over and over. Nothing the compositor allocated for a client, no
 //! descriptor and no thread may stay once the client is gone: a place of
-//! the heap that grows in every round, a descriptor past the list after
-//! the warm-up, is named by the stack that allocated or opened it.
+//! the heap that grows in at least half of the rounds, a descriptor past
+//! the list after the warm-up, is named by the stack that allocated or
+//! opened it.
 
 mod common;
 

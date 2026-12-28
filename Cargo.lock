@@ -1336,6 +1336,7 @@ dependencies = [
  "atomos-desktop-kit",
  "atomos-display-scale",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-gettext",
  "atomos-journal",
  "atomos-layout",
@@ -1346,6 +1347,9 @@ dependencies = [
  "atomos-statistics",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-wayland",
+ "atomos-wayland-protocols",
+ "atomos-wayland-server",
  "atomos-xml",
  "gtk4",
  "hex",
@@ -1353,6 +1357,7 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+ "wayland-client",
 ]
 
 [[package]]
