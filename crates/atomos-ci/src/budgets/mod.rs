@@ -23,6 +23,15 @@
 //! program; where the machine does not become quiet within
 //! [`QUIET_WITHIN`], the stage is red, naming what ran.
 //!
+//! Each program is started with the whole environment cargo starts it
+//! with, as cargo's runner noted it in the stage's build -- its crate's
+//! variables, the `[env]` of cargo's configuration -- and told the machine
+//! is reserved for it over that: the flakes stage's recording and its one
+//! reading of it ([`flakes::built`], [`flakes::as_cargo_starts_them`]), so
+//! that a budget's test reads what it reads under `cargo test`, and a
+//! program the recording does not note is refused, never started with
+//! another environment.
+//!
 //! The whole step takes [`STEP`] at the most: each wait and each program is
 //! bounded by what is left of it. A test it cannot run -- its program not
 //! built, the test not listed, filtered away or ignored -- fails it: a
@@ -38,7 +47,7 @@ use std::time::{Duration, Instant};
 use atomos_conformance::budgets::{self as table, Tested};
 
 use crate::flakes::rounds::Unit;
-use crate::flakes::{self, Scope};
+use crate::flakes::{self, Recorder, Scope};
 use crate::process::Program;
 use crate::run::Outcome;
 
@@ -98,6 +107,16 @@ pub enum Error {
     /// cargo ran, and the programs did not build.
     #[error("the budgets' test programs did not build (exit {0})")]
     Unbuilt(i32),
+    /// The driver's own program, cargo's runner, could not be found.
+    #[error("the driver's own program could not be found")]
+    Own(#[source] std::io::Error),
+    /// No directory for the recording could be made.
+    #[error("no directory for the recording of how cargo starts the programs could be made")]
+    Unrecorded(#[source] std::io::Error),
+    /// How cargo starts the programs could not be noted, or a program was
+    /// not.
+    #[error("how cargo starts the budgets' test programs could not be known")]
+    Recorded(#[source] flakes::Error),
 }
 
 /// The tests of the absolute budgets of the table `text`, in their order:
@@ -179,7 +198,7 @@ pub fn run(root: &Path, mut log: File) -> Outcome {
         began + STEP,
         &mut say,
         &mut quiet::measured,
-        &mut built,
+        &mut recorded,
     );
     say(&format!(
         "the step took {} s of its {} s",
@@ -192,17 +211,19 @@ pub fn run(root: &Path, mut log: File) -> Outcome {
 /// What builds the workspace's test programs at a root by a cargo, within
 /// what is left until its deadline, saying what it met: [`built`], or a
 /// test's own.
-type Build<'a> =
+pub type Build<'a> =
     dyn FnMut(&Path, &Program, Instant, &mut dyn FnMut(&str)) -> Result<Vec<Unit>, Error> + 'a;
 
 /// What measures a window of the machine's time, from the kernel's files
 /// at a path, over a span: [`quiet::measured`], or a test's own.
-type Measure<'a> = dyn FnMut(&Path, Duration) -> Result<quiet::Window, quiet::Error> + 'a;
+pub type Measure<'a> = dyn FnMut(&Path, Duration) -> Result<quiet::Window, quiet::Error> + 'a;
 
 /// [`run`]'s work, each line said to `say`, ended by `until`, the machine's
 /// windows of [`quiet::WINDOW`] measured by `measure` from [`quiet::PROC`]
-/// and the programs built by `build` with `cargo`.
-fn ran(
+/// and the programs built by `build` with `cargo`: the job's own, or a
+/// test's, which gives its own machine and build.
+#[must_use]
+pub fn ran(
     root: &Path,
     cargo: &Program,
     until: Instant,
@@ -264,9 +285,11 @@ fn ran(
             return failed(say, &error.into());
         }
         let started = Instant::now();
+        let mut environment = unit.environment.clone();
+        environment.insert(RESERVED_MACHINE.to_owned(), "1".to_owned());
         let said = Program::new(&unit.program)
             .args(["--exact", &row.test, "--nocapture", "--test-threads=1"])
-            .env(RESERVED_MACHINE, "1")
+            .environment(&environment)
             .current_dir(&unit.directory)
             .output(until.saturating_duration_since(Instant::now()));
         let said = match said {
@@ -309,33 +332,57 @@ fn ran(
 
 /// The test programs of the workspace at `root`, built by `cargo` as the
 /// flakes stage of the same tier built them before -- every crate's, so
-/// that cargo resolves the same features and finds them built -- within
-/// what is left until `until`.
+/// that cargo resolves the same features and finds them built, by its one
+/// selection ([`flakes::built`]) -- within what is left until `until`;
+/// with a `recorder`, each given the environment cargo starts it with
+/// ([`flakes::as_cargo_starts_them`]).
 ///
 /// # Errors
 ///
-/// Why they could not be built.
-fn built(
+/// Why they could not be built, or how cargo starts them not be known.
+pub fn built(
+    root: &Path,
+    cargo: &Program,
+    until: Instant,
+    recorder: Option<Recorder<'_>>,
+    say: &mut dyn FnMut(&str),
+) -> Result<Vec<Unit>, Error> {
+    flakes::built(
+        cargo.clone(),
+        root,
+        &Scope::Every,
+        until.saturating_duration_since(Instant::now()),
+        recorder,
+        say,
+    )
+    .map_err(|error| match error {
+        flakes::Error::Build(source) => Error::Cargo(source),
+        flakes::Error::Unbuilt { status } => Error::Unbuilt(status),
+        read @ flakes::Error::Read { .. } => Error::Workspace(read),
+        other => Error::Recorded(other),
+    })
+}
+
+/// [`built`], cargo's runner the driver's own program, which notes how
+/// cargo starts each program in a directory of the stage's own, gone with
+/// it: the job's build.
+///
+/// # Errors
+///
+/// [`Error::Own`], [`Error::Unrecorded`], or what [`built`] met.
+fn recorded(
     root: &Path,
     cargo: &Program,
     until: Instant,
     say: &mut dyn FnMut(&str),
 ) -> Result<Vec<Unit>, Error> {
-    let workspace = flakes::workspace(root).map_err(Error::Workspace)?;
-    let built = cargo
-        .clone()
-        .arg("test")
-        .arg("--locked")
-        .args(flakes::selection(root, &Scope::Every, &workspace))
-        .args(["--no-run", "--message-format=json"])
-        .current_dir(root)
-        .output(until.saturating_duration_since(Instant::now()))
-        .map_err(Error::Cargo)?;
-    if !built.exit.success() {
-        say(&String::from_utf8_lossy(&built.errors));
-        return Err(Error::Unbuilt(built.exit.status()));
-    }
-    Ok(flakes::units(&String::from_utf8_lossy(&built.output)))
+    let driver = std::env::current_exe().map_err(Error::Own)?;
+    let directory = tempfile::tempdir().map_err(Error::Unrecorded)?;
+    let recorder = Recorder {
+        driver: &driver,
+        file: &directory.path().join(flakes::RECORDING),
+    };
+    built(root, cargo, until, Some(recorder), say)
 }
 
 #[cfg(test)]
@@ -593,33 +640,47 @@ mod tests {
         ));
     }
 
+    /// A variable of the environment cargo starts a program with, as the
+    /// stage's test plants it in the recording.
+    const PLANTED: &str = "BUDGETS_PLANTED";
+
     /// The test the stage's own test hands it as a budget: it passes where
     /// the stage said the machine is reserved for it, and its
-    /// [`RESERVED_MACHINE`] is the variable the judgement reads.
+    /// [`RESERVED_MACHINE`] is the variable the judgement reads; it says
+    /// what it was given of both.
     #[test]
     fn a_budget_the_stage_runs_is_told_the_machine_is_reserved() {
         assert_eq!(RESERVED_MACHINE, atomos_testkit::budget::RESERVED_MACHINE);
         let said = std::env::var_os(RESERVED_MACHINE);
         println!("{RESERVED_MACHINE} said {said:?}");
+        println!("{PLANTED} said {:?}", std::env::var_os(PLANTED));
     }
 
-    /// Verifies: REQ-CI-6086. Technique: partition (a test its program ran
-    /// and passed with the machine said reserved, one of no program built,
-    /// one its program does not have, one that failed, a program that
-    /// cannot start, a machine busy before a program). Oracle:
-    /// specification -- one program at a time, each on a quiet machine,
-    /// every test it cannot judge a failure.
+    /// Verifies: REQ-CI-6086. Technique: partition (a test its
+    /// program ran and passed with the machine said reserved, one of no
+    /// program built, one its program does not have, one that failed, a
+    /// program that cannot start, a machine busy before a program).
+    /// Oracle: specification -- one program at a time, each on a quiet
+    /// machine, started with the environment cargo starts it with and the
+    /// machine said reserved over it, every test it cannot judge a
+    /// failure.
     #[test]
     fn each_budget_runs_alone_on_a_quiet_machine_and_one_not_judged_fails_the_stage() {
         let root = tempfile::tempdir().expect("a directory");
         let far = Instant::now() + Timeout::Start.duration();
         let own = std::env::current_exe().expect("this test's program");
+        // As cargo's runner noted it: a variable of cargo's, and the
+        // machine said not reserved, which the stage says over it.
+        let cargo_s = std::collections::BTreeMap::from([
+            (PLANTED.to_owned(), "as cargo gives it".to_owned()),
+            (RESERVED_MACHINE.to_owned(), "0".to_owned()),
+        ]);
         let unit = |program: &Path, target: &str| Unit {
             program: program.to_owned(),
             directory: root.path().to_owned(),
             krate: "atomos-ci".to_owned(),
             target: target.to_owned(),
-            environment: std::collections::BTreeMap::new(),
+            environment: cargo_s.clone(),
         };
         let units = vec![
             unit(&own, "lib/atomos_ci"),
@@ -656,6 +717,11 @@ mod tests {
         assert!(
             said.iter()
                 .any(|line| line.contains(&format!("{RESERVED_MACHINE} said Some(\"1\")"))),
+            "{said:#?}"
+        );
+        assert!(
+            said.iter()
+                .any(|line| line.contains(&format!("{PLANTED} said Some(\"as cargo gives it\")"))),
             "{said:#?}"
         );
         listed(
@@ -759,7 +825,7 @@ mod tests {
         let cargo = Program::cargo().env("CARGO_TARGET_DIR", target.path());
         let far = Instant::now() + Timeout::Build.duration();
         assert!(
-            super::built(root.path(), &cargo, far, &mut |_| {}).is_err(),
+            super::built(root.path(), &cargo, far, None, &mut |_| {}).is_err(),
             "no workspace"
         );
         let crate_root = root.path().join("crates/atomos-a");
@@ -786,7 +852,7 @@ mod tests {
             "#[test]\nfn the_work() {}\n",
         )
         .expect("written");
-        let units = super::built(root.path(), &cargo, far, &mut |_| {}).expect("built");
+        let units = super::built(root.path(), &cargo, far, None, &mut |_| {}).expect("built");
         let mut built: Vec<(&str, &str)> = units
             .iter()
             .map(|unit| (unit.krate.as_str(), unit.target.as_str()))
@@ -798,7 +864,7 @@ mod tests {
         );
         std::fs::write(crate_root.join("tests/speed.rs"), "fn broken(\n").expect("written");
         let mut said = Vec::new();
-        let unbuilt = super::built(root.path(), &cargo, far, &mut |line| {
+        let unbuilt = super::built(root.path(), &cargo, far, None, &mut |line| {
             said.push(line.to_owned());
         });
         assert!(matches!(unbuilt, Err(super::Error::Unbuilt(_))), "{said:?}");
