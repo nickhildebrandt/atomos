@@ -196,10 +196,11 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
         if answer.trim() == ANSWER || std::time::Instant::now() > until {
             break answer;
         }
-        // Not faster: the machine takes thirty logins a minute.
+        // Each ask is a session on the connection kept for root, which the
+        // machine's firewall admitted once: no limit sets the pause's pace.
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the answer asked over ssh every three seconds, the logins the machine takes; the event it should wait on instead: the agent's line of the answer, watched on the serial console as said_times waits"
+            reason = "debt (ci/pauses.tsv): the answer asked over ssh every three seconds, each ask a session on the connection kept for root, a pace no cause sets; the event it should wait on instead: the agent's line of the answer, watched on the serial console as said_times waits"
         )]
         std::thread::sleep(Duration::from_secs(3));
     };
