@@ -530,8 +530,8 @@ fn the_list_s_header_declares_the_columns_a_row_is_read_by() {
     assert!(matches!(refused, Error::Undeclared(_)), "{refused:?}");
     assert!(
         atomos_error::said(&refused).starts_with(
-            "ci/tools.tsv does not declare the columns a row is read by: declares the \
-             columns `kind name version why`"
+            "ci/tools.tsv does not declare the columns a row is read by: line 2, column 12 \
+             declares the columns `kind name version why`"
         ),
         "{refused:?}"
     );

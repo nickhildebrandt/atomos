@@ -31,18 +31,19 @@
 //! What is a list in a declaration -- floors, preconditions, steps, checks
 //! -- keeps its order, which means something. What is a set -- a module's
 //! components, a component's migrations, the applications, the isolations --
-//! is written in
-//! the order of its blocks' text, so that the order they were declared in
+//! is written in the order of its blocks' text, so that the order they were declared in
 //! changes nothing. A declaration the registry refuses is no part of it.
 //!
 //! Words are the variants' own ([`atomos_database_terms::Phase::word`]
-//! and their kin), names and generations their one spelling, and a text
-//! written by hand -- an
-//! advisory, a reason, an argument -- escapes a backslash, a tab and a line
-//! feed as `\\`, `\t` and `\n` and nothing else, as atomos-graph's
-//! canonical form does, so that no field runs into the next. The line a
-//! declaration was written at is no part of it: moving a declaration in its
-//! file changes no plan.
+//! and their kin), names and generations their one spelling, and a text written by hand -- an
+//! advisory, a reason, an argument -- is written in the one escape of a
+//! table's column (`atomos_tsv::escape`): a backslash, a tab, a line feed
+//! and a carriage return as `\\`, `\t`, `\n` and `\r` and nothing else, as
+//! atomos-graph's canonical form and the plan's write it, so that no field
+//! runs into the next. The line a declaration was written at is no part of
+//! it: moving a declaration in its file changes no plan.
+
+use atomos_tsv::escape;
 
 use crate::migration::application::{Application, AutoMigrate, Start, Switch};
 use crate::migration::declaration::{
@@ -113,24 +114,6 @@ fn line(text: &mut String, fields: &[&str]) {
     text.push('\n');
 }
 
-/// A text written by hand, escaped: a backslash, a tab and a line feed as
-/// `\\`, `\t` and `\n`, and nothing else, so that a text has one spelling
-/// and no field runs into the next -- the one escaping of every canonical
-/// text of migrations, the plan's among them.
-#[must_use]
-pub fn escaped(hand: &str) -> String {
-    let mut escaped = String::with_capacity(hand.len());
-    for character in hand.chars() {
-        match character {
-            '\\' => escaped.push_str("\\\\"),
-            '\t' => escaped.push_str("\\t"),
-            '\n' => escaped.push_str("\\n"),
-            other => escaped.push(other),
-        }
-    }
-    escaped
-}
-
 fn write_component(text: &mut String, component: &Component) {
     let rules = component.compatibility();
     line(
@@ -154,18 +137,18 @@ fn write_component(text: &mut String, component: &Component) {
             &[
                 "denied",
                 &denied.generation.to_string(),
-                &escaped(denied.advisory),
+                &escape(denied.advisory),
             ],
         );
     }
-    line(text, &["source", &escaped(rules.source)]);
+    line(text, &["source", &escape(rules.source)]);
     if let Some(Carrier::Package { name, granularity }) = component.carrier() {
         line(text, &["carried-by", "package", name, granularity.word()]);
     }
     if let Some(pin) = component.pin() {
         line(
             text,
-            &["pinned", &escaped(pin.version), &pin.first.to_string()],
+            &["pinned", &escape(pin.version), &pin.first.to_string()],
         );
     }
 }
@@ -265,11 +248,11 @@ fn write_step(text: &mut String, step: &MigrationStep) {
     }
     line(text, &fields.iter().map(String::as_str).collect::<Vec<_>>());
     if let Some(reason) = step.limit.why() {
-        line(text, &["because", &escaped(reason)]);
+        line(text, &["because", &escape(reason)]);
     }
     if let Operation::JobRun(job) = step.operation {
         for argument in job.command {
-            line(text, &["argument", &escaped(argument)]);
+            line(text, &["argument", &escape(argument)]);
         }
     }
 }
@@ -299,9 +282,13 @@ fn write_application(text: &mut String, application: &Application) {
             ];
             match switch {
                 Switch::Environment { variable, value } => {
-                    fields.extend(["environment".to_owned(), escaped(variable), escaped(value)]);
+                    fields.extend([
+                        "environment".to_owned(),
+                        escape(variable).into_owned(),
+                        escape(value).into_owned(),
+                    ]);
                 }
-                Switch::Flag(flag) => fields.extend(["flag".to_owned(), escaped(flag)]),
+                Switch::Flag(flag) => fields.extend(["flag".to_owned(), escape(flag).into_owned()]),
             }
             fields.extend(["runs".to_owned(), migration]);
             line(text, &fields.iter().map(String::as_str).collect::<Vec<_>>());
@@ -332,9 +319,10 @@ fn write_isolation(text: &mut String, isolation: &Isolation) {
 mod tests {
     use std::num::NonZeroU32;
 
+    use atomos_tsv::escape;
     use proptest::prelude::{Just, Strategy, prop_assert_eq, prop_oneof, proptest};
 
-    use super::{escaped, text};
+    use super::text;
     use crate::limit::Limit;
     use crate::migration::application::{Application, AutoMigrate, Start, Switch};
     use crate::migration::declaration::{
@@ -522,7 +510,7 @@ mod tests {
     fn a_module_s_declarations_are_written_as_the_form_says() {
         // Oracle: the form in this module's documentation, written out by
         // hand.
-        let own = escaped(Compatibility::OWN.source);
+        let own = escape(Compatibility::OWN.source);
         let expected = format!(
             "component\taudit-log\tfree\tn-minus 1\n\
              source\t{own}\n\
@@ -706,10 +694,10 @@ mod tests {
     /// Verifies: REQ-MIGRATIONS-13. Technique: partition. Oracle: specification.
     #[test]
     fn escaping_spells_each_hand_written_text_once() {
-        // Partition: the three escaped characters, and every other one kept.
-        assert_eq!(escaped("a\\b\tc\nd"), "a\\\\b\\tc\\nd");
-        assert_eq!(escaped("plain: text, -1"), "plain: text, -1");
-        assert!(!escaped("x\ty\nz").contains(['\t', '\n']));
+        // Partition: the four escaped characters, and every other one kept.
+        assert_eq!(escape("a\\b\tc\nd\re"), "a\\\\b\\tc\\nd\\re");
+        assert_eq!(escape("plain: text, -1"), "plain: text, -1");
+        assert!(!escape("x\ty\nz\r").contains(['\t', '\n', '\r']));
     }
 
     fn any_scope() -> impl Strategy<Value = Scope> {

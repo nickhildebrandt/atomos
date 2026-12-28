@@ -983,7 +983,7 @@ pub(crate) fn broke_as_it_should_on(
             // Why, after the tab, escaped as the daemon writes it.
             line.starts_with("TESTD broken none ")
                 && line.split_once('\t').is_some_and(|(_, why)| {
-                    atomos_test_world::unescape(why).starts_with("no breaker for a ")
+                    atomos_tsv::unescape(why).is_ok_and(|why| why.starts_with("no breaker for a "))
                 })
         })
         .collect();

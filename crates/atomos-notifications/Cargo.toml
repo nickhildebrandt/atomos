@@ -65,6 +65,9 @@ atomos-syscall = { workspace = true }
 # the record's content replaced whole, the one way
 # (atomos_syscall_process::replacement::replace).
 atomos-syscall-process = { workspace = true }
+# The record's fields written in the one escape of a table's column, and
+# read back by it (roadmap M0.296).
+atomos-tsv = { workspace = true }
 # The version GetServerInformation and --version say (decision 0068).
 atomos-version = { workspace = true }
 thiserror = { workspace = true }
