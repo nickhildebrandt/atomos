@@ -704,10 +704,17 @@ fn a_test_is_guarded_by_its_crate_its_program_or_its_module() {
         why("atomos-vault/lib/atomos_vault/a"),
         Some("the vault and its keys")
     );
-    assert_eq!(why("atomos-config/test/filtering/a"), Some("the firewall"));
+    assert_eq!(why("atomos-modules/test/filtering/a"), Some("the firewall"));
     // A program is guarded by its kind and its name: a binary of the
     // guarded test program's name is another program.
-    assert_eq!(why("atomos-config/bin/filtering/a"), None);
+    assert_eq!(why("atomos-modules/bin/filtering/a"), None);
+    // A module of a program is guarded within that program alone.
+    assert_eq!(
+        why("atomos-config/test/it/filtering::a"),
+        Some("the firewall")
+    );
+    assert_eq!(why("atomos-config/test/it/filtering_x::a"), None);
+    assert_eq!(why("atomos-config/test/filtering/a"), None);
     assert_eq!(why("atomos-config/lib/atomos_config/a"), None);
     assert_eq!(
         why("atomos-config/lib/atomos_config/expectations::updates::tests::a"),
@@ -752,16 +759,16 @@ fn a_test_is_guarded_by_its_crate_its_program_or_its_module() {
         Some("the firewall")
     );
     assert_eq!(
-        why("atomos-config/test/expectations/firewall::\
+        why("atomos-config/test/it/expectations::firewall::\
              every_ordered_pair_of_networks_is_claimed_one_way_or_the_other"),
         Some("the firewall")
     );
     assert_eq!(
-        why("atomos-config/test/expectations/vault::a"),
+        why("atomos-config/test/it/expectations::vault::a"),
         Some("the vault and its keys")
     );
     // A module of one program guards that program's alone.
-    assert_eq!(why("atomos-config/test/expectations/dns::a"), None);
+    assert_eq!(why("atomos-config/test/it/expectations::dns::a"), None);
     assert_eq!(why("atomos-config/lib/atomos_config/firewall::a"), None);
     assert_eq!(why("atomos-node/test/shipped/a"), Some("signatures"));
     assert_eq!(why("atomos-node/lib/atomos_node/a"), None);

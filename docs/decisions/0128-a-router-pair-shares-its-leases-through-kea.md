@@ -351,7 +351,7 @@ read, assembled and tested, and refused where it would be built.**
   What holds the virtual address is the VRRP engine's to claim (M21.11).
 - Tests ([kea](../modules/kea.md#tests)): the members' images in
   `crates/atomos-modules/tests/pair.rs`; the project's reading in
-  `crates/atomos-config/tests/project/pair.rs`, the refusal until M21.11
+  `crates/atomos-config/tests/it/project/pair.rs`, the refusal until M21.11
   and M5.5 among it (`a_member_waits_for_what_holds_the_pair_s_addresses`,
   and the command line's
   `a_router_pair_is_refused_until_something_holds_its_addresses`), and
