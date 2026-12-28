@@ -45,7 +45,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     if let Some(first) = config.networks.first() {
-        let origin = Origin::declared("networks.name", first.name.defined.line());
+        let origin = Origin::placed("networks.name", &first.name);
         let stopped = Breaker::Commands {
             breaks: format!("systemctl stop {NETWORK_MANAGER_UNIT}"),
             mends: format!("systemctl start {NETWORK_MANAGER_UNIT}"),
