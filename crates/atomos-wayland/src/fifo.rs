@@ -22,8 +22,10 @@
 use atomos_wayland_protocols::fifo::server::wp_fifo_manager_v1::{self, WpFifoManagerV1};
 use atomos_wayland_protocols::fifo::server::wp_fifo_v1::{self, WpFifoV1};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::{is_alive, with_inner};
 
@@ -63,7 +65,10 @@ pub struct FifoData {
 
 impl<D> GlobalDispatch<WpFifoManagerV1, (), D> for FifoState
 where
-    D: GlobalDispatch<WpFifoManagerV1, ()> + Dispatch<WpFifoManagerV1, ()> + 'static,
+    D: GlobalDispatch<WpFifoManagerV1, ()>
+        + Dispatch<WpFifoManagerV1, ()>
+        + Make<WpFifoManagerV1, ()>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -72,42 +77,62 @@ where
         resource: New<WpFifoManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<WpFifoManagerV1, (), D> for FifoState
 where
-    D: Dispatch<WpFifoManagerV1, ()> + Dispatch<WpFifoV1, FifoData> + 'static,
+    D: Dispatch<WpFifoManagerV1, ()> + 'static,
 {
     fn request(
         _state: &mut D,
         _client: &Client,
-        manager: &WpFifoManagerV1,
+        _manager: &WpFifoManagerV1,
         request: wp_fifo_manager_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        if let wp_fifo_manager_v1::Request::GetFifo { id, surface } = request {
-            let exists = with_inner(&surface, |inner| inner.queue.objects.fifo).unwrap_or(false);
-            if exists {
-                manager.post_error(
-                    wp_fifo_manager_v1::Error::AlreadyExists,
-                    "the surface has a fifo object already",
-                );
-                return;
-            }
-            data_init.init(
-                id,
-                FifoData {
-                    surface: surface.clone(),
-                },
-            );
-            with_inner(&surface, |inner| inner.queue.objects.fifo = true);
+        match request {
+            // Destroy: the objects it made live on.
+            wp_fifo_manager_v1::Request::Destroy => {}
         }
-        // Destroy: the objects it made live on.
+    }
+}
+
+impl<D> Make<WpFifoManagerV1, (), D> for FifoState
+where
+    D: Dispatch<WpFifoV1, FifoData> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        manager: &WpFifoManagerV1,
+        making: wp_fifo_manager_v1::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let wp_fifo_manager_v1::Making::GetFifo { id, surface } = making;
+        let exists = with_inner(&surface, |inner| inner.queue.objects.fifo).unwrap_or(false);
+        if exists {
+            return data_init.refuse_on(
+                id,
+                &manager.id(),
+                wp_fifo_manager_v1::Error::AlreadyExists,
+                "the surface has a fifo object already",
+            );
+        }
+        let (_, taken) = data_init.init(
+            id,
+            FifoData {
+                surface: surface.clone(),
+            },
+        );
+        with_inner(&surface, |inner| inner.queue.objects.fifo = true);
+        taken
     }
 }
 
@@ -157,8 +182,9 @@ where
 #[macro_export]
 macro_rules! delegate_fifo {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::fifo::server::wp_fifo_manager_v1::WpFifoManagerV1: ()] => $crate::fifo::FifoState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::fifo::server::wp_fifo_manager_v1::WpFifoManagerV1: ()] => $crate::fifo::FifoState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::fifo::server::wp_fifo_v1::WpFifoV1: $crate::fifo::FifoData] => $crate::fifo::FifoState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::fifo::server::wp_fifo_manager_v1::WpFifoManagerV1: ()] => $crate::fifo::FifoState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::fifo::server::wp_fifo_manager_v1::WpFifoManagerV1: ()] => $crate::fifo::FifoState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::fifo::server::wp_fifo_manager_v1::WpFifoManagerV1: ()] => $crate::fifo::FifoState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::fifo::server::wp_fifo_v1::WpFifoV1: $crate::fifo::FifoData] => $crate::fifo::FifoState);
     };
 }

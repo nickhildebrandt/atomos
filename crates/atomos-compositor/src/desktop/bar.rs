@@ -19,7 +19,7 @@
 
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::COMPOSITOR_BAR_LATE;
-use wayland_server::backend::ObjectId;
+use atomos_wayland_server::ObjectId;
 
 use super::Desktop;
 use super::handover::REVEAL_DEADLINE_US;
