@@ -28,8 +28,8 @@
 //! - `cat`, the phase of the work it is, as the command named it
 //!   ([`Timed`]): what a reader sums by;
 //! - in `args`, the `route` it is a step of, the `outcome` -- `ran`,
-//!   `cached` or `failed` -- and, for a step of a build's plan, the `module`
-//!   that does it.
+//!   `cached`, `unanswered` or `failed` ([`crate::StepOutcome::word`]) --
+//!   and, for a step of a build's plan, the `module` that does it.
 
 use std::collections::HashMap;
 use std::io::Write as _;
@@ -42,6 +42,8 @@ use serde::Serialize;
 use tracing::span::{Attributes, Id};
 use tracing::{Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
+
+use crate::StepOutcome;
 
 /// The environment variable that names the file a command writes its
 /// timeline into (the manual's "How atomos speaks", "The timeline"): read by `atomos`, set by
@@ -69,29 +71,6 @@ impl Timed {
         Self {
             phase,
             module: None,
-        }
-    }
-}
-
-/// How a step ended, as the timeline says it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
-    /// It did its work.
-    Ran,
-    /// Its result came from the cache.
-    Cached,
-    /// It failed.
-    Failed,
-}
-
-impl Outcome {
-    /// The word the timeline writes for it: the route says the same word into
-    /// the build record, so the two never name one ending twice.
-    pub(crate) fn word(self) -> &'static str {
-        match self {
-            Self::Ran => "ran",
-            Self::Cached => "cached",
-            Self::Failed => "failed",
         }
     }
 }
@@ -189,7 +168,7 @@ impl Timeline {
         (route, track): (&str, u64),
         (name, timed): (&str, Timed),
         (since, took): (Instant, Duration),
-        outcome: Outcome,
+        outcome: StepOutcome,
     ) -> Result<(), Error> {
         self.write(&Event {
             args: Some(Args::Step {
@@ -315,7 +294,7 @@ enum Args<'a> {
         /// The module, where one does it.
         #[serde(skip_serializing_if = "Option::is_none")]
         module: Option<&'a str>,
-        /// `ran`, `cached` or `failed`.
+        /// `ran`, `cached`, `unanswered` or `failed`.
         outcome: &'a str,
         /// The route it is a step of.
         route: &'a str,
@@ -407,7 +386,7 @@ mod tests {
     use proptest::prelude::{any, prop, proptest};
     use tracing_subscriber::layer::SubscriberExt as _;
 
-    use super::{Outcome, Timed, Timeline};
+    use super::{StepOutcome, Timed, Timeline};
     use crate::{Ended, Output};
 
     /// The file's events, read as the format's readers read a file whose
@@ -605,8 +584,8 @@ mod tests {
         let took = began.elapsed();
         let dur = super::micros(took);
         for (module, outcome) in [
-            (Some("atomos_cache"), Outcome::Cached),
-            (None, Outcome::Ran),
+            (Some("atomos_cache"), StepOutcome::Cached),
+            (None, StepOutcome::Done),
         ] {
             let timed = Timed {
                 phase: "build",

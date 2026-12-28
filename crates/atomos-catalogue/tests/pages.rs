@@ -13,7 +13,9 @@ use std::path::Path;
 use atomos_catalogue::Entry;
 use atomos_catalogue::runtime::entries::ENTRIES;
 use atomos_catalogue::runtime::rows::THRESHOLDS;
-use atomos_catalogue::runtime::{Check, Measure, Observed, Rule, Threshold, Worse};
+use atomos_catalogue::runtime::{
+    Check, Measure, Observed, Rule, Threshold, UNLISTED_MEANING, Worse,
+};
 use atomos_catalogue::status::Verdict;
 
 /// The directory of the pages.
@@ -93,13 +95,20 @@ fn judged(page: &mut String, rule: &Rule) {
         Rule::States(states) => {
             let _ = writeln!(
                 page,
-                "No threshold, because {}.\n\n| State | Verdict |\n| --- | --- |",
-                states.because
+                "No threshold, because {}.\n\n| {} says | What it means | Verdict |\n| --- | --- | \
+                 --- |",
+                states.because, states.source
             );
             for state in states.states {
-                let _ = writeln!(page, "| `{}` | {} |", state.word, state.verdict.word());
+                let _ = writeln!(
+                    page,
+                    "| `{}` | {} | {} |",
+                    state.word,
+                    state.meaning,
+                    state.verdict.word()
+                );
             }
-            let _ = writeln!(page, "| any other | unknown |");
+            let _ = writeln!(page, "| any other | {UNLISTED_MEANING} | unknown |");
         }
         Rule::Marks(marks) => {
             let _ = writeln!(

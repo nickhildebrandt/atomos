@@ -9,8 +9,8 @@
 //! shown as left out; a step's time is left out, as a transcript's times
 //! are one run's on one machine, which no test holds -- the site's times
 //! are its measured figures, each with its source; and the boxes and the
-//! steps' `cached` and `failed` the program pads to a wide terminal are
-//! drawn as wide as what they hold.
+//! steps' `cached`, `no answer` and `failed` the program pads to a wide
+//! terminal are drawn as wide as what they hold.
 
 use atomos_jinja::Value;
 
@@ -36,6 +36,7 @@ pub(super) fn cut(text: &str, command: &str, until: Option<&str>) -> Option<Vec<
         }
         let line = line
             .replace("failed after [..] s", "failed")
+            .replace("no answer after [..] s", "no answer")
             .replace(" [..] s", "")
             .replace("[..]", "…");
         shown.push(untimed(&line).trim_end().to_owned());
@@ -68,7 +69,8 @@ const SIDES: [(char, char); 4] = [('┌', '┐'), ('│', '│'), ('├', '┤')
 
 /// `line` split where the program pads it: a box's line into its side,
 /// what it holds and its other side; a step's line into its words and the
-/// word the program pads beside it, `cached` or `failed`. A line of
+/// word the program pads beside it, `cached`, `no answer` or `failed`
+/// (`atomos_output::StepOutcome`). A line of
 /// neither is `None`.
 fn padded(line: &str) -> Option<Padded<'_>> {
     let first = line.chars().next()?;
@@ -89,9 +91,11 @@ fn padded(line: &str) -> Option<Padded<'_>> {
     }
     let (words, said) = line.rsplit_once("  ")?;
     let said = said.trim_start();
-    (matches!(said, "cached" | "failed") && !words.trim().is_empty()).then(|| Padded::Step {
-        words: words.trim_end(),
-        said,
+    (matches!(said, "cached" | "no answer" | "failed") && !words.trim().is_empty()).then(|| {
+        Padded::Step {
+            words: words.trim_end(),
+            said,
+        }
     })
 }
 
@@ -110,12 +114,13 @@ enum Padded<'a> {
     Step {
         /// The step.
         words: &'a str,
-        /// `cached` or `failed`.
+        /// `cached`, `no answer` or `failed`.
         said: &'a str,
     },
 }
 
-/// `lines` with every box and every step's `cached` or `failed` drawn as
+/// `lines` with every box and every step's `cached`, `no answer` or
+/// `failed` drawn as
 /// wide as the widest of them needs, rather than as the program pads them to its
 /// terminal; and that width, in characters -- where nothing is padded, the
 /// widest line's.
@@ -221,6 +226,7 @@ mod tests {
     fn a_transcript_is_cut_from_its_command_to_the_line_it_stops_before_or_its_blocks_end() {
         let page = "Text.\n\n```\n$ atomos validate x\n ✓ [1/2] Read [..] s\n\
                     note: it was not reached: [..]\n   [2/2] Check   failed after [..] s\n\
+                    \x20  [2/2] Ask   no answer after [..] s\n\
                     \x20✓ [3/4] Sign it                0.0 s\n ✓ [4/4] Lay it      3 min 40 s\n\
                     \x20✓ [5/4] Took  a while\n ✓ [6/4] Wait  ages s\n│ threats  │\n```\n";
         // A step's time is taken out, said or left open; what is no time
@@ -232,6 +238,7 @@ mod tests {
                 " ✓ [1/2] Read",
                 "note: it was not reached: …",
                 "   [2/2] Check   failed",
+                "   [2/2] Ask   no answer",
                 " ✓ [3/4] Sign it",
                 " ✓ [4/4] Lay it",
                 " ✓ [5/4] Took  a while",
@@ -240,7 +247,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            cut(page, "$ atomos validate x", None).expect("found")[8],
+            cut(page, "$ atomos validate x", None).expect("found")[9],
             "│ threats  │"
         );
         assert_eq!(super::untimed("  1.5 s"), "  1.5 s");
@@ -257,6 +264,7 @@ mod tests {
             " ✓ [2/2] Sign it                                     failed",
             " ✓ [3/4] Lay it                                        cached",
             "   [4/4] Check                                         failed",
+            "   [4/4] Ask                                        no answer",
             "note: a line the program does not pad stays as it is, however long",
             "┌─ Built ───────────────────────────────────────────────────┐",
             "│ Image  gw.efi                                             │",
@@ -278,6 +286,7 @@ mod tests {
                 " ✓ [2/2] Sign it  failed".to_owned(),
                 format!(" ✓ [3/4] Lay it{}cached", " ".repeat(3)),
                 format!("   [4/4] Check{}failed", " ".repeat(4)),
+                format!("   [4/4] Ask{}no answer", " ".repeat(3)),
                 "note: a line the program does not pad stays as it is, however long".to_owned(),
                 format!("┌─ Built {}┐", "─".repeat(14)),
                 format!("│ Image  gw.efi{}│", " ".repeat(8)),

@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use atomos_config::expectations::OPERATORS_TEST;
+use atomos_output::Outcome;
 use atomos_test_world::answer::{ATTACK, Answer as Line, Said, Speaker, THE_ATTACK_ROUND, Verdict};
 use atomos_test_world::unescape;
 
@@ -40,6 +41,20 @@ pub(crate) enum Answer {
     /// their kill, not made (decision 0152). Never a pass: a run with one
     /// did not pass.
     Unjudged(String),
+}
+
+impl Answer {
+    /// How a person reads it ([`Outcome`]'s one vocabulary), and why: the
+    /// one map of a run's answers onto it.
+    pub(crate) fn told(&self) -> (Outcome, &str) {
+        match self {
+            Self::Held => (Outcome::Held, ""),
+            Self::Failed(why) => (Outcome::Failed, why),
+            Self::Unasked(why) => (Outcome::NotAsked, why),
+            Self::Unbuilt(why) => (Outcome::NotBuilt, why),
+            Self::Unjudged(why) => (Outcome::NotJudged, why),
+        }
+    }
 }
 
 /// One claim the image carries, and its answer.
@@ -327,6 +342,26 @@ pub(crate) enum Broken {
     /// was broken, and what it said: a red of its own, which the reds of
     /// the claims broken after it may follow from.
     Unheld(String),
+    /// It was not judged as the breaking boot answered it, before anything
+    /// was broken -- what came before it left the machine unfit to judge
+    /// it -- and why: no pass, a red of its own as [`Broken::Unheld`] is.
+    Unjudged(String),
+}
+
+impl Broken {
+    /// How a person reads it ([`Outcome`]'s one vocabulary), and why: the
+    /// one map of the breaking run's answers onto it. A claim that failed
+    /// while broken and held again once mended did what it claims.
+    pub(crate) fn told(&self) -> (Outcome, &str) {
+        match self {
+            Self::Failed(why) => (Outcome::Held, why),
+            Self::Held(why) => (Outcome::HeldWhileBroken, why),
+            Self::Unmended(why) => (Outcome::NotMended, why),
+            Self::None(why) => (Outcome::NotBreakable, why),
+            Self::Unheld(why) => (Outcome::Failed, why),
+            Self::Unjudged(why) => (Outcome::NotJudged, why),
+        }
+    }
 }
 
 /// One claim, and how it came out of being broken.
@@ -351,6 +386,7 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
         "unmended" => Broken::Unmended(why),
         "none" => Broken::None(why),
         "unheld" => Broken::Unheld(why),
+        "unjudged" => Broken::Unjudged(why),
         _ => return None,
     };
     Some(BrokenClaim {
@@ -428,6 +464,7 @@ pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken, took: Duration)
         Broken::Unmended(why) => ("unmended", why.as_str()),
         Broken::None(why) => ("none", why.as_str()),
         Broken::Unheld(why) => ("unheld", why.as_str()),
+        Broken::Unjudged(why) => ("unjudged", why.as_str()),
     };
     format!(
         "TESTD broken {word} {id} [{origin}]\t{}\ttook={}",
@@ -474,6 +511,19 @@ pub(crate) enum Given {
     Unjudged(String),
 }
 
+impl Given {
+    /// How a person reads it ([`Outcome`]'s one vocabulary), and why: the
+    /// one map of a daemon's answer lines onto it.
+    pub(crate) fn told(&self) -> (Outcome, &str) {
+        match self {
+            Self::Held => (Outcome::Held, ""),
+            Self::Failed(why) => (Outcome::Failed, why),
+            Self::Unbuilt(why) => (Outcome::NotBuilt, why),
+            Self::Unjudged(why) => (Outcome::NotJudged, why),
+        }
+    }
+}
+
 /// A claim as one line of a daemon's answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Answered {
@@ -517,6 +567,76 @@ mod tests {
         could_not, done, every_broken, held, left_to_the_prober, said_content, said_value,
         summed_up, tests_in, told_by_the_run,
     };
+
+    /// Requirement: each answer a run, a daemon and the breaking run give
+    /// a claim is said in the one vocabulary of outcomes, with its why
+    /// (brief outcomewords, Do 1; docs/cli/standard.md, "Outcomes"): a
+    /// claim that failed while broken and held again once mended held, and
+    /// one not judged before anything was broken is not judged, never
+    /// failed. Technique: decision table, a row per variant of each map.
+    /// Oracle: the standard's table of outcomes.
+    #[test]
+    fn each_answer_is_told_in_the_one_vocabulary_with_its_why() {
+        use atomos_output::Outcome;
+        let why = || "why".to_owned();
+        assert_eq!(
+            [
+                Answer::Held,
+                Answer::Failed(why()),
+                Answer::Unasked(why()),
+                Answer::Unbuilt(why()),
+                Answer::Unjudged(why()),
+            ]
+            .iter()
+            .map(Answer::told)
+            .collect::<Vec<_>>(),
+            [
+                (Outcome::Held, ""),
+                (Outcome::Failed, "why"),
+                (Outcome::NotAsked, "why"),
+                (Outcome::NotBuilt, "why"),
+                (Outcome::NotJudged, "why"),
+            ]
+        );
+        assert_eq!(
+            [
+                Given::Held,
+                Given::Failed(why()),
+                Given::Unbuilt(why()),
+                Given::Unjudged(why()),
+            ]
+            .iter()
+            .map(Given::told)
+            .collect::<Vec<_>>(),
+            [
+                (Outcome::Held, ""),
+                (Outcome::Failed, "why"),
+                (Outcome::NotBuilt, "why"),
+                (Outcome::NotJudged, "why"),
+            ]
+        );
+        assert_eq!(
+            [
+                Broken::Failed(why()),
+                Broken::Held(why()),
+                Broken::Unmended(why()),
+                Broken::None(why()),
+                Broken::Unheld(why()),
+                Broken::Unjudged(why()),
+            ]
+            .iter()
+            .map(Broken::told)
+            .collect::<Vec<_>>(),
+            [
+                (Outcome::Held, "why"),
+                (Outcome::HeldWhileBroken, "why"),
+                (Outcome::NotMended, "why"),
+                (Outcome::NotBreakable, "why"),
+                (Outcome::Failed, "why"),
+                (Outcome::NotJudged, "why"),
+            ]
+        );
+    }
 
     const CLAIMS: &str = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
         dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
@@ -966,6 +1086,7 @@ mod tests {
             Broken::Unmended("it does not hold again: why".to_owned()),
             Broken::None("why not".to_owned()),
             Broken::Unheld("the workload could not be frozen".to_owned()),
+            Broken::Unjudged("an attack before it outlived its kill".to_owned()),
         ] {
             let line = broken_line(
                 "ssh:reachable/private",

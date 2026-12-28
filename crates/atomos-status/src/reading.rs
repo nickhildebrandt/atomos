@@ -207,6 +207,17 @@ impl Judged {
         self.state
     }
 
+    /// The state its source was read in as a person reads it: what it
+    /// means, the source's word beside it (`stopped with an error: ...
+    /// (systemd: failed)`); none where its rule judges no states.
+    #[must_use]
+    pub fn stated(&self) -> Option<runtime::Meant<'static>> {
+        match (self.state, &self.entry?.check?.rule) {
+            (Some(word), runtime::Rule::States(states)) => Some(states.of(word)),
+            _ => None,
+        }
+    }
+
     /// What to do about it, asked of the check its catalogue entry holds,
     /// the one place of what to do: the one text its rule says at its
     /// verdict and, where texts differ by state, of its state; none rather
