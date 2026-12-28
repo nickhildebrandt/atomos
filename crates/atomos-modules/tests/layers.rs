@@ -193,6 +193,61 @@ fn assigned(unit: &str) -> Layer {
         .map_or(Layer::Workload, |(_, _, layer)| *layer)
 }
 
+/// Verifies: REQ-BOOT-223. Requirement: decision 0152 §5 as amended
+/// 2026-12-27 -- every service atomos writes, and every package's daemon it
+/// confines or runs as shipped, says beside its slice how the kernel weighs
+/// its processes when it picks what to kill for the machine's memory, once:
+/// the workload's first, the base's last -- not immune -- unless its program
+/// says a weight of its own, on its layer's side of the line between them:
+/// a console's holder -- a desktop's, a kiosk's, the login screen's -- out
+/// of the killer's reach by decision 0293, a desktop session's compositor
+/// and the login screen's below a person's apps (the coordinator's ruling
+/// of 2026-12-24), a cluster's agent between its pods and the base, so that
+/// containerd, started before its kubelet weighs k3s, stands there too (the
+/// coordinator's ruling of 2026-12-27).
+/// Technique: exhaustive over every golden case's
+/// services. Oracle: the coordinator's ruling of 2026-12-27 and proc(5)'s
+/// `oom_score_adj`, -1000 immune: 500 for the workload's, -999 for every
+/// layer of the base's, and each weight of a program's own named.
+#[test]
+fn every_service_weighs_to_the_kernel_s_killer_as_its_layer_is_killed() {
+    let mut own = Vec::new();
+    for (case, text) in goldens() {
+        for (unit, body) in services(&text) {
+            if personal(&unit) {
+                continue;
+            }
+            let said: Vec<i16> = body
+                .lines()
+                .filter_map(|line| line.strip_prefix("OOMScoreAdjust="))
+                .map(|weight| weight.parse().expect("a weight"))
+                .collect();
+            let [weight] = said[..] else {
+                panic!("{case}: {unit} says {said:?}:\n{body}");
+            };
+            let workload = assigned(&unit) == Layer::Workload;
+            let its = if workload { 500 } else { -999 };
+            if weight != its {
+                assert_eq!(weight > -999, workload, "{case}: {unit}:\n{body}");
+                own.push(format!("{unit} {weight}"));
+            }
+        }
+    }
+    own.sort();
+    own.dedup();
+    assert_eq!(
+        own,
+        [
+            "atomos-desktop-console.service -1000",
+            "atomos-desktop.service 0",
+            "atomos-greeter-session-console.service -1000",
+            "atomos-greeter-session.service 0",
+            "atomos-kiosk-console.service -1000",
+            "k3s.service -998"
+        ]
+    );
+}
+
 /// Requirement: decision 0152 §2 -- every service atomos writes, and every
 /// package's daemon it confines or runs as shipped, says `Slice=` the slice
 /// of the layer the decision assigns it, once; one nobody placed is in the
@@ -259,6 +314,121 @@ fn an_operator_s_service_stands_above_the_base() {
     }
 }
 
+/// Verifies: REQ-BOOT-220. Technique: partition -- a step without what the
+/// machine holds of its own, which the planner never makes. Oracle:
+/// specification, the module's refusal.
+#[test]
+fn a_step_that_says_nothing_the_machine_holds_of_its_own_is_refused() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_modulekit::sources::Sources;
+    use atomos_modulekit::step::Step;
+    let sandbox = common::sandboxes::Recording::default();
+    let mut image = common::image();
+    let written = atomos_modulekit::written::Written::default();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+        written: &written,
+    };
+    let step = Step::new(
+        atomos_modules::layers::ID,
+        "Place the base and the workload in slices of their own",
+        atomos_modulekit::limit::Limit::minutes(1),
+    );
+    let refused = atomos_modules::layers::Layers
+        .run(&step, &mut build)
+        .expect_err("nothing of its own");
+    assert!(
+        refused
+            .to_string()
+            .contains("a step that says nothing the machine holds of its own"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+/// Verifies: REQ-BOOT-220. Technique: equivalence partitioning -- nothing
+/// held, every number at its edge, and the examples' images. Oracle: the
+/// build's reckoning, to the byte.
+#[test]
+fn what_the_machine_holds_of_its_own_atomos_init_reckons_as_the_build_does() {
+    use atomos_config::layers as claimed;
+    use atomos_init::layers as laid;
+    // The image carries what the requirements count, below its header.
+    let carried = built("").text(claimed::OWN_MEMORY_TEXT);
+    let own = atomos_config::requirements::own(&common::alone(""));
+    assert!(carried.ends_with(&own.text()), "{carried}");
+    assert_eq!(laid::Own::read(&carried).expect("read").held, own.held);
+    // What the machine holds of its own: nothing, an image's of every kind
+    // the requirements count, and one whose every number is at its edge --
+    // each read by atomos-init from the text the build writes, number for
+    // number.
+    let nothing = claimed::Own {
+        held: 0,
+        kept: Vec::new(),
+        above: (u64::MAX, 0),
+        before: (0, 0, 0),
+    };
+    let edge = claimed::Own {
+        held: u64::MAX,
+        kept: vec![(1, u64::MAX), (u64::MAX, 0)],
+        above: (0, u64::MAX),
+        before: (u64::MAX, 2047, u64::MAX),
+    };
+    let mut owns = vec![nothing, edge];
+    for example in [
+        "office/gw01.atomos.yaml",
+        "lobby/kiosk01.atomos.yaml",
+        "laptop-desktop/kq7zvx.atomos.yaml",
+        "studio/files.atomos.yaml",
+        "company/gw-berlin.atomos.yaml",
+        "ci/runner.atomos.yaml",
+    ] {
+        let (config, _) = common::assembled(example);
+        owns.push(atomos_config::requirements::own(&config));
+    }
+    for own in &owns {
+        let read = laid::Own::read(&own.text()).expect("atomos-init reads it");
+        assert_eq!(
+            (read.held, &read.kept, read.above, read.before),
+            (own.held, &own.kept, own.above, own.before),
+            "{}",
+            own.text()
+        );
+        // The build's reckoning of the workload's bound, the requirements',
+        // is the one atomos-init lays, to the byte.
+        for total in [
+            0,
+            1,
+            300 << 20,
+            1_235_152_896,
+            (2 << 30) - 4096,
+            4 << 30,
+            16 << 30,
+            1 << 40,
+            u64::MAX,
+        ] {
+            assert_eq!(read.installed(total), own.installed(total), "{total}");
+            assert_eq!(read.within(total), own.within(total), "{total}");
+            for kept in [0, 8, 38, 100] {
+                let memory = laid::of(total, kept, read.within(total));
+                assert_eq!(
+                    claimed::workload_most(total, kept, own),
+                    memory.most,
+                    "{total}, {kept}%"
+                );
+                assert_eq!(
+                    claimed::workload_tasks(total, kept, own),
+                    memory.tasks,
+                    "{total}, {kept}%: tasks"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
     use atomos_config::layers as claimed;
@@ -273,31 +443,10 @@ fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
     assert_eq!(laid::PROCESS_COST, claimed::PROCESS_COST);
     assert_eq!(laid::TASKS_OF_THE_THROTTLE, claimed::TASKS_OF_THE_THROTTLE);
     assert_eq!(format!("/{}", laid::UNITS), claimed::UNITS);
-    // The build's reckoning of the workload's bound, the requirements',
-    // is the one atomos-init lays, to the byte.
-    for total in [
-        0,
-        1,
-        300 << 20,
-        1_235_152_896,
-        4 << 30,
-        16 << 30,
-        1 << 40,
-        u64::MAX,
-    ] {
-        for kept in [0, 8, 38, 100] {
-            assert_eq!(
-                claimed::workload_most(total, kept),
-                laid::of(total, kept).most,
-                "{total}, {kept}%"
-            );
-            assert_eq!(
-                claimed::workload_tasks(total, kept),
-                laid::of(total, kept).tasks,
-                "{total}, {kept}%: tasks"
-            );
-        }
-    }
+    assert_eq!(
+        format!("/{}", laid::OWN_MEMORY_TEXT),
+        claimed::OWN_MEMORY_TEXT
+    );
     assert_eq!(format!("/{}", laid::BASE_MEMORY), claimed::BASE_MEMORY);
     assert_eq!(
         format!("/{}", laid::WORKLOAD_MEMORY),
@@ -322,7 +471,7 @@ fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
     // And the texts it fills in are the ones the module writes, each of
     // which it fills in whole.
     let built = built("");
-    let memory = laid::of(4 << 30, 0);
+    let memory = laid::of(4 << 30, 0, 0);
     for text in [laid::BASE_MEMORY_TEXT, laid::WORKLOAD_MEMORY_TEXT] {
         let written = built.text(&format!("/{text}"));
         assert!(written.contains("[Slice]\n"), "{text}: {written}");
@@ -331,6 +480,60 @@ fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
             filled.lines().all(|line| !line.ends_with('=')),
             "{text}: {filled}"
         );
+    }
+}
+
+/// Verifies: REQ-BOOT-220. Requirement: decision 0152 §5 as amended
+/// 2026-12-27 -- on every
+/// machine an image starts on, from its least memory on, the workload's
+/// bound and its swap whole fit within its `MemTotal` beside what the
+/// machine holds of its own, and beside the base's floor and what its other
+/// slices keep: the build holds the image to
+/// a least memory where they do, and no machine above it falls short.
+/// Technique: a sweep of sizes from each example's least memory, a page
+/// past 2 GiB among them. Oracle: the sum, added apart.
+#[test]
+fn every_example_s_workload_swap_and_own_fit_from_its_least_memory_on() {
+    use atomos_config::requirements::{Image, derived, mem_total};
+    for example in [
+        "office/gw01.atomos.yaml",
+        "office/files.atomos.yaml",
+        "lobby/kiosk01.atomos.yaml",
+        "laptop-desktop/kq7zvx.atomos.yaml",
+        "studio/router.atomos.yaml",
+        "studio/files.atomos.yaml",
+        "studio/intranet.atomos.yaml",
+        "studio/desk.atomos.yaml",
+        "company/gw-berlin.atomos.yaml",
+        "company/files.atomos.yaml",
+        "company/laptop.atomos.yaml",
+        "ci/runner.atomos.yaml",
+    ] {
+        let (config, _) = common::assembled(example);
+        let own = atomos_config::requirements::own(&config);
+        let kept = atomos_config::memory::Shares::of(&config).kept();
+        // The least memory of the image with no boot image at all, which a
+        // built one's is never below.
+        let least = derived(&config, &Image { uki: 0, fixed: 0 }).minimum.memory;
+        let step = 4 << 20;
+        for memory in (least / step..=(32 << 30) / step)
+            .map(|steps| steps * step)
+            .chain([least, (2 << 30) + 4096])
+            .filter(|memory| *memory >= least)
+        {
+            let total = mem_total(memory);
+            let laid = atomos_init::layers::of(total, kept, own.within(total));
+            let swap = total / atomos_config::layers::SWAP_PARTS;
+            assert!(laid.most > 0, "{example} at {memory}");
+            assert!(
+                laid.most + swap + own.within(total) <= total,
+                "{example} at {memory}: {laid:?}"
+            );
+            assert!(
+                laid.most + swap + laid.floor + laid.kept <= total,
+                "{example} at {memory}: {laid:?}"
+            );
+        }
     }
 }
 
@@ -405,7 +608,13 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
         // later 12 % is the slice's.
         [0, 38, 12]
     );
-    for (share, units) in &kept {
+    // What the machine holds of its own, as the image carries it.
+    let owned = tempfile::tempdir().expect("a directory of the test's own");
+    let owns = carried_owns(owned.path());
+    for ((share, units), (own, own_memory)) in kept
+        .iter()
+        .flat_map(|kept| owns.iter().map(move |own| (kept, own)))
+    {
         for total in [
             256_u64 << 20,
             1 << 30,
@@ -420,14 +629,15 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
                 .args([
                     "-c",
                     &format!(
-                        "set -u; fail() {{ echo \"$1\" >&2; exit 1; }}; total={total} units={}; \
-                         {worked_out}echo $floor $most $high $swap $tasks",
-                        units.display()
+                        "set -u; fail() {{ echo \"$1\" >&2; exit 1; }}; total={total} units={} \
+                         own_memory={}; {worked_out}echo $floor $most $high $swap $tasks",
+                        units.display(),
+                        own_memory.display()
                     ),
                 ])
                 .output()
                 .expect("bash runs");
-            let memory = atomos_init::layers::of(total, *share);
+            let memory = atomos_init::layers::of(total, *share, own.within(total));
             assert_eq!(
                 String::from_utf8_lossy(&said.stdout).trim(),
                 format!(
@@ -439,6 +649,32 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
             );
         }
     }
+}
+
+/// What the machine holds of its own, as images carry it in files under
+/// `directory`: nothing, and a router's and a seat's as the build writes
+/// them, its header above -- each as atomos-init reads it, and its file.
+fn carried_owns(
+    directory: &std::path::Path,
+) -> Vec<(atomos_init::layers::Own, std::path::PathBuf)> {
+    let mut owns = Vec::new();
+    for example in ["", "office/gw01.atomos.yaml", "lobby/kiosk01.atomos.yaml"] {
+        let text = if example.is_empty() {
+            // Above the most a byte count of bash's holds, no size is.
+            "held 0\nabove 9223372036854775807 0\nbefore 0 0 0\n".to_owned()
+        } else {
+            let (config, _) = common::assembled(example);
+            format!(
+                "# written by the build\n\n{}",
+                atomos_config::requirements::own(&config).text()
+            )
+        };
+        let path = directory.join(owns.len().to_string());
+        std::fs::write(&path, &text).expect("written");
+        let own = atomos_init::layers::Own::read(&text).expect("atomos-init reads it");
+        owns.push((own, path));
+    }
+    owns
 }
 
 /// Requirement: decision 0152 as amended 2026-12-26 (the review of that
@@ -500,7 +736,7 @@ fn read_by_systemd(total: u64) -> Shown {
         .expect("a directory of the test's own");
     let directory = temporary.path();
     let built = built("");
-    let memory = atomos_init::layers::of(total, 0);
+    let memory = atomos_init::layers::of(total, 0, 0);
     // The drop-ins as atomos-init lays them: the module's text, filled in.
     let laid = |text: &str| {
         memory
@@ -592,7 +828,7 @@ fn property(section: &str, name: &str) -> String {
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
 fn systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them() {
     for total in [1_u64 << 30, 4 << 30, 64 << 30] {
-        let memory = atomos_init::layers::of(total, 0);
+        let memory = atomos_init::layers::of(total, 0, 0);
         let Shown {
             base,
             workload,

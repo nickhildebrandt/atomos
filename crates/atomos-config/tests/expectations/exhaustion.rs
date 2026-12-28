@@ -677,9 +677,18 @@ fn workload_tasks(total: u64, kept: u8) -> u64 {
 }
 
 /// The workload's throttle on a machine of `total` bytes whose slices keep
-/// `kept` percent of it, as decision 0152's rule lays it.
+/// `kept` percent of it, as decision 0152's rule lays it -- on the
+/// machines below, whose own hold less than their floor, their room and
+/// what their slices keep (at 1 GiB with a seat, 565 MB against 746 MB), as
+/// a machine that holds nothing of its own beyond those.
 fn workload_throttle(total: u64, kept: u8) -> u64 {
-    atomos_config::layers::workload_most(total, kept).saturating_sub(total / 20)
+    let nothing = atomos_config::layers::Own {
+        held: 0,
+        kept: Vec::new(),
+        above: (u64::MAX, 0),
+        before: (0, 0, 0),
+    };
+    atomos_config::layers::workload_most(total, kept, &nothing).saturating_sub(total / 20)
 }
 
 /// Verifies: the coordinator's ruling of 2026-12-26 on the thread bomb and

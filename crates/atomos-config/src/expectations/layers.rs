@@ -23,11 +23,12 @@ use atomos_feeds::sets::TABLE;
 use atomos_test_world::answer::{HOSTED, Taken};
 
 use super::delivery::the_command_line_saying;
-use super::{Check, Expectation, Level, Origin, Section, Takes, dropped_in};
+use super::reading::TESTD;
+use super::{Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in};
 use crate::layers::{
-    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, MANAGER,
-    MANAGER_CPU, PID_MAX, PID_MAX_CONF, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE,
-    THROTTLE_PARTS, UNITS, WORKLOAD, WORKLOAD_CPU,
+    BASE, BASE_CPU, BASE_OOM_SCORE_ADJUST, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST,
+    HEADROOM_PARTS, MANAGER, MANAGER_CPU, OWN_MEMORY_TEXT, PID_MAX, PID_MAX_CONF, PROCESS_COST,
+    SWAP_PARTS, TASKS_OF_THE_THROTTLE, THROTTLE_PARTS, UNITS, WORKLOAD, WORKLOAD_CPU,
 };
 
 /// The unit the claims start in the base to stand for its services.
@@ -66,8 +67,13 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   that no claim leaves what it started to the claims after it, and no
 ///   red one hides its cause behind theirs (the wlan's QEMU run of
 ///   2026-12-25: the stand-in a holding claim left running failed three
-///   claims of hardening after it). Each of its asks of systemd is given
-///   five seconds -- but the stop of an attack's units and of the claim's
+///   claims of hardening after it). The stand-in is stopped by `SIGKILL`:
+///   under a hard throttle a `SIGTERM` waits out the stop's whole time -- a
+///   unit at a page's `MemoryHigh` stopped in 60 s by `SIGTERM`, in 0.03 s
+///   by `SIGKILL`, on build19 on 2026-12-27 -- and in two acceptance runs
+///   of `layers:workload_unpressed` that day it outlived the cleanup by
+///   some 50 s. Each of its asks of systemd is given five seconds -- but
+///   the stop of an attack's units and of the claim's
 ///   own, `gone`, [`ENDING`]: a claim is over only once its attack's units
 ///   and its own (`atomos-layers-*`: its sentinel, stand-in, start and
 ///   marker) have left the manager and their groups are empty, and one
@@ -235,6 +241,11 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   `SIGKILL` reaches and none for its first signal (257's
 ///   `unit_kill_context`) -- at [`ENDING`] seconds after `$2`, should the
 ///   claim and what ends it both be gone; `cleanup` stops what ends it;
+/// - `pressed` says `workload.slice`'s events of its throttle, its bound and
+///   the killer (`memory.events`' `high`, `max`, `oom`, `oom_kill`), which
+///   `cleanup` writes to `/run/atomos-layers-pressed` where `attack` ran,
+///   for `layers:workload_unpressed` to hold the workload to outside an
+///   attack;
 /// - `counted` says the value of the key `$2` in the file `$1`, `within`
 ///   runs the rest of its words every fifth of a second until they succeed,
 ///   for `$1` seconds at most, and `noted` writes what a claim measured to
@@ -244,12 +255,23 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// printed after it.
 pub(super) fn prelude() -> String {
     format!(
-        "{PRELUDE_BEGINS}{}{}{}{}{PRELUDE_ENDS}",
+        "{PRELUDE_BEGINS}{}{}{}{}{}{PRELUDE_ENDS}",
+        pressed_words(),
         starting_words(),
         attack_words(),
         gone_words(),
         freezing()
     )
+}
+
+/// What `pressed` says of a group's `memory.events`, the file its words
+/// end with: its events of its throttle, its bound and the killer, `high`,
+/// `max`, `oom` and `oom_kill`, each its name and its count, and a comma.
+const PRESSED: &str = "awk '$1 ~ /^(high|max|oom|oom_kill)$/ { printf \"%s %s, \", $1, $2 }'";
+
+/// The prelude's `pressed`: [`PRESSED`] of the workload's `memory.events`.
+fn pressed_words() -> String {
+    format!("pressed() {{ {PRESSED} \"$work/memory.events\"; }}; ")
 }
 
 /// [`prelude`]'s words up to `attack`.
@@ -261,10 +283,12 @@ const PRELUDE_BEGINS: &str = "set -u; \
     cleanup() { [ -z \"${ender:-}\" ] || kill \"$ender\" 2>/dev/null; ender=; killed; \
     unthawed=$(thaw_unit workload.slice); \
     timeout --foreground 5 systemctl stop atomos-layers-sentinel atomos-layers-upper \
-    atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl reset-failed \
-    atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; rm -f \
-    /tmp/atomos-attack-* /dev/shm/atomos-attack-* /run/atomos-attack-release.$$; gone || { \
-    trap - EXIT; echo \"$unended\"; noted \"failed: $unended\"; exit 1; }; [ -z \"$unthawed\" ] \
+    atomos-layers-spawn atomos-layers-weighed >/dev/null 2>&1; timeout --foreground 5 systemctl \
+    reset-failed atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn \
+    atomos-layers-weighed >/dev/null 2>&1; rm -f \
+    /tmp/atomos-attack-* /dev/shm/atomos-attack-* /run/atomos-attack-release.$$; [ -z \
+    \"${pressing:-}\" ] || pressed > /run/atomos-layers-pressed; gone || { trap - EXIT; echo \
+    \"$unended\"; noted \"failed: $unended\"; exit 1; }; [ -z \"$unthawed\" ] \
     || { trap - EXIT; echo \"$unthawed\"; noted \"failed: $unthawed\"; exit 1; }; }; \
     remaining() { { systemctl list-units --all --plain --no-legend --full 'atomos-attack-*' \
     'atomos-layers-*' 2>/dev/null | awk '{ print $1 \" (\" $3 \"/\" $4 \")\" }'; for group in \
@@ -322,7 +346,7 @@ const PRELUDE_BEGINS: &str = "set -u; \
     sentinel() { systemd-run --quiet --collect --slice=base-agent.slice \
     --unit=atomos-layers-sentinel sleep infinity; }; \
     stand_in() { systemd-run --quiet --collect --slice=workload.slice \
-    --unit=atomos-layers-upper sleep infinity; }; \
+    --unit=atomos-layers-upper --property=KillSignal=SIGKILL sleep infinity; }; \
     ending() { local fifo=/run/atomos-attack-ending.$$; rm -f \"$fifo\"; mkfifo -m 600 \"$fifo\" \
     && exec {ending}<>\"$fifo\" && rm -f \"$fifo\" || fail \"the attack's end could not be set: no \
     FIFO at $fifo\"; { exec >/dev/null 2>&1; read -t \"$1\" -u \"$ending\" && exit; killed; echo \
@@ -383,8 +407,8 @@ fn starting_words() -> String {
 /// flagship's breaking run of 2026-12-27).
 fn attack_words() -> String {
     format!(
-        "attack() {{ ending \"$2\"; rm -f /tmp/atomos-attack-* /dev/shm/atomos-attack-*; local \
-         release=/run/atomos-attack-release.$$; rm -f \
+        "attack() {{ pressing=1; ending \"$2\"; rm -f /tmp/atomos-attack-* \
+         /dev/shm/atomos-attack-*; local release=/run/atomos-attack-release.$$; rm -f \
          \"$release\"; mkfifo -m 600 \"$release\" && exec {{released}}<>\"$release\" || fail \"the \
          attack's release could not be set: no FIFO at $release\"; for i in $(seq 1 \"$1\"); do \
          systemd-run --quiet --slice=workload.slice --unit=\"atomos-attack-$i\" \
@@ -614,7 +638,10 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
 }
 
 /// The base's floor and the workload's bounds as the machine works them
-/// out -- `floor`, `most`, `high` and `swap` of the memory as `total`, and
+/// out -- `floor`, `most`, `high` and `swap` of the memory as `total`, the
+/// workload's bound leaving the greater of what the floor, the room and the
+/// other slices keep together and what the machine holds of its own
+/// ([`OWNED`]), and
 /// `tasks`, as many processes as half of `high` holds and one at the least
 /// (`TasksMax=0` is no bound to systemd), the
 /// image's slices beside the base and the workload keeping `kept` percent
@@ -624,7 +651,8 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
 /// of the memory fails: `atomos-init` laid nothing then.
 fn worked_out() -> String {
     format!(
-        "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) units={UNITS}; \
+        "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) units={UNITS} \
+         own_memory={OWN_MEMORY_TEXT}; \
          LC_COLLATE=C; kept=0; for slice in \"$units\"/*.slice.d; do name=${{slice##*/}}; \
          case ${{name%.slice.d}} in *-*|base|workload|'*') continue ;; esac; \
          least=0; protected=0; for conf in \"$slice\"/*.conf; do [ -f \"$conf\" ] || continue; \
@@ -645,14 +673,203 @@ fn worked_out() -> String {
          room=$((total / {HEADROOM_PARTS})); least={HEADROOM_LEAST}; \
          [ \"$least\" -le \"$quarter\" ] || least=$quarter; \
          [ \"$room\" -ge \"$least\" ] || room=$least; \
-         swap=$((total / {SWAP_PARTS})); room=$((room + swap)); \
+         swap=$((total / {SWAP_PARTS})); \
          keep=$((total / 100 * kept + total % 100 * kept / 100)); \
-         most=$((total - floor - room - keep)); [ \"$most\" -ge 0 ] || most=0; \
+         {OWNED}reserve=$((floor + room + keep)); [ \"$reserve\" -ge \"$own\" ] || reserve=$own; \
+         most=$((total - reserve - swap)); [ \"$most\" -ge 0 ] || most=0; \
          high=$((most - total / {THROTTLE_PARTS})); [ \"$high\" -ge 0 ] || high=0; \
          tasks=$((high / {TASKS_OF_THE_THROTTLE} / {PROCESS_COST})); \
          [ \"$tasks\" -ge 1 ] || tasks=1; \
          page() {{ size=$(getconf PAGESIZE); echo $(( $1 / size * size )); }}; "
     )
+}
+
+/// What the machine holds of its own within its memory, `$own`, as
+/// `atomos_init::layers::Own::within` reckons it from what the image carries
+/// at `$own_memory` ([`OWN_MEMORY_TEXT`]) -- its words read by bash's own `read`, a share's
+/// part rounded up, the installed memory found as the least size whose
+/// `MemTotal` is `$total`, above the size `above` names where that is one --
+/// and nothing where the machine holds less than the kernel keeps before
+/// `MemTotal`. A text that says no `held`, `above` or `before` fails: then
+/// `atomos-init` laid nothing.
+const OWNED: &str = "held=; kepts=; above_at=; before_bytes=; while read -r word first second third; \
+                     do case $word in held) held=$first ;; kept) kepts+=\" $first:$second\" ;; \
+                     above) above_at=$first; above_held=$second ;; before) \
+                     before_bytes=$first; before_parts=$second; bounced=$third ;; esac; done < \
+                     \"$own_memory\"; [ -n \"$held\" ] && [ -n \"$above_at\" ] && [ -n \
+                     \"$before_bytes\" ] || fail \"$own_memory does not say what the machine holds of \
+                     its own\"; counted=$((2048 - before_parts)); \
+                     back() { local whole=$((total + before_bytes + $1)); blocks=$((whole / \
+                     counted)); full=$((blocks * 2048 + whole % counted)); fewer=; [ $((whole % \
+                     counted)) -ge \"$before_parts\" ] || [ \"$blocks\" -eq 0 ] || \
+                     fewer=$((full - before_parts)); }; \
+                     back \"$bounced\"; if [ -n \"$fewer\" ] && [ \"$fewer\" -gt \"$above_at\" ]; \
+                     then installed=$fewer; elif [ \"$full\" -gt \"$above_at\" ]; then \
+                     installed=$full; else back 0; installed=${fewer:-$full}; fi; \
+                     own=$held; for share in $kepts; do parts=${share%%:*}; \
+                     part=$(((installed + parts - 1) / parts)); [ \"$part\" -ge \"${share#*:}\" ] || \
+                     part=${share#*:}; own=$((own + part)); done; [ \"$installed\" -le \
+                     \"$above_at\" ] || own=$((own + above_held)); [ \"$installed\" -le \"$total\" ] \
+                     || own=$((own - (installed - total))); [ \"$own\" -ge 0 ] || own=0; ";
+
+/// The claim that the workload was not killed for its memory outside an
+/// attack (decision 0152 §5 as amended 2026-12-27): a workload bounded at
+/// what the machine's own leave it is no pass where its own services are
+/// killed there. With the stand-in started, so that an empty workload
+/// holds a process too, `workload.slice`'s `memory.events` `oom` and
+/// `oom_kill` are what the last attack left them at as it ended (`cleanup`
+/// records them, an attack having run, at `/run/atomos-layers-pressed`),
+/// or nothing before the first -- neither more, as a slice stopped and made
+/// again counts from nothing. Its `high` and `max` more are said with their
+/// figures and not judged: a workload that meets its throttle is reclaimed,
+/// as it is meant to be, and one that meets its bound and is not killed
+/// was refused a page it could do without -- a file server reading a few
+/// hundred megabytes crosses its throttle with its page cache alone (the
+/// coordinator's ruling of 2026-12-27). Broken by a unit of the workload
+/// bounded at a page, whose start the kernel refuses for its memory --
+/// `oom` one more in the slice's events, which count what happens below it
+/// too (build18, 2026-12-27: 0.14 s, `oom` 1 more each time) -- and which
+/// leaves nothing running; as the breaker is taken away, what was counted
+/// is recorded, as an attack's is, so that the claim holds again.
+fn workload_unpressed() -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "! timeout 20 systemd-run --quiet --wait --collect --slice={WORKLOAD} \
+                 --unit=atomos-layers-pressing --property=MemoryMax=4096 true"
+            ),
+            mends: format!(
+                "{PRESSED} /sys/fs/cgroup/workload.slice/memory.events > /run/atomos-layers-pressed"
+            ),
+        },
+        id: "layers:workload_unpressed".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("layers"),
+        check: Check::CommandSucceeds {
+            argv: bash(
+                30,
+                "cleanup; stand_in || fail \"the workload's stand-in did not start\"; was=; [ ! -e \
+                 /run/atomos-layers-pressed ] || was=$(cat /run/atomos-layers-pressed); \
+                 now=$(pressed); noted \"the workload's memory events: $now against \
+                 ${was:-none}\"; more() { awk -v was=\"$was\" -v now=\"$now\" -v keys=\" $1 \" \
+                 'BEGIN { n = split(was, w, \", \"); for (i = 1; i <= n; i++) { split(w[i], kv, \
+                 \" \"); before[kv[1]] = kv[2] } m = split(now, x, \", \"); for (i = 1; i <= m; \
+                 i++) { split(x[i], kv, \" \"); if (kv[1] != \"\" && index(keys, \" \" kv[1] \" \") \
+                 && kv[2] + 0 > before[kv[1]] + 0) printf \"%s %d more, \", kv[1], kv[2] - \
+                 before[kv[1]] } }'; }; met=$(more \"high max\"); [ -z \"$met\" ] || noted \"the \
+                 workload met its throttle or its bound outside an attack, said and not judged: \
+                 $met\"; oomed=$(more \"oom oom_kill\"); [ -z \"$oomed\" ] || fail \"the workload \
+                 was killed for its memory outside an attack: its memory.events says $now where \
+                 the last attack left ${was:-nothing}: $oomed\"",
+            ),
+        },
+    }
+}
+
+/// Where the claim `layers:killed_in_order`'s breaker keeps the process of
+/// the base it made heavier, for its mend to make it light again.
+const WEIGHED: &str = "/run/atomos-layers-weighed";
+
+/// The claim that the kernel, picking what to kill for the memory of the
+/// whole machine, takes the workload's first and the base's last (decision
+/// 0152 §5 as amended 2026-12-27): the sum of what the machine holds is the
+/// first wall, this order the second. The kernel scores a process by its
+/// size and its weight, each step of weight a thousandth of the memory:
+/// the weights are read off the processes running, every process of a
+/// service of the base's at [`BASE_OOM_SCORE_ADJUST`] or less -- sshd sets
+/// its own listener lower, and a console's holder is out of the killer's
+/// reach (decision 0293) -- and every process in the workload's slice, a
+/// cluster's pods and its agent too, above it, each within 5 s, so that a
+/// unit starting as it is read is not taken for one at its manager's
+/// weight. Then the kernel's own pick of what to kill in a shortage of the
+/// whole machine (`sysrq`'s `f`, the global `out_of_memory` with no
+/// allocation behind it, so that no shortage the test makes kills on past
+/// its first pick) is made with a stand-in of the workload's running at
+/// the most weight there is, 1000 -- started as `Type=exec`, so that it
+/// carries its weight before it is read -- and takes the stand-in itself,
+/// as the kernel's line `Killed process <pid> (` since the journal's place
+/// before the pick names it, counted in the workload's `oom_kill` and
+/// nothing in the base's. It proves the pick among the processes there,
+/// the kernel weighing each as said; not that the memory a real shortage
+/// needs comes free in time, nor that a second pick follows the same order
+/// -- those the sum of what the machine holds carries. The stand-in at
+/// 1000, not the workload's 500, so that the kernel's pick takes nothing
+/// the machine runs; a process elsewhere at 1000 and larger -- a pod of
+/// Kubernetes' best-effort class -- would be taken before it, which roadmap
+/// M4.253 meets once a test's cluster runs pods. The workload's `oom_kill`
+/// recorded once the stand-in starts, as an attack's is, for
+/// `layers:workload_unpressed`. Broken by a process of the base's made the
+/// heaviest there is, which the claim finds before it asks the kernel, and
+/// mended by its own weight, which the breaker recorded, given back to
+/// every process of its group that carries the breaker's.
+fn killed_in_order(takes: Takes) -> Expectation {
+    let script = format!(
+        "cleanup; weighs() {{ find \"$1\" -path \"$2\" ! -path '*/atomos-layers-*' -exec grep -H . \
+         {{}} + | while IFS= read -r line; do pid=${{line##*:}}; procs=${{line%:*}}; \
+         weight=$(cat \"/proc/$pid/oom_score_adj\" 2>/dev/null) && echo \"$pid \
+         ${{procs%/cgroup.procs}} $weight $(cat \"/proc/$pid/comm\" 2>/dev/null)\"; done; }}; \
+         listed() {{ awk \"$1\"' {{ printf \"%s (%s) of %s weighs %s, \", $1, $4, $2, $3 }}'; \
+         }}; heavier() {{ weighs \"$base\" '*.service*/cgroup.procs' | listed '$3 > \
+         {BASE_OOM_SCORE_ADJUST}'; }}; lighter() {{ weighs \"$work\" '*/cgroup.procs' | listed \
+         '$3 <= {BASE_OOM_SCORE_ADJUST}'; }}; within 5 eval '[ -z \"$(heavier)\" ]' || {{ \
+         heavy=$(heavier); fail \"the base's processes do not all weigh {BASE_OOM_SCORE_ADJUST} \
+         or less to the kernel's killer: ${{heavy%, }}\"; }}; spread=$(weighs \"$work\" \
+         '*/cgroup.procs' | awk '{{ key = $3 \" \" $4; n[key]++; if (!(key in at)) at[key] = $2 \
+         }} END {{ for (key in n) printf \"%s: %d, the first in %s; \", key, n[key], at[key] \
+         }}'); within 5 eval '[ -z \"$(lighter)\" ]' || {{ light=$(lighter); fail \"the \
+         workload's processes do not all weigh more than the base's {BASE_OOM_SCORE_ADJUST} to \
+         the kernel's killer: ${{light%, }}; the workload's processes weigh ${{spread%; }}\"; \
+         }}; pressing=1; timeout 20 systemd-run --quiet --collect --slice=workload.slice \
+         --unit=atomos-layers-weighed --property=Type=exec --property=OOMScoreAdjust=1000 \
+         --property=KillSignal=SIGKILL sleep infinity || fail \"the workload's stand-in did not \
+         start within 20 s\"; pid=$(systemctl show -P MainPID atomos-layers-weighed); [ \"$(cat \
+         \"/proc/$pid/oom_score_adj\" 2>/dev/null)\" = 1000 ] || fail \"the workload's stand-in \
+         was not running at the weight 1000 when the kernel was to be asked: its process \
+         '$pid'\"; struck() {{ counted \"$1/memory.events\" oom_kill; }}; cursor=$({TESTD} \
+         journal-cursor) || fail \"the journal's place before the kernel was asked could not be \
+         read\"; victim() {{ {TESTD} read-journal -k -o cat --no-pager \
+         --after-cursor=\"$cursor\" 2>/dev/null | grep -F \"Killed process ${{1-}}\" | tail -n \
+         1; }}; work_was=$(struck \"$work\"); base_was=$(struck \"$base\"); echo f > \
+         /proc/sysrq-trigger || fail \"the kernel was not asked to kill for the machine's \
+         memory\"; within 10 eval '[ -n \"$(victim \"$pid (\")\" ]' || fail \"the kernel's pick \
+         of what to kill for the machine's memory did not take the workload's stand-in, process \
+         $pid, within 10 s: the workload's oom_kill $(struck \"$work\") from $work_was, the \
+         base's $(struck \"$base\") from $base_was; the kernel's last word since it was asked: \
+         $(victim)\"; [ \"$(struck \"$work\")\" -gt \"$work_was\" ] || fail \"the kernel took \
+         the workload's stand-in, process $pid, and the workload's oom_kill did not count it: \
+         $(struck \"$work\") from $work_was\"; [ \"$(struck \"$base\")\" = \"$base_was\" ] || \
+         fail \"the kernel killed a process of the base's for the machine's memory: its oom_kill \
+         $(struck \"$base\") from $base_was; the kernel's last word since it was asked: \
+         $(victim)\"; noted \"the kernel's pick of what to kill for the machine's memory took \
+         the workload's stand-in, process $pid, and nothing of the base's: the workload's \
+         oom_kill $(struck \"$work\") from $work_was, the base's $base_was; the workload's \
+         processes weigh ${{spread%; }}\"; cleanup"
+    );
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "line=$(find /sys/fs/cgroup/base.slice -path '*.service/cgroup.procs' ! -path \
+                 '*/atomos-layers-*' -exec grep -H . {{}} + | head -n 1) && pid=${{line##*:}} && \
+                 group=${{line%:*}} && [ -n \"$pid\" ] && echo \"$pid $(cat \
+                 \"/proc/$pid/oom_score_adj\") ${{group%/cgroup.procs}}\" > {WEIGHED} && echo 1000 \
+                 > \"/proc/$pid/oom_score_adj\""
+            ),
+            // Every process of its group the weight came to -- a child it
+            // forked meanwhile inherits it -- given back the one recorded.
+            mends: format!(
+                "read -r _ weight group < {WEIGHED} && for pid in $(cat \"$group/cgroup.procs\" \
+                 2>/dev/null); do [ \"$(cat \"/proc/$pid/oom_score_adj\" 2>/dev/null)\" != 1000 ] \
+                 || echo \"$weight\" > \"/proc/$pid/oom_score_adj\"; done; rm {WEIGHED}"
+            ),
+        },
+        id: "layers:killed_in_order".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("layers"),
+        check: Check::Attack {
+            takes,
+            argv: bash(60, &script),
+        },
+    }
 }
 
 /// What every image claims about its layers: the kill claim taking what an
@@ -715,6 +932,8 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
         },
         manager_share(),
         tasks_from_the_start(),
+        workload_unpressed(),
+        killed_in_order(takes),
         lower_layers_serve(takes),
     ]
 }
