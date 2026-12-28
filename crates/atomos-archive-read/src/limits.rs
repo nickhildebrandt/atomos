@@ -57,7 +57,9 @@ impl Limits {
 pub const DEFLATE_RATIO: u64 = 1032;
 
 impl Default for Limits {
-    /// A million entries; names as long as Linux's `PATH_MAX`; metadata of
+    /// A million entries; names as long as Linux's `PATH_MAX`, the one
+    /// bound every member's name is read within
+    /// ([`atomos_archive::name::NAME_BYTES`]); metadata of
     /// sixteen mebibytes, which a central directory of two hundred thousand
     /// short names fills; an entry, and the archive, of a tebibyte;
     /// deflate's own ratio, for every method; 320 mebibytes for a decoder,
@@ -68,7 +70,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             entries: 1_000_000,
-            name_bytes: 4096,
+            name_bytes: atomos_archive::name::NAME_BYTES,
             metadata_bytes: 16 << 20,
             entry_bytes: 1 << 40,
             expanded_bytes: 1 << 40,

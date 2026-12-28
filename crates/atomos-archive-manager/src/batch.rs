@@ -12,8 +12,8 @@
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
+use atomos_archive::name::Name;
 use atomos_archive_manager_model::format;
-use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading::{self, Reader};
 use atomos_desktop_kit::operations::Scope;
 
@@ -170,11 +170,7 @@ async fn add(window: &Window, batch: &Batch, paths: Vec<PathBuf>) -> Ended {
     let probed = target.clone();
     if probe(move || probed.exists()).await == Some(true) {
         let opened = session
-            .open(
-                &target,
-                &filled(messages::LOADING, &[&name]),
-                &EntryPath::root(),
-            )
+            .open(&target, &filled(messages::LOADING, &[&name]), &Name::root())
             .await;
         if let Err(failure) = opened {
             failed(window, messages::COULD_NOT_OPEN, &[&name], &failure);
@@ -207,11 +203,7 @@ async fn extract(window: &Window, batch: &Batch, paths: &[PathBuf]) -> Ended {
     for path in paths {
         let name = display_name(path);
         let opened = session
-            .open(
-                path,
-                &filled(messages::LOADING, &[&name]),
-                &EntryPath::root(),
-            )
+            .open(path, &filled(messages::LOADING, &[&name]), &Name::root())
             .await;
         let archive = match opened {
             Ok(archive) => archive,
@@ -267,9 +259,10 @@ fn whole(destination: PathBuf) -> ExtractChoice {
 /// it, numbered where that name is taken (upstream's
 /// `fr_window_batch__extract_here`).
 async fn here(window: &Window, folder: &Path, name: &str) -> PathBuf {
-    let tops = window.session().archive().map_or(0, |archive| {
-        archive.listing.children(&EntryPath::root()).len()
-    });
+    let tops = window
+        .session()
+        .archive()
+        .map_or(0, |archive| archive.listing.children(&Name::root()).len());
     if tops < 2 {
         return folder.to_owned();
     }

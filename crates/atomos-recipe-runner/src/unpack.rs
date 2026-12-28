@@ -18,7 +18,12 @@
 //!
 //! What no release holds is refused, and the build ends there: a member
 //! outside the one top directory, a path with an empty, `.` or `..`
-//! part, a path below a symbolic link the archive itself made (the classic
+//! part -- each name read once, canonical, by the one checked name of an
+//! archive's member ([`atomos_archive::name`]), which the release's content
+//! pin reads it by too (`atomos_engine::content`), so that the tree laid is
+//! the one verified --, a name or a link's target that is no UTF-8, which
+//! no step of a build names as a path, a path below a symbolic link the
+//! archive itself made (the classic
 //! way out of the directory unpacked into), a hard link to a member not
 //! laid before it, a device, a pipe, a member named twice -- a directory
 //! too where a file or a link of its name was laid, by this release or by
@@ -34,6 +39,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 
+use atomos_archive::name::{Name, Refusal};
 use atomos_archive::tar::Kind;
 use atomos_archive_decoder::{Bounds, Bzip2, Decoder, Gzip, PRESET_MEMORY, Xz, Zstd};
 use atomos_archive_read::limits::Limits;
@@ -98,6 +104,17 @@ pub enum Refused {
     /// empty, `.` or `..` part.
     #[error("{file}: {member} lies outside the release's one top directory")]
     Outside {
+        /// The release's file.
+        file: String,
+        /// The member.
+        member: String,
+        /// Why its name is none below the top directory.
+        #[source]
+        refusal: Refusal,
+    },
+    /// A member's name or a link's target that is not UTF-8.
+    #[error("{file}: {member} is named, or links, by bytes that are not UTF-8")]
+    NotText {
         /// The release's file.
         file: String,
         /// The member.
@@ -208,27 +225,6 @@ fn stream_bound(limits: &Limits) -> u64 {
         .saturating_add(limits.metadata_bytes)
 }
 
-/// `name`'s path below the archive's one top directory, which the first
-/// member names and every other shares; none for a name outside it, or one
-/// with an empty, `.` or `..` part. The top directory itself is the empty
-/// path.
-fn below(name: &[u8], top: &mut Option<Vec<u8>>) -> Option<String> {
-    let name = name.strip_suffix(b"/").unwrap_or(name);
-    let mut parts = name.split(|byte| *byte == b'/');
-    let first = parts.next()?;
-    let rest: Vec<&[u8]> = parts.collect();
-    let clean = |part: &[u8]| !part.is_empty() && part != b"." && part != b"..";
-    if !clean(first) || !rest.iter().all(|part| clean(part)) {
-        return None;
-    }
-    match top {
-        Some(top) if top.as_slice() != first => return None,
-        Some(_) => {}
-        None => *top = Some(first.to_vec()),
-    }
-    String::from_utf8(rest.join(&b'/')).ok()
-}
-
 /// The release `file`, read from `bytes`, unpacked into `into` with its one
 /// top directory stripped. `into` is made where it is not there.
 ///
@@ -245,7 +241,7 @@ pub fn unpack(file: &str, bytes: impl Read, into: &Path) -> Result<(), Refused> 
 fn unpack_within(file: &str, bytes: impl Read, into: &Path, limits: Limits) -> Result<(), Refused> {
     own_directory(into)?;
     let mut reader = Reader::bounded(decompressed(file, BufReader::new(bytes), &limits)?, limits);
-    let mut top: Option<Vec<u8>> = None;
+    let mut top: Option<Name> = None;
     let mut laid: BTreeSet<String> = BTreeSet::new();
     let mut links: BTreeSet<String> = BTreeSet::new();
     // Each directory's time and mode, given once everything below it is
@@ -262,21 +258,22 @@ fn unpack_within(file: &str, bytes: impl Read, into: &Path, limits: Limits) -> R
         },
     })? {
         let shown = String::from_utf8_lossy(&member.name).into_owned();
-        let outside = || Refused::Outside {
-            file: file.to_owned(),
-            member: shown.clone(),
-        };
         if member.kind == Kind::GlobalHeader {
             continue;
         }
-        let path = below(&member.name, &mut top).ok_or_else(outside)?;
+        let path = laid_at(file, &shown, &member.name, &mut top)?;
         if path.is_empty() {
             // The top directory itself: what it holds is laid in `into`.
             if member.kind == Kind::Directory {
                 directories.insert(path, (member.mode & PERMISSIONS, member.mtime));
                 continue;
             }
-            return Err(outside());
+            // Below the top directory, it names nothing.
+            return Err(Refused::Outside {
+                file: file.to_owned(),
+                member: shown,
+                refusal: Refusal::Empty,
+            });
         }
         if let Some(link) = links.iter().find(|link| {
             path.starts_with(link.as_str()) && path.as_bytes().get(link.len()) == Some(&b'/')
@@ -317,12 +314,18 @@ fn unpack_within(file: &str, bytes: impl Read, into: &Path, limits: Limits) -> R
                 written(&mut reader.data(), (file, &shown), &target, given)?;
             }
             Kind::Symlink => {
-                let written = String::from_utf8(member.link.clone()).map_err(|_| outside())?;
+                let written =
+                    String::from_utf8(member.link.clone()).map_err(|_| Refused::NotText {
+                        file: file.to_owned(),
+                        member: shown.clone(),
+                    })?;
                 std::os::unix::fs::symlink(&written, &target).map_err(unlaid(&target))?;
                 links.insert(path);
             }
             Kind::HardLink => {
-                let named = below(&member.link, &mut top)
+                let named = Name::read_below_top(&member.link, &mut top)
+                    .ok()
+                    .and_then(|named| named.text().map(str::to_owned))
                     .filter(|named| laid.contains(named) && !links.contains(named))
                     .ok_or_else(|| Refused::Unlinked {
                         file: file.to_owned(),
@@ -348,6 +351,24 @@ fn unpack_within(file: &str, bytes: impl Read, into: &Path, limits: Limits) -> R
         given(&into.join(path), *mode | 0o700, *mtime)?;
     }
     Ok(())
+}
+
+/// Where the member `shown` of the release `file`, named `raw`, is laid:
+/// its name below the release's one top directory, `top`, read by the one
+/// checked name of an archive's member as the release's content pin reads
+/// it, as text; the top directory itself is the empty path.
+fn laid_at(file: &str, shown: &str, raw: &[u8], top: &mut Option<Name>) -> Result<String, Refused> {
+    let path = Name::read_below_top(raw, top).map_err(|refusal| Refused::Outside {
+        file: file.to_owned(),
+        member: shown.to_owned(),
+        refusal,
+    })?;
+    path.text()
+        .map(str::to_owned)
+        .ok_or_else(|| Refused::NotText {
+            file: file.to_owned(),
+            member: shown.to_owned(),
+        })
 }
 
 /// The member `member` of the release `file`, laid at `target`: made
@@ -431,7 +452,7 @@ mod tests {
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_read::limits::Limits;
 
-    use super::{LARGEST_UNPACKED, Refused, below, largest, unlaid, unpack_within};
+    use super::{LARGEST_UNPACKED, Refused, largest, unlaid, unpack_within};
 
     /// A gzip release `top/` holding the files `members`, each of its size.
     fn release_of(members: &[(&str, usize)]) -> Vec<u8> {
@@ -520,24 +541,5 @@ mod tests {
         assert_eq!(largest().entry_bytes, LARGEST_UNPACKED);
         assert_eq!(largest().expanded_bytes, LARGEST_UNPACKED);
         assert_eq!(largest().entries, Limits::default().entries);
-    }
-
-    #[test]
-    fn a_member_is_named_below_its_one_top_directory() {
-        let mut top = None;
-        assert_eq!(below(b"expat-2.11.0/", &mut top).as_deref(), Some(""));
-        assert_eq!(
-            below(b"expat-2.11.0/lib/xmlparse.c", &mut top).as_deref(),
-            Some("lib/xmlparse.c")
-        );
-        for outside in [
-            &b"other/lib/x.c"[..],
-            b"expat-2.11.0/../x",
-            b"expat-2.11.0//x",
-            b"expat-2.11.0/./x",
-            b"/etc/passwd",
-        ] {
-            assert_eq!(below(outside, &mut top), None, "{outside:?}");
-        }
     }
 }
