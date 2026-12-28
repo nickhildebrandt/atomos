@@ -9,7 +9,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use atomos_archive_decoder::{Decoder, Gzip, PRESET_MEMORY};
+use atomos_archive_decoder::{Decoder, PRESET_MEMORY};
 
 use super::{
     Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
@@ -54,7 +54,8 @@ fn inflated(path: &Path) -> Vec<u8> {
         memory_bytes: PRESET_MEMORY,
     };
     let mut bytes = Vec::new();
-    Decoder::new(Gzip, std::fs::File::open(path).expect("kept"), everything)
+    let kept = std::fs::File::open(path).expect("kept");
+    Decoder::new(atomos_archive_methods::Gzip::default(), kept, everything)
         .read_to_end(&mut bytes)
         .expect("gzip");
     bytes

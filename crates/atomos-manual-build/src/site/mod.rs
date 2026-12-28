@@ -33,6 +33,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::{Brotli, Gzip};
 use atomos_jinja::Value;
 use atomos_output::{Output, Summary};
 use atomos_uri::Reference;
@@ -568,7 +569,7 @@ fn paragraphs(text: &str) -> Vec<Value> {
 /// name and no time: the same copy of the same file at every build; or
 /// what the encoder said where it could not compress.
 fn gzip_copy(bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
-    let mut compressor = Encoder::new(Encoding::Gzip(9), Vec::new())?;
+    let mut compressor = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new())?;
     compressor.write_all(bytes)?;
     compressor.finish()
 }
@@ -578,10 +579,10 @@ fn gzip_copy(bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
 /// same bytes for the same file at every build; or what the encoder said
 /// where it could not compress.
 fn brotli_copy(bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
-    let encoding = Encoding::Brotli {
+    let encoding = Encoding::Brotli(Brotli {
         quality: 11,
         window: 22,
-    };
+    });
     let mut compressor = Encoder::new(encoding, Vec::new())?;
     compressor.write_all(bytes)?;
     compressor.finish()
@@ -1459,7 +1460,8 @@ pub(crate) fn pin(workspace: &Path, output: &Output) -> Result<(), Error> {
 pub(crate) mod tests {
     use std::path::Path;
 
-    use atomos_archive_decoder::{Bounds, Brotli, Gzip, PRESET_MEMORY, decode};
+    use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+    use atomos_archive_methods::{Brotli, Gzip};
     use atomos_png::picture::{self, Pixels};
 
     use super::{
@@ -1757,11 +1759,11 @@ pub(crate) mod tests {
             memory_bytes: PRESET_MEMORY,
         };
         let copy = std::fs::read(into.join("public/index.html.gz")).expect("written");
-        let plain = decode(Gzip, &copy, bounds).expect("gzip");
+        let plain = decode(Gzip::default(), &copy, bounds).expect("gzip");
         assert_eq!(String::from_utf8(plain).expect("text"), start);
         // And a Brotli copy, the smaller of the two.
         let brotli = std::fs::read(into.join("public/index.html.br")).expect("written");
-        let unpacked = decode(Brotli, &brotli, bounds).expect("Brotli");
+        let unpacked = decode(Brotli::default(), &brotli, bounds).expect("Brotli");
         assert_eq!(String::from_utf8(unpacked).expect("text"), start);
         assert!(brotli.len() < copy.len(), "{} {}", brotli.len(), copy.len());
         for kind in ["gz", "br"] {

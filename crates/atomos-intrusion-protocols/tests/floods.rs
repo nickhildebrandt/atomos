@@ -10,6 +10,7 @@
 use std::io::Write as _;
 
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Gzip;
 use atomos_budget::{Budget, Limits, Resource};
 use atomos_http::observer::Ambiguity;
 use atomos_intrusion_protocols::buffer::Buffer;
@@ -249,7 +250,7 @@ fn a_body_of_chunks_of_one_byte_each_is_read_within_its_work() {
 #[test]
 fn a_compressed_bomb_decodes_to_its_bound_and_no_further() {
     // A gzip stream of 64 MiB of zeros, about 64 KiB on the wire.
-    let mut encoder = Encoder::new(Encoding::Gzip(9), Vec::new()).expect("an encoder");
+    let mut encoder = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new()).expect("an encoder");
     let zeros = vec![0_u8; 1 << 20];
     for _ in 0..64 {
         encoder.write_all(&zeros).expect("written");
@@ -426,7 +427,7 @@ fn a_chunk_size_line_that_never_ends_is_cut_at_its_bound() {
 
 /// A response of `content` coded by gzip.
 fn gzipped(content: &[u8], codings: &str) -> Vec<u8> {
-    let mut encoder = Encoder::new(Encoding::Gzip(9), Vec::new()).expect("an encoder");
+    let mut encoder = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new()).expect("an encoder");
     encoder.write_all(content).expect("written");
     let coded = encoder.finish().expect("finished");
     let mut response = format!(

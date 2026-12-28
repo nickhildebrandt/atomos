@@ -25,6 +25,7 @@ use atomos_archive::zip::{Header as ZipHeader, Method, Writer as ZipWriter};
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_manager_model::format::{Container, Format};
 use atomos_archive_manager_model::protocol::{Answer, Failure, MAXIMUM_MESSAGE, Mode, Request};
+use atomos_archive_methods::Gzip;
 use atomos_archive_reader::{PROGRESS_EVERY, serve, work};
 use atomos_syscall::net::{
     AddressFamily, RecvFlags, SendFlags, SocketType, recv, sendmsg, socketpair,
@@ -92,7 +93,7 @@ fn a_place_past_what_the_archive_holds_is_said_changed() {
         [Answer::Failed(Failure::Changed)]
     );
     // A single compressed file, which holds one entry, at place 0 alone.
-    let mut gzip = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
+    let mut gzip = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
     gzip.write_all(b"one file").expect("written");
     let (engine, _ended) = served(&gzip.finish().expect("a gzip"));
     sent(&engine, &list());
@@ -176,7 +177,7 @@ fn a_reader_whose_engine_left_as_it_listed_ends_its_work() {
 fn a_reader_whose_engine_left_as_it_decoded_ends_its_work() {
     // 40 MiB of zeros from a gzip of some 40 KiB: the decoder's output
     // says progress, the archive's few bytes read do not.
-    let mut gzip = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
+    let mut gzip = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
     let zeros = 40 << 20;
     let mut tar = TarWriter::new(&mut gzip, TarFormat::Pax);
     tar.put(

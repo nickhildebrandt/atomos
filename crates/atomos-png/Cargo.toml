@@ -22,6 +22,9 @@ atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # of a compressed stream, Debian's zlib (decisions 0039 and 0251 as
 # amended 2026-12-28), as the bounded decoder inflates them.
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # A chunk's CRC-32, the one CRC of atomos (decision 0234).
 atomos-checksum = { workspace = true }
 thiserror = { workspace = true }

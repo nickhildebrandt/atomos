@@ -22,6 +22,9 @@ kind = "own"
 # Brotli by brotli-decompressor (`brotli`, decision 0254), and LZW by the
 # crate's own code (`lzw`). zlib's and libbz2's C interfaces are built from
 # their Rust ports, zlib-rs and libbz2-rs (decision 0300).
+# The methods' names, the encoder's too: one family of types both sides
+# select by (the coordinator's ruling R1).
+atomos-archive-methods = { workspace = true }
 brotli-decompressor = { optional = true, workspace = true }
 bzip2 = { optional = true, workspace = true }
 flate2 = { optional = true, workspace = true }
@@ -40,12 +43,12 @@ atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
 [features]
-brotli = ["dep:brotli-decompressor"]
-bzip2 = ["dep:bzip2"]
-deflate = ["dep:flate2"]
+brotli = ["atomos-archive-methods/brotli", "dep:brotli-decompressor"]
+bzip2 = ["atomos-archive-methods/bzip2", "dep:bzip2"]
+deflate = ["atomos-archive-methods/deflate", "dep:flate2"]
 lzw = []
-xz = ["dep:liblzma"]
-zstd = ["dep:zstd"]
+xz = ["atomos-archive-methods/xz", "dep:liblzma"]
+zstd = ["atomos-archive-methods/zstd", "dep:zstd"]
 
 [lints]
 workspace = true

@@ -85,11 +85,12 @@ mod built {
     )]
     fn each_deflate_framing_is_zlib_s_own_stream_at_its_level_byte_for_byte() {
         use atomos_archive_decoder::Encoding as Format;
+        use atomos_archive_methods::{Deflate, Gzip, Zlib};
         let bytes = text(70_000);
         for level in 0..=9 {
             let compression = flate2::Compression::new(level);
             assert_eq!(
-                whole(Encoding::Deflate(level), &bytes),
+                whole(Encoding::Deflate(Deflate(level)), &bytes),
                 written(
                     flate2::write::DeflateEncoder::new(Vec::new(), compression),
                     &bytes,
@@ -98,7 +99,7 @@ mod built {
                 "deflate at {level}"
             );
             assert_eq!(
-                whole(Encoding::Zlib(level), &bytes),
+                whole(Encoding::Zlib(Zlib(level)), &bytes),
                 written(
                     flate2::write::ZlibEncoder::new(Vec::new(), compression),
                     &bytes,
@@ -106,7 +107,7 @@ mod built {
                 ),
                 "zlib at {level}"
             );
-            let gzip = whole(Encoding::Gzip(level), &bytes);
+            let gzip = whole(Encoding::Gzip(Gzip(level)), &bytes);
             assert_eq!(
                 gzip,
                 written(
@@ -129,9 +130,10 @@ mod built {
                   for byte in its tests: the owner table grants this file"
     )]
     fn a_bzip2_stream_is_libbz2_s_own_at_its_level_byte_for_byte() {
+        use atomos_archive_methods::Bzip2;
         let bytes = text(100_000);
         for level in 1..=9 {
-            let ours = whole(Encoding::Bzip2(level), &bytes);
+            let ours = whole(Encoding::Bzip2(Bzip2(level)), &bytes);
             assert_eq!(
                 ours,
                 written(
@@ -158,7 +160,7 @@ mod built {
                   its tests: the owner table grants this file"
     )]
     fn an_xz_stream_with_its_own_check_and_dictionary_is_liblzma_s_byte_for_byte() {
-        use crate::{Check, Xz};
+        use atomos_archive_methods::{Check, Lzma, Xz};
         let bytes = text(300_000);
         // A kernel module's: preset 6, a dictionary of 1 MiB, CRC32.
         let settings = Xz {
@@ -209,7 +211,7 @@ mod built {
                 liblzma::write::XzEncoder::finish
             )
         );
-        let lzma = encoded(Encoding::Lzma(6), &bytes);
+        let lzma = encoded(Encoding::Lzma(Lzma(6)), &bytes);
         assert_eq!(
             decoded(atomos_archive_decoder::Encoding::Lzma, &lzma),
             bytes
@@ -225,6 +227,7 @@ mod built {
                   tests: the owner table grants this file"
     )]
     fn a_brotli_stream_is_brotli_s_own_at_its_quality_and_window_byte_for_byte() {
+        use atomos_archive_methods::Brotli;
         // The website's precompressed copies: quality 11, a window of 2^22.
         for length in [0, 1, 4095, 4096, 4097, 100_000, 300_000] {
             let bytes = text(length);
@@ -236,10 +239,10 @@ mod built {
             let mut reference = Vec::new();
             brotli::BrotliCompress(&mut &bytes[..], &mut reference, &parameters)
                 .expect("compressed");
-            let encoding = Encoding::Brotli {
+            let encoding = Encoding::Brotli(Brotli {
                 quality: 11,
                 window: 22,
-            };
+            });
             let ours = whole(encoding, &bytes);
             assert_eq!(ours, reference, "{length}");
             assert_eq!(
@@ -259,16 +262,22 @@ mod built {
                   tests: the owner table grants this file"
     )]
     fn a_zstandard_frame_is_libzstd_s_own_at_every_level_in_turn() {
+        use atomos_archive_methods::Zstd;
+
         use crate::{zstd_frame, zstd_version};
         let bytes = text(200_000);
         for level in [15, 15, 3, 15, 0] {
             assert_eq!(
-                zstd_frame(level, &bytes).expect("a frame"),
+                zstd_frame(Zstd(level), &bytes).expect("a frame"),
                 zstd::bulk::compress(&bytes, level).expect("compressed"),
                 "{level}"
             );
         }
-        let frame = zstd_frame(19, &bytes[..1000]).expect("a frame");
+        let frame = zstd_frame(Zstd(19), &bytes[..1000]).expect("a frame");
+        // Why `zstd_frame` stays beside `compressed`: its frame is one
+        // segment whose header names the content's size, which a reader
+        // sizes what it decodes into by.
+        assert_eq!(content_size(&frame), Some(1000));
         assert_eq!(
             decoded(atomos_archive_decoder::Encoding::Zstd, &frame),
             &bytes[..1000]
@@ -276,11 +285,43 @@ mod built {
         assert_eq!(
             decoded(
                 atomos_archive_decoder::Encoding::Zstd,
-                &whole(Encoding::Zstd(3), &bytes)
+                &whole(Encoding::Zstd(Zstd(3)), &bytes)
             ),
             bytes
         );
         assert_eq!(zstd_version(), zstd::zstd_safe::version_string());
+    }
+
+    /// The content size a single-segment Zstandard frame's header names
+    /// (RFC 8878 section 3.1.1.1): its descriptor's `Single_Segment_flag`,
+    /// no window descriptor, the dictionary's identifier and then the size,
+    /// two bytes of it counted from 256. None where the frame is not one
+    /// segment.
+    #[cfg(feature = "zstd")]
+    fn content_size(frame: &[u8]) -> Option<u64> {
+        let descriptor = *frame.get(4)?;
+        if descriptor & 0x20 == 0 {
+            return None;
+        }
+        let dictionary = match descriptor & 0x03 {
+            0 => 0,
+            1 => 1,
+            2 => 2,
+            _ => 4,
+        };
+        let (field, offset) = match descriptor >> 6 {
+            0 => (1, 0),
+            1 => (2, 256),
+            2 => (4, 0),
+            _ => (8, 0),
+        };
+        let at = 5 + dictionary;
+        let size = frame
+            .get(at..at + field)?
+            .iter()
+            .rev()
+            .fold(0_u64, |size, &byte| (size << 8) | u64::from(byte));
+        Some(size + offset)
     }
 
     /// The tests across every family: a build that writes them all.
@@ -294,10 +335,88 @@ mod built {
     mod every {
         use std::io::Write as _;
 
+        use atomos_archive_methods::{Brotli, Bzip2, Deflate, Gzip, Lzma, Plain, Xz, Zlib, Zstd};
         use proptest::strategy::Strategy as _;
 
         use super::{decoded, encoded, text};
-        use crate::{Encoder, Encoding, Xz};
+        use crate::{Encoder, Encoding, Method, compressed, longest};
+
+        /// What `method` makes of `bytes` whole, and what `encoding`, the
+        /// choice of it at run time, makes of them: whole, and through an
+        /// [`Encoder`].
+        fn both<M: Method>(method: M, encoding: Encoding, bytes: &[u8]) -> (Vec<u8>, Vec<u8>) {
+            let whole = compressed(method, bytes).expect("compressed");
+            assert_eq!(
+                compressed(encoding, bytes).expect("compressed"),
+                whole,
+                "{encoding:?}"
+            );
+            let mut encoder = Encoder::new(encoding, Vec::new()).expect("an encoder");
+            encoder.write_all(bytes).expect("written");
+            (whole, encoder.finish().expect("finished"))
+        }
+
+        /// Verifies: a method named by its type writes the stream its choice
+        /// at run time does, into a buffer sized once that it never
+        /// outgrows. Technique: every method, at a level each, over text and
+        /// over noise. Oracle: the [`Encoder`]'s stream, which the test
+        /// below decodes; each library's own bound.
+        #[test]
+        fn a_method_named_by_its_type_writes_the_stream_its_choice_at_run_time_does() {
+            let bytes = b"a body, as a request carries it, ".repeat(128);
+            let (plain, streamed) = both(Plain, Encoding::Plain(Plain), &bytes);
+            assert_eq!(
+                (plain.as_slice(), streamed.as_slice()),
+                (&bytes[..], &bytes[..])
+            );
+            let brotli = Brotli {
+                quality: 5,
+                window: 22,
+            };
+            let pairs = [
+                both(Gzip(1), Encoding::Gzip(Gzip(1)), &bytes),
+                both(Zlib(6), Encoding::Zlib(Zlib(6)), &bytes),
+                both(Deflate(9), Encoding::Deflate(Deflate(9)), &bytes),
+                both(Bzip2(9), Encoding::Bzip2(Bzip2(9)), &bytes),
+                both(Xz::preset(6), Encoding::Xz(Xz::preset(6)), &bytes),
+                both(Lzma(6), Encoding::Lzma(Lzma(6)), &bytes),
+                both(Zstd(3), Encoding::Zstd(Zstd(3)), &bytes),
+                both(brotli, Encoding::Brotli(brotli), &bytes),
+            ];
+            for (whole, streamed) in pairs {
+                assert_eq!(whole, streamed);
+                assert!(whole.len() < bytes.len() / 4, "{}", whole.len());
+            }
+            // Bytes no method makes smaller: each stream within its buffer
+            // as it was sized, never grown. SplitMix64's output, whose every
+            // byte is as good as random.
+            let mut state = 0_u64;
+            let noise: Vec<u8> = (0..1 << 20)
+                .map(|_| {
+                    state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                    let mut mixed = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                    (mixed ^ (mixed >> 31)).to_le_bytes()[7]
+                })
+                .collect();
+            for (method, coded) in [
+                ("gzip", compressed(Gzip(6), &noise)),
+                ("zlib", compressed(Zlib(6), &noise)),
+                ("deflate", compressed(Deflate(6), &noise)),
+                ("bzip2", compressed(Bzip2(9), &noise)),
+                ("xz", compressed(Xz::preset(6), &noise)),
+                ("lzma", compressed(Lzma(6), &noise)),
+                ("zstd", compressed(Zstd(3), &noise)),
+                ("brotli", compressed(brotli, &noise)),
+            ] {
+                let coded = coded.expect("coded");
+                assert!(coded.len() > noise.len(), "{method}: {}", coded.len());
+                assert_eq!(coded.capacity(), longest(noise.len()), "{method}");
+            }
+            let refused = compressed(Gzip(10), &bytes).expect_err("no level 10");
+            assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+            assert!(compressed(Lzma(99), &bytes).is_err());
+        }
 
         /// Verifies: REQ-SEC-12. Technique: round-trip. Oracle: reference.
         #[test]
@@ -305,29 +424,44 @@ mod built {
             use atomos_archive_decoder::Encoding as Format;
             let bytes = text(40_000);
             let cases = [
-                (Encoding::Plain, Format::Plain, &b""[..], "plain"),
-                (Encoding::Gzip(6), Format::Gzip, &[0x1f, 0x8b][..], "gzip"),
-                (Encoding::Zlib(6), Format::Zlib, &[0x78][..], "zlib"),
-                (Encoding::Deflate(6), Format::Deflate, &b""[..], "deflate"),
-                (Encoding::Bzip2(9), Format::Bzip2, &b"BZh9"[..], "bzip2"),
+                (Encoding::Plain(Plain), Format::Plain, &b""[..], "plain"),
+                (
+                    Encoding::Gzip(Gzip(6)),
+                    Format::Gzip,
+                    &[0x1f, 0x8b][..],
+                    "gzip",
+                ),
+                (Encoding::Zlib(Zlib(6)), Format::Zlib, &[0x78][..], "zlib"),
+                (
+                    Encoding::Deflate(Deflate(6)),
+                    Format::Deflate,
+                    &b""[..],
+                    "deflate",
+                ),
+                (
+                    Encoding::Bzip2(Bzip2(9)),
+                    Format::Bzip2,
+                    &b"BZh9"[..],
+                    "bzip2",
+                ),
                 (
                     Encoding::Xz(Xz::preset(6)),
                     Format::Xz,
                     &b"\xfd7zXZ\0"[..],
                     "xz",
                 ),
-                (Encoding::Lzma(6), Format::Lzma, &[0x5d][..], "xz"),
+                (Encoding::Lzma(Lzma(6)), Format::Lzma, &[0x5d][..], "xz"),
                 (
-                    Encoding::Zstd(9),
+                    Encoding::Zstd(Zstd(9)),
                     Format::Zstd,
                     &[0x28, 0xb5, 0x2f, 0xfd][..],
                     "zstd",
                 ),
                 (
-                    Encoding::Brotli {
+                    Encoding::Brotli(Brotli {
                         quality: 5,
                         window: 20,
-                    },
+                    }),
                     Format::Brotli,
                     &b""[..],
                     "brotli",
@@ -346,33 +480,45 @@ mod built {
         #[test]
         fn an_encoder_of_a_level_its_method_has_not_is_refused_not_aborted() {
             for (encoding, kind) in [
-                (Encoding::Gzip(10), Some(std::io::ErrorKind::InvalidInput)),
-                (Encoding::Zlib(10), Some(std::io::ErrorKind::InvalidInput)),
                 (
-                    Encoding::Deflate(10),
+                    Encoding::Gzip(Gzip(10)),
                     Some(std::io::ErrorKind::InvalidInput),
                 ),
-                (Encoding::Bzip2(0), Some(std::io::ErrorKind::InvalidInput)),
-                (Encoding::Bzip2(10), Some(std::io::ErrorKind::InvalidInput)),
                 (
-                    Encoding::Brotli {
+                    Encoding::Zlib(Zlib(10)),
+                    Some(std::io::ErrorKind::InvalidInput),
+                ),
+                (
+                    Encoding::Deflate(Deflate(10)),
+                    Some(std::io::ErrorKind::InvalidInput),
+                ),
+                (
+                    Encoding::Bzip2(Bzip2(0)),
+                    Some(std::io::ErrorKind::InvalidInput),
+                ),
+                (
+                    Encoding::Bzip2(Bzip2(10)),
+                    Some(std::io::ErrorKind::InvalidInput),
+                ),
+                (
+                    Encoding::Brotli(Brotli {
                         quality: 12,
                         window: 22,
-                    },
+                    }),
                     Some(std::io::ErrorKind::InvalidInput),
                 ),
                 (
-                    Encoding::Brotli {
+                    Encoding::Brotli(Brotli {
                         quality: 11,
                         window: 9,
-                    },
+                    }),
                     Some(std::io::ErrorKind::InvalidInput),
                 ),
                 (
-                    Encoding::Brotli {
+                    Encoding::Brotli(Brotli {
                         quality: 11,
                         window: 25,
-                    },
+                    }),
                     Some(std::io::ErrorKind::InvalidInput),
                 ),
                 (Encoding::Xz(Xz::preset(10)), None),
@@ -383,7 +529,7 @@ mod built {
                     }),
                     None,
                 ),
-                (Encoding::Lzma(99), None),
+                (Encoding::Lzma(Lzma(99)), None),
             ] {
                 let refused = Encoder::new(encoding, Vec::new()).expect_err("refused");
                 if let Some(kind) = kind {
@@ -391,19 +537,19 @@ mod built {
                 }
             }
             for encoding in [
-                Encoding::Gzip(0),
-                Encoding::Gzip(9),
-                Encoding::Bzip2(1),
+                Encoding::Gzip(Gzip(0)),
+                Encoding::Gzip(Gzip(9)),
+                Encoding::Bzip2(Bzip2(1)),
                 Encoding::Xz(Xz::preset(0)),
                 Encoding::Xz(Xz::preset(9)),
-                Encoding::Brotli {
+                Encoding::Brotli(Brotli {
                     quality: 0,
                     window: 10,
-                },
-                Encoding::Brotli {
+                }),
+                Encoding::Brotli(Brotli {
                     quality: 11,
                     window: 24,
-                },
+                }),
             ] {
                 assert!(Encoder::new(encoding, Vec::new()).is_ok(), "{encoding:?}");
             }
@@ -426,15 +572,15 @@ mod built {
             ) {
                 use atomos_archive_decoder::Encoding as Format;
                 let (encoding, format) = [
-                    (Encoding::Plain, Format::Plain),
-                    (Encoding::Gzip(level), Format::Gzip),
-                    (Encoding::Zlib(level), Format::Zlib),
-                    (Encoding::Deflate(level), Format::Deflate),
-                    (Encoding::Bzip2(level), Format::Bzip2),
+                    (Encoding::Plain(Plain), Format::Plain),
+                    (Encoding::Gzip(Gzip(level)), Format::Gzip),
+                    (Encoding::Zlib(Zlib(level)), Format::Zlib),
+                    (Encoding::Deflate(Deflate(level)), Format::Deflate),
+                    (Encoding::Bzip2(Bzip2(level)), Format::Bzip2),
                     (Encoding::Xz(Xz::preset(level % 4)), Format::Xz),
-                    (Encoding::Lzma(level % 4), Format::Lzma),
-                    (Encoding::Zstd(i32::try_from(level).unwrap_or(1)), Format::Zstd),
-                    (Encoding::Brotli { quality: level, window: 16 }, Format::Brotli),
+                    (Encoding::Lzma(Lzma(level % 4)), Format::Lzma),
+                    (Encoding::Zstd(Zstd(i32::try_from(level).unwrap_or(1))), Format::Zstd),
+                    (Encoding::Brotli(Brotli { quality: level, window: 16 }), Format::Brotli),
                 ][which];
                 let mut encoder = Encoder::new(encoding, Vec::new()).expect("an encoder");
                 for part in bytes.chunks(piece) {

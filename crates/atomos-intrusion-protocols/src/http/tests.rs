@@ -7,6 +7,7 @@
 use std::io::Write as _;
 
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Gzip;
 use atomos_budget::{Budget, Limits};
 use atomos_http::observer::{Ambiguity, Personality};
 
@@ -46,7 +47,7 @@ fn buffers(out: &Output, direction: Direction, buffer: Buffer) -> Vec<String> {
 
 /// `bytes` compressed by gzip.
 fn gzip(bytes: &[u8]) -> Vec<u8> {
-    let mut encoder = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+    let mut encoder = Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
     encoder.write_all(bytes).expect("written");
     encoder.finish().expect("finished")
 }

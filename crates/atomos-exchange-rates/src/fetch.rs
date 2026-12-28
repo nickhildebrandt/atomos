@@ -11,8 +11,10 @@
 //!
 //! **The request says nothing of anyone** (decision 0369): `GET` of
 //! [`ECB`], the same for every machine, with the [`USER_AGENT`] that names
-//! the client and the project and nothing of the machine or a person, and
-//! no cookie, no condition and no query.
+//! the client and the project and nothing of the machine or a person,
+//! nothing packed accepted (`Accept-Encoding: identity`, an answer in any
+//! other coding refused by the one client's one table), and no cookie, no
+//! condition and no query.
 //!
 //! **The address is the program's own.** The program makes its fetcher with
 //! [`Fetcher::ecb`], and nothing it reads -- no argument, no variable of
@@ -57,8 +59,8 @@ pub enum Error {
     #[error("the ECB answered {0}")]
     Status(u16),
     /// Its answer is packed, which was not asked for.
-    #[error("the ECB's answer is packed as {0:?}, which was not asked for")]
-    Encoding(String),
+    #[error("the ECB's answer is packed, which was not asked for")]
+    Encoding(#[source] atomos_http_agent::Unread),
     /// Its answer is longer than [`LARGEST`].
     #[error("the ECB's answer is longer than the 64 KiB read")]
     TooLarge,
@@ -104,20 +106,16 @@ impl Fetcher {
             .client
             .get(&self.address)
             .header("User-Agent", USER_AGENT)
+            .accepting(atomos_http::coding::Accepted::identity())
             .call(TRANSFER)
             .map_err(Error::Unasked)?;
         let status = response.status();
         if status != 200 {
             return Err(Error::Status(status));
         }
-        if let Some(encoding) = response
-            .header("content-encoding")
-            .filter(|encoding| *encoding != "identity")
-        {
-            return Err(Error::Encoding(encoding.to_owned()));
-        }
         response.read().map_err(|why| match why {
             atomos_http_agent::Unread::Oversized { .. } => Error::TooLarge,
+            atomos_http_agent::Unread::Coding(_) => Error::Encoding(why),
             why => Error::Unread(why),
         })
     }

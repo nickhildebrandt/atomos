@@ -11,6 +11,7 @@ mod common;
 use std::io::Write as _;
 
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Gzip;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -53,7 +54,7 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
         if let Some(claims) = claims {
             std::fs::write(at.join("claims"), claims).expect("written");
         }
-        let mut gzip = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+        let mut gzip = Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
         gzip.write_all(transcript.as_bytes()).expect("compressed");
         std::fs::write(
             at.join("transcripts/1-transcript.gz"),

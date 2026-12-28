@@ -327,7 +327,7 @@ fn answered(made: Result<Answer, Failure>) -> Result<Answer, Error> {
 /// it is theirs. Held to [`MOST_WIPED`], below the answer's own bound, so
 /// that the secret memory it takes stays within what its unit may lock.
 fn wiped(answer: Answer) -> Result<Bytes, Error> {
-    atomos_secret::whole(&mut answer.reader(), MOST_WIPED)
+    atomos_secret::whole(&mut answer.undecoded(), MOST_WIPED)
         .map_err(|error| Error::Unread(Unread::from(error)))
 }
 

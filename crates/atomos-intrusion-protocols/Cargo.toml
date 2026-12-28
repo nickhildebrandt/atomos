@@ -18,6 +18,9 @@ kind = "own"
 # HTTP bodies decoded -- gzip, zlib's deflate and raw deflate -- within a
 # bound of what they expand to (roadmap M4.80).
 atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # Every flow's memory reserved before it is taken and its work counted, so
 # that a flood finds its flow's bound, never another flow's memory
 # (decision 0254).

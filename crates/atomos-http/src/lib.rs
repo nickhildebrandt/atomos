@@ -11,10 +11,12 @@
 //! [`Encoder`]); the request's authority ([`Authority`]); a field value's
 //! parameters, a media type and the challenges an authentication field
 //! lists ([`parameters`], [`MediaType`], [`challenges`]); a
-//! `multipart/form-data` body read over a stream ([`multipart`]); and the
-//! two parties' state machines, the [`server`]'s and the [`client`]'s, with
-//! an intermediary's rules ([`forwarding`]), adopted from ureq-proto (its
-//! `ATTRIBUTION.md`). The one reader of HTTP/1.1 in atomos (decisions 0336
+//! `multipart/form-data` body read over a stream ([`multipart`]); the two
+//! parties' state machines, the [`server`]'s and the [`client`]'s, with an
+//! intermediary's rules ([`forwarding`]), adopted from ureq-proto (its
+//! `ATTRIBUTION.md`); and the content codings, their words, their fields
+//! and a body coded and decoded by atomos's one encoder and decoder
+//! ([`coding`]). The one reader of HTTP/1.1 in atomos (decisions 0336
 //! and 0395): every client, server and proxy reads and writes by it.
 //!
 //! A head is read strictly, as RFC 9112 lets a recipient read it and as a
@@ -58,6 +60,7 @@
 
 mod authority;
 pub mod client;
+pub mod coding;
 mod content;
 pub mod forwarding;
 mod framing;
@@ -498,10 +501,7 @@ impl Fields {
     /// The elements of every field named `name` (RFC 9110 section 5.6.1),
     /// the empty ones passed over.
     fn elements<'fields>(&'fields self, name: &'fields str) -> impl Iterator<Item = &'fields [u8]> {
-        self.all(name)
-            .flat_map(|value| value.split(|&byte| byte == b','))
-            .map(<[u8]>::trim_ascii)
-            .filter(|element| !element.is_empty())
+        grammar::elements(self.all(name))
     }
 
     /// The fields written, each `name: value` and its line's end.

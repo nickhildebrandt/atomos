@@ -191,7 +191,10 @@ proptest! {
 pub(crate) mod built {
     use std::io::{self, Read, Write as _};
 
-    use atomos_archive_encoder::{Encoder, Encoding as Written, Xz as XzSettings};
+    use atomos_archive_encoder::{Encoder, Encoding as Written};
+    use atomos_archive_methods::{
+        Brotli, Bzip2, Deflate, Gzip, Lzma, Plain, Xz as XzSettings, Zlib, Zstd,
+    };
 
     use super::ALL;
     use crate::{Bounds, Decoder, Encoding, Error, PRESET_MEMORY, decode};
@@ -238,18 +241,18 @@ pub(crate) mod built {
             (6, 6, 3, (5, 20))
         };
         let encoding = match encoding {
-            Encoding::Plain => Written::Plain,
-            Encoding::Gzip => Written::Gzip(level),
-            Encoding::Zlib => Written::Zlib(level),
-            Encoding::Deflate => Written::Deflate(level),
+            Encoding::Plain => Written::Plain(Plain),
+            Encoding::Gzip => Written::Gzip(Gzip(level)),
+            Encoding::Zlib => Written::Zlib(Zlib(level)),
+            Encoding::Deflate => Written::Deflate(Deflate(level)),
             Encoding::Xz => Written::Xz(XzSettings::preset(preset)),
-            Encoding::Lzma => Written::Lzma(preset),
-            Encoding::Zstd => Written::Zstd(zstd_level),
-            Encoding::Bzip2 => Written::Bzip2(if fast { 1 } else { 9 }),
-            Encoding::Brotli => Written::Brotli {
+            Encoding::Lzma => Written::Lzma(Lzma(preset)),
+            Encoding::Zstd => Written::Zstd(Zstd(zstd_level)),
+            Encoding::Bzip2 => Written::Bzip2(Bzip2(if fast { 1 } else { 9 })),
+            Encoding::Brotli => Written::Brotli(Brotli {
                 quality: brotli.0,
                 window: brotli.1,
-            },
+            }),
             Encoding::Lzw => return lzw_encoded(bytes),
         };
         written(encoding, bytes)
@@ -576,7 +579,7 @@ pub(crate) mod built {
         let bounds = bounded(300);
         assert!(
             matches!(
-                decode(crate::Deflate, &stream, bounds),
+                decode(atomos_archive_methods::Deflate::default(), &stream, bounds),
                 Err(Error::Damaged {
                     encoding: Encoding::Deflate,
                     ..
@@ -638,7 +641,7 @@ pub(crate) mod built {
         // Level 19's window of 8 MiB, named in the frame's header: the
         // encoder writes a stream, whose size it does not pledge, so that
         // the frame keeps the window of its level.
-        let stream = written(Written::Zstd(19), &bytes);
+        let stream = written(Written::Zstd(atomos_archive_methods::Zstd(19)), &bytes);
         let held = |memory_bytes| {
             decoded(
                 Encoding::Zstd,
@@ -902,10 +905,10 @@ pub(crate) mod built {
     fn a_brotli_stream_whose_ring_buffer_grows_past_its_memory_is_refused_where_it_grows() {
         let bytes = scattered(1 << 20);
         let stream = written(
-            Written::Brotli {
+            Written::Brotli(atomos_archive_methods::Brotli {
                 quality: 1,
                 window: 22,
-            },
+            }),
             &bytes,
         );
         let held = |memory_bytes| {
@@ -998,9 +1001,9 @@ pub(crate) mod built {
         assert_eq!(window_bits(None), None);
         // A head that names no window is held to the least one's memory,
         // and a larger window to more.
-        assert_eq!(crate::Brotli::memory(&[]), crate::Brotli::memory(&[0x21]));
-        assert!(crate::Brotli::memory(&[0x21]) < crate::Brotli::memory(&[0x00]));
-        assert!(crate::Brotli::memory(&[0x00]) < crate::Brotli::memory(&[0x0f]));
+        assert_eq!(crate::brotli_memory(&[]), crate::brotli_memory(&[0x21]));
+        assert!(crate::brotli_memory(&[0x21]) < crate::brotli_memory(&[0x00]));
+        assert!(crate::brotli_memory(&[0x00]) < crate::brotli_memory(&[0x0f]));
     }
 
     /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: reference.
@@ -1013,7 +1016,10 @@ pub(crate) mod built {
         // qualities 0 and 1 name a window of 2^18 at least.
         for window in [10, 16, 17, 18, 22, 24] {
             let bytes = scattered((1 << window) + (1 << (window - 1)));
-            let stream = written(Written::Brotli { quality: 2, window }, &bytes);
+            let stream = written(
+                Written::Brotli(atomos_archive_methods::Brotli { quality: 2, window }),
+                &bytes,
+            );
             assert_eq!(window_bits(stream.first().copied()), Some(window));
             let within = |memory_bytes| {
                 decoded(
@@ -1026,7 +1032,7 @@ pub(crate) mod built {
                 )
             };
             assert!(
-                within(crate::Brotli::memory(&stream)).is_ok_and(|out| out == bytes),
+                within(crate::brotli_memory(&stream)).is_ok_and(|out| out == bytes),
                 "{window}"
             );
             assert!(
@@ -1166,7 +1172,8 @@ pub(crate) mod built {
                 // size, whose window libzstd shrinks to it: one frame of a
                 // whole buffer.
                 let stream = if encoding == Encoding::Zstd {
-                    atomos_archive_encoder::zstd_frame(3, b"a little").expect("a frame")
+                    atomos_archive_encoder::zstd_frame(atomos_archive_methods::Zstd(3), b"a little")
+                        .expect("a frame")
                 } else {
                     encoded(encoding, b"a little")
                 };
@@ -1481,15 +1488,18 @@ pub(crate) mod built {
         /// Verifies: REQ-SEC-14. Technique: equivalence. Oracle: reference.
         #[test]
         fn each_format_named_by_its_type_decodes_as_its_encoding_does_and_is_said_by_it() {
-            typed(crate::Plain, Encoding::Plain);
-            typed(crate::Gzip, Encoding::Gzip);
-            typed(crate::Zlib, Encoding::Zlib);
-            typed(crate::Deflate, Encoding::Deflate);
-            typed(crate::Xz, Encoding::Xz);
-            typed(crate::Lzma, Encoding::Lzma);
-            typed(crate::Zstd, Encoding::Zstd);
-            typed(crate::Bzip2, Encoding::Bzip2);
-            typed(crate::Brotli, Encoding::Brotli);
+            typed(atomos_archive_methods::Plain, Encoding::Plain);
+            typed(atomos_archive_methods::Gzip::default(), Encoding::Gzip);
+            typed(atomos_archive_methods::Zlib::default(), Encoding::Zlib);
+            typed(
+                atomos_archive_methods::Deflate::default(),
+                Encoding::Deflate,
+            );
+            typed(atomos_archive_methods::Xz::default(), Encoding::Xz);
+            typed(atomos_archive_methods::Lzma::default(), Encoding::Lzma);
+            typed(atomos_archive_methods::Zstd::default(), Encoding::Zstd);
+            typed(atomos_archive_methods::Bzip2::default(), Encoding::Bzip2);
+            typed(atomos_archive_methods::Brotli::default(), Encoding::Brotli);
             typed(Lzw::PDF, Encoding::Lzw);
         }
 
