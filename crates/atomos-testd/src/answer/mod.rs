@@ -282,6 +282,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::memory::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::mounted::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = crate::desktop::about(kind, &fields) {
         return answer;
     }

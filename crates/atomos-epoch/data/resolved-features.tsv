@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	e0fdc1119ce0d3f9
+inputs	48d85c9c4a18c12d
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -248,7 +248,6 @@ workspace	atomos-secret 0.1.0	-
 workspace	atomos-secret-patterns 0.1.0	-
 workspace	atomos-secret-service 0.1.0	-
 workspace	atomos-security-documents 0.1.0	-
-workspace	atomos-session-driver 0.1.0	-
 workspace	atomos-session-manager 0.1.0	-
 workspace	atomos-settings 0.1.0	-
 workspace	atomos-settingsd 0.1.0	-
@@ -848,7 +847,6 @@ workspace-tests	atomos-secret 0.1.0	-
 workspace-tests	atomos-secret-patterns 0.1.0	-
 workspace-tests	atomos-secret-service 0.1.0	-
 workspace-tests	atomos-security-documents 0.1.0	-
-workspace-tests	atomos-session-driver 0.1.0	-
 workspace-tests	atomos-session-manager 0.1.0	-
 workspace-tests	atomos-settings 0.1.0	-
 workspace-tests	atomos-settingsd 0.1.0	-
@@ -1255,7 +1253,6 @@ release	atomos-code-coverage 0.1.0	-
 release	atomos-colour 0.1.0	-
 release	atomos-compliance 0.1.0	-
 release	atomos-composition 0.1.0	-
-release	atomos-compositor-interface 0.1.0	-
 release	atomos-config 0.1.0	-
 release	atomos-confinement 0.1.0	-
 release	atomos-connection-table 0.1.0	-
@@ -1385,7 +1382,6 @@ release	atomos-search-feed-interface 0.1.0	-
 release	atomos-secret 0.1.0	-
 release	atomos-secret-service 0.1.0	-
 release	atomos-security-documents 0.1.0	-
-release	atomos-session-driver 0.1.0	-
 release	atomos-session-manager 0.1.0	-
 release	atomos-settings 0.1.0	-
 release	atomos-setup 0.1.0	-

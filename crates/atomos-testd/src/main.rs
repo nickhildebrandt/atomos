@@ -80,6 +80,7 @@ mod io_uring;
 mod journal;
 mod measured;
 mod memory;
+mod mounted;
 mod neighbours;
 mod network_state;
 mod nts;
