@@ -69,13 +69,14 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Directories, Enforcement, GroupAccess, Kind, Network,
+    AddressFamily, Capability, Directories, Enforcement, GroupAccess, Kind, Network, Patience,
     ProgramManifest, Recovery, Restart, User,
 };
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Stage};
 use crate::systemfile::{self, SystemFile};
+use crate::tries::{STOPPED, TRIED};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("unbound");
@@ -496,7 +497,16 @@ pub fn front_unit(listener: &Listener) -> systemd::Service {
         .chain(listener.networks.iter().map(String::as_str))
         .collect();
     let mut service = systemd::Service::declared(ProgramManifest {
-        kind: Kind::Exec,
+        // Ready once it accepts, and watched for a sign of life, which its
+        // loop tells at each half of the watchdog's time: a hang is said
+        // and the service started again (D-20261224-1434-20).
+        kind: Kind::Notify,
+        // A start that hangs is ended at its try's timeout and tried its
+        // count of times, then the unit fails for good
+        // ([`crate::tries::TRIED`]), never started again for ever.
+        start_patience: Some(Patience::Tried(TRIED)),
+        stopped: STOPPED,
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         user: User::Fixed(FRONT_ACCOUNT.to_owned()),
         private_devices: true,
         // The kernel's sockets' diagnostics (`NETLINK_SOCK_DIAG`), asked

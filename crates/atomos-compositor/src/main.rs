@@ -385,10 +385,12 @@ fn drawn_as_found(path: &Path) -> ExitCode {
         return ExitCode::FAILURE;
     }
     told("READY=1", "ready");
-    let (priority, message, line) = drawing::let_go(found, watch, Path::new(drawing::CARD));
+    let mut systemd = Systemd::of_the_process();
+    let (priority, message, line) =
+        drawing::let_go(found, watch, Path::new(drawing::CARD), &mut systemd);
     // It ends right after its last line, which goes by its stream and keeps
     // its unit (decision 0256 §1).
-    last_words(&mut Systemd::of_the_process(), || {
+    last_words(&mut systemd, || {
         say(priority, message, line);
     });
     ExitCode::SUCCESS

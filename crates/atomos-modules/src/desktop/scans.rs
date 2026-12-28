@@ -93,6 +93,8 @@ pub fn scan_service() -> Service {
     program.kind = Kind::Notify;
     program.start_patience = Some(Patience::Tried(TRIED));
     program.stopped = STOPPED;
+    // Told it is alive by the loop that accepts, which waits no longer.
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     program.user = User::Fixed(SCAN_SERVICE.to_owned());
     program.families = vec![atomos_program_manifest::AddressFamily::Netlink];
     // No device of the machine's: a /dev of its own, with the pseudo

@@ -272,6 +272,8 @@ fn unit(netlink: bool) -> Service {
 fn manifest(netlink: bool) -> ProgramManifest {
     ProgramManifest {
         kind: Kind::Exec,
+        // Told it is alive as it waits for the next change or look.
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         network: Network::Internet,
         families: netlink
             .then_some(atomos_program_manifest::AddressFamily::Netlink)

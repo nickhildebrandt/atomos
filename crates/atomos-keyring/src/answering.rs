@@ -24,6 +24,11 @@ use atomos_vault::CREDENTIAL_TABLES as TABLES;
 use atomos_vault::Vault;
 
 use crate::Failure;
+use crate::beat::Answering;
+
+/// What [`answer`] opened: the vault, the keyring's status as it stands,
+/// and what the sockets' threads answer from.
+pub(crate) type Answered = (Arc<Vault>, Arc<Mutex<Status>>, Answering);
 
 /// Holds the device vault -- in memory at once where there is no pool at
 /// all; where a pool keeps it in `kept_in`, not placed yet, opened once the
@@ -42,7 +47,7 @@ pub(crate) fn answer(
     kept_in: Option<&Path>,
     systemd: &Systemd,
     journal: &mut dyn Journal,
-) -> Result<(Arc<Vault>, Arc<Mutex<Status>>), Failure> {
+) -> Result<Answered, Failure> {
     let mut kept = kept_at_start(kept_in, &vault, Some(PathBuf::from(MARKS)), journal)?;
     let table = tables(Path::new(TABLES))?;
     // The servers' certificates, issued afresh at every start from the
@@ -82,6 +87,10 @@ pub(crate) fn answer(
         })
         .transpose()?;
     let issued = Arc::new(RwLock::new(issued));
+    let answering = Answering {
+        kept: Arc::clone(&kept),
+        issued: Arc::clone(&issued),
+    };
     let giver = give::Giver {
         table: table.clone(),
         vault: Arc::clone(&vault),
@@ -132,7 +141,7 @@ pub(crate) fn answer(
     };
     std::thread::spawn(move || give::serve(&giving, &giver, &mut atomos_journal::Process));
     std::thread::spawn(move || keep::serve(&keeping, &keeper, &mut atomos_journal::Process));
-    Ok((vault, open))
+    Ok((vault, open, answering))
 }
 
 /// The device vault as the keyring starts: on a machine with no pool at
