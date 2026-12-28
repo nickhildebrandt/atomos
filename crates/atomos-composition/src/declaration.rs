@@ -30,6 +30,7 @@ use atomos_objects::{
     Aggregate, Aspect, DropInTarget, Invalid, Name, NormalPath, Object, SocketKey, TreePath,
     decimal,
 };
+use serde::{Deserialize, Serialize};
 
 use crate::footprint::{Claim, Footprint, Grants, Need, Place, Read};
 use crate::node::{Interface, ResourceIdentity, ResourceKind};
@@ -38,11 +39,13 @@ use crate::resource::{
     Edit, Enablement, File, Group, Identifier, KernelModule, Link, Opening, Owner, Owns, Piece,
     Sections, Setting, Start, Sysctl, Tmpfiles, Unit, Value,
 };
-use crate::term::{Term, Termed, atom, refused};
+use crate::term::{self, NoTerm};
 
 /// A resource: one typed declaration of a piece of a machine's state, of
-/// one kind of the closed set.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// one kind of the closed set. Its term is its parameters' record, headed
+/// by its kind's word ([`ResourceKind::word`]).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Resource {
     /// A file.
     File(File),
@@ -63,6 +66,7 @@ pub enum Resource {
     /// A kernel parameter.
     Sysctl(Sysctl),
     /// A kernel module's setting.
+    #[serde(rename = "kmod")]
     KernelModule(KernelModule),
     /// A parameter of the kernel's command line.
     Cmdline(Cmdline),
@@ -599,7 +603,7 @@ impl Resource {
     /// kind's word.
     #[must_use]
     pub fn canonical(&self) -> String {
-        self.term().text()
+        term::text(self)
     }
 
     /// The SHA-256 of its canonical text: equal declarations, equal
@@ -613,15 +617,13 @@ impl Resource {
     ///
     /// # Errors
     ///
-    /// [`Invalid`] for a text that spells no resource, or spells one in
+    /// [`NoTerm`] for a text that spells no resource, or spells one in
     /// another spelling than its canonical text.
-    pub fn read(text: &str) -> Result<Self, Invalid> {
-        let resource = Self::from_term(&Term::read(text)?)?;
+    pub fn read(text: &str) -> Result<Self, NoTerm> {
+        let resource: Self = term::read(text)?;
         if resource.canonical() != text {
-            return Err(Invalid {
-                text: text.to_owned(),
-                what: "resource",
-                why: "it is not the resource's one spelling",
+            return Err(NoTerm {
+                why: format!("{text} is not the resource's one spelling"),
             });
         }
         Ok(resource)
@@ -636,75 +638,22 @@ fn aspect(setting: &Setting) -> Aspect {
     }
 }
 
-impl Termed for Resource {
-    fn term(&self) -> Term {
-        match self {
-            Self::File(file) => file.term(),
-            Self::Directory(directory) => directory.term(),
-            Self::Link(link) => link.term(),
-            Self::Unit(unit) => unit.term(),
-            Self::DropIn(drop_in) => drop_in.term(),
-            Self::Enablement(enablement) => enablement.term(),
-            Self::Account(account) => account.term(),
-            Self::Group(group) => group.term(),
-            Self::Sysctl(sysctl) => sysctl.term(),
-            Self::KernelModule(module) => module.term(),
-            Self::Cmdline(cmdline) => cmdline.term(),
-            Self::Tmpfiles(entry) => entry.term(),
-            Self::Opening(opening) => opening.term(),
-            Self::Credential(credential) => credential.term(),
-            Self::BootCritical(critical) => critical.term(),
-            Self::Owns(owns) => owns.term(),
-            Self::Edit(edit) => edit.term(),
-            Self::Download(download) => download.term(),
-            Self::Command(command) => command.term(),
-        }
-    }
-
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        let kind = ResourceKind::EVERY
-            .into_iter()
-            .find(|kind| term.head() == Some(kind.word()))
-            .ok_or_else(|| refused(term, "resource", "it names no kind of resource"))?;
-        Ok(match kind {
-            ResourceKind::File => Self::File(Termed::from_term(term)?),
-            ResourceKind::Directory => Self::Directory(Termed::from_term(term)?),
-            ResourceKind::Link => Self::Link(Termed::from_term(term)?),
-            ResourceKind::Unit => Self::Unit(Termed::from_term(term)?),
-            ResourceKind::DropIn => Self::DropIn(Termed::from_term(term)?),
-            ResourceKind::Enablement => Self::Enablement(Termed::from_term(term)?),
-            ResourceKind::Account => Self::Account(Termed::from_term(term)?),
-            ResourceKind::Group => Self::Group(Termed::from_term(term)?),
-            ResourceKind::Sysctl => Self::Sysctl(Termed::from_term(term)?),
-            ResourceKind::KernelModule => Self::KernelModule(Termed::from_term(term)?),
-            ResourceKind::Cmdline => Self::Cmdline(Termed::from_term(term)?),
-            ResourceKind::Tmpfiles => Self::Tmpfiles(Termed::from_term(term)?),
-            ResourceKind::Opening => Self::Opening(Termed::from_term(term)?),
-            ResourceKind::Credential => Self::Credential(Termed::from_term(term)?),
-            ResourceKind::BootCritical => Self::BootCritical(Termed::from_term(term)?),
-            ResourceKind::Owns => Self::Owns(Termed::from_term(term)?),
-            ResourceKind::Edit => Self::Edit(Termed::from_term(term)?),
-            ResourceKind::Download => Self::Download(Termed::from_term(term)?),
-            ResourceKind::Command => Self::Command(Termed::from_term(term)?),
-        })
-    }
-}
-
 impl atomos_graph::Canonical for Resource {
-    type Malformed = Invalid;
+    type Malformed = NoTerm;
 
     fn canonical(&self) -> String {
         Self::canonical(self)
     }
 
-    fn read(text: &str) -> Result<Self, Invalid> {
+    fn read(text: &str) -> Result<Self, NoTerm> {
         Self::read(text)
     }
 }
 
 /// One module instance a declaration passed through: the module and its
 /// instance's name, written `module/instance`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
 pub struct Frame {
     /// The module.
     pub module: Name,
@@ -712,15 +661,21 @@ pub struct Frame {
     pub instance: Name,
 }
 
-impl Termed for Frame {
-    fn term(&self) -> Term {
-        Term::atom(&self)
+impl From<Frame> for String {
+    fn from(frame: Frame) -> Self {
+        frame.to_string()
     }
+}
 
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        let (module, instance) = atom(term, "frame")?
-            .split_once('/')
-            .ok_or_else(|| refused(term, "frame", "it is not module/instance"))?;
+impl TryFrom<String> for Frame {
+    type Error = Invalid;
+
+    fn try_from(text: String) -> Result<Self, Invalid> {
+        let (module, instance) = text.split_once('/').ok_or_else(|| Invalid {
+            text: text.clone(),
+            what: "frame",
+            why: "it is not module/instance",
+        })?;
         Ok(Self {
             module: Name::read(module)?,
             instance: Name::read(instance)?,
@@ -731,7 +686,8 @@ impl Termed for Frame {
 /// A declaration's provenance: the chain of module instances that
 /// declared it, the outermost first -- never empty, and an attribute of
 /// the resource, never an edge (decision 0275 points 4 and 5 (d)).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "Vec<Frame>")]
 pub struct Provenance(Vec<Frame>);
 
 impl Provenance {
@@ -761,19 +717,20 @@ impl Provenance {
     /// `(module/instance ...)`, the outermost first.
     #[must_use]
     pub fn canonical(&self) -> String {
-        self.term().text()
+        term::text(self)
     }
 }
 
-impl Termed for Provenance {
-    fn term(&self) -> Term {
-        self.0.term()
-    }
+impl TryFrom<Vec<Frame>> for Provenance {
+    type Error = Invalid;
 
-    fn from_term(term: &Term) -> Result<Self, Invalid> {
-        let frames = Vec::from_term(term)?;
+    fn try_from(frames: Vec<Frame>) -> Result<Self, Invalid> {
         if frames.is_empty() {
-            return Err(refused(term, "provenance", "it names no module instance"));
+            return Err(Invalid {
+                text: "()".to_owned(),
+                what: "provenance",
+                why: "it names no module instance",
+            });
         }
         Ok(Self(frames))
     }
@@ -812,7 +769,7 @@ pub struct NoCatalogue {
     /// The line, from 1.
     pub line: usize,
     /// What is wrong with it.
-    pub why: &'static str,
+    pub why: String,
 }
 
 /// The catalogue's first line: the format's name alone (Q-535).
@@ -862,7 +819,10 @@ impl Catalogue {
     /// [`NoCatalogue`] for a text that is not exactly what
     /// [`Catalogue::canonical`] writes for some catalogue, naming its line.
     pub fn read(text: &str) -> Result<Self, NoCatalogue> {
-        let malformed = |line, why| NoCatalogue { line, why };
+        let malformed = |line, why: &str| NoCatalogue {
+            line,
+            why: why.to_owned(),
+        };
         let mut lines = text.split_inclusive('\n');
         if lines.next() != Some(&format!("{HEADER}\n")) {
             return Err(malformed(1, "it is not \"atomos-catalogue\""));
@@ -887,10 +847,9 @@ impl Catalogue {
                 .split_once('\t')
                 .ok_or_else(|| malformed(number, "it is not <resource>\\t<provenance>"))?;
             let resource =
-                Resource::read(resource).map_err(|error| malformed(number, error.why))?;
-            let provenance = Term::read(provenance)
-                .and_then(|term| Provenance::from_term(&term))
-                .map_err(|error| malformed(number, error.why))?;
+                Resource::read(resource).map_err(|error| malformed(number, &error.why))?;
+            let provenance = term::read::<Provenance>(provenance)
+                .map_err(|error| malformed(number, &error.why))?;
             if before.is_some_and(|before| before >= line) {
                 return Err(malformed(
                     number,
