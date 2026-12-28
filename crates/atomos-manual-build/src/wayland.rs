@@ -37,7 +37,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Xz};
+use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
+use atomos_archive_methods::{Gzip, Xz};
 use atomos_engine::openpgp::{Keyring, verify_detached};
 use atomos_engine::upstream::Unfetched;
 use atomos_wayland_scanner::pins::{self, Difference, Pins};
@@ -567,8 +568,8 @@ fn member(
         memory_bytes: PRESET_MEMORY,
     };
     let decoded = match compression {
-        Compression::Xz => Decoder::new(Xz, tarball, bounds),
-        Compression::Gzip => Decoder::new(Gzip, tarball, bounds),
+        Compression::Xz => Decoder::new(Xz::default(), tarball, bounds),
+        Compression::Gzip => Decoder::new(Gzip::default(), tarball, bounds),
     };
     let mut reader = atomos_archive_read::tar::Reader::new(decoded);
     while let Some(found) = reader.next_member().map_err(unpacked)? {

@@ -89,7 +89,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 
-use atomos_archive_encoder::{Check, Encoder, Encoding, Xz};
+use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::{Check, Xz};
 use atomos_config::schema::Config;
 use atomos_config::schema::storage::ZED_RUNTIME;
 use atomos_error::said;
@@ -902,7 +903,8 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::{Mutex, PoisonError};
 
-    use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Xz, decode};
+    use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+    use atomos_archive_methods::Xz;
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned, Recipe, Source};
     use atomos_modulekit::material::Generated;
@@ -2231,7 +2233,7 @@ mod tests {
         while let Some(member) = data.next_member().expect("a tar") {
             let contents = data.contents(1 << 20).expect("its contents");
             if member.name.ends_with(b"zfs.ko.xz") {
-                module = Some(decode(Xz, &contents, everything()).expect("xz"));
+                module = Some(decode(Xz::default(), &contents, everything()).expect("xz"));
             }
         }
         module
@@ -2253,7 +2255,7 @@ mod tests {
             xz[7], 0x01,
             "checked by CRC32, as the kernel's decompressor reads"
         );
-        let back = decode(Xz, &xz, everything()).expect("decompressed");
+        let back = decode(Xz::default(), &xz, everything()).expect("decompressed");
         assert_eq!(back, module);
         let script = postinst(KERNEL);
         assert!(script.starts_with("#!/bin/sh\n"));

@@ -21,21 +21,24 @@ serves = ["Forecasts"]
 kind = "own"
 
 [dependencies]
-# MET's answer accepted packed with gzip, unpacked by the one bounded
-# decoder (roadmap M4.80), Debian's zlib (decision 0039), as atomos-feeds
-# unpacks DB-IP's.
-atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # Its interface, de.ts13.atomos.Forecasts -- the description, a forecast
 # written and read, the replies and the form of MET's symbols -- by the one
 # definition the Weather reads (§5d rule 4).
 atomos-forecasts-interface = { workspace = true }
+# The codings MET's answer is taken in, named by the one table of HTTP's
+# content codings: gzip, as MET's terms ask (decision 0206).
+atomos-http = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the
-# machine's own trust store (Q-237).
+# machine's own trust store (Q-237): its answer accepted packed with gzip,
+# and unpacked by the one client as it is read.
 atomos-https = { workspace = true }
 # The journal's one say and the service's messages of its catalogue (§5d rule 27,
 # decision 0256), and a serving loop's failures to accept waited out.

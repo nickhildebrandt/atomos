@@ -14,8 +14,9 @@ use std::cell::Cell;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
+use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Gzip;
 use atomos_qemu::monitor::{self, Qmp};
 
 use crate::golden::{self, Judged};
@@ -426,7 +427,7 @@ fn held_or_blessed(
 fn encoded(picture: &Picture) -> Result<Vec<u8>, std::io::Error> {
     use std::io::Write as _;
 
-    let mut encoded = Encoder::new(Encoding::Gzip(9), Vec::new())?;
+    let mut encoded = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new())?;
     encoded.write_all(&picture.ppm())?;
     encoded.finish()
 }
@@ -443,7 +444,7 @@ fn decoded(file: &Path, compressed: &[u8], remedy: &'static str) -> Result<Pictu
         memory_bytes: PRESET_MEMORY,
     };
     let mut ppm = Vec::new();
-    Decoder::new(Gzip, compressed, bounds)
+    Decoder::new(Gzip::default(), compressed, bounds)
         .read_to_end(&mut ppm)
         .map_err(unreadable(file, remedy))?;
     Picture::from_ppm(&ppm)
@@ -885,6 +886,7 @@ impl Recent {
 #[cfg(test)]
 mod tests {
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
     use super::{Held, Picture, Region, qcode};
@@ -1154,7 +1156,7 @@ mod tests {
             height: 1,
             pixels: vec![[36, 31, 49]],
         };
-        let mut fast = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
+        let mut fast = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
         fast.write_all(&picture.ppm()).expect("compressed");
         let fast = fast.finish().expect("compressed");
         assert_ne!(fast, super::encoded(&picture).expect("encoded"));

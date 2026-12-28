@@ -2044,7 +2044,7 @@ can test.
 | `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
 | `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
 | `atomos-http-agent` | The one HTTP client's driver: atomos-http's client machine over any stream a caller connects, or over a device's links, every wait bounded, its policies, pool and redirects -- with no TLS and no network of its own, so that a program that relays HTTP over USB links no OpenSSL (decision 0405) |
-| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); a lenient reading of both directions of a connection for an observer, every reading two parties might not share said instead of refused (roadmap M5.258); a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it; and HTTP/2's (RFC 9113) frames, field compression and streams adopted from h2, one owner a connection, every flood bounded by the caller's limits (decision 0436) |
+| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); a lenient reading of both directions of a connection for an observer, every reading two parties might not share said instead of refused (roadmap M5.258); a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it; HTTP/2's (RFC 9113) frames, field compression and streams adopted from h2, one owner a connection, every flood bounded by the caller's limits (decision 0436); and a body's content codings -- gzip, Zstandard and identity -- read, weighed and coded by one table (RFC 9110 section 8.4) |
 | `atomos-intrusion-protocols` | The own intrusion detection engine's application layer (roadmap M5.258): a flow's protocol found by its first bytes on any port, HTTP/1 read as an observer through atomos-http with its bodies decoded, DNS through atomos-dns over UDP and TCP, TLS's records and handshake with JA3's and JA4's fingerprints and its certificates read by atomos-cryptography, every ambiguity a typed event, every flow's memory and work within its budget, and the buffers the carried rules inspect |
 | `atomos-uri` | The one reader of URI references (RFC 3986 section 4.1) -- read strictly by the grammar of its appendix A, a malformed byte refused where it stands, written back component by component -- and their resolution against a base by its section 5.2; and the one percent-encoding of atomos (section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- with the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly; and the form encoding (application/x-www-form-urlencoded) read on that one decoder, a `+` a space there alone, strictly and bounded |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer above Ethernet's, `atomos-packet`'s, and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
@@ -2136,6 +2136,7 @@ can test.
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
 | `atomos-archive-decoder` | Each compression a stream is read in -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2, Brotli and LZW, each a feature of its own -- decoded within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short, the format told by one table of first bytes; and nothing that encodes one |
 | `atomos-archive-encoder` | Each compression a stream is written in -- gzip, zlib and raw deflate, bzip2, xz and lzma, Zstandard and Brotli, each a feature of its own -- and nothing that decodes one |
+| `atomos-archive-methods` | The one name of each compression method and its settings -- gzip, zlib and raw deflate, bzip2, xz and lzma, Zstandard and Brotli, each a feature of its own -- the types atomos-archive-encoder writes by and atomos-archive-decoder reads by, and no code of either |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives listed and read by a confined reader of their own, every name, size and link it answers checked again, extracted beneath their destination and written, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-archive-reader` | The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages |
@@ -2655,6 +2656,8 @@ inherited from the workspace, each by the crate it is:
   Norway, and `atomos-http-agent`, the policy, bounded read and failures it
   asks with (decision 0405), on `atomos-forecasts-interface`, the interface
   it serves by the one definition the Weather reads (§5d rule 4), on
+  `atomos-http`, whose table of content codings names the gzip it takes
+  the answer in, on
   `atomos-varlink`, over which it serves the forecasts, on
   `atomos-peer`, by which it names who connected (decision 0216) and
   reads the persons' lines of `/etc/passwd` by its one reader of the
@@ -2662,16 +2665,18 @@ inherited from the workspace, each by the crate it is:
   `atomos-syscall`, whose descriptors systemd handed it it takes, and
   `atomos-syscall-process`, the error number they fail with, on
   `atomos-error`, which says an error whole, on `atomos-journal` and on
-  `atomos-version`, whose line it says to
-  `--version`; of the libraries, on `flate2` over Debian's zlib, which unpacks
-  MET's answer (decision 0206), and on `jiff`, the one calendar (decision
-  0107), whose days a forecast's moments are counted in. It runs where the
-  atomos Desktop's Weather app does, the one process with the network for
-  the weather; nothing depends on it, and the Weather reads its answers
-  through its interface alone.
+  `atomos-version`, whose line it says to `--version`; of the libraries,
+  on `jiff`, the one calendar (decision 0107), whose days a forecast's
+  moments are counted in. MET's answer comes gzip-packed (decision 0206)
+  and is decoded by `atomos-https`, which asks for it so (roadmap M7.72).
+  It runs where the atomos Desktop's Weather app does, the one process
+  with the network for the weather; nothing depends on it, and the
+  Weather reads its answers through its interface alone.
 - `atomos-exchange-rates` depends on `atomos-https`, over which its
   fetcher asks the ECB, and `atomos-http-agent`, the policy, bounded read
-  and failures it asks with (decision 0405), on `atomos-xml`, the one reader
+  and failures it asks with (decision 0405), on `atomos-http`, whose table of content
+  codings names the identity alone it takes the answer in (decision 0369),
+  on `atomos-xml`, the one reader
   of the ECB's document, and `atomos-text-location`, whose place a refusal
   names, on
   `atomos-varlink`, over which its answerer answers the rates, on
@@ -2837,7 +2842,12 @@ inherited from the workspace, each by the crate it is:
   network not there.
 - `atomos-node` depends on `atomos-https`, which it ships over with the
   machine's certificate, and `atomos-http-agent`, the policy, bounded read
-  and failures it ships with (decision 0405), on `atomos-cryptography`, whose TLS holds that
+  and failures it ships with (decision 0405), each request's body coded by its one table of
+  content codings -- Zstandard to the project's own stores, gzip to a
+  receiver outside the project's domain, as its settings say (roadmap
+  M7.72) -- on `atomos-http`, that table, on `atomos-archive-encoder`,
+  whose types of the two methods, at the levels it sends, it names, so
+  that it links their encoders and no other, on `atomos-cryptography`, whose TLS holds that
   certificate and its key, on `atomos-journal`, whose reader of journald's
   files it reads the journal with, on `atomos-secret`, the one reader of
   the credential that key comes as, on `atomos-setting-lines`, the one
@@ -3592,7 +3602,12 @@ inherited from the workspace, each by the crate it is:
 - `atomos-http-agent` depends on `atomos-http`, whose client machine writes
   every request and reads every answer -- over any stream a caller
   connects, a proxy's tunnel and a link that never closes, IPP over USB's
-  interface (decision 0305) -- on `atomos-secret`, whose box holds a
+  interface (decision 0305) -- and whose table of content codings a
+  request's body is coded and an answer's decoded by, on
+  `atomos-archive-decoder`, the one bounded decoder an answer's coded body
+  is decoded by, within the bound its caller states, on
+  `atomos-archive-encoder`, whose method its caller names a request's body
+  coded by, on `atomos-secret`, whose box holds a
   forward proxy's request with its credentials, on `atomos-uri`, the one
   reader of URI references, which resolves a redirect's `Location`
   against the address it came from (RFC 3986), on `jiff`, the one
@@ -3635,11 +3650,20 @@ inherited from the workspace, each by the crate it is:
   (decision 0148, amended 2026-12-26). The updater, on the target, and the
   test daemon, in a test's guest, ask through it: one reader of etcd, which
   neither program's library holds (§5d rule 4).
-- `atomos-http` depends on nothing of this project; of the libraries, on
-  `thiserror` and `memchr`, by whose search a multipart body's delimiter is
-  found in its content in linear time (roadmap M5.223). It reads and writes
-  HTTP/1.1's messages and does no input or output -- but for `receive`,
-  which takes a head off any reader a byte at a time -- so that the HTTPS client's proxy, the test daemon's
+- `atomos-http` depends on `atomos-archive-encoder` and
+  `atomos-archive-decoder`, foundations, whose streams its table of content
+  codings names (RFC 9110 section 8.4; roadmap M7.72) -- `gzip`, `zstd`
+  and `identity`, each read and written by one word, a request's
+  `Accept-Encoding` weighed by one reader, and each coding coded and
+  decoded by the method's type -- the one type of each method,
+  `atomos-archive-methods`', which both select by -- which is the coding
+  it says, so that a program links the library of each coding it codes or
+  decodes and no other -- so that every client and server of atomos
+  codes a body alike; of the libraries, on `thiserror` and `memchr`, by
+  whose search a multipart body's delimiter is found in its content in
+  linear time (roadmap M5.223). It reads and writes HTTP/1.1's messages
+  and does no input or output -- but for `receive`, which takes a head off
+  any reader a byte at a time -- so that the HTTPS client's proxy, the test daemon's
   checker, page and provider and the harness's servers read a head alike,
   strictly, as no two readers of one request may differ (decision 0336);
   its client's, server's and intermediary's state machines, adopted from
@@ -3829,7 +3853,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-scan` depends on `atomos-cache`, the store it keeps the feeds in,
   as long as the scan's root reaches them, on `atomos-https`, the one client it
   fetches them over, and `atomos-http-agent`, the policy, bounded read and
-  failures it fetches with (decision 0405), on `atomos-config`, whose catalogue names the warnings
+  failures it fetches with (decision 0405), on `atomos-http`, whose table of content codings
+  names the gzip a feed is taken and kept in, on `atomos-config`, whose catalogue names the warnings
   it says, on `atomos-debian`, whose order of Debian's versions -- dpkg's
   own, held to `dpkg --compare-versions` -- it takes rather than a second
   copy (decision 0273), on `atomos-engine`, whose moment as a record writes
@@ -3842,13 +3867,13 @@ inherited from the workspace, each by the crate it is:
   whose entries it names its warnings by (§5d rule 11), and on
   `atomos-security-documents`, whose readers read the image's bill and
   OSV's records, and on `atomos-intake`, the one upstream watch's intake
-  rule, which weighs a release by the vulnerabilities it fixes as the
-  scan rates them -- its `urgent` the rule's one predicate of a severe
-  fix (roadmap M24.9); its build script on
-  `atomos-epoch`, which works out the epoch of the form it keeps NVD's
-  assessments in (§13). It is the build side's: a scan runs where
-  images are built, never on a device (round 16), and nothing on the target
-  reaches it. `atomos-cli` runs it as `atomos scan`.
+  rule, which weighs a release by the vulnerabilities it fixes as the scan
+  rates them -- its `urgent` the rule's one predicate of a severe fix
+  (roadmap M24.9); its build script on `atomos-epoch`, which works out the
+  epoch of the form it keeps NVD's assessments in (§13). It is the build
+  side's: a scan runs where images are built, never on a device (round
+  16), and nothing on the target reaches it. `atomos-cli` runs it as
+  `atomos scan`.
 - `atomos-security-documents` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a document is held to,
   `atomos-cyclonedx-form`, CycloneDX's form, which a CycloneDX document is
@@ -3970,7 +3995,8 @@ inherited from the workspace, each by the crate it is:
   it; it does no input or output, so that a reader is held by its tests and
   its fuzz target alone. What it reads of the archive was verified first:
   the signature is the engine's to check (decision 0024).
-- `atomos-archive-decoder` depends on nothing of this project. It holds
+- `atomos-archive-decoder` depends on `atomos-archive-methods` alone of
+  this project, whose types it reads by. It holds
   every decoder of a compressed stream atomos reads, each held to a bound
   of what the stream expands to and of the memory it takes (roadmap
   M4.80): the OCI layer reader, the package, index, crate and toolchain
@@ -3989,7 +4015,8 @@ inherited from the workspace, each by the crate it is:
   from it, so that the Archive Manager's model, which depends on those, can
   name no decoder (decision 0114 as amended 2026-12-20).
   `atomos-archive-read` depends on it for ZIP's deflate.
-- `atomos-archive-encoder` depends on nothing of this project. It holds
+- `atomos-archive-encoder` depends on `atomos-archive-methods` alone of
+  this project, whose types it writes by. It holds
   every encoder of a compressed stream as a type of its own, and no
   decoder, each format family a feature as the decoder's are: the ZIP
   writer of `atomos-archive`, the image's squashfs, the kernel modules'
@@ -4002,6 +4029,20 @@ inherited from the workspace, each by the crate it is:
   as amended 2026-12-20), depends on it and on no compression's crate, so
   that a compression's decoder is a name it cannot reach. It is a
   foundation, one encoder per format for every program that writes one.
+  Each method is named once, by its type with its settings --
+  `atomos-archive-methods`' types, which the decoder reads by too -- so
+  that a program that writes one links that library alone whatever
+  features the build unified: atomos-node's requests are coded so,
+  through `atomos-http`'s content codings (roadmap M7.72); `Encoding`,
+  the choice among them at run time for a method parsed, wraps those
+  types and names none of its own.
+- `atomos-archive-methods` depends on nothing at all. It holds the one
+  name of each compression method and its settings -- `Plain`, `Gzip`,
+  `Zlib`, `Deflate`, `Bzip2`, `Xz`, `Lzma`, `Zstd` and `Brotli`, each
+  family a feature -- the types the encoder writes by and the decoder reads
+  by, and no code of either, so that the two keep one vocabulary while a
+  decoder carries no encoder (decision 0114; the coordinator's ruling R1 of
+  2026-12-27).
 - `atomos-confinement` depends on `atomos-syscall` and
   `atomos-syscall-process`, the kernel's interface it starts a helper and
   lays each layer through, and on `atomos-journal` and `atomos-error`,

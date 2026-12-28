@@ -66,7 +66,8 @@
 
 use std::collections::BTreeSet;
 
-use atomos_archive_decoder::{Bounds, Encoding, PRESET_MEMORY, Xz, decode};
+use atomos_archive_decoder::{Bounds, Encoding, PRESET_MEMORY, decode};
+use atomos_archive_methods::Xz;
 use atomos_config::expectations::blocklist;
 use atomos_config::schema::Config;
 use atomos_error::said;
@@ -408,7 +409,7 @@ fn needs(image: &Rootfs, path: &str) -> Result<Vec<String>, Error> {
             expanded_bytes: LARGEST_MODULE,
             memory_bytes: PRESET_MEMORY,
         };
-        decode(Xz, file, bounds).map_err(|error| {
+        decode(Xz::default(), file, bounds).map_err(|error| {
             unsupported(format!(
                 "/{path} could not be decompressed: {}",
                 said(&error)

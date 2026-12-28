@@ -25,6 +25,9 @@ thiserror = { workspace = true }
 # oracles as `modinfo` and `modprobe` read them, by the one decoder
 # (C-FORMATS-1).
 atomos-archive-decoder = { features = ["xz"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A module's object as Kbuild writes one, for the reader of its `.modinfo`.

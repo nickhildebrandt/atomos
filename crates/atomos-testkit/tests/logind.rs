@@ -10,7 +10,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Gzip;
 use atomos_testkit::logind::{INTERFACE, Member};
 
 /// A member as the manual lists it: its interface, its kind, its name and
@@ -242,7 +243,8 @@ fn the_stand_in_s_interface_is_systemd_s() {
         expanded_bytes: u64::MAX,
         memory_bytes: PRESET_MEMORY,
     };
-    let manual = decode(Gzip, &compressed, everything).expect("the manual, decompressed");
+    let manual =
+        decode(Gzip::default(), &compressed, everything).expect("the manual, decompressed");
     let manual = String::from_utf8(manual).expect("the manual, UTF-8");
     let systemd_s = members_listed(&manual);
     assert!(
