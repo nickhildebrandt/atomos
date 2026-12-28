@@ -75,10 +75,17 @@ pub(crate) fn interface_notes(interface: &Interface, holder: &str) -> Vec<String
 /// the protocol's `BadMessage`.
 pub(crate) fn malformed(table: &TokenStream, received: &str) -> TokenStream {
     let documentation = format!(" A {received} that is not what the interface's table says it is.");
+    // The server's error is atomos-wayland-server's `Unread`, the client's
+    // wayland-client's `DispatchError`.
+    let error = if received == "request" {
+        quote!(Unread)
+    } else {
+        quote!(DispatchError)
+    };
     quote! {
         #[doc = #documentation]
-        fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-            DispatchError::BadMessage {
+        fn malformed(sender_id: ObjectId, opcode: u16) -> #error {
+            #error::BadMessage {
                 sender_id,
                 interface: #table.name,
                 opcode,

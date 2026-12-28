@@ -14,7 +14,6 @@ use atomos_wayland::clipboard_history::ClipboardHistoryState;
 use atomos_wayland::compositor::{self, CompositorHandler, CompositorState};
 use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
-use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::fractional_scale::FractionalScaleState;
 use atomos_wayland::geometry::{Buffer, Point, Size, Transform};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
@@ -39,10 +38,10 @@ use atomos_wayland::virtual_keyboard::{VirtualKeyboardHandler, VirtualKeyboardMa
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
-use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
+use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
-use wayland_server::{Client, DisplayHandle, GlobalDispatch};
+use atomos_wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
+use atomos_wayland_server::{ClientData, ClientId, Descriptors, DisconnectReason};
 
 /// The keymap of the tests' seat: a text no client of the tests compiles,
 /// handed over as it is.
@@ -309,7 +308,7 @@ impl Served for Server {
             seat,
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
-            descriptors: Descriptors::new(),
+            descriptors: handle.descriptors(),
             retained: Retained::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
@@ -485,12 +484,6 @@ impl DataDeviceHandler for Server {
     }
 }
 
-impl DescriptorHandler for Server {
-    fn descriptors(&self) -> &Descriptors {
-        &self.descriptors
-    }
-}
-
 impl RetainedHandler for Server {
     fn retained(&self) -> &Retained {
         &self.retained
@@ -554,7 +547,7 @@ impl Served for Quiet {
         Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
-            descriptors: Descriptors::new(),
+            descriptors: handle.descriptors(),
             retained: Retained::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
@@ -600,12 +593,6 @@ impl DataDeviceHandler for Quiet {
     fn drag_ended(&mut self) {}
 
     fn drag_refused(&mut self, _origin: &WlSurface, _serial: Serial) {}
-}
-
-impl DescriptorHandler for Quiet {
-    fn descriptors(&self) -> &Descriptors {
-        &self.descriptors
-    }
 }
 
 impl RetainedHandler for Quiet {
@@ -760,28 +747,55 @@ impl ClientData for Kept {
 /// implementation serves on the display, which this compositor never does.
 pub(crate) struct ForeignSeat;
 
-impl wayland_server::GlobalDispatch<WlSeat, ForeignSeat> for Server {
+impl atomos_wayland_server::GlobalDispatch<WlSeat, ForeignSeat> for Server {
     fn bind(
         _state: &mut Self,
-        _handle: &wayland_server::DisplayHandle,
-        _client: &wayland_server::Client,
-        resource: wayland_server::New<WlSeat>,
+        _handle: &atomos_wayland_server::DisplayHandle,
+        _client: &atomos_wayland_server::Client,
+        resource: atomos_wayland_server::New<WlSeat>,
         _global_data: &ForeignSeat,
-        data_init: &mut wayland_server::DataInit<'_, Self>,
-    ) {
-        data_init.init(resource, ForeignSeat);
+        data_init: &mut atomos_wayland_server::DataInit<'_, Self>,
+    ) -> atomos_wayland_server::Taken {
+        data_init.init(resource, ForeignSeat).1
     }
 }
 
-impl wayland_server::Dispatch<WlSeat, ForeignSeat> for Server {
+impl atomos_wayland_server::Dispatch<WlSeat, ForeignSeat> for Server {
     fn request(
         _state: &mut Self,
-        _client: &wayland_server::Client,
+        _client: &atomos_wayland_server::Client,
         _seat: &WlSeat,
-        _request: atomos_wayland_protocols::wayland::server::wl_seat::Request,
+        _request: wl_seat::Request,
         _data: &ForeignSeat,
-        _handle: &wayland_server::DisplayHandle,
-        _data_init: &mut wayland_server::DataInit<'_, Self>,
+        _handle: &atomos_wayland_server::DisplayHandle,
+        _data_init: &mut atomos_wayland_server::DataInit<'_, Self>,
     ) {
+    }
+}
+
+impl atomos_wayland_server::Make<WlSeat, ForeignSeat> for Server {
+    // A seat of none of the crate's has no device of any kind: what it is
+    // asked for, it never had, as the protocol words it.
+    fn make(
+        _state: &mut Self,
+        _client: &atomos_wayland_server::Client,
+        seat: &WlSeat,
+        making: wl_seat::Making,
+        _data: &ForeignSeat,
+        _handle: &atomos_wayland_server::DisplayHandle,
+        data_init: &mut atomos_wayland_server::DataInit<'_, Self>,
+    ) -> atomos_wayland_server::Taken {
+        let code = wl_seat::Error::MissingCapability;
+        match making {
+            wl_seat::Making::GetPointer { id } => {
+                data_init.refuse_on(id, &seat.id(), code, "the seat has no pointer")
+            }
+            wl_seat::Making::GetKeyboard { id } => {
+                data_init.refuse_on(id, &seat.id(), code, "the seat has no keyboard")
+            }
+            wl_seat::Making::GetTouch { id } => {
+                data_init.refuse_on(id, &seat.id(), code, "the seat has no touch")
+            }
+        }
     }
 }

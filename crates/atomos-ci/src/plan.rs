@@ -590,8 +590,9 @@ pub const DOC_TESTS: [&str; 4] = ["test", "--locked", "--doc", "--workspace"];
 
 /// What cargo is asked for the compositor's protocol code's panics: the
 /// lints that refuse an index or a slice that may panic, and `panic!`, on
-/// `atomos-wayland`'s own code alone -- a client's request reaches all of
-/// it, and though a panic there ends only that client (the porting
+/// `atomos-wayland`'s own code and on the server's side of the wire,
+/// `atomos-wayland-server` (roadmap M22.5), alone -- a client's request
+/// reaches all of it, and though a panic there ends only that client (the porting
 /// record's F-15), it is a defect a hostile client may reach. The
 /// `harness` feature's reference compositor and wire client are left out:
 /// they serve the fuzz targets alone, under which any panic is a crash.
@@ -606,11 +607,13 @@ pub const DOC_TESTS: [&str; 4] = ["test", "--locked", "--doc", "--workspace"];
 /// construction that leaves no such index written. A crate root sets no
 /// lint level of its own (decision 0286), so the gate asks it, as the
 /// clippy stage asks the product's code for `unwrap` and `expect`.
-pub const WAYLAND_PANICS: [&str; 11] = [
+pub const WAYLAND_PANICS: [&str; 13] = [
     "clippy",
     "--locked",
     "-p",
     "atomos-wayland",
+    "-p",
+    "atomos-wayland-server",
     "--no-deps",
     "--lib",
     "--",
@@ -744,9 +747,9 @@ fn jobs_of(
             job("password-lists", Work::PasswordLists, PASSWORD_LISTS),
         ],
         // The compositor's protocol code held to no panic a client may
-        // reach (WAYLAND_PANICS), one crate checked, and the script's lints
-        // of the workspace after it, in the same directory. The crate first:
-        // it is done in seconds, so that a failure of the script's ends a
+        // reach (WAYLAND_PANICS), two crates checked, and the script's lints
+        // of the workspace after it, in the same directory. The crates first:
+        // they are done in seconds, so that a failure of the script's ends a
         // stage whose every job has ended, and its time is kept.
         Stage::Clippy => {
             let need = need_of(stage, tier, machine);
@@ -1078,8 +1081,8 @@ mod tests {
             let panics = job("clippy/wayland-panics");
             assert_eq!(
                 panics.does(),
-                "cargo clippy --locked -p atomos-wayland --no-deps --lib -- \
-                 -D clippy::indexing_slicing -D clippy::panic, started by the driver"
+                "cargo clippy --locked -p atomos-wayland -p atomos-wayland-server --no-deps --lib \
+                 -- -D clippy::indexing_slicing -D clippy::panic, started by the driver"
             );
             assert_eq!(panics.need.build, Some(TARGET));
             assert!(!panics.need.tests);
