@@ -15,6 +15,7 @@
 //! vault holds, which the machine's keyring gives NetworkManager. An image
 //! that ships has neither the list nor this daemon.
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -343,18 +344,14 @@ pub(crate) fn aired(on: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// `air <list>`: stand up the access point of every WLAN the list names,
-/// and say of each where it is. They outlive this, in the unit that ran it.
+/// `air LIST`: stand up the access point of every WLAN the list names,
+/// and say of each where it is -- a list that is not there names none.
+/// They outlive this, in the unit that ran it.
 #[expect(
-    clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn air(arguments: &[String]) -> ExitCode {
-    let [list] = arguments else {
-        eprintln!("air <the list of access points>");
-        return ExitCode::FAILURE;
-    };
+pub(crate) fn air(list: &Path) -> ExitCode {
     let points = read(&std::fs::read_to_string(list).unwrap_or_default());
     let mut stood = true;
     for (index, point) in points.iter().enumerate() {
