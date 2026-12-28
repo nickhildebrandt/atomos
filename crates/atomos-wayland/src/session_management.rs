@@ -281,7 +281,10 @@ where
 
 impl<D> Make<XdgSessionManagerV1, (), D> for SessionManagementState
 where
-    D: Dispatch<XdgSessionV1, SessionData> + Make<XdgSessionV1, SessionData> + SessionManagementHandler + 'static,
+    D: Dispatch<XdgSessionV1, SessionData>
+        + Make<XdgSessionV1, SessionData>
+        + SessionManagementHandler
+        + 'static,
 {
     fn make(
         state: &mut D,

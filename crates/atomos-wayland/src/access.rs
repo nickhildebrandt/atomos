@@ -223,6 +223,15 @@ impl ClientAccess {
         let _first = self.pid.set(pid);
     }
 
+    /// The id of the process at the client's other end, as the kernel
+    /// said it when [`crate::clients::Clients::insert`] took the client in:
+    /// `None` for a client inserted otherwise, or where the kernel named no
+    /// process in the compositor's namespace.
+    #[must_use]
+    pub fn pid(&self) -> Option<i32> {
+        self.pid.get().copied().flatten()
+    }
+
     /// What the client's connection counts against, as the bounds of the
     /// connections count it ([`Holder::of`]): its process, a sandboxed
     /// app's instance, or a role of the shell's. A client not taken in by
@@ -230,7 +239,7 @@ impl ClientAccess {
     /// not name.
     #[must_use]
     pub fn holder(&self) -> Holder {
-        Holder::of(&self.access, self.pid.get().copied().flatten())
+        Holder::of(&self.access, self.pid())
     }
 
     /// Whether the client was disconnected.

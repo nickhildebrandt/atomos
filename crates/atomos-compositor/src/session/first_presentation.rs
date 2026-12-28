@@ -29,7 +29,8 @@
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
-use atomos_wayland_server::{DisplayHandle, Resource as _};
+use atomos_wayland::access::ClientAccess;
+use atomos_wayland_server::Resource as _;
 
 use super::{Screen, Session};
 use crate::desktop::FirstShown;
@@ -45,11 +46,10 @@ impl<S: Screen> Session<S> {
     /// answers a window's first frame callback says its first
     /// presentation.
     pub(super) fn first_shown_taken(&mut self) -> Vec<FirstPresentation> {
-        let display = self.display.handle();
         self.desktop
             .take_first_shown()
             .into_iter()
-            .map(|shown| FirstPresentation::of(shown, &display))
+            .map(FirstPresentation::of)
             .collect()
     }
 
@@ -79,14 +79,14 @@ pub(super) struct FirstPresentation {
 }
 
 impl FirstPresentation {
-    /// `shown`, its client's process read from its socket's credentials on
-    /// `display`.
-    pub(super) fn of(shown: FirstShown, display: &DisplayHandle) -> Self {
+    /// `shown`, its client's process as the kernel named it when the
+    /// client was taken in ([`ClientAccess::pid`]).
+    pub(super) fn of(shown: FirstShown) -> Self {
         let pid = shown
             .surface
             .client()
-            .and_then(|client| client.get_credentials(display).ok())
-            .and_then(|credentials| Pid::from_raw(credentials.pid));
+            .and_then(|client| client.get_data::<ClientAccess>().and_then(ClientAccess::pid))
+            .and_then(Pid::from_raw);
         Self {
             pid,
             app_id: shown.app_id,
