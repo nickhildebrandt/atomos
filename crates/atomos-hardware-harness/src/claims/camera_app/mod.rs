@@ -118,7 +118,6 @@ use super::app_memory::{self, App};
 use super::resize::{self, Person};
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Hardware, Timing, Typing};
-use crate::input::Uinput;
 use crate::journal_reader::{self, Journals};
 use crate::machine::Machine;
 use crate::manager::{Manager, Units};
@@ -1098,7 +1097,7 @@ fn asked(claim: Use, machine: &Machine, settings: &Settings, kit: &[App]) -> Rec
     });
     let uid = person.uid;
     let mut watched = Machined::new(machine, person, camera.unit.clone());
-    let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
+    let mut drive = Hardware::new(machine, machine.uinput(), Wall);
     match Manager::of(machine, uid) {
         Ok(mut manager) => measured(
             claim,

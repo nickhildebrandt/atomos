@@ -50,22 +50,18 @@ mod tests {
     /// (docs/warnings/journal/README.md).
     #[test]
     fn a_device_taken_is_said_as_the_catalogue_s_entry() {
-        taken("atomos hardware harness touchpad", "event21");
+        taken("atomos session driver touchpad", "event21");
         let mut datagrams = Vec::new();
-        taken_to(
-            "atomos hardware harness touchpad",
-            "event21",
-            &mut |entry| {
-                datagrams.push(entry.native("atomos-compositor"));
-            },
-        );
+        taken_to("atomos session driver touchpad", "event21", &mut |entry| {
+            datagrams.push(entry.native("atomos-compositor"));
+        });
         let datagram = String::from_utf8(datagrams.concat()).expect("text");
         for field in [
             "PRIORITY=6\n",
             "MESSAGE_ID=1918cb869546f1472cfb23c0b4d873c7\n",
-            "ATOMOS_INPUT_NAME=atomos hardware harness touchpad\n",
+            "ATOMOS_INPUT_NAME=atomos session driver touchpad\n",
             "ATOMOS_INPUT_NODE=/dev/input/event21\n",
-            "MESSAGE=the input device atomos hardware harness touchpad (event21) is the session's\n",
+            "MESSAGE=the input device atomos session driver touchpad (event21) is the session's\n",
         ] {
             assert!(datagram.contains(field), "{field:?} in {datagram:?}");
         }

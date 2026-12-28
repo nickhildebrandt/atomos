@@ -29,9 +29,9 @@ use atomos_engine::deliver::{COMMAND_LINE, TEST_LAYER, Testable};
 use atomos_image::initramfs::Content;
 use atomos_image_names::TEST_PARTS;
 use atomos_journal::STREAM;
-use atomos_test_world::TEST_SLICE;
+use atomos_test_world::{FIXTURES, TEST_SLICE};
 
-use crate::fitting::{Aired, Fitting, SETUP_PROGRAM, TestFitting};
+use crate::fitting::{Aired, Fitting, Observer, SETUP_PROGRAM, TestFitting};
 
 /// Where journald is told, in a test image read on its second serial line,
 /// to forward what it forwards to the console there by name
@@ -125,7 +125,10 @@ pub const ENDED_AFTER_DROP_IN: &str = "# A service whose runs atomos-testd ends 
                                        RuntimeMaxSec=3s\n\
                                        TimeoutStopSec=1s\n";
 
-/// The daemon's unit.
+/// The daemon's unit, by its name.
+const TESTD_UNIT_NAME: &str = "atomos-testd.service";
+
+/// And where it is laid.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
 /// The port a machine under test hands its journal out on as it is
@@ -353,6 +356,11 @@ pub fn entries(
     for (path, mode, content) in standing_in_for_setup(fitting) {
         lay(Fitting::SetupStandIn, &path, mode, content);
     }
+    // The session road: the one unit the compositor tells what the session
+    // shows, the daemon's own, in the test's slice (D-20261227-1526-4).
+    if let Some((path, marker)) = road(fitting.road) {
+        lay(Fitting::Road, path, 0o644, marker);
+    }
     // Each once: a file laid twice, or where another part lies, is refused
     // by the archive, never the last one taken.
     for file in fitting.laid {
@@ -363,16 +371,11 @@ pub fn entries(
     // the place would hide them. Root's alone, `0700`: no other account
     // reads one before or after its test, or runs one whose mode says it
     // may, from here.
-    lay(
-        Fitting::Fixtures,
-        atomos_test_world::FIXTURES,
-        0o700,
-        Content::Directory,
-    );
+    lay(Fitting::Fixtures, FIXTURES, 0o700, Content::Directory);
     for fixture in &fitting.fixtures {
         lay(
             Fitting::Fixtures,
-            &format!("{}{}", atomos_test_world::FIXTURES, fixture.to),
+            &format!("{FIXTURES}{}", fixture.to),
             fixture.mode,
             Content::File(fixture.content.to_vec()),
         );
@@ -398,6 +401,16 @@ pub fn entries(
         content: Content::File(line.as_bytes().to_vec()),
     });
     Ok(out)
+}
+
+/// The session road's marker ([`Fitting::Road`]) where `observer` asks for
+/// it, and what it holds: the daemon's unit in the test's slice, which the
+/// daemon's unit runs in, by its group.
+fn road(observer: Observer) -> Option<(&'static str, Content)> {
+    (observer == Observer::Agent).then(|| {
+        let marker = atomos_image_names::road(TEST_SLICE, TESTD_UNIT_NAME);
+        (atomos_image_names::ROAD, Content::File(marker.into_bytes()))
+    })
 }
 
 /// The index of every part of `laid` laid over the root, said where the
@@ -1127,12 +1140,13 @@ fn provisioning_stand_in(installed: u64) -> String {
 #[cfg(test)]
 mod tests {
     use atomos_engine::deliver::{TEST_LAYER, Testable};
+    use atomos_image::initramfs::Content;
 
     use super::{
-        JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, KEYRING_HELD_BACK, LIFTED, entries,
-        journal_on_the_harness_line, journal_unit, vault_opened_late,
+        JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, KEYRING_HELD_BACK, LIFTED, TESTD_UNIT,
+        TESTD_UNIT_NAME, entries, journal_on_the_harness_line, journal_unit, vault_opened_late,
     };
-    use crate::fitting::{Fitting, TestFitting};
+    use crate::fitting::{Fitting, Observer, TestFitting};
 
     /// Requirement: the unit that hands the journal to the harness carries
     /// §12's baseline, each directive once, but `ProcSubset`, which hides
@@ -1211,6 +1225,7 @@ mod tests {
             aired: &[],
             setup: None,
             provisioning: None,
+            road: Observer::Nobody,
             updates_said: false,
             laid: &[],
             measured: Vec::new(),
@@ -1329,5 +1344,46 @@ mod tests {
             journal_on_the_harness_line()
         );
         assert_eq!(told("roothash=x console=tty0 console=ttyS0"), []);
+    }
+
+    /// Verifies: the session road's marker (D-20261227-1526-4, roadmap
+    /// M22.709). Technique: partition, the road asked and not. Oracle:
+    /// specification -- one file at `atomos_image_names::ROAD`, readable
+    /// by all and laid by its fitting, naming the daemon's unit in the
+    /// test's slice; none unasked.
+    #[test]
+    fn the_road_is_laid_where_it_is_asked_and_names_the_daemon_s_unit() {
+        let said = Testable {
+            claims: "",
+            networks: "",
+            world: "",
+            breakers: "",
+        };
+        let road = |road: Observer| {
+            let fitting = TestFitting {
+                road,
+                ..TestFitting::alone(b"the daemon")
+            };
+            entries(&fitting, said, "the test's line")
+                .expect("laid")
+                .into_iter()
+                .filter(|entry| entry.fitting == Fitting::Road)
+                .map(|entry| (entry.path, entry.mode, entry.content))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            road(Observer::Agent),
+            [(
+                format!("{TEST_LAYER}{}", atomos_image_names::ROAD),
+                0o644,
+                Content::File(b"atomos-test.slice/atomos-testd.service\n".to_vec())
+            )]
+        );
+        assert_eq!(road(Observer::Nobody), []);
+        assert!(TESTD_UNIT.ends_with(&format!("/{TESTD_UNIT_NAME}")));
+        assert_eq!(
+            atomos_image_names::read_road("atomos-test.slice/atomos-testd.service\n"),
+            Some((atomos_test_world::TEST_SLICE, TESTD_UNIT_NAME))
+        );
     }
 }

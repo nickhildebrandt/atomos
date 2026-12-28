@@ -139,6 +139,7 @@ not copied (decision 0116).
 - own -> `src/desktop/lock.rs`
 - own -> `src/desktop/mod.rs`
 - own -> `src/desktop/motion.rs`
+- own -> `src/desktop/observed.rs`
 - `mutter:src/core/window.c` -> `src/desktop/occlusion.rs` -- `update_suspend_state`'s rule and its three seconds; a dark screen suspends too, and the greeter's and the lock's windows are shown again only once drawn: the drain measured with nobody at the seat, the porting record's scene row
 - `mutter:src/wayland/meta-wayland-outputs.c` -> `src/desktop/outputs.rs` -- a monitor gone disabled at once and its global removed after Mutter's ten seconds, read in behaviour and written on `atomos-wayland`: decision 0112
 - `gnome-shell:js/ui/overview.js` -> `src/desktop/overview.rs` -- the passage between the desktop and the overview and its backdrop, on the desktop's one duration and curves: decision 0257
@@ -217,6 +218,9 @@ not copied (decision 0116).
 - `mutter:src/backends/meta-launcher.c` -> `src/logind.rs` -- the session found, control taken without force, and its activity followed, read in behaviour and written over `atomos-dbus`; a session logind does not know is an error, never another taken: decisions 0116 and 0150
 - `mutter:src/backends/native/meta-device-pool.c` -> `src/logind.rs` -- devices taken and given back through logind and a paused device answered, read in behaviour and not translated: decision 0116
 - own -> `src/main.rs`
+- own -> `src/observation/admission.rs`
+- own -> `src/observation/mod.rs`
+- own -> `src/observation/tests.rs`
 - own -> `src/paint.rs`
 - own -> `src/questions.rs`
 - own -> `src/restoration/keeper.rs`
@@ -237,12 +241,14 @@ not copied (decision 0116).
 - own -> `src/session/heads.rs`
 - own -> `src/session/locking.rs`
 - `mutter:clutter/clutter/clutter-timeline.c` -> `src/session/mod.rs` -- an animation keeps its heads' frame clocks scheduled while it moves, as a running timeline keeps its stage's: the porting record's D-34
+- own -> `src/session/observation.rs`
 - own -> `src/session/questions.rs`
 - own -> `src/session/screen.rs`
 - own -> `src/session/seat.rs`
 - own -> `src/session/serving.rs`
 - own -> `src/session/switches.rs`
 - own -> `src/session/tests.rs`
+- own -> `src/session/timing.rs`
 - own -> `src/shell/grant.rs`
 - own -> `src/shell/mod.rs`
 - own -> `src/starting.rs`

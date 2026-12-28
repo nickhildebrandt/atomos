@@ -68,11 +68,13 @@ mod first_frames;
 mod first_presentation;
 mod heads;
 mod locking;
+mod observation;
 mod questions;
 mod screen;
 mod seat;
 mod serving;
 mod switches;
+mod timing;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
@@ -90,8 +92,7 @@ use atomos_journal::message::compositor::{
     BOUND, CLIENT_PID, COMPOSITOR_CLIENT_DISCONNECTED, COMPOSITOR_CLIENT_HELD,
     COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_CONCEALED_LATE, COMPOSITOR_DAMAGE_DIFFERS,
     COMPOSITOR_FIRMWARE_LOGO, COMPOSITOR_FLIP_OVERDUE, COMPOSITOR_FRAME_DROPPED,
-    COMPOSITOR_FRAME_FAULT, COMPOSITOR_FRAME_RECORDS, COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
-    COMPOSITOR_FRAMES_TIMED_BY_FENCES, COMPOSITOR_HANDOVER_FRAME_LEFT,
+    COMPOSITOR_FRAME_FAULT, COMPOSITOR_FRAME_RECORDS, COMPOSITOR_HANDOVER_FRAME_LEFT,
     COMPOSITOR_HANDOVER_FRAME_NOT_LEFT, COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INPUT_HELD_BACK,
     COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_FIRST_FRAME,
     COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT,
@@ -134,6 +135,7 @@ use crate::kiosk::{Blanking, Heard, Kiosk};
 use crate::kms;
 use crate::lock_record;
 use crate::logind::{self, Change, Logind, Pausing};
+use crate::observation::Observation;
 use crate::paint::View;
 use crate::questions::{Cancel, Questions};
 use crate::restoration::keeper::Keeper;
@@ -147,6 +149,7 @@ use heads::{laid_out, screen_space};
 use switches::Switched;
 
 pub use captures::watch_read_backs;
+pub use observation::{observe_where_declared, watch_observation};
 pub use questions::watch_questions;
 pub use screen::{Drawing, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen};
 pub use seat::Seat;
@@ -255,6 +258,10 @@ struct Waiting {
     /// When the kiosk's program connected, where this frame is the first
     /// that shows it since.
     first_frame: Option<i64>,
+    /// The applications' windows the frame draws, by their numbers, where
+    /// the session is observed: the first frame of each is said as it is
+    /// presented ([`Observation::presented`]).
+    windows: Vec<u32>,
     /// Whether the frame set the display's mode before it was committed
     /// ([`Screen::take_mode_set`]): presented, and not measured.
     mode_set: bool,
@@ -466,6 +473,9 @@ pub struct Session<S> {
     /// What the session knows of its lock beyond its policy: the tests'
     /// grant of the role, and whether it said it has none.
     lock_standing: locking::Standing,
+    /// What the session shows, told to the test agent, where the machine's
+    /// test fitting declares the road ([`crate::observation`]).
+    observation: Option<Observation>,
 }
 
 impl<S: Screen> Session<S> {
@@ -544,6 +554,7 @@ impl<S: Screen> Session<S> {
             keeper: None,
             locking: None,
             lock_standing: locking::Standing::default(),
+            observation: None,
         };
         session.take_seat(session.now_us()?)?;
         Ok(session)
@@ -1800,8 +1811,8 @@ impl<S: Screen> Session<S> {
     /// have more to be told: the loop wakes once one has
     /// ([`serve_clients`]' source of [`Clients::room_waker`]).
     pub fn flush(&mut self) {
-        // The login daemon is told what changed of the session too: a
-        // click or a key that moved the focus is followed by a flush.
+        // The login daemon and the observer are told what changed of the
+        // session too: a click or a key that moved focus is followed by a flush.
         self.follow_questions();
         // The windows' layouts that settled since, kept, and written where
         // they are kept in a file.
@@ -1811,6 +1822,7 @@ impl<S: Screen> Session<S> {
         {
             keeper.write(record);
         }
+        self.follow_observation();
         let display = self.display.handle();
         let clients = &self.clients;
         self.desktop
@@ -2184,10 +2196,11 @@ impl<S: Screen> Session<S> {
             {
                 waiting.at_us = Some(flip.time_us.min(now_us));
                 waiting.sequence = Some(flip.sequence);
-                let fault = drawn(waiting, flip, &mut self.statistics);
+                let fault = timing::drawn(waiting, flip, &mut self.statistics);
                 waiting.drew.fenced(flip.drawing);
                 if head.drawing == DrawingSaid::Nothing {
-                    self.said.push(timing_said(&head.name, flip.drawing));
+                    self.said
+                        .push(timing::timing_said(&head.name, flip.drawing));
                 }
                 if let Some(fault) = &fault
                     && head.drawing != DrawingSaid::Fault
@@ -2457,6 +2470,11 @@ impl<S: Screen> Session<S> {
         let recorded = self.frames.drawn(index, started_us, done_us, detail);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
+        let windows = if self.observation.is_some() {
+            self.desktop.windows_drawn_on(view.area())
+        } else {
+            Vec::new()
+        };
         self.heads[index].waiting.push_back(Waiting {
             callbacks: answered.callbacks,
             feedback: answered.feedback,
@@ -2477,6 +2495,7 @@ impl<S: Screen> Session<S> {
             // drawn since the question showed, is one it was seen in.
             prompting: self.desktop.awaits_prompt_frame().filter(|_| index == 0),
             first_frame,
+            windows,
             mode_set,
             first_shown: answered.first_shown,
         });
@@ -2687,6 +2706,7 @@ impl<S: Screen> Session<S> {
             locking,
             prompting: None,
             first_frame: None,
+            windows: Vec::new(),
             mode_set: false,
             first_shown: answered.first_shown,
         });
@@ -2737,6 +2757,7 @@ impl<S: Screen> Session<S> {
             locking: false,
             prompting: None,
             first_frame: None,
+            windows: Vec::new(),
             mode_set: false,
             first_shown: Vec::new(),
         });
@@ -2769,6 +2790,9 @@ impl<S: Screen> Session<S> {
 
     fn present(&mut self, index: usize, waiting: Waiting, now_us: i64) {
         let at_us = waiting.at_us.unwrap_or(now_us);
+        if let Some(observation) = &mut self.observation {
+            observation.presented(waiting.windows.iter().copied(), at_us);
+        }
         if let Some(connected_us) = waiting.first_frame {
             self.said.push((
                 Priority::Info,
@@ -2889,58 +2913,6 @@ impl<S: Screen> Session<S> {
     /// it may lie across several.
     fn want_flash_frames(&mut self, now_us: i64) {
         self.redraw_heads(0, now_us);
-    }
-}
-
-/// What the drawing of the frame `waiting`, shown by `flip`, says for
-/// the frame clock and the statistics: where its buffer's fences said
-/// when it ended, by the flip, that time is the update's ready time -- the
-/// clock takes the later of it and the commit's, as Mutter's takes the
-/// later of `kms_ready_time_us` and the flip's -- and counted, by its
-/// commit or after it; what of the drawing is a fault to say, where one is.
-fn drawn(waiting: &mut Waiting, flip: Flip, statistics: &mut Statistics) -> Option<String> {
-    match flip.drawing {
-        Drawing::Unknown => None,
-        Drawing::Finished(at_us) if at_us <= flip.time_us => {
-            statistics.record_fenced(at_us <= waiting.ready_us);
-            waiting.ready_us = at_us;
-            None
-        }
-        // Finished after it was shown, or not yet: the display did not
-        // wait, and the time is no update's.
-        Drawing::Finished(_) | Drawing::Unfinished => Some(String::from(
-            "was shown before the GPU finished drawing it: the display did not wait for \
-             its buffer's fences",
-        )),
-        Drawing::Failed(error) => Some(format!(
-            "was shown though the GPU failed to draw it ({}): its driver reset the GPU or \
-             cancelled the work",
-            io::Error::from(error)
-        )),
-    }
-}
-
-/// The line said of the head `name` at its first frame shown: what its
-/// frames are timed by, as its first flip's `drawing` says -- the fences
-/// of their buffers, or, where those cannot be read, their commits alone,
-/// which leaves a GPU's drawing out of the frame clock's estimate, a
-/// fallback said rather than kept silent.
-fn timing_said(name: &str, drawing: Drawing) -> Said {
-    if drawing == Drawing::Unknown {
-        (
-            Priority::Warning,
-            &COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
-            format!(
-                "the frames of {name} are timed by their commits alone: their buffers' \
-                 fences cannot be read, so the time a GPU takes to draw them is not counted"
-            ),
-        )
-    } else {
-        (
-            Priority::Notice,
-            &COMPOSITOR_FRAMES_TIMED_BY_FENCES,
-            format!("the frames of {name} are timed by the fences of their buffers"),
-        )
     }
 }
 

@@ -785,6 +785,21 @@ controller sizes this by, as it holds the command line's bounds.
 
 ## Amended 2026-12-25: each app's memory on the GPU (roadmap M0.142, measurement 0396)
 
+> **What now holds, 2026-12-28** (block sessionroad; the coordinator's
+> ruling on its review, finding 1; the owner's D-20261227-1526-4, roadmap
+> [M22.709](../planning/roadmap.md)): the way this amendment opens apps --
+> each app's unit started through the person's manager, beside the session
+> -- is overtaken. A test opens an app as a person does, by the session
+> driver's `open_as_a_person` (Super where the overview is closed, the
+> app's name typed into its search, Return), and knows its window by what
+> the compositor tells the test agent. The compositor tells it only on an
+> image whose test layer lays the fitting `road`, and the laptop's image
+> has none. So the claim moves with the harness into atomos-testd on the
+> lab image (block labagent), and opens its apps through testd's `open`.
+> Until then `app-memory` stays red on the test laptop, named so, and
+> labagent ends that by 2027-01-31; the text below holds only for the
+> harness as it stands.
+
 The `app-memory` claim starts the person's apps. It asks her service
 manager as root on its private socket, `/run/user/<uid>/systemd/private`,
 which systemd 257 opens to root as to her own user and on which it lets
@@ -992,6 +1007,19 @@ is what a refusal costs, and when it is known.
   would be one more thing to get exactly right in the one check that must
   not be wrong.
 ## Amended 2026-12-25: a window resized at the display rate, driven as a person drives it
+
+> **What now holds, 2026-12-28** (block sessionroad; the coordinator's
+> ruling on its review, finding 1; the owner's D-20261227-1526-4, roadmap
+> [M22.709](../planning/roadmap.md)): "tells no one where a window is"
+> below no longer holds. The compositor tells the test agent each window's
+> area and every configure the window acknowledged, by its observation.
+> It tells this only on an image whose test layer lays the fitting `road`,
+> and the laptop's image has none. So `files-resize` moves with the
+> harness into atomos-testd on the lab image (block labagent). There it
+> opens the folder through the session driver, and reads the window's
+> place and its configures from the compositor. Until then the claim stays
+> red on the test laptop, named so, and labagent ends that by 2027-01-31;
+> the text below holds only for the harness as it stands.
 
 Block resizehardware, roadmap [M22.398](../planning/roadmap.md) (the
 coordinator's ruling on filesgrid's review, 2026-12-24): M22.394's window

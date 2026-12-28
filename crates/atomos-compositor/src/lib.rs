@@ -28,7 +28,9 @@
 //! ([`shell::grant`]), the lock it
 //! keeps across its own restart ([`lock_record`]), and the filter it puts
 //! itself under first on a device's screen, against switching the consoles
-//! ([`console`]). The map
+//! ([`console`]), and what the session shows, told to the test agent
+//! alone where a test image declares the session road
+//! ([`observation`]). The map
 //! of what follows, and of what of Mutter each part ports, is
 //! `docs/desktop/ports/compositor.md`.
 //!
@@ -59,6 +61,7 @@ pub mod kiosk;
 pub mod kms;
 pub mod lock_record;
 pub mod logind;
+pub mod observation;
 pub mod paint;
 pub mod questions;
 pub mod restoration;

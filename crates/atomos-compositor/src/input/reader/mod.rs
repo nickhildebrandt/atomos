@@ -117,15 +117,22 @@ impl Keeper for Rc<RefCell<Logind>> {
 /// What the thread reads: libinput, or a test's own. Made on the thread
 /// and used there alone.
 pub trait Source: AsFd {
-    /// Every event that waits, appended to `events`, and every line said
-    /// of the devices since the last call, to `said`. A pointer's position
-    /// is a share of the output, from 0 to 1 on each axis: the loop counts
-    /// it on the output it has then.
+    /// Every event that waits, appended to `events`, every line said of
+    /// the devices since the last call, to `said`, and the event node,
+    /// `event<N>`, of each device added since the last call, to `added`
+    /// ([`super::Devices::take_taken`]). A pointer's position is a share of
+    /// the output, from 0 to 1 on each axis: the loop counts it on the
+    /// output it has then.
     ///
     /// # Errors
     ///
     /// When the devices' events cannot be read.
-    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Said>) -> Result<(), Error>;
+    fn read(
+        &mut self,
+        events: &mut Vec<Event>,
+        said: &mut Vec<Said>,
+        added: &mut Vec<String>,
+    ) -> Result<(), Error>;
 
     /// Lets every device go; what that releases waits to be read.
     fn suspend(&mut self);
@@ -202,6 +209,8 @@ enum Command {
 struct Shared {
     queue: Queue,
     said: Vec<Said>,
+    /// The event nodes of the devices the source added, in its order.
+    added: Vec<String>,
     /// Why the thread stopped reading, where it failed.
     failed: Option<Error>,
 }
@@ -255,6 +264,9 @@ pub struct Reader<K: Keeper> {
     ready: Doorbell,
     shared: Arc<Mutex<Shared>>,
     said: Vec<Said>,
+    /// The event nodes of the devices the source added since they were
+    /// last taken, `event<N>` ([`Devices::take_taken`]).
+    taken: Vec<String>,
     /// The answers still to come to asks no wait took them for: the next
     /// as many answers are theirs, the thread answering in order.
     late: usize,
@@ -266,6 +278,7 @@ impl<K: Keeper> fmt::Debug for Reader<K> {
         formatter
             .debug_struct("Reader")
             .field("said", &self.said)
+            .field("taken", &self.taken)
             .finish_non_exhaustive()
     }
 }
@@ -313,6 +326,7 @@ impl<K: Keeper> Reader<K> {
             ready,
             shared,
             said: Vec::new(),
+            taken: Vec::new(),
             late: 0,
             thread: Some(thread),
         };
@@ -412,7 +426,7 @@ impl<K: Keeper> Devices for Reader<K> {
                 Err(mpsc::TryRecvError::Disconnected) => break true,
             }
         };
-        let (events, overflow, mut said, failed) = {
+        let (events, overflow, mut said, mut added, failed) = {
             let mut shared = self.lock();
             let (events, overflow) = shared.queue.take();
             // What the thread read before its fault or its end is handed
@@ -429,9 +443,17 @@ impl<K: Keeper> Devices for Reader<K> {
                 }
                 None
             };
-            (events, overflow, std::mem::take(&mut shared.said), failed)
+            let added = std::mem::take(&mut shared.added);
+            (
+                events,
+                overflow,
+                std::mem::take(&mut shared.said),
+                added,
+                failed,
+            )
         };
         self.said.append(&mut said);
+        self.taken.append(&mut added);
         if let Some(line) = overflow.said() {
             self.said
                 .push((Priority::Warning, &COMPOSITOR_INPUT_DROPPED, line));
@@ -482,6 +504,10 @@ impl<K: Keeper> Devices for Reader<K> {
 
     fn take_said(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.said)
+    }
+
+    fn take_taken(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.taken)
     }
 }
 
@@ -579,15 +605,15 @@ impl Link {
     /// Reads what waits into the queue, and wakes the loop where anything
     /// came.
     fn read(&self, source: &mut impl Source) -> Result<(), Error> {
-        let mut events = Vec::new();
-        let mut said = Vec::new();
-        let read = source.read(&mut events, &mut said);
-        if !events.is_empty() || !said.is_empty() {
+        let (mut events, mut said, mut added) = (Vec::new(), Vec::new(), Vec::new());
+        let read = source.read(&mut events, &mut said, &mut added);
+        if !events.is_empty() || !said.is_empty() || !added.is_empty() {
             let mut shared = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
             for event in events {
                 shared.queue.push(event);
             }
             shared.said.append(&mut said);
+            shared.added.append(&mut added);
             drop(shared);
             self.ready.ring();
         }

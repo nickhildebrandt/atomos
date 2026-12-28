@@ -487,6 +487,7 @@ dependencies = [
 name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
+ "atomos-compositor-interface",
  "atomos-dbus",
  "atomos-display-scale",
  "atomos-error",
@@ -494,6 +495,7 @@ dependencies = [
  "atomos-graphics",
  "atomos-hardware",
  "atomos-hexadecimal",
+ "atomos-image-names",
  "atomos-journal",
  "atomos-json",
  "atomos-kiosk-options",
@@ -505,6 +507,7 @@ dependencies = [
  "atomos-peer",
  "atomos-programs",
  "atomos-secret",
+ "atomos-serving",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -526,6 +529,7 @@ name = "atomos-compositor-interface"
 version = "0.1.0"
 dependencies = [
  "atomos-json",
+ "atomos-namespace",
  "serde",
  "thiserror",
 ]
@@ -1536,6 +1540,7 @@ dependencies = [
  "atomos-peer",
  "atomos-programs",
  "atomos-secret",
+ "atomos-session-driver",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -3178,6 +3183,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-session-driver"
+version = "0.1.0"
+dependencies = [
+ "atomos-compositor-interface",
+ "atomos-json",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-varlink",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-setting-lines"
 version = "0.1.0"
 dependencies = [
@@ -3443,9 +3460,11 @@ dependencies = [
  "atomos-pdf-font",
  "atomos-peer",
  "atomos-program-manifest",
+ "atomos-programs",
  "atomos-secret",
  "atomos-secret-patterns",
  "atomos-serving",
+ "atomos-session-driver",
  "atomos-signer",
  "atomos-statistics",
  "atomos-syscall",

@@ -311,6 +311,11 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-kiosk-first-frame`](#compositor-kiosk-first-frame) | `atomos-compositor` | The kiosk's program showed its first frame |
 | [`compositor-uevent-unread`](#compositor-uevent-unread) | `atomos-compositor` | A message of udev's about the card could not be read |
 | [`app-did-not-answer`](#app-did-not-answer) | `atomos-compositor` | An application did not answer for a quarter of a second or longer |
+| [`compositor-observed`](#compositor-observed) | `atomos-compositor` | The desktop's session is observed by the test agent |
+| [`compositor-observation-not-served`](#compositor-observation-not-served) | `atomos-compositor` | The session's observation could not be served |
+| [`compositor-observer-refused`](#compositor-observer-refused) | `atomos-compositor` | An observer of the session was refused |
+| [`compositor-observer-gone`](#compositor-observer-gone) | `atomos-compositor` | An observer of the session is gone |
+| [`compositor-observer-given-up`](#compositor-observer-given-up) | `atomos-compositor` | An observer of the session was given up |
 | [`helper-not-confined`](#helper-not-confined) | `atomos-confinement` | A helper could not confine itself and ended |
 | [`helper-work-ended`](#helper-work-ended) | `atomos-confinement` | A confined helper's work ended before its parent ended it |
 | [`connection-table-least`](#connection-table-least) | `atomos-connection-table` | The connection table keeps its least size |
@@ -4717,6 +4722,66 @@ An application kept the person waiting: for 250 ms or longer it did not take wha
 ### What to do
 
 Where it happens again, read the application's own main-loop-did-not-answer of the same time, where it says one: it names the work and the system call. Where it says none, the application is not atomos's: report the hang to its maintainers with the entry.
+
+## compositor-observed
+
+**The desktop's session is observed by the test agent.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=54bee837e7a34a98a7391a58ddfae3aa`
+
+### What it says
+
+The machine's test image declares its test daemon the session's test agent (the fitting `road`): the compositor tells what the session shows -- its windows, their first frames, the focus, the lock and whether it is idle -- over a read-only interface in its runtime directory, which the entry names, to that unit alone. No shipped image declares it.
+
+### What to do
+
+Nothing, on a test's machine. On any other machine a test image was laid where none belongs: report the entry.
+
+## compositor-observation-not-served
+
+**The session's observation could not be served.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=eb5009ba28e44913b65c1a10fe388577`
+
+### What it says
+
+The machine's test image declares the session's test agent, but the compositor could not bind the observation's socket in its runtime directory, for the reason the entry says with every cause: the session goes on, observed by nobody.
+
+### What to do
+
+Read the cause: a runtime directory that is gone or not the compositor's is a defect of the session's unit; report the entry with the boot's entries.
+
+## compositor-observer-refused
+
+**An observer of the session was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5d417723b302449781490056a8663c5e`
+
+### What it says
+
+A process connected to the session's observation that is not root, not of the test agent's unit, or one more than the observers served at once: its connection was closed before a byte of it was read, for the reason the entry says.
+
+### What to do
+
+Nothing: the session is observed by the test agent alone. Where the test agent itself is refused, its unit could not be told: report the entry.
+
+## compositor-observer-gone
+
+**An observer of the session is gone.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0a37f7c2e1e64fe59be238c445416acc`
+
+### What it says
+
+The observer the entry names by its process ended its connection, its connection failed, or it said what is no call of the interface: it is told nothing more.
+
+### What to do
+
+Nothing, where the test that observed ended. Otherwise read the reason the entry says.
+
+## compositor-observer-given-up
+
+**An observer of the session was given up.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=987d7037a4cf49508c5fd264ba48f9a5`
+
+### What it says
+
+The observer the entry names by its process left more of what it was told unread than the compositor holds, or its connection could not be written or watched: the compositor ended its connection rather than hold the session for it, for the reason the entry says.
+
+### What to do
+
+Nothing for the session. A test that observed it reads the end, and fails with it.
 
 ## helper-not-confined
 

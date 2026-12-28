@@ -70,6 +70,7 @@ mod input_method;
 mod liveness;
 mod lock;
 mod motion;
+mod observed;
 mod occlusion;
 mod outputs;
 mod overview;

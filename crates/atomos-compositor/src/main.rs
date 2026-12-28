@@ -627,6 +627,7 @@ fn serve<S: session::Screen + 'static>(
         None
     });
     serve_interfaces(&event_loop.handle(), bus.clone(), &profile)?;
+    observe_a_desktop(&event_loop.handle(), &mut session, &profile, &locations)?;
     say_charging(session.machine());
     // Said at once: what starts the compositor waits for this entry, or
     // for systemd to be told.
@@ -692,6 +693,27 @@ fn say_serving(serving: &str, socket: Option<&str>, outputs: &[(String, String)]
         )
         .collect();
     record(&Entry::new(Priority::Info, &COMPOSITOR_SERVING, serving).with(&fields));
+}
+
+/// A desktop's session (`profile`) told to the test agent, where the
+/// machine's test fitting declares the road (D-20261227-1526-4): served in
+/// its runtime directory of `locations`, in the loop of `handle`. No other
+/// profile's session is observed.
+fn observe_a_desktop<S: session::Screen + 'static>(
+    handle: &LoopHandle<Session<S>>,
+    session: &mut Session<S>,
+    profile: &Profile,
+    locations: &SessionLocations,
+) -> Result<(), Error> {
+    if *profile == Profile::Desktop {
+        session::observe_where_declared(
+            handle,
+            session,
+            Path::new("/"),
+            &locations.runtime_directory,
+        )?;
+    }
+    Ok(())
 }
 
 /// The windows' layouts kept in `directory`, the one the unit handed as the
