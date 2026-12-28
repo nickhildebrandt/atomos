@@ -112,9 +112,10 @@ const READINGS: [(bool, threshold::Threshold); 4] = [
 /// The symbols found light on dark say so.
 #[must_use]
 pub fn read(image: &Grey<'_>) -> Vec<Result<Code, Error>> {
+    let blocks = threshold::Blocks::of(*image);
     let mut refused = Vec::new();
     for (inverted, threshold) in READINGS {
-        let found = symbols(image, inverted, threshold);
+        let found = symbols(&blocks, inverted, threshold);
         if found.iter().any(Result::is_ok) {
             return found;
         }
@@ -125,14 +126,14 @@ pub fn read(image: &Grey<'_>) -> Vec<Result<Code, Error>> {
     refused
 }
 
-/// Every symbol found in `image` made black and white by `threshold`, read
-/// as dark on light, or light on dark where `inverted`.
+/// Every symbol found in the image of `blocks` made black and white by
+/// `threshold`, read as dark on light, or light on dark where `inverted`.
 fn symbols(
-    image: &Grey<'_>,
+    blocks: &threshold::Blocks<'_>,
     inverted: bool,
     threshold: threshold::Threshold,
 ) -> Vec<Result<Code, Error>> {
-    let mut raster = threshold::binarised(image, inverted, threshold);
+    let mut raster = threshold::binarised(blocks, inverted, threshold);
     let patterns = finder::located(&mut raster);
     grouping::symbols(&mut raster, &patterns)
         .into_iter()
