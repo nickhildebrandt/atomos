@@ -840,25 +840,8 @@ impl Recording {
             .take();
         self.unwritten = self.unwritten.take().or(load);
         let kept = self.consoles();
+        self.described(&kept);
         let (timeline, track) = &self.timeline;
-        for console in &kept {
-            let file = format!("{KEPT_CONSOLES}/{}", console.name);
-            let mut values = vec![
-                ("file", Described::Text(&file)),
-                ("inside", Described::Text(&console.inside)),
-            ];
-            let count = |count: usize| Described::Count(u64::try_from(count).unwrap_or(u64::MAX));
-            match &console.of {
-                Of::Machine { label, start } => {
-                    values.push(("machine", Described::Text(label)));
-                    values.push(("start", count(*start)));
-                }
-                Of::Program(number) => values.push(("program", count(*number))),
-                Of::Workspace => {}
-            }
-            let written = timeline.described(CONSOLE, &values);
-            self.unwritten = self.unwritten.take().or(written.err());
-        }
         let whole = timeline.step(
             (&self.test, *track),
             (&self.test, Timed::phase(ROUTE)),
@@ -918,34 +901,7 @@ impl Recording {
             }
         }
         if !passed {
-            let journals = self.record.join(KEPT_JOURNALS);
-            let inside = |path: &Path| {
-                let inside = path.strip_prefix(&self.workspace).unwrap_or(path);
-                inside.display().to_string()
-            };
-            let mut kept: Vec<PathBuf> = Vec::new();
-            for journal in journals_in(&self.workspace) {
-                let export = std::fs::read(&journal).map_err(at(&journal))?;
-                // A journal `atomos test` kept in its run and copied beside
-                // its consoles is one journal, kept once.
-                let length = u64::try_from(export.len()).unwrap_or(u64::MAX);
-                let same = kept.iter().find(|earlier| {
-                    std::fs::metadata(earlier).is_ok_and(|file| file.len() == length)
-                        && std::fs::read(earlier).is_ok_and(|bytes| bytes == export)
-                });
-                if let Some(same) = same {
-                    room.left_out.push(format!(
-                        "{}: the same journal as {}, kept once\n",
-                        inside(&journal),
-                        inside(same)
-                    ));
-                    continue;
-                }
-                std::fs::create_dir_all(&journals).map_err(at(&journals))?;
-                let name = format!("{}-{}.gz", kept.len() + 1, inside(&journal)).replace('/', "-");
-                room.journal(&export, &journals.join(name))?;
-                kept.push(journal);
-            }
+            self.journals(&mut room)?;
         }
         if !room.left_out.is_empty() {
             let path = self.record.join(LEFT_OUT);
@@ -970,6 +926,66 @@ impl Recording {
         answered
             .unanswered
             .map_or(Ok(()), |console| Err(Unkept::Unanswered { console }))
+    }
+
+    /// Each console the record keeps described in its timeline: the file
+    /// it is kept as, where it was, and the machine's start or the program
+    /// it is of -- a failure to write one held for the record's end.
+    fn described(&mut self, kept: &[Kept]) {
+        let (timeline, _) = &self.timeline;
+        for console in kept {
+            let file = format!("{KEPT_CONSOLES}/{}", console.name);
+            let mut values = vec![
+                ("file", Described::Text(&file)),
+                ("inside", Described::Text(&console.inside)),
+            ];
+            let count = |count: usize| Described::Count(u64::try_from(count).unwrap_or(u64::MAX));
+            match &console.of {
+                Of::Machine { label, start } => {
+                    values.push(("machine", Described::Text(label)));
+                    values.push(("start", count(*start)));
+                }
+                Of::Program(number) => values.push(("program", count(*number))),
+                Of::Workspace => {}
+            }
+            let written = timeline.described(CONSOLE, &values);
+            self.unwritten = self.unwritten.take().or(written.err());
+        }
+    }
+
+    /// The journals of a test that did not pass, kept within `room`: each
+    /// one the workspace holds, a journal kept twice -- in its run and
+    /// copied beside its consoles -- kept once and said so.
+    fn journals(&self, room: &mut Room) -> Result<(), Unkept> {
+        let journals = self.record.join(KEPT_JOURNALS);
+        let inside = |path: &Path| {
+            let inside = path.strip_prefix(&self.workspace).unwrap_or(path);
+            inside.display().to_string()
+        };
+        let mut kept: Vec<PathBuf> = Vec::new();
+        for journal in journals_in(&self.workspace) {
+            let export = std::fs::read(&journal).map_err(at(&journal))?;
+            // A journal `atomos test` kept in its run and copied beside
+            // its consoles is one journal, kept once.
+            let length = u64::try_from(export.len()).unwrap_or(u64::MAX);
+            let same = kept.iter().find(|earlier| {
+                std::fs::metadata(earlier).is_ok_and(|file| file.len() == length)
+                    && std::fs::read(earlier).is_ok_and(|bytes| bytes == export)
+            });
+            if let Some(same) = same {
+                room.left_out.push(format!(
+                    "{}: the same journal as {}, kept once\n",
+                    inside(&journal),
+                    inside(same)
+                ));
+                continue;
+            }
+            std::fs::create_dir_all(&journals).map_err(at(&journals))?;
+            let name = format!("{}-{}.gz", kept.len() + 1, inside(&journal)).replace('/', "-");
+            room.journal(&export, &journals.join(name))?;
+            kept.push(journal);
+        }
+        Ok(())
     }
 
     /// The consoles the record keeps, in the order it numbers them: each
