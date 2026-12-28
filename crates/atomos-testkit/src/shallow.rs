@@ -129,6 +129,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_socket_with_the_longest_name_in_the_deepest_base_is_bound_and_reached_by_path() {
         let (_temporary, base) = base_of(deepest("t"));
         let made = directory_in(&base, "t").expect("made");

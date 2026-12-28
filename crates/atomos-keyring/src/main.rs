@@ -907,6 +907,10 @@ mod tests {
 
     /// A keyring at `socket` that answers one hand-over with `answer`, and
     /// gives back what it was handed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn keyring(socket: &Path, answer: &'static str) -> std::thread::JoinHandle<Vec<u8>> {
         let listener = UnixListener::bind(socket).expect("a socket");
         std::thread::spawn(move || {
@@ -1258,6 +1262,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn the_vault_opens_by_the_one_way_its_unit_names() {
         let at = directory();
         let (written, unlock) = written_with("right");

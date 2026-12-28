@@ -588,6 +588,10 @@ fn asked_with_the_test_s_bundle(
 /// A server that reads each of `clients`' hello and closes the connection,
 /// before any handshake: no certificate, and no alert. Its port; each
 /// connection said on `served`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn closing_before_the_handshake(
     clients: usize,
     served: std::sync::mpsc::Sender<&'static str>,
@@ -617,6 +621,10 @@ fn closing_before_the_handshake(
 /// once: no ticket after it and no `close_notify`, as a server may end a
 /// connection whose request it refuses once the handshake is made. Its port;
 /// each connection said on `served`, as `name`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn closing_after_the_handshake(
     name: &'static str,
     at: &std::path::Path,

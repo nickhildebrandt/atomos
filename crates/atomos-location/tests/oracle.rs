@@ -113,7 +113,7 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
     let offset = Offset::drawn(hour_of(SystemTime::now()), [1; 16]);
     let serving = std::thread::spawn(move || {
         serve(
-            &listener,
+            listener,
             Service::new(settings, offset),
             &running,
             &mut Vec::new(),

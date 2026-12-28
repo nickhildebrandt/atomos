@@ -793,6 +793,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn an_answer_that_ends_before_its_head_does_is_what_was_read() {
         // A server of the policy's own that answers with a status line and
         // closes, as TLS closes, before its headers end: what it sent is

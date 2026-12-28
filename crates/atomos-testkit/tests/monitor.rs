@@ -37,6 +37,10 @@ struct Fake {
 
 impl Fake {
     /// Answering on a socket of `name`'s, for as long as the test runs.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn start(name: &str) -> Self {
         let temporary = tempfile::Builder::new()
             .prefix(&format!("atomos-qmp-{name}-"))

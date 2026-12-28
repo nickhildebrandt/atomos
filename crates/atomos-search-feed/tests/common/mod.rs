@@ -28,6 +28,10 @@ pub(crate) fn me() -> u32 {
 
 /// The feed's service on the socket `feed` in `directory`, serving one
 /// connection with the table `mounts` on a thread of its own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 pub(crate) fn service(
     directory: &Path,
     mounts: Result<Vec<Mount>, atomos_mounts::Error>,

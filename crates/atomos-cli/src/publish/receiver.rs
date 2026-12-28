@@ -217,6 +217,10 @@ mod tests {
     /// A machine's receiver on a port of the loopback, `gw`, admitting
     /// `admitted` as `ada`, which serves its one connection with `serve`:
     /// the port, and the pin it is taken by.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn machine(
         admitted: &PrivateKey,
         serve: impl FnOnce(tls::Stream<TcpStream>) + Send + 'static,

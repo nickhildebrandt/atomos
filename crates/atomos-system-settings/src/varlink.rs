@@ -292,6 +292,10 @@ mod tests {
 
     /// A service that answers the one call it is sent with `bytes`, and
     /// then ends the connection; and what a call to it ends in.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn answered(bytes: Vec<u8>) -> Result<Reply, Error> {
         let directory = shallow();
         let path = directory.path().join("socket");
@@ -323,6 +327,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_call_on_a_connection_the_service_closed_is_the_socket_s_failure() {
         let directory = shallow();
         let path = directory.path().join("socket");
@@ -466,6 +474,10 @@ mod tests {
         }
 
         /// The next connection `listener` queued.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test's own server accepts its own client (decision 0381)"
+        )]
         fn accepted(listener: &UnixListener) -> UnixStream {
             listener.accept().map_or_else(
                 |error| panic!("{}", atomos_error::said(&error)),
@@ -571,6 +583,10 @@ mod tests {
         /// systemd.socket(5) and listen(2) (a listening socket queues a
         /// connection until it is accepted).
         #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test's own server accepts its own client (decision 0381)"
+        )]
         fn a_call_waits_in_the_socket_s_queue_until_its_service_accepts_it() {
             let directory = shallow();
             let path = directory.path().join("socket");
@@ -693,6 +709,10 @@ mod tests {
         /// (a connection made waits in the socket's queue until it is
         /// accepted).
         #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test's own server accepts its own client (decision 0381)"
+        )]
         fn a_stream_ended_before_any_reply_is_called_once_more_and_a_second_ends_the_follow() {
             let directory = shallow();
             let path = directory.path().join("socket");
@@ -772,6 +792,10 @@ mod tests {
         /// Varlink specification (a reply without `continues` is the call's
         /// last), listen(2) (a call made waits in the socket's queue).
         #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test's own server accepts its own client (decision 0381)"
+        )]
         fn a_stream_s_final_reply_is_called_once_more_and_a_second_ends_the_follow() {
             let directory = shallow();
             let path = directory.path().join("socket");

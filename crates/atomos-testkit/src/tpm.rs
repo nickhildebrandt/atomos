@@ -363,6 +363,10 @@ impl Interposed {
     ///
     /// Where no two ports side by side are free on the loopback address.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+    )]
     pub fn before(emulator: &Emulator) -> Self {
         let (commands, control) = adjacent_ports();
         let port = commands.local_addr().expect("bound").port();

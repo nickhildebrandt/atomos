@@ -481,6 +481,10 @@ mod tests {
     const FUTEX: &str = "202";
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_refusal_counted_while_one_waits_for_it_ends_the_wait() {
         // The connection is the test's alone, from a listener of its own:
         // one to a receiver's port -- of a test that looked whether a

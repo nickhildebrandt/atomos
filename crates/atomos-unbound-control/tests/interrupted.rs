@@ -76,6 +76,10 @@ fn stopped_and_continued() {
 /// before it answers: the process stopped and continued while the client
 /// waits in one of `calls`, then the stand-in let go. What the client read,
 /// and what the stand-in did.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn told_across_a_stop(
     command: Command,
     answer: &'static [u8],

@@ -297,6 +297,10 @@ fn named(owner: Option<&str>) -> Option<BusName> {
 }
 
 /// One run.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn exercise(data: &[u8]) {
     let [start, before, records @ ..] = data else {
         return;

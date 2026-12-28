@@ -200,6 +200,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn the_world_keeps_the_host_s_time_until_the_machine_runs_and_its_own_after() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let port = directory.path().join("prober.clock.sock");
@@ -308,6 +312,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_port_that_says_what_is_no_text_is_given_up_on_and_why_written_beside_it() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let port = directory.path().join("prober.clock.sock");

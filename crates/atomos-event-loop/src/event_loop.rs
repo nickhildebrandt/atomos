@@ -7,8 +7,9 @@
 //! The loop: the sources in it, and one dispatch of their events.
 
 use std::cell::{Cell, RefCell};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::source::{Dispatch, Inserted};
 use crate::token::{RegistrationToken, Token, TokenFactory};
@@ -27,6 +28,8 @@ use crate::{Error, EventSource, Poll, PostAction, Readiness};
 /// elsewhere answer [`Error::Ended`] too.
 pub struct EventLoop<Data> {
     handle: LoopHandle<Data>,
+    /// The loop's epoll instance, for a wait of another's on it.
+    epoll: Rc<OwnedFd>,
     /// The tokens of the last wait and what each was ready for, kept for
     /// their room.
     ready: Vec<(Token, Readiness)>,
@@ -148,7 +151,9 @@ impl<Data> EventLoop<Data> {
     /// cannot be made.
     pub fn new() -> Result<Self, Error> {
         let poll = Poll::new()?;
+        let epoll = Rc::clone(poll.epoll());
         Ok(Self {
+            epoll,
             handle: LoopHandle {
                 inner: Rc::new(Inner {
                     poll: RefCell::new(poll),
@@ -172,6 +177,45 @@ impl<Data> EventLoop<Data> {
     #[must_use]
     pub fn stop(&self) -> Stop {
         self.stop.clone()
+    }
+
+    /// When the loop's first timer is due, where one is: what a wait of
+    /// another's on the loop's descriptor ([`AsFd`]) is bounded by, as the
+    /// loop's own timers make that descriptor ready only in its own
+    /// dispatch.
+    ///
+    /// ```
+    /// use std::os::fd::AsFd as _;
+    /// use std::time::{Duration, Instant};
+    ///
+    /// use atomos_event_loop::{EventLoop, TimeoutAction, Timer};
+    ///
+    /// let event_loop = EventLoop::<()>::new()?;
+    /// // No timer: nothing bounds the other's wait.
+    /// assert_eq!(event_loop.next_deadline(), None);
+    /// let before = Instant::now();
+    /// event_loop.handle().insert_source(
+    ///     Timer::from_duration(Duration::from_secs(60)),
+    ///     |_, _: &mut ()| TimeoutAction::Drop,
+    /// )?;
+    /// // The other loop waits on the descriptor for at most what is left.
+    /// let _waited_on = event_loop.as_fd();
+    /// assert!(
+    ///     event_loop
+    ///         .next_deadline()
+    ///         .is_some_and(|due| due >= before + Duration::from_secs(60))
+    /// );
+    /// # Ok::<(), atomos_event_loop::Error>(())
+    /// ```
+    #[must_use]
+    pub fn next_deadline(&self) -> Option<Instant> {
+        self.handle
+            .inner
+            .poll
+            .borrow()
+            .timers()
+            .borrow()
+            .next_deadline()
     }
 
     /// Dispatches until a stop is asked ([`Stop`]): before each dispatch,
@@ -248,6 +292,18 @@ impl<Data> EventLoop<Data> {
         self.ready = ready;
         ending.completed = dispatched.is_ok();
         dispatched
+    }
+}
+
+/// The loop's epoll instance, readable while a descriptor of its sources
+/// has events: what a loop of another's waits on -- in its own `poll(2)` --
+/// for this one's sources, and then dispatches it without a wait
+/// (calloop's nesting of one loop in another). Its timers make it ready
+/// only in its own dispatch: the other's wait is bounded by
+/// [`EventLoop::next_deadline`].
+impl<Data> AsFd for EventLoop<Data> {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.epoll.as_fd()
     }
 }
 

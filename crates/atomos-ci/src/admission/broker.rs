@@ -79,6 +79,10 @@ impl Broker {
     /// # Errors
     ///
     /// Where the directory or the socket could not be made.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+    )]
     pub fn listening(parent: Option<&Path>, events: Sender<Event>) -> Result<Self, std::io::Error> {
         let mut builder = tempfile::Builder::new();
         builder.prefix("atomos-memory-");

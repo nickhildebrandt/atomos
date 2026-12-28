@@ -526,6 +526,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_listener_that_does_not_wait_accepts_with_the_peer_s_address_or_answers_again() {
         let listener = super::socket_waiting(
             AddressFamily::INET,
@@ -632,6 +636,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn records_of_a_sequenced_socket_are_sent_and_received_whole() {
         // The time service's steerer is asked over such a socket: a
         // listener, a connection accepted, each record received as one,
@@ -670,6 +678,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_listener_shut_ends_an_accept_and_a_stream_shut_for_writing_ends_its_peer_s_reading() {
         // A listener of each kind the time service and its tests use, an
         // accept on another thread: shut for reading, the accept ends with
@@ -883,6 +895,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_socket_made_or_accepted_not_blocking_answers_at_once_with_nothing_to_read() {
         use crate::fs::{OFlags, fcntl_getfl};
         use crate::io::{FdFlags, fcntl_getfd};
@@ -951,6 +967,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_stream_is_listened_for_connected_to_and_accepted() {
         let listener = super::socket(AddressFamily::INET6, SocketType::STREAM, None).expect("made");
         super::bind(&listener, &SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0)).expect("bound");
@@ -1043,6 +1063,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn the_kernel_s_crypto_api_hashes_what_it_is_sent() {
         // FIPS 180-2's first example.
         let socket = super::socket(AddressFamily::ALG, SocketType::SEQPACKET, None).expect("made");
@@ -1067,6 +1091,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn every_socket_and_every_connection_is_closed_on_exec() {
         // No call here makes a descriptor a program it starts inherits.
         let closed = |file: &std::os::fd::OwnedFd| {

@@ -34,6 +34,10 @@ enum Answering {
 /// A stand-in listening on a socket in a directory of the test's own, which
 /// accepts one connection and answers it as `answering` says: the socket,
 /// the directory that holds it, and what the stand-in read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn stand_in(
     answering: Answering,
 ) -> (PathBuf, tempfile::TempDir, std::thread::JoinHandle<Vec<u8>>) {

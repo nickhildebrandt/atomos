@@ -36,6 +36,10 @@ fn opened(path: &Path) -> OwnedFd {
 /// reads the call up to its NUL -- the descriptors beside it closed
 /// unread -- answers `answer`, and then does what `then` does with the
 /// connection.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn answering(
     directory: &Path,
     answer: Vec<u8>,

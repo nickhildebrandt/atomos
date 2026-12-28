@@ -412,6 +412,10 @@ mod tests {
     use super::{Error, Qmp, behind, behind_in, cable, named, paused, reset};
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn how_far_a_machine_s_clock_is_behind_is_read_from_qemu_s_account_of_it() {
         // QEMU 10's answer, as a JSON line: its text's lines escaped.
         let answer = r#"{"return": {"human-readable-text": "Accelerator settings:\nprecise single-step: no\nTranslation buffer state:\ngen code size       73207955/1073736704\n\nHost - Guest clock  -841385 ms\n"}}"#;
@@ -461,6 +465,10 @@ mod tests {
     /// are owed, roadmap M0.129; measurement 0417). Technique: scenario,
     /// fault-injection. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_command_is_answered_past_the_events_between_or_refused_or_never_said_to_an_ended_qemu() {
         // QEMU's side, played: its greeting, the negotiation answered, then
         // an event before an answer, a refusal, and the connection ended.
@@ -557,6 +565,10 @@ mod tests {
     /// QEMU's side, played: its greeting, the negotiation answered, and its
     /// end as `ending` says: what it read of the next line, joined. The one
     /// played QEMU of these tests.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn qemu_ending(
         ending: Ending,
     ) -> (
@@ -739,6 +751,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_machine_is_stopped_where_it_is_and_run_on_from_there() {
         // QEMU's side, played: greeted, negotiated, and each command
         // answered, on a connection of its own.

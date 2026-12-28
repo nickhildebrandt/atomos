@@ -137,6 +137,10 @@ struct Relayed {
 /// the connection, which `ssh` ends as it exits (`BatchMode`, a command of
 /// its own) and `sshd` ends once the login fails or its grace time, 20 s,
 /// is out.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn relayed(port: u16) -> Relayed {
     let listener =
         TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a free port on the loopback");

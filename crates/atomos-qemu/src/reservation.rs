@@ -222,6 +222,10 @@ mod tests {
     /// A broker at `socket` that answers its first request `answer`, and
     /// then says how long the connection was held: what it read, and
     /// whether the reservation's side closed it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn broker(socket: &Path, answer: &'static str) -> std::thread::JoinHandle<(String, bool)> {
         let listener = UnixListener::bind(socket).expect("a socket of the test's own");
         std::thread::spawn(move || {

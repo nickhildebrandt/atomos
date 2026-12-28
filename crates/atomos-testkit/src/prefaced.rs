@@ -41,6 +41,10 @@ impl Prefaced {
     ///
     /// If no port on the loopback can be had.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+    )]
     pub fn start(upstream: u16, preface: Vec<u8>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
         let address = listener.local_addr().expect("the port it was given");
@@ -124,6 +128,10 @@ mod tests {
     use crate::listening::Transport;
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn each_client_is_sent_the_preface_and_then_what_the_server_says() {
         let server = TcpListener::bind("127.0.0.1:0").expect("a port");
         let upstream = server.local_addr().expect("its address").port();

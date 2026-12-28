@@ -77,6 +77,10 @@ impl Listener for Listening {
 
     /// The listener does not wait: [`crate::sockets::listeners`] made it
     /// so; its connection does not either.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the reactor's worker accepts by its own rest (decision 0381)"
+    )]
     fn accept_stream(&self) -> Result<Option<Taken>, io::Error> {
         match net::accept_from(&self.0, Waiting::Returns) {
             Ok((socket, peer)) => Ok(Some(Taken { socket, peer })),

@@ -163,7 +163,7 @@ impl Served {
         assert!(format!("{running:?}").starts_with("Running { offset: "));
         let thread = std::thread::spawn(move || {
             let mut journal = Vec::new();
-            let code = serve(&listener, service, &running, &mut journal);
+            let code = serve(listener, service, &running, &mut journal);
             (code, String::from_utf8(journal).expect("words"))
         });
         Self {
@@ -855,7 +855,7 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
     };
     let thread = std::thread::spawn(move || {
         serve(
-            &serving,
+            serving,
             Service::new(settings(false), offset()),
             &running,
             &mut written,

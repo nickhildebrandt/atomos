@@ -601,6 +601,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_reply_is_found_past_the_audio_of_a_stream_that_comes_before_it() {
         // Oracle: the protocol's frames (`pstream.c`): a descriptor of the
         // length, the channel -- all ones for a command -- and three words
@@ -688,6 +692,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_server_whose_answer_to_the_name_is_no_index_is_not_connected_to() {
         // Requirement: decision 0241, a connection made only to a server
         // that speaks the protocol. Technique: error guessing, a reply to

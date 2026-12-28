@@ -366,6 +366,10 @@ mod tests {
     use crate::time::Timespec;
 
     /// A connected pair of Unix sockets of `kind`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn pair(kind: SocketType) -> (OwnedFd, OwnedFd) {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("socket");

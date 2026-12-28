@@ -90,6 +90,10 @@ mod tests {
 
     /// A signer at `path` that answers one connection with `answer`, and
     /// what it was asked.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn answering(path: &std::path::Path, answer: Vec<u8>) -> std::thread::JoinHandle<Vec<u8>> {
         let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::SEQPACKET, None)
             .expect("a socket");

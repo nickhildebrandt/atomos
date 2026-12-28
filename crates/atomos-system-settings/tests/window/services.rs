@@ -65,6 +65,10 @@ impl Place {
 
     /// Whether a call waits in the socket's queue: one found is taken off
     /// it, and served first as the service starts.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     pub(crate) fn called(&self) -> bool {
         let Some(listener) = &self.listener else {
             return false;
@@ -110,6 +114,10 @@ impl Service {
     /// The service of [`Service::start`], listening at `place`: on its
     /// socket where it is bound already ([`Place::bound`]), the calls that
     /// wait there served first.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     pub(crate) fn start_at(
         mut place: Place,
         answering: impl Fn(&Call) -> Vec<Reply> + Send + Sync + 'static,

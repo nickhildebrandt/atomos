@@ -608,6 +608,10 @@ mod tests {
     /// its key exchange's port and its time's, a client that trusts it, and
     /// -- where it is [`Wrong::Gone`] -- the socket that holds its time's
     /// port refusing, for as long as the test keeps it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn standing(wrong: Wrong) -> ((u16, u16), NtsClient, Option<UdpSocket>) {
         let (certificate, key) = NtsServer::self_certified(NAME).expect("credentials");
         let server = NtsServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())

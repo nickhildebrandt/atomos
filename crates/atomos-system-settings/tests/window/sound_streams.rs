@@ -710,6 +710,10 @@ fn answered(command: u32, tag: u32, records: &mut u32) -> Option<(&'static str, 
 /// a server that links them would ([`answered`]), each written into
 /// `heard`; the test's sound written to it is played nowhere. The page's
 /// connection is kept in `accepted`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn relaying(
     daemon: &Daemon,
     heard: &Heard,

@@ -58,6 +58,10 @@ fn connect(socket: &std::ffi::OsStr) {
 
 /// Verifies: R22.33. Technique: boundary. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_process_at_its_bound_is_refused_while_another_process_is_served() {
     const TEST: &str = "a_process_at_its_bound_is_refused_while_another_process_is_served";
     if let Some(socket) = std::env::var_os(CONNECT_TO) {

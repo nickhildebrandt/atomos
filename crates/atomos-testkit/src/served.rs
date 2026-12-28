@@ -472,6 +472,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_connection_not_accepted_is_waited_out_and_the_next_answered() {
         // Out of descriptors twice, then a request for a file, then out of
         // descriptors once more: each failure waited out, twice as long as

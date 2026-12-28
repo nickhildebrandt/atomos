@@ -125,6 +125,10 @@ mod tests {
     }
 
     /// A provider that answers each connection it is given as `answer`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn provider(
         answer: impl Fn(std::os::unix::net::UnixStream) + Send + 'static,
     ) -> (tempfile::TempDir, std::path::PathBuf) {

@@ -167,8 +167,9 @@ impl Bed {
             running: Arc::default(),
         });
         let listener = UnixListener::bind(&socket).expect("bound");
+        listener.set_nonblocking(true).expect("made not to wait");
         let serving = Arc::clone(&daemon);
-        std::thread::spawn(move || server::serve(&listener, &serving));
+        std::thread::spawn(move || server::serve(listener, "socket", &serving));
         Self {
             directory,
             socket,

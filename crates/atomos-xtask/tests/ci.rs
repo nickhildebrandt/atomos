@@ -599,6 +599,10 @@ fn row(tier: &str, result: &str, name: &str) -> (String, String, String) {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_job_reaches_no_bus_and_no_journal_of_the_machine_or_the_person() {
     let fixture = Fixture::new(TOOLS);
     // The machine's system bus and the person's session bus, each stood in

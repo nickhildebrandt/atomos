@@ -202,6 +202,10 @@ impl Scripted {
     ///
     /// Where its directory, its socket or its thread cannot be made.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+    )]
     pub fn serve(script: impl FnOnce(&mut Client) + Send + 'static) -> Self {
         let (directory, listener) = super::listening("dbus-scripted");
         let address = format!(

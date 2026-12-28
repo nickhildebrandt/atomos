@@ -319,6 +319,10 @@ mod tests {
 
     /// A connection to a listener of the loopback's, and the listener's
     /// end of it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn pair() -> (TcpStream, TcpStream) {
         let listener = TcpListener::bind(address(0)).expect("a port");
         let client =
@@ -424,6 +428,10 @@ mod tests {
     /// The time to connect of the OCI client's agent, 10 s, bounds it.
     #[test]
     #[ignore = "a measurement: run it with --ignored when measurement 0370 is taken again, alone, in a release build"]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_connection_where_one_family_never_answers() {
         const RUNS: usize = 21;
         let (_one, _filled_one, first) = silent();

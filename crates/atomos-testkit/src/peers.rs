@@ -150,6 +150,10 @@ pub fn placed(directory: &Path, pid: u32, group: &str) {
 /// Where the run cannot be started, does not hand a connection over within
 /// [`Timeout::Start`], or does not end well.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
+)]
 pub fn handed_over(
     (test, variable): (&str, &str),
     socket: &Path,
@@ -383,6 +387,10 @@ mod tests {
     // the connection (SO_PEERCRED) name the run's number, and the abstract
     // name its end took.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_connection_a_run_made_is_handed_over_and_the_run_has_ended() {
         use std::io::{Read as _, Write as _};
         use std::os::linux::net::SocketAddrExt as _;
@@ -433,6 +441,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn a_run_that_connected_has_ended_and_its_connection_waits() {
         let directory = tempfile::tempdir().expect("a directory");
         let socket = directory.path().join("socket");

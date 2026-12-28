@@ -550,6 +550,10 @@ enum Started {
 /// An engine started on a connection to `directory`'s socket, as systemd
 /// starts one, as `started` says: the reconciler's end of the connection,
 /// and the engine's process.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn engine_accepted(directory: &std::path::Path, started: Started) -> (UnixStream, Child) {
     let path = directory.join("engine");
     // The socket of an engine started before in the directory, gone.
@@ -1232,6 +1236,10 @@ const START_FILE: &str = "data/engine-start-system-calls";
 /// starts it --, which its unit's filter is held to allow, is the start
 /// list's. `ATOMOS_BLESS=1` writes both from the trace, keeping the
 /// margins' reasons.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn the_engine_s_list_is_its_trace() {
     two_wires();
     let directory = tempfile::tempdir().expect("a directory");

@@ -381,6 +381,10 @@ pub(crate) mod tests {
     /// The person's manager played on `machine`'s socket of the person
     /// 1000: each call it was made kept, by its member, and answered as
     /// `played` says, until its connection ends.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     pub(crate) fn played(machine: &Machine, played: Played) -> JoinHandle<Vec<String>> {
         let socket = machine.path(&private(1000));
         std::fs::create_dir_all(socket.parent().expect("a parent")).expect("laid out");

@@ -39,9 +39,9 @@ atomos-dbus = { workspace = true }
 # text reads them (decision 0271).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
-# The loop the shut vault's socket is answered on, its accepting a source
-# of it (atomos-serving's `Accepting`) and a failed accept's pause a timer
-# of it: nothing sleeps.
+# The loop the shut vault's socket and the early unit's are each answered
+# on, its accepting a source of it (atomos-serving's `Accepting`), a failed
+# accept's pause and the early unit's deadline timers of it: nothing sleeps.
 atomos-event-loop = { workspace = true }
 atomos-journal = { workspace = true }
 # Its identifier as NetworkManager's secret agent, built from atomos's

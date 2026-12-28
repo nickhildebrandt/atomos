@@ -24,6 +24,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::normalisation;
@@ -31,6 +32,7 @@ use atomos_password_policy::policy::Policy;
 use atomos_password_policy::throttle::{Place, Throttle};
 use atomos_peer::Roots;
 use atomos_secret::{Buffer, Bytes, SecretString};
+use atomos_serving::accepting::{Accepted, Accepting};
 
 use crate::authentication::{self, Authentication, Event, Outcome};
 use crate::caller::{self, Caller};
@@ -191,60 +193,97 @@ fn accounts(passwd: &Path) -> (Vec<Account>, Option<u32>) {
     (people::read(&text), greeter)
 }
 
-/// Serves `listener` for as long as the daemon runs.
+/// Serves `listener`, called `name` in what is said of it, for as long as
+/// the daemon runs: on a loop of the calling thread's own, whose one
+/// source accepts the socket's connections ([`Accepting`]) and hands each
+/// to [`answer`]. The listener must not wait: its maker made it so
+/// (`set_nonblocking`).
 ///
-/// A connection the kernel could not hand over is passed by: `accept`
-/// fails only for one its client aborted, or where the process has no
-/// descriptor left, which [`MOST_CONNECTIONS`] keeps it far from.
-pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
-    for stream in listener.incoming().flatten() {
-        let (people, greeter) = accounts(&daemon.passwd);
-        let caller = (daemon.identify)(&stream, &people, greeter);
-        if caller == Caller::Other {
-            continue;
-        }
-        // The last place is the greeter's alone: lock screens that hold
-        // every other never keep the machine's screen from its greeter.
-        let most = if caller == Caller::Greeter {
-            MOST_CONNECTIONS
-        } else {
-            MOST_CONNECTIONS - 1
-        };
-        if daemon.served.fetch_add(1, Ordering::SeqCst) >= most {
-            daemon.served.fetch_sub(1, Ordering::SeqCst);
-            say!(
-                Priority::Warning,
-                "a connection of {} refused: {most} are served already",
-                caller.who()
-            );
-            continue;
-        }
-        // Who is answered, as who is not is: once a connection, at the
-        // level of a trace, as root's every `verify` is one.
+/// A connection its client aborted before it was taken is passed by; a
+/// failure to accept -- where the process has no descriptor left, which
+/// [`MOST_CONNECTIONS`] keeps it far from -- pauses the socket, doubling
+/// from 10 ms to a second, while the loop's timer runs, and a run of them
+/// is said at each doubling and at its end, as
+/// [`atomos_serving::accepting`] has it: the thread never turns without a
+/// connection to take, and never fills the journal. A socket shut for
+/// reading is said once, and its loop waits on with nothing in it.
+///
+/// It returns only where the loop could not be made or failed: why.
+pub fn serve(listener: UnixListener, name: &str, daemon: &Arc<Daemon>) -> atomos_event_loop::Error {
+    let served = EventLoop::<()>::new().and_then(|mut event_loop| {
+        let serving = Arc::clone(daemon);
+        event_loop.handle().insert_source(
+            Accepting::new(listener, name),
+            move |accepted, (): &mut ()| match accepted {
+                Accepted::Connection(stream) => answer(stream, &serving),
+                Accepted::Resumed((priority, line)) | Accepted::Shut((priority, line)) => {
+                    say!(priority, "{line}");
+                }
+                // A failure of a run is said where it is one of those the
+                // run says.
+                Accepted::Refused { said, .. } => {
+                    if let Some((priority, line)) = said {
+                        say!(priority, "{line}");
+                    }
+                }
+            },
+        )?;
+        // No stop is asked: the run ends only where the loop failed.
+        event_loop.run(&mut (), |()| None)
+    });
+    served.err().unwrap_or(atomos_event_loop::Error::Ended)
+}
+
+/// Answers `stream`, accepted from the daemon's socket: identified, and
+/// served on a thread of its own where its caller is answered and a place
+/// is free; closed at once otherwise.
+pub fn answer(stream: UnixStream, daemon: &Arc<Daemon>) {
+    let (people, greeter) = accounts(&daemon.passwd);
+    let caller = (daemon.identify)(&stream, &people, greeter);
+    if caller == Caller::Other {
+        return;
+    }
+    // The last place is the greeter's alone: lock screens that hold every
+    // other never keep the machine's screen from its greeter.
+    let most = if caller == Caller::Greeter {
+        MOST_CONNECTIONS
+    } else {
+        MOST_CONNECTIONS - 1
+    };
+    if daemon.served.fetch_add(1, Ordering::SeqCst) >= most {
+        daemon.served.fetch_sub(1, Ordering::SeqCst);
         say!(
-            Priority::Debug,
-            "a connection of {} is answered",
+            Priority::Warning,
+            "a connection of {} refused: {most} are served already",
             caller.who()
         );
-        let serving = Arc::clone(daemon);
-        let spawned = std::thread::Builder::new()
-            .name("connection".to_owned())
-            .spawn(move || {
-                Connection {
-                    daemon: &serving,
-                    caller,
-                    people,
-                    state: State::Idle,
-                }
-                .serve(&stream);
-                serving.served.fetch_sub(1, Ordering::SeqCst);
-            });
-        // A thread that could not be made ends the connection, which the
-        // closure owned, and gives its place back.
-        daemon
-            .served
-            .fetch_sub(usize::from(spawned.is_err()), Ordering::SeqCst);
+        return;
     }
+    // Who is answered, as who is not is: once a connection, at the level
+    // of a trace, as root's every `verify` is one.
+    say!(
+        Priority::Debug,
+        "a connection of {} is answered",
+        caller.who()
+    );
+    let serving = Arc::clone(daemon);
+    let spawned = std::thread::Builder::new()
+        .name("connection".to_owned())
+        .spawn(move || {
+            Connection {
+                daemon: &serving,
+                caller,
+                people,
+                state: State::Idle,
+            }
+            .serve(&stream);
+            serving.served.fetch_sub(1, Ordering::SeqCst);
+        });
+    // A thread that could not be made ends the connection, which the
+    // closure owned, and gives its place back.
+    daemon
+        .served
+        .fetch_sub(usize::from(spawned.is_err()), Ordering::SeqCst);
 }
 
 /// A connection's frames, read into secret memory that is wiped when it

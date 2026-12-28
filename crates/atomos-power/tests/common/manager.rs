@@ -201,6 +201,10 @@ impl Silent {
 
     /// The next connection a client made, taken and held unanswered, once
     /// it came within a test's wait for a start: how many it took so far.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     pub(crate) fn hold(&mut self) -> usize {
         assert!(
             atomos_testkit::peers::waiting(&self.listener),

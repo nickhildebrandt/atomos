@@ -153,6 +153,10 @@ fn rerun_as_client(
 
 /// One turn of `session`: a client `listener` brought served, the
 /// clients' requests read, the frame due drawn.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn turn(session: &mut Session<Headless>, listener: &UnixListener) {
     if let Ok((stream, _)) = listener.accept() {
         session.insert_client(stream).expect("the client served");
@@ -627,6 +631,10 @@ impl Woken {
 
     /// One turn of `session`, as [`turn`] takes it, a copy of each client's
     /// stream kept to wait on.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn served_turn(&mut self, session: &mut Session<Headless>) {
         while let Ok((stream, _)) = self.listener.accept() {
             self.streams

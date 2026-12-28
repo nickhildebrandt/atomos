@@ -239,6 +239,10 @@ fn mount_id(file: &OwnedFd) -> u64 {
 }
 
 /// The directory at `path` opened for reading.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
     // The home, a dataset beneath it and one deeper down, a file system of
     // another kind, a dataset that is no child of the home's, and a part of
@@ -460,6 +464,10 @@ fn session(server: i32) {
 /// through the feed's service, never a sleep and never a search asked
 /// again. Oracle: the provider's results, a file's URI each (decision 0205
 /// point 8), asked once after each change.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound() {
     fs::create_dir(SCRATCH).expect("the home's place");
     tmpfs(SCRATCH, SCRATCH_DATASET).expect("the home mounted");

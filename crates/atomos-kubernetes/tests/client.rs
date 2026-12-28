@@ -72,6 +72,10 @@ fn certified(cluster: &Cluster) -> tls::Certified {
 /// one the authority `clients` issued, answering each connection's one
 /// request with the next of `answers` -- a status and a body -- or holding
 /// it unanswered where the answer is `None`; what it heard sent back.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn serve(
     server: &Issued,
     clients: &str,

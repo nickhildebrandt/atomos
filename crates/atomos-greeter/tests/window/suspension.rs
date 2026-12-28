@@ -165,6 +165,10 @@ impl Compositor {
 
 /// The session's thread: served until the test's channel closes, telling
 /// the test what it finds of the greeter's window after each turn.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
 fn served(
     listener: &UnixListener,
     asked: atomos_event_loop::Channel<Asked>,
