@@ -9,6 +9,7 @@ touchpad-latency
 gestures
 clicks
 overview
+overview-pointer
 window-switcher
 files-resize
 files-resize-reference

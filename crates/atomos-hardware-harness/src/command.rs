@@ -81,6 +81,8 @@ pub enum Claim {
     PointerMotions,
     /// The overview opens at the display rate.
     Overview,
+    /// The overview opens at the display rate while the pointer moves.
+    OverviewPointer,
     /// The window switcher's popup fades out at the display rate.
     WindowSwitcher,
     /// Files' grid over 10,000 files keeps the display rate while its
@@ -167,7 +169,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 43] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -180,6 +182,7 @@ impl Claim {
         Self::Clicks,
         Self::PointerMotions,
         Self::Overview,
+        Self::OverviewPointer,
         Self::WindowSwitcher,
         Self::FilesResize,
         Self::FilesResizeReference,
@@ -228,6 +231,7 @@ impl Claim {
             Self::Clicks => crate::claims::clicks::CLAIM,
             Self::PointerMotions => crate::claims::pointer_motions::CLAIM,
             Self::Overview => "overview",
+            Self::OverviewPointer => "overview-pointer",
             Self::WindowSwitcher => "window-switcher",
             Self::FilesResize => "files-resize",
             Self::FilesResizeReference => "files-resize-reference",
@@ -322,6 +326,7 @@ impl Claim {
             Self::Clicks => &["clicks-played"],
             Self::PointerMotions => &["motions-played"],
             Self::Overview
+            | Self::OverviewPointer
             | Self::WindowSwitcher
             | Self::FilesResize
             | Self::FilesResizeReference

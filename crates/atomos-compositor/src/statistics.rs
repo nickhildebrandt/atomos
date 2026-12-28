@@ -142,13 +142,8 @@ impl Histogram {
     /// microseconds, so that what is said is never below the time; or
     /// `none`.
     pub(crate) fn said(&self, level: Level) -> String {
-        self.percentile_us(level).map_or_else(
-            || String::from("none"),
-            |us| {
-                let tens = u64::try_from(us).unwrap_or(0).div_ceil(10);
-                format!("{}.{:02} ms", tens / 100, tens % 100)
-            },
-        )
+        self.percentile_us(level)
+            .map_or_else(|| String::from("none"), said_us)
     }
 }
 
@@ -189,6 +184,11 @@ pub struct Statistics {
     /// in [`Refusal::ALL`]'s order (rules R22.31).
     scanned_out: u64,
     refused: [u64; Refusal::ALL.len()],
+    /// The moves committed alone after they were left to a frame that did
+    /// not take them, by their lead to their latch.
+    alone_leads: Histogram,
+    /// The shortest of those leads.
+    alone_least_us: Option<i64>,
 }
 
 impl Statistics {
@@ -217,6 +217,8 @@ impl Statistics {
             told_pixels: 0,
             scanned_out: 0,
             refused: [0; Refusal::ALL.len()],
+            alone_leads: Histogram::new(),
+            alone_least_us: None,
         }
     }
 
@@ -275,6 +277,24 @@ impl Statistics {
     pub fn record_pointer(&mut self, to_commit_us: i64, to_screen_us: i64) {
         self.to_commit.record(to_commit_us);
         self.to_screen.record(to_screen_us);
+    }
+
+    /// A move of the pointer committed alone on its cursor plane after it
+    /// was left to a frame that did not take it, `lead_us` before the latch
+    /// it was committed for (decision 0289, amended 2026-12-28).
+    pub fn record_pointer_alone(&mut self, lead_us: i64) {
+        self.alone_leads.record(lead_us);
+        self.alone_least_us = Some(
+            self.alone_least_us
+                .map_or(lead_us, |least| least.min(lead_us)),
+        );
+    }
+
+    /// The moves committed alone after they were left to a frame, and the
+    /// shortest of their leads to their latches.
+    #[must_use]
+    pub const fn pointer_alone(&self) -> (u64, Option<i64>) {
+        (self.alone_leads.count, self.alone_least_us)
     }
 
     /// The moves of the pointer shown on its cursor plane.
@@ -472,12 +492,21 @@ impl Statistics {
                 self.motion_frames, self.motion_wakeups
             )
         };
+        let alone = self.alone_least_us.map_or_else(String::new, |least| {
+            format!(
+                "; {} moves committed alone after a frame was to carry them, \
+                 their lead to the latch p50 {}, the least {}",
+                self.alone_leads.count,
+                self.alone_leads.said(Level::MEDIAN),
+                said_us(least),
+            )
+        });
         format!(
             "frames: {} drawn, {} unchanged and not drawn, {} shown, {} late; \
              {} checked against them drawn whole, {} differing; \
              drawing p50 {}, p99 {}; damage {:.2} % of the output, {:.2} % drawn; \
-             {} timed by their buffers' fences, {} of them drawn by their commit{told}{scanout}{pointer}\
-             {motion}",
+             {} timed by their buffers' fences, {} of them drawn by their \
+             commit{told}{scanout}{pointer}{alone}{motion}",
             self.drawn,
             self.unchanged,
             self.presented,
@@ -507,6 +536,13 @@ impl Default for Statistics {
 #[must_use]
 pub fn is_late(target_us: i64, shown_us: i64, interval_us: i64) -> bool {
     shown_us.saturating_sub(target_us) >= interval_us / 2
+}
+
+/// `us` microseconds said in milliseconds, to the hundredth above: none
+/// below nought.
+fn said_us(us: i64) -> String {
+    let tens = u64::try_from(us).unwrap_or(0).div_ceil(10);
+    format!("{}.{:02} ms", tens / 100, tens % 100)
 }
 
 /// `part` of `whole`, in per cent.
@@ -723,6 +759,30 @@ mod tests {
         );
         // No frame was drawn for them.
         assert_eq!(statistics.drawn(), 0);
+    }
+
+    /// Verifies: M22.721. Technique: partition -- none, then moves of
+    /// several leads. Oracle: decision 0289's amendment of 2026-12-28: the
+    /// moves committed alone after they were left to a frame are counted
+    /// with their lead to the latch, the least of them said, and nothing
+    /// is said where there were none.
+    #[test]
+    fn the_moves_gone_alone_after_a_carry_are_said_with_their_least_lead() {
+        let mut statistics = Statistics::new();
+        assert_eq!(statistics.pointer_alone(), (0, None));
+        assert!(!statistics.said().contains("alone"), "none: unsaid");
+        for lead in [1_650, 1_210, 2_000] {
+            statistics.record_pointer_alone(lead);
+        }
+        assert_eq!(statistics.pointer_alone(), (3, Some(1_210)));
+        assert!(
+            statistics.said().ends_with(
+                "; 3 moves committed alone after a frame was to carry them, \
+                 their lead to the latch p50 1.67 ms, the least 1.21 ms"
+            ),
+            "{}",
+            statistics.said()
+        );
     }
 
     #[test]

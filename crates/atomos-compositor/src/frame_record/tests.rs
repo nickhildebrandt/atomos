@@ -1035,7 +1035,7 @@ fn nothing_is_kept_while_off_and_what_was_kept_is_said_when_switched_off() {
     assert_eq!(record.take_lines(false), None);
     assert_eq!(
         record.set_detail(None),
-        Some(line(&detail(2), Settled::Unchanged))
+        Some(line(&detail(2), Settled::Unchanged, &[]))
     );
     assert!(!record.is_detailed());
     assert_eq!(record.set_detail(None), None);
@@ -1084,19 +1084,54 @@ fn each_frame_is_said_with_its_presentation_and_whether_it_missed_its_blank() {
                 zero_copy: false,
                 missed,
             },
+            &[],
         )
     };
     assert_eq!(
         said.lines().collect::<Vec<&str>>(),
         [
-            line(&detail(1), Settled::Unchanged),
+            line(&detail(1), Settled::Unchanged, &[]),
             shown(detail(2), 7, 50_001, false),
             shown(detail(3), 8, 66_668 + 8_333, true),
             shown(untargeted, 9, 100_002, false),
-            line(&detail(5), Settled::Unreported(drawn_of(detail(5)))),
+            line(&detail(5), Settled::Unreported(drawn_of(detail(5))), &[]),
         ]
     );
     assert_eq!(record.take_lines(true), None);
+}
+
+/// Verifies: FL-15, M22.721. Technique: state-transition -- moves gone
+/// alone before a line, none, and one of a monitor the record does not
+/// have; detail off. Oracle: decision 0289's amendment of 2026-12-28 and
+/// decision 0225's field: each move committed alone after it was left to
+/// a frame is said once, by its lead, in the next line of its monitor's
+/// frames.
+#[test]
+fn the_moves_gone_alone_after_a_carry_are_said_in_their_monitor_s_next_line() {
+    let mut off = record(Renderer::Gpu);
+    off.pointer_alone(0, 1_400);
+    let root = tempfile::tempdir().expect("a directory");
+    assert_eq!(off.set_detail(Some(Clocks::under(root.path()))), None);
+    off.unchanged(0, Some(detail(1)));
+    assert_eq!(
+        off.take_lines(true),
+        Some(line(&detail(1), Settled::Unchanged, &[])),
+        "a move while detail was off is in no line"
+    );
+    let mut record = detailed(root.path());
+    record.pointer_alone(0, 1_210);
+    record.pointer_alone(0, 1_650);
+    record.pointer_alone(1, 900);
+    record.unchanged(0, Some(detail(2)));
+    record.unchanged(0, Some(detail(3)));
+    let said = record.take_lines(true).expect("said");
+    assert_eq!(
+        said.lines().collect::<Vec<&str>>(),
+        [
+            line(&detail(2), Settled::Unchanged, &[1_210, 1_650]),
+            line(&detail(3), Settled::Unchanged, &[]),
+        ]
+    );
 }
 
 /// Verifies: FL-15. Technique: boundary -- one record below the bound
@@ -1121,7 +1156,11 @@ fn at_the_bound_a_frame_whose_presentation_will_never_be_reported_is_said() {
     record.unchanged(0, Some(detail(count - 1)));
     let said = record.take_lines(false).expect("said at the bound");
     assert_eq!(said.lines().count(), BOUND);
-    assert!(said.starts_with(&line(&detail(0), Settled::Unreported(drawn_of(detail(0))))));
+    assert!(said.starts_with(&line(
+        &detail(0),
+        Settled::Unreported(drawn_of(detail(0))),
+        &[]
+    )));
     assert_eq!(record.take_lines(false), None);
 }
 
@@ -1175,7 +1214,8 @@ fn at_the_bound_the_frames_whose_fate_is_known_are_said_and_those_on_their_way_k
                 at_us,
                 zero_copy: false,
                 missed: false,
-            }
+            },
+            &[]
         ))
     );
 }
@@ -1209,7 +1249,7 @@ fn a_frame_whose_monitor_went_is_never_taken_for_a_later_frame_of_its_count() {
     assert_eq!(
         said.lines().collect::<Vec<&str>>(),
         [
-            line(&detail(5), Settled::Unreported(gone)),
+            line(&detail(5), Settled::Unreported(gone), &[]),
             line(
                 &detail(5),
                 Settled::Shown {
@@ -1218,7 +1258,8 @@ fn a_frame_whose_monitor_went_is_never_taken_for_a_later_frame_of_its_count() {
                     at_us: 100_002,
                     zero_copy: false,
                     missed: false,
-                }
+                },
+                &[]
             ),
         ]
     );

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `overview` and `window-switcher`: the shell's two keyboard animations
-//! run at the display rate on the laptop's own panel -- no dropped frame
+//! `overview`, `overview-pointer` and `window-switcher`: the shell's two
+//! keyboard animations, the overview's also with the pointer moving, run
+//! at the display rate on the laptop's own panel -- no dropped frame
 //! at 60 Hz, the first frame within two refreshes of the key at the 95th
 //! percentile (rules R22.53, desktop-quality FL-3, FL-20 to FL-22) --
 //! while each of the overview's frames redraws the whole output (porting
@@ -84,6 +85,22 @@
 //! reaches the focused window, and Alt+Escape without a switch cycles the
 //! windows. The recording is stopped and taken away on every path.
 //!
+//! **The overview with the pointer moving** (`overview-pointer`): the
+//! overview's run, with a virtual pointer attached beside the keyboard and
+//! moved [`MOTION_GAP`] after each move before it through the passage and
+//! its tail -- a mouse of about 1000 Hz, the fastest the compositor is
+//! given; the sleeps' overshoot makes it a little slower, and the 300
+//! moves a little longer than the passage and the tail, which the
+//! recording then covers -- so that the cursor plane's commits of the
+//! pointer's moves fall in every refresh of the passage (decision 0289,
+//! amended 2026-12-28; roadmap M22.721, block cursorcarry). It is judged
+//! as the overview is: a move of the pointer that cost the passage a
+//! refresh is a frame dropped. In the compositor's model of the screen
+//! the passage lost no refresh to the pointer before that block's mend
+//! either (its frames are dispatched at the flip): the claim guards the
+//! laptop's own timing, which the model does not have, and shows no
+//! change of the mend's.
+//!
 //! Each run is judged by `atomos_frametrace::run`, the runs together by
 //! `atomos_frametrace::batch`, dropped frames gated: the claim holds where
 //! the batch passed, is invalid where too few runs were valid to say
@@ -99,7 +116,7 @@ use atomos_frametrace::trace;
 use atomos_syscall::uinput::{KEY_LEFT_ALT, KEY_LEFT_META, KEY_TAB};
 
 use crate::command::Settings;
-use crate::injection::{self, Blanks, Hardware, Recording, Typing};
+use crate::injection::{self, Blanks, Device, Hardware, Pointing, Recording, Typing};
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -109,6 +126,14 @@ use crate::session;
 pub const REQUIREMENTS: [&str; 9] = [
     "R22.53", "FL-3", "FL-20", "FL-21", "FL-22", "D-36", "M22.33", "0225", "0263",
 ];
+
+/// What `overview-pointer` traces to besides: the pointer on the cursor
+/// plane, committed at the latch's deadline, never at a drawn frame's cost.
+pub const MOVING_REQUIREMENTS: [&str; 2] = ["0289", "M22.721"];
+
+/// How long after each move the next is sent while `overview-pointer`'s
+/// passage runs: a mouse of about 1000 Hz.
+pub const MOTION_GAP: Duration = Duration::from_millis(1);
 
 /// The runs of an animation where the run names none: half the desktop
 /// suites' batch of twenty (FL-3), a minute of the laptop's.
@@ -216,6 +241,9 @@ fn known() -> String {
 pub enum Animation {
     /// The activities overview opened by Super.
     Overview,
+    /// The overview opened by Super with the pointer moving through its
+    /// passage.
+    OverviewPointer,
     /// The window switcher's popup faded out by Alt's release.
     WindowSwitcher,
 }
@@ -226,15 +254,36 @@ impl Animation {
     pub const fn word(self) -> &'static str {
         match self {
             Self::Overview => "overview",
+            Self::OverviewPointer => "overview-pointer",
             Self::WindowSwitcher => "window-switcher",
         }
+    }
+
+    /// Whether the pointer moves through the passage.
+    #[must_use]
+    pub const fn moves_pointer(self) -> bool {
+        matches!(self, Self::OverviewPointer)
+    }
+
+    /// The requirements its claim traces to.
+    fn requirements(self) -> Vec<String> {
+        let besides: &[&str] = if self.moves_pointer() {
+            &MOVING_REQUIREMENTS
+        } else {
+            &[]
+        };
+        REQUIREMENTS
+            .iter()
+            .chain(besides)
+            .map(|requirement| (*requirement).to_owned())
+            .collect()
     }
 
     /// How long the animation takes from its first frame on `desktop`.
     #[must_use]
     pub const fn duration(self, desktop: &Desktop) -> Duration {
         match self {
-            Self::Overview => desktop.overview,
+            Self::Overview | Self::OverviewPointer => desktop.overview,
             Self::WindowSwitcher => desktop.fade,
         }
     }
@@ -242,7 +291,7 @@ impl Animation {
     /// The keys that lead up to the trigger.
     const fn opening(self) -> &'static [Stroke] {
         match self {
-            Self::Overview => &[(KEY_LEFT_META, true)],
+            Self::Overview | Self::OverviewPointer => &[(KEY_LEFT_META, true)],
             Self::WindowSwitcher => &[(KEY_LEFT_ALT, true), (KEY_TAB, true), (KEY_TAB, false)],
         }
     }
@@ -250,7 +299,7 @@ impl Animation {
     /// The wait after them, for what they show to settle.
     const fn settling(self) -> Duration {
         match self {
-            Self::Overview => Duration::ZERO,
+            Self::Overview | Self::OverviewPointer => Duration::ZERO,
             Self::WindowSwitcher => SHOWING,
         }
     }
@@ -258,7 +307,7 @@ impl Animation {
     /// The key that starts the animation, at once after its trigger.
     const fn starting(self) -> &'static [Stroke] {
         match self {
-            Self::Overview => &[(KEY_LEFT_META, false)],
+            Self::Overview | Self::OverviewPointer => &[(KEY_LEFT_META, false)],
             Self::WindowSwitcher => &[(KEY_LEFT_ALT, false)],
         }
     }
@@ -267,7 +316,9 @@ impl Animation {
     /// that was in front chosen back.
     const fn closing(self) -> &'static [Stroke] {
         match self {
-            Self::Overview => &[(KEY_LEFT_META, true), (KEY_LEFT_META, false)],
+            Self::Overview | Self::OverviewPointer => {
+                &[(KEY_LEFT_META, true), (KEY_LEFT_META, false)]
+            }
             Self::WindowSwitcher => &[
                 (KEY_LEFT_ALT, true),
                 (KEY_TAB, true),
@@ -282,7 +333,9 @@ impl Animation {
     const fn finishing(self, opened: usize) -> &'static [Stroke] {
         match (self, opened) {
             (_, 0) => &[],
-            (Self::Overview, _) | (Self::WindowSwitcher, 1 | 3..) => self.starting(),
+            (Self::Overview | Self::OverviewPointer, _) | (Self::WindowSwitcher, 1 | 3..) => {
+                self.starting()
+            }
             (Self::WindowSwitcher, 2) => &[(KEY_TAB, false), (KEY_LEFT_ALT, false)],
         }
     }
@@ -292,7 +345,7 @@ impl Animation {
     /// pressed; a switch, once Tab was.
     const fn toggled(self, opened: usize) -> bool {
         match self {
-            Self::Overview => opened >= 1,
+            Self::Overview | Self::OverviewPointer => opened >= 1,
             Self::WindowSwitcher => opened >= 2,
         }
     }
@@ -304,6 +357,11 @@ impl Animation {
                 "Super let go opens the overview, whose windows move to their slots",
                 desktop.overview,
                 "",
+            ),
+            Self::OverviewPointer => (
+                "Super let go opens the overview, whose windows move to their slots",
+                desktop.overview,
+                "; the virtual pointer moved every millisecond through the passage and its tail",
             ),
             Self::WindowSwitcher => (
                 "Alt let go ends the switch, whose popup fades out",
@@ -333,8 +391,8 @@ enum Undriven {
         #[source]
         source: injection::Error,
     },
-    /// The virtual keyboard stayed.
-    #[error("the virtual keyboard was not taken away")]
+    /// The virtual keyboard, or the pointer, stayed.
+    #[error("the virtual devices were not taken away")]
     Kept(#[source] injection::Error),
 }
 
@@ -376,7 +434,7 @@ fn record(
 ) -> Record {
     Record {
         claim: animation.word().to_owned(),
-        requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
+        requirements: animation.requirements(),
         verdict,
         measures,
         evidence,
@@ -394,26 +452,40 @@ pub fn measured(
     animation: Animation,
     desktop: &Desktop,
     runs: u32,
-    drive: &mut (impl Typing + Recording),
+    drive: &mut (impl Typing + Recording + Pointing),
 ) -> Record {
     let failed = |verdict, why: String| record(animation, verdict, Vec::new(), vec![why]);
+    let unattached = |what: &str, error: &injection::Error| {
+        let verdict = if error.absent() {
+            Verdict::Unmet
+        } else {
+            Verdict::Invalid
+        };
+        failed(
+            verdict,
+            format!(
+                "the virtual {what} was not attached: {}",
+                atomos_error::said(error)
+            ),
+        )
+    };
     let node = match drive.attach_keyboard() {
         Ok(node) => node,
-        Err(error) => {
-            let verdict = if error.absent() {
-                Verdict::Unmet
-            } else {
-                Verdict::Invalid
-            };
-            return failed(
-                verdict,
-                format!(
-                    "the virtual keyboard was not attached: {}",
-                    atomos_error::said(&error)
-                ),
-            );
-        }
+        Err(error) => return unattached("keyboard", &error),
     };
+    if animation.moves_pointer()
+        && let Err(error) = drive.attach(Device::Pointer)
+    {
+        // The keyboard is taken away with it; what that answered is said
+        // after the pointer's refusal, which decides the verdict.
+        let mut refused = unattached("pointer", &error);
+        if let Err(kept) = drive.detach() {
+            refused
+                .evidence
+                .push(atomos_error::said(&Undriven::Kept(kept)));
+        }
+        return refused;
+    }
     let driven = driven(animation, desktop, runs, drive);
     let detached = drive.detach().map_err(Undriven::Kept);
     match driven.and_then(|texts| detached.map(|()| texts)) {
@@ -428,7 +500,7 @@ fn driven(
     animation: Animation,
     desktop: &Desktop,
     runs: u32,
-    drive: &mut (impl Typing + Recording),
+    drive: &mut (impl Typing + Recording + Pointing),
 ) -> Result<Vec<String>, Undriven> {
     let mut texts = Vec::new();
     for index in 1..=runs {
@@ -455,7 +527,7 @@ fn pressed(drive: &mut impl Typing, strokes: &[Stroke]) -> (usize, Result<(), in
 fn ran(
     animation: Animation,
     desktop: &Desktop,
-    drive: &mut (impl Typing + Recording),
+    drive: &mut (impl Typing + Recording + Pointing),
 ) -> Result<String, injection::Error> {
     drive.record(Blanks::Every)?;
     let (opened, opening) = pressed(drive, animation.opening());
@@ -464,20 +536,41 @@ fn ran(
             drive.pause(animation.settling());
             drive.mark(&Marker::Trigger(animation.word().to_owned()))
         })
-        .and_then(|()| pressed(drive, animation.starting()).1)
-        .map(|()| drive.pause(animation.duration(desktop) + TAIL));
+        .and_then(|()| pressed(drive, animation.starting()).1);
+    let keyed = started.is_ok();
+    let passed = started.and_then(|()| passage(animation, desktop, drive));
     let trace = drive.recorded();
     let mut closing = Vec::new();
-    if started.is_err() {
+    if !keyed {
         closing.extend_from_slice(animation.finishing(opened));
     }
-    if started.is_ok() || animation.toggled(opened) {
+    if keyed || animation.toggled(opened) {
         closing.extend_from_slice(animation.closing());
     }
     let (_, closed) = pressed(drive, &closing);
     drive.pause(REST);
-    let text = started.and(trace)?;
+    let text = passed.and(trace)?;
     closed.map(|()| text)
+}
+
+/// The animation's duration and [`TAIL`] waited out after its key; where
+/// it moves the pointer, as that many moves [`MOTION_GAP`] apart, each
+/// after its gap, up to the first refused.
+fn passage(
+    animation: Animation,
+    desktop: &Desktop,
+    drive: &mut impl Pointing,
+) -> Result<(), injection::Error> {
+    let lasting = animation.duration(desktop) + TAIL;
+    if !animation.moves_pointer() {
+        drive.pause(lasting);
+        return Ok(());
+    }
+    let moves = u32::try_from(lasting.as_micros() / MOTION_GAP.as_micros()).unwrap_or(u32::MAX);
+    (0..moves).try_for_each(|index| {
+        drive.pause(MOTION_GAP);
+        drive.step(index)
+    })
 }
 
 /// The runs' traces, `texts`, judged one by one and together.
@@ -606,9 +699,11 @@ mod tests {
     use atomos_frametrace::scene::Scene;
     use atomos_syscall::uinput::{KEY_LEFT_ALT, KEY_LEFT_META, KEY_TAB};
 
-    use super::{ATOMOS, Animation, Error, REQUIREMENTS, RUNS, desktop, measured, run};
+    use super::{
+        ATOMOS, Animation, Error, MOVING_REQUIREMENTS, REQUIREMENTS, RUNS, desktop, measured, run,
+    };
     use crate::command::Settings;
-    use crate::injection::{self, Blanks, Drive, Recording, Typing};
+    use crate::injection::{self, Blanks, Device, Drive, Pointing, Recording, Typing};
     use crate::machine::Machine;
     use crate::record::{Record, Verdict};
 
@@ -621,11 +716,15 @@ mod tests {
     }
 
     /// A machine the claim drives by script: each recording's trace taken
-    /// in turn, the `refused`th key press refused, and every call noted.
+    /// in turn, the `refused`th key press refused, the pointer's attaching
+    /// ending as `pointer` says and its step `refused_step` refused, and
+    /// every call noted.
     #[derive(Debug)]
     struct Keyed {
         traces: Vec<String>,
         attach: Attach,
+        pointer: Attach,
+        refused_step: Option<u32>,
         refused: Option<usize>,
         refuse_record: bool,
         refuse_detach: bool,
@@ -638,6 +737,8 @@ mod tests {
             Self {
                 traces,
                 attach: Attach::Read,
+                pointer: Attach::Read,
+                refused_step: None,
                 refused: None,
                 refuse_record: false,
                 refuse_detach: false,
@@ -678,6 +779,28 @@ mod tests {
             self.presses += 1;
             self.asked.push(format!("key {code} {pressed}"));
             if self.refused == Some(self.presses) {
+                return Err(injection::Error::Detached);
+            }
+            Ok(())
+        }
+    }
+
+    impl Pointing for Keyed {
+        fn attach(&mut self, device: Device) -> Result<String, injection::Error> {
+            self.asked.push(format!("attach {device:?}"));
+            match self.pointer {
+                Attach::Read => Ok("/dev/input/event23".to_owned()),
+                Attach::Unread => Err(injection::Error::Unread {
+                    node: "/dev/input/event23".to_owned(),
+                    bound: injection::ATTACHING,
+                }),
+                Attach::Nodeless => Err(injection::Error::NoNode("input10".to_owned())),
+            }
+        }
+
+        fn step(&mut self, index: u32) -> Result<(), injection::Error> {
+            self.asked.push(format!("step {index}"));
+            if self.refused_step == Some(index) {
                 return Err(injection::Error::Detached);
             }
             Ok(())
@@ -984,7 +1107,11 @@ mod tests {
             &[("17", "/usr/bin/bash"), ("2999", ATOMOS.compositor)],
         );
         assert_eq!(desktop(&machine), Ok(ATOMOS));
-        for animation in [Animation::Overview, Animation::WindowSwitcher] {
+        for animation in [
+            Animation::Overview,
+            Animation::OverviewPointer,
+            Animation::WindowSwitcher,
+        ] {
             assert_eq!(
                 animation.duration(&ATOMOS),
                 Duration::from_millis(u64::from(atomos_motion::MILLISECONDS))
@@ -1155,7 +1282,153 @@ mod tests {
         assert_eq!(
             record.evidence,
             [
-                "the virtual keyboard was not taken away: /sys/class/input/input9 names no event node"
+                "the virtual devices were not taken away: /sys/class/input/input9 names no event node"
+            ]
+        );
+    }
+
+    /// The moves a run of `overview-pointer` makes through its passage and
+    /// tail, 300 ms, each after its millisecond, as the script notes them.
+    fn moved(count: u32) -> Vec<String> {
+        (0..count)
+            .flat_map(|index| ["pause 1000".to_owned(), format!("step {index}")])
+            .collect()
+    }
+
+    /// Verifies: REQ-TEST-882, M22.721. Technique: scenario. Oracle:
+    /// specification (decision 0263, amended 2026-12-28).
+    ///
+    /// Positive: the overview with the pointer moving -- the pointer
+    /// attached beside the keyboard, and moved every millisecond from
+    /// Super's release through the passage and its tail, where the
+    /// overview's run waits -- is judged as the overview is, and holds
+    /// where every refresh of the passage has its frame; a blank without
+    /// one fails it. The plain overview attaches no pointer.
+    #[test]
+    fn the_overview_with_the_pointer_moving_moves_it_every_millisecond_through_its_passage() {
+        let mut keyed = Keyed::new(vec![trace(&[true; 16]); 2]);
+        let record = measured(Animation::OverviewPointer, &ATOMOS, 2, &mut keyed);
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(record.claim, "overview-pointer");
+        assert_eq!(
+            record.requirements,
+            [&REQUIREMENTS[..], &MOVING_REQUIREMENTS[..]].concat()
+        );
+        assert_eq!(measure(&record, "dropped"), Some(0));
+        assert_eq!(measure(&record, "duration"), Some(200_000_000));
+        let meta = stroke(KEY_LEFT_META);
+        let run: Vec<String> = [
+            vec![
+                "record Every".to_owned(),
+                meta[0].clone(),
+                "pause 0".to_owned(),
+                "mark Trigger(\"overview-pointer\")".to_owned(),
+                meta[1].clone(),
+            ],
+            moved(300),
+            vec![
+                "recorded".to_owned(),
+                meta[0].clone(),
+                meta[1].clone(),
+                "pause 1000000".to_owned(),
+            ],
+        ]
+        .concat();
+        let whole = [
+            vec!["attach".to_owned(), "attach Pointer".to_owned()],
+            run.clone(),
+            run,
+            vec!["detach".to_owned()],
+        ]
+        .concat();
+        assert_eq!(keyed.asked, whole);
+        assert!(
+            record.evidence[0].ends_with(
+                "decision 0257); the virtual pointer moved every millisecond through the passage and its tail"
+            ),
+            "{record:?}"
+        );
+        let mut plain = Keyed::new(vec![trace(&[true; 16])]);
+        measured(Animation::Overview, &ATOMOS, 1, &mut plain);
+        assert!(
+            !plain
+                .asked
+                .iter()
+                .any(|asked| asked.starts_with("attach P"))
+        );
+        assert!(!plain.asked.iter().any(|asked| asked.starts_with("step")));
+        let mut frames = vec![true; 16];
+        frames[6] = false;
+        let mut dropped = Keyed::new(vec![trace(&frames)]);
+        let record = measured(Animation::OverviewPointer, &ATOMOS, 1, &mut dropped);
+        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
+        assert_eq!(measure(&record, "dropped"), Some(1));
+    }
+
+    /// Verifies: REQ-TEST-823, REQ-TEST-882. Technique: decision-table,
+    /// fault-injection. Oracle: specification.
+    ///
+    /// No compositor takes the pointer: unmet; one sysfs names no node
+    /// for: invalid. Nothing is pressed or recorded either way, and the
+    /// keyboard is taken away; where that is refused too, it is said after
+    /// the pointer's refusal.
+    #[test]
+    fn a_pointer_not_attached_leaves_the_overview_unrun_and_the_keyboard_taken_away() {
+        let mut unread = Keyed::new(Vec::new());
+        unread.pointer = Attach::Unread;
+        let record = measured(Animation::OverviewPointer, &ATOMOS, 1, &mut unread);
+        assert_eq!(record.verdict, Verdict::Unmet);
+        assert_eq!(
+            record.evidence,
+            [
+                "the virtual pointer was not attached: no compositor said it took /dev/input/event23 within 10s"
+            ]
+        );
+        assert_eq!(unread.asked, ["attach", "attach Pointer", "detach"]);
+        let mut nodeless = Keyed::new(Vec::new());
+        nodeless.pointer = Attach::Nodeless;
+        nodeless.refuse_detach = true;
+        let record = measured(Animation::OverviewPointer, &ATOMOS, 1, &mut nodeless);
+        assert_eq!(record.verdict, Verdict::Invalid);
+        assert_eq!(
+            record.evidence,
+            [
+                "the virtual pointer was not attached: /sys/class/input/input10 names no event node",
+                "the virtual devices were not taken away: /sys/class/input/input9 names no event node"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-TEST-109, REQ-TEST-824, REQ-TEST-882. Technique:
+    /// fault-injection. Oracle: specification.
+    ///
+    /// A move refused half-way through the passage: the recording is still
+    /// stopped and the overview Super opened is left by the closing keys,
+    /// with no key let go twice; the claim is invalid.
+    #[test]
+    fn a_move_refused_in_the_passage_stops_the_recording_and_leaves_the_overview() {
+        let mut keyed = Keyed::new(vec![trace(&[true; 16])]);
+        keyed.refused_step = Some(1);
+        let record = measured(Animation::OverviewPointer, &ATOMOS, 3, &mut keyed);
+        assert_eq!(record.verdict, Verdict::Invalid);
+        assert_eq!(
+            record.evidence,
+            ["run 1 was not driven and recorded: no device is attached"]
+        );
+        let meta = stroke(KEY_LEFT_META);
+        assert_eq!(
+            keyed.asked[6..],
+            [
+                &meta[1],
+                "pause 1000",
+                "step 0",
+                "pause 1000",
+                "step 1",
+                "recorded",
+                &meta[0],
+                &meta[1],
+                "pause 1000000",
+                "detach",
             ]
         );
     }

@@ -461,6 +461,10 @@ pub struct Shown {
 struct Lines {
     clocks: Clocks,
     kept: Vec<String>,
+    /// The pointer's moves committed alone after they were left to a
+    /// frame, not yet in a line: each one's output's CRTC index and its
+    /// lead to its latch.
+    alone: Vec<(u32, i64)>,
 }
 
 /// Why a frame shown missed its first chance.
@@ -1074,6 +1078,7 @@ impl FrameRecord {
         self.lines = clocks.map(|clocks| Lines {
             clocks,
             kept: Vec::new(),
+            alone: Vec::new(),
         });
         said
     }
@@ -1127,7 +1132,26 @@ impl FrameRecord {
     /// detail is still asked for.
     fn settle(&mut self, detail: Option<&Detail>, settled: Settled) {
         if let (Some(lines), Some(detail)) = (self.lines.as_mut(), detail) {
-            lines.kept.push(line(detail, settled));
+            let (alone, others): (Vec<_>, Vec<_>) = std::mem::take(&mut lines.alone)
+                .into_iter()
+                .partition(|(output, _)| *output == detail.output);
+            lines.alone = others;
+            let leads: Vec<i64> = alone.into_iter().map(|(_, lead)| lead).collect();
+            lines.kept.push(line(detail, settled, &leads));
+        }
+    }
+
+    /// The pointer's move on the output at `index` was committed alone on
+    /// its cursor plane after it was left to a frame that did not take it,
+    /// `lead_us` before the latch it was committed for (decision 0289,
+    /// amended 2026-12-28): said in the next line of that output's frames,
+    /// where detail is asked for.
+    pub fn pointer_alone(&mut self, index: usize, lead_us: i64) {
+        let Some(output) = self.outputs.get(index).map(|output| output.crtc) else {
+            return;
+        };
+        if let Some(lines) = self.lines.as_mut() {
+            lines.alone.push((output, lead_us));
         }
     }
 

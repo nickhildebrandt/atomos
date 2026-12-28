@@ -295,3 +295,78 @@ and made framebuffers of the handles GBM holds for them there, one path
 for every GPU. No buffer is shared with the card by PRIME any more, and a
 cursor buffer has no DMA-BUF of its own to give (`CursorBuffer::share` and
 `CursorDevice::share` gone).
+
+## Amendment of 2026-12-28: a frame's time is its dispatch and its drawing's duration
+
+Block cursorcarry measured what the amendment of 2026-12-23 wrote down. The
+session told the plane `ready_time()` and `max_update_time_estimate_us()`
+together. That estimate is Clutter's whole one: the drawing's measured
+duration, the blank and a margin of a millisecond and more. The clock
+dispatches a frame by it at its presentation less the estimate, so the
+sum was the presentation itself. That is a blank after the latch, and
+`Step::Carried` never fired for a frame the clock dispatched by its estimate.
+
+The cost: the plane committed a move alone at its point, 2 ms before the
+latch, while the next frame was dispatched after that point. The frame
+then found its CRTC busy until the plane's flip and was shown a blank
+later. That happens where a frame's measured duration and the clock's
+risen margin together are under a millisecond, as for a client that draws
+little at each of its callbacks. Measured on the test's clock (the
+compositor's `tests/windows/carried.rs`, a head at 60 Hz with a blank of
+0.5 ms, a client drawing a frame at each callback for 200 ms):
+
+- frames that cost nothing: 7 shown of 11, the pointer at 125 or 1000 Hz;
+- half a millisecond: 10 of 11;
+- three milliseconds: all 11.
+
+In every case the clock's margin rose with the lost frames' lateness until
+they were dispatched before the plane's point. Over a minute it fell again,
+and the next such scene lost frames anew. The overview's passage lost none
+at any cost or rate: each of its frames is asked ahead and dispatched at
+the flip before it (`schedule_update_ahead`), long before the plane's point.
+
+What changes: the frame's time is its dispatch and the estimate of its
+drawing's duration alone (`FrameClock::max_update_duration_us`), the GPU
+included as D-7 asks. By the clock's own aim that time lies a margin
+before the latch of the blank the frame is for. A move is so left to every
+frame the clock dispatches for the latch ahead, as this decision's "A frame
+carries it" says. Measured the same way after the change, no frame is lost
+in any of the 18 runs: both scenes, three costs, the pointer still, at
+125 Hz and at 1000 Hz. A move waits at most for the frame's flip and the
+commit after it (`Step::Busy`), as before.
+
+The departure from R22.28 is unchanged: `Step::Carried` now fires where
+this decision meant it to. A frame drawn past its estimate takes the move
+past the latch with it, as written above. Holding every frame to the
+plane's point and committing both there (Mutter's KMS thread merges them
+at its deadline) was built and withdrawn by the same block. The amendment
+of 2026-12-24 ("Two points, not one") leaves that merge to the commit
+thread.
+
+What it leaves, until the commit thread: a move left to a frame whose
+dispatch then draws nothing (a client asked for its callback and
+committed no damage) is committed alone at once, as "A frame carries it"
+says, and that is now at the frame's dispatch -- the margin, a
+millisecond and more, and the drawing's estimate before the latch, and the timer's late
+waking after it -- where before every move went at the plane's point, 2 ms
+before it. The lead measured above missed the latch at 0.79 ms and about
+once in 400 commits at 1 ms, so such a move may be shown a refresh late
+-- 16.7 ms at 60 Hz -- now and then, where today's would not be. The
+model latches every commit made before the latch and cannot show a miss;
+it does show the lead (`tests/windows/carried.rs`, a client that asks
+for a callback at each one and draws nothing, the pointer at 1000 Hz):
+1 ms where its frames cost nothing, 1.5 ms at half a millisecond, the
+plane's own 2 ms from a millisecond on. The laptop's `pointer-latency`
+claim moves the pointer over a scene at rest, where no frame is asked
+and nothing changes, so no laptop figure exists yet.
+
+So such moves are counted, the coordinator's ruling of 2026-12-28 on the
+block's review: the plane tells a commit of its own after a move was
+left to a frame (`plan::State::is_left_to_a_frame`), the KMS screen
+reckons its lead to the latch from the CRTC's last blank, and the
+session counts it -- the statistics line's "moves committed alone after
+a frame was to carry them, their lead to the latch p50, the least" --
+and says it in the next frame record of its monitor, the field
+`pointer_alone_us` (decision 0225, amended 2026-12-28). The commit
+thread, which merges the plane into the frame's commit at the latch's
+deadline, ends it with the departure (M22.9's row names it).

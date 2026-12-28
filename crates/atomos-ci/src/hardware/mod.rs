@@ -122,7 +122,8 @@ commands:
   help               this
 
 claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
-        touchpad-latency, gestures, clicks, overview, window-switcher, files-resize,
+        touchpad-latency, gestures, clicks, overview, overview-pointer (the overview with
+        the pointer moved every millisecond), window-switcher, files-resize,
         files-resize-reference (GNOME Files, opened by its operator over the folder
         the claim lays out; --samples: their runs, given 70 s each and fifteen
         minutes besides unless --within says), typed-at-once and clicked-at-once
@@ -176,7 +177,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 40] = [
+pub const CLAIMS: [&str; 41] = [
     "suspend",
     "power",
     "thermal",
@@ -188,6 +189,7 @@ pub const CLAIMS: [&str; 40] = [
     "gestures",
     "clicks",
     "overview",
+    "overview-pointer",
     "window-switcher",
     "files-resize",
     "files-resize-reference",
@@ -640,7 +642,7 @@ pub enum Error {
     AppUntaken(&'static str),
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, app-starts, app-starts-uncached, app-searches, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate or undriven-graphics)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, overview-pointer, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, app-starts, app-starts-uncached, app-searches, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate or undriven-graphics)"
     )]
     Claim(String),
     /// A topic the harness does not capture.

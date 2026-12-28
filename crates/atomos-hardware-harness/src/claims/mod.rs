@@ -105,6 +105,9 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Clicks => clicks::run(machine, settings),
         Claim::PointerMotions => pointer_motions::run(machine, settings),
         Claim::Overview => animation::run(animation::Animation::Overview, machine, settings),
+        Claim::OverviewPointer => {
+            animation::run(animation::Animation::OverviewPointer, machine, settings)
+        }
         Claim::WindowSwitcher => {
             animation::run(animation::Animation::WindowSwitcher, machine, settings)
         }
@@ -164,6 +167,7 @@ mod tests {
             (Claim::Clicks, include_str!("clicks.rs")),
             (Claim::PointerMotions, include_str!("pointer_motions.rs")),
             (Claim::Overview, include_str!("animation.rs")),
+            (Claim::OverviewPointer, include_str!("animation.rs")),
             (Claim::WindowSwitcher, include_str!("animation.rs")),
             (Claim::FilesResize, include_str!("resize.rs")),
             (Claim::FilesResizeReference, include_str!("resize.rs")),

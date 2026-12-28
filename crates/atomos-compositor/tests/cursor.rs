@@ -330,30 +330,35 @@ fn told_before_the_dispatch(session: &mut Session<Planes>) -> (i64, Option<i64>)
     (ready, told[0])
 }
 
-/// Technique: a state the clock reaches before and after its first
-/// estimate, with a turn of the loop between a frame's asking and its
-/// dispatch. Oracle: porting record D-7's condition on the cursor plane --
-/// a move is left to a frame by when it is ready, its dispatch and the
-/// estimate of its drawing, the GPU's included, and to none while no
-/// estimate is made.
+/// Verifies: M22.721. Technique: a state the clock reaches before and
+/// after its first measurement, with a turn of the loop between a frame's
+/// asking and its dispatch. Oracle: porting record D-7's condition on the cursor plane as
+/// decision 0289 words it -- a move is left to a frame by when it is
+/// ready, its dispatch and the estimate of its drawing's duration, the
+/// GPU's included, and to none while nothing is measured --: not by the
+/// clock's whole estimate, whose blank and margin put every frame it
+/// dispatches at its presentation, after the latch, so that no frame ever
+/// carried a move (block cursorcarry).
 #[test]
 fn the_planes_are_told_when_a_frame_is_ready_not_when_it_is_dispatched() {
-    // Before any frame is shown, the clock has no estimate: no frame
+    // Before any frame is shown, the clock has measured nothing: no frame
     // carries a move.
     let mut session = Session::new(Planes::new(false), us(), None).expect("a session");
-    assert_eq!(session.clock().max_update_time_estimate_us(), None);
+    assert_eq!(session.clock().max_update_duration_us(), None);
     assert_eq!(told_before_the_dispatch(&mut session).1, None);
     // Frames shown: the move goes with the next by its dispatch and its
-    // estimate together.
+    // drawing's duration together.
     let mut world = planes(false);
-    let estimate = world
-        .session
-        .clock()
+    let clock = world.session.clock();
+    let duration = clock
+        .max_update_duration_us()
+        .expect("a duration from the frames shown");
+    let estimate = clock
         .max_update_time_estimate_us()
         .expect("an estimate from the frames shown");
-    assert!(estimate > 0);
+    assert!(duration < estimate, "{duration} of {estimate}");
     let (ready, told) = told_before_the_dispatch(&mut world.session);
-    assert_eq!(told, Some(ready + estimate));
+    assert_eq!(told, Some(ready + duration));
 }
 
 #[test]
