@@ -57,6 +57,8 @@ atomos-peer = { workspace = true }
 # The frames' work at a percentile, by the one definition of a quantile
 # (decision 0343).
 atomos-statistics = { workspace = true }
+# WCAG's contrast ratio on sRGB's one transfer function (§5d rule 28).
+atomos-srgb = { workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # options and output, on the thread GTK was started on (decision 0104).
 atomos-test-harness = { workspace = true }
