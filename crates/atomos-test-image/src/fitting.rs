@@ -82,6 +82,14 @@ pub enum Fitting {
     /// The test's copy of the vault, under a passphrase of the run's own,
     /// over the one the image carries (Q-170).
     Vault,
+    /// The certificates a version is admitted by
+    /// ([`atomos_image::admission::SIGNERS`]) over the image's own: the
+    /// project's, and the one of the run's own key, which signs what the
+    /// test makes of an image -- so that atomos Setup and the updater of a
+    /// test's machine admit a UKI the test made as they admit one the
+    /// project signed (roadmap M8.51). In the test's layer alone: an image
+    /// that ships names the key it was signed with, never a run's.
+    Signers,
     /// The access points of the WLANs the image joins, stood for on the
     /// kernel's simulated radios (decision 0243).
     Radios,
@@ -121,7 +129,7 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Breaking,
         Self::Console,
         Self::KernelLogUnlimited,
@@ -133,6 +141,7 @@ impl Fitting {
         Self::UpdatesSaid,
         Self::VaultOpenedLate,
         Self::Vault,
+        Self::Signers,
         Self::Radios,
         Self::SetupStandIn,
         Self::Laid,
@@ -158,6 +167,7 @@ impl Fitting {
             Self::UpdatesSaid => "decision 0098",
             Self::VaultOpenedLate => "decision 0032",
             Self::Vault => "Q-170",
+            Self::Signers => "roadmap M8.51",
             Self::Radios => "decision 0243",
             Self::SetupStandIn => "decision 0258, decision 0094",
             Self::Laid => "roadmap M4.69",
@@ -182,6 +192,7 @@ impl Fitting {
             | Self::UpdatesSaid
             | Self::VaultOpenedLate
             | Self::Vault
+            | Self::Signers
             | Self::Radios
             | Self::SetupStandIn
             | Self::Laid
@@ -209,6 +220,7 @@ impl Fitting {
             | Self::UpdatesSaid
             | Self::VaultOpenedLate
             | Self::Vault
+            | Self::Signers
             | Self::Radios
             | Self::SetupStandIn
             | Self::Laid
@@ -254,6 +266,12 @@ pub struct TestFitting<'a> {
     /// instead ([`Fitting::Vault`]): the operator's under a passphrase of
     /// the run's own.
     pub vault: Option<&'a str>,
+    /// The certificates, in PEM, of the keys a version the machine is
+    /// handed may be signed with, laid over the image's own list
+    /// ([`Fitting::Signers`]): the project's, and the run's own key's,
+    /// which signs what the test makes of an image. None leaves the
+    /// image's list as it ships.
+    pub signers: Option<&'a str>,
     /// The WLANs the image joins, whose access points the test stands for
     /// ([`Fitting::Radios`]).
     pub aired: &'a [Aired<'a>],
@@ -300,6 +318,7 @@ impl std::fmt::Debug for TestFitting<'_> {
             .field("breaking", &self.breaking)
             .field("short_periods", &self.short_periods)
             .field("vault", &self.vault.map(|_| "the test's copy"))
+            .field("signers", &self.signers.map(str::len))
             .field("aired", &self.aired)
             .field("setup", &self.setup.is_some())
             .field(
@@ -327,6 +346,7 @@ impl<'a> TestFitting<'a> {
             breaking: false,
             short_periods: false,
             vault: None,
+            signers: None,
             aired: &[],
             setup: None,
             provisioning: None,
@@ -681,13 +701,14 @@ mod tests {
             Fitting::UpdatesSaid => 8,
             Fitting::VaultOpenedLate => 9,
             Fitting::Vault => 10,
-            Fitting::Radios => 11,
-            Fitting::SetupStandIn => 12,
-            Fitting::Laid => 13,
-            Fitting::Fixtures => 14,
-            Fitting::Measured => 15,
-            Fitting::CommandLine => 16,
-            Fitting::Policy => 17,
+            Fitting::Signers => 11,
+            Fitting::Radios => 12,
+            Fitting::SetupStandIn => 13,
+            Fitting::Laid => 14,
+            Fitting::Fixtures => 15,
+            Fitting::Measured => 16,
+            Fitting::CommandLine => 17,
+            Fitting::Policy => 18,
         }
     }
 
@@ -794,8 +815,8 @@ mod tests {
             shown,
             "TestFitting { daemon: 8 bytes, fixtures: [Fixture { to: \"/srv/import/key.pem\", \
              mode: 600, content: 25 bytes }], breaking: false, short_periods: false, vault: \
-             Some(\"the test's copy\"), aired: [], setup: false, provisioning: None, \
-             updates_said: false, laid: [], measured: [] }"
+             Some(\"the test's copy\"), signers: None, aired: [], setup: false, provisioning: \
+             None, updates_said: false, laid: [], measured: [] }"
         );
         let entries = [
             crate::layer::Entry {

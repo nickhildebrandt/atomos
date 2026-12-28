@@ -137,11 +137,18 @@ they are. Its kernel command line adds the serial console, the journal
 on that console, and every record of the kernel's audit in its log, the
 printk rate limit off. After the image's own archive comes an
 archive of the test's parts, which `atomos-init` lays over the root: the
-test daemon, the claims it reads and its unit.
+test daemon, the claims it reads and its unit. Among them is the list of
+certificates a version is admitted by. It names the project's certificate
+and the one of the run's own key, which signs the image made for a test. So
+atomos Setup and the updater on the machine admit what the test made, as
+they admit what the project signed. An image that ships names only the
+project's key.
 
 The image made for a test is kept in the cache, under `tests/`, named by the
-SHA-256 of the image and the daemon's, and made again only when it is not
-there. It is never placed beside the image. It is kept for as long as the
+SHA-256 of the image, the daemon's and the certificates it names, and made
+again only when it is not there. The run's own key is new each run, so a
+run makes the image once and its later boots of the image use the kept
+one. It is never placed beside the image. It is kept for as long as the
 image it was made from is there, and collected like anything else in the
 cache once it is not: see [the build cache](the-build-cache.md).
 

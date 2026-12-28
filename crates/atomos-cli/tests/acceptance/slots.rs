@@ -66,6 +66,7 @@ use crate::common::fixtures;
 use minimum::{minimum_counted_to, minimum_kept, minimum_taken_away};
 
 pub(crate) use chosen::started_into_once_the_version_before_was_chosen;
+pub(crate) use unlike::spoiled_past_its_parity;
 
 /// What the second build adds, so that its system is another, with another
 /// root hash and other partitions.
@@ -632,6 +633,12 @@ pub(crate) enum Update {
     /// a dataset its stop destroys -- which the version after meets on
     /// trial.
     BeforeLaying(&'static [(&'static str, &'static str)]),
+    /// Its UKI signed by another project's db key
+    /// (`atomos_testkit::secure_boot::ANOTHER`), its record holding that
+    /// one, and the publisher's keys naming that key's certificate beside
+    /// the project's, so that `atomos publish` pushes it: what the machine
+    /// admits not and never writes (roadmap M8.51).
+    Foreign,
 }
 
 /// What the hypervisor hands `slotted`, of the project in `at`'s `first`,
@@ -908,7 +915,7 @@ fn updated_from(
     let (laid_before, laid_over) = match update {
         Update::LaidOver(files) => (none, files),
         Update::BeforeLaying(files) => (files, none),
-        Update::AsBuilt | Update::Spoiled => (none, none),
+        Update::AsBuilt | Update::Spoiled | Update::Foreign => (none, none),
     };
     let fitted_as = |breaking, laid_over| Fitted {
         pushed: true,
@@ -936,8 +943,10 @@ fn updated_from(
     );
     let disk = laid_by(laying, (at, (slotted, &first)), (&fitted, &before), sector);
     let image = publishable(&second, &tested, false);
-    if update == Update::Spoiled {
-        spoiled_past_its_parity(&image);
+    match update {
+        Update::AsBuilt | Update::LaidOver(_) | Update::BeforeLaying(_) => {}
+        Update::Spoiled => spoiled_past_its_parity(&image),
+        Update::Foreign => unlike::published_foreign(&image, &tested, &second),
     }
     Updated {
         disk,
@@ -962,19 +971,6 @@ pub(crate) fn updated_on_a_pool(at: &Path, update: Update, slotted: [&Slotted; 2
         (&versions()[1], Size::Bytes512, Laying::ByTheInstaller),
         slotted,
     )
-}
-
-/// The version published from `image` spoiled past its parity, its record
-/// holding the spoiled system: what an administrator publishes and never
-/// starts ([`Update::Spoiled`]).
-pub(crate) fn spoiled_past_its_parity(image: &Path) {
-    let system_at = image.with_extension("root.raw");
-    let mut system = std::fs::read(&system_at).expect("the system");
-    for byte in &mut system {
-        *byte ^= 0xff;
-    }
-    std::fs::write(&system_at, &system).expect("the system spoiled");
-    held_by_its_record(image, "root", &system);
 }
 
 /// A machine of `at` a generation behind: on a disk, the first version;
@@ -2994,3 +2990,9 @@ mod minimum;
 // CONTRIBUTING.md §5d rule 10).
 #[path = "slots_chosen.rs"]
 mod chosen;
+
+// A version published unlike as it was built: spoiled past its parity, or
+// signed by another project's db key (split from this file,
+// CONTRIBUTING.md §5d rule 10).
+#[path = "slots_unlike.rs"]
+mod unlike;

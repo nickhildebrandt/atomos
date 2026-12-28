@@ -2326,11 +2326,15 @@ inherited from the workspace, each by the crate it is:
   `atomos install --beside` writes another system's ESP with it. The lower
   crate holds what both need, as `atomos-pools-model` reads a partition
   table by PID 1's reader; `atomos-init` never depends on the image crate but in its
-  tests. `atomos-modules` reads the commands the updater's units keep the
-  minimum version and the ledger's anchor in the TPM with, and the partition
-  types its udev rules link the slots by (decisions 0078, 0097) -- pure
-  functions and data -- so that the units the `updates` module writes and
-  the program they run are one description.
+  tests. It depends on `atomos-update-interface` for the one form of a
+  version (`is_version`), which the admission of a UKI (roadmap M8.51,
+  `atomos_image::admission`) holds the version of its signed `.osrel` to, as
+  the updater and `atomos publish` hold theirs: pure data, with nothing of
+  the workspace beneath it. `atomos-modules` reads the commands the
+  updater's units keep the minimum version and the ledger's anchor in the
+  TPM with, and the partition types its udev rules link the slots by
+  (decisions 0078, 0097) -- pure functions and data -- so that the units the
+  `updates` module writes and the program they run are one description.
 - `atomos-attestation` depends on `atomos-image` -- the one extend of a
   PCR, the SHA-256 bank's identifier and the reader of the Secure Boot
   databases' signature lists -- and on `atomos-cryptography`, and on
@@ -2367,14 +2371,15 @@ inherited from the workspace, each by the crate it is:
   from the build side. It runs on the target, in atomos Setup, as the
   `setup` module's service asks it.
 - `atomos-update` depends on `atomos-image` -- the reader of a partition
-  table udev's `slot-of` reads the boot disk's with, the slots' names, and
-  the reader of a UKI's command line, pure functions with no process and no
-  file system -- on `atomos-vault`, whose reader of keys and signatures
-  checks an update's manifest, on `atomos-cryptography`, whose SHA-256
-  checks its parts, on `atomos-init`, whose reader of systemd-boot's
-  variables PID 1 reads the entry it started with, and whose one reader of
-  a boot's state on trial PID 1 decides its start again by, on
-  `atomos-ledger`, whose
+  table udev's `slot-of` reads the boot disk's with, the slots' names, the
+  reader of a UKI's command line, and the admission of a UKI, which atomos
+  Setup admits by too, pure functions with no process and no file system but
+  the running image's certificates read -- on `atomos-vault`, whose reader
+  of keys and signatures checks an update's manifest, on
+  `atomos-cryptography`, whose SHA-256 checks its parts, on `atomos-init`,
+  whose reader of systemd-boot's variables PID 1 reads the entry it started
+  with, and whose one reader of a boot's state on trial PID 1 decides its
+  start again by, on `atomos-ledger`, whose
   protocol holds the brake's ledger to its anchor in the TPM, on
   `atomos-brake`, whose count and judgement of a publish's acts it
   executes, on `atomos-hardware`, whose one comparison judges what a

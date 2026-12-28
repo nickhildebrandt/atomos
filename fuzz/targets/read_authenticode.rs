@@ -24,8 +24,8 @@
 use atomos_image::{authenticode, pe};
 
 /// What a signature covers, in order and joined.
-fn covered(unsigned: &authenticode::Unsigned) -> Vec<u8> {
-    unsigned.covered().flatten().copied().collect()
+fn covered<'a>(ranges: impl Iterator<Item = &'a [u8]>) -> Vec<u8> {
+    ranges.flatten().copied().collect()
 }
 
 /// One run: the input read as a signed image, and as one to sign.
@@ -37,7 +37,7 @@ fn exercise(data: &[u8]) {
                 panic!("signed, and its headers refused");
             };
             assert!(signature.len() + 8 <= data.len());
-            let before = covered(&unsigned);
+            let before = covered(unsigned.covered());
             let again = unsigned.signed(&signature).expect("no larger than it was");
             // Every byte accounted for: signed again, the same file but for
             // its checksum, which no signature covers.
@@ -47,7 +47,7 @@ fn exercise(data: &[u8]) {
             assert_eq!(again[checksum + 4..], data[checksum + 4..]);
             let (apart, found) = authenticode::signed(&again).expect("signed again");
             assert_eq!(found, signature);
-            assert_eq!(covered(&apart), before);
+            assert_eq!(covered(apart.covered()), before);
         }
         Err(error) => {
             let _ = error.to_string();
@@ -56,11 +56,11 @@ fn exercise(data: &[u8]) {
     match authenticode::unsigned(data.to_vec()) {
         Ok(unsigned) => {
             assert!(headers.is_ok(), "signable, and its headers refused");
-            let before = covered(&unsigned);
+            let before = covered(unsigned.covered());
             let signed = unsigned.signed(b"a SignedData").expect("small");
             let (apart, found) = authenticode::signed(&signed).expect("signed");
             assert_eq!(found, b"a SignedData");
-            assert_eq!(covered(&apart), before);
+            assert_eq!(covered(apart.covered()), before);
         }
         Err(error) => {
             let _ = error.to_string();

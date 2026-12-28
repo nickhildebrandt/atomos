@@ -632,9 +632,10 @@ messages! {
         subject: "An update is refused for its signature",
         explanation: "The manifest pushed is not written: its signature does not hold, it is \
                       not signed by an administrator of the project, or it is signed with \
-                      other schemes than an update is taken signed with. Nothing is wrong \
-                      with the machine, which keeps the version it runs. The entry says \
-                      which.",
+                      other schemes than an update is taken signed with; or the UKI it \
+                      brings is not one the project's key signed as atomos signs, or says \
+                      no version in what is signed. Nothing is wrong with the machine, \
+                      which keeps the version it runs. The entry says which.",
         remedy: "Publish the version with `atomos publish`, signed by an administrator the \
                  machine admits; where nobody of the project pushed it, find who holds a way \
                  to the receiver.",

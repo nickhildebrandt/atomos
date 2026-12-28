@@ -158,6 +158,10 @@ pub enum Error {
         crate::release::FILE
     )]
     Unversioned,
+    /// The certificates the image names as its project's, which a version
+    /// is admitted by (roadmap M8.51), not read.
+    #[error(transparent)]
+    Signers(#[from] atomos_image::admission::Unread),
     /// No image named.
     #[error(
         "/usr/lib/os-release says no IMAGE_ID: this machine was not started from an atomos \
@@ -354,6 +358,18 @@ impl Machine {
     fn text(&self, relative: &str) -> Result<String, Error> {
         let path = self.path(relative);
         std::fs::read_to_string(&path).map_err(|source| Error::Read { path, source })
+    }
+
+    /// The certificates of the keys the running image names as its
+    /// project's ([`atomos_image::admission::SIGNERS`]), each believed: what
+    /// a UKI is admitted to be written by (roadmap M8.51), read from the
+    /// root dm-verity verifies, never from beside the UKI.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Signers`].
+    pub fn signers(&self) -> Result<atomos_image::signed_data::Vouching, Error> {
+        Ok(atomos_image::admission::signers(&self.root)?)
     }
 
     /// The floor the image carries ([`atomos_hardware::requirements::FLOOR_IN_IMAGE`]):

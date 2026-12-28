@@ -1433,6 +1433,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-init",
+ "atomos-update-interface",
  "hex",
  "thiserror",
  "zstd",

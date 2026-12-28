@@ -358,6 +358,11 @@ pub enum Error {
     #[error("stating the version in the image's os-release")]
     Stated(#[source] Box<rootfs::Error>),
 
+    /// The certificate of the key the build signs with could not be laid
+    /// into the image (roadmap M8.51).
+    #[error("laying the db certificate the image's UKIs are believed by into the image")]
+    Signers(#[source] Box<rootfs::Error>),
+
     /// The atomos Manual could not be laid where every app's Help opens
     /// it (M12.16).
     #[error("laying the atomos Manual into the image, where Help opens it: {0}")]
@@ -726,6 +731,18 @@ fn versioned(asked: Option<&str>, upstream: &Asked) -> Result<String, Error> {
         .ok_or(Error::Unversioned)
 }
 
+/// The certificate of the key `signer`, which signs the UKI, laid in the
+/// root dm-verity holds: what the running system admits a version by
+/// (roadmap M8.51).
+///
+/// # Errors
+///
+/// [`Error::Signers`]: what the root refused.
+fn signers_laid(rootfs: &mut Rootfs, signer: &crate::secure_boot::Signer) -> Result<(), Error> {
+    deliver::signers(rootfs, signer.certificate_pem())
+        .map_err(|error| Error::Signers(Box::new(error)))
+}
+
 /// The version -- the moment of the build's inputs `upstream`, or the one
 /// `asked` -- and the digest of what the image declares of whom its machine
 /// trusts and how it brakes, stated in the root's `os-release`, and so in
@@ -796,6 +813,7 @@ fn held(
         (delivery.version, &assembled.upstream),
         &mut assembled.rootfs,
     )?;
+    signers_laid(&mut assembled.rootfs, delivery.signer)?;
 
     // The last moment at which every rule of the audit can be asked: every
     // step has run, the vault is in, and dpkg's database, which a rule reads,

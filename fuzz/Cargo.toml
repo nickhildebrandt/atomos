@@ -1200,6 +1200,10 @@ name = "read_authenticode"
 path = "targets/read_authenticode.rs"
 
 [[bin]]
+name = "admit_uki"
+path = "targets/admit_uki.rs"
+
+[[bin]]
 name = "read_pppoe_frame"
 path = "targets/read_pppoe_frame.rs"
 

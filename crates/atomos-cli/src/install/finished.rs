@@ -229,10 +229,10 @@ fn signed_by(
             certificate: None,
         });
     };
-    let vouching = atomos_engine::secure_boot::Vouching::new(&text)
+    let vouching = atomos_image::signed_data::Vouching::read_pem(&text)
         .with_context(|| format!("{}", certificate.display()))?;
     for (path, bytes) in [(&file.path, &uki), (&loader.path, &loader_bytes)] {
-        vouching.vouches_for(bytes).with_context(|| {
+        vouching.vouched(bytes).with_context(|| {
             format!(
                 "{} is not one the db key of {} signed, and nothing has been written",
                 path.display(),

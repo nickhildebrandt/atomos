@@ -1211,7 +1211,7 @@ proptest::proptest! {
             image[at] = value;
         }
         if let Ok((apart, found)) = atomos_image::authenticode::signed(&image) {
-            let again = apart.signed(&found).expect("no larger than it was");
+            let again = apart.signed(found).expect("no larger than it was");
             let checksum = OPTIONAL + 64;
             proptest::prop_assert_eq!(again.len(), image.len());
             proptest::prop_assert_eq!(&again[..checksum], &image[..checksum]);

@@ -193,40 +193,76 @@ fn placed(sector: sector::Size) -> [(u64, u64); 5] {
     ]
 }
 
-/// A minimal PE image of `sections`, each its name and its bytes, in
-/// their order: what the writer reads a UKI's signed sections from. Its
-/// optional header is PE32+'s fields and no data directory, the least an
-/// image file has (Microsoft's PE format, "Optional Header (Image Only)":
-/// every image file has one).
-pub(crate) fn uki_of(sections: &[(&str, &[u8])]) -> Vec<u8> {
-    // The optional header's PE32+ fields: 112 bytes, its magic first.
-    const OPTIONAL: usize = 112;
-    const TABLE: usize = 0x58 + OPTIONAL;
+/// A PE32+ image of `sections`, each its name and its bytes, in their
+/// order, with the optional header and the data directories a signature's
+/// table is named in: what the writer reads a UKI's signed sections from,
+/// unsigned.
+pub(crate) fn unsigned_uki_of(sections: &[(&str, &[u8])]) -> Vec<u8> {
+    const PE: usize = 0x40;
+    const OPTIONAL: usize = PE + 24;
+    const OPTIONAL_SIZE: usize = 240;
+    const TABLE: usize = OPTIONAL + OPTIONAL_SIZE;
     const ENTRY: usize = 40;
-    let mut image = vec![0u8; TABLE + ENTRY * sections.len()];
-    image[..2].copy_from_slice(b"MZ");
-    image[0x3C..0x40].copy_from_slice(&0x40u32.to_le_bytes());
-    image[0x40..0x44].copy_from_slice(b"PE\0\0");
+    let headers = (TABLE + ENTRY * sections.len()).next_multiple_of(0x200);
+    let mut image = vec![0u8; headers];
+    let put = |image: &mut Vec<u8>, at: usize, bytes: &[u8]| {
+        image[at..at + bytes.len()].copy_from_slice(bytes);
+    };
+    put(&mut image, 0, b"MZ");
+    put(
+        &mut image,
+        0x3C,
+        &u32::try_from(PE).expect("small").to_le_bytes(),
+    );
+    put(&mut image, PE, b"PE\0\0");
+    put(&mut image, PE + 4, &0x8664u16.to_le_bytes());
     let count = u16::try_from(sections.len()).expect("few");
-    image[0x46..0x48].copy_from_slice(&count.to_le_bytes());
-    let optional = u16::try_from(OPTIONAL).expect("small");
-    image[0x54..0x56].copy_from_slice(&optional.to_le_bytes());
-    image[0x58..0x5A].copy_from_slice(&0x20Bu16.to_le_bytes());
+    put(&mut image, PE + 6, &count.to_le_bytes());
+    put(
+        &mut image,
+        PE + 20,
+        &u16::try_from(OPTIONAL_SIZE).expect("small").to_le_bytes(),
+    );
+    put(&mut image, OPTIONAL, &0x20Bu16.to_le_bytes());
+    put(
+        &mut image,
+        OPTIONAL + 60,
+        &u32::try_from(headers).expect("small").to_le_bytes(),
+    );
+    // Sixteen data directories, the certificate table's among them.
+    put(&mut image, OPTIONAL + 108, &16u32.to_le_bytes());
     for (index, (name, bytes)) in sections.iter().enumerate() {
         let entry = TABLE + ENTRY * index;
-        image[entry..entry + name.len()].copy_from_slice(name.as_bytes());
+        put(&mut image, entry, name.as_bytes());
         let length = u32::try_from(bytes.len()).expect("short");
-        image[entry + 8..entry + 12].copy_from_slice(&length.to_le_bytes());
-        image[entry + 16..entry + 20].copy_from_slice(&length.to_le_bytes());
+        put(&mut image, entry + 8, &length.to_le_bytes());
+        put(&mut image, entry + 16, &length.to_le_bytes());
         let at = u32::try_from(image.len()).expect("short");
-        image[entry + 20..entry + 24].copy_from_slice(&at.to_le_bytes());
+        put(&mut image, entry + 20, &at.to_le_bytes());
         image.extend_from_slice(bytes);
     }
     image
 }
 
-/// A minimal PE image whose one section is a `.cmdline` of `line`, and no
-/// `.osrel`: a UKI that says no version.
+/// `uki` signed with `key`, as a build signs one (Authenticode).
+pub(crate) fn signed_with(uki: Vec<u8>, key: &atomos_testkit::secure_boot::DbKey) -> Vec<u8> {
+    atomos_image::signed_data::Signatory::of(&key.certificate)
+        .expect("a db certificate")
+        .signed(uki, &key.key)
+        .expect("signed")
+}
+
+/// A UKI of `sections`, signed with the project's key, whose certificate
+/// every machine of the tests names (`atomos_image::admission::SIGNERS`).
+pub(crate) fn uki_of(sections: &[(&str, &[u8])]) -> Vec<u8> {
+    signed_with(
+        unsigned_uki_of(sections),
+        &atomos_testkit::secure_boot::PROJECT,
+    )
+}
+
+/// A UKI whose one section is a `.cmdline` of `line`, and no `.osrel`: a
+/// UKI that says no version.
 pub(crate) fn uki(line: &str) -> Vec<u8> {
     uki_of(&[(".cmdline", line.as_bytes())])
 }
@@ -246,13 +282,28 @@ pub(crate) fn os_release(version: &str, declared: &Declared) -> String {
 /// declares `declared`, as the build makes one: its command line names the
 /// root hash, its `.osrel` says the version and carries the declaration's
 /// digest -- by the one maker of a test's UKIs, an entry systemd-boot makes
-/// of it ([`atomos_testkit::uki`]).
+/// of it ([`atomos_testkit::uki`]) -- signed with the project's key, as the
+/// build signs it ([`signed_as_built`]).
 pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared) -> Vec<u8> {
     let line = format!(
         "roothash={} systemd.verity_root_options=superblock=false",
         hex::encode(root_hash)
     );
-    atomos_testkit::uki::with_release(&os_release(version, declared), &line)
+    signed_as_built(atomos_testkit::uki::with_release(
+        &os_release(version, declared),
+        &line,
+    ))
+}
+
+/// `uki`, one of [`atomos_testkit::uki`]'s, signed with the project's key
+/// as a build signs one: its stub's optional header first says its sixteen
+/// data directories, the certificate table's among them, which the maker's
+/// stub leaves uncounted (`NumberOfRvaAndSizes`, 108 bytes into the
+/// optional header at 152), and with none an image has no place for a
+/// signature.
+fn signed_as_built(mut uki: Vec<u8>) -> Vec<u8> {
+    uki[152 + 108..152 + 112].copy_from_slice(&16u32.to_le_bytes());
+    signed_with(uki, &atomos_testkit::secure_boot::PROJECT)
 }
 
 /// The UKI of the version that runs, [`RUNNING`]: its `.osrel` says the
@@ -825,6 +876,12 @@ impl Machine {
         // which an update wrote (decision 0097).
         self.ledger_holding(RUNNING);
         self.write(&format!("efi/{}", disk::boot_image(RUNNING)), running_uki());
+        // The certificate of its project's key, as the build lays it into
+        // the image: what a version pushed is admitted by (roadmap M8.51).
+        self.write(
+            atomos_image::admission::SIGNERS.trim_start_matches('/'),
+            atomos_testkit::secure_boot::PROJECT.pem(),
+        );
         // The system it was verified against, as the kernel shows the
         // identifier atomos-init made the verified root with.
         self.booted(&RUNNING_ROOT);

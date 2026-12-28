@@ -76,7 +76,7 @@ RuntimeDirectory=atomos-setup
 RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
 ReadWritePaths=/sys/firmware/efi/efivars
-ReadOnlyPaths=/efi /usr/lib/atomos/installation
+ReadOnlyPaths=/efi /usr/lib/atomos/installation /usr/lib/atomos/secure-boot-db.pem
 TimeoutStartSec=2h
 
 # Decided by atomos, not by the service (§12).

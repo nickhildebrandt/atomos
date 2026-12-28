@@ -15,7 +15,9 @@
 //! by the machine's own receiver, nothing written; and clients without an
 //! administrator's certificate -- one that speaks no TLS, one whose
 //! certificate a key the machine does not admit issued -- refused at the
-//! handshake, before the receiver reads a byte of theirs. Each boots a
+//! handshake, before the receiver reads a byte of theirs; and a version
+//! whose UKI another project's key signed, refused before anything is
+//! written (roadmap M8.51). Each boots a
 //! machine of `acceptance::slots`, the image it ends on breaking each of
 //! its claims once it asked them all (Q-230).
 
@@ -596,6 +598,41 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     assert!(receivers >= 2, "{receivers} receivers for two publications");
     held_with_the_updater(&said, &["updates:slot"]);
     broke_as_it_should(&said, &[]);
+}
+
+#[test]
+fn a_uki_another_project_signed_is_refused_before_anything_is_written() {
+    // Roadmap M8.51, decision 0078 as amended 2026-12-27: the version
+    // pushed is the project's in every way the push checks -- its manifest
+    // signed by the administrator, its UKI the one the record holds -- but
+    // its UKI is signed by another project's db key. The writer admits the
+    // UKI by the db certificates the image it runs names, before the first
+    // byte of the slot: refused, saying what it found, nothing written,
+    // nothing started again. Technique: breaker. Oracle: what the
+    // publication says the machine answered, the console's count of
+    // versions written, and the machine running on.
+    let at = workspace();
+    let update = updated(&at, Update::Foreign);
+    let Started { machine, port } = update.started(&at);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
+    assert!(!published, "{publication}");
+    assert!(
+        publication.contains(&format!("flipped refused {}", update.after))
+            && publication.contains("signed by another project's key"),
+        "{publication}"
+    );
+    let again = starting(&update.before);
+    let later = plain(
+        &machine
+            .try_waiting_for(Timeout::Answer.duration(), |said| {
+                let said = plain(said);
+                writes_said(&said) > 0 || said.matches(&again).count() > 1
+            })
+            .unwrap_or_else(|unheard| unheard.said),
+    );
+    assert_eq!(writes_said(&later), 0, "{}", tail(&later));
+    assert_eq!(later.matches(&again).count(), 1, "{}", tail(&later));
 }
 
 /// Seconds since 1970, now.
