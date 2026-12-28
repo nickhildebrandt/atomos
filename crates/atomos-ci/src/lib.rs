@@ -39,6 +39,7 @@
 //! stage's set each, their skips judged by the list ([`rules`], [`skips`]),
 //! the secrets scan ([`secrets`]), the manual's style by Vale ([`style`]),
 //! the doc tests, the fuzz targets' corpora replayed ([`replay`]), the
+//! mutants of the commits' changes of the core ([`mutation`]), the
 //! generated bindings to C libraries held to their generator ([`binding`]),
 //! the `contract` stage's audit of the one crate that chooses cryptography
 //! ([`cryptography`]), its job of the toolchain's currency ([`toolchain`])
@@ -147,6 +148,7 @@ pub mod listing;
 pub mod machine;
 pub mod model;
 pub(crate) mod modes;
+pub mod mutation;
 pub mod obsolete;
 pub mod oracle_tools;
 pub mod orphans;

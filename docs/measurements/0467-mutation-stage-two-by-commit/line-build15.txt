@@ -1,0 +1,370 @@
+vm: atomos-build15 (load/core 1.75, promised/core 2.25, cold)
+vm: installing bindgen-cli 0.73.2 as <account> into ~/.cargo/atomos-pins/bindgen-cli-0.73.2 on atomos-build15
+     Ignored package `bindgen-cli v0.73.2` is already installed, use --force to override
+warning: be sure to add `~/.cargo/atomos-pins/bindgen-cli-0.73.2/bin` to your PATH to be able to run the installed binaries
+vm: develop lists no package netsniff-ng tcpdump tshark nghttp2-client; this run did not set it up on atomos-build15 and does not know whether it is there (dpkg -s on the host says); if it is missing, it is the coordinator's to install
+host-packages: atomos-build15 has all 97 package(s) considered of /srv/work/slots/<slot>/cache/atomos-host-packages/tmp.ihLYyMNaMn/ci/tools.tsv
+vm: load per core at the start: 1.64 of 64 cores; the run's memory bound: 256735719424 (atomos-mutationeverywhere2-run-20261227T235606-2002532.slice)
+vm: the crate registry filled for the lock files
+MEASURE 2026-12-27 22:57:20 UTC host cores 64 memory 251 GiB
+MEASURE 2026-12-27 22:57:20 UTC load 105.25 93.13 123.41; memory available 216 GiB
+MEASURE 2026-12-27 22:58:24 UTC load 72.48 85.58 118.73; memory available 210 GiB
+MEASURE 2026-12-27 22:58:24 UTC line-before start
+MEASURE 2026-12-27 22:59:18 UTC line-before exit=1 seconds=54
+MEASURE 2026-12-27 22:59:18 UTC load 65.87 81.95 115.77; memory available 208 GiB
+LOG-BEGIN line-before
+The stages named · 1 step
+   [1/1] mutation/mutants                                                        failed after 16.4 s
+  FAIL  the lines of the core changed since 2290c94b4fa3e129419f980014962b0cb801a17e: 517 mutants, which at 8 copies need up to 140 min, more than the 90 min the stage may take: not judged, so not passed -- a block whose change of the core is this large is cut into blocks
+error: the lines of the core changed since 2290c94b4fa3e129419f980014962b0cb801a17e: 517 mutants, which at 8 copies need up to 140 min, more than the 90 min the stage may take: not judged, so not passed -- a block whose change of the core is this large is cut into blocks
+┌─ The stages named ───────────────────────────────────────────────────────────────────────────────┐
+│ mutation/mutants                                                                                 │
+│ failed: it ended with status 1: the lines of the core changed since                              │
+│ 2290c94b4fa3e129419f980014962b0cb801a17e: 517 mutants, which at 8 copies need up to 140 min,     │
+│ more than the 90 min the stage may take: not judged, so not pass                                 │
+│                      16.4 s  16.2 s of the processor                                             │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+error: the pipeline failed at mutation/mutants: it ended with status 1: the lines of the core changed since 2290c94b4fa3e129419f980014962b0cb801a17e: 517 mutants, which at 8 copies need up to 140 min, more than the 90 min the stage may take: not judged, so not pass; its log is above, and in /srv/work/slots/<slot>/me2m6/line/target/ci/1798412338-3869818; rerun it alone with: cargo xtask ci mutation
+LOG-END line-before
+MEASURE 2026-12-27 22:59:18 UTC load 65.87 81.95 115.77; memory available 208 GiB
+MEASURE 2026-12-27 22:59:18 UTC line-after start
+MEASURE 2026-12-28 00:03:28 UTC line-after exit=1 seconds=3850
+MEASURE 2026-12-28 00:03:28 UTC load 260.44 172.29 147.09; memory available 213 GiB
+LOG-BEGIN line-after
+The stages named · 1 step
+note: the caller's variables, as the jobs take them:
+note: ATOMOS_AFFECTED_BASE=2290c94b4fa3e129419f980014962b0cb801a17e  the commit the commit and feature tiers compare with, which sets the crates they take as affected (default: where the branch parted from develop)
+note: set for a block judged for its own change, from the base its gate names
+note: ATOMOS_MUTATION_RECORD=/srv/work/slots/<slot>/me2m6/line.record  the gate's record of the mutation stage's verdicts, which the stage takes a unit as judged from where it holds the unit's key, and writes each verdict that caught every mutant to (default: none, every unit run)
+note: set for a gate, which keeps the record where no commit reaches
+        0a55f1c0dae refactor(config)!: no rule asks what kind of machine this is: 8 copies of the checkout, each its shard, within 12 min
+        08b6681a122 feat(security)!: no file of an image raises a privilege: 8 copies of the checkout, each its shard, within 34 min
+Found 0 mutants to test
+ WARN No mutants found under the active filters
+Found 0 mutants to test
+ WARN No mutants found under the active filters
+Found 1 mutant to test
+Found 1 mutant to test
+Found 12 mutants to test
+Found 0 mutants to test
+ WARN No mutants found under the active filters
+Found 1 mutant to test
+Found 11 mutants to test
+Found 12 mutants to test
+Found 11 mutants to test
+Found 11 mutants to test
+Found 0 mutants to test
+ WARN No mutants found under the active filters
+Found 12 mutants to test
+Found 11 mutants to test
+Found 11 mutants to test
+Found 1 mutant to test
+ok       Unmutated baseline in 115s build + 273s test
+ INFO Auto-set test timeout to 1369s
+ok       Unmutated baseline in 92s build + 298s test
+ INFO Auto-set test timeout to 1492s
+ok       Unmutated baseline in 82s build + 308s test
+ INFO Auto-set test timeout to 1541s
+1 mutant tested in 7m: 1 unviable
+ WARN No mutants were viable: perhaps there is a problem with building in a scratch directory. Look in mutants.out/log/* for more information.
+ok       Unmutated baseline in 110s build + 284s test
+ INFO Auto-set test timeout to 1422s
+1 mutant tested in 7m: 1 caught
+ok       Unmutated baseline in 85s build + 361s test
+ INFO Auto-set test timeout to 1808s
+1 mutant tested in 7m: 1 caught
+ok       Unmutated baseline in 123s build + 327s test
+ INFO Auto-set test timeout to 1638s
+ok       Unmutated baseline in 123s build + 328s test
+ INFO Auto-set test timeout to 1645s
+ok       Unmutated baseline in 125s build + 326s test
+ INFO Auto-set test timeout to 1634s
+ok       Unmutated baseline in 125s build + 326s test
+ INFO Auto-set test timeout to 1635s
+ok       Unmutated baseline in 93s build + 358s test
+ INFO Auto-set test timeout to 1794s
+1 mutant tested in 8m: 1 caught
+        aac9ff2b847 feat(attestation): PCR 7 is predicted from a verified event log alone: 8 copies of the checkout, each its shard, within 68 min
+ok       Unmutated baseline in 142s build + 359s test
+ INFO Auto-set test timeout to 1800s
+Found 29 mutants to test
+Found 29 mutants to test
+Found 28 mutants to test
+Found 29 mutants to test
+Found 29 mutants to test
+Found 29 mutants to test
+Found 29 mutants to test
+Found 29 mutants to test
+ok       Unmutated baseline in 24s build + 0s test
+ INFO Auto-set test timeout to 20s
+ok       Unmutated baseline in 23s build + 0s test
+ INFO Auto-set test timeout to 20s
+ok       Unmutated baseline in 24s build + 0s test
+ INFO Auto-set test timeout to 20s
+ok       Unmutated baseline in 23s build + 0s test
+ INFO Auto-set test timeout to 20s
+ok       Unmutated baseline in 33s build + 0s test
+ INFO Auto-set test timeout to 20s
+ok       Unmutated baseline in 32s build + 0s test
+ INFO Auto-set test timeout to 20s
+ok       Unmutated baseline in 32s build + 0s test
+ INFO Auto-set test timeout to 20s
+ok       Unmutated baseline in 32s build + 0s test
+ INFO Auto-set test timeout to 20s
+29 mutants tested in 88s: 24 caught, 5 unviable
+29 mutants tested in 87s: 23 caught, 6 unviable
+28 mutants tested in 2m: 24 caught, 4 unviable
+29 mutants tested in 2m: 23 caught, 6 unviable
+29 mutants tested in 2m: 26 caught, 3 unviable
+29 mutants tested in 2m: 27 caught, 2 unviable
+29 mutants tested in 2m: 23 caught, 6 unviable
+29 mutants tested in 2m: 25 caught, 4 unviable
+        aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: 8 copies of the checkout, each its shard, within 58 min
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 23 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+MISSED   crates/atomos-engine/src/sandbox/tree.rs:607:13: replace != with == in laid in 65s build + 60s test
+11 mutants tested in 18m: 10 caught, 1 unviable
+11 mutants tested in 18m: 10 caught, 1 unviable
+11 mutants tested in 18m: 10 caught, 1 unviable
+11 mutants tested in 18m: 10 caught, 1 unviable
+12 mutants tested in 18m: 10 caught, 2 unviable
+11 mutants tested in 18m: 11 caught
+12 mutants tested in 21m: 1 missed, 9 caught, 2 unviable
+ok       Unmutated baseline in 398s build + 231s test
+ INFO Auto-set test timeout to 1156s
+ok       Unmutated baseline in 405s build + 234s test
+ INFO Auto-set test timeout to 1171s
+ok       Unmutated baseline in 407s build + 234s test
+ INFO Auto-set test timeout to 1175s
+ok       Unmutated baseline in 404s build + 234s test
+ INFO Auto-set test timeout to 1175s
+ok       Unmutated baseline in 470s build + 217s test
+ INFO Auto-set test timeout to 1087s
+ok       Unmutated baseline in 469s build + 217s test
+ INFO Auto-set test timeout to 1088s
+ok       Unmutated baseline in 473s build + 215s test
+ INFO Auto-set test timeout to 1077s
+ok       Unmutated baseline in 471s build + 217s test
+ INFO Auto-set test timeout to 1086s
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+MISSED   crates/atomos-modules/src/systemd/sayable.rs:432:48: replace + with - in unsayable_effects in 64s build + 84s test
+24 mutants tested in 41m: 20 caught, 4 unviable
+23 mutants tested in 43m: 1 missed, 20 caught, 2 unviable
+24 mutants tested in 46m: 22 caught, 2 unviable
+24 mutants tested in 47m: 21 caught, 3 unviable
+24 mutants tested in 48m: 22 caught, 2 unviable
+24 mutants tested in 48m: 23 caught, 1 unviable
+24 mutants tested in 51m: 24 caught
+24 mutants tested in 51m: 24 caught
+   [1/1] mutation/mutants                                                   failed after 64 min 09 s
+  FAIL  ba6bb52f17b test(testkit): a file is held busy by its holder alone: no mutant to test
+  FAIL  d91e4364bd9 test(wireguard): the test's tunnel comes from the build's own profile: no mutant to test
+  FAIL  cargo-mutants did not come to a result: cargo-mutants ran past 2040 s and was ended: 08b6681a122 feat(security)!: no file of an image raises a privilege: its change of the core
+  FAIL  0a55f1c0dae refactor(config)!: no rule asks what kind of machine this is: its change of the core: 3 caught, 0 by running out of time, 1 unviable, 0 survived
+  FAIL  0a55f1c0dae refactor(config)!: no rule asks what kind of machine this is: every mutant caught; its verdict is kept in the gate's record
+  FAIL  aac9ff2b847 feat(attestation): PCR 7 is predicted from a verified event log alone: its change of the core: 195 caught, 0 by running out of time, 36 unviable, 0 survived
+  FAIL  aac9ff2b847 feat(attestation): PCR 7 is predicted from a verified event log alone: every mutant caught; its verdict is kept in the gate's record
+  FAIL  9faaee5eebf feat(ci): the mutation run covers the whole workspace: no mutant to test
+  FAIL  a mutant survived its crate's tests (§7, decision 0059): crates/atomos-modules/src/systemd/sayable.rs:432:48: replace + with - in unsayable_effects -- write the test that tells it from the code, or, where no test can, write it into .cargo/mutants.toml with the proof why
+  FAIL  aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: its change of the core: 176 caught, 0 by running out of time, 14 unviable, 1 survived
+error: 2 of the 7 commit(s) that changed the core failed: cargo-mutants did not come to a result: cargo-mutants ran past 2040 s and was ended: 08b6681a122 feat(security)!: no file of an image raises a privilege: its change of the core; 1 mutant(s) survived the tests: aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: its change of the core
+┌─ The stages named ───────────────────────────────────────────────────────────────────────────────┐
+│ mutation/mutants  failed: it ended      64 min 09 s  973 min 40 s of the processor               │
+│                   with status 1: 2 of                                                            │
+│                   the 7 commit(s) that                                                           │
+│                   changed the core                                                               │
+│                   failed:                                                                        │
+│                   cargo-mutants did                                                              │
+│                   not come to a                                                                  │
+│                   result:                                                                        │
+│                   cargo-mutants ran                                                              │
+│                   past 2040 s and was                                                            │
+│                   ended: 08b6681a122                                                             │
+│                   feat(security)!: no                                                            │
+│                   file of an image                                                               │
+│                   raises a                                                                       │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: the run itself took 3849.1 s of the clock, and its jobs spent 58420.8 s of the processor together: a time measured around the run counts what was done before and after it too
+error: the pipeline failed at mutation/mutants: it ended with status 1: 2 of the 7 commit(s) that changed the core failed: cargo-mutants did not come to a result: cargo-mutants ran past 2040 s and was ended: 08b6681a122 feat(security)!: no file of an image raises a; its log is above, and in /srv/work/slots/<slot>/me2m6/line/target/ci/1798412358-3913871; rerun it alone with: cargo xtask ci mutation
+LOG-END line-after
+MEASURE 2026-12-28 00:03:28 UTC line record: 2 verdict(s)
+MEASURE 2026-12-28 00:03:29 UTC load 260.44 172.29 147.09; memory available 213 GiB
+MEASURE 2026-12-28 00:03:29 UTC line-again start
+MEASURE 2026-12-28 01:03:56 UTC line-again exit=1 seconds=3627
+MEASURE 2026-12-28 01:03:56 UTC load 110.79 149.27 201.48; memory available 223 GiB
+LOG-BEGIN line-again
+The stages named · 1 step
+note: the caller's variables, as the jobs take them:
+note: ATOMOS_AFFECTED_BASE=2290c94b4fa3e129419f980014962b0cb801a17e  the commit the commit and feature tiers compare with, which sets the crates they take as affected (default: where the branch parted from develop)
+note: set for a block judged for its own change, from the base its gate names
+note: ATOMOS_MUTATION_RECORD=/srv/work/slots/<slot>/me2m6/line.record  the gate's record of the mutation stage's verdicts, which the stage takes a unit as judged from where it holds the unit's key, and writes each verdict that caught every mutant to (default: none, every unit run)
+note: set for a gate, which keeps the record where no commit reaches
+        08b6681a122 feat(security)!: no file of an image raises a privilege: 8 copies of the checkout, each its shard, within 34 min
+Found 11 mutants to test
+Found 12 mutants to test
+Found 12 mutants to test
+Found 11 mutants to test
+Found 11 mutants to test
+Found 12 mutants to test
+Found 11 mutants to test
+Found 11 mutants to test
+        aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: 8 copies of the checkout, each its shard, within 58 min
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 24 mutants to test
+Found 23 mutants to test
+ok       Unmutated baseline in 222s build + 595s test
+ INFO Auto-set test timeout to 2978s
+ok       Unmutated baseline in 205s build + 613s test
+ INFO Auto-set test timeout to 3067s
+ok       Unmutated baseline in 218s build + 601s test
+ INFO Auto-set test timeout to 3006s
+ok       Unmutated baseline in 217s build + 603s test
+ INFO Auto-set test timeout to 3017s
+ok       Unmutated baseline in 227s build + 593s test
+ INFO Auto-set test timeout to 2970s
+ok       Unmutated baseline in 227s build + 596s test
+ INFO Auto-set test timeout to 2982s
+ok       Unmutated baseline in 212s build + 708s test
+ INFO Auto-set test timeout to 3545s
+ok       Unmutated baseline in 212s build + 713s test
+ INFO Auto-set test timeout to 3568s
+ok       Unmutated baseline in 212s build + 717s test
+ INFO Auto-set test timeout to 3587s
+ok       Unmutated baseline in 222s build + 716s test
+ INFO Auto-set test timeout to 3583s
+ok       Unmutated baseline in 224s build + 722s test
+ INFO Auto-set test timeout to 3611s
+ok       Unmutated baseline in 225s build + 723s test
+ INFO Auto-set test timeout to 3616s
+ok       Unmutated baseline in 226s build + 723s test
+ INFO Auto-set test timeout to 3616s
+ok       Unmutated baseline in 255s build + 784s test
+ INFO Auto-set test timeout to 3924s
+ok       Unmutated baseline in 256s build + 788s test
+ INFO Auto-set test timeout to 3942s
+MISSED   crates/atomos-engine/src/sandbox/tree.rs:607:13: replace != with == in laid in 44s build + 80s test
+11 mutants tested in 22m: 10 caught, 1 unviable
+11 mutants tested in 22m: 10 caught, 1 unviable
+11 mutants tested in 22m: 10 caught, 1 unviable
+11 mutants tested in 23m: 10 caught, 1 unviable
+11 mutants tested in 23m: 11 caught
+12 mutants tested in 29m: 1 missed, 9 caught, 2 unviable
+12 mutants tested in 31m: 11 caught, 1 unviable
+ERROR interrupted
+ERROR scenario execution internal error err=interrupted phase=Build
+Error: interrupted
+24 mutants tested in 46m: 20 caught, 4 unviable
+24 mutants tested in 51m: 22 caught, 2 unviable
+24 mutants tested in 51m: 21 caught, 3 unviable
+24 mutants tested in 52m: 22 caught, 2 unviable
+24 mutants tested in 53m: 23 caught, 1 unviable
+24 mutants tested in 54m: 24 caught
+24 mutants tested in 54m: 24 caught
+   [1/1] mutation/mutants                                                   failed after 60 min 23 s
+  FAIL  ba6bb52f17b test(testkit): a file is held busy by its holder alone: no mutant to test
+  FAIL  d91e4364bd9 test(wireguard): the test's tunnel comes from the build's own profile: no mutant to test
+  FAIL  cargo-mutants did not come to a result: cargo-mutants ran past 2040 s and was ended: 08b6681a122 feat(security)!: no file of an image raises a privilege: its change of the core
+  FAIL  0a55f1c0dae refactor(config)!: no rule asks what kind of machine this is: the gate's record holds its verdict at the key its tree gives: 3 caught, 0 by running out of time, 1 unviable -- not run again
+  FAIL  aac9ff2b847 feat(attestation): PCR 7 is predicted from a verified event log alone: the gate's record holds its verdict at the key its tree gives: 195 caught, 0 by running out of time, 36 unviable -- not run again
+  FAIL  9faaee5eebf feat(ci): the mutation run covers the whole workspace: no mutant to test
+  FAIL  cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: its change of the core
+error: 2 of the 7 commit(s) that changed the core failed: cargo-mutants did not come to a result: cargo-mutants ran past 2040 s and was ended: 08b6681a122 feat(security)!: no file of an image raises a privilege: its change of the core; cargo-mutants did not come to a result: cargo-mutants ran past 3480 s and was ended: aaecc4077ab feat(modules): one manifest a program, and its unit derived from it: its change of the core
+┌─ The stages named ───────────────────────────────────────────────────────────────────────────────┐
+│ mutation/mutants  failed: it ended      60 min 23 s  834 min 43 s of the processor               │
+│                   with status 1: 2 of                                                            │
+│                   the 7 commit(s) that                                                           │
+│                   changed the core                                                               │
+│                   failed:                                                                        │
+│                   cargo-mutants did                                                              │
+│                   not come to a                                                                  │
+│                   result:                                                                        │
+│                   cargo-mutants ran                                                              │
+│                   past 2040 s and was                                                            │
+│                   ended: 08b6681a122                                                             │
+│                   feat(security)!: no                                                            │
+│                   file of an image                                                               │
+│                   raises a                                                                       │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: the run itself took 3623.7 s of the clock, and its jobs spent 50083.2 s of the processor together: a time measured around the run counts what was done before and after it too
+error: the pipeline failed at mutation/mutants: it ended with status 1: 2 of the 7 commit(s) that changed the core failed: cargo-mutants did not come to a result: cargo-mutants ran past 2040 s and was ended: 08b6681a122 feat(security)!: no file of an image raises a; its log is above, and in /srv/work/slots/<slot>/me2m6/line/target/ci/1798416209-3486210; rerun it alone with: cargo xtask ci mutation
+LOG-END line-again
+MEASURE 2026-12-28 01:03:56 UTC load 110.79 149.27 201.48; memory available 223 GiB
+MEASURE 2026-12-28 01:03:56 UTC block-after start
+vm: stopping the scopes this run started: atomos-mutation-atomos-mutants-eMTeGp-1.scope atomos-mutation-atomos-mutants-eMTeGp-5.scope atomos-mutation-atomos-mutants-eMTeGp-2.scope atomos-mutation-atomos-mutants-eMTeGp-6.scope atomos-mutation-atomos-mutants-eMTeGp-3.scope atomos-mutation-atomos-mutants-eMTeGp-7.scope atomos-mutation-atomos-mutants-eMTeGp-0.scope atomos-mutation-atomos-mutants-eMTeGp-4.scope
+vm: the unit was stopped
+vm: load per core at the end: 2.60
+vm-run: atomos-mutationeverywhere2 on atomos-build15: nice -n 19 bash -c set -u
+S=/srv/work/slots/$(id -un)/me2m6
+B=2290c94b4fa3e129419f980014962b0cb801a17e
+T=0161b42ad31c538e9ac2a05b67fc735499dbc3f2
+K=aaecc4077ab05d8f32b0109f5c397922e532ebc2
+KP=9faaee5eebf8da1a422a3e20f646ac274e382988
+stamp() { echo "MEASURE $(date -u '+%F %T') UTC $*"; }
+loads() { stamp "load $(cut -d' ' -f1-3 /proc/loadavg); memory available $(awk '/MemAvailable/ { print int($2 / 1048576) " GiB" }' /proc/meminfo)"; }
+stamp "host cores $(nproc) memory $(awk '/MemTotal/ { print int($2 / 1048576) " GiB" }' /proc/meminfo)"
+loads
+rm -rf -- "$S" "/srv/work/slots/$(id -un)/me2m4" "/srv/work/slots/$(id -un)/me2m5"
+mkdir -p "$S" || exit 1
+cargo build --locked --quiet --profile tooling -p atomos-xtask || { stamp "the new driver did not build"; exit 1; }
+cp -- "$CARGO_TARGET_DIR/tooling/atomos-xtask" "$S/new-driver" || exit 1
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+git clone --quiet --shared --no-checkout "$common" "$S/line" || exit 1
+cd "$S/line" || exit 1
+export CARGO_TARGET_DIR=$S/line/target
+measure() {
+    label=$1
+    within=$2
+    shift 2
+    loads
+    stamp "$label start"
+    start=$(date +%s)
+    timeout "$within" "$@" > "$S/$label.log" 2>&1
+    code=$?
+    end=$(date +%s)
+    stamp "$label exit=$code seconds=$((end - start))"
+    loads
+    echo "LOG-BEGIN $label"
+    grep -v -E '^\s*(Compiling|Checking|Downloaded|Downloading|Fresh|Blocking|Updating|Locking|Adding)\b' "$S/$label.log"
+    echo "LOG-END $label"
+}
+# Every crate the lock files of the commits $1..$2 name, fetched while the
+# network may be reached: a job reads the registry offline, and the VM filled
+# it for the worktree's own lock files alone.
+fetched() {
+    for commit in $(git rev-list --reverse "$1..$2"); do
+        git checkout -q --force --detach "$commit"
+        cargo fetch --locked -q || stamp "cargo fetch failed at $commit"
+    done
+}
+# The line of seventeen, foldq's, 2290c94b4f..0161b42ad3, and the block
+# aaecc4077ab against its parent: each with the driver before and after,
+# on this one VM; the line again with the verdicts its first run kept.
+fetched "$B" "$T"
+git checkout -q --force --detach "$T"
+measure line-before 600 env ATOMOS_AFFECTED_BASE=$B cargo xtask ci mutation
+: > "$S/line.record"
+measure line-after 9000 env ATOMOS_AFFECTED_BASE=$B ATOMOS_MUTATION_RECORD=$S/line.record "$S/new-driver" ci mutation
+stamp "line record: $(wc -l < "$S/line.record") verdict(s)"
+measure line-again 5400 env ATOMOS_AFFECTED_BASE=$B ATOMOS_MUTATION_RECORD=$S/line.record "$S/new-driver" ci mutation
+fetched "$KP" "$K"
+git checkout -q --force --detach "$K"
+: > "$S/block.record"
+measure block-after 4200 env ATOMOS_AFFECTED_BASE=$KP ATOMOS_MUTATION_RECORD=$S/block.record "$S/new-driver" ci mutation
+stamp "block record: $(wc -l < "$S/block.record") verdict(s)"
+measure block-before 4200 env ATOMOS_AFFECTED_BASE=$KP cargo xtask ci mutation
+stamp "done; disk $(df -h --output=used,avail "$S" | tail -1)"
+cd / && rm -rf -- "$S" exited 143
+exited 143
