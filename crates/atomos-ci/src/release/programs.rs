@@ -1214,10 +1214,14 @@ mod tests {
         for asset in &manifest.assets {
             if let Some(program) = asset
                 .source
-                .strip_prefix("target/release/")
+                .as_deref()
+                .and_then(|source| source.strip_prefix("target/release/"))
                 .filter(|path| !path.contains('/'))
             {
-                packaged.insert((program.to_owned(), asset.destination.clone()));
+                packaged.insert((
+                    program.to_owned(),
+                    asset.destination.clone().unwrap_or_default(),
+                ));
             }
         }
         let shipped: BTreeSet<(String, String)> = the_set()

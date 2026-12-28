@@ -87,10 +87,6 @@ const SCHEMA: &str = "schema";
 /// Where a release's programs are built.
 const RELEASE: &str = "target/release/";
 
-/// The rule the manifests are read for: decision 0069's, the Debian
-/// package a release is.
-const RULE: &str = "decision 0069";
-
 /// The table's sets of programs, as its derivation writes them.
 const SETS: [&str; 4] = ["desktop", "beside", "tested", "none"];
 
@@ -309,19 +305,22 @@ fn built(tree: &Tree) -> Result<Built, Unread> {
 /// Every program the Debian package of `tree` ships, in its assets' order:
 /// each asset under `target/release/` that is a program of the workspace's.
 ///
+/// The assets are `crates/atomos-cli`'s, as the workspace's one reader of
+/// a manifest reads them, the one that reads every manifest here.
+///
 /// # Errors
 ///
-/// A manifest is no TOML, an asset names a program no package builds, or
-/// the assets name none.
+/// That manifest is not there, a manifest cannot be read, an asset names a
+/// program no package builds, or the assets name none.
 pub fn assets(tree: &Tree) -> Result<Vec<Program>, Unread> {
     let built = built(tree)?;
     let assets = built
         .assets
         .as_deref()
-        .ok_or_else(|| Unread::File(format!("{CLI} is not there ({RULE})")))?;
+        .ok_or_else(|| Unread::File(format!("{CLI} is not there")))?;
     let mut shipped = Vec::new();
     for asset in assets {
-        let source = asset.source.as_str();
+        let source = asset.source.as_deref().unwrap_or_default();
         let Some(name) = source
             .strip_prefix(RELEASE)
             .filter(|name| !name.contains('/'))
@@ -344,7 +343,7 @@ pub fn assets(tree: &Tree) -> Result<Vec<Program>, Unread> {
             kind,
             profile: PROFILE.to_owned(),
             schema: built.schemas.contains(package),
-            directory: Some(installed_in(&asset.destination)),
+            directory: asset.destination.as_deref().map(installed_in),
         });
     }
     if shipped.is_empty() {
