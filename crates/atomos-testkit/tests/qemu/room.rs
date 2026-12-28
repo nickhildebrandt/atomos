@@ -60,7 +60,15 @@ fn a_run_s_room_is_held_to_what_its_control_group_lets_it_take() {
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            // The image holds this very test: its init is the test's own
+            // program, 215 MB with its debug data, which the firmware and
+            // the stub hold several times over while they load the UKI.
+            // Measured on build12 (2026-12-28): 832 MiB and less never
+            // started ("Failed to load initrd: 0x8000000000000009"), 896
+            // one time in two, 960 and more did there, and 1024 failed
+            // twice in the looks of 2026-12-28: what the firmware takes
+            // varies from boot to boot. Twice that is room.
+            memory: machine::mebibytes(2048),
             reboot: machine::Reboot::Ends,
             disks: vec![booted_from(&disk)],
             ..described(&at)
