@@ -31,8 +31,10 @@ use std::ffi::OsString;
 use std::sync::OnceLock;
 
 use anyhow::{Error, anyhow};
+use atomos_gettext::Message;
 use atomos_https::Proxy;
 use atomos_oci::fetch::{Fetcher, Scheduler, Settings, Totals};
+use atomos_quantity_notation::{Notation, Stored};
 
 /// The one scheduler, made when the first build asks for it.
 static SHARED: OnceLock<Scheduler> = OnceLock::new();
@@ -196,20 +198,23 @@ fn through(settings: &Settings, address: &str) -> Option<String> {
         .map(ToString::to_string)
 }
 
+/// A count of the files fetched.
+const FILES: Message = Message::counted("%s file", "%s files");
+
+/// A count of the connections open at once.
+const CONNECTIONS: Message = Message::counted("%s connection", "%s connections");
+
 /// What `totals` come to, and the proxies `settings` name.
 fn said(totals: Totals, settings: Option<&Settings>) -> String {
-    let plural = |count: usize, one: &str, many: &str| {
-        format!("{count} {}", if count == 1 { one } else { many })
-    };
     let mut said = if totals.files == 0 {
         "nothing, every file at hand".to_owned()
     } else {
         format!(
             "{}, {} in {}, at most {} at once{}",
-            plural(totals.files, "file", "files"),
-            atomos_output::size(totals.bytes),
+            FILES.english_counted(totals.files as u64),
+            Stored(totals.bytes).written(&Notation::ENGLISH),
             atomos_output::duration(totals.busy),
-            plural(totals.peak, "connection", "connections"),
+            CONNECTIONS.english_counted(totals.peak as u64),
             match totals.resumed {
                 0 => String::new(),
                 resumed => format!(", {resumed} resumed"),
@@ -403,7 +408,7 @@ mod tests {
         };
         assert_eq!(
             said(one, None),
-            "1 file, 3 B in 0.0 s, at most 1 connection at once"
+            "1 file, 3\u{a0}B in 0.0 s, at most 1 connection at once"
         );
         let more = atomos_oci::fetch::Totals {
             files: 366,
@@ -414,7 +419,7 @@ mod tests {
         };
         assert_eq!(
             said(more, Some(&Settings::default())),
-            "366 files, 442.9 MiB in 0.0 s, at most 16 connections at once, 2 resumed"
+            "366 files, 464\u{a0}MB in 0.0 s, at most 16 connections at once, 2 resumed"
         );
         assert_eq!(
             summary(nothing).split(';').next(),

@@ -63,7 +63,7 @@ fn it_says_what_the_file_means_rather_than_what_it_says() {
         said.contains("untagged, and the socket answers to this name"),
         "a socket of no VLAN is its network: {said}"
     );
-    assert!(said.contains("2 disk(s), created here"), "{said}");
+    assert!(said.contains("2 disks, created here"), "{said}");
     assert!(said.contains("\u{2502} Layout    0e5c1d2b"), "{said}");
 }
 
@@ -267,5 +267,5 @@ fn the_installed_fixture_s_settings_say_their_machine() {
         said.contains("untagged, and the socket answers to this name"),
         "{said}"
     );
-    assert!(said.contains("1 disk(s), created here"), "{said}");
+    assert!(said.contains("1 disk, created here"), "{said}");
 }

@@ -33,6 +33,7 @@ use anyhow::{Context as _, Error};
 use atomos_image::sector;
 use atomos_installer::device::Onto;
 use atomos_output::{Output, Summary};
+use atomos_quantity_notation::{Notation, Stored};
 
 use super::{Asked, Installed, asked, not_the_build};
 use crate::install::finished;
@@ -400,8 +401,8 @@ fn written(
         "Size".to_owned(),
         format!(
             "{} to the machine, of which the file takes {}, the rest holes",
-            atomos_output::size(disk),
-            atomos_output::size(stored)
+            Stored(disk).written(&Notation::ENGLISH),
+            Stored(stored).written(&Notation::ENGLISH)
         ),
     ]);
     summary.row([
@@ -411,7 +412,13 @@ fn written(
         } else {
             pools
                 .iter()
-                .map(|pool| format!("{} of {}", pool.name, atomos_output::size(pool.bytes)))
+                .map(|pool| {
+                    format!(
+                        "{} of {}",
+                        pool.name,
+                        Stored(pool.bytes).written(&Notation::ENGLISH)
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(", ")
         },
@@ -1082,11 +1089,8 @@ mod tests {
             summary.row(["Laid out in", laid]);
             summary.row([
                 "Size".to_owned(),
-                format!(
-                    "{} to the machine, of which the file takes {}, the rest holes",
-                    atomos_output::size(21 << 30),
-                    atomos_output::size(300 << 20)
-                ),
+                "22.5\u{a0}GB to the machine, of which the file takes 315\u{a0}MB, the rest holes"
+                    .to_owned(),
             ]);
             summary.row(["Pools".to_owned(), pools.to_owned()]);
             summary.row(["Took", &atomos_output::duration(std::time::Duration::ZERO)]);
@@ -1096,7 +1100,7 @@ mod tests {
             said(Size::Bytes512, &pools),
             expected(
                 "512-byte sectors, as a hypervisor presents a disk unless it is told otherwise",
-                &format!("data:1 of {}", atomos_output::size(1 << 30))
+                "data:1 of 1.1\u{a0}GB"
             )
         );
         assert_eq!(

@@ -17,6 +17,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use atomos_gettext::Message;
+
 use crate::limits::{Limit, Scope};
 
 /// A class of security-critical acts: what is counted together.
@@ -144,6 +146,43 @@ impl Class {
                  taken"
             }
             Self::Containment => "a machine, device or network contained",
+        }
+    }
+
+    /// `count` of its acts, with its noun in the count's plural: "1
+    /// publication", "3 administrator grants".
+    #[must_use]
+    pub fn counted(self, count: u64) -> String {
+        self.acts().english_counted(count)
+    }
+
+    /// A count of its acts, as a message whose plural the count chooses.
+    const fn acts(self) -> Message {
+        match self {
+            Self::AdministratorGrants => {
+                Message::counted("%s administrator grant", "%s administrator grants")
+            }
+            Self::AdministratorRemovals => {
+                Message::counted("%s administrator removal", "%s administrator removals")
+            }
+            Self::Publications => Message::counted("%s publication", "%s publications"),
+            Self::DeviceAdmissions => {
+                Message::counted("%s device admission", "%s device admissions")
+            }
+            Self::DeviceLocks => Message::counted("%s device lock", "%s device locks"),
+            Self::CertificateRevocations => {
+                Message::counted("%s certificate revocation", "%s certificate revocations")
+            }
+            Self::ShellAccess => Message::counted("%s shell access", "%s shell accesses"),
+            Self::SecretReads => Message::counted("%s secret read", "%s secret reads"),
+            Self::SecretChanges => Message::counted("%s secret change", "%s secret changes"),
+            Self::Deletions => Message::counted("%s deletion", "%s deletions"),
+            Self::BackupReductions => {
+                Message::counted("%s backup reduction", "%s backup reductions")
+            }
+            Self::Weakenings => Message::counted("%s weakening", "%s weakenings"),
+            Self::IdentityChanges => Message::counted("%s identity change", "%s identity changes"),
+            Self::Containment => Message::counted("%s containment", "%s containments"),
         }
     }
 
@@ -299,6 +338,25 @@ mod tests {
 
     use super::{Class, Executor};
     use crate::limits::Scope;
+
+    #[test]
+    fn a_count_of_acts_takes_its_noun_in_the_count_s_plural() {
+        assert_eq!(Class::Publications.counted(1), "1 publication");
+        assert_eq!(Class::Publications.counted(0), "0 publications");
+        assert_eq!(
+            Class::AdministratorGrants.counted(12),
+            "12 administrator grants"
+        );
+        assert_eq!(Class::ShellAccess.counted(2), "2 shell accesses");
+        for class in Class::ALL {
+            assert!(class.counted(1).starts_with("1 "), "{class}");
+            assert_ne!(
+                class.counted(1),
+                class.counted(2).replacen('2', "1", 1),
+                "{class}"
+            );
+        }
+    }
 
     #[test]
     fn every_class_reads_back_from_its_word_and_no_other_word_reads() {

@@ -852,7 +852,7 @@ mod tests {
         assert_eq!(
             refused(&[one.clone(), unread.clone()].concat(), &[&first]),
             holds(&format!(
-                "the pin {first}, 1 certificate(s) of a kind this does not read"
+                "the pin {first}, 1 certificate of a kind this does not read"
             ))
         );
         assert_eq!(refused(&[], &[&first]), holds("no certificate"));

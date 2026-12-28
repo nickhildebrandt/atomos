@@ -18,6 +18,7 @@ use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_files_model::messages::Text;
 use atomos_gettext::Message;
+use atomos_quantity_notation::Count;
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-files";
@@ -675,7 +676,8 @@ pub fn said(text: &Text) -> String {
 /// which fills its first number, the rest after it.
 #[must_use]
 pub fn counted(message: Message, count: u64, rest: &[&str]) -> String {
-    let count_text = count.to_string();
+    // The count in the locale's digit groups (CONTRIBUTING §5d rule 55).
+    let count_text = Count(count).written(&atomos_desktop_kit::numbers::notation());
     let mut arguments = vec![count_text.as_str()];
     arguments.extend_from_slice(rest);
     atomos_gettext::filled(&translation::counted(DOMAIN, &message, count), &arguments)

@@ -1137,7 +1137,7 @@ mod tests {
             .collect();
         let disk = "/dev/sdb (QEMU HARDDISK, 24.0 GiB, serial S1), the disk S1 of the pool data, \
                     which holds the atomos installation of box (version 20261229t1000z; a pool's \
-                    member of 1.0 GiB, no pool made on it)";
+                    member of 1.0\u{a0}GB, no pool made on it)";
         assert_eq!(
             lines,
             [

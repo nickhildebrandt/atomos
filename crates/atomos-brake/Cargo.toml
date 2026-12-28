@@ -19,6 +19,9 @@ kind = "own"
 # 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# A count of acts with its noun in its plural, by the one message type
+# (§5d rule 55, the coordinator's R9-2).
+atomos-gettext = { workspace = true }
 # A digest written as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # Its metric families, of the one family type every provider of atomos's

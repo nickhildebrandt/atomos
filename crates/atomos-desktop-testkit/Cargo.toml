@@ -83,6 +83,9 @@ atomos-layout = { workspace = true }
 # accent colour of its word, and each accent's bytes held to libadwaita's
 # (decision 0267).
 atomos-palette = { workspace = true }
+# The domain of atomos's one writer of quantities, whose catalogue a test
+# in a language compiles beside the app's (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The frames' work at a percentile, by the one definition of a quantile
 # (decision 0343).
 atomos-statistics = { workspace = true }

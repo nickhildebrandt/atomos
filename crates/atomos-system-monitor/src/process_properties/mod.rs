@@ -15,13 +15,15 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::numbers;
+use atomos_quantity_notation::NOT_KNOWN;
 use atomos_system_monitor_model::priority;
 use atomos_system_monitor_model::processes::{Column, Process as Value};
 use atomos_system_monitor_model::sample::Details;
 use atomos_system_monitor_model::signal::Target;
 use atomos_system_monitor_model::text;
 
-use crate::messages::{self, Units};
+use crate::messages;
 use crate::process;
 use crate::process_dialog;
 use crate::sampler::Sampler;
@@ -34,13 +36,11 @@ glib::wrapper! {
 }
 
 impl ProcessProperties {
-    /// The properties of `value`, its sizes written in `units`, its details
-    /// read through `sampler`.
+    /// The properties of `value`, its details read through `sampler`.
     #[must_use]
-    pub fn new(sampler: Sampler, value: &Value, units: Units) -> Self {
+    pub fn new(sampler: Sampler, value: &Value) -> Self {
         let dialog: Self = glib::Object::new();
         let imp = dialog.imp();
-        imp.units.set(units);
         dialog.set_title(&value.name);
         dialog.shown(value);
         dialog.read_details(&sampler, Target::from(value));
@@ -89,8 +89,8 @@ impl ProcessProperties {
     /// Shows `value`'s row.
     fn shown(&self, value: &Value) {
         let imp = self.imp();
-        let units = imp.units.get();
-        let size = |bytes: u64| messages::size(bytes, units);
+        let notation = numbers::notation();
+        let size = |bytes: u64| messages::memory(bytes, &notation);
         imp.pid_label.set_label(&value.pid.to_string());
         imp.user_label
             .set_label(&format!("{} ({})", value.user, value.uid));
@@ -98,7 +98,6 @@ impl ProcessProperties {
         imp.started_label.set_label(&process::written(
             value,
             Column::Started,
-            units,
             glib::DateTime::now_local().ok().as_ref(),
         ));
         imp.priority_label.set_label(&format!(
@@ -108,7 +107,8 @@ impl ProcessProperties {
         ));
         imp.status_label
             .set_label(&messages::translated(value.state.status()));
-        imp.cpu_label.set_label(&messages::percentage(value.cpu));
+        imp.cpu_label
+            .set_label(&messages::share(value.cpu, &notation));
         imp.memory_label.set_label(&size(value.memory));
         imp.cpu_time_label
             .set_label(&messages::text(&text::duration(value.cpu_time)));
@@ -126,13 +126,12 @@ impl ProcessProperties {
     /// kernel did not show.
     fn detailed(&self, details: &Details) {
         let imp = self.imp();
-        let known =
-            |text: Option<&String>| text.map_or_else(|| messages::NONE.to_owned(), Clone::clone);
+        let known = |text: Option<&String>| text.map_or_else(|| NOT_KNOWN.to_owned(), Clone::clone);
         let found = &details.found;
         imp.writable_memory_label
             .set_label(&found.writable.map_or_else(
-                || messages::NONE.to_owned(),
-                |bytes| messages::size(bytes, imp.units.get()),
+                || NOT_KNOWN.to_owned(),
+                |bytes| messages::memory(bytes, &numbers::notation()),
             ));
         imp.security_context_row
             .set_subtitle(&known(found.security_context.as_ref()));

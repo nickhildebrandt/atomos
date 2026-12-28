@@ -14,6 +14,7 @@
 
 use std::ffi::CStr;
 
+use atomos_quantity_notation::{Measurement, Numbers};
 use jiff::civil::Weekday;
 
 use crate::raw;
@@ -21,11 +22,15 @@ use crate::raw;
 /// A locale's conventions for numbers and weeks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Conventions {
-    /// The radix: `.` in English, `,` in German.
-    pub radix: char,
-    /// The separator of digit groups; none where the locale groups no
-    /// digits, as the C locale does.
-    pub group_separator: Option<char>,
+    /// The locale's numbers: its radix, `.` in English and `,` in German,
+    /// and its separator of digit groups, none where the locale groups no
+    /// digits, as the C locale does -- the one value a quantity is written
+    /// in (CONTRIBUTING §5d rule 55).
+    pub numbers: Numbers,
+    /// The locale's measurement system, glibc's `LC_MEASUREMENT` (decision
+    /// 0206 §6): read from the category's locale name against glibc's
+    /// tables, the one table of them (`Measurement::of_locale`).
+    pub measurement: Measurement,
     /// The day a week starts on in a calendar.
     pub first_weekday: Weekday,
 }
@@ -36,8 +41,8 @@ impl Conventions {
     /// `setlocale(3)` leaves it then. glibc's built-in C locale: a full
     /// stop, no separator, and weeks from Sunday.
     pub const C: Self = Self {
-        radix: '.',
-        group_separator: None,
+        numbers: Numbers::C,
+        measurement: Measurement::Metric,
         first_weekday: Weekday::Sunday,
     };
 }
@@ -94,13 +99,36 @@ pub fn conventions() -> Result<Conventions, Unread> {
 /// As [`conventions`]: [`Unread::Unknown`] where the C library has no such
 /// locale.
 pub fn conventions_of(name: &CStr) -> Result<Conventions, Unread> {
+    let measured = if name.is_empty() {
+        measurement_name(&|variable| std::env::var(variable).ok())
+    } else {
+        name.to_string_lossy().into_owned()
+    };
     let read =
         raw::langinfo(name).ok_or_else(|| Unread::Unknown(std::io::Error::last_os_error()))?;
     Ok(Conventions {
-        radix: radix(&read.radix)?,
-        group_separator: character("digit group separator", &read.thousands)?,
+        numbers: Numbers {
+            radix: radix(&read.radix)?,
+            group_separator: character("digit group separator", &read.thousands)?,
+        },
+        measurement: Measurement::of_locale(&measured),
         first_weekday: first_weekday(read.week_origin, read.first_weekday)?,
     })
+}
+
+/// The variables the C library reads `LC_MEASUREMENT`'s locale from, in
+/// its order (POSIX.1-2017 8.2).
+const MEASUREMENT_VARIABLES: [&str; 3] = ["LC_ALL", "LC_MEASUREMENT", "LANG"];
+
+/// The name of the locale of `LC_MEASUREMENT`, as the C library resolves
+/// a category from the environment `variable` reads: the first of
+/// [`MEASUREMENT_VARIABLES`] set and not empty; empty, the C locale's,
+/// where none is.
+fn measurement_name(variable: &dyn Fn(&str) -> Option<String>) -> String {
+    MEASUREMENT_VARIABLES
+        .iter()
+        .find_map(|name| variable(name).filter(|value| !value.is_empty()))
+        .unwrap_or_default()
 }
 
 /// The radix `written` holds: one character, which POSIX requires of
@@ -147,10 +175,12 @@ fn first_weekday(origin: u32, first: u8) -> Result<Weekday, Unread> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_quantity_notation::Measurement;
     use jiff::civil::Weekday;
 
     use super::{
-        Conventions, Unread, character, conventions, conventions_of, first_weekday, radix,
+        Conventions, Unread, character, conventions, conventions_of, first_weekday,
+        measurement_name, radix,
     };
 
     #[test]
@@ -161,11 +191,37 @@ mod tests {
     }
 
     #[test]
+    fn the_measurement_locale_is_resolved_as_the_c_library_resolves_it() {
+        let environment = |set: &'static [(&'static str, &'static str)]| {
+            move |variable: &str| {
+                set.iter()
+                    .find(|(name, _)| *name == variable)
+                    .map(|(_, value)| (*value).to_owned())
+            }
+        };
+        // An empty variable is passed over, as the C library passes it.
+        let measured = environment(&[
+            ("LC_ALL", ""),
+            ("LC_MEASUREMENT", "en_US.UTF-8"),
+            ("LANG", "de_DE.UTF-8"),
+        ]);
+        assert_eq!(measurement_name(&measured), "en_US.UTF-8");
+        let all = environment(&[("LC_ALL", "de_DE"), ("LANG", "en_US.UTF-8")]);
+        assert_eq!(measurement_name(&all), "de_DE");
+        let language = environment(&[("LANG", "en_US.UTF-8")]);
+        assert_eq!(measurement_name(&language), "en_US.UTF-8");
+        assert_eq!(measurement_name(&environment(&[])), "");
+        // A locale named is measured by its name: the C locale's is metric.
+        let c_locale = conventions_of(c"C").map(|read| read.measurement).ok();
+        assert_eq!(c_locale, Some(Measurement::Metric));
+    }
+
+    #[test]
     fn the_environment_s_locale_is_read_or_said_unknown() {
         // The test's own environment names some locale, or none: either it
         // is read whole, or the C library has no such locale.
         match conventions() {
-            Ok(read) => assert!(!read.radix.is_ascii_digit(), "{read:?}"),
+            Ok(read) => assert!(!read.numbers.radix.is_ascii_digit(), "{read:?}"),
             Err(error) => assert!(
                 matches!(error, Unread::Unknown(_)),
                 "{}",

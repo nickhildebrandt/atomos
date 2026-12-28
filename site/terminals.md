@@ -296,7 +296,7 @@ $ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.examp
 Verify the build at build/gw.efi · 2 steps
  ✓ [1/2] Hold it to build/gw.manifest.json                                                     0.0 s
  ✓ [2/2] Hold its UKI to office/atomos.project.keys/secure-boot-db.crt                         0.0 s
-note: gw counts 1 publications by ada (20261216T0900Z): the actor's 1 in the last hour of a limit of 5 and 1 in the last day of 20, the project's 1 of 10 and 1 of 40
+note: gw counts 1 publication by ada (20261216T0900Z): the actor's 1 in the last hour of a limit of 5 and 1 in the last day of 20, the project's 1 of 10 and 1 of 40
 note: Push 20261216T0900Z to gw
 note: Waiting for 20261216T0900Z: it was not reached: [..]
 note: Waiting for 20261216T0900Z: it runs 20261216T0900Z, on trial

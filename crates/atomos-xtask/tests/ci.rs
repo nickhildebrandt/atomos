@@ -992,7 +992,7 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
     );
     let all = said.all();
     assert!(
-        all.contains("target: 0.0 GB, after removing 0.0 GB"),
+        all.contains("target: 0\u{a0}B, after removing 0\u{a0}B"),
         "{all}"
     );
     for job in [

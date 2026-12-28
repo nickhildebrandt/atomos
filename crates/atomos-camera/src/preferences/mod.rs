@@ -35,12 +35,14 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_camera_model::mode::{self, Offer, Rate, Wanted};
 use atomos_desktop_kit::choice_row::{Choice, ChoiceRow};
+use atomos_desktop_kit::numbers;
 use atomos_encoding::codec::{SoundCodec, VideoCodec};
 use atomos_encoding::explanation::{self, AUTOMATIC, Explanation, Size};
 use atomos_encoding::picture::PictureFormat;
 use atomos_encoding::recording::{self, Chosen, Frames, Recording};
 use atomos_encoding::step::{Kind, Step};
 use atomos_microphones::Microphones;
+use atomos_quantity_notation::Stored;
 use gstreamer::prelude::DeviceExt as _;
 
 use crate::messages::{self, filled, translated};
@@ -65,9 +67,11 @@ pub fn present(window: &gtk::Window) {
 }
 
 /// `explanation`'s choice labelled `label`: its sentence and its facts
-/// translated in the program's domain, a size as GLib writes it.
+/// translated in the program's domain, a file's size by the one writer of
+/// what is stored, in decimal units (§5d rule 55).
 fn explained(label: &str, explanation: &Explanation) -> Choice {
-    let facts = explanation.facts(translated, |bytes| glib::format_size(bytes).to_string());
+    let notation = numbers::notation();
+    let facts = explanation.facts(translated, |bytes| Stored(bytes).written(&notation));
     Choice::new(label, &translated(explanation.effect), facts.as_deref())
 }
 
@@ -445,7 +449,10 @@ impl Preferences {
                         rate: *rate,
                     });
                     explained(
-                        &filled(messages::FRAMES_PER_SECOND, &[&rate_text(*rate)]),
+                        &filled(
+                            messages::FRAMES_PER_SECOND,
+                            &[&rate_text(*rate, numbers::radix())],
+                        ),
                         &Explanation {
                             effect: if place == 0 {
                                 messages::RATE_FASTEST
@@ -610,14 +617,15 @@ fn steps(kind: Kind, size: impl Fn(Step) -> Option<Size>) -> Vec<Choice> {
 }
 
 /// A rate as a person reads it: whole frames a second, or to two places
-/// where it is a fraction (30000/1001 is 29.97).
+/// where it is a fraction (30000/1001 is 29.97), after `radix`, the
+/// locale's (29,97 in German).
 #[must_use]
-pub fn rate_text(rate: Rate) -> String {
+pub fn rate_text(rate: Rate, radix: char) -> String {
     let (numerator, denominator) = (u64::from(rate.numerator), u64::from(rate.denominator));
     if numerator.checked_rem(denominator) == Some(0) {
         (numerator / denominator).to_string()
     } else {
         let hundredths = (numerator * 100 + denominator / 2) / denominator.max(1);
-        format!("{}.{:02}", hundredths / 100, hundredths % 100)
+        format!("{}{radix}{:02}", hundredths / 100, hundredths % 100)
     }
 }

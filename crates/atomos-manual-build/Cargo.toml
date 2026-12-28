@@ -126,6 +126,9 @@ atomos-png = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# A count and a size on the site, written by the one writer of a quantity
+# for a person (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The environment a part of the base line is keyed by, and the line's
 # reading of a recipe, as the line's run takes them (roadmap M24.8).
 atomos-recipe = { workspace = true }

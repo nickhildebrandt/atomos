@@ -15,6 +15,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_output::Output;
+use atomos_quantity_notation::{Notation, Share};
 
 use crate::deadline::{self, Bounds};
 use crate::task::{RECORDED, USAGE, failed, usage_error};
@@ -441,13 +442,13 @@ fn said_figure(
     let said_of = |figure: &times::Figure| {
         format!(
             "processor: least {:.1} s, most {:.1} s; level {:.1} s, spread {:.1} s; \
-             the level and three spreads: {:.1} s, {:.1} % of the bound left as room",
+             the level and three spreads: {:.1} s, {} of the bound left as room",
             figure.least,
             figure.most,
             figure.level,
             figure.spread,
             figure.figure(),
-            100.0 * figure.room(bound.within),
+            Share::tenths(100.0 * figure.room(bound.within)).written(&Notation::ENGLISH),
         )
     };
     let bands: Vec<String> = figures

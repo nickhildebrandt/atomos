@@ -723,7 +723,7 @@ fn no_program_is_there_unlaid(unpacked: &Path, hashes: &[(String, String)]) {
     }
 }
 
-/// The exact size a summary gives in parentheses: `201.7 MiB (211534336 bytes)`.
+/// The exact size a summary gives in parentheses: `212 MB (211534336 bytes)`.
 fn bytes_in(value: &str) -> u64 {
     value
         .rsplit_once('(')
@@ -785,8 +785,12 @@ pub(crate) fn the_build_said_what_it_built(
         mebibytes >= system.max(floor) && mebibytes.is_multiple_of(256),
         "{mebibytes} MiB, where the system alone needs {system} and the floor is {floor}"
     );
+    let needed = atomos_quantity_notation::Memory(needs.minimum.memory).written_rounded(
+        atomos_quantity_notation::Rounding::Up,
+        &atomos_quantity_notation::Notation::ENGLISH,
+    );
     assert!(
-        report_line(said, "Memory").starts_with(&format!("{mebibytes} MiB to boot and run")),
+        report_line(said, "Memory").starts_with(&format!("{needed} to boot and run")),
         "{}",
         report_line(said, "Memory")
     );
@@ -798,7 +802,7 @@ pub(crate) fn the_build_said_what_it_built(
     for floor in ["x86-64-v3", "TPM 2.0", "UEFI", "Secure Boot"] {
         assert!(capabilities.contains(floor), "{capabilities}");
     }
-    // `18706 paths, 234.4 MiB (245833728 bytes)`
+    // `18706 paths, 246 MB (245833728 bytes)`
     let root = bytes_in(&report_line(said, "Root filesystem"));
     assert!(
         root > image.len() as u64,

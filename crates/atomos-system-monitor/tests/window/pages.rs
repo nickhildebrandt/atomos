@@ -19,17 +19,22 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::motion::Transition;
+use atomos_desktop_kit::translation::Domain;
 use atomos_desktop_kit::{help, program};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
 use atomos_layout::MINIMUM_SIZE;
+use atomos_quantity_notation::{Notation, Numbers};
 use atomos_system_monitor::application::PROGRAM;
+use atomos_system_monitor::messages;
 use atomos_system_monitor::settings::keys::CURRENT_TAB;
 use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::processes::Column;
+use atomos_system_monitor_model::resources::Usage;
 
 use super::{
-    descendants, drained, golden, registered, said, scripted, scripted_half_minute, until, window,
+    descendants, drained, golden, labels, registered, said, scripted, scripted_half_minute, until,
+    window,
 };
 
 /// The tests of this module.
@@ -43,6 +48,10 @@ pub(crate) fn pages_tests() -> Vec<Test> {
         ),
         Test::new("switching_pages_crossfades", crossfaded),
         Test::new("the_window_speaks_german", german),
+        Test::new(
+            "a_window_in_german_writes_its_quantities_in_german",
+            german_quantities,
+        ),
         Test::new("the_dark_style_is_drawn", dark),
         Test::new("the_window_keeps_the_interaction_patterns", conforms),
         Test::new("the_primary_menu_chooses_whose_processes", primary_menu),
@@ -163,6 +172,51 @@ fn german() {
         compared(&window, "processes", "german");
         compared(&window, "resources", "german");
         window.destroy();
+    });
+}
+
+/// One window's processor shares and memory legend in German: the
+/// window's own, in the tests' C numbers, its shares in German's percent
+/// pattern with a no-break space; and the same writers in German's numbers
+/// -- the comma for a radix -- memory in "GiB" and the share "35,0 %"
+/// (§5d rule 55; clarity round 1's finding: "35.0 %" beside "(37.5%)" in
+/// one window). The legend's pattern is the app's own, German's "von"
+/// its catalogue carries over from upstream's; its share is the one
+/// writer's, in German's percent pattern as every other share of the
+/// window (R9.8).
+fn german_quantities() {
+    in_german(|| {
+        let window = scripted_half_minute();
+        let shown = labels(&window.resources_page());
+        for share in ["35.0\u{a0}%", "50.0\u{a0}%", "65.0\u{a0}%", "80.0\u{a0}%"] {
+            assert!(
+                shown.iter().any(|text| text == share),
+                "{share:?} in {shown:?}"
+            );
+        }
+        assert!(
+            shown.iter().any(|text| text
+                == "6\u{a0}GiB (37.5\u{a0}%) von 16\u{a0}GiB\nZwischenspeicher 4.5\u{a0}GiB"),
+            "{shown:?}"
+        );
+        window.destroy();
+        let german = Notation {
+            translation: &Domain(atomos_quantity_notation::DOMAIN),
+            numbers: Numbers {
+                radix: ',',
+                group_separator: Some('.'),
+            },
+        };
+        let memory = Usage {
+            used: 6 << 30,
+            total: 16 << 30,
+        };
+        assert_eq!(messages::share(35.0, &german), "35,0\u{a0}%");
+        assert_eq!(
+            messages::used_of(Some(memory), &german),
+            "6\u{a0}GiB (37,5\u{a0}%) von 16\u{a0}GiB"
+        );
+        assert_eq!(messages::memory(9 << 29, &german), "4,5\u{a0}GiB");
     });
 }
 

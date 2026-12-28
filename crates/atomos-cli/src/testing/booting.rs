@@ -11,6 +11,7 @@ use std::sync::Arc;
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::expectations::wire::{NETWORKS, Network};
 use atomos_config::schema::networks::Addressing;
+use atomos_gettext::Message;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_qemu::reservation::Reservation;
@@ -693,6 +694,9 @@ impl Boot<'_> {
     }
 }
 
+/// A count of the other networks a wire carries.
+const MORE_NETWORKS: Message = Message::counted("%s more network", "%s more networks");
+
 /// The providers the image dials, each in front of its network's wire: the
 /// account its world names let in with the password the vault holds for it,
 /// and the prober beyond it. With the wire each stands on, by its index.
@@ -715,8 +719,9 @@ fn providers(
             let others = carried.wires[wire].carries.len() - 1;
             if others > 0 {
                 bail!(
-                    "{network} dials a provider on a wire that carries {others} more network(s): \
-                     the provider stands on a wire of its own"
+                    "{network} dials a provider on a wire that carries {}: the provider stands \
+                     on a wire of its own",
+                    MORE_NETWORKS.english_counted(others as u64)
                 );
             }
             let Some(shadow) = shadow else {
@@ -1712,7 +1717,7 @@ mod tests {
         shared.providers = vec![provider("fibre")];
         assert_eq!(
             said(&shared),
-            "fibre dials a provider on a wire that carries 1 more network(s): the provider \
+            "fibre dials a provider on a wire that carries 1 more network: the provider \
              stands on a wire of its own"
         );
         let mut unopened = wired("", "", vec![wire("52:54:00:00:00:02", "fibre")]);
@@ -2605,7 +2610,7 @@ mod tests {
         drop(stood);
         carried.wires[0].carries.push(("lan".to_owned(), false));
         assert!(
-            refused(&carried).contains("on a wire that carries 1 more network(s)"),
+            refused(&carried).contains("on a wire that carries 1 more network:"),
             "{}",
             refused(&carried)
         );

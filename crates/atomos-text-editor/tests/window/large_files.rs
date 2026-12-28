@@ -747,7 +747,9 @@ fn revealed(widget: &impl IsA<gtk::Widget>) -> bool {
 /// sparse file of that size, which takes no disk, and at and just below on
 /// the refusal itself, for reading a gibibyte to show it is read would
 /// cost a gibibyte. Oracle: the policy of [`LARGEST`] (measurement 0202)
-/// and GLib's way of writing a size, `g_format_size`.
+/// and CONTRIBUTING §5d rule 55: a size set against a limit is rounded up
+/// where it is what exceeds it, 400,000,001 bytes "401 MB" against the
+/// largest's "400 MB".
 fn refused_above_the_largest() {
     assert!(refusal(LARGEST - 1).is_none());
     assert!(refusal(LARGEST).is_none());
@@ -775,10 +777,7 @@ fn refused_above_the_largest() {
         panic!("a file above the largest was read");
     };
     assert!(error.matches(sourceview5::FileLoaderError::TooBig));
-    let told = messages::filled(
-        messages::FILE_TOO_LARGE,
-        &[&glib::format_size(LARGEST + 1), &glib::format_size(LARGEST)],
-    );
+    let told = "The file is 401\u{a0}MB, larger than the 400\u{a0}MB the Text Editor opens";
     assert_eq!(error.message(), told);
     assert_eq!(document.char_count(), 0);
     assert!(document.read_failed());

@@ -8,8 +8,8 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_quantity_notation::NOT_KNOWN;
 use atomos_system_monitor::dates;
-use atomos_system_monitor::messages::{NONE, Units};
 use atomos_system_monitor::process::written;
 use atomos_system_monitor::processes_page::ProcessesPage;
 use atomos_system_monitor::settings::{self, keys, table};
@@ -26,7 +26,7 @@ pub(crate) fn columns_tests() -> Vec<Test> {
         Test::new("each_column_writes_its_value_as_upstream_does", || {
             super::silent(texts);
         }),
-        Test::new("the_memory_is_written_in_binary_units_when_asked", || {
+        Test::new("the_memory_is_written_in_binary_units_by_one_rule", || {
             super::silent(binary);
         }),
         Test::new("the_chooser_shows_and_hides_a_column", || {
@@ -177,51 +177,47 @@ fn editor() -> Value {
     }
 }
 
-/// Each column as upstream's cell functions write it: sizes in decimal
-/// units, the processor time in hours, minutes and seconds, the start as a
+/// Each column as upstream's cell functions write it, every quantity by
+/// the one writer of its kind (§5d rule 55): memory in binary units, what
+/// the disks moved in decimal ones, the share to a tenth, the processor time in hours, minutes and seconds, the start as a
 /// date of an earlier year, the priority's word, and the dash for what is
 /// not known; the start without a clock is the dash too.
 fn texts() {
     let value = editor();
     let now = glib::DateTime::now_local().unwrap_or_else(|error| panic!("{}", said(&error)));
-    let units = Units::default();
     let expected = [
         (Column::Name, "editor".to_owned()),
         (Column::User, "ada".to_owned()),
         (Column::Status, "Running".to_owned()),
-        (Column::VirtualMemory, "2.0\u{a0}GB".to_owned()),
-        (Column::ResidentMemory, "310.0\u{a0}MB".to_owned()),
-        (Column::WritableMemory, "250.0\u{a0}MB".to_owned()),
-        (Column::SharedMemory, "10.0\u{a0}MB".to_owned()),
-        (Column::Cpu, "12.5 %".to_owned()),
+        (Column::VirtualMemory, "1.9\u{a0}GiB".to_owned()),
+        (Column::ResidentMemory, "296\u{a0}MiB".to_owned()),
+        (Column::WritableMemory, "238\u{a0}MiB".to_owned()),
+        (Column::SharedMemory, "9.5\u{a0}MiB".to_owned()),
+        (Column::Cpu, "12.5%".to_owned()),
         (Column::CpuTime, "1:01:01".to_owned()),
         (Column::Started, dates::started(boot(), &now)),
         (Column::Nice, "5".to_owned()),
         (Column::Pid, "4242".to_owned()),
         (Column::SecurityContext, "unconfined".to_owned()),
         (Column::CommandLine, "editor --new-window".to_owned()),
-        (Column::Memory, "300.0\u{a0}MB".to_owned()),
-        (Column::WaitingChannel, NONE.to_owned()),
+        (Column::Memory, "286\u{a0}MiB".to_owned()),
+        (Column::WaitingChannel, NOT_KNOWN.to_owned()),
         (
             Column::ControlGroup,
             "0::/user.slice/editor.scope".to_owned(),
         ),
-        (Column::DiskReadTotal, "42.0\u{a0}MB".to_owned()),
-        (Column::DiskWriteTotal, NONE.to_owned()),
+        (Column::DiskReadTotal, "42\u{a0}MB".to_owned()),
+        (Column::DiskWriteTotal, NOT_KNOWN.to_owned()),
         (Column::DiskRead, "1.5\u{a0}MB/s".to_owned()),
-        (Column::DiskWrite, NONE.to_owned()),
+        (Column::DiskWrite, NOT_KNOWN.to_owned()),
         (Column::Priority, "Low".to_owned()),
     ];
     assert_eq!(expected.len(), Column::ALL.len());
     for (column, text) in &expected {
-        assert_eq!(
-            &written(&value, *column, units, Some(&now)),
-            text,
-            "{column:?}"
-        );
+        assert_eq!(&written(&value, *column, Some(&now)), text, "{column:?}");
     }
     assert!(dates::started(boot(), &now).ends_with("2025"));
-    assert_eq!(written(&value, Column::Started, units, None), NONE);
+    assert_eq!(written(&value, Column::Started, None), NOT_KNOWN);
     let unknown = Value {
         writable_memory: None,
         security_context: None,
@@ -236,15 +232,32 @@ fn texts() {
         Column::DiskReadTotal,
     ] {
         assert_eq!(
-            written(&unknown, column, units, Some(&now)),
-            NONE,
+            written(&unknown, column, Some(&now)),
+            NOT_KNOWN,
             "{column:?}"
         );
     }
+    // A measured nought is written as nought, never as the dash.
+    let idle = Value {
+        cpu: 0.0,
+        memory: 0,
+        disk_read: Some(0.0),
+        disk_read_total: Some(0),
+        ..editor()
+    };
+    for (column, text) in [
+        (Column::Cpu, "0.0%"),
+        (Column::Memory, "0\u{a0}B"),
+        (Column::DiskRead, "0\u{a0}B/s"),
+        (Column::DiskReadTotal, "0\u{a0}B"),
+    ] {
+        assert_eq!(written(&idle, column, Some(&now)), text, "{column:?}");
+    }
 }
 
-/// `process-memory-in-iec` writes the processes' memory in binary units
-/// at once, and in decimal ones again when it is turned off.
+/// The processes' memory is written in binary units, by one fixed rule
+/// without a switch (§5d rule 55; Nick, 2026-12-27 15:26), and stays so
+/// over the next reading.
 fn binary() {
     let window = scripted();
     let firefox = || {
@@ -255,21 +268,9 @@ fn binary() {
             .find(|row| row.pid() == FIREFOX)
             .unwrap_or_else(|| panic!("no firefox"))
     };
-    assert_eq!(firefox().text(Column::Memory), "1.1\u{a0}GB");
-    window
-        .settings()
-        .set_boolean(keys::PROCESS_MEMORY_IN_IEC, true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert_eq!(firefox().text(Column::Memory), "1.0\u{a0}GiB");
+    assert_eq!(firefox().text(Column::Memory), "1\u{a0}GiB");
     read(&window);
-    assert_eq!(firefox().text(Column::Memory), "1.0\u{a0}GiB");
-    window
-        .settings()
-        .set_boolean(keys::PROCESS_MEMORY_IN_IEC, false)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert_eq!(firefox().text(Column::Memory), "1.1\u{a0}GB");
+    assert_eq!(firefox().text(Column::Memory), "1\u{a0}GiB");
     window.destroy();
 }
 
@@ -583,7 +584,7 @@ fn free() {
         .find(|row| row.directory() == "/home")
         .unwrap_or_else(|| panic!("no /home"));
     assert_eq!(home.free(), 280 << 30);
-    assert_eq!(home.free_text(), "300.6\u{a0}GB");
+    assert_eq!(home.free_text(), "301\u{a0}GB");
     window.destroy();
 }
 

@@ -501,8 +501,11 @@ impl<'s> Substituting<'_, 's> {
                 places,
                 index,
                 &format!(
-                    "the text put into the file passes {} MiB, which no configuration comes near",
-                    atomos_yaml::MOST_BYTES >> 20
+                    "the text put into the file passes {}, which no configuration comes near",
+                    atomos_quantity_notation::Memory(
+                        u64::try_from(atomos_yaml::MOST_BYTES).unwrap_or(u64::MAX)
+                    )
+                    .written(&atomos_quantity_notation::Notation::ENGLISH)
                 ),
             ));
         }

@@ -609,7 +609,7 @@ pub(crate) mod tests {
         .expect("said");
         assert!(
             said.said.iter().any(|said| matches!(said, Said::Note(note)
-                if note.starts_with("gw counts 1 deletions by ada (volume:search-index)"))),
+                if note.starts_with("gw counts 1 deletion by ada (volume:search-index)"))),
             "{said:?}"
         );
         assert!(
@@ -642,11 +642,11 @@ pub(crate) mod tests {
         .expect("said");
         assert!(held.held_back);
         assert!(
-            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publications by ada (20261202t0000z)")),
+            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publication by ada (20261202t0000z)")),
             "{held:?}"
         );
         assert!(
-            matches!(&held.said[1], Said::Note(note) if note.starts_with("gw counts 1 administrator grants by ada (bert), needing the recovery key")),
+            matches!(&held.said[1], Said::Note(note) if note.starts_with("gw counts 1 administrator grant by ada (bert), needing the recovery key")),
             "{held:?}"
         );
         assert!(
@@ -665,7 +665,7 @@ pub(crate) mod tests {
         .expect("said");
         assert!(held.held_back);
         assert!(
-            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publications by ada (20261203t0000z), needing four eyes")),
+            matches!(&held.said[0], Said::Note(note) if note.starts_with("gw counts 1 publication by ada (20261203t0000z), needing four eyes")),
             "{held:?}"
         );
         assert!(
@@ -753,7 +753,7 @@ pub(crate) mod tests {
         // Shown: both machines, the blocked one alerting.
         let text = shown(&file, &super::now()).expect("shown");
         assert!(
-            text.contains("== gw\nALERT: 1 publications by ada blocked"),
+            text.contains("== gw\nALERT: 1 publication by ada blocked"),
             "{text}"
         );
         assert!(text.contains("== nas\n"), "{text}");

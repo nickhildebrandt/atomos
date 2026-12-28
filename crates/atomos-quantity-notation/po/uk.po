@@ -1,0 +1,247 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-quantity-notation\n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#. %1$s is a number, %2$s its unit's symbol, such as GB; between them a no-break space, or the language's own spacing as CLDR's short unit patterns have it.
+msgctxt "quantity"
+msgid "%1$s %2$s"
+msgstr "%1$s %2$s"
+
+#. %s is a number; the language's percent pattern, as CLDR's percent format has it: English 12.5%, German 12,5 % with a no-break space.
+msgctxt "share"
+msgid "%s%%"
+msgstr "%s%%"
+
+#. %s is a count of bytes, written with the locale's digit groups.
+msgid "%s byte"
+msgid_plural "%s bytes"
+msgstr[0] "%s байт"
+msgstr[1] "%s байти"
+msgstr[2] "%s байтів"
+
+#. %1$s is a size rounded, such as 1.3 GB; %2$s its exact count of bytes, such as 1,288,490,188 bytes.
+msgctxt "exact quantity"
+msgid "%1$s (%2$s)"
+msgstr ""
+
+#. %s is how many items a folder or an archive's folder holds.
+msgid "%s item"
+msgid_plural "%s items"
+msgstr[0] "%s обʼєкт"
+msgstr[1] "%s обʼєкти"
+msgstr[2] "%s обʼєктів"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "B"
+msgstr "Б"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "KiB"
+msgstr "КіБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "MiB"
+msgstr "МіБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "GiB"
+msgstr "ГіБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "TiB"
+msgstr "ТіБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "PiB"
+msgstr "ПіБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "EiB"
+msgstr "ЕіБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "kB"
+msgstr "кБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "MB"
+msgstr "МБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "GB"
+msgstr "ГБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "TB"
+msgstr "ТБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "PB"
+msgstr "ПБ"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "EB"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "bit/s"
+msgstr "біт/с"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "kbit/s"
+msgstr "кб/с"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "Mbit/s"
+msgstr "Мб/с"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "Gbit/s"
+msgstr "Гб/с"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "Tbit/s"
+msgstr "Тб/с"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "B/s"
+msgstr "Б/с"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "kB/s"
+msgstr "кБ/с"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "MB/s"
+msgstr "МБ/с"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "GB/s"
+msgstr "ГБ/с"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "TB/s"
+msgstr "ТБ/с"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "Hz"
+msgstr "Гц"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "kHz"
+msgstr "кГц"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "MHz"
+msgstr "МГц"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "GHz"
+msgstr "ГГц"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "THz"
+msgstr ""
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "W"
+msgstr "Вт"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "°C"
+msgstr "°C"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "°F"
+msgstr "°F"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "dpi"
+msgstr "тчк/дюйм"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "mm"
+msgstr "мм"
+
+#. A unit's symbol, as the language writes it on a product's box (CLDR's short unit).
+msgctxt "unit symbol"
+msgid "in"
+msgstr "дюйма"
+
+#. %1$s is a width, %2$s a height, both numbers: a paper's size, 210 × 297.
+msgctxt "dimensions"
+msgid "%1$s × %2$s"
+msgstr ""
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "A6"
+msgstr "A6"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "A5"
+msgstr "A5"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "A4"
+msgstr "A4"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "A3"
+msgstr "A3"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "US Letter"
+msgstr "US Letter"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "US Legal"
+msgstr "US Legal"
+
+#. The name of a size of paper, as a print dialog and a scanner offer it; ISO's A sizes keep their names.
+msgctxt "paper size"
+msgid "10 × 15 cm (4 × 6 in)"
+msgstr ""

@@ -36,6 +36,7 @@ use atomos_cache::places::{BLOBS, RECIPES, SOURCES, STEPS, TESTS_ENDING};
 use atomos_cache::roots::Anchor;
 use atomos_cache::usage::{Reference, Usage};
 use atomos_cryptography::digest::{Framed, content, framed};
+use atomos_gettext::Message;
 use atomos_image::squashfs::{Compressor, Uncompressed};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_oci::digest::Digest;
@@ -155,6 +156,12 @@ impl std::fmt::Display for Unserved {
     }
 }
 
+/// A count of the compressed blocks the store did not take.
+const UNKEPT: Message = Message::counted(
+    "%s compressed block could not be kept",
+    "%s compressed blocks could not be kept",
+);
+
 /// Why the cache did not keep something. Never fatal: a build that could not
 /// write a result down still has it.
 #[derive(Debug, thiserror::Error)]
@@ -185,7 +192,8 @@ pub enum Error {
     },
     /// Compressed blocks the store did not take.
     #[error(
-        "{count} compressed block(s) could not be kept, so the next build compresses them again"
+        "{}, so the next build compresses them again",
+        UNKEPT.english_counted(*.count as u64)
     )]
     BlocksUnkept {
         /// How many.

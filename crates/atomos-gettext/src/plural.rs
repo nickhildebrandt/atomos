@@ -400,8 +400,8 @@ mod tests {
         let germanic = rule("nplurals=2; plural=(n != 1);");
         assert_eq!(germanic.forms(), 2);
         assert_eq!(
-            forms(&germanic, &[0, 1, 2, 11]),
-            [Some(1), Some(0), Some(1), Some(1)]
+            forms(&germanic, &[0, 1, 2, 11, 100]),
+            [Some(1), Some(0), Some(1), Some(1), Some(1)]
         );
         let french = rule("nplurals=2; plural=(n > 1);");
         assert_eq!(forms(&french, &[0, 1, 2]), [Some(0), Some(0), Some(1)]);
@@ -409,7 +409,10 @@ mod tests {
             "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);",
         );
         assert_eq!(
-            forms(&east_slavic, &[1, 21, 11, 2, 4, 22, 12, 14, 5, 0, 111, 101]),
+            forms(
+                &east_slavic,
+                &[1, 21, 11, 2, 4, 22, 12, 14, 5, 0, 111, 101, 25]
+            ),
             [
                 Some(0),
                 Some(0),
@@ -422,8 +425,15 @@ mod tests {
                 Some(2),
                 Some(2),
                 Some(2),
-                Some(0)
+                Some(0),
+                Some(2)
             ]
+        );
+        // West Slavic (Czech, Slovak), parenthesised as their teams write it.
+        let west_slavic = rule("nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;");
+        assert_eq!(
+            forms(&west_slavic, &[1, 2, 4, 5, 0]),
+            [Some(0), Some(1), Some(1), Some(2), Some(2)]
         );
         let arabic = rule(
             "nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5;",
@@ -453,7 +463,7 @@ mod tests {
     #[test]
     fn the_operators_bind_and_associate_as_c_s_do() {
         // Partition by operator; each case's value is C's.
-        let cases: [(&str, u64, u64); 14] = [
+        let cases: [(&str, u64, u64); 17] = [
             ("1 + 2 * 3", 0, 7),
             ("(1 + 2) * 3", 0, 9),
             ("7 - 2 - 1", 0, 4),
@@ -468,6 +478,10 @@ mod tests {
             ("0 - 1", 0, u64::MAX),
             ("n<=1", 1, 1),
             ("n>=1\t", 0, 0),
+            // Wrapping as `unsigned long` does.
+            ("n + 1", u64::MAX, 0),
+            ("n * 2", u64::MAX, u64::MAX - 1),
+            ("n - 4", 3, u64::MAX),
         ];
         for (expression, n, value) in cases {
             let read = rule(&format!("nplurals=1; plural={expression};"));
@@ -493,6 +507,15 @@ mod tests {
         assert_eq!(guarded.form(1), Some(1));
         let shortcut = rule("nplurals=2; plural=n != 1 && 1 / (n - 1);");
         assert_eq!(shortcut.form(1), Some(0));
+        assert_eq!(rule("nplurals=2; plural=n / (n - n);").form(3), None);
+        // The conditional evaluates only the arm its test chooses.
+        let otherwise = rule("nplurals=3; plural=n==0 ? 0 : 10/n;");
+        assert_eq!(otherwise.form(0), Some(0));
+        assert_eq!(otherwise.form(5), Some(2));
+        assert_eq!(rule("nplurals=8; plural=n!=0 ? 10%n : 7;").form(0), Some(7));
+        assert_eq!(rule("nplurals=2; plural=n==0 ? 10/n : 0;").form(0), None);
+        assert_eq!(rule("nplurals=2; plural=n==0 && 10/n>1;").form(0), None);
+        assert_eq!(rule("nplurals=2; plural=n==0 || 10/n>1;").form(20), Some(0));
     }
 
     /// Verifies: R9.5. Technique: error guessing -- the mangled and missing
@@ -504,7 +527,7 @@ mod tests {
     fn a_field_the_c_library_would_not_read_is_refused() {
         // The mangled rule of four catalogues taken over (System Monitor's
         // be, lt, ru, sr): "<=4 && (n%100<10 || n%100>" lost.
-        let cases: [(&str, Error); 10] = [
+        let cases: [(&str, Error); 16] = [
             (
                 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10=20) ? 1 : 2);",
                 Error::Syntax { at: 43 },
@@ -519,6 +542,16 @@ mod tests {
             ("nplurals=2; plural=n ? 1;", Error::Syntax { at: 5 }),
             ("nplurals=2; plural=n x;", Error::Syntax { at: 2 }),
             ("nplurals=2; plural=n + ;", Error::Syntax { at: 4 }),
+            ("nplurals=2; plural=;", Error::Syntax { at: 0 }),
+            ("nplurals=2; plural=x;", Error::Syntax { at: 0 }),
+            ("nplurals=2; plural=n);", Error::Syntax { at: 1 }),
+            ("nplurals=2; plural=n 1;", Error::Syntax { at: 2 }),
+            ("nplurals=2; plural=n !=;", Error::Syntax { at: 4 }),
+            // An arm never evaluated is read for its grammar all the same.
+            (
+                "nplurals=2; plural=n==0 ? 0 : (10/;",
+                Error::Syntax { at: 15 },
+            ),
         ];
         for (field, error) in cases {
             assert_eq!(Rule::read(field), Err(error), "{field}");
