@@ -19,21 +19,22 @@ day and the time, and follows the minute exactly, a change of the time or
 the time zone included. Clicking the clock opens the **date menu**: the month's calendar with today marked, a button for the months
 before and after, and the date written out in full.
 
-## The quick settings
+## The system menu
 
-At the right end of the bar sits the **system menu**: its icons show the
+At the right end of the bar sits the **System** menu: its icons show the
 battery's charge -- or a power symbol on a machine without a battery --,
 the volume, a crossed-out bell while **Do Not Disturb** is on, and a
 coffee cup while **Keep Awake** is on. Scrolling over the volume's icon
 turns the sound up or down, two percent a step. With
 *show-battery-percentage* set in the desktop's settings, the charge is
-shown beside the battery as a number too. A click opens the quick
-settings, laid out as in GNOME:
+shown beside the battery as a number too. A click opens the System
+menu, laid out as in GNOME:
 
 - **The system row** at the top: the battery's charge (a click opens
   Settings), the **Settings** button, and the **power button**, which
   opens the power menu below the
-  row, with **Suspend**, **Restart…**, **Power Off…** and **Log Out…**.
+  row, with **Suspend**, **Restart**, **Power Off** and **Log Out**;
+  each of the last three asks first.
 - **The volume slider** of the sound's output, its icon showing headphones
   where they are what plays. Clicking the icon mutes the sound and
   clicking it again brings it back; dragging the slider to nought mutes it
@@ -65,7 +66,7 @@ The menu is used by the keyboard as by the pointer. Tab moves between its
 buttons in their order and the arrow keys between its rows, Space or
 Enter presses one -- the power button opens its menu, the first entry
 taking the focus -- and Escape closes the power menu first, then the
-quick settings. The menu fades in as it opens, as the date menu does,
+System menu. The menu fades in as it opens, as the date menu does,
 unless animations are turned off.
 
 Each setting has one owner, and the menu only shows and asks it: the
@@ -85,7 +86,7 @@ has answered that the session may end, no Suspend where the system cannot
 suspend.
 
 ```text
-  quick settings   --brightness, battery,
+  System menu      --brightness, battery,
   (in the top bar)   volume--------------->  the settings daemon
                                                |  the volume
                                                v
@@ -277,7 +278,7 @@ does not take the others, or your apps, with it:
   the system's service manager, with your session
      |  starts each as you, and again whenever one ends by itself
      +--> atomos-shell panel      the top bar, the date menu and the
-     |                            quick settings
+     |                            System menu
      +--> atomos-shell overview   the overview's search, workspaces,
      |                            window titles and dock
      +--> atomos-shell switcher   Alt+Tab's popup
@@ -365,7 +366,7 @@ This is the desktop shell's first part. Still to come:
 - the clipboard history on Super+V, which keeps nothing while the screen
   is locked and never a password, and which no screenshot, recording or
   screen sharing shows: what you copied is yours to see alone;
-- more of the quick settings: the network and airplane mode, Bluetooth,
+- more of the System menu: the network and airplane mode, Bluetooth,
   the power profile and the location;
 - what Keep Awake holds is honoured once two parts are there: the
   compositor telling the settings daemon of your absence -- until then
@@ -377,7 +378,7 @@ This is the desktop shell's first part. Still to come:
 - Restart, Power Off and Log Out wait for the session's manager, which
   asks before the session ends where an app is busy: until it runs, the
   power menu offers Suspend alone;
-- a Lock button in the quick settings, once the compositor's screen lock
+- a Lock button in the System menu, once the compositor's screen lock
   follows the system's request to lock: until then there is none, so that
   no button looks as if it locked the screen and did not;
 - the screenshot tool, the on-screen keyboard, and the prompts for a

@@ -36,7 +36,9 @@
         <property name="content">
           <object class="AdwPreferencesPage">
             <child>
-              <object class="AdwPreferencesGroup">
+              <!-- Its description, the desktop's one sentence of a final
+                   act, is set by the code (messages::CANNOT_BE_UNDONE). -->
+              <object class="AdwPreferencesGroup" id="choice_group">
                 <child>
                   <object class="AdwActionRow">
                     <property name="title" translatable="yes">_All files</property>

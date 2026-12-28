@@ -107,7 +107,7 @@ msgid "_Close"
 msgstr "_أغلق"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "اختصارات لوحة المفاتيح"
 
 msgid "translator-credits"
 msgstr ""
@@ -205,7 +205,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "ألغِ"
 
 msgid "Finished"
 msgstr ""
@@ -392,16 +392,16 @@ msgid "Paste"
 msgstr "ألصق"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "كبِّر النص"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "صغِّر النص"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "صفِّر الحجم"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"
@@ -468,7 +468,7 @@ msgid "The size of the terminal's text, as a factor of the font's, in steps of a
 msgstr ""
 
 msgid "Custom font"
-msgstr ""
+msgstr "خط الطرفية"
 
 msgid "A Pango font description, family and size, used where use-system-font is off."
 msgstr ""
@@ -480,13 +480,13 @@ msgid "Whether the terminal uses the desktop's monospace font rather than custom
 msgstr ""
 
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "تمرير مطلق إلى الخلف"
 
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
 msgstr ""
 
 msgid "Scrollback lines"
-msgstr ""
+msgstr "حد التمرير إلى الخلف"
 
 msgid "How many lines the terminal keeps above its screen."
 msgstr ""

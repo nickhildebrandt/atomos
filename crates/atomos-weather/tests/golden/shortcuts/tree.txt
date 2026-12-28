@@ -63,7 +63,7 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Search for a city" [named]
+                                    Label GtkLabel "Search" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+F" [named]

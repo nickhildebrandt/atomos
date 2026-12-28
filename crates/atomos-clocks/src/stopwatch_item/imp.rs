@@ -20,6 +20,10 @@ use crate::clock::Clock;
 pub struct StopwatchItem {
     /// The stopwatch.
     pub(super) stopwatch: RefCell<Stopwatch>,
+    /// How many times it was started from zero or set back to it: a
+    /// reset's Undo restores only while this is what the reset left
+    /// ([`super::Reset`]).
+    pub(super) runs: Cell<u64>,
     /// The clock it counts by.
     #[property(get, set, construct_only)]
     pub(super) clock: OnceCell<Clock>,

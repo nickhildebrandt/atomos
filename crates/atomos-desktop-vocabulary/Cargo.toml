@@ -1,0 +1,29 @@
+[package]
+name = "atomos-desktop-vocabulary"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Desktop's one vocabulary of acts: the word every app, the shell and the greeter name a common act by, each act's keys, the keys the whole desktop gives one meaning, the object nouns and the one sentence of a final act, held to title case and to one meaning per key, without a toolkit"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one message type of the desktop (§5d rule 28): every word here is one.
+atomos-gettext = { workspace = true }
+
+[dev-dependencies]
+# The one configuration of every property test, which keeps its failing
+# cases beside it (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Title case and the key's spelling held to any text (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

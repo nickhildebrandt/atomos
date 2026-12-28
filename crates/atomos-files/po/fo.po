@@ -14,7 +14,7 @@ msgid "Only the first results are shown. Search a smaller folder to see every ma
 msgstr ""
 
 msgid "_Empty Trash"
-msgstr ""
+msgstr "Tøm _ruskílatið"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -35,7 +35,7 @@ msgid "Modified"
 msgstr "Broytt"
 
 msgid "New _Window"
-msgstr ""
+msgstr "_Nýggjan glugga"
 
 msgid "New _Tab"
 msgstr ""
@@ -50,10 +50,10 @@ msgid "_Redo"
 msgstr "_Ger umaftur"
 
 msgid "_View Options"
-msgstr ""
+msgstr "Sýns_valmøguleikar"
 
 msgid "_List View"
-msgstr ""
+msgstr "_Listasýning"
 
 msgid "_Grid View"
 msgstr ""
@@ -170,7 +170,7 @@ msgid "List View"
 msgstr "Listasýning"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Knappaborðssnarvegir"
 
 msgid "translator-credits"
 msgstr ""
@@ -310,7 +310,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Aftur"
 
 msgid "Search"
 msgstr "Leita"
@@ -493,7 +493,7 @@ msgid_plural "Permanently Delete %'d Selected Items?"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Permanently deleted items can not be restored"
+msgid "This cannot be undone."
 msgstr ""
 
 msgid "_Delete"
@@ -505,7 +505,7 @@ msgstr "A_ngra"
 msgid "Empty Trash?"
 msgstr ""
 
-msgid "All items in the Trash will be permanently deleted"
+msgid "All items in the Trash will be permanently deleted."
 msgstr ""
 
 msgid "Emptying Trash"
@@ -629,93 +629,93 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Leita"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
-msgstr ""
+msgstr "Opna"
 
 msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Stovna skjáttu"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
-msgstr ""
+msgstr "Klipp"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
-msgstr ""
+msgstr "Avrita"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
-msgstr ""
+msgstr "Set inn"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
-msgstr ""
+msgstr "Nýnevn"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "Angra"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
-msgstr ""
+msgstr "Ger umaftur"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
-msgstr ""
+msgstr "Flyt í ruskílatið"
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "Listasýning"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "Vís fjaldar fílur"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
+msgstr "Vel Alt"
+
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Aftur"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Fram"
+
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Heim"
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
-
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -727,23 +727,23 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Leita"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
-msgstr ""
+msgstr "Nýggjan glugga"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Tab"
-msgstr ""
+msgstr "Opna í nýggjum skiljiblaðið"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Window"
-msgstr ""
+msgstr "Opna í nýggjum glugga"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr ""
 
@@ -751,16 +751,16 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -998,7 +998,7 @@ msgid "If true, files in new windows will be sorted in reverse order. I.e., if s
 msgstr "Um sett til \"true\" verða fílur í nýggjum gluggum raðaðar í øvutari raðfylgju. T.d. tá ið raða verur eftir navni, verða fílurnar raðaðar frá “ø” til “a”, í staðin fyri frá “a” til “ø”; tá ið raða verur eftir stødd verða fílurnar raðaðar hækkandi, í staðin fyri lækkandi."
 
 msgid "Show hidden files"
-msgstr ""
+msgstr "Vís fjaldar fílur"
 
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
 msgstr ""

@@ -50,10 +50,10 @@ msgid "_Redo"
 msgstr "पुनः करें (_R)"
 
 msgid "_View Options"
-msgstr ""
+msgstr "_विकल्प देखें"
 
 msgid "_List View"
-msgstr ""
+msgstr "_सूची दृश्य"
 
 msgid "_Grid View"
 msgstr ""
@@ -170,7 +170,7 @@ msgid "List View"
 msgstr "सूची दृश्य"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "कीबोर्ड शॉर्टकट (K)"
 
 msgid "translator-credits"
 msgstr ""
@@ -305,7 +305,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_पीछे"
 
 msgid "Search"
 msgstr "खोजें"
@@ -488,8 +488,8 @@ msgid_plural "Permanently Delete %'d Selected Items?"
 msgstr[0] "%'d चयनित वस्तु को स्थाई रूप से मिटाएं?"
 msgstr[1] "%'d चयनित वस्तुएं को स्थायी रूप से मिटाएं?"
 
-msgid "Permanently deleted items can not be restored"
-msgstr "स्थायी रूप से मिटाई गई वस्तुओं को पुनर्स्थापित नहीं किया जा सकता"
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "_Delete"
 msgstr "मिटाएं (_D)"
@@ -500,8 +500,8 @@ msgstr "रद्द करें (_C)"
 msgid "Empty Trash?"
 msgstr "रद्दी खाली करें?"
 
-msgid "All items in the Trash will be permanently deleted"
-msgstr "रद्दी में सभी वस्तुएं स्थायी रूप से मिटा दिए जाएंगे"
+msgid "All items in the Trash will be permanently deleted."
+msgstr ""
 
 msgid "Emptying Trash"
 msgstr "रद्दी खाली की जा रही है"
@@ -624,93 +624,93 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "खोजें"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
-msgstr ""
+msgstr "खोलें (O)"
 
 msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "नया फोल्डर"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
-msgstr ""
+msgstr "काटें (t)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
-msgstr ""
+msgstr "कॉपी करें (C)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
-msgstr ""
+msgstr "चिपकाएं (P)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
-msgstr ""
+msgstr "नाम बदलें (m)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "पूर्ववत करें"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
-msgstr ""
+msgstr "पुनः करें (R)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
-msgstr ""
+msgstr "रद्दी में भेजें (v)"
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "सूची दृश्य"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "छुपी फाइलें दिखाएं (H)"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
+msgstr "सभी चुनें (A)"
+
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "पीछे"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "आगे"
+
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "गृह"
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
-
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -722,40 +722,40 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "खोजें"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
-msgstr ""
+msgstr "नई विंडो"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Tab"
-msgstr ""
+msgstr "नए टैब में खोलें (T)"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Window"
-msgstr ""
+msgstr "नए विंडो में खोलें (W)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
-msgstr ""
+msgstr "नई टैब (T)"
 
 msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -993,7 +993,7 @@ msgid "If true, files in new windows will be sorted in reverse order. I.e., if s
 msgstr "यदि चयनित है, तो नई विंडो में फाइलें उल्टे क्रम में छांटी जाएंगी। यानी, यदि नाम के अनुसार छांटा जाता है, तो फाइलों को “a” से “z” तक छांटने के बजाय, उन्हें “z” से “a” तक छांटा जाएगा; यदि आकार के अनुसार छांटा जाता है, तो वृद्धिशील होने के बजाय उन्हें घटते क्रम में छांटा जाएगा।"
 
 msgid "Show hidden files"
-msgstr ""
+msgstr "छुपी फाइलें दिखाएं (H)"
 
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
 msgstr ""
