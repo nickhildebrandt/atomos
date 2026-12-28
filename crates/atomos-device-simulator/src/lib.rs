@@ -1812,7 +1812,7 @@ mod tests {
                  server itself: {refusal}"
             )
         );
-        assert_eq!(device.refused(), [refusal.clone()]);
+        assert_eq!(device.refused(), std::slice::from_ref(&refusal));
         let named = sent(b"GET /named HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
         assert!(named.ends_with(b"/named"), "{named:?}");
         assert_eq!(log.after(0, PATIENCE), Ok(Some(vec!["GET /named".to_owned()])));
