@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The project's kind, and where its atomos Management Plane runs (Q-511,
-//! Q-515, Q-621, Q-622; roadmap M9.56).
+//! Q-621, Q-622; roadmap M9.56).
 //!
 //! **The kind is derived, never written.** A project is *managed* as soon
 //! as a machine of it provides something to others -- serves a network, a
 //! VPN access among them, offers a service, ends a site link, holds its
-//! site's backups -- or it has two administrators or more; it is
-//! an *image project* otherwise: laptops, desktops, kiosks, devices, one
-//! administrator, and no plane (Q-511, Q-515, Q-621). Every reason is a
-//! fact of the files ([`Trigger`]), none a kind of machine (Q-344, Q-623,
-//! D-20261223-0828). A cluster, the boundary's last trigger (Q-621), has no
-//! spelling in the language yet: it joins [`Trigger`] with the block that
-//! writes one. A shared key is one administrator: the list holds each key
-//! once, so a team that shares one identity is one entry (Q-515).
+//! site's backups; it is an *image project* otherwise, with no plane
+//! (Q-511, Q-621). Every reason is a fact of the files ([`Trigger`]), none
+//! a kind of machine (Q-344, Q-623, D-20261223-0828). A cluster, the
+//! boundary's last trigger (Q-621), has no spelling in the language yet: it
+//! joins [`Trigger`] with the block that writes one. How many
+//! administrators the project has is none: who is one follows its groups,
+//! from Identity where the plane runs it and from the project's file
+//! without it, several either way (D-20261227-1526-31), so a team of
+//! administrators needs no plane for being one.
 //!
 //! **A managed project has exactly one plane, written** (Q-511: "chosen
 //! explicitly in the YAML"; Q-394: never placed by atomos): the project's
@@ -55,7 +56,7 @@ use super::{Entry, ImageFile, Instances, Project, refused};
 use crate::error::{Error, Location};
 use crate::schema::at;
 
-/// Why a project is managed: one fact of its files (Q-511, Q-515, Q-621).
+/// Why a project is managed: one fact of its files (Q-511, Q-621).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trigger {
     /// A machine serves a network to others: `role: provider` -- a VPN
@@ -87,11 +88,6 @@ pub enum Trigger {
         /// The machine.
         machine: String,
     },
-    /// Two administrators or more, each an identity of its own (Q-515).
-    Administrators {
-        /// How many the project admits.
-        count: usize,
-    },
 }
 
 /// As the refusal of a managed project without a plane names it.
@@ -116,9 +112,6 @@ impl fmt::Display for Trigger {
             }
             Self::Link { link } => write!(formatter, "the site link {link} joins two machines"),
             Self::Backups { machine } => write!(formatter, "{machine} holds its site's backups"),
-            Self::Administrators { count } => {
-                write!(formatter, "the project has {count} administrators")
-            }
         }
     }
 }
@@ -126,8 +119,8 @@ impl fmt::Display for Trigger {
 /// What a project is (Q-511).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
-    /// No machine provides anything to another, one administrator at most,
-    /// and no plane written: no plane, no CA, no directory, no telemetry.
+    /// No machine provides anything to another, and no plane written: no
+    /// plane, no CA, no directory, no telemetry.
     Image,
     /// It has one plane, or needs one: why, each reason of its files --
     /// none where the plane written is all that makes it one.
@@ -183,23 +176,7 @@ pub fn triggers(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<
             link: link.name.value.clone(),
         });
     }
-    let count = administrators(project);
-    if count >= 2 {
-        add(Trigger::Administrators { count });
-    }
     found
-}
-
-/// How many administrators `project` admits: each an identity, its key its
-/// own -- the list holds a key once, so a key several people share is one
-/// (Q-515). A person who asked to be one and is not admitted yet is none.
-#[must_use]
-pub fn administrators(project: &Project) -> usize {
-    project
-        .administrators
-        .iter()
-        .filter(|entry| entry.admitted.is_some())
-        .count()
 }
 
 /// The kind of `project`, whose machines `files` are: managed where any

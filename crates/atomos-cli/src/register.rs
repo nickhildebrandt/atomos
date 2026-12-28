@@ -2,8 +2,7 @@
 
 //! The admission register of a project without a plane, on the command line
 //! ([decision 0379](../../../docs/decisions/0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
-//! item 15): the one administrator's computer writes it and reads it before
-//! every push.
+//! item 15): an owner's computer writes it and reads it before every push.
 //!
 //! - **`atomos device admit`** admits a machine by its public identity --
 //!   its TPM's endorsement key's public area, or a foreign device's
@@ -28,23 +27,24 @@
 //!   [`PENDING`] until the file says it. The next command that writes the
 //!   register finishes an act a run cut short left there: logged where the
 //!   file says it, discarded and said where it does not ([`finished`]);
-//! - **`atomos admin add`**, by the recovery key too, admits nobody where
-//!   the project keeps a register: without a plane the register has exactly
-//!   one administrator (D-20261225-0852), and refuses a grant to any other
-//!   person before anything is written. Each entry of the project's file is
-//!   one person with one key, so that the one administrator's own new key is
-//!   a renewal, of the same person. Owners the file lists beside the one
-//!   administrator are nobody to the register: what they change of the list
-//!   logs no act of it.
+//! - **`atomos admin add`**, by an owner or by the recovery key, logs the
+//!   grant of the person's key with its rights where the project keeps a
+//!   register ([`Change::Grant`]): a further administrator is in force once
+//!   one who may has signed (D-20261228-0305-4), and without a plane several
+//!   are as possible as with one (D-20261227-1526-31). Who may sign the
+//!   grant is the register's rule's ([`atomos_register::standing`]). Each
+//!   entry of the project's file is one person with one key, so that an
+//!   administrator's own new key is a renewal, of the same person. Owners
+//!   the file admitted before the register was founded are nobody to it:
+//!   what they change of the list logs no act of it.
 //!
 //! Each act is signed by the administrator's key, judged by the register's
 //! rule and its velocity brake, and appended to the register's log
 //! ([`atomos_register::kept`]), which is kept beside the project's file as
 //! `atomos.project.register` -- the project's store, until the store of
-//! roadmap M9.38 holds it. Without a plane a project has exactly one
-//! administrator (D-20261225-0852), who acts alone: the register's first
-//! acts, logged by the first write, are that administrator's grant of their
-//! own key, `full`, until the day the project's file says it expires, and
+//! roadmap M9.38 holds it. The register's first acts, logged by its first
+//! write, are the grant of the writing owner's own key, `full`, until the
+//! day the project's file says it expires, and
 //! -- where the file names one -- the act naming the project's recovery key
 //! ([`founding`]), so that the register's history replays from its log
 //! alone. Every act is rehearsed by `-n/--dry-run`: made, signed and judged
@@ -71,7 +71,7 @@ use atomos_register::kept::{self, Kept};
 use atomos_register::standing::{Administrator, Held, Register, Standing};
 use atomos_secret::{Buffer, KEY};
 use atomos_vault::administrator::rights::Grants;
-use atomos_vault::administrator::{PrivateKey, PublicKey};
+use atomos_vault::administrator::{Day, PrivateKey, PublicKey};
 
 use crate::vault::{self, Asking};
 
@@ -341,8 +341,7 @@ fn read(project: &Path, read: &Project) -> Result<Option<kept::Read>, Error> {
 /// The founding acts of `register` where it holds no administrator yet,
 /// each signed by `key` alone: its grant of `key`, `full`, until the day
 /// the project's file `read` -- whose file is `project` -- says the key
-/// expires -- the one administrator of a project without a plane
-/// (D-20261225-0852), whose key the file has to admit with `full` -- and,
+/// expires -- an owner, whose key the file has to admit with `full` -- and,
 /// where the file names a recovery key, the act naming it, which the lone
 /// administrator gives four eyes for.
 ///
@@ -366,8 +365,8 @@ fn founding(
         .find(|owner| owner.key == public)
         .with_context(|| {
             format!(
-                "the register of {} is founded by the project's owner, its one administrator \
-                 (D-20261225-0852), and {} is no owner's key the project's file admits with \
+                "the register of {} is founded by one of the project's owners, and {} is no \
+                 owner's key the project's file admits with \
                  `full`",
                 project.display(),
                 public.fingerprint()
@@ -404,7 +403,7 @@ fn founded(name: &str, fingerprint: &str, founding: &[Signed], is: bool) -> Stri
     };
     format!(
         "the register of {name} {} founded: its first act grants your key {fingerprint} `full`, \
-         as the one administrator of a project without a plane{recovery}",
+         as the owner who founds it{recovery}",
         if is { "is" } else { "would be" }
     )
 }
@@ -956,6 +955,9 @@ pub(crate) fn renewed(
 /// A change of the administrator list that the register logs as an act of
 /// its own (decision 0379 item 1).
 pub(crate) enum Change<'a> {
+    /// A person admitted to the list with their key, its rights and the day
+    /// it expires: `atomos admin add`, by an owner or by the recovery key.
+    Grant(&'a PublicKey, &'a Grants, Day),
     /// A key's rights appointed anew: `atomos admin set`.
     Scope(&'a PublicKey, &'a Grants),
     /// A key taken out of the list: `atomos admin remove`.
@@ -1044,13 +1046,16 @@ fn pending(
 /// The act of the register of the project whose file is `project` that
 /// `change`, signed by `key`, is -- judged before the project's file is
 /// written, so that a change the register refuses changes nothing
-/// ([`pending`]). None where the project keeps no register, or the change
-/// is a scope or a removal of a key the register does not list, or a scope
-/// that leaves its rights as they are.
+/// ([`pending`]): a grant judged by the register's rule as any act is, a
+/// further administrator admitted by one who may (D-20261228-0305-4). None
+/// where the project keeps no register, or the change is a scope or a
+/// removal of a key the register does not list, or a scope that leaves its
+/// rights as they are.
 ///
 /// # Errors
 ///
-/// As [`pending`].
+/// As [`pending`], and randomness the machine cannot produce for a person
+/// admitted.
 pub(crate) fn listing(
     project: &Path,
     key: &PrivateKey,
@@ -1058,40 +1063,35 @@ pub(crate) fn listing(
     output: &Output,
 ) -> Result<Option<Pending>, Error> {
     let public = match *change {
-        Change::Scope(public, _) | Change::Removal(public) => public,
+        Change::Grant(public, ..) | Change::Scope(public, _) | Change::Removal(public) => public,
+    };
+    // A person admitted is one the register has not met: each entry of the
+    // project's file is one person with one key, whom the register knows by
+    // an id of its own.
+    let person = match change {
+        Change::Grant(..) => Some(Person(
+            atomos_cryptography::random::public_array().context("making a person's id")?,
+        )),
+        Change::Scope(..) | Change::Removal(_) => None,
     };
     let made = |register: &Register| match *change {
+        Change::Grant(public, rights, expires) => person.map(|person| {
+            (
+                Kind::Grant,
+                Body::Grant {
+                    person,
+                    key: public.clone(),
+                    expires,
+                    rights: rights.clone(),
+                },
+            )
+        }),
         Change::Scope(public, rights) => unremoved(register, public)
             .filter(|administrator| administrator.rights != *rights)
             .map(|_| (Kind::Scope, Body::Scope(rights.clone()))),
         Change::Removal(public) => unremoved(register, public).map(|_| (Kind::Removal, Body::Bare)),
     };
     pending(project, (key, public), made, output)
-}
-
-/// Refused where the project whose file is `project` keeps a register: an
-/// administrator's key `key` admitted to the list, by an owner or by the
-/// recovery key, is a grant to another person, as each entry of the
-/// project's file is one person with one key -- and without a plane the
-/// register has exactly one administrator (D-20261225-0852). Judged before
-/// anything is written: what it refuses admits nobody.
-///
-/// # Errors
-///
-/// A register that does not read, and one the project keeps.
-pub(crate) fn admissible(project: &Path, key: &PublicKey) -> Result<(), Error> {
-    let read = Project::read(project)?;
-    anyhow::ensure!(
-        self::read(project, &read)?.is_none(),
-        "the register of {} refuses the grant of the key {} to another person: without a plane a \
-         project has exactly one administrator (D-20261225-0852), and the register refuses every \
-         grant to anyone else, by the recovery key too. Each entry of the project's file is one \
-         person with one key: the one administrator's own new key is a renewal, `atomos admin \
-         renew`. Nothing was changed",
-        read.name,
-        key.fingerprint()
-    );
-    Ok(())
 }
 
 /// The act of the register of the project whose file is `project` naming
@@ -1137,9 +1137,10 @@ pub(crate) fn listed(
 }
 
 /// Whether the project's file, `read`, whose path is `project`, says the
-/// act `act` of its register, `register`: a scope, where it gives the key
-/// those rights; a removal, where it no longer lists the key; the recovery
-/// key named, where it names that key. Nothing else is kept pending.
+/// act `act` of its register, `register`: a grant or a scope, where it
+/// admits the key with those rights; a removal, where it no longer lists
+/// the key; the recovery key named, where it names that key. Nothing else
+/// is kept pending.
 fn says(project: &Path, read: &Project, register: &Register, act: &Act) -> bool {
     let display = project.display().to_string();
     let entries = &read.read.administrators;
@@ -1148,14 +1149,16 @@ fn says(project: &Path, read: &Project, register: &Register, act: &Act) -> bool 
             .is_ok_and(|record| register.key_id(&record.key) == act.about)
     };
     match (&act.kind, &act.body) {
-        (Kind::Scope, Body::Scope(rights)) => entries.iter().any(|entry| {
-            entry.admitted.is_some()
-                && names(entry)
-                && read
-                    .read
-                    .appointment(&display, entry)
-                    .is_ok_and(|appointment| appointment.rights == *rights)
-        }),
+        (Kind::Grant, Body::Grant { rights, .. }) | (Kind::Scope, Body::Scope(rights)) => {
+            entries.iter().any(|entry| {
+                entry.admitted.is_some()
+                    && names(entry)
+                    && read
+                        .read
+                        .appointment(&display, entry)
+                        .is_ok_and(|appointment| appointment.rights == *rights)
+            })
+        }
         (Kind::Removal, Body::Bare) => !entries.iter().any(names),
         (Kind::Recovery, Body::Recovery(key)) => read.recovery.as_ref() == Some(key),
         _ => false,

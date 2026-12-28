@@ -1130,44 +1130,6 @@ pub(crate) fn started_from(at: &Path) -> PathBuf {
     at.join("started-from.qcow2")
 }
 
-/// The project in `at` managed with its plane on `machine`, one of its
-/// machines, whose file is `<machine>.atomos.yaml` there: a project of two
-/// administrators or more is managed and writes where its plane runs
-/// (Q-511, Q-515), and the plane's machine never sleeps: a machine that
-/// provides anything never sleeps, which follows and is not written, so its
-/// file is left with no `sleep` line, whether it had one or not (the files
-/// of machines that provide something hold none since the rule over a
-/// machine's kind went), and the file written is read back as one that
-/// says nothing of sleep, so never sleeps. The plane is written before the administrators,
-/// to which a test may add an entry by hand, where the project handed over
-/// from a build before does not write it already.
-pub(crate) fn plane_written(at: &Path, machine: &str) {
-    let file = at.join(format!("{machine}.atomos.yaml"));
-    let text = std::fs::read_to_string(&file).expect("the machine");
-    let kept: String = text
-        .split_inclusive('\n')
-        .filter(|line| !line.starts_with("sleep:"))
-        .collect();
-    std::fs::write(&file, &kept).expect("written");
-    let read = atomos_config::project::image(&file.display().to_string(), &kept)
-        .unwrap_or_else(|why| panic!("{}: {why}", file.display()));
-    assert!(
-        read.sleep.is_none(),
-        "the plane's machine reads as one that never sleeps, as it provides: {kept}"
-    );
-    let project = at.join(atomos_config::project::FILE);
-    let text = std::fs::read_to_string(&project).expect("the project");
-    let plane = format!("plane: {machine}  # a project of two administrators is managed\n");
-    if text.contains(&format!("\n{plane}")) {
-        return;
-    }
-    let text = match text.find("\nadministrators:\n") {
-        Some(at) => format!("{}\n{plane}{}", &text[..at], &text[at + 1..]),
-        None => format!("{text}{plane}"),
-    };
-    std::fs::write(&project, text).expect("written");
-}
-
 /// `described`, the machine built in `at`, held to what its build recorded
 /// it needs at the least and to the floor its image carries in its world
 /// (Q-513, decision 0099), as `atomos test` holds a machine to them: its

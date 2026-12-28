@@ -38,10 +38,18 @@ this list, and only this list:
 {{#diagram administrators-and-rights}}
 
 The list lives in the project's Git repository, so its history is the record
-of who held what and when, and it is the same whether or not the project runs
-atomos Identity. Identity shows the list, and when it disables a person it
-revokes their key; it never grants a right. A service that can grant is one
-more service whose compromise grants, and the list stays the one source.
+of who held what and when. Who is an administrator follows the project's
+groups: from atomos Identity where the project's Management Plane runs it,
+and from this list without one -- several administrators either way, with
+or without a plane (the owner, 2026-12-27, D-20261227-1526-31). Either way
+an administrator is in force only once an administrator who holds `full`
+has signed their entry (the owner, 2026-12-28, D-20261228-0305-4).
+atomos Identity shows and proposes, and a membership there makes nobody an
+administrator until it is signed. A service that can grant alone is one more service
+whose compromise grants, so whoever breaks into Identity makes no
+administrator, and the signed list stays the trust anchor every machine
+reads. An entry nobody has signed is said by `atomos validate`, as
+`administrator-not-admitted`.
 
 ## Five rights, fixed by atomos
 
@@ -71,6 +79,57 @@ not have.
 An administrator who holds `full` is an *owner*. Only an owner admits
 another administrator, appoints one anew, removes another and publishes a
 version.
+
+## How many owners
+
+An owner's key reads every secret of the project alone (D-20261225-0846).
+The owner decided on 2026-12-27 that every act of atomos goes by the
+permission of the one who does it, under their own signature alone, with
+no act waiting for a second administrator (D-20261227-1912). That is
+decided and not yet built everywhere: until the admission register's and
+the velocity brake's own rules carry it (roadmap M18.57 names the work),
+the step from one owner to two still asks the recovery key's signature,
+and a burst of acts the brake holds asks a second administrator's. Either
+way, how many people hold `full` matters both ways. atomos counts the
+owners once -- the entries holding `full`, one per mail address, never by
+their keys -- and says three things of that count:
+
+- **Too few** in a large project, 250 people or machines or more: fewer
+  than two owners is
+  `sole-owner-at-organisation-scale`.
+  Not for a second signature, which the owner's decision does away with,
+  but because with one
+  owner nobody else notices what that owner does, and nobody else can act
+  when they are away or their key is lost.
+- **Too many** at any scale: more than four owners is
+  `too-many-owners`. Each is
+  one more key whose theft is the whole administration.
+- **All of them** in a team of three or more: where every administrator
+  holds `full`, `every-administrator-an-owner` says so as a hint, never
+  held. A key that holds one right does only that when it is lost or
+  misused; one that holds `full` reads every secret of the project.
+
+The bounds are published ones, not atomos's own: control 1.1.3 of the CIS
+Microsoft 365 Foundations Benchmark asks between two and four holders of
+the role that holds everything, and Microsoft recommends fewer than five.
+Single rights are recommended for everyone else, where their work is done.
+
+A project needs no Management Plane for having several administrators:
+each person makes their key and is admitted by an owner, and the project
+stays an image project where its machines provide nothing to others. When
+atomos Identity is down, nothing changes for the administrators: the list
+their machines read is the signed one, their keys are their own, and the
+recovery key opens the project's vault as before (Q-353).
+
+Where the project's plane runs atomos Identity, its administrators come
+from there (D-20261227-1526-31): each entry of the list is one of
+Identity's active persons, by the mail address it names, and an entry that
+names nobody, or a person whose account Identity has turned off, is an
+error. A membership of the group that proposes administrators is a
+proposal and nothing more until an owner has signed the person's entry
+(D-20261228-0305-4), so that whoever breaks into Identity makes no
+administrator. The rule is built; reading it from a running Identity
+waits for Identity's persons (roadmap M6.25, M6.26).
 
 ## Your administrator key
 
@@ -429,15 +488,22 @@ beside the project file as `atomos.project.register`. A project with a
 Management Plane is refused: its register is the plane's, written by the
 majority of its sites.
 
-- **One administrator, acting alone.** Without a plane, a project that
-  keeps a register has exactly one administrator. The register's first
-  act, logged by the first command that writes it, grants your key `full`
-  until the day the project file says it expires, and it must be an
-  owner's key the project file admits. Where the file names a recovery
-  key, the second act names it, so that the register's history replays
-  from its log alone. `atomos admin add` admits nobody else, with the
-  recovery key neither, and is refused before anything is written. Owners
-  the file lists beside you are nobody to the register.
+- **Founded by an owner.** The register's first act, logged by the first
+  command that writes it, grants your key `full` until the day the
+  project file says it expires, and it must be an owner's key the project
+  file admits. Where the file names a recovery key, the second act names
+  it, so that the register's history replays from its log alone.
+- **Several administrators, without a plane too.** `atomos admin add`
+  logs the person's grant, with their rights, as an act of the register,
+  judged by its rule before anything is written: an administrator is in
+  force once one who may has signed (the owner, 2026-12-28,
+  D-20261228-0305-4). Until the register's rule is brought to that, it
+  still asks the recovery key's signature for the step from one person to
+  two, `atomos admin add --recovery`. Owners the file admitted before the
+  register was founded are nobody to it, and two owners writing the
+  register at once from two computers fork its log, which the next read
+  refuses: the project's store that keeps one register for everyone
+  (roadmap M9.38) is not built yet.
 - **A machine is admitted by its identity.** That is the file of its TPM's
   endorsement key, or, for a foreign device, its WireGuard key; a virtual
   machine is a guest. A machine that serves others, such as a router or a

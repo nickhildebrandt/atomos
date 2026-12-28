@@ -5,8 +5,11 @@
 //! public key, the day it was made and the day it expires, and -- once
 //! admitted -- the rights of the fixed catalogue they hold and the
 //! signature of the administrator who admitted them to those rights
-//! (decision 0096). Identity never decides who is an administrator or what
-//! they may do, and nothing but this list does (Q-392).
+//! (decision 0096). Nothing but this list decides who is an administrator
+//! or what they may do: where the project's plane runs atomos Identity, a
+//! membership of its groups proposes one, and only an administrator's
+//! signature here makes them one (D-20261227-1526-31, D-20261228-0305-4;
+//! Q-392 as changed 2026-12-28).
 //!
 //! ```yaml
 //! administrators:
@@ -553,8 +556,18 @@ pub fn validate(
     }
     let names: Vec<Spanned<String>> = list.iter().map(|entry| entry.name.clone()).collect();
     super::once(path, &names, "administrators.name", "administrator")?;
-    // One person, one entry: a mail address is one person's, as a key is.
-    let mails: Vec<Spanned<String>> = list.iter().map(|entry| entry.mail.clone()).collect();
+    // One person, one entry: a mail address is one person's, as a key is --
+    // compared in lower case, as Identity compares one (REQ-IDENTITY-321),
+    // so that one person written in two cases is one, and the owners are
+    // counted once each (`crate::project::administration`).
+    let mails: Vec<Spanned<String>> = list
+        .iter()
+        .map(|entry| {
+            let mut mail = entry.mail.clone();
+            mail.value.make_ascii_lowercase();
+            mail
+        })
+        .collect();
     super::once(path, &mails, "administrators.mail", "mail address")?;
     // Each key once in the whole list, held now or before: a key renewed to
     // two successors, a chain written anew beside the one signed, or one
@@ -847,7 +860,7 @@ pub fn admitted(path: &str, list: &[Administrator]) -> Vec<administrator::Admini
 #[must_use]
 pub fn owners(path: &str, list: &[Administrator]) -> Vec<administrator::Administrator> {
     list.iter()
-        .filter(|entry| entry.admitted.is_some() && holds_full(entry))
+        .filter(|entry| is_owner(entry))
         .filter_map(|entry| read(path, entry).ok())
         .collect()
 }
@@ -863,12 +876,20 @@ pub fn owners(path: &str, list: &[Administrator]) -> Vec<administrator::Administ
 #[must_use]
 pub fn signers(path: &str, list: &[Administrator]) -> Vec<administrator::Administrator> {
     list.iter()
-        .filter(|entry| entry.admitted.is_some() && holds_full(entry))
+        .filter(|entry| is_owner(entry))
         .flat_map(|entry| {
             let before = renewed(path, entry).unwrap_or_default();
             before.into_iter().chain(read(path, entry).ok())
         })
         .collect()
+}
+
+/// Whether `entry` is an owner: admitted, and granted `full` -- the one
+/// test of an owner every reader of the list asks (decision 0096), the
+/// count of them included (`crate::project::administration::owners`).
+#[must_use]
+pub fn is_owner(entry: &Administrator) -> bool {
+    entry.admitted.is_some() && holds_full(entry)
 }
 
 /// Whether `entry` is granted `full`: what [`validate`] holds to be the
@@ -1928,7 +1949,7 @@ mod tests {
     #[test]
     fn a_right_held_on_a_router_pair_is_held_on_both_its_members() {
         // Decision 0128: the project names the pair, and both members are it.
-        use atomos_vault::administrator::rights::{Grant, Right, Scope};
+        use atomos_vault::administrator::rights::{Grant, Place, Right, Scope};
 
         let nick = Person::new("nick");
         let anna = Person::new("anna");
@@ -1954,13 +1975,31 @@ mod tests {
             ),
         )
         .expect("it reads");
+        let entry = read
+            .administrators
+            .iter()
+            .find(|entry| entry.name.value == "anna")
+            .expect("anna");
+        let rights = read.appointment(path, entry).expect("appointed").rights;
+        // Each member is known by the pair's name, as the project names it.
         for member in ["gw-a", "gw-b"] {
-            assert!(
-                read.cosigns(path, "anna", Right::Rollout, member),
-                "{member}"
-            );
+            let known_as = read
+                .machines
+                .iter()
+                .find(|machine| machine.name.value == member)
+                .map(crate::project::Entry::known_as)
+                .expect("a member");
+            let place = Place {
+                machine: &known_as,
+                site: None,
+            };
+            assert!(rights.on(place).holds(Right::Rollout), "{member}");
         }
-        assert!(!read.cosigns(path, "anna", Right::Rollout, "files"));
+        let files = Place {
+            machine: "files",
+            site: None,
+        };
+        assert!(!rights.on(files).holds(Right::Rollout));
         read.with_places(|places| assert_eq!(places.machines, ["gw", "files"]));
     }
 
@@ -2074,6 +2113,13 @@ mod tests {
             (
                 "mail: anna@example.org",
                 "mail: nick@example.org",
+                "administrators.mail",
+                "twice",
+            ),
+            // One person's address in another case is the same person's.
+            (
+                "mail: anna@example.org",
+                "mail: Nick@example.org",
                 "administrators.mail",
                 "twice",
             ),
