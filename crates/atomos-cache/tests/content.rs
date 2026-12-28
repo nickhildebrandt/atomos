@@ -23,11 +23,12 @@ use atomos_cache::content::outputs::{
     Action, BaseLine, Found, Key, Namespace, Output, Plan, Recorded, Standing, Unordered, key,
 };
 use atomos_cache::content::tree::{
-    Entry, Kind, Malformed, Moment, Reading, Refused, RelativePath, Times, Tree,
+    self, CAPABILITY, Malformed, Reading, Refused, RelativePath, Times, normal, top,
 };
 use atomos_cache::content::{BLOBS, Contents, Digest, MANIFESTS, OUTPUTS, Unkept};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_cache::usage::Usage;
+use atomos_tree_digest::{Body, Entry, Time, Tree};
 
 /// A directory of the test's own, removed when it ends.
 fn scratch(name: &str) -> tempfile::TempDir {
@@ -54,9 +55,29 @@ fn path(text: &str) -> RelativePath {
     RelativePath::new(text.as_bytes().to_vec()).expect("a path")
 }
 
+/// A built tree of one file at `name`, of mode 0644, holding `length`
+/// bytes named `content`.
+fn one_file(name: &str, content: Digest, length: u64) -> Tree {
+    let mut tree = Tree::new(top(Times::Epoch(EPOCH)));
+    tree.insert(
+        name,
+        Entry::new(
+            Body::File {
+                content: content.0,
+                length,
+                node: None,
+            },
+            0o644,
+        )
+        .at(EPOCH),
+    );
+    normal(&tree).expect("a tree in the normal form");
+    tree
+}
+
 /// The time every entry of a built tree has: a recipe's
 /// `SOURCE_DATE_EPOCH`.
-const EPOCH: Moment = Moment::at(1_766_534_400);
+const EPOCH: Time = Time::at(1_766_534_400);
 
 /// What an entry of a store starts with, as the store writes it: its
 /// format's name, then the payload's length.
@@ -118,7 +139,7 @@ fn artefact(root: &Path, when: SystemTime) {
 
 /// The tree read at `root` as it was built.
 fn read(root: &Path) -> Tree {
-    Tree::read(root, &built()).expect("read").tree
+    tree::read(root, &built()).expect("read").tree
 }
 
 /// Verifies: REQ-BUILD-7, REQ-BUILD-6. Technique: metamorphic. Oracle: relation.
@@ -136,21 +157,26 @@ fn two_stores_of_one_tree_at_two_times_are_one_manifest_and_what_is_laid_reads_b
     artefact(second.path(), SystemTime::now());
     let tree = read(first.path());
     assert_eq!(tree, read(second.path()), "one tree, whenever it was made");
+    let node = |name: &str| match tree.below().get(name.as_bytes()).map(|entry| &entry.body) {
+        Some(Body::File { node, .. }) => *node,
+        _ => None,
+    };
     assert_eq!(
-        tree.entries().get(&path("a/x")).map(|entry| &entry.kind),
-        Some(&Kind::Hardlink { file: path("a-b") })
+        (node("a-b"), node("a/x")),
+        (Some(0), Some(0)),
+        "one file of two names"
     );
     assert!(matches!(
-        tree.entries()
-            .get(&path("usr/bin/minigzip"))
-            .map(|entry| &entry.kind),
-        Some(Kind::File { mode: 0o755, .. })
+        tree.below()
+            .get(&b"usr/bin/minigzip"[..])
+            .map(|entry| (&entry.body, entry.mode)),
+        Some((Body::File { .. }, 0o755))
     ));
     assert!(matches!(
-        tree.entries()
-            .get(&path("usr/sparse"))
-            .map(|entry| &entry.kind),
-        Some(Kind::File {
+        tree.below()
+            .get(&b"usr/sparse"[..])
+            .map(|entry| &entry.body),
+        Some(Body::File {
             length: 1_048_576,
             ..
         })
@@ -158,7 +184,7 @@ fn two_stores_of_one_tree_at_two_times_are_one_manifest_and_what_is_laid_reads_b
 
     let cache = scratch("cache");
     let contents = Contents::open(cache.path(), None).expect("opened");
-    let found = Tree::read(first.path(), &built()).expect("read");
+    let found = tree::read(first.path(), &built()).expect("read");
     let manifest = Manifest {
         parts: BTreeMap::from([(Part::Runtime, found.tree)]),
     };
@@ -220,7 +246,7 @@ fn a_source_keeps_its_own_times_and_a_tree_of_one_time_has_none_of_its_own() {
         SystemTime::UNIX_EPOCH,
     );
     let none = BTreeMap::new();
-    let tree = Tree::read(
+    let tree = tree::read(
         source.path(),
         &Reading {
             times: Times::Own,
@@ -230,17 +256,15 @@ fn a_source_keeps_its_own_times_and_a_tree_of_one_time_has_none_of_its_own() {
     .expect("read")
     .tree;
     assert_eq!(
-        tree.entries()
-            .get(&path("configure"))
-            .map(|entry| entry.time),
-        Some(Moment {
+        tree.below().get(&b"configure"[..]).map(|entry| entry.time),
+        Some(Time {
             seconds: 1_700_000_000,
             nanoseconds: 123_456_789
         })
     );
     let cache = scratch("cache");
     let contents = Contents::open(cache.path(), None).expect("opened");
-    let found = Tree::read(
+    let found = tree::read(
         source.path(),
         &Reading {
             times: Times::Own,
@@ -264,21 +288,98 @@ fn a_source_keeps_its_own_times_and_a_tree_of_one_time_has_none_of_its_own() {
         (configure.mtime(), configure.mtime_nsec()),
         (1_700_000_000, 123_456_789)
     );
+    let mut late = Tree::new(top(Times::Epoch(EPOCH)));
+    late.insert(
+        "a",
+        Entry::new(Body::Directory, 0o755).at(Time::at(EPOCH.seconds + 1)),
+    );
     assert_eq!(
-        Tree::new(
-            Times::Epoch(EPOCH),
-            BTreeMap::from([(
-                path("a"),
-                Entry {
-                    kind: Kind::Directory { mode: 0o755 },
-                    time: Moment::at(EPOCH.seconds + 1),
-                }
-            )])
-        ),
+        normal(&late),
         Err(Malformed(
             "an entry whose time is not the one the tree has for all"
         ))
     );
+}
+
+/// Verifies: REQ-BUILD-7. Technique: example -- files with an owner and an
+/// extended attribute of their own. Oracle: specification (`content::tree`:
+/// every entry root's, and no attribute but a declared capability).
+#[test]
+fn a_tree_read_holds_root_s_and_the_declared_capability_alone() {
+    // What the disk says beyond the normal form never widens it: the
+    // test's account owns every file, one carries an attribute of its own,
+    // and the part read holds neither.
+    let root = scratch("owned");
+    file(
+        &root.path().join("bin/tool"),
+        b"tool",
+        0o755,
+        SystemTime::now(),
+    );
+    file(
+        &root.path().join("bin/ping"),
+        b"ping",
+        0o755,
+        SystemTime::now(),
+    );
+    atomos_syscall::fs::setxattr(
+        root.path().join("bin/tool").as_path(),
+        "user.atomos-note",
+        b"kept nowhere",
+    )
+    .expect("an attribute of the file's own");
+    let declared = BTreeMap::from([(path("bin/ping"), b"\x01\x00\x00\x02cap".to_vec())]);
+    let tree = tree::read(
+        root.path(),
+        &Reading {
+            times: Times::Epoch(EPOCH),
+            capabilities: &declared,
+        },
+    )
+    .expect("read")
+    .tree;
+    for (name, entry) in tree.below() {
+        assert_eq!((entry.uid, entry.gid), (0, 0), "{name:?}: root's");
+    }
+    assert_eq!(
+        tree.below()
+            .get(&b"bin/tool"[..])
+            .map(|entry| entry.attributes.len()),
+        Some(0),
+        "no attribute of the disk's own"
+    );
+    assert_eq!(
+        tree.below().get(&b"bin/ping"[..]).map(|entry| entry
+            .attributes
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()),
+        Some(vec![CAPABILITY.to_vec()]),
+        "the declared capability alone"
+    );
+    assert_eq!(normal(&tree), Ok(()));
+}
+
+/// Verifies: REQ-BUILD-7. Technique: example -- a tree handed to the store
+/// that no reading of it makes. Oracle: specification (`content::tree`:
+/// nothing but directories, files and links is a tree's).
+#[test]
+fn a_tree_of_a_kind_no_kept_tree_holds_is_never_laid() {
+    let cache = scratch("unlayable");
+    let contents = Contents::open(cache.path(), None).expect("opened");
+    let mut pipe = Tree::new(top(Times::Epoch(EPOCH)));
+    pipe.insert("pipe", Entry::new(Body::Fifo, 0o644).at(EPOCH));
+    let laid = scratch("unlayable-laid");
+    let into = laid.path().join("tree");
+    let refused = contents.lay(&pipe, &into);
+    assert!(
+        matches!(&refused, Err(Refused::Malformed { source, .. })
+        if *source == Malformed(
+            "a summarised file, a device, a FIFO or a socket, which no kept tree holds"
+        )),
+        "{refused:?}"
+    );
+    assert!(!into.exists(), "what was laid is taken away");
 }
 
 /// Verifies: REQ-BUILD-7. Technique: decision-table. Oracle: specification.
@@ -300,7 +401,7 @@ fn a_capability_is_carried_only_where_declared_and_on_a_file() {
     )
     .expect("a second name");
     let declared = BTreeMap::from([(path("usr/bin/ping"), b"\x01\x00\x00\x02cap".to_vec())]);
-    let tree = Tree::read(
+    let tree = tree::read(
         root.path(),
         &Reading {
             times: Times::Epoch(EPOCH),
@@ -309,13 +410,20 @@ fn a_capability_is_carried_only_where_declared_and_on_a_file() {
     )
     .expect("read")
     .tree;
-    assert!(matches!(
-        tree.entries().get(&path("usr/bin/ping")).map(|entry| &entry.kind),
-        Some(Kind::File { capability: Some(capability), .. }) if capability == b"\x01\x00\x00\x02cap"
-    ));
+    // The file's capability, under both its names.
+    for name in [&b"usr/bin/ping"[..], b"usr/bin/ping6"] {
+        assert_eq!(
+            tree.below().get(name).map(|entry| entry.attributes.clone()),
+            Some(BTreeMap::from([(
+                CAPABILITY.to_vec(),
+                b"\x01\x00\x00\x02cap".to_vec()
+            )])),
+            "{name:?}"
+        );
+    }
     for undeclarable in ["usr/bin", "usr/bin/ping6", "usr/bin/nothing"] {
         let declared = BTreeMap::from([(path(undeclarable), b"cap".to_vec())]);
-        let refused = Tree::read(
+        let refused = tree::read(
             root.path(),
             &Reading {
                 times: Times::Epoch(EPOCH),
@@ -343,7 +451,7 @@ fn what_no_tree_holds_is_refused_naming_it() {
         0,
     )
     .expect("a FIFO");
-    let refused = Tree::read(root.path(), &built());
+    let refused = tree::read(root.path(), &built());
     assert!(
         matches!(&refused, Err(Refused::Unkeepable { path, why }) if path.ends_with("pipe") && why.contains("FIFO")),
         "{refused:?}"
@@ -351,11 +459,11 @@ fn what_no_tree_holds_is_refused_naming_it() {
     let not_a_directory = root.path().join("file");
     fs::write(&not_a_directory, b"x").expect("written");
     assert!(matches!(
-        Tree::read(&not_a_directory, &built()),
+        tree::read(&not_a_directory, &built()),
         Err(Refused::Unkeepable { .. })
     ));
     assert!(matches!(
-        Tree::read(&root.path().join("nothing"), &built()),
+        tree::read(&root.path().join("nothing"), &built()),
         Err(Refused::Io { .. })
     ));
 
@@ -408,7 +516,7 @@ fn a_file_held_by_two_trees_or_fetched_twice_is_kept_once_and_a_changed_one_is_r
             0o644,
             SystemTime::now(),
         );
-        let found = Tree::read(root.path(), &built()).expect("read");
+        let found = tree::read(root.path(), &built()).expect("read");
         digests.push(
             contents
                 .keep(
@@ -450,7 +558,7 @@ fn a_file_held_by_two_trees_or_fetched_twice_is_kept_once_and_a_changed_one_is_r
         0o644,
         SystemTime::now(),
     );
-    let found = Tree::read(root.path(), &built()).expect("read");
+    let found = tree::read(root.path(), &built()).expect("read");
     fs::write(root.path().join("x"), b"changed since").expect("changed");
     let unkept = contents.keep(
         &Manifest {
@@ -506,7 +614,7 @@ fn a_damaged_manifest_or_file_is_taken_away_and_never_served() {
         0o644,
         SystemTime::now(),
     );
-    let found = Tree::read(root.path(), &built()).expect("read");
+    let found = tree::read(root.path(), &built()).expect("read");
     let manifest = Manifest {
         parts: BTreeMap::from([(Part::Runtime, found.tree)]),
     };
@@ -812,7 +920,7 @@ fn a_collection_keeps_every_root_s_closure_and_takes_what_none_reaches() {
             0o644,
             SystemTime::now(),
         );
-        let found = Tree::read(root.path(), &built()).expect("read");
+        let found = tree::read(root.path(), &built()).expect("read");
         digests.push(
             unnoted
                 .keep(
@@ -1040,7 +1148,7 @@ fn a_file_of_nothing_but_a_hole_is_laid_a_hole_and_reads_back_as_the_same_tree()
     let tree = read(root.path());
     let cache = scratch("cache");
     let contents = Contents::open(cache.path(), None).expect("opened");
-    let found = Tree::read(root.path(), &built()).expect("read");
+    let found = tree::read(root.path(), &built()).expect("read");
     contents
         .keep(
             &Manifest {
@@ -1071,7 +1179,7 @@ fn a_file_gone_before_it_is_kept_is_said_and_an_artefact_not_kept_reaches_nothin
         0o644,
         SystemTime::now(),
     );
-    let found = Tree::read(root.path(), &built()).expect("read");
+    let found = tree::read(root.path(), &built()).expect("read");
     fs::remove_file(root.path().join("x")).expect("taken away");
     let cache = scratch("cache");
     let usage = Usage::new();
@@ -1105,7 +1213,7 @@ fn a_tree_laid_as_a_build_s_input_carries_no_powers() {
     );
     file(&root.path().join("ping"), b"ping", 0o755, SystemTime::now());
     let declared = BTreeMap::from([(path("ping"), b"\x01\x00\x00\x02cap".to_vec())]);
-    let found = Tree::read(
+    let found = tree::read(
         root.path(),
         &Reading {
             times: Times::Epoch(EPOCH),
@@ -1116,10 +1224,10 @@ fn a_tree_laid_as_a_build_s_input_carries_no_powers() {
     assert!(matches!(
         found
             .tree
-            .entries()
-            .get(&path("su"))
-            .map(|entry| &entry.kind),
-        Some(Kind::File { mode: 0o4755, .. })
+            .below()
+            .get(&b"su"[..])
+            .map(|entry| (&entry.body, entry.mode)),
+        Some((Body::File { .. }, 0o4755))
     ));
     let cache = scratch("cache");
     let contents = Contents::open(cache.path(), None).expect("opened");
@@ -1149,7 +1257,7 @@ fn a_tree_laid_as_a_build_s_input_carries_no_powers() {
 fn a_file_that_is_not_as_long_as_it_was_when_looked_at_is_refused() {
     // procfs says each of these files is empty, and reads something: a
     // file that changed between the look and the read, as the walk sees it.
-    let refused = Tree::read(Path::new("/proc/sys/kernel/random"), &built());
+    let refused = tree::read(Path::new("/proc/sys/kernel/random"), &built());
     assert!(
         matches!(&refused, Err(Refused::Unkeepable { why, .. }) if why == "changed while it was read"),
         "{refused:?}"
@@ -1165,7 +1273,7 @@ fn a_directory_or_a_file_its_reader_may_not_open_is_refused_naming_it() {
     let tree = root.path().join("tree");
     fs::create_dir(&tree).expect("made");
     fs::set_permissions(&tree, fs::Permissions::from_mode(0o000)).expect("closed");
-    let refused = Tree::read(&tree, &built());
+    let refused = tree::read(&tree, &built());
     fs::set_permissions(&tree, fs::Permissions::from_mode(0o755)).expect("opened");
     assert!(
         matches!(&refused, Err(Refused::Io { path, source })
@@ -1174,7 +1282,7 @@ fn a_directory_or_a_file_its_reader_may_not_open_is_refused_naming_it() {
     );
     fs::write(tree.join("closed"), b"not for this reader").expect("written");
     fs::set_permissions(tree.join("closed"), fs::Permissions::from_mode(0o000)).expect("closed");
-    let refused = Tree::read(&tree, &built());
+    let refused = tree::read(&tree, &built());
     assert!(
         matches!(&refused, Err(Refused::Io { path, source })
             if *path == tree.join("closed") && source.kind() == std::io::ErrorKind::PermissionDenied),
@@ -1355,7 +1463,7 @@ fn a_file_of_nobody_s_where_a_content_goes_is_kept_over_and_a_device_is_never_re
         0o644,
         SystemTime::now(),
     );
-    let found = Tree::read(root.path(), &built()).expect("read");
+    let found = tree::read(root.path(), &built()).expect("read");
     let cache = scratch("cache");
     let contents = Contents::open(cache.path(), None).expect("opened");
     let content = Digest::of(b"the content");
@@ -1376,22 +1484,7 @@ fn a_file_of_nobody_s_where_a_content_goes_is_kept_over_and_a_device_is_never_re
     );
 
     let endless = BTreeMap::from([(Digest::of(b"other"), PathBuf::from("/dev/zero"))]);
-    let other = Tree::new(
-        Times::Epoch(EPOCH),
-        BTreeMap::from([(
-            path("other"),
-            Entry {
-                kind: Kind::File {
-                    mode: 0o644,
-                    content: Digest::of(b"other"),
-                    length: 5,
-                    capability: None,
-                },
-                time: EPOCH,
-            },
-        )]),
-    )
-    .expect("a tree");
+    let other = one_file("other", Digest::of(b"other"), 5);
     let unkept = contents.keep(
         &Manifest {
             parts: BTreeMap::from([(Part::Runtime, other)]),
@@ -1413,10 +1506,10 @@ fn a_tree_read_with_a_time_or_a_capability_past_its_bounds_is_refused() {
     let root = scratch("bounds");
     file(&root.path().join("x"), b"x", 0o755, SystemTime::now());
     let none = BTreeMap::new();
-    let late = Tree::read(
+    let late = tree::read(
         root.path(),
         &Reading {
-            times: Times::Epoch(Moment {
+            times: Times::Epoch(Time {
                 seconds: 0,
                 nanoseconds: 1_000_000_000,
             }),
@@ -1429,7 +1522,7 @@ fn a_tree_read_with_a_time_or_a_capability_past_its_bounds_is_refused() {
         "{late:?}"
     );
     let long = BTreeMap::from([(path("x"), vec![0; 65_537])]);
-    let capability = Tree::read(
+    let capability = tree::read(
         root.path(),
         &Reading {
             times: Times::Epoch(EPOCH),
@@ -1438,7 +1531,9 @@ fn a_tree_read_with_a_time_or_a_capability_past_its_bounds_is_refused() {
     );
     assert!(
         matches!(&capability, Err(Refused::Malformed { source, .. })
-            if *source == Malformed("a capability longer than an attribute can be")),
+        if *source == Malformed(
+            "an attribute but a capability, or a capability longer than an attribute can be"
+        )),
         "{capability:?}"
     );
 }
@@ -1453,7 +1548,7 @@ fn a_file_kept_compressed_is_handed_whole_to_a_reader_of_downloads() {
     let root = scratch("tree");
     let bytes = b"a font, a firmware file, installed as it was fetched\n".repeat(400);
     file(&root.path().join("font"), &bytes, 0o644, SystemTime::now());
-    let found = Tree::read(root.path(), &built()).expect("read");
+    let found = tree::read(root.path(), &built()).expect("read");
     let cache = scratch("cache");
     let contents = Contents::open(cache.path(), None).expect("opened");
     contents
@@ -1556,7 +1651,7 @@ fn files_of_megabytes_are_kept_and_laid_as_they_come_and_a_damaged_one_is_taken_
         .collect();
     file(&root.path().join("noise"), &noise, 0o644, SystemTime::now());
     let tree = read(root.path());
-    let found = Tree::read(root.path(), &built()).expect("read");
+    let found = tree::read(root.path(), &built()).expect("read");
     let cache = scratch("cache");
     let contents = Contents::open(cache.path(), None).expect("opened");
     contents
@@ -1612,7 +1707,7 @@ fn a_file_asked_for_at_another_length_is_unlaid_and_stays_and_one_cut_short_goes
     // within its header: not laid, and taken away.
     let root = scratch("tree");
     file(&root.path().join("x"), b"seven b", 0o644, SystemTime::now());
-    let found = Tree::read(root.path(), &built()).expect("read");
+    let found = tree::read(root.path(), &built()).expect("read");
     let cache = scratch("cache");
     let contents = Contents::open(cache.path(), None).expect("opened");
     contents
@@ -1629,22 +1724,7 @@ fn a_file_asked_for_at_another_length_is_unlaid_and_stays_and_one_cut_short_goes
         .join(BLOBS)
         .join(&content.hex()[..2])
         .join(&content.hex()[2..]);
-    let longer = Tree::new(
-        Times::Epoch(EPOCH),
-        BTreeMap::from([(
-            path("x"),
-            Entry {
-                kind: Kind::File {
-                    mode: 0o644,
-                    content,
-                    length: 8,
-                    capability: None,
-                },
-                time: EPOCH,
-            },
-        )]),
-    )
-    .expect("a tree");
+    let longer = one_file("x", content, 8);
     let laid = scratch("laid");
     let unlaid = contents.lay(&longer, &laid.path().join("longer"));
     assert!(matches!(&unlaid, Err(Refused::Unlaid { .. })), "{unlaid:?}");

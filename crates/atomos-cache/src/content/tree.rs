@@ -5,35 +5,46 @@
 //! keepings of the same tree -- on two machines, by two accounts, at two
 //! times, on two filesystems -- are one manifest.
 //!
-//! What the normal form keeps, and what it leaves out, is in its types:
+//! A tree is the workspace's one description of a tree of files,
+//! [`atomos_tree_digest::Tree`] (ruling 10 of 2026-12-27): the store keeps
+//! no second one. What the normal form keeps, and what it leaves out, is
+//! said in that description's own fields, and held by [`normal`]:
 //!
-//! - **The time** of every entry is the tree's [`Times`]: one moment for
-//!   all, the recipe's `SOURCE_DATE_EPOCH`, for what was built; each
-//!   entry's own for a source, whose times automake's rules read (a
-//!   `configure` older than its `configure.ac` runs autoconf again).
+//! - **The top** is a directory of mode `0755`, root's, with no extended
+//!   attribute: where a tree is laid is its user's to say, never the
+//!   tree's.
+//! - **The time** of every entry is the reading's [`Times`]: one moment
+//!   for all, the recipe's `SOURCE_DATE_EPOCH`, for what was built, the
+//!   top's too; each entry's own for a source, whose times automake's
+//!   rules read (a `configure` older than its `configure.ac` runs autoconf
+//!   again), the top's the epoch.
 //! - **The mode** is kept, the permission bits with setuid, setgid and the
-//!   sticky bit; **the owner** is nobody's to say: an entry has no field
-//!   for one, so every entry is root's, and a recipe that installs a file
+//!   sticky bit; **the owner** is nobody's to say: every entry is root's,
+//!   `0:0`, whoever owned what was read, and a recipe that installs a file
 //!   of another account says so in its declaration (atomos-recipe's
 //!   outputs), never in the store.
 //! - **Extended attributes** are not read at all. The one an artefact may
-//!   carry, `security.capability`, is the recipe's to declare: [`Tree::read`]
-//!   is handed the declared ones and sets each on its file's entry, and a
-//!   declaration for a path that is no file is refused.
+//!   carry, `security.capability` ([`CAPABILITY`]), is the recipe's to
+//!   declare: [`read`] is handed the declared ones and sets each on its
+//!   file's entry, and a declaration for a path that is no file is
+//!   refused. No entry holds another.
 //! - **Hard links** are kept as links: a file reached under several names
-//!   is one [`Kind::File`], under its first name in path order, and a
-//!   [`Kind::Hardlink`] under each other.
+//!   carries one `node` under each, numbered from 0 in the order of the
+//!   first names' paths, so that the numbers a filesystem gave never reach
+//!   the tree; the first name holds the file.
 //! - **Holes** are no part of a tree: where a filesystem keeps a hole is
 //!   its own choice -- its block size, its compression, its preallocation
 //!   -- and a manifest that said so would name one tree two ways. A file
 //!   is its bytes, and laying it again leaves every block of zeros a hole
-//!   (`Tree::lay`): a sparse file is sparse again, on any filesystem.
+//!   ([`Contents::lay`](super::Contents::lay)): a sparse file is sparse
+//!   again, on any filesystem.
 //! - **Nothing else is a tree's**: a device, a FIFO or a socket in a
-//!   directory to be kept is refused, naming it.
+//!   directory to be kept is refused, naming it, and a file summarised by
+//!   less than its bytes is no kept file.
 //!
 //! A file's content is named by its SHA-256 -- the name a download of it
 //! would have -- and kept apart from the tree, once for every tree that
-//! holds it ([`super::Contents`]).
+//! holds it ([`super::Contents`]), with its length, which the tree says.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry as Slot;
@@ -46,6 +57,7 @@ use std::path::{Path, PathBuf};
 use atomos_cryptography::digest::Hashing;
 use atomos_syscall::fs::{self, AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, Timestamps};
 use atomos_syscall::time::Timespec;
+use atomos_tree_digest::{Body, Entry, LINK_MODE, Time, Tree};
 
 use super::Digest;
 use crate::Streamed;
@@ -53,6 +65,13 @@ use crate::Streamed;
 /// The permission bits a mode keeps: read, write and execute for the
 /// owner, the group and others, with setuid, setgid and the sticky bit.
 pub const MODE_BITS: u32 = 0o7777;
+
+/// The mode of every kept tree's top.
+pub const TOP_MODE: u32 = 0o755;
+
+/// The one extended attribute a kept file may carry, as its recipe
+/// declares it.
+pub const CAPABILITY: &[u8] = b"security.capability";
 
 /// The bits that give a program another account's or group's powers,
 /// which a tree laid as a build's input never carries.
@@ -133,113 +152,59 @@ impl std::fmt::Display for RelativePath {
     }
 }
 
+/// The path of a tree's entry, as the system lays it below `root`: the
+/// bytes [`normal`] holds to a [`RelativePath`].
+fn below(root: &Path, path: &[u8]) -> PathBuf {
+    root.join(std::ffi::OsStr::from_bytes(path))
+}
+
 /// Something that is not what a tree or a manifest may hold, said.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct Malformed(pub &'static str);
 
-/// A moment, as a file's time is kept: whole seconds since the epoch and
-/// the nanoseconds past them, below a second's worth.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Moment {
-    /// Whole seconds since 1970-01-01 00:00 UTC; before it, negative.
-    pub seconds: i64,
-    /// Nanoseconds past them, below 10^9.
-    pub nanoseconds: u32,
+/// Whether `time` is a moment: its nanoseconds below a second's worth --
+/// `utimensat(2)` reads the two values just past them as "leave it" and
+/// "now".
+#[must_use]
+pub const fn is_moment(time: Time) -> bool {
+    time.nanoseconds < 1_000_000_000
 }
 
-impl Moment {
-    /// The moment `seconds` after the epoch, to the second: a
-    /// `SOURCE_DATE_EPOCH`.
-    #[must_use]
-    pub const fn at(seconds: i64) -> Self {
-        Self {
-            seconds,
-            nanoseconds: 0,
-        }
-    }
-
-    /// Whether it is a moment: its nanoseconds below a second's worth --
-    /// `utimensat(2)` reads the two values just past them as "leave it" and
-    /// "now".
-    #[must_use]
-    pub const fn is_valid(self) -> bool {
-        self.nanoseconds < 1_000_000_000
-    }
-
-    /// As `utimensat(2)` takes it.
-    fn timespec(self) -> Timespec {
-        Timespec {
-            tv_sec: self.seconds,
-            tv_nsec: i64::from(self.nanoseconds),
-        }
+/// `time` as `utimensat(2)` takes it.
+fn timespec(time: Time) -> Timespec {
+    Timespec {
+        tv_sec: time.seconds,
+        tv_nsec: i64::from(time.nanoseconds),
     }
 }
 
 /// Whose time the entries of a tree have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Times {
-    /// One moment for every entry: what a recipe built, at its
+    /// One moment for every entry and the top: what a recipe built, at its
     /// `SOURCE_DATE_EPOCH`.
-    Epoch(Moment),
-    /// Each entry its own, as the directory had them: a source, whose
-    /// archive's times its build reads.
+    Epoch(Time),
+    /// Each entry its own, as the directory had them, and the top the
+    /// epoch: a source, whose archive's times its build reads.
     Own,
 }
 
-/// One entry of a tree.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Entry {
-    /// What it is.
-    pub kind: Kind,
-    /// Its time: the tree's one moment where it has one
-    /// ([`Times::Epoch`]), else its own.
-    pub time: Moment,
+/// The top of every tree read with `times`: a directory of [`TOP_MODE`],
+/// root's, at the tree's one moment, or at the epoch where each entry has
+/// its own.
+#[must_use]
+pub fn top(times: Times) -> Entry {
+    let time = match times {
+        Times::Epoch(moment) => moment,
+        Times::Own => Time::EPOCH,
+    };
+    Entry::new(Body::Directory, TOP_MODE).at(time)
 }
 
-/// What an entry is.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Kind {
-    /// A directory, with its mode.
-    Directory {
-        /// Its permission bits ([`MODE_BITS`]).
-        mode: u32,
-    },
-    /// A file: its mode and what it holds.
-    File {
-        /// Its permission bits ([`MODE_BITS`]).
-        mode: u32,
-        /// The SHA-256 of what it holds.
-        content: Digest,
-        /// How long it is.
-        length: u64,
-        /// Its `security.capability`, as its recipe declares it.
-        capability: Option<Vec<u8>>,
-    },
-    /// A symbolic link, and where it points: never followed.
-    SymbolicLink {
-        /// Its target, as it was written.
-        target: Vec<u8>,
-    },
-    /// A further name of a file the tree holds under an earlier path.
-    Hardlink {
-        /// The path the file is kept under.
-        file: RelativePath,
-    },
-}
-
-/// A tree in its normal form: its times, and every entry by its path, in
-/// the order of the paths' bytes -- so that a directory comes before
-/// everything in it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Tree {
-    times: Times,
-    entries: BTreeMap<RelativePath, Entry>,
-}
-
-/// A tree as [`Tree::read`] took stock of it: the tree, and where on the
-/// disk each content it names was found -- for its keeper to read where
-/// the store does not hold it yet.
+/// A tree as [`read`] took stock of it: the tree, and where on the disk
+/// each content it names was found -- for its keeper to read where the
+/// store does not hold it yet.
 #[derive(Debug, Clone)]
 pub struct Inventory {
     /// The tree.
@@ -299,7 +264,7 @@ pub enum Refused {
     },
 }
 
-/// What [`Tree::read`] is to make of a directory.
+/// What [`read`] is to make of a directory.
 #[derive(Debug, Clone)]
 pub struct Reading<'a> {
     /// Whose time the entries have.
@@ -308,276 +273,374 @@ pub struct Reading<'a> {
     pub capabilities: &'a BTreeMap<RelativePath, Vec<u8>>,
 }
 
-impl Tree {
-    /// A tree of `entries`, with `times`, where they hold together: every
-    /// entry's directory is an entry before it and a directory; every
-    /// entry's time is the tree's one moment where it has one, and every
-    /// time is a moment; a mode has no bit beyond [`MODE_BITS`]; a
-    /// link's target is no longer than [`LONGEST_PATH`] and a capability
-    /// than [`LONGEST_CAPABILITY`]; and a hard link names a file kept under
-    /// an earlier path.
-    ///
-    /// # Errors
-    ///
-    /// [`Malformed`], saying the first thing that does not hold.
-    pub fn new(times: Times, entries: BTreeMap<RelativePath, Entry>) -> Result<Self, Malformed> {
-        if let Times::Epoch(moment) = times
-            && !moment.is_valid()
+/// Whether `tree` is in the normal form, read from a manifest or made by a
+/// caller: its top a directory of [`TOP_MODE`], root's, with no attribute,
+/// at a moment; every entry below it at a path that is one
+/// ([`RelativePath`]) whose directory is an entry before it, root's, at a
+/// moment, its time the top's where the top's is not the epoch; a
+/// directory or a file with no bit beyond [`MODE_BITS`], a link of
+/// [`LINK_MODE`] to a target that is no longer than [`LONGEST_PATH`],
+/// with no NUL; no attribute but a file's [`CAPABILITY`], no longer than
+/// [`LONGEST_CAPABILITY`]; no other kind of entry; and every file of
+/// several names numbered in the order of its first name's path from 0,
+/// each name alike, and none of one name numbered.
+///
+/// # Errors
+///
+/// [`Malformed`], saying the first thing that does not hold.
+pub fn normal(tree: &Tree) -> Result<(), Malformed> {
+    let top = tree.top();
+    if top.body != Body::Directory
+        || top.mode != TOP_MODE
+        || (top.uid, top.gid) != (0, 0)
+        || !top.attributes.is_empty()
+    {
+        return Err(Malformed(
+            "a top that is no directory of mode 0755, root's, without attributes",
+        ));
+    }
+    if !is_moment(top.time) {
+        return Err(Malformed(
+            "a time with a second's worth of nanoseconds or more",
+        ));
+    }
+    let below = tree.below();
+    // Each file of several names: its first name, and how many it has.
+    let mut nodes: BTreeMap<u64, (&Vec<u8>, usize)> = BTreeMap::new();
+    for (path, entry) in below {
+        let relative = RelativePath::new(path.clone())?;
+        if let Some(parent) = relative.parent()
+            && !matches!(
+                below.get(parent.as_bytes()).map(|entry| &entry.body),
+                Some(Body::Directory)
+            )
         {
+            return Err(Malformed(
+                "an entry whose directory is no entry of the tree",
+            ));
+        }
+        if (entry.uid, entry.gid) != (0, 0) {
+            return Err(Malformed("an entry that is not root's"));
+        }
+        if !is_moment(entry.time) {
             return Err(Malformed(
                 "a time with a second's worth of nanoseconds or more",
             ));
         }
-        for (path, entry) in &entries {
-            if let Times::Epoch(moment) = times
-                && entry.time != moment
-            {
-                return Err(Malformed(
-                    "an entry whose time is not the one the tree has for all",
-                ));
-            }
-            if !entry.time.is_valid() {
-                return Err(Malformed(
-                    "a time with a second's worth of nanoseconds or more",
-                ));
-            }
-            if let Some(parent) = path.parent()
-                && !matches!(
-                    entries.get(&parent).map(|entry| &entry.kind),
-                    Some(Kind::Directory { .. })
-                )
-            {
-                return Err(Malformed(
-                    "an entry whose directory is no entry of the tree",
-                ));
-            }
-            match &entry.kind {
-                Kind::Directory { mode } | Kind::File { mode, .. } if mode & !MODE_BITS != 0 => {
-                    return Err(Malformed("a mode with bits beyond the permission bits"));
+        if top.time != Time::EPOCH && entry.time != top.time {
+            return Err(Malformed(
+                "an entry whose time is not the one the tree has for all",
+            ));
+        }
+        kept(entry)?;
+        if let Body::File {
+            node: Some(node), ..
+        } = entry.body
+        {
+            let numbered = nodes.len() as u64;
+            match nodes.entry(node) {
+                Slot::Vacant(free) => {
+                    if node != numbered {
+                        return Err(Malformed(
+                            "a file of several names numbered out of the order of their paths",
+                        ));
+                    }
+                    free.insert((path, 1));
                 }
-                Kind::File {
-                    capability: Some(capability),
-                    ..
-                } if capability.len() > LONGEST_CAPABILITY => {
-                    return Err(Malformed("a capability longer than an attribute can be"));
+                Slot::Occupied(mut held) => {
+                    let (first, names) = held.get_mut();
+                    if below.get(*first) != Some(entry) {
+                        return Err(Malformed(
+                            "a further name of a file that is not alike under it",
+                        ));
+                    }
+                    *names += 1;
                 }
-                Kind::SymbolicLink { target }
-                    if target.is_empty() || target.len() > LONGEST_PATH || target.contains(&0) =>
-                {
-                    return Err(Malformed(
-                        "a link to nothing, longer than PATH_MAX, or with a NUL in its target",
-                    ));
-                }
-                Kind::Hardlink { file }
-                    if file >= path
-                        || !matches!(
-                            entries.get(file).map(|entry| &entry.kind),
-                            Some(Kind::File { .. })
-                        ) =>
-                {
-                    return Err(Malformed(
-                        "a hard link to no file kept under an earlier path",
-                    ));
-                }
-                _ => {}
             }
         }
-        Ok(Self { times, entries })
     }
-
-    /// Whose time its entries have.
-    #[must_use]
-    pub fn times(&self) -> Times {
-        self.times
+    if nodes.values().any(|(_, names)| *names < 2) {
+        return Err(Malformed("a file of one name numbered as of several"));
     }
+    Ok(())
+}
 
-    /// Its entries, by path, in order.
-    #[must_use]
-    pub fn entries(&self) -> &BTreeMap<RelativePath, Entry> {
-        &self.entries
+/// Whether `entry` is of a kind a kept tree holds, as [`normal`] says.
+fn kept(entry: &Entry) -> Result<(), Malformed> {
+    let capability = |entry: &Entry| {
+        entry
+            .attributes
+            .iter()
+            .all(|(name, value)| name == CAPABILITY && value.len() <= LONGEST_CAPABILITY)
+    };
+    match &entry.body {
+        Body::Directory | Body::File { .. } if entry.mode & !MODE_BITS != 0 => {
+            Err(Malformed("a mode with bits beyond the permission bits"))
+        }
+        Body::Directory if !entry.attributes.is_empty() => Err(Malformed(
+            "an attribute on a directory, which no kept tree holds",
+        )),
+        Body::File { .. } if !capability(entry) => Err(Malformed(
+            "an attribute but a capability, or a capability longer than an attribute can be",
+        )),
+        Body::Link { target }
+            if entry.mode != LINK_MODE
+                || !entry.attributes.is_empty()
+                || target.is_empty()
+                || target.len() > LONGEST_PATH
+                || target.contains(&0) =>
+        {
+            Err(Malformed(
+                "a link to nothing, longer than PATH_MAX, with a NUL in its target, or with a \
+                 mode or an attribute of its own",
+            ))
+        }
+        Body::Directory | Body::File { .. } | Body::Link { .. } => Ok(()),
+        Body::Summarised { .. }
+        | Body::Fifo
+        | Body::Socket
+        | Body::CharacterDevice { .. }
+        | Body::BlockDevice { .. } => Err(Malformed(
+            "a summarised file, a device, a FIFO or a socket, which no kept tree holds",
+        )),
     }
+}
 
-    /// Every content its files hold, once each, with its length.
-    #[must_use]
-    pub fn contents(&self) -> BTreeMap<Digest, u64> {
-        self.entries
-            .values()
-            .filter_map(|entry| match &entry.kind {
-                Kind::File {
-                    content, length, ..
-                } => Some((*content, *length)),
-                _ => None,
-            })
-            .collect()
+/// Every content `tree`'s files hold, once each, with its length.
+#[must_use]
+pub fn contents(tree: &Tree) -> BTreeMap<Digest, u64> {
+    std::iter::once(tree.top())
+        .chain(tree.below().values())
+        .filter_map(|entry| match entry.body {
+            Body::File {
+                content, length, ..
+            } => Some((Digest(content), length)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The directory at `root`, in its normal form as `reading` says, and
+/// where each content it names lies: everything below it, never following
+/// a link -- `root` itself included, which must be a directory, and whose
+/// own entry is the normal form's top ([`top`]). Every entry is looked at
+/// and opened by its one name in its directory, held open, without
+/// following a link (`fstatat(2)` and `openat(2)` with `O_NOFOLLOW`), so
+/// that nothing outside the tree is read into it, whatever is moved in it
+/// meanwhile; a directory's and a file's mode and time are those of what
+/// was opened, and a file is taken only where it is a regular file as long
+/// as it was when opened. Each entry is made root's with no attribute but
+/// a declared capability, so that what was read is in the normal form by
+/// construction, and the tree is held to [`normal`] besides, so that what
+/// is kept of it reads back.
+///
+/// # Errors
+///
+/// [`Refused`]: what the system said where something cannot be read; an
+/// entry no tree holds -- a device, a FIFO, a socket -- a file that changed
+/// while it was read, a declared capability for a path that is no file of
+/// it, or a tree its reading makes malformed: a time or a capability out of
+/// its bounds.
+pub fn read(root: &Path, reading: &Reading<'_>) -> Result<Inventory, Refused> {
+    if !std::fs::symlink_metadata(root).map_err(io(root))?.is_dir() {
+        return Err(Refused::Unkeepable {
+            path: root.to_path_buf(),
+            why: "is no directory: a tree is kept of a directory".to_owned(),
+        });
     }
-
-    /// The directory at `root`, in its normal form as `reading` says, and
-    /// where each content it names lies: everything below it, never
-    /// following a link -- `root` itself included, which must be a
-    /// directory. Every entry is looked at and opened by its one name in
-    /// its directory, held open, without following a link (`fstatat(2)`
-    /// and `openat(2)` with `O_NOFOLLOW`), so that nothing outside the tree
-    /// is read into it, whatever is moved in it meanwhile; a directory's
-    /// and a file's mode and time are those of what was opened, and a file
-    /// is taken only where it is a regular file as long as it was when
-    /// opened. The tree read is held to [`Tree::new`]'s rules, so that what
-    /// is kept of it reads back.
-    ///
-    /// # Errors
-    ///
-    /// [`Refused`]: what the system said where something cannot be read; an
-    /// entry no tree holds -- a device, a FIFO, a socket -- a file that
-    /// changed while it was read, a declared capability for a path that is
-    /// no file of it, or a tree its reading makes malformed: a time or a
-    /// capability out of its bounds.
-    pub fn read(root: &Path, reading: &Reading<'_>) -> Result<Inventory, Refused> {
-        if !std::fs::symlink_metadata(root).map_err(io(root))?.is_dir() {
+    let opened = atomos_syscall::fs::open(
+        root,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(said(root))?;
+    let mut walk = Walk {
+        root,
+        reading,
+        entries: BTreeMap::new(),
+        files: BTreeMap::new(),
+        read: BTreeMap::new(),
+        linked: BTreeMap::new(),
+    };
+    walk.directory(opened.as_fd(), None)?;
+    walk.numbered();
+    // The first name of each file of several, in the order of the paths.
+    let mut firsts: BTreeMap<u64, RelativePath> = BTreeMap::new();
+    for (path, entry) in &walk.entries {
+        if let Body::File {
+            node: Some(node), ..
+        } = entry.body
+        {
+            firsts.entry(node).or_insert_with(|| path.clone());
+        }
+    }
+    for path in reading.capabilities.keys() {
+        let first = match walk.entries.get(path).map(|entry| &entry.body) {
+            Some(Body::File { node: None, .. }) => true,
+            Some(Body::File {
+                node: Some(node), ..
+            }) => firsts.get(node) == Some(path),
+            _ => false,
+        };
+        if !first {
             return Err(Refused::Unkeepable {
-                path: root.to_path_buf(),
-                why: "is no directory: a tree is kept of a directory".to_owned(),
+                path: path.below(root),
+                why: "has a capability declared, and is no file of the tree, or a further name \
+                      of one"
+                    .to_owned(),
             });
         }
-        let opened = atomos_syscall::fs::open(
-            root,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .map_err(said(root))?;
-        let mut walk = Walk {
-            root,
-            reading,
-            entries: BTreeMap::new(),
-            files: BTreeMap::new(),
-            read: BTreeMap::new(),
-            linked: BTreeMap::new(),
-        };
-        walk.directory(opened.as_fd(), None)?;
-        walk.linked_once();
-        for path in reading.capabilities.keys() {
-            if !matches!(
-                walk.entries.get(path).map(|entry| &entry.kind),
-                Some(Kind::File { .. })
-            ) {
-                return Err(Refused::Unkeepable {
-                    path: path.below(root),
-                    why: "has a capability declared, and is no file of the tree".to_owned(),
+    }
+    // A file's capability is the file's, under every name of it.
+    for entry in walk.entries.values_mut() {
+        if let Body::File {
+            node: Some(node), ..
+        } = entry.body
+            && let Some(capability) = reading.capabilities.get(&firsts[&node])
+        {
+            entry
+                .attributes
+                .insert(CAPABILITY.to_vec(), capability.clone());
+        }
+    }
+    let mut tree = Tree::new(top(reading.times));
+    for (path, entry) in walk.entries {
+        tree.insert(path.0, entry);
+    }
+    normal(&tree).map_err(|source| Refused::Malformed {
+        path: root.to_path_buf(),
+        source,
+    })?;
+    Ok(Inventory {
+        tree,
+        files: walk.files,
+    })
+}
+
+/// `tree` laid into `root`, which must not be there yet, each file's
+/// content asked of `content` by its digest and length as a reader of it
+/// ([`crate::Store::streamed`]) -- written as it comes, so that a file of
+/// gigabytes is never held whole, and held to both: what is not is a
+/// broken entry, taken away. Every entry is made where nothing is, never
+/// through a link; a further name of a file is a hard link to its first;
+/// every block of zeros of a file is left a hole; modes and times are set
+/// once everything is in place, a directory's after what it holds, so that
+/// a directory without write permission is filled first, and the top's
+/// time last -- its mode is its user's, as made. A laying that fails takes
+/// away what it laid.
+///
+/// Laid as the account that lays it, and without powers: a tree laid is a
+/// build's input -- a source, the headers it builds against -- and a
+/// capability, a setuid or a setgid bit in a build's input would be a power
+/// in its sandbox. Neither is laid; the image's files take theirs from the
+/// manifest, as data.
+///
+/// # Errors
+///
+/// [`Refused`]: what the system said, what the store could not serve, or a
+/// content `content` does not have whole.
+pub(crate) fn lay<'s>(
+    tree: &Tree,
+    root: &Path,
+    content: impl Fn(&Digest, u64) -> Result<Option<Streamed<'s>>, crate::Error>,
+) -> Result<(), Refused> {
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(root)
+        .map_err(io(root))?;
+    let laid = laid(tree, root, content);
+    if laid.is_err() {
+        opened_to_be_removed(tree, root);
+        let _ = std::fs::remove_dir_all(root);
+    }
+    laid
+}
+
+/// Every directory of `tree` laid into `root` opened to its owner again,
+/// where the second pass of a laying that failed closed it, so that all of
+/// it can be taken away.
+fn opened_to_be_removed(tree: &Tree, root: &Path) {
+    for (path, entry) in tree.below() {
+        if entry.body == Body::Directory {
+            let _ =
+                std::fs::set_permissions(below(root, path), std::fs::Permissions::from_mode(0o700));
+        }
+    }
+}
+
+/// The entry at `at` given `mode`, without the bits of [`POWERS`]: the
+/// mode a laid tree's directory or file takes from its manifest.
+fn given_mode(at: &Path, mode: u32) -> Result<(), Refused> {
+    std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode & !POWERS)).map_err(io(at))
+}
+
+/// [`lay`]'s work, into `root`, made already.
+fn laid<'s>(
+    tree: &Tree,
+    root: &Path,
+    content: impl Fn(&Digest, u64) -> Result<Option<Streamed<'s>>, crate::Error>,
+) -> Result<(), Refused> {
+    // The first name of each file of several, where it was laid.
+    let mut holders: BTreeMap<u64, PathBuf> = BTreeMap::new();
+    for (path, entry) in tree.below() {
+        let at = below(root, path);
+        match &entry.body {
+            Body::Directory => std::fs::DirBuilder::new()
+                .mode(0o700)
+                .create(&at)
+                .map_err(io(&at))?,
+            Body::File {
+                node: Some(node), ..
+            } if holders.contains_key(node) => {
+                std::fs::hard_link(&holders[node], &at).map_err(io(&at))?;
+            }
+            Body::File {
+                content: digest,
+                length,
+                node,
+            } => {
+                let digest = Digest(*digest);
+                let unlaid = || Refused::Unlaid {
+                    path: at.clone(),
+                    content: digest,
+                };
+                let mut streamed = content(&digest, *length)
+                    .map_err(unserved(&at))?
+                    .ok_or_else(unlaid)?;
+                if written(&at, &mut streamed, *length)? != Some(digest) {
+                    streamed.broken();
+                    return Err(unlaid());
+                }
+                streamed.intact().map_err(unserved(&at))?;
+                if let Some(node) = node {
+                    holders.insert(*node, at.clone());
+                }
+            }
+            Body::Link { target } => {
+                std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(target), &at)
+                    .map_err(io(&at))?;
+            }
+            // No kept tree holds any other kind ([`normal`]).
+            _ => {
+                return Err(Refused::Malformed {
+                    path: at,
+                    source: Malformed(
+                        "a summarised file, a device, a FIFO or a socket, which no kept tree holds",
+                    ),
                 });
             }
         }
-        let tree = Self::new(reading.times, walk.entries).map_err(|source| Refused::Malformed {
-            path: root.to_path_buf(),
-            source,
-        })?;
-        Ok(Inventory {
-            tree,
-            files: walk.files,
-        })
     }
-
-    /// The tree laid into `root`, which must not be there yet, each file's
-    /// content asked of `content` by its digest and length as a reader of
-    /// it ([`crate::Store::streamed`]) -- written as it comes, so that a
-    /// file of gigabytes is never held whole, and held to both: what is
-    /// not is a broken entry, taken away. Every entry is made where nothing
-    /// is, never through a link; every block of zeros of a file is left a
-    /// hole; modes and times are
-    /// set once everything is in place, a directory's after what it holds,
-    /// so that a directory without write permission is filled first. A
-    /// laying that fails takes away what it laid.
-    ///
-    /// Laid as the account that lays it, and without powers: a tree laid
-    /// is a build's input -- a source, the headers it builds against --
-    /// and a capability, a setuid or a setgid bit in a build's input would
-    /// be a power in its sandbox. Neither is laid; the image's files take
-    /// theirs from the manifest, as data.
-    ///
-    /// # Errors
-    ///
-    /// [`Refused`]: what the system said, what the store could not serve,
-    /// or a content `content` does not have whole.
-    pub(crate) fn lay<'s>(
-        &self,
-        root: &Path,
-        content: impl Fn(&Digest, u64) -> Result<Option<Streamed<'s>>, crate::Error>,
-    ) -> Result<(), Refused> {
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(root)
-            .map_err(io(root))?;
-        let laid = self.laid(root, content);
-        if laid.is_err() {
-            // Every directory opened to its owner again, where the second
-            // pass closed it, so that all of it can be taken away.
-            for (path, entry) in &self.entries {
-                if matches!(entry.kind, Kind::Directory { .. }) {
-                    let _ = std::fs::set_permissions(
-                        path.below(root),
-                        std::fs::Permissions::from_mode(0o700),
-                    );
-                }
-            }
-            let _ = std::fs::remove_dir_all(root);
+    // Modes and times last, the deepest first: a directory's time is its
+    // own once nothing more is made in it.
+    for (path, entry) in tree.below().iter().rev() {
+        let at = below(root, path);
+        if matches!(entry.body, Body::Directory | Body::File { .. }) {
+            given_mode(&at, entry.mode)?;
         }
-        laid
+        timed(&at, entry.time).map_err(io(&at))?;
     }
-
-    /// [`Tree::lay`]'s work, into `root`, made already.
-    fn laid<'s>(
-        &self,
-        root: &Path,
-        content: impl Fn(&Digest, u64) -> Result<Option<Streamed<'s>>, crate::Error>,
-    ) -> Result<(), Refused> {
-        for (path, entry) in &self.entries {
-            let at = path.below(root);
-            match &entry.kind {
-                Kind::Directory { .. } => std::fs::DirBuilder::new()
-                    .mode(0o700)
-                    .create(&at)
-                    .map_err(io(&at))?,
-                Kind::File {
-                    content: digest,
-                    length,
-                    ..
-                } => {
-                    let unlaid = || Refused::Unlaid {
-                        path: at.clone(),
-                        content: *digest,
-                    };
-                    let mut streamed = content(digest, *length)
-                        .map_err(unserved(&at))?
-                        .ok_or_else(unlaid)?;
-                    if written(&at, &mut streamed, *length)? != Some(*digest) {
-                        streamed.broken();
-                        return Err(unlaid());
-                    }
-                    streamed.intact().map_err(unserved(&at))?;
-                }
-                Kind::SymbolicLink { target } => {
-                    std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(target), &at)
-                        .map_err(io(&at))?;
-                }
-                Kind::Hardlink { file } => {
-                    std::fs::hard_link(file.below(root), &at).map_err(io(&at))?;
-                }
-            }
-        }
-        // Modes and times last, the deepest first: a directory's time is
-        // its own once nothing more is made in it.
-        for (path, entry) in self.entries.iter().rev() {
-            let at = path.below(root);
-            if let Kind::Directory { mode } | Kind::File { mode, .. } = &entry.kind {
-                std::fs::set_permissions(&at, std::fs::Permissions::from_mode(mode & !POWERS))
-                    .map_err(io(&at))?;
-            }
-            timed(&at, entry.time).map_err(io(&at))?;
-        }
-        // The root of a tree that keeps each entry's time has none of its
-        // own, and is left as it is made.
-        if let Times::Epoch(moment) = self.times {
-            timed(root, moment).map_err(io(root))?;
-        }
-        Ok(())
-    }
+    timed(root, tree.top().time).map_err(io(root))
 }
 
 /// The file `at` written with what `content` reads -- no more than one
@@ -676,9 +739,9 @@ fn said<Answer: Into<std::io::Error>>(path: &Path) -> impl FnOnce(Answer) -> Ref
     }
 }
 
-/// The entry at `at` given `moment` as its time, never following a link.
-fn timed(at: &Path, moment: Moment) -> Result<(), std::io::Error> {
-    let time = moment.timespec();
+/// The entry at `at` given `time` as its time, never following a link.
+fn timed(at: &Path, time: Time) -> Result<(), std::io::Error> {
+    let time = timespec(time);
     atomos_syscall::fs::utimensat(
         CWD,
         at,
@@ -699,33 +762,33 @@ struct Walk<'a> {
     files: BTreeMap<Digest, PathBuf>,
     /// Each file read, by its device and inode: its content and length.
     read: BTreeMap<(u64, u64), (Digest, u64)>,
-    /// Every name of a file with more than one: its device and inode, and
-    /// its time.
-    linked: BTreeMap<RelativePath, ((u64, u64), Moment)>,
+    /// Every name of a file with more than one: its device and inode.
+    linked: BTreeMap<RelativePath, (u64, u64)>,
 }
 
 impl Walk<'_> {
-    /// Each file with several names in the tree kept once: under its first
-    /// name in the order of the paths' bytes -- not the walk's, which goes
-    /// into `a` before it reaches `a-b` -- and a hard link to it under
-    /// every other.
-    fn linked_once(&mut self) {
-        let mut kept: BTreeMap<(u64, u64), &RelativePath> = BTreeMap::new();
-        for (path, (identity, time)) in &self.linked {
-            match kept.entry(*identity) {
-                Slot::Vacant(first) => {
-                    first.insert(path);
-                }
-                Slot::Occupied(first) => {
-                    let file = (*first.get()).clone();
-                    self.entries.insert(
-                        path.clone(),
-                        Entry {
-                            kind: Kind::Hardlink { file },
-                            time: *time,
-                        },
-                    );
-                }
+    /// Each file with several names in the tree numbered alike under each,
+    /// from 0 in the order of its first name's path -- the paths' byte
+    /// order, not the walk's, which goes into `a` before it reaches `a-b`
+    /// -- and a file whose other names are outside the tree left with
+    /// none.
+    fn numbered(&mut self) {
+        let mut names: BTreeMap<(u64, u64), Vec<&RelativePath>> = BTreeMap::new();
+        for (path, identity) in &self.linked {
+            names.entry(*identity).or_default().push(path);
+        }
+        let mut firsts: Vec<Vec<&RelativePath>> = names
+            .into_values()
+            .filter(|paths| paths.len() > 1)
+            .collect();
+        firsts.sort();
+        let numbers: BTreeMap<RelativePath, u64> = (0_u64..)
+            .zip(firsts)
+            .flat_map(|(number, paths)| paths.into_iter().map(move |path| (path.clone(), number)))
+            .collect();
+        for (path, entry) in &mut self.entries {
+            if let (Some(number), Body::File { node, .. }) = (numbers.get(path), &mut entry.body) {
+                *node = Some(*number);
             }
         }
     }
@@ -762,7 +825,9 @@ impl Walk<'_> {
     }
 
     /// The entry `name` of the directory `opened`, at `path` in the tree,
-    /// and everything below it where it is a directory.
+    /// and everything below it where it is a directory: root's, whoever
+    /// owns it, and with no attribute but a declared capability, whatever
+    /// it carries.
     fn entry(
         &mut self,
         opened: BorrowedFd<'_>,
@@ -777,12 +842,7 @@ impl Walk<'_> {
                 let time = self.time(&looked);
                 self.entries.insert(
                     path.clone(),
-                    Entry {
-                        kind: Kind::SymbolicLink {
-                            target: target.into_os_string().into_vec(),
-                        },
-                        time,
-                    },
+                    Entry::link(target.into_os_string().into_vec()).at(time),
                 );
             }
             FileType::Directory => {
@@ -797,12 +857,7 @@ impl Walk<'_> {
                 let time = self.time(&status);
                 self.entries.insert(
                     path.clone(),
-                    Entry {
-                        kind: Kind::Directory {
-                            mode: status.st_mode & MODE_BITS,
-                        },
-                        time,
-                    },
+                    Entry::new(Body::Directory, status.st_mode & MODE_BITS).at(time),
                 );
                 self.directory(directory.as_fd(), Some(path))?;
             }
@@ -817,9 +872,8 @@ impl Walk<'_> {
                     .map_err(said(&at))?,
                 );
                 let status = fs::fstat(&file).map_err(said(&at))?;
-                let kind = self.file(&file, &status, path, &at)?;
-                let time = self.time(&status);
-                self.entries.insert(path.clone(), Entry { kind, time });
+                let entry = self.file(&file, &status, path, &at)?;
+                self.entries.insert(path.clone(), entry);
             }
             _ => {
                 return Err(Refused::Unkeepable {
@@ -833,10 +887,10 @@ impl Walk<'_> {
 
     /// The time an entry of `status` has in the tree: the tree's one
     /// moment, or its own.
-    fn time(&self, status: &Stat) -> Moment {
+    fn time(&self, status: &Stat) -> Time {
         match self.reading.times {
             Times::Epoch(moment) => moment,
-            Times::Own => Moment {
+            Times::Own => Time {
                 seconds: status.st_mtime,
                 nanoseconds: u32::try_from(status.st_mtime_nsec).unwrap_or(0),
             },
@@ -844,19 +898,18 @@ impl Walk<'_> {
     }
 
     /// The file `file`, open at `path` -- `at` -- as `status` says it is:
-    /// read once for all its names, which name keeps it the tree's order's
-    /// ([`Walk::linked_once`]).
+    /// read once for all its names, which are numbered alike once the walk
+    /// is done ([`Walk::numbered`]).
     fn file(
         &mut self,
         file: &std::fs::File,
         status: &Stat,
         path: &RelativePath,
         at: &Path,
-    ) -> Result<Kind, Refused> {
+    ) -> Result<Entry, Refused> {
         let identity = (status.st_dev, status.st_ino);
         if status.st_nlink > 1 {
-            let time = self.time(status);
-            self.linked.insert(path.clone(), (identity, time));
+            self.linked.insert(path.clone(), identity);
         }
         let (content, length) = if let Some(read) = self.read.get(&identity) {
             *read
@@ -868,11 +921,18 @@ impl Walk<'_> {
                 .or_insert_with(|| at.to_path_buf());
             *self.read.entry(identity).or_insert((content, length))
         };
-        Ok(Kind::File {
-            mode: status.st_mode & MODE_BITS,
-            content,
-            length,
-            capability: self.reading.capabilities.get(path).cloned(),
+        let entry = Entry::new(
+            Body::File {
+                content: content.0,
+                length,
+                node: None,
+            },
+            status.st_mode & MODE_BITS,
+        )
+        .at(self.time(status));
+        Ok(match self.reading.capabilities.get(path) {
+            Some(capability) => entry.attribute(CAPABILITY, capability.clone()),
+            None => entry,
         })
     }
 }

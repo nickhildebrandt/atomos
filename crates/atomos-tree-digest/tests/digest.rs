@@ -63,7 +63,8 @@ fn a_tree_s_digest_is_its_entries_framed_in_the_order_of_their_paths() {
     written
         .field(b"bin/tool")
         .field(b"file")
-        .field(&content(b"#!"));
+        .field(&content(b"#!"))
+        .field(&2_u64.to_le_bytes());
     common(&mut written, 0o755, (7, 8), (1_700_000_000, 5));
     written
         .field(&1_u64.to_le_bytes())
@@ -114,6 +115,7 @@ fn a_tree_of_one_file_is_the_file_at_its_top() {
         .field(b"")
         .field(b"file")
         .field(&content(b"motd"))
+        .field(&4_u64.to_le_bytes())
         .field(&0o644_u32.to_le_bytes())
         .field(&0_u32.to_le_bytes())
         .field(&0_u32.to_le_bytes())
@@ -133,6 +135,7 @@ fn a_hard_link_is_named_by_its_first_name_and_never_by_its_node_s_number() {
     let linked = |node: u64| {
         let body = Body::File {
             content: content(b"same"),
+            length: 4,
             node: Some(node),
         };
         directory(vec![
@@ -153,6 +156,7 @@ fn a_hard_link_is_named_by_its_first_name_and_never_by_its_node_s_number() {
     let numbered = |second: &[u8]| {
         let file = |bytes: &[u8]| Body::File {
             content: content(bytes),
+            length: bytes.len() as u64,
             node: Some(1),
         };
         directory(vec![
@@ -166,8 +170,16 @@ fn a_hard_link_is_named_by_its_first_name_and_never_by_its_node_s_number() {
     let mut written = Framed::new("atomos tree");
     for (name, kind, held) in [
         (&b""[..], &b"directory"[..], &[][..]),
-        (b"a", b"file", &[&content(b"same")[..]][..]),
-        (b"b", b"hardlink", &[&b"a"[..], &content(b"same")[..]][..]),
+        (
+            b"a",
+            b"file",
+            &[&content(b"same")[..], &4_u64.to_le_bytes()][..],
+        ),
+        (
+            b"b",
+            b"hardlink",
+            &[&b"a"[..], &content(b"same")[..], &4_u64.to_le_bytes()][..],
+        ),
     ] {
         written.field(name).field(kind);
         for part in held {

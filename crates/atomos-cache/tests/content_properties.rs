@@ -17,10 +17,11 @@ use atomos_cache::Store;
 use atomos_cache::collection::{Domain, Layout, Place, Policy};
 use atomos_cache::content::manifest::{Manifest, Part};
 use atomos_cache::content::outputs::{Action, Namespace, Output, Outputs, Plan, Standing, key};
-use atomos_cache::content::tree::{Moment, Reading, Times, Tree};
+use atomos_cache::content::tree::{self, Reading, Times};
 use atomos_cache::content::{BLOBS, Contents, Digest, MANIFESTS};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_cache::usage::Usage;
+use atomos_tree_digest::Tree;
 use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
 
@@ -36,10 +37,10 @@ fn case_directory(name: &str) -> tempfile::TempDir {
 fn read_built(root: &Path) -> atomos_cache::content::tree::Inventory {
     static NONE: std::sync::OnceLock<BTreeMap<atomos_cache::content::tree::RelativePath, Vec<u8>>> =
         std::sync::OnceLock::new();
-    Tree::read(
+    tree::read(
         root,
         &Reading {
-            times: Times::Epoch(Moment::at(1_766_534_400)),
+            times: Times::Epoch(atomos_tree_digest::Time::at(1_766_534_400)),
             capabilities: NONE.get_or_init(BTreeMap::new),
         },
     )

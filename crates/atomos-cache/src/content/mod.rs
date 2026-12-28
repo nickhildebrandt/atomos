@@ -40,12 +40,12 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::digest::Hashing;
 use atomos_syscall::fs::{Mode, OFlags};
+use atomos_tree_digest::Tree;
 
 use crate::usage::Usage;
 use crate::{Error, Store};
 use manifest::Manifest;
 use outputs::Outputs;
-use tree::Tree;
 
 /// What the system said reading the file at `path` to keep it.
 fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Unkept + use<> {
@@ -311,14 +311,14 @@ impl Contents {
     }
 
     /// `tree` laid into `into`, every file's bytes from this store, each
-    /// held to its digest and length (`Tree::lay`).
+    /// held to its digest and length (`tree::lay`).
     ///
     /// # Errors
     ///
     /// [`tree::Refused`]: a file the store does not hold whole, or what
     /// the system said.
     pub fn lay(&self, tree: &Tree, into: &Path) -> Result<(), tree::Refused> {
-        tree.lay(into, |digest, length| {
+        tree::lay(tree, into, |digest, length| {
             self.blobs.streamed(&digest.hex(), length)
         })
     }
