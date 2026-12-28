@@ -1750,7 +1750,7 @@ mod tests {
         let slot = finished(Path::new("/run/flakes-rounds.log"));
         assert_eq!(
             program(&job, &slot, &setting).said(),
-            "systemd-run --user --scope --quiet --collect --property=Delegate=yes -- \
+            "systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- \
              /bin/atomos-xtask job flakes/rounds"
         );
     }
