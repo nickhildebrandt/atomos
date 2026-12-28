@@ -522,8 +522,8 @@ mod driven {
     use atomos_namespace::{ReverseDomainName, Standard};
 
     use crate::broker::tests::{
-        Bus, bus_call, bus_call_of, call_to, call_with_fds, error, first_text, member, number,
-        signal, texts,
+        Bus, asking_with_fds, bus_call, bus_call_of, call_to, call_with_fds, error, first_text,
+        member, number, signal, texts,
     };
     use crate::broker::{FRAME_COST, Failed, Limits, Monitoring, PeerId};
 
@@ -992,15 +992,47 @@ mod driven {
         assert_eq!(bus.broker.refused(), Vec::new(), "not the bus's refusal");
     }
 
+    /// Requirement: a message that waits for a start holds its descriptors
+    /// in its sender's user's part of the pool, by its own doing: beyond
+    /// it, the message is refused `LimitsExceeded`, saying why (decision
+    /// 0240, amended 2026-12-28). Technique: boundary -- the part at its
+    /// last descriptor and one past it. Oracle: the share's rule, worked by
+    /// hand; the answer's text.
+    #[test]
+    fn a_waiting_message_s_descriptors_beyond_its_sender_s_part_are_refused() {
+        // One user's reserve and socket, and a pool of 40: its user's
+        // share 20, its own doing 10 of it.
+        let mut bus = Bus::sharing(crate::broker::CONNECTION_DESCRIPTORS + 1 + 40);
+        let mut options = bus.broker.options().clone();
+        options.activatable = ["org.example.Started".to_owned()].into();
+        bus.broker.configure(options);
+        let passer = bus.join(1000);
+        bus.send(passer, asking_with_fds("org.example.Started", "Fd", 10))
+            .expect("sent");
+        assert!(bus.take(passer).is_empty(), "it waits");
+        bus.send(passer, asking_with_fds("org.example.Started", "Fd", 1))
+            .expect("sent");
+        let refused = bus.take(passer);
+        assert_eq!(
+            error(&refused[0]),
+            "org.freedesktop.DBus.Error.LimitsExceeded"
+        );
+        assert_eq!(
+            first_text(&refused[0]),
+            "the sender's user holds its share of the descriptors the bus's users share: its \
+             connections' messages wait to be read or written"
+        );
+    }
+
     /// Requirement: what waits for a name's start counts to the principal
     /// that sent it, as a frame in an outbox counts to its sender: one
     /// user's ten connections take no more of a name's queue than their
     /// user's share, and leave another user's calls theirs; the
-    /// descriptors a waiting call carries are its sender's own, its
-    /// user's and the bus's while it waits, while the frame it becomes
-    /// waits in its owner's outbox, and until that frame is written or
-    /// its sender leaves (decision 0240, amended 2026-12-26; the
-    /// coordinator, 2026-12-27). Technique: boundary value analysis --
+    /// descriptors a waiting call carries are held once and charged to its
+    /// sender's user while it waits or until its sender leaves, and to its
+    /// owner's user while the frame it becomes waits in the owner's outbox,
+    /// until that frame is written (decision 0240, amended 2026-12-26 and
+    /// 2026-12-28; the coordinator, 2026-12-27). Technique: boundary value analysis --
     /// each connection filled to its last call and one past it -- and
     /// state transition, waiting to delivered to written, and waiting to
     /// its sender gone. Oracle: decision 0240's rule per level, worked by
@@ -1038,23 +1070,25 @@ mod driven {
             error(&bus.take(other)[0]),
             "org.freedesktop.DBus.Error.LimitsExceeded"
         );
-        // Descriptors, waiting for another name.
+        // Descriptors, waiting for another name: held once, and charged to
+        // their sender's user while they wait.
         let passer = bus.join(1002);
         let counted = |bus: &Bus| {
             (
                 bus.broker.descriptors_of(1002),
+                bus.broker.descriptors_of(1003),
                 bus.broker.descriptors_held(),
             )
         };
-        let (own, all) = counted(&bus);
+        let (own, _, all) = counted(&bus);
         let (bytes, fds) = call_with_fds("org.example.Other", "Fd", 2, 0);
         bus.broker.receive(passer, &bytes, fds).expect("waits");
         assert!(bus.take(passer).is_empty(), "it waits");
-        assert_eq!(counted(&bus), (own + 2, all + 2));
-        // Its owner comes: handed on, still the sender's in the owner's
-        // outbox, and let go once written.
+        assert_eq!(counted(&bus), (own + 2, 0, all + 2));
+        // Its owner comes: handed on, charged to the owner's user once in
+        // its outbox, and let go once written.
         let service = bus.join(1003);
-        let (own, all) = (own, all + 1);
+        let (owner, all) = (bus.broker.descriptors_of(1003), all + 1);
         bus.send(
             service,
             bus_call(
@@ -1063,18 +1097,18 @@ mod driven {
             ),
         )
         .expect("sent");
-        assert_eq!(counted(&bus), (own + 2, all + 2));
+        assert_eq!(counted(&bus), (own, owner + 2, all + 2));
         let handed = bus.take(service);
         assert!(
             handed.iter().any(|message| member(message) == "Fd"),
             "{handed:?}"
         );
-        assert_eq!(counted(&bus), (own, all));
+        assert_eq!(counted(&bus), (own, owner, all));
         // A sender that leaves lets go of what it had waiting.
         let (bytes, fds) = call_with_fds("org.example.Slow", "Fd", 2, 0);
         bus.broker.receive(passer, &bytes, fds).expect("waits");
-        assert_eq!(counted(&bus), (own + 2, all + 2));
+        assert_eq!(counted(&bus), (own + 2, owner, all + 2));
         bus.broker.hang_up(passer);
-        assert_eq!(counted(&bus), (0, all - own));
+        assert_eq!(counted(&bus), (0, owner, all - 1));
     }
 }
