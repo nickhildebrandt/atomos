@@ -85,7 +85,7 @@ pub use hardening::{
     AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE, BLUETOOTH_EXPOSURE, CLIPBOARD_HISTORY_EXPOSURE,
     CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND,
     CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN,
-    Console, ConsoleSession, CredentialImport, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT,
+    Console, ConsoleSession, CredentialImport, DHCP_EXPOSURE, DISK_SELF_TEST_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT,
     DYNDNS_EXPOSURE, Debt, ENGINE_EXPOSURE, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
     GREETER_EXPOSURE, GREETER_SESSION_CLASS, GREETER_SESSION_EXPOSURE, GREETER_SESSION_RUNS,
     GREETER_SESSION_UNIT, GREETER_UNIT, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE,
@@ -104,7 +104,7 @@ pub use hardening::{
     ZED_EXPOSURE, ceilings, console_session, graphics_device_rules, holding, pattern_matches,
     researched, resolver_unit_file, udisks_declared, udisks_mount_options, undriven_graphics_rules, unprofiled_on,
 };
-pub use health::CRASH_STORE;
+pub use health::{CRASH_STORE, SELF_TESTS, SMARTD_WATCHES, self_test_unit};
 pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
     FORWARDING, KERNEL_SETTINGS_FILE, KernelSetting, forwarding, kernel_settings,

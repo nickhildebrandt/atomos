@@ -523,6 +523,12 @@ mod tests {
         // a window's texture freed goes back to the kernel
         // (REQ-COMPOSITOR-10, roadmap M22.636).
         "mallopt",
+        // a disk's own commands passed through to it, by which the
+        // machine's held disks are given their self-tests (roadmap
+        // M7.92): a SCSI command by `SG_IO`, an ATA one wrapped in it,
+        // and an `NVMe` administrative command.
+        "SG_IO",
+        "NVME_IOCTL_ADMIN_CMD",
     ];
 
     #[test]

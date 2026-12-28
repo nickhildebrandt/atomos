@@ -77,13 +77,19 @@ pub(crate) const ABSENT: &[(&str, &str)] = &[
 pub(crate) const MEASURED: &str = "MEASURED 0203";
 
 /// What a start said, and what it left to read: the console, and what root
-/// read on the machine.
+/// read on the machine -- of this scenario's starts, and of the self-test
+/// scenario's on the same machine ([`super::self_tested`]).
 pub(crate) struct Start {
+    /// The machine, running.
     pub(crate) machine: Machine,
-    port: u16,
-    root: PathBuf,
+    /// The host's port its SSH is forwarded from.
+    pub(crate) port: u16,
+    /// Root's key.
+    pub(crate) root: PathBuf,
+    /// What its console said, to the daemon's first summary.
     pub(crate) said: String,
-    workspace: PathBuf,
+    /// Its workspace, where its evidence is kept.
+    pub(crate) workspace: PathBuf,
 }
 
 impl Start {
@@ -186,14 +192,25 @@ pub(crate) fn stopped_once_it_says(
     stopped.to_owned()
 }
 
-/// The machine in `at` started from `disk` with `members` beside it, each
-/// saying it writes `physical` bytes whole ([`beside_its_own`]), in a
-/// workspace of its own called `name`, `failing` handed to its daemon:
-/// typed its own passphrase, `own`, at its console once it asks; every
-/// claim answered once; root logged in.
+/// The disks of a virtual machine started from `disk` with `members`
+/// beside it, each of `physical` bytes a block, for [`started`].
+pub(crate) fn virtually_on(
+    disk: &Path,
+    (members, physical): (&[PathBuf], u32),
+) -> (Vec<machine::Disk>, machine::Identity) {
+    (
+        beside_its_own(disk, (members, physical)),
+        machine::Identity::Virtual,
+    )
+}
+
+/// The machine in `at` started with `disks` -- the one it starts from
+/// first -- as `identity`, in a workspace of its own called `name`,
+/// `failing_here` handed to its daemon: typed its own passphrase, `own`, at
+/// its console once it asks; every claim answered once; root logged in.
 pub(crate) fn started(
-    (at, disk, own, physical): (&Path, &Path, &str, u32),
-    members: &[PathBuf],
+    (at, own): (&Path, &str),
+    (disks, identity): (Vec<machine::Disk>, machine::Identity),
     name: &str,
     failing_here: &[&str],
 ) -> Start {
@@ -205,7 +222,8 @@ pub(crate) fn started(
             &workspace,
             &machine::Machine {
                 memory: machine::mebibytes(2048),
-                disks: beside_its_own(disk, (members, physical)),
+                identity: identity.clone(),
+                disks: disks.clone(),
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
                 // Nothing that opens its vault, which it asks for: the
                 // image's key alone, which the stand-in for atomos Setup
@@ -273,9 +291,10 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         pool_listed(POOL, 2).as_bytes(),
         Starting::Built(&output(at, "efi")),
     );
-    let machine = (at, disk.as_path(), own.as_str(), machine::BLOCK);
+    let machine = (at, own.as_str());
+    let virtual_with = |members: &[PathBuf]| virtually_on(&disk, (members, machine::BLOCK));
 
-    let mut whole = started(machine, &members, "whole", &[]);
+    let mut whole = started(machine, virtual_with(&members), "whole", &[]);
     whole.evidence("created");
     assert!(
         whole
@@ -288,13 +307,13 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     off(&mut whole);
 
     let absent_ids: Vec<&str> = ABSENT.iter().map(|(id, _)| *id).collect();
-    let mut absent = started(machine, &members[..1], "absent", &absent_ids);
+    let mut absent = started(machine, virtual_with(&members[..1]), "absent", &absent_ids);
     absent.evidence("started without its second disk");
     degraded(&absent);
     every_claim_it_makes_about_itself(&absent.said, ABSENT, 20);
     off(&mut absent);
 
-    let mut back = started(machine, &members, "back", &[]);
+    let mut back = started(machine, virtual_with(&members), "back", &[]);
     healed(&back);
     let healthy = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
     back.kept("every claim asked again once it was resilvered", &healthy);
