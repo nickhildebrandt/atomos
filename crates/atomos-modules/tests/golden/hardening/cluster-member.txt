@@ -116,6 +116,8 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Decide which USB device and interface gets a driver, and when
+StartLimitIntervalSec=235s
+StartLimitBurst=5
 Before=systemd-user-sessions.service
 OnFailure=atomos-hotplug-open.service
 ConditionKernelCommandLine=usbcore.authorized_default=0
@@ -128,6 +130,8 @@ Restart=always
 RestartMode=direct
 TimeoutStopSec=5s
 X-AtomosStopAnswered=atomos-hotplug blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it with status 0
+TimeoutStartSec=30s
+TimeoutStartFailureMode=kill
 # As root (§12b): this unit decides which USB device and interface gets a driver: the kernel's switches are files of root's, which it writes with no capability; it hears the kernel announce devices on netlink, received only, and logind on the system bus, and handles its own stop; below the USB controllers it may also write what drivers make there -- a USB disk's delete, rescan and state, a block device's queue, an input device's inhibited, an LED's brightness and trigger.
 User=root
 Group=root

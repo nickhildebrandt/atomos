@@ -69,9 +69,10 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
     assert!(
         unit.contains(
             "[Unit]\nDescription=The power profiles and the empty battery's power-off\n\
+             StartLimitIntervalSec=235s\nStartLimitBurst=5\n\
              Requires=atomos-power.socket\nAfter=atomos-power.socket\n\n[Service]\n"
         ),
-        "ordered after its socket alone: {unit}"
+        "ordered after its socket alone, its tries' start limit before: {unit}"
     );
     for line in [
         "ExecStart=/usr/lib/atomos/atomos-power\n",
@@ -80,6 +81,10 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
         // Hung, it is killed at once: as the first of its own PID
         // namespace it would be given no SIGABRT.
         "WatchdogSec=120s\nWatchdogSignal=SIGKILL\n",
+        // A start that hangs is killed at its try's timeout, and tried
+        // five times (the brief sessionhang, CONTRIBUTING §11d).
+        "TimeoutStartSec=30s\nTimeoutStartFailureMode=kill\n",
+        "TimeoutStopSec=5s\n",
         "StandardInput=socket\n",
         "User=root\nGroup=root\n\
          X-AtomosManagerByBus=it starts poweroff.target (StartUnit, replace-irreversibly) at an \
