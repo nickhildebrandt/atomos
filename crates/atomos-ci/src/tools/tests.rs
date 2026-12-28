@@ -12,7 +12,7 @@ use proptest::prelude::*;
 
 use super::{
     Error, Host, Installs, Kind, Left, Linked, Malformed, Missing, Pin, Tool, installed, lacking,
-    linking, missing, named, page, provide, read, read_file, said_missing, setup,
+    linking, missing, named, page, provide, read, read_file, said_missing, setup, subordinate_ids,
 };
 use crate::model::Stage;
 use crate::process::Program;
@@ -129,7 +129,10 @@ fn checkout(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
             .collect(),
         path: vec![root.join("bin")],
         user: "nick".to_owned(),
-        subordinate: ("nick:1:2\n".to_owned(), "nick:1:2\n".to_owned()),
+        subordinate: (
+            "nick:100000:65536\n".to_owned(),
+            "nick:100000:65536\n".to_owned(),
+        ),
         ..Host::default()
     };
     (directory, look)
@@ -640,11 +643,60 @@ fn a_package_whose_program_must_be_static_is_lacking_while_it_is_not() {
     );
 }
 
+/// Verifies: REQ-CI-379. Technique: partition. Oracle: specification.
+///
+/// The build sandbox's range is looked for as `newuidmap` grants it
+/// (roadmap M15.115). Partitioned over how a line names the person
+/// and gives the range -- by name, by user id, in hexadecimal, run on
+/// across lines, too few ids, another's -- and over the `subid:`
+/// source. Against shadow 4.17.5's `find_range`, `have_range` and
+/// `nss_init`, as `atomos_accounts::subid` reads them.
+#[test]
+fn the_sandbox_s_range_is_looked_for_as_newuidmap_grants_it() {
+    let host = |subuid: &str, subgid: &str, nsswitch: &str| Host {
+        user: "nick".to_owned(),
+        subordinate: (subuid.to_owned(), subgid.to_owned()),
+        nsswitch: nsswitch.to_owned(),
+        passwd: "root:x:0:0::/:/bin/sh\nnick:x:1000:1000::/home/nick:/bin/sh\n".to_owned(),
+        ..Host::default()
+    };
+    for (subuid, subgid) in [
+        ("nick:100000:65536\n", "nick:100000:65536\n"),
+        ("1000:100000:65536\n", "nick:0x186a0:0x10000\n"),
+        (
+            "nick:100000:1000\nnick:101000:64535\n",
+            "nick:100000:65535\n",
+        ),
+    ] {
+        assert_eq!(
+            subordinate_ids(&host(subuid, subgid, "")),
+            None,
+            "{subuid}{subgid}"
+        );
+    }
+    for (subuid, subgid) in [
+        ("nick:1:2\n", "nick:1:2\n"),
+        ("nick:100000:65536\n", "other:100000:65536\n"),
+        ("", "nick:100000:65536\n"),
+    ] {
+        let lacking = subordinate_ids(&host(subuid, subgid, "subid: files\n")).expect("lacking");
+        assert!(
+            lacking.starts_with("no range of 65535 subordinate IDs for \"nick\""),
+            "{lacking}"
+        );
+        assert!(lacking.contains("`subid: files`"), "{lacking}");
+    }
+    // A library the programs ask instead of the files: theirs to say.
+    assert_eq!(subordinate_ids(&host("", "", "subid:\tsss\n")), None);
+}
+
 #[test]
 fn the_host_is_read_from_its_files_and_its_environment() {
     let files = |path: &str| match path {
         "/var/lib/dpkg/status" => b"Package: git\nStatus: install ok installed\n".to_vec(),
         "/etc/subuid" => b"ada:1:2\n".to_vec(),
+        "/etc/nsswitch.conf" => b"subid: sss\n".to_vec(),
+        "/etc/passwd" => b"ada:x:1:1::/:/bin/sh\n".to_vec(),
         "/proc/sys/kernel/perf_event_paranoid" => b"2\n".to_vec(),
         "/proc/sys/vm/dirty_bytes" => b"4294967296\n".to_vec(),
         "/proc/sys/vm/dirty_background_bytes" => b"1073741824\n".to_vec(),
@@ -677,6 +729,8 @@ fn the_host_is_read_from_its_files_and_its_environment() {
     assert_eq!(host.user, "ada", "the login's name where USER is not set");
     assert_eq!(host.subordinate, ("ada:1:2\n".to_owned(), String::new()));
     assert_eq!(host.writeback, ["4294967296", "1073741824"]);
+    assert_eq!(host.nsswitch, "subid: sss\n");
+    assert_eq!(host.passwd, "ada:x:1:1::/:/bin/sh\n");
     assert_eq!(
         host.linked.get(std::path::Path::new("/usr/bin/busybox")),
         Some(&Linked::Statically)

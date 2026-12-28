@@ -78,15 +78,15 @@ use crate::common::released;
 
 /// A file Canonical publishes, pinned: where it is, its SHA-256 and size,
 /// and what the test names it.
-struct Pinned {
+pub(crate) struct Pinned {
     /// Where it is, in the order asked.
-    sources: &'static [&'static str],
+    pub(crate) sources: &'static [&'static str],
     /// Its SHA-256.
-    sha256: &'static str,
+    pub(crate) sha256: &'static str,
     /// Its size, in bytes.
-    size: u64,
+    pub(crate) size: u64,
     /// Its name in the machine's payload.
-    name: &'static str,
+    pub(crate) name: &'static str,
 }
 
 /// Ubuntu 26.04.1 LTS's server cloud image of 2026-12-12, its SHA-256 the
@@ -137,14 +137,14 @@ const UIDMAP: [Pinned; 2] = [
 /// `https://go.microsoft.com/fwlink/p/?linkid=321194`: 1556 bytes, SHA-256
 /// `48e99b991f57fc52f76149599bff0a58c47154229b9f8d603ac40d3500248507`
 /// (fetched and compared 2026-12-24).
-const MICROSOFT_UEFI_CA_2011: &[u8] =
+pub(crate) const MICROSOFT_UEFI_CA_2011: &[u8] =
     include_bytes!("../fixtures/ubuntu/microsoft-uefi-ca-2011.der");
 
 /// "Microsoft UEFI CA 2023", as Microsoft publishes it at
 /// `https://go.microsoft.com/fwlink/?linkid=2239872`: 1448 bytes, SHA-256
 /// `f6124e34125bee3fe6d79a574eaa7b91c0e7bd9d929c1a321178efd611dad901`
 /// (fetched and compared 2026-12-24).
-const MICROSOFT_UEFI_CA_2023: &[u8] =
+pub(crate) const MICROSOFT_UEFI_CA_2023: &[u8] =
     include_bytes!("../fixtures/ubuntu/microsoft-uefi-ca-2023.der");
 
 /// What lets atomos start with an audit library at all: room for its
@@ -725,7 +725,7 @@ fn as_released(program: &str) -> PathBuf {
 /// A disk of the machine's: `file`, in `format`, on virtio, answering with
 /// `serial` where it is given one -- and the one started from where not --
 /// `written` as said.
-fn disk(file: PathBuf, format: Format, serial: Option<&str>, written: Written) -> Disk {
+pub(crate) fn disk(file: PathBuf, format: Format, serial: Option<&str>, written: Written) -> Disk {
     Disk {
         file,
         format,
@@ -742,9 +742,9 @@ fn disk(file: PathBuf, format: Format, serial: Option<&str>, written: Written) -
 /// `file`, from the downloads the acceptance tests share, fetched there
 /// where it is not -- by the engine's own scheduler, held to its size and
 /// its SHA-256 on the way.
-fn downloaded(file: &Pinned) -> PathBuf {
+pub(crate) fn downloaded(file: &Pinned) -> PathBuf {
     let into = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("acceptance-downloads/ubuntu")
+        .join("acceptance-downloads/pinned")
         .join(file.sha256);
     std::fs::create_dir_all(into.parent().expect("a directory")).expect("the downloads");
     atomos_oci::fetch::Fetcher::default()
@@ -1058,7 +1058,7 @@ fn setup() -> String {
 
 /// The credential `name` of systemd's, `value`, in a file of `at` named for
 /// it: how a unit's text, newlines and all, reaches the machine.
-fn credential(at: &Path, name: &str, value: &str) -> Credential {
+pub(crate) fn credential(at: &Path, name: &str, value: &str) -> Credential {
     Credential::kept(&at.join(format!("{name}.credential")), name, value)
         .unwrap_or_else(|why| panic!("{name}: {why}"))
 }

@@ -28,11 +28,19 @@
 //! ([`sysusers`]), with the four databases its declarations make: the
 //! base an image is laid from carries them as `systemd-sysusers` would
 //! write them (roadmap M24.3).
+//!
+//! So are the subordinate ids a user is given, subuid(5) and subgid(5),
+//! and the source `/etc/nsswitch.conf` names for them, as shadow's
+//! `newuidmap` reads them ([`subid`]); and the questions and answers by
+//! which SSSD serves a directory's accounts and their ranges ([`sssd`]),
+//! as bytes, the socket the caller's.
 
 #![forbid(unsafe_code)]
 
 pub mod group;
 pub mod passwd;
+pub mod sssd;
+pub mod subid;
 pub mod sysusers;
 
 /// An entry's name and its own id: a user's uid in passwd(5), a group's

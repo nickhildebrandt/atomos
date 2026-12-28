@@ -3473,3 +3473,11 @@ path = "targets/check_printer_raster_page.rs"
 [[bin]]
 name = "read_printer_raster"
 path = "targets/read_printer_raster.rs"
+
+[[bin]]
+name = "read_subordinate_ids"
+path = "targets/read_subordinate_ids.rs"
+
+[[bin]]
+name = "read_sssd_reply"
+path = "targets/read_sssd_reply.rs"
