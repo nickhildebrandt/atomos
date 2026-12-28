@@ -81,6 +81,8 @@ package	strace	-	tests	what a program attempts -- the clock, netfilter and link 
 package	fonts-dejavu-core	-	tests	the one font family the UI tests' reference pictures are drawn in (decision 0104)
 package	adwaita-icon-theme	-	tests	the icons the UI tests' reference pictures show (decision 0104)
 package	gettext	-	tests	msgfmt, the oracle of atomos-gettext (decision 0105)
+package	meson	-	tests	meson, which builds libwacom from its release's archive for atomos-drawing-tablets' oracle test alone, never shipped (the coordinator's ruling of 2026-12-28)
+package	ninja-build	-	tests	ninja, which meson builds that libwacom with; its headers, GLib's, libgudev's and libevdev's, come with libgtk-4-dev, libgstreamer-plugins-base1.0-dev and libinput-dev
 package	libglib2.0-bin	-	tests,effect,package,measurements,bench	glib-compile-schemas, the oracle of a compiled schema fixture and the compiler of the atomos Desktop's settings schemas `cargo xtask release programs` gathers (decision 0104)
 package	libxml2-utils	-	tests	xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156)
 package	libgweather-4-common	-	tests	libgweather's Locations.xml, the table the places the Clocks and the Weather read are held to (decisions 0108 and 0206)
