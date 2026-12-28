@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-forecasts --version` says: the one line every atomos
-//! program says, through `atomos_version::Identity` (decision 0068).
+//! What `atomos-forecasts` says to its arguments: to `--version`, `--help`
+//! and a word it does not know what its tree says -- before it takes a
+//! socket.
 
-use atomos_testkit::run::Run;
+use std::path::Path;
 
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_forecasts::command_line::COMMAND_LINE`: the help, the version
+/// line of decision 0068, GNU's refusal said in the journal at error with
+/// the usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Run::new(env!("CARGO_BIN_EXE_atomos-forecasts"))
-        .args(["--version"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-forecasts"))
+        atomos_testkit::command_line::unanswered_at(
+            Path::new(env!("CARGO_BIN_EXE_atomos-forecasts")),
+            &atomos_forecasts::command_line::COMMAND_LINE,
+            Some(atomos_journal::Priority::Error)
+        ),
+        Vec::<String>::new()
     );
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }

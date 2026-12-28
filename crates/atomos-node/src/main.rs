@@ -12,76 +12,56 @@
 //! `atomos-node cluster-authorities` lays the cluster's authorities down
 //! and `atomos-node cluster-join` says how k3s joins
 //! ([`atomos_node::cluster`]), and `atomos-node cluster-pods` the addresses
-//! its pods send from ([`atomos_node::pods`]).
+//! its pods send from ([`atomos_node::pods`]). Its command line is read by
+//! its tree ([`atomos_node::command_line`]): it answers `--help` and
+//! `--version`, and refuses any other word with status 2.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::process::ExitCode;
 
+use atomos_arguments::Invocation;
+use atomos_node::command_line::{COMMAND_LINE, Role, role};
+
 fn main() -> ExitCode {
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
-        return ExitCode::from(status);
-    }
-    match words.as_slice() {
-        [command] if command == "ship-journal" => atomos_node::program::ship_journal(
-            &atomos_node::program::Context::of_the_process(),
-            &mut atomos_journal::Process,
-            None,
-        ),
-        [command] if command == "ship-metrics" => atomos_node::sampling::ship_metrics(
-            &atomos_node::program::Context::of_the_process(),
-            &mut atomos_journal::Process,
-            None,
-        ),
-        [command] if command == "observe-isolation" => {
-            atomos_node::isolation::program::observe_isolation(
-                atomos_node::isolation::program::settings_file(),
-                &mut atomos_journal::Process,
-                None,
-            )
-        }
-        [command] if command == "observe-overlap" => {
-            atomos_node::overlap::program::observe_overlap(
-                atomos_node::overlap::program::settings_file(),
-                &mut atomos_journal::Process,
-                None,
-            )
-        }
-        [command] if command == "cluster-authorities" => cluster_authorities(),
-        [command, range, seconds] if command == "cluster-pods" => {
-            match (
-                atomos_node::pods::Network::read(range),
-                seconds.parse::<u64>(),
-            ) {
-                (Some(range), Ok(seconds)) => {
-                    cluster_pods(range, std::time::Duration::from_secs(seconds))
-                }
-                _ => usage(),
-            }
-        }
-        [command, rest @ ..] if command == "cluster-join" => {
-            match atomos_node::cluster::told(rest) {
-                Some(told) => cluster_join(&told),
-                None => usage(),
-            }
-        }
-        _ => usage(),
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    match atomos_output::invoked(&COMMAND_LINE, &identity) {
+        ControlFlow::Continue(invocation) => run(&invocation),
+        ControlFlow::Break(status) => ExitCode::from(status),
     }
 }
 
-/// What it is run with, said where it was run with anything else.
-#[expect(
-    clippy::print_stderr,
-    reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its usage -- never a person (CONTRIBUTING.md §6b)"
-)]
-fn usage() -> ExitCode {
-    eprintln!(
-        "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
-         observe-overlap | cluster-authorities | cluster-join \
-         founder|member <address>... | cluster-pods <range> <seconds>"
-    );
-    ExitCode::from(2)
+/// Runs the role `invocation` asks for; its exit code. An invocation that
+/// plays no role -- which the tree's reading never gives -- ends with the
+/// usage status before anything is read.
+fn run(invocation: &Invocation) -> ExitCode {
+    match role(invocation) {
+        None => ExitCode::from(COMMAND_LINE.usage),
+        Some(Role::ShipJournal) => atomos_node::program::ship_journal(
+            &atomos_node::program::Context::of_the_process(),
+            &mut atomos_journal::Process,
+            None,
+        ),
+        Some(Role::ShipMetrics) => atomos_node::sampling::ship_metrics(
+            &atomos_node::program::Context::of_the_process(),
+            &mut atomos_journal::Process,
+            None,
+        ),
+        Some(Role::ObserveIsolation) => atomos_node::isolation::program::observe_isolation(
+            atomos_node::isolation::program::settings_file(),
+            &mut atomos_journal::Process,
+            None,
+        ),
+        Some(Role::ObserveOverlap) => atomos_node::overlap::program::observe_overlap(
+            atomos_node::overlap::program::settings_file(),
+            &mut atomos_journal::Process,
+            None,
+        ),
+        Some(Role::ClusterAuthorities) => cluster_authorities(),
+        Some(Role::ClusterJoin(told)) => cluster_join(&told),
+        Some(Role::ClusterPods(range, wait)) => cluster_pods(range, wait),
+    }
 }
 
 /// The cluster's authorities, from the credential the keyring gave the unit,
@@ -132,7 +112,21 @@ fn exit(done: bool) -> ExitCode {
 mod tests {
     use std::process::ExitCode;
 
-    use super::exit;
+    use super::{exit, run};
+
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of the
+    /// root, which only a hand-made invocation is. Oracle: specification
+    /// (the tree's usage status; nothing read before it).
+    #[test]
+    fn an_invocation_of_no_role_ends_with_the_usage_status() {
+        let invocation = atomos_arguments::Invocation {
+            path: vec![atomos_node::command_line::COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        assert_eq!(run(&invocation), ExitCode::from(2));
+    }
 
     #[test]
     fn done_is_success_and_anything_else_failure() {
