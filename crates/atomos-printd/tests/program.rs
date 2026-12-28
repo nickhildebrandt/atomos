@@ -15,7 +15,7 @@ use std::sync::mpsc;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
 use atomos_syscall::net::{AddressFamily, SocketType};
-use atomos_syscall::process::{Resource, Rlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 
@@ -231,8 +231,8 @@ fn cups_get_printers() -> Vec<u8> {
 /// The program `pid` limited to descriptors below `current`, at most the
 /// limit it inherited.
 fn limited(pid: u32, current: u64) {
-    let inherited = atomos_syscall::process::getrlimit(Resource::Nofile).expect("ours");
-    atomos_syscall::process::prlimit(
+    let inherited = atomos_syscall_process::limit::getrlimit(Resource::Nofile).expect("ours");
+    atomos_syscall_process::limit::prlimit(
         Some(Pid::from_child(pid).expect("a child")),
         Resource::Nofile,
         Rlimit {

@@ -25,7 +25,7 @@ mod common;
 use std::process::ExitCode;
 
 use atomos_jpeg::{Damage, Jpeg, Output, Size};
-use atomos_syscall::process::{Resource as Limited, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource as Limited, Rlimit, getrlimit, setrlimit};
 use atomos_test_harness::{Failed, Threads, Trial};
 
 use common::{fixture, unlimited};

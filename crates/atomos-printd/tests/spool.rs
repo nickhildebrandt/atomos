@@ -10,8 +10,8 @@
 
 mod common;
 
-use atomos_syscall::process::{Resource, Rlimit};
 use atomos_syscall::signal::{Masking, SignalSet};
+use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::ipp::{self as simulator, Device, Faults};
 
@@ -34,9 +34,9 @@ fn a_document_the_spool_cannot_take_is_refused_and_said() {
     .expect("blocked");
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);
-    let inherited = atomos_syscall::process::getrlimit(Resource::FileSize).expect("ours");
+    let inherited = atomos_syscall_process::limit::getrlimit(Resource::FileSize).expect("ours");
     // PDF's header fits; the rest of the page does not.
-    atomos_syscall::process::setrlimit(
+    atomos_syscall_process::limit::setrlimit(
         Resource::FileSize,
         Rlimit {
             current: Some(8),
@@ -45,7 +45,7 @@ fn a_document_the_spool_cannot_take_is_refused_and_said() {
     )
     .expect("limited");
     let answer = served.ask(&alice(), &print_job("office", PAGE));
-    atomos_syscall::process::setrlimit(Resource::FileSize, inherited).expect("restored");
+    atomos_syscall_process::limit::setrlimit(Resource::FileSize, inherited).expect("restored");
     assert_eq!(
         (answer.code, status_message(&answer)),
         (0x0500, "a document could not be kept for job 1".to_owned())

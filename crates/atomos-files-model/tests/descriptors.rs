@@ -17,7 +17,7 @@ use std::sync::atomic::AtomicBool;
 
 use atomos_files_model::conflict::Appendix;
 use atomos_files_model::operation::{self, Bounds};
-use atomos_syscall::process::{self, Resource, Rlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 
 use common::tree::{scratch, sure};
 
@@ -29,11 +29,11 @@ const SESSION_LIMIT: u64 = 1024;
 
 #[test]
 fn many_files_are_copied_and_moved_within_a_session_s_descriptors() {
-    let limit = sure(process::getrlimit(Resource::Nofile));
+    let limit = sure(getrlimit(Resource::Nofile));
     let soft = limit
         .maximum
         .map_or(SESSION_LIMIT, |maximum| maximum.min(SESSION_LIMIT));
-    sure(process::setrlimit(
+    sure(setrlimit(
         Resource::Nofile,
         Rlimit {
             current: Some(soft),

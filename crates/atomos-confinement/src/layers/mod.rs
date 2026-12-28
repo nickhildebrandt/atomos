@@ -52,10 +52,11 @@ use atomos_journal::entry::Entry;
 use atomos_journal::{Journal as _, Priority};
 use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::landlock::{self, AccessFs, AccessNet, Handled, Scope};
-use atomos_syscall::process::{self, Resource, Rlimit};
+use atomos_syscall::process;
 use atomos_syscall::seccomp;
 use atomos_syscall::thread::{self, CapabilitySet, CapabilitySets};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::limit::{Resource, Rlimit, setrlimit};
 use atomos_syscall_process::process::{Signal, set_parent_process_death_signal};
 
 use crate::system_calls::AllowList;
@@ -265,7 +266,7 @@ pub(crate) fn set_limits(limits: &[(Resource, &'static str, u64)]) -> Result<(),
             current: Some(bytes),
             maximum: Some(bytes),
         };
-        process::setrlimit(resource, limit).map_err(|source| Error::Limit {
+        setrlimit(resource, limit).map_err(|source| Error::Limit {
             resource: word,
             source,
         })?;

@@ -26,7 +26,7 @@
 
 use std::panic::{AssertUnwindSafe, RefUnwindSafe};
 
-use atomos_syscall::process::{Resource, Rlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, setrlimit};
 
 /// The stack each input runs on, in bytes, the program's arguments and
 /// environment at its top among them: the smallest of the usual sizes on

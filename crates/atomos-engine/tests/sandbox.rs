@@ -1904,7 +1904,7 @@ fn a_loopback_that_is_up(work: &Path) {
 /// hard limit where it is lower -- and the environment fixed over the
 /// grant's `TZ`, which is gone.
 fn confined_limited_and_fixed(work: &Path) {
-    use atomos_syscall::process::{Resource, getrlimit};
+    use atomos_syscall_process::limit::{Resource, getrlimit};
 
     let mut environment = path_only();
     environment.insert("TZ".to_owned(), "Europe/Berlin".to_owned());

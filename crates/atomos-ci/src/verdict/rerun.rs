@@ -297,9 +297,14 @@ pub fn summary(test: &str, outcomes: &[bool]) -> String {
 
 /// `cargo xtask rerun`.
 pub fn main(arguments: &[String]) -> ExitCode {
-    // The mask every program of a run starts with.
+    // The mask and the limit of descriptors every program of a run starts
+    // with.
     crate::process::fixed_mask();
     let output = Output::new(false);
+    if let Err(error) = crate::process::fixed_descriptors() {
+        output.error(&atomos_error::said(&error));
+        return ExitCode::FAILURE;
+    }
     let asked = match read(arguments) {
         Ok(asked) => asked,
         Err(error) => {

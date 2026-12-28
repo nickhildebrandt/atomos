@@ -40,8 +40,8 @@ use atomos_network_manager::scope::{
 use atomos_network_manager::server::{Asked, Asking, CALLS, Server, wire};
 use atomos_network_plan::Plan;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;

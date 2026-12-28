@@ -62,7 +62,7 @@ use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_journal::entry::Entry;
 use atomos_journal::{Journal, Priority};
-use atomos_syscall::process::{Resource, getrlimit};
+use atomos_syscall_process::limit::{Resource, getrlimit};
 
 use crate::broker::{Broker, Ending, Instance, PeerId, Unadmitted};
 use crate::controller::{Command, Report};
