@@ -752,8 +752,8 @@ impl Boot<'_> {
             // Its lines to the hub that pulls it, where the image is one.
             machine.lines = pulling::lines(self.carried.hub.as_ref(), &neighbour.name);
             running.push(
-                machine
-                    .start(run, at)
+                self.launcher
+                    .started(&machine, run, at)
                     .with_context(|| format!("starting {} beside it", neighbour.name))?,
             );
         }
@@ -1112,12 +1112,20 @@ pub(super) trait Starts {
     fn started(&self, run: &Path) -> Result<Self::Running, Error>;
 }
 
-/// A machine under QEMU, started from its disk.
-impl Starts for qemu::Machine<'_> {
+/// A machine started from its disk by the run's launcher
+/// ([`super::Asked::launcher`]): under QEMU in every run of `atomos test`.
+pub(super) struct Launching<'a> {
+    /// What starts it.
+    pub(super) launcher: &'a dyn qemu::Launcher,
+    /// The machine.
+    pub(super) machine: &'a qemu::Machine<'a>,
+}
+
+impl Starts for Launching<'_> {
     type Running = Running;
 
     fn started(&self, run: &Path) -> Result<Running, Error> {
-        self.start(run, run)
+        self.launcher.started(self.machine, run, run)
     }
 }
 
@@ -1240,12 +1248,19 @@ impl super::steps::Boots for Boot<'_> {
                     prober: mut prober_running,
                     image_said,
                     prober_said,
-                } = again.ran(
-                    route,
-                    (self.display, carried.answering()),
-                    (image, prober),
-                    at,
-                )?;
+                } = {
+                    let launched = |machine| Launching {
+                        launcher: self.launcher,
+                        machine,
+                    };
+                    let (image, prober) = (launched(image), prober.map(launched));
+                    again.ran(
+                        route,
+                        (self.display, carried.answering()),
+                        (&image, prober.as_ref()),
+                        at,
+                    )?
+                };
                 let (held, unasked) =
                     held_in_its_world(begun.held, (&image_said, &prober_said), &carried.claims);
                 let mut machines = Machines {
@@ -1384,6 +1399,14 @@ pub(super) type Asks<'a> = (
     Option<&'a measuring::Measured>,
 );
 
+/// The machines of a boot, the image and the prober where one runs, and
+/// the launcher that starts them ([`super::Asked::launcher`]).
+pub(super) type Launched<'a> = (
+    &'a dyn qemu::Launcher,
+    &'a qemu::Machine<'a>,
+    Option<&'a qemu::Machine<'a>>,
+);
+
 /// What both machines said of a run's first boot: the image's answers, the
 /// prober's, each disturbance, and in a coverage run each service's
 /// coverage as the image's daemon answered it.
@@ -1400,7 +1423,7 @@ pub(super) fn asked_by_both(
     (display, disturbing, left, measured): Asks<'_>,
     carried: &Carried,
     (run, windows): (&Path, &mut Windows),
-    (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
+    (launcher, image, prober): Launched<'_>,
     (dialled, links, member): Alongside<'_>,
     listening: Option<Listening<'_>>,
 ) -> Result<Said, Error> {
@@ -1417,12 +1440,12 @@ pub(super) fn asked_by_both(
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
 
     let mut prober_running = match (standing, prober) {
-        (Some(step), Some(prober)) => {
-            Some(route.run(step, || standing_on_its_wires(prober.start(run, run)?))?)
-        }
+        (Some(step), Some(prober)) => Some(route.run(step, || {
+            standing_on_its_wires(launcher.started(prober, run, run)?)
+        })?),
         _ => None,
     };
-    let mut running = route.run(starting, || image.start(run, run))?;
+    let mut running = route.run(starting, || launcher.started(image, run, run))?;
     let image_said = route.run(answering, || {
         let mut telling = answers_of(output, Speaker::Machine, (&counting, listening));
         last_said(
