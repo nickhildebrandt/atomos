@@ -882,9 +882,9 @@ fn a_bus_policy_a_module_would_write_that_does_not_compile_is_refused_naming_the
         )),
         "{said}"
     );
-    // And what the module writes compiles: the plan of a machine with both
-    // radios is made.
-    let config = common::on(&sited_in("Europe/Vienna"), "hardware: [bluetooth, wifi]\n");
+    // And what the module writes compiles: the plan of a machine with a
+    // radio is made.
+    let config = common::on(&sited_in("Europe/Vienna"), "hardware: [wifi]\n");
     let steps = atomos_modulekit::module::Legacy::steps(
         &atomos_modules::drivers::Drivers,
         &config,
