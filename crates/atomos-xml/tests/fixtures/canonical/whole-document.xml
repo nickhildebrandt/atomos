@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?before data?>
+<!-- a comment -->
+<doc xmlns="urn:a" b="2" a="1">
+  <e/>
+  <f x:y="&amp;&lt;&quot;&#9;&#10;&#13;" xmlns:x="urn:x">a &amp; b &lt; c &gt; d &#13; e</f>
+  <?inside  some data ?>
+  <![CDATA[<cdata> & ]]>
+</doc>
+<?after?>
