@@ -137,7 +137,7 @@ use atomos_program_manifest::{
 };
 use atomos_vault::CREDENTIAL_TABLES;
 
-use crate::systemd::{self, Changed, Daemon, First, Mount, Service, Stage, Timer};
+use crate::systemd::{self, Changed, Daemon, DaemonUser, First, Mount, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -1813,6 +1813,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             ],
             families: &[AddressFamily::Unix, AddressFamily::Netlink],
             capabilities: &[Capability::Administer],
+            user: DaemonUser::Root(Root::PoolEvents),
             writes: &[],
             runtime: Some(ZED_RUNTIME),
             state: None,

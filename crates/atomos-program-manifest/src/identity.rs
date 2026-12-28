@@ -55,6 +55,12 @@ pub enum User {
 /// Varlink services are not, and the bus only where its case says why it
 /// acts on the manager (`Root::acts_on_the_manager`).
 ///
+/// Four cases are a package's daemon's ([`Root::packaged`]): run as root by
+/// its package's unit, said in the drop-in atomos lays over it, and never a
+/// case of a unit atomos writes. Of those, NetworkManager reaches the
+/// network until atomos's own network manager takes its place
+/// ([`Root::reaches_the_network`]).
+///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
 /// process signal every one whose real or saved uid is its own, capability
@@ -194,6 +200,32 @@ pub enum Root {
     /// through its verity. It runs once to its end in Setup, where nothing
     /// else of the image's does, and opens no socket.
     Install,
+    /// NetworkManager, a package's daemon (§12a), which brings up every
+    /// network the machine is on until atomos's own network manager takes
+    /// its place (the M21 switch, roadmap M21.27): it configures
+    /// interfaces, addresses and routes and starts its helpers -- the
+    /// `PPPoE` session's `pppd` among them -- as other users, and stops
+    /// them. The one case that reaches the network but the container
+    /// host's, laid over its package's unit ([`Root::packaged`]) and ended
+    /// with that switch.
+    NetworkManager,
+    /// smartd, a package's daemon (§12a), which asks every disk for its
+    /// health: it passes ATA, SCSI and `NVMe` commands through to the disks'
+    /// devices, root's, with the two capabilities those commands take.
+    /// Whether an account of its own with the disks' access does the same is
+    /// measured before it moves off root (the architecture review's round
+    /// 22, roadmap M4.116); until then, this case.
+    DiskHealth,
+    /// zed, OpenZFS's event daemon, a package's (§12a): it reads the pools'
+    /// events from `/dev/zfs`, root's, with the capability that takes, and
+    /// hears udev of a disk that comes or goes. As for
+    /// [`Root::DiskHealth`], an account of its own is measured first.
+    PoolEvents,
+    /// sshd-keygen, OpenSSH's unit (§12a), which makes the machine's host
+    /// key in `/etc/ssh` on a boot that has none: the key is root's, as
+    /// sshd, which reads it, is, and the keyring is handed it over its
+    /// socket. No capability.
+    HostKeyMaking,
 }
 
 impl Root {
@@ -225,6 +257,12 @@ impl Root {
                  process its unit's stop ends: never one of a PID namespace's that systemd's \
                  process outside it would lead. It reads no process but its own",
             ),
+            Self::NetworkManager | Self::DiskHealth | Self::PoolEvents | Self::HostKeyMaking => {
+                Some(
+                    "a package's daemon, which runs among the machine's processes as its \
+                     package's unit runs it",
+                )
+            }
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
@@ -236,6 +274,28 @@ impl Root {
             | Self::Install
             | Self::VaultOpened => None,
         }
+    }
+
+    /// Whether it is the case of a daemon a package ships, run as root by
+    /// its package's unit and hardened by a drop-in of atomos's over it
+    /// (`systemd::harden` of the unit module): never one a unit atomos
+    /// writes runs as, which the unit writer refuses, and the only cases
+    /// such a drop-in leaves root to.
+    #[must_use]
+    pub fn packaged(self) -> bool {
+        matches!(
+            self,
+            Self::NetworkManager | Self::DiskHealth | Self::PoolEvents | Self::HostKeyMaking
+        )
+    }
+
+    /// Whether it reaches the network -- a socket of a family beside the
+    /// local ones and netlink: the container host, by its exception
+    /// (Q-550), and NetworkManager until atomos's own network manager
+    /// takes its place (M21.27). No other case of root does.
+    #[must_use]
+    pub fn reaches_the_network(self) -> bool {
+        matches!(self, Self::ContainerHost | Self::NetworkManager)
     }
 
     /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
@@ -250,7 +310,14 @@ impl Root {
     #[must_use]
     pub fn local_sockets(self) -> bool {
         match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Power => true,
+            Self::Vault
+            | Self::EarlyKey
+            | Self::PasswordAgent
+            | Self::Power
+            | Self::NetworkManager
+            | Self::DiskHealth
+            | Self::PoolEvents
+            | Self::HostKeyMaking => true,
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
             Self::Storage
@@ -269,10 +336,11 @@ impl Root {
 
     /// Whether it hears the kernel's announcements over netlink beside its
     /// local sockets: the power service, of a power supply's coming and
-    /// going, argued above.
+    /// going, argued above; zed, of a disk's from udev; NetworkManager, of
+    /// the links' and the routes'.
     #[must_use]
     pub fn hears_the_kernel(self) -> bool {
-        self == Self::Power
+        matches!(self, Self::Power | Self::PoolEvents | Self::NetworkManager)
     }
 
     /// Why its program ends at `SIGTERM`, which it handles -- the signal
@@ -297,7 +365,8 @@ impl Root {
     /// (`atomos_config::accounts::MANAGER_BY_BUS`), which the claim
     /// `hardening:manager_out_of_reach` reads, and the bus's directory
     /// shown to it ([`crate::BUS_DIRECTORY`]). `None` for a case shown no
-    /// bus.
+    /// bus, and for a package's daemon ([`Root::packaged`]), whose unit
+    /// atomos does not write.
     #[must_use]
     pub fn acts_on_the_manager(self) -> Option<&'static str> {
         match self {
@@ -321,7 +390,11 @@ impl Root {
             | Self::ClusterAuthorities
             | Self::ContainerHost
             | Self::Install
-            | Self::VaultOpened => None,
+            | Self::VaultOpened
+            | Self::NetworkManager
+            | Self::DiskHealth
+            | Self::PoolEvents
+            | Self::HostKeyMaking => None,
         }
     }
 
@@ -397,6 +470,23 @@ impl Root {
             Self::ContainerHost => {
                 "is k3s, which starts every container of the machine's and is root to make \
                  each one's namespaces, mounts and control groups (Q-550)"
+            }
+            Self::NetworkManager => {
+                "is NetworkManager, which configures every network the machine is on and starts \
+                 its helpers as other users, until atomos's own network manager takes its place \
+                 (M21.27)"
+            }
+            Self::DiskHealth => {
+                "is smartd, which passes commands through to the disks' devices, root's, until \
+                 an account of its own is measured to do the same"
+            }
+            Self::PoolEvents => {
+                "is zed, which reads the pools' events from /dev/zfs, root's, until an account \
+                 of its own is measured to do the same"
+            }
+            Self::HostKeyMaking => {
+                "makes the machine's SSH host key in /etc/ssh, which is root's, as sshd, which \
+                 reads it, is"
             }
         }
     }

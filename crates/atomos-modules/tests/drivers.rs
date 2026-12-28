@@ -593,8 +593,8 @@ fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
     use atomos_config::schema::hardware::SUPPLICANT_ACCOUNT;
     use atomos_modules::drivers::SUPPLICANT_POLICY;
 
-    const SUPPLICANT_USER: &str =
-        "/etc/systemd/system/wpa_supplicant.service.d/91-atomos-user.conf";
+    const SUPPLICANT_HARDENING: &str =
+        "/etc/systemd/system/wpa_supplicant.service.d/90-atomos-hardening.conf";
 
     let (image, _) = build_asking_on(&sited_in("Europe/Vienna"), "hardware: [wifi]\n");
     let text = |path: &str| {
@@ -615,14 +615,14 @@ fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
         account.ends_with(":/nonexistent:/usr/sbin/nologin"),
         "{account}"
     );
-    let unit = text(SUPPLICANT_USER);
+    let unit = text(SUPPLICANT_HARDENING);
     assert!(unit.contains("\nUser=atomos-wpa-supplicant\n"), "{unit}");
     assert!(
         unit.contains("\nAmbientCapabilities=\nAmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\n"),
         "{unit}"
     );
     // The capabilities handed over are within what the hardening keeps.
-    let hardening = text("/etc/systemd/system/wpa_supplicant.service.d/90-atomos-hardening.conf");
+    let hardening = text(SUPPLICANT_HARDENING);
     assert!(
         hardening.contains("\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW\n"),
         "{hardening}"
@@ -635,7 +635,7 @@ fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
     common::golden_text("drivers/supplicant-policy", &text(SUPPLICANT_POLICY));
     // A machine without a wireless card has none of it.
     let (image, _) = build_asking_on(&sited_in("Europe/Berlin"), "hardware: [audio]\n");
-    assert!(!image.exists(SUPPLICANT_USER) && !image.exists(SUPPLICANT_POLICY));
+    assert!(!image.exists(SUPPLICANT_HARDENING) && !image.exists(SUPPLICANT_POLICY));
 }
 
 // --- Bluetooth -----------------------------------------------------------------
@@ -797,7 +797,8 @@ fn bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_de
     use atomos_config::schema::hardware::BLUETOOTH_ACCOUNT;
     use atomos_modules::drivers::{BLUEZ_DEVICES, BLUEZ_POLICY};
 
-    const BLUEZ_USER: &str = "/etc/systemd/system/bluetooth.service.d/91-atomos-user.conf";
+    const BLUEZ_HARDENING: &str =
+        "/etc/systemd/system/bluetooth.service.d/90-atomos-hardening.conf";
 
     let (image, _) = build_asking("hardware: [bluetooth]\n");
     let account = text_of(&image, "/etc/passwd")
@@ -815,7 +816,7 @@ fn bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_de
             .any(|line| line.starts_with(&format!("{BLUETOOTH_ACCOUNT}:"))),
         "its group"
     );
-    let unit = text_of(&image, BLUEZ_USER);
+    let unit = text_of(&image, BLUEZ_HARDENING);
     assert!(
         unit.contains(&format!("\nUser={BLUETOOTH_ACCOUNT}\n")),
         "{unit}"
@@ -855,7 +856,7 @@ fn bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_de
     );
     // A machine without Bluetooth has none of it.
     let (none, _) = build_asking("hardware: [audio]\n");
-    for path in [BLUEZ_USER, BLUEZ_POLICY, BLUEZ_DEVICES] {
+    for path in [BLUEZ_HARDENING, BLUEZ_POLICY, BLUEZ_DEVICES] {
         assert!(!none.exists(path), "{path}");
     }
     assert!(

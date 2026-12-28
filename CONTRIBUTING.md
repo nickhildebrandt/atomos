@@ -12645,7 +12645,9 @@ The baseline is written into the units atomos writes. **A daemon a package
 ships and atomos enables gets a hardening drop-in of its own** — the standard
 strategy for every part of the system, not a case-by-case favour. Each is a
 curated set: what that daemon can live with, every relaxation named and argued
-like §15.6's exceptions, an exposure ceiling for the unit held by a test against
+like §15.6's exceptions, the unit's exposure ceiling derived from the package's
+unit and the drop-in and written into the drop-in (`X-AtomosExposure=`, as the
+unit builder writes it into every unit of atomos's own), held by a test against
 `systemd-analyze security`, and a boot test proving the daemon still starts,
 answers and does what it is there for. Like any configuration it is tested
 properly, because a hardening that breaks the daemon is one somebody removes.
@@ -13003,8 +13005,14 @@ socket is there in its directory of root's alone (Q-499), systemd's
 password agent on the serial line, the updater's units, whose slots, ESP, TPM and firmware variables are root's, and
 what sizes one of the kernel's tables by the machine's memory at every start
 -- the ARC's most, the connection table -- whose module parameter and image
-files are root's and ask no capability, so that it holds none. Root adds
-ownership and nothing else; its powers stay the capabilities it is granted,
+files are root's and ask no capability, so that it holds none. A daemon a
+package ships that its package's unit runs as root is one of four cases of
+the same list, said in the drop-in atomos lays over it (§12a): NetworkManager
+until atomos's own network manager takes its place (M21.27) -- beside the
+container host, the only case that reaches the network --, smartd and zed
+until an account of their own is measured to do what they do, and
+sshd-keygen, whose host key is root's. Root adds ownership and nothing
+else; its powers stay the capabilities it is granted,
 under the whole baseline, and it opens no socket of any family
 (`RestrictAddressFamilies=none`) but where its case answers or asks over a
 local one and says why -- the keyring, its early half and the password agent,

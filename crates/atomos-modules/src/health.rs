@@ -66,11 +66,11 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Directories, Kind, Network, Preserved, ProgramManifest,
+    AddressFamily, Capability, Directories, Kind, Network, Preserved, ProgramManifest, Root,
 };
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Daemon, Service, Stage};
+use crate::systemd::{self, Daemon, DaemonUser, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -216,6 +216,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             ],
             families: &[AddressFamily::Unix],
             capabilities: &[Capability::ReachHardware, Capability::Administer],
+            user: DaemonUser::Root(Root::DiskHealth),
             writes: &[],
             runtime: None,
             state: None,

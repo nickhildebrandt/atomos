@@ -19,15 +19,6 @@ use crate::schema::Config;
 use crate::schema::firewall::Protocol;
 use crate::schema::services::Service;
 
-/// The most `systemd-analyze security` may score a service's unit at, in
-/// tenths: a unit of atomos's own, written through the unit module and so
-/// under its baseline, scoring 1.6 -- an account of its own, a `/dev`
-/// of its own, the internet's address families beside local sockets, and the
-/// one capability that binds a port below 1024; 1.5 without it (systemd 257,
-/// 2026-12-09). 2.0 leaves the room a systemd update moving a weight needs, as
-/// the other ceilings do.
-pub const SERVICE_EXPOSURE: u32 = 20;
-
 /// Every service's claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
@@ -165,14 +156,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
             id: format!("services:confined/{name}"),
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "systemd-analyze".to_owned(),
-                    "security".to_owned(),
-                    format!("--threshold={SERVICE_EXPOSURE}"),
-                    unit,
-                ],
-            },
+            check: super::hardening::under_its_ceiling(&unit),
         },
     ]
 }

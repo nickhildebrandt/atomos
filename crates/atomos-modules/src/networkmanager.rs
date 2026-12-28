@@ -59,7 +59,7 @@ use atomos_config::layers::Layer;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::{Error, Module, ModuleId};
-use atomos_program_manifest::{AddressFamily, Capability};
+use atomos_program_manifest::{AddressFamily, Capability, Root};
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -141,6 +141,7 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
         Capability::OverridePermissions,
         Capability::WriteAudit,
     ],
+    user: systemd::DaemonUser::Root(Root::NetworkManager),
     writes: &["/etc/NetworkManager", "/var/lib/NetworkManager"],
     runtime: Some("NetworkManager"),
     state: None,

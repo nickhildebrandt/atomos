@@ -17,7 +17,6 @@ use atomos_config::reflection::{MDNS_UNIT, PROGRAM, SSDP_UNIT, TABLE};
 use atomos_reflect::table::{self, Port, Ports, Transport};
 
 use common::files::{rules, text};
-use common::oracle::{laid_out, scratch};
 use common::reflected::{ROUTED_PROJECT, ROUTER, isolated_router};
 use common::sandboxes::Nothing;
 use common::units::directives;
@@ -243,53 +242,4 @@ fn a_step_that_carries_no_table_is_refused() {
         atomos_error::said(&refused)
     );
     assert!(!image.exists(TABLE));
-}
-
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_reflector_s_units_under_their_ceilings() {
-    // Technique: an independent oracle -- systemd's own scoring of the
-    // units as the build writes them. Oracle: the ceilings the booted
-    // machine is held to (`hardening:confined/<unit>`).
-    use atomos_config::expectations::{REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE};
-    let image = common::build_on(ROUTED_PROJECT, ROUTER, &Nothing);
-    let temporary = scratch("atomos-reflect-unit-");
-    let root = temporary.path();
-    laid_out(
-        &image,
-        &["etc/systemd/system/", "etc/passwd", "etc/group"],
-        root,
-    );
-    for path in [PROGRAM, TABLE] {
-        let laid = root.join(&path[1..]);
-        std::fs::create_dir_all(laid.parent().expect("a directory")).expect("made");
-        std::fs::write(&laid, b"").expect("laid");
-    }
-    for (unit, ceiling) in [
-        (MDNS_UNIT, REFLECT_MDNS_EXPOSURE),
-        (SSDP_UNIT, REFLECT_SSDP_EXPOSURE),
-    ] {
-        let out = atomos_testkit::run::Run::new("systemd-analyze")
-            .args([
-                "security".to_owned(),
-                "--offline=true".to_owned(),
-                format!("--root={}", root.display()),
-                format!("--threshold={ceiling}"),
-                unit.to_owned(),
-            ])
-            .env("LANG", "C")
-            .timeout(atomos_testkit::timeout::Timeout::Start)
-            .output()
-            .expect("systemd-analyze runs");
-        let said = String::from_utf8_lossy(&out.stdout);
-        let score = said
-            .lines()
-            .find(|line| line.contains("Overall exposure level"))
-            .unwrap_or_else(|| panic!("no overall level for {unit} in:\n{said}"));
-        assert!(
-            out.status.success(),
-            "{unit} over {ceiling}: {score}\n{said}"
-        );
-        eprintln!("{unit}: {score}");
-    }
 }

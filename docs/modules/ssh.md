@@ -866,10 +866,11 @@ the unit runs them; then Debian's `sshd` on the configuration this build writes,
 on a port proven its own. `ssh-keyscan` is shown the key the agent holds --
 sshd signed with it. Broken twice: the agent emptied (`ssh-add -D`), and the
 agent stopped; each time no key is shown, and `sshd` says why (`agent refused
-operation`, `Could not connect to agent`). `systemd_analyze_scores_the_host_key_agent_under_its_ceiling`
-holds the agent's unit under 1.2 (it scores 0.8), and
-`systemd_analyze_scores_the_units_of_the_sealed_host_key_under_their_ceiling`
-the opening and the sealing unit under 1.7 (each scores 1.3).
+operation`, `Could not connect to agent`). `systemd_analyze_scores_the_host_key_agent_at_the_ceiling_it_says`
+scores the agent's unit at the ceiling it says (`X-AtomosExposure=`, which the
+unit builder derives from its walls) and not a tenth under it, and
+`systemd_analyze_scores_the_units_of_the_sealed_host_key_at_the_ceilings_they_say`
+the opening, the sealing and the directory's unit the same.
 
 **The certificate and the list, held to OpenSSH (L2).**
 `crates/atomos-vault/tests/ssh.rs`: `ssh-keygen -L` reads a certificate
@@ -964,9 +965,10 @@ internal-sftp` for `nick`, `subsystem sftp internal-sftp -p none` for any
 other account. The `mechanism` stage runs both where `sshd` is installed and
 reports a named skip where it is not.
 
-`systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling` holds
-`sshd-keygen.service` with its drop-ins under 2.0 by `systemd-analyze
-security`'s own measure — it scores 1.6 — and Debian's unit alone over it.
+`systemd_analyze_scores_the_unit_that_makes_the_key_at_the_ceiling_it_derives`
+scores `sshd-keygen.service` with its drop-ins at the ceiling Debian's unit
+and its hardening drop-in derive, and not a tenth under it, by
+`systemd-analyze security`'s own measure -- Debian's unit alone over it.
 
 ## Pitfalls
 
