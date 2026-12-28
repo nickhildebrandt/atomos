@@ -123,6 +123,7 @@ static RAISE_PROVES_MARKED: LazyLock<Same> = LazyLock::new(|| Same {
     breaker: Breaker::Commands {
         breaks: format!("mount --bind /usr/bin/true {PROGRAM}"),
         mends: format!("umount {PROGRAM}"),
+        outcome: atomos_test_world::answer::Outcome::Otherwise,
     },
     check: Check::CommandSucceeds {
         argv: raise_proves_marked_asked(
@@ -197,6 +198,7 @@ static FLOOR_PASSED: LazyLock<Same> = LazyLock::new(|| {
         breaker: Breaker::Commands {
             breaks: format!("mv {pass} {PASS_KEPT}"),
             mends: format!("mv {PASS_KEPT} {pass}"),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
         check: Check::CommandSucceeds {
             // The check's own timeout, and half a minute for the claim to

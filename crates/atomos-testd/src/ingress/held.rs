@@ -25,6 +25,7 @@
 //! one network's DHCP, once a machine.
 
 use super::units::{Kea, PACE, Pace, Units, kea_of, undisturbed, within};
+use crate::answer::{Failing, Outcome};
 
 /// The command it answers to.
 pub(crate) const COMMAND: &str = "held-back";
@@ -59,6 +60,7 @@ pub(crate) fn verb(arguments: &[String], units: &mut dyn Units) -> Result<(), St
         &PACE,
     )
     .map(drop)
+    .map_err(String::from)
 }
 
 /// The scripts that hold the program back from an interface and release
@@ -79,29 +81,31 @@ fn held_back(
     scripts: Scripts<'_>,
     units: &mut dyn Units,
     pace: &Pace,
-) -> Result<String, String> {
+) -> Result<String, Failing> {
     let Some(index) = units.index(interface) else {
-        return Err(format!(
-            "{interface} is not there: nothing is held back from it"
+        return Err(Failing::new(
+            Outcome::Otherwise,
+            format!("{interface} is not there: nothing is held back from it"),
         ));
     };
     let before = units.keas()?;
     let Some(first) = before.get(interface).cloned() else {
-        return Err(format!(
-            "the Kea of {interface} does not run before the program is held back from it"
+        return Err(Failing::new(
+            Outcome::Stopped,
+            format!("the Kea of {interface} does not run before the program is held back from it"),
         ));
     };
     if let Err(why) = units.run(scripts.holding) {
         let _ = units.run(scripts.releasing);
-        return Err(format!(
-            "the program was not held back from {interface}: {why}"
-        ));
+        return Err(
+            why.reworded(|why| format!("the program was not held back from {interface}: {why}"))
+        );
     }
     let held = watched(interface, (index, &first), units, pace)
         .and_then(|()| undisturbed(units, &before, &[interface]));
     let restored = units
         .run(scripts.releasing)
-        .map_err(|why| format!("the program was not released: {why}"))
+        .map_err(|why| why.reworded(|why| format!("the program was not released: {why}")))
         .and_then(|()| restored(interface, index, units, pace))
         .and_then(|()| undisturbed(units, &before, &[interface]));
     held.and(restored).map(|()| {
@@ -121,7 +125,7 @@ fn watched(
     (index, first): (u32, &Kea),
     units: &mut dyn Units,
     pace: &Pace,
-) -> Result<(), String> {
+) -> Result<(), Failing> {
     within(pace, || {
         Ok(match kea_of(units, interface)? {
             Some(kea) if kea.invocation == first.invocation => None,
@@ -129,10 +133,12 @@ fn watched(
         })
     })
     .map_err(|why| {
-        format!(
-            "the Kea of {interface} ran on in its start while the program was held back from \
-             it: {why}"
-        )
+        why.reworded(|why| {
+            format!(
+                "the Kea of {interface} ran on in its start while the program was held back \
+                 from it: {why}"
+            )
+        })
     })?;
     throughout(pace, || {
         Ok(kea_of(units, interface)?
@@ -152,14 +158,14 @@ fn watched(
 /// # Errors
 ///
 /// What `wrong` found, or why it did not look.
-pub(super) fn throughout(
+pub(super) fn throughout<E: From<String>>(
     pace: &Pace,
-    mut wrong: impl FnMut() -> Result<Option<String>, String>,
-) -> Result<(), String> {
+    mut wrong: impl FnMut() -> Result<Option<String>, E>,
+) -> Result<(), E> {
     let from = std::time::Instant::now();
     loop {
         if let Some(why) = wrong()? {
-            return Err(why);
+            return Err(why.into());
         }
         if from.elapsed() >= pace.held {
             return Ok(());
@@ -175,18 +181,37 @@ pub(super) fn throughout(
 }
 
 /// The Kea of `interface` holding a socket on `index` again within
-/// `pace.patience`.
-fn restored(interface: &str, index: u32, units: &mut dyn Units, pace: &Pace) -> Result<(), String> {
+/// `pace.patience` -- a stopped unit where the last look found it not
+/// running.
+fn restored(
+    interface: &str,
+    index: u32,
+    units: &mut dyn Units,
+    pace: &Pace,
+) -> Result<(), Failing> {
+    // Whether the last look found it not running: a look that could not
+    // be made found nothing.
+    let mut stopped = false;
     within(pace, || {
-        Ok(kea_of(units, interface)?
-            .filter(|kea| kea.sockets.contains(&index))
-            .map(drop))
+        stopped = false;
+        let kea = kea_of(units, interface)?;
+        stopped = kea.is_none();
+        Ok(kea.filter(|kea| kea.sockets.contains(&index)).map(drop))
     })
     .map_err(|why| {
-        format!(
-            "the Kea of {interface} holds no packet socket on it once the program protects it \
-             again: {why}"
-        )
+        let said = |why: &str| {
+            format!(
+                "the Kea of {interface} holds no packet socket on it once the program protects \
+                 it again: {why}"
+            )
+        };
+        match why {
+            Failing {
+                outcome: Outcome::Otherwise,
+                why,
+            } if stopped => Failing::new(Outcome::Stopped, said(&why)),
+            why => why.reworded(said),
+        }
     })
 }
 
@@ -195,6 +220,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{Scripts, held_back, verb};
+    use crate::answer::{Failing, Outcome};
     use crate::ingress::units::tests::stand::{AT_ONCE, Looks, Machine, PATIENT, WATCHING, kea};
     use crate::ingress::units::{Kea, Pace};
 
@@ -215,7 +241,7 @@ mod tests {
     fn asked(machine: &mut Machine, pace: &Pace) -> String {
         match held_back("guests", SCRIPTS, machine, pace) {
             Ok(observed) => observed,
-            Err(why) => why,
+            Err(why) => why.to_string(),
         }
     }
 
@@ -299,6 +325,62 @@ mod tests {
         assert_eq!(
             asked(&mut units, &AT_ONCE),
             "the Kea of lan stopped: another network's stopped it"
+        );
+    }
+
+    /// Requirement: M3.226 -- the claim's own reads of the network's
+    /// Kea finding it not running are a stopped unit: before the hold, and
+    /// at the last look of the wait for it once released; one that runs
+    /// on, or runs without its socket, is another answer. Technique:
+    /// equivalence partitioning over what the last look found. Oracle: the
+    /// variant the check fails with.
+    #[test]
+    fn a_kea_the_check_finds_not_running_is_a_stopped_unit() {
+        let mut serverless = machine(vec![Ok(both(Some(lan()), None))]);
+        assert_eq!(
+            held_back("guests", SCRIPTS, &mut serverless, &AT_ONCE),
+            Err(Failing::new(
+                Outcome::Stopped,
+                "the Kea of guests does not run before the program is held back from it".to_owned()
+            ))
+        );
+        let mut not_back = machine(vec![
+            Ok(both(Some(lan()), Some(kea("a", 1, &[5])))),
+            Ok(both(Some(lan()), None)),
+        ]);
+        assert_eq!(
+            held_back("guests", SCRIPTS, &mut not_back, &AT_ONCE),
+            Err(Failing::new(
+                Outcome::Stopped,
+                "the Kea of guests holds no packet socket on it once the program protects it \
+                 again: not within 0 s"
+                    .to_owned()
+            ))
+        );
+        let mut socketless = machine(vec![
+            Ok(both(Some(lan()), Some(kea("a", 1, &[5])))),
+            Ok(both(Some(lan()), None)),
+            Ok(both(Some(lan()), None)),
+            Ok(both(Some(lan()), Some(kea("c", 3, &[])))),
+        ]);
+        assert_eq!(
+            held_back("guests", SCRIPTS, &mut socketless, &AT_ONCE),
+            Err(Failing::new(
+                Outcome::Otherwise,
+                "the Kea of guests holds no packet socket on it once the program protects it \
+                 again: not within 0 s"
+                    .to_owned()
+            ))
+        );
+        let mut ran_on = machine(vec![Ok(both(Some(lan()), Some(kea("a", 1, &[5]))))]);
+        assert_eq!(
+            held_back("guests", SCRIPTS, &mut ran_on, &AT_ONCE),
+            Err(Failing::new(
+                Outcome::Otherwise,
+                "the Kea of guests ran on in its start while the program was held back from it: \
+                 not within 0 s"
+                    .to_owned()
+            ))
         );
     }
 

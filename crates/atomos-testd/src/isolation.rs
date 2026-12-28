@@ -64,7 +64,7 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
 fn said(network: &str, provider: &str) -> Answer {
     let process = match running() {
         Ok(process) => process,
-        Err(why) => return Answer::Failed(why),
+        Err(unanswered) => return unanswered,
     };
     if let Err(why) = resolved(provider) {
         return Answer::Failed(why);
@@ -115,16 +115,19 @@ fn said(network: &str, provider: &str) -> Answer {
 }
 
 /// The observer's present run: its main process, where it is active and
-/// the process runs.
-fn running() -> Result<String, String> {
+/// the process runs -- else a stopped unit (M3.226), or why systemd was not
+/// asked.
+fn running() -> Result<String, Answer> {
     let shown = run(&[
         "systemctl",
         "show",
         "--property=ActiveState",
         "--property=MainPID",
         UNIT,
-    ])?;
-    process_of(&shown).ok_or_else(|| format!("{UNIT} is not running: {}", shown.trim()))
+    ])
+    .map_err(Answer::Failed)?;
+    process_of(&shown)
+        .ok_or_else(|| Answer::Stopped(format!("{UNIT} is not running: {}", shown.trim())))
 }
 
 /// The main process `systemctl show` names, where it says the unit is

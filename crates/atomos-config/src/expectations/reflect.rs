@@ -38,7 +38,7 @@
 
 use super::{
     Announced, BROKEN_DROP_IN, Breaker, Check, Discovery, DropIn, Expectation, Level, Origin,
-    Section, Why, quoted,
+    Outcome, Section, Why, quoted,
 };
 use crate::reflection::{MDNS_UNIT, Pair, Reach, SSDP_UNIT, TABLE, pairs};
 use crate::schema::Config;
@@ -103,7 +103,7 @@ fn mdns(pair: &Pair, seen: Port, unseen: Option<Port>, origin: Origin) -> Expect
             }),
             unseen: unseen.map(|port| Announced { port, host: None }),
         },
-        breaker: without_the_port(MDNS_UNIT, pair, seen),
+        breaker: without_the_port(MDNS_UNIT, pair, seen, met(pair, seen, unseen)),
     }
 }
 
@@ -143,7 +143,7 @@ fn ssdp(pair: &Pair, seen: Port, unseen: Option<Port>, origin: Origin) -> Expect
             }),
             unseen: unseen.map(|port| Announced { port, host: None }),
         },
-        breaker: without_the_port(SSDP_UNIT, pair, seen),
+        breaker: without_the_port(SSDP_UNIT, pair, seen, met(pair, seen, unseen)),
     }
 }
 
@@ -213,7 +213,9 @@ fn rate(config: &Config, pair: &Pair) -> Expectation {
             listener: pair.listener.clone(),
             announced: Announced { port, host: None },
         },
-        breaker: without_the_port(MDNS_UNIT, pair, port),
+        // Nothing of the flood passed, nor the other device's announcement
+        // at the same port: what the listener waited for never came.
+        breaker: without_the_port(MDNS_UNIT, pair, port, Outcome::Silent),
     }
 }
 
@@ -295,17 +297,13 @@ fn lacked(pair: &Pair, seen: Port) -> Option<Port> {
 /// The breaker of a claim that the reflector passes `port` for `pair`: the
 /// table, copied with the port -- as it writes it, `"tcp/631"`, or
 /// `"every"` where the pair reaches every port of its announcer's --
-/// replaced by the next port no reach of the pair names, laid over the
-/// table for `unit` alone, and the unit started again. Mended by the
-/// drop-in and the copy taken away and the unit started again over the
-/// table as built.
-fn without_the_port(unit: &str, pair: &Pair, port: Port) -> Breaker {
-    let instead = (port.number.saturating_add(1)..=u16::MAX)
-        .chain(1..port.number)
-        .map(|number| port_of(port.protocol, number))
-        .find(|other| !named_by(pair, *other))
-        .unwrap_or(port)
-        .written();
+/// replaced by the next port no reach of the pair names
+/// ([`passed_instead`]), laid over the table for `unit` alone, and the unit
+/// started again. Mended by the drop-in and the copy taken away and the
+/// unit started again over the table as built. What its claim meets while
+/// broken is `outcome`, which the claim's asking says ([`met`]).
+fn without_the_port(unit: &str, pair: &Pair, port: Port, outcome: Outcome) -> Breaker {
+    let instead = passed_instead(pair, port).written();
     let every = pair
         .reach
         .iter()
@@ -315,7 +313,30 @@ fn without_the_port(unit: &str, pair: &Pair, port: Port) -> Breaker {
     } else {
         format!("s#\"{}\"#\"{instead}\"#g", port.written())
     };
-    laid_over(unit, &script, &format!("\"{instead}\""))
+    laid_over(unit, &script, &format!("\"{instead}\""), outcome)
+}
+
+/// The port [`without_the_port`] has the reflector pass for `pair` in
+/// `port`'s place: the next one above it, or else below it, that no reach
+/// of the pair names -- `port` itself where every one is named.
+fn passed_instead(pair: &Pair, port: Port) -> Port {
+    (port.number.saturating_add(1)..=u16::MAX)
+        .chain(1..port.number)
+        .map(|number| port_of(port.protocol, number))
+        .find(|other| !named_by(pair, *other))
+        .unwrap_or(port)
+}
+
+/// What a claim that `seen` is passed for `pair`, and `unseen` withheld,
+/// meets while [`without_the_port`] breaks it: another answer where the
+/// port passed instead is `unseen`'s, which is then passed where nothing
+/// lets it be reached -- else no answer, as nothing of `seen` comes.
+fn met(pair: &Pair, seen: Port, unseen: Option<Port>) -> Outcome {
+    if unseen == Some(passed_instead(pair, seen)) {
+        Outcome::Otherwise
+    } else {
+        Outcome::Silent
+    }
 }
 
 /// Whether any reach of `pair`, at any address, names `port`.
@@ -331,7 +352,8 @@ fn named_by(pair: &Pair, port: Port) -> bool {
 
 /// The breaker of `reflect:one_way`: the table, copied with the pair the
 /// other way added -- reaching every port -- laid over the table for the
-/// multicast DNS unit alone, and the unit started again.
+/// multicast DNS unit alone, and the unit started again. Its claim meets
+/// another answer: what is to be withheld, passed.
 fn turned_round(pair: &Pair) -> Breaker {
     let reverse = format!(
         "\"announcer\": \"{}\", \"listener\": \"{}\"",
@@ -343,13 +365,15 @@ fn turned_round(pair: &Pair) -> Breaker {
             "s#\"pairs\": \\[#\"pairs\": [{{{reverse}, \"reach\": [{{\"ports\": \"every\"}}]}},#"
         ),
         &reverse,
+        Outcome::Otherwise,
     )
 }
 
 /// The breaker that lays a copy of the reflector's table, changed by the
 /// `sed` script `script` -- which must have written `written` into it --
-/// over the table for `unit` alone, and starts the unit again.
-fn laid_over(unit: &str, script: &str, written: &str) -> Breaker {
+/// over the table for `unit` alone, and starts the unit again: its claim
+/// meets `outcome`.
+fn laid_over(unit: &str, script: &str, written: &str, outcome: Outcome) -> Breaker {
     let instance = unit
         .split_once('@')
         .and_then(|(_, rest)| rest.split_once('.'))
@@ -370,6 +394,7 @@ fn laid_over(unit: &str, script: &str, written: &str) -> Breaker {
             quoted(written),
         ),
         mends: format!("{taken} && rm -f {copied} && systemctl restart {unit}"),
+        outcome,
     }
 }
 

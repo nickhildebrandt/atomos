@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::lookup::{dug, reversed};
+use super::unleased::{Unleased, heard, unleased_in};
 use super::world::resolver;
 use super::{ARRIVING, Prober, RUN, Stand, itself, run};
-use crate::answer::{Answer, Ran, output_within, value};
+use crate::answer::{Answer, Ran, Unran, output_within, value};
 use crate::asked::Service;
 
 /// What a client of the prober's does with the address an exchange of
@@ -127,7 +128,7 @@ fn words(argv: &[String]) -> Vec<&str> {
 /// in `namespace` -- three times at most, two seconds each -- with
 /// `handed.sh` as its script, which says what it was handed and takes it
 /// for nothing.
-pub(super) fn asked_once(namespace: &str) -> Result<Ran, String> {
+pub(super) fn asked_once(namespace: &str) -> Result<Ran, Unran> {
     output_within(
         &words(&exchanged(namespace, Exchange::Said, (3, 2), None)),
         Duration::from_secs(20),
@@ -220,29 +221,6 @@ const HANDED_TO: &str = "#!/bin/sh
     \techo \"server $serverid\"\n\
     fi\n\
     exit 0\n";
-
-/// What the DHCP client said when it was asked for an address: the address
-/// it was handed, none -- busybox's "no lease, failing", the machine's no --
-/// or why it was not asked: it could not be started, did not end in time, or
-/// failed for a reason of its own.
-fn heard(ran: Result<Ran, String>) -> Result<Option<Ipv4Addr>, String> {
-    let ran = ran?;
-    if ran.worked {
-        return Ok(ran
-            .printed
-            .lines()
-            .find_map(|line| line.strip_prefix("handed ")?.trim().parse().ok()));
-    }
-    if ran
-        .said
-        .lines()
-        .any(|line| line.ends_with("no lease, failing"))
-    {
-        return Ok(None);
-    }
-    let said: Vec<&str> = ran.said.lines().filter(|line| !line.is_empty()).collect();
-    Err(format!("the DHCP client failed: {}", said.join("; ")))
-}
 
 /// Whether an address is within `within`: `any`, or a run of addresses
 /// `first-last`, as a test's `dhcp` is read (Q-331) -- none for what is
@@ -452,12 +430,24 @@ fn taken_away(namespace: &str, own: &str, (there, beside): (&str, &str), runner:
 /// The address `client` is handed asking for the name `label`, which it
 /// then holds.
 pub(super) fn leased(client: &Client, label: &str, runner: Runner<'_>) -> Result<Ipv4Addr, String> {
+    handed_to(client, label, runner).map_err(String::from)
+}
+
+/// [`leased`], or why `client` holds no address ([`Unleased`]): what the
+/// client said, which the runner's refusal carries ([`super::run`]'s),
+/// read for the machine's no.
+pub(super) fn handed_to(
+    client: &Client,
+    label: &str,
+    runner: Runner<'_>,
+) -> Result<Ipv4Addr, Unleased> {
     runner(&words(&exchanged(
         &client.namespace,
         Exchange::Taken,
         (3, 2),
         Some(label),
-    )))?;
+    )))
+    .map_err(|why| unleased_in(&why)(why))?;
     let shown = runner(&[
         "ip",
         "-n",
@@ -468,14 +458,15 @@ pub(super) fn leased(client: &Client, label: &str, runner: Runner<'_>) -> Result
         "show",
         "dev",
         "wire",
-    ])?;
+    ])
+    .map_err(Unleased::Unasked)?;
     shown
         .split_whitespace()
         .skip_while(|word| *word != "inet")
         .nth(1)
         .and_then(|address| address.split('/').next())
         .and_then(|address| address.parse().ok())
-        .ok_or_else(|| format!("{} was handed no address", client.made))
+        .ok_or_else(|| Unleased::Unasked(format!("{} was handed no address", client.made)))
 }
 
 /// The card that defends, in the namespace beside the wire's named by it
@@ -669,10 +660,15 @@ fn refused_to(
     (runner, wait): (Runner<'_>, Waiter<'_>),
     asked: &mut Vec<Client>,
 ) -> Answer {
-    let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+    let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
+    // A client handed no address asks no name: not asked, and no answer or
+    // a refusal where that was the machine's.
+    let unleased = |why: Unleased| why.answered(|why| format!("not asked: {why}"));
     let mut ask = |hardware: &str| {
         let (client, made) = client(namespace, hardware, runner);
-        let leased = made.and_then(|()| leased(&client, label, runner));
+        let leased = made
+            .map_err(Unleased::Unasked)
+            .and_then(|()| handed_to(&client, label, runner));
         asked.push(client);
         leased
     };
@@ -684,7 +680,7 @@ fn refused_to(
     if let [holding] = holding {
         let own = match ask(holding) {
             Ok(own) => own,
-            Err(why) => return unasked(why),
+            Err(why) => return unleased(why),
         };
         let given = given_within(
             (namespace, resolver),
@@ -699,7 +695,7 @@ fn refused_to(
     // The client that asks for it then.
     let own = match ask(last) {
         Ok(own) => own,
-        Err(why) => return unasked(why),
+        Err(why) => return unleased(why),
     };
     wait(NAMED_WITHIN);
     let addresses = match answered_with(namespace, resolver, name, runner) {
@@ -738,7 +734,7 @@ pub(super) fn given_within(
     let mut tries = NAMED_WITHIN.as_secs() / ASKED_EVERY.as_secs();
     loop {
         let addresses = answered_with(namespace, resolver, name, runner)
-            .map_err(|why| Answer::Failed(format!("not asked: {why}")))?;
+            .map_err(|why| Answer::Unasked(format!("not asked: {why}")))?;
         if addresses.contains(&own) {
             return Ok(());
         }
@@ -885,11 +881,11 @@ impl Prober {
     /// address asked of it, and neither none nor the same.
     pub(super) fn apart(&self, network: &str) -> Answer {
         let Some(side) = self.side(network) else {
-            return Answer::Failed(format!("not asked: no wire is on {network}"));
+            return Answer::Unasked(format!("not asked: no wire is on {network}"));
         };
         let (Some(target), Some(other)) = (self.targets.get(network), self.others.get(network))
         else {
-            return Answer::Failed(format!(
+            return Answer::Unasked(format!(
                 "not asked: the two devices were not both found on {network}"
             ));
         };
@@ -910,7 +906,7 @@ impl Prober {
                 .nth(1)
                 .map(str::to_owned)
         }) else {
-            return Answer::Failed(format!("not asked: no router on {network}"));
+            return Answer::Unasked(format!("not asked: no router on {network}"));
         };
         let named = |address: &Ipv4Addr| {
             output_within(
@@ -926,8 +922,7 @@ impl Prober {
                 ],
                 Duration::from_secs(10),
             )
-            .ok()
-            .and_then(|ran| reversed(&ran.printed))
+            .map(|ran| reversed(&ran.printed))
         };
         told_apart((*target, *other), &router, (named(target), named(other)))
     }
@@ -995,16 +990,16 @@ impl Prober {
     /// and a claim that nothing is handed would hold of it unasked.
     pub(super) fn handed(&self, network: &str, within: &str, should: bool) -> Answer {
         let Some(side) = self.side(network) else {
-            return Answer::Failed(format!("not asked: no wire is on {network}"));
+            return Answer::Unasked(format!("not asked: no wire is on {network}"));
         };
         if let Some(why) = self.absent.get(network) {
-            return Answer::Failed(format!("not asked: {why}"));
+            return Answer::Unasked(format!("not asked: {why}"));
         }
         if let Stand::Not(why) = &side.stand {
-            return Answer::Failed(format!("not asked: {network}: {why}"));
+            return Answer::Unasked(format!("not asked: {network}: {why}"));
         }
         let Some(inside) = range_of(within) else {
-            return Answer::Failed(format!("not asked: {within:?} is no range"));
+            return Answer::Unasked(format!("not asked: {within:?} is no range"));
         };
         handed_within(
             network,
@@ -1017,49 +1012,55 @@ impl Prober {
 
 /// The answer to whether the router of `network`, asked for each of the two
 /// devices' addresses, `target` and `other`, names them apart: the `names` it
-/// answered with, none where it answered none. Where it held, both names are
-/// its raw answer.
+/// answered with, each asked by busybox's `nslookup` -- none where it said
+/// none, or why it said nothing. Two names, and not the same, are two
+/// devices, and both are its raw answer; a router asked that answered within
+/// no patience is no answer; one name, the same twice or none is another
+/// answer.
 fn told_apart(
     (target, other): (Ipv4Addr, Ipv4Addr),
     router: &str,
-    names: (Option<String>, Option<String>),
+    names: (Result<Option<String>, Unran>, Result<Option<String>, Unran>),
 ) -> Answer {
     match names {
-        (Some(one), Some(another)) if one != another => {
+        (Ok(Some(one)), Ok(Some(another))) if one != another => {
             Answer::Ok(value(format!("{target} is named {one}, {other} {another}")))
         }
-        (Some(one), Some(_)) => Answer::Failed(format!(
+        (Ok(Some(one)), Ok(Some(_))) => Answer::Failed(format!(
             "{router} answers both devices, {target} and {other}, as {one}"
         )),
+        (Err(Unran::Unanswered(why)), _) | (_, Err(Unran::Unanswered(why))) => {
+            Answer::Silent(format!("{router} was asked a device's name: {why}"))
+        }
         (one, another) => Answer::Failed(format!(
             "{router} answers {target} as {} and {other} as {}: a name is one lease's, and \
              the device that asked for it second is given none",
-            one.as_deref().unwrap_or("nothing"),
-            another.as_deref().unwrap_or("nothing")
+            one.ok().flatten().as_deref().unwrap_or("nothing"),
+            another.ok().flatten().as_deref().unwrap_or("nothing")
         )),
     }
 }
 
 /// The answer to whether a client on `network` is handed an address
 /// `within` a range, `inside` which says what is in it, by what it was
-/// `handed` -- an address, none, or why it was not asked ([`heard`]) -- held
+/// `handed` -- an address, none, or why it holds none ([`heard`]) -- held
 /// to whether it `should` be. Where it held, the address, or that none was
-/// handed, is its raw answer.
+/// handed, is its raw answer. Nothing handed where one should be is no
+/// answer where no server answered the client, a refusal where one refused
+/// it; an address handed is another answer.
 fn handed_within(
     network: &str,
     (within, inside): (&str, &dyn Fn(Ipv4Addr) -> bool),
-    handed: Result<Option<Ipv4Addr>, String>,
+    handed: Result<Option<Ipv4Addr>, Unleased>,
     should: bool,
 ) -> Answer {
-    let handed = match handed {
-        Ok(handed) => handed,
-        Err(why) => return Answer::Failed(format!("not asked: {why}")),
-    };
     match (handed, should) {
-        (Some(address), true) if inside(address) => Answer::Ok(value(address.to_string())),
-        (Some(address), false) if !inside(address) => Answer::Ok(value(address.to_string())),
-        (None, false) => Answer::Ok(value("no address handed")),
-        (Some(address), _) => Answer::Failed(format!(
+        (Ok(Some(address)), true) if inside(address) => Answer::Ok(value(address.to_string())),
+        (Ok(Some(address)), false) if !inside(address) => Answer::Ok(value(address.to_string())),
+        (Ok(None) | Err(Unleased::Unoffered(_) | Unleased::Refused(_)), false) => {
+            Answer::Ok(value("no address handed"))
+        }
+        (Ok(Some(address)), _) => Answer::Failed(format!(
             "{network} hands a client {address}, {} {within}",
             if inside(address) {
                 "within"
@@ -1067,7 +1068,19 @@ fn handed_within(
                 "not within"
             }
         )),
-        (None, true) => Answer::Failed(format!("nothing hands a client an address on {network}")),
+        (Ok(None), true) => {
+            Answer::Failed(format!("nothing hands a client an address on {network}"))
+        }
+        (Err(Unleased::Unoffered(_)), true) => {
+            Answer::Silent(format!("nothing hands a client an address on {network}"))
+        }
+        (Err(Unleased::Refused(_)), true) => Answer::Refused(format!(
+            "a server on {network} refuses a client the address it asks for (DHCPNAK), and \
+             nothing hands it another"
+        )),
+        (Err(why @ (Unleased::Unended(_) | Unleased::Unasked(_))), _) => {
+            why.answered(|why| format!("not asked: {why}"))
+        }
     }
 }
 
@@ -1099,16 +1112,17 @@ fn dhcp_server(
 #[cfg(test)]
 pub(super) mod tests {
     use std::fmt::Write as _;
+    use std::net::Ipv4Addr;
     use std::os::unix::fs::PermissionsExt as _;
 
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        ASKED_EVERY, BOUND, Exchange, HANDED_TO, Lease, NAMED_WITHIN, defended_beside,
-        defended_on_the_wire, exchanged, exchanged_within, handed_within, heard, name_refused,
+        ASKED_EVERY, BOUND, Exchange, HANDED_TO, Lease, NAMED_WITHIN, Unleased, defended_beside,
+        defended_on_the_wire, exchanged, exchanged_within, handed_to, handed_within, name_refused,
         range_of, scripts, server_in, told_apart,
     };
-    use crate::answer::{Answer, output_within, value};
+    use crate::answer::{Answer, Unran, value};
 
     /// Verifies: M0.268 (a passing claim keeps its evidence), `leased` and
     /// `not-leased`. Technique: decision table of whether an address should
@@ -1146,8 +1160,11 @@ pub(super) mod tests {
             Answer::Failed("nothing hands a client an address on lan".to_owned())
         );
         assert_eq!(
-            at(Err("the DHCP client did not end".to_owned()), true),
-            Answer::Failed("not asked: the DHCP client did not end".to_owned())
+            at(
+                Err(Unleased::Unended("the DHCP client did not end".to_owned())),
+                true
+            ),
+            Answer::Silent("not asked: the DHCP client did not end".to_owned())
         );
     }
 
@@ -1164,7 +1181,7 @@ pub(super) mod tests {
             told_apart(
                 (target, other),
                 "192.168.10.1",
-                (one.map(str::to_owned), another.map(str::to_owned)),
+                (Ok(one.map(str::to_owned)), Ok(another.map(str::to_owned))),
             )
         };
         assert_eq!(
@@ -1410,7 +1427,7 @@ pub(super) mod tests {
         let (answer, _) = asked_of(&world, "wpad.example.org", &[SECOND]);
         assert_eq!(
             answer,
-            Answer::Failed("not asked: ip netns add probe1-ask020000004e02: refused".to_owned())
+            Answer::Unasked("not asked: ip netns add probe1-ask020000004e02: refused".to_owned())
         );
         assert_eq!(
             world.asked().last().map(String::as_str),
@@ -1422,7 +1439,7 @@ pub(super) mod tests {
             world.refusing = Some("udhcpc -i wire");
             let (answer, _) = asked_of(&world, "wpad.example.org", asking);
             assert!(
-                matches!(&answer, Answer::Failed(why) if why.starts_with("not asked: ip netns exec probe1-ask")),
+                matches!(&answer, Answer::Unasked(why) if why.starts_with("not asked: ip netns exec probe1-ask")),
                 "{answer:?}"
             );
         }
@@ -1443,7 +1460,7 @@ pub(super) mod tests {
         );
         assert_eq!(
             answer,
-            Answer::Failed("not asked: ask020000004e02 was handed no address".to_owned())
+            Answer::Unasked("not asked: ask020000004e02 was handed no address".to_owned())
         );
         // The resolver not answering, at first or at last.
         for (asking, after) in [
@@ -1472,7 +1489,7 @@ pub(super) mod tests {
             );
             assert_eq!(
                 answer,
-                Answer::Failed(
+                Answer::Unasked(
                     "not asked: the resolver at 192.0.2.1 did not answer wpad.example.org"
                         .to_owned()
                 ),
@@ -1484,7 +1501,7 @@ pub(super) mod tests {
         let (answer, _) = asked_of(&world, "wpad.example.org", &[]);
         assert_eq!(
             answer,
-            Answer::Failed("not asked: [] is no hardware address to ask from".to_owned())
+            Answer::Unasked("not asked: [] is no hardware address to ask from".to_owned())
         );
         assert_eq!(world.asked(), Vec::<String>::new());
     }
@@ -1770,11 +1787,11 @@ pub(super) mod tests {
         };
         assert_eq!(
             ask(&prober, "dmz"),
-            Answer::Failed("not asked: no wire is on dmz".to_owned())
+            Answer::Unasked("not asked: no wire is on dmz".to_owned())
         );
         assert_eq!(
             ask(&prober, "private"),
-            Answer::Failed("not asked: the machine's address on private is not known".to_owned())
+            Answer::Unasked("not asked: the machine's address on private is not known".to_owned())
         );
         prober.targets.insert(
             "private".to_owned(),
@@ -1786,7 +1803,7 @@ pub(super) mod tests {
         );
         assert_eq!(
             ask(&prober, "uplink"),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: the machine hands the prober no address on uplink".to_owned()
             )
         );
@@ -2069,45 +2086,158 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn the_client_s_address_is_heard_and_a_lease_not_had_is_a_no() {
-        let ran = |script: &str| {
-            heard(output_within(
-                &["sh", "-c", script],
-                Timeout::Start.duration(),
-            ))
-        };
+    fn a_lease_not_handed_is_no_answer_where_nothing_answered_and_a_refusal_where_one_refused() {
+        // Technique: partition -- each way a client is handed an address or
+        // not, held to `leased` and `not-leased`. Oracle: outcome-rules
+        // (M3.226): a DHCP client that got no offer is no answer, a
+        // DHCPNAK a refusal, another lease another answer.
+        let any = |_: std::net::Ipv4Addr| true;
+        let none = |_: std::net::Ipv4Addr| false;
+        let at: std::net::Ipv4Addr = "192.0.2.7".parse().expect("an address");
+        let unoffered = || Err(Unleased::Unoffered("no lease".to_owned()));
+        let refused = || Err(Unleased::Refused("NAK".to_owned()));
         assert_eq!(
-            ran("echo 'udhcpc: started'; echo 'handed 192.0.2.7'"),
-            Ok(Some("192.0.2.7".parse().expect("an address")))
+            handed_within("lan", ("any", &any), unoffered(), true),
+            Answer::Silent("nothing hands a client an address on lan".to_owned())
         );
-        assert_eq!(ran("echo 'udhcpc: lease obtained'"), Ok(None));
         assert_eq!(
-            ran("echo 'udhcpc: no lease, failing' >&2; exit 1"),
-            Ok(None)
+            handed_within("lan", ("any", &any), refused(), true),
+            Answer::Refused(
+                "a server on lan refuses a client the address it asks for (DHCPNAK), and \
+                 nothing hands it another"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            handed_within("lan", ("a-b", &none), Ok(Some(at)), true),
+            Answer::Failed("lan hands a client 192.0.2.7, not within a-b".to_owned())
+        );
+        assert_eq!(
+            handed_within("lan", ("any", &any), Ok(Some(at)), false),
+            Answer::Failed("lan hands a client 192.0.2.7, within any".to_owned())
+        );
+        // Not to be handed one: the machine's no either way.
+        assert_eq!(
+            handed_within("lan", ("any", &any), unoffered(), false),
+            Answer::Ok(value("no address handed"))
+        );
+        assert_eq!(
+            handed_within("lan", ("any", &any), refused(), false),
+            Answer::Ok(value("no address handed"))
+        );
+        // A client ended at its patience is no answer, one not asked
+        // another, whichever is claimed.
+        let unended = Unleased::Unended("ended".to_owned());
+        let unasked = Unleased::Unasked("no busybox".to_owned());
+        for should in [true, false] {
+            assert_eq!(
+                handed_within("lan", ("any", &any), Err(unended.clone()), should),
+                Answer::Silent("not asked: ended".to_owned())
+            );
+            assert_eq!(
+                handed_within("lan", ("any", &any), Err(unasked.clone()), should),
+                Answer::Unasked("not asked: no busybox".to_owned())
+            );
+        }
+    }
+
+    #[test]
+    fn a_client_of_the_prober_s_given_up_on_is_no_answer_and_one_refused_a_refusal() {
+        // What the runner's refusal carries is what the client said.
+        let given_up = |nak: bool| {
+            move |argv: &[&str]| -> Result<String, String> {
+                if argv.contains(&"udhcpc") {
+                    let refusal = if nak {
+                        "udhcpc: received DHCP NAK\n"
+                    } else {
+                        ""
+                    };
+                    return Err(format!(
+                        "{}: udhcpc: broadcasting discover\n{refusal}udhcpc: no lease, failing",
+                        argv.join(" ")
+                    ));
+                }
+                Ok(String::new())
+            }
+        };
+        let client = super::Client {
+            namespace: "probe1-ask020000004e02".to_owned(),
+            made: "ask020000004e02".to_owned(),
+        };
+        assert!(matches!(
+            handed_to(&client, "wpad", &given_up(false)),
+            Err(Unleased::Unoffered(_))
+        ));
+        assert!(matches!(
+            handed_to(&client, "wpad", &given_up(true)),
+            Err(Unleased::Refused(_))
+        ));
+        // And so the name it was to ask, not asked.
+        let world = World::new(vec![vec![]]);
+        let silent = |argv: &[&str]| {
+            if argv.contains(&"udhcpc") {
+                return given_up(false)(argv);
+            }
+            world.run(argv)
+        };
+        let answer = name_refused(
+            ("probe1", "192.0.2.1".parse().expect("an address")),
+            "wpad.example.org",
+            &[SECOND],
+            (&silent, &|_| {}),
+        );
+        assert!(
+            matches!(&answer, Answer::Silent(why)
+                if why.starts_with("not asked: ip netns exec probe1-ask")),
+            "{answer:?}"
         );
     }
 
     #[test]
-    fn a_client_that_failed_or_never_ran_is_not_the_machine_s_answer() {
-        let failed = heard(output_within(
-            &[
-                "sh",
-                "-c",
-                "echo 'exec of \"busybox\" failed: No such file or directory' >&2; exit 255",
-            ],
-            Timeout::Start.duration(),
-        ))
-        .expect_err("not asked");
-        assert_eq!(
-            failed,
-            "the DHCP client failed: exec of \"busybox\" failed: No such file or directory"
+    fn two_devices_are_apart_by_two_names_and_a_router_that_never_answered_is_no_answer() {
+        let devices = (
+            Ipv4Addr::new(192, 168, 35, 142),
+            Ipv4Addr::new(192, 168, 35, 143),
         );
-        let why = heard(output_within(
-            &["/nonexistent/ip", "netns"],
-            Timeout::Start.duration(),
-        ))
-        .expect_err("not asked");
-        assert!(why.starts_with("/nonexistent/ip could not be run"), "{why}");
+        let router = "192.168.35.1";
+        let named = |name: &str| Ok(Some(name.to_owned()));
+        assert_eq!(
+            told_apart(devices, router, (named("desk-1"), named("desk-2"))),
+            Answer::Ok(value(
+                "192.168.35.142 is named desk-1, 192.168.35.143 desk-2"
+            ))
+        );
+        assert_eq!(
+            told_apart(devices, router, (named("desk-1"), named("desk-1"))),
+            Answer::Failed(
+                "192.168.35.1 answers both devices, 192.168.35.142 and 192.168.35.143, as desk-1"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            told_apart(devices, router, (named("desk-1"), Ok(None))),
+            Answer::Failed(
+                "192.168.35.1 answers 192.168.35.142 as desk-1 and 192.168.35.143 as nothing: a \
+                 name is one lease's, and the device that asked for it second is given none"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            told_apart(
+                devices,
+                router,
+                (
+                    named("desk-1"),
+                    Err(Unran::Unanswered(
+                        "nslookup did not answer within 10 seconds".to_owned()
+                    ))
+                )
+            ),
+            Answer::Silent(
+                "192.168.35.1 was asked a device's name: nslookup did not answer within 10 seconds"
+                    .to_owned()
+            )
+        );
     }
 
     #[test]

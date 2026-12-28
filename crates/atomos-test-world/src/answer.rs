@@ -253,6 +253,104 @@ impl Verdict {
     }
 }
 
+/// How a claim failed: what the one who asked it met in place of what the
+/// claim says (M3.226). A breaker names the one its planted fault
+/// makes of its claim, and a breaking run counts a claim shown able to fail
+/// only where it failed so: a claim that failed in another way -- a
+/// question that went unanswered beside a fault that changes an answer --
+/// shows nothing of its breaker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Outcome {
+    /// Another answer: what was asked answered, and said something other
+    /// than the claim -- another value, another state, a file that is not
+    /// there.
+    Otherwise,
+    /// A refusal: what was asked turned the asker away -- a connection reset
+    /// or refused, an error said in place of an answer, access denied.
+    Refused,
+    /// No answer: nothing came back within the asker's patience -- a
+    /// question dropped on its way, a program that never ended.
+    Silent,
+    /// A stopped unit: the service the claim is about is not running.
+    Stopped,
+}
+
+impl Outcome {
+    /// Every outcome.
+    pub const ALL: [Self; 4] = [Self::Otherwise, Self::Refused, Self::Silent, Self::Stopped];
+
+    /// The word the answer line, the breakers file and the daemon's line
+    /// say it by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Otherwise => "otherwise",
+            Self::Refused => "refused",
+            Self::Silent => "silent",
+            Self::Stopped => "stopped",
+        }
+    }
+
+    /// The outcome `word` names, where it names one.
+    #[must_use]
+    pub fn read(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|outcome| outcome.word() == word)
+    }
+
+    /// What it is, as a person reads it: `another answer`, `a refusal`,
+    /// `no answer`, `a stopped unit`.
+    #[must_use]
+    pub const fn said(self) -> &'static str {
+        match self {
+            Self::Otherwise => "another answer",
+            Self::Refused => "a refusal",
+            Self::Silent => "no answer",
+            Self::Stopped => "a stopped unit",
+        }
+    }
+}
+
+/// What a breaking run makes of a claim asked while it is broken, by the
+/// outcome its breaker's fault makes of it, `planted`, and the outcome it
+/// was `seen` to have -- none where it held (M3.226): a decision table
+/// with one way through for each pair.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Judged {
+    /// It held: the claim proves nothing.
+    Held,
+    /// It failed as the planted fault makes it fail: shown able to fail.
+    Shown,
+    /// It failed, but not for the planted fault: what was seen, which
+    /// shows nothing of the breaker -- the claim stays unproven.
+    Astray(Outcome),
+}
+
+impl Judged {
+    /// The judgement of a claim whose planted fault makes `planted` of it,
+    /// seen to fail with `seen`, or to hold where none.
+    #[must_use]
+    pub fn of(planted: Outcome, seen: Option<Outcome>) -> Self {
+        match seen {
+            None => Self::Held,
+            Some(seen) if seen == planted => Self::Shown,
+            Some(seen) => Self::Astray(seen),
+        }
+    }
+}
+
+/// Why a claim that failed while broken, but not as its fault makes it
+/// fail -- `planted` -- stays unproven: what was `seen`, and `why` it failed
+/// so. Said alike by the daemon's breaking run and by `atomos test`'s
+/// window from the networks.
+#[must_use]
+pub fn astray(planted: Outcome, seen: Outcome, why: &str) -> String {
+    format!(
+        "failed, but not for this fault: {} where its fault makes {}: {why}",
+        seen.said(),
+        planted.said()
+    )
+}
+
 /// A value an answer may carry after its reason, in the order they are
 /// written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -286,11 +384,14 @@ pub enum Key {
     /// `at=`: when the verdict was given, in milliseconds since the Unix
     /// epoch by the answerer's clock.
     At,
+    /// `outcome=`: how a claim that failed failed ([`Outcome`]), on every
+    /// `failed` line the daemon and the prober write.
+    Outcome,
 }
 
 impl Key {
     /// Every key, in the order they are written.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::From,
         Self::Took,
         Self::Steal,
@@ -303,6 +404,7 @@ impl Key {
         Self::Raw,
         Self::RawDigest,
         Self::At,
+        Self::Outcome,
     ];
 
     /// The word before its `=`.
@@ -321,6 +423,7 @@ impl Key {
             Self::Raw => "raw",
             Self::RawDigest => "raw-digest",
             Self::At => "at",
+            Self::Outcome => "outcome",
         }
     }
 }
@@ -577,6 +680,9 @@ pub struct Answer {
     /// When the verdict was given, in milliseconds since the Unix epoch by
     /// the clock of whoever answered.
     pub at: Option<u64>,
+    /// How it failed, where it failed: said on every `failed` line the
+    /// daemon writes, and none on a line that says no outcome.
+    pub outcome: Option<Outcome>,
 }
 
 impl Answer {
@@ -599,6 +705,7 @@ impl Answer {
             asked: None,
             raw: None,
             at: None,
+            outcome: None,
         }
     }
 
@@ -659,6 +766,7 @@ impl Answer {
                     Key::Raw => whole(&self.raw),
                     Key::RawDigest => digest(&self.raw),
                     Key::At => self.at.map(|at| at.to_string()),
+                    Key::Outcome => self.outcome.map(|outcome| outcome.word().to_owned()),
                 };
                 value.map(|value| (key, value))
             })
@@ -761,6 +869,7 @@ impl Answer {
             Key::RawDigest if self.raw.is_none() => self.raw = Some(Said::digest(&value)?),
             Key::AskedDigest | Key::RawDigest => return None,
             Key::At => self.at = Some(decimal(&value)?),
+            Key::Outcome => self.outcome = Some(Outcome::read(&value)?),
         }
         Some(())
     }
@@ -770,7 +879,9 @@ impl Answer {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Answer, DIGEST, Key, SHOWN, Said, Speaker, Taken, Takes, Verdict};
+    use super::{
+        Answer, DIGEST, Judged, Key, Outcome, SHOWN, Said, Speaker, Taken, Takes, Verdict, astray,
+    };
 
     #[test]
     fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {
@@ -790,6 +901,89 @@ mod tests {
         for word in ["Voter", "", "commands", "attack"] {
             assert_eq!(Takes::read(word), None, "{word:?}");
         }
+    }
+
+    #[test]
+    fn an_outcome_reads_back_from_its_word_and_from_no_other() {
+        // Requirement: M3.226 -- the four outcomes a fault makes of a
+        // claim, one word each in the answer line, the breakers file and the
+        // daemon's line. Technique: round trip over every value, and
+        // equivalence partitioning of the words read. Oracle: the
+        // specification's words, docs/boot/testd.md.
+        assert_eq!(
+            Outcome::ALL.map(Outcome::word),
+            ["otherwise", "refused", "silent", "stopped"]
+        );
+        assert_eq!(
+            Outcome::ALL.map(Outcome::said),
+            ["another answer", "a refusal", "no answer", "a stopped unit"]
+        );
+        for outcome in Outcome::ALL {
+            assert_eq!(Outcome::read(outcome.word()), Some(outcome));
+        }
+        for word in ["Silent", "", "timeout", "voter", "failed"] {
+            assert_eq!(Outcome::read(word), None, "{word:?}");
+        }
+    }
+
+    #[test]
+    fn a_claim_broken_is_shown_only_by_the_outcome_its_fault_plants() {
+        // Requirement: M3.226. Technique: decision table, every pair
+        // of planted and seen outcome, and held. Oracle: the brief -- the
+        // planted outcome alone counts, any other is what was seen, and a
+        // claim that held proves nothing.
+        for planted in Outcome::ALL {
+            assert_eq!(Judged::of(planted, None), Judged::Held);
+            for seen in Outcome::ALL {
+                let expected = if seen == planted {
+                    Judged::Shown
+                } else {
+                    Judged::Astray(seen)
+                };
+                assert_eq!(
+                    Judged::of(planted, Some(seen)),
+                    expected,
+                    "{planted:?} {seen:?}"
+                );
+            }
+        }
+        assert_eq!(
+            astray(Outcome::Otherwise, Outcome::Silent, "dig timed out"),
+            "failed, but not for this fault: no answer where its fault makes another answer: \
+             dig timed out"
+        );
+    }
+
+    #[test]
+    fn a_failed_answer_says_its_outcome_last_and_reads_it_back() {
+        // Technique: specification-based, each outcome, and the boundary of
+        // a word that names none. Oracle: docs/boot/testd.md's answer line,
+        // `outcome=` after every other value.
+        for outcome in Outcome::ALL {
+            let answer = Answer {
+                took: Some(4012),
+                outcome: Some(outcome),
+                ..Answer::new(Speaker::Prober, Verdict::Failed, "a:b", "x:1")
+            };
+            let line = answer.written();
+            assert_eq!(
+                line,
+                format!(
+                    "TESTD probed failed a:b [x:1]\t\ttook=4012\toutcome={}",
+                    outcome.word()
+                )
+            );
+            assert_eq!(Answer::read(&line), Some(answer));
+        }
+        assert_eq!(
+            Answer::read("TESTD failed a:b [x:1]\twhy\toutcome=quiet"),
+            None
+        );
+        assert_eq!(
+            Answer::read("TESTD failed a:b [x:1]\twhy\toutcome=silent\tfound=1"),
+            None,
+            "an outcome is the last value"
+        );
     }
 
     /// The answer lines of the specification, `docs/boot/testd.md`: the
@@ -1237,13 +1431,14 @@ mod tests {
                 proptest::option::of(a_said()),
                 proptest::option::of(a_said()),
                 proptest::option::of(any::<u64>()),
+                proptest::option::of(proptest::sample::select(Outcome::ALL.to_vec())),
             ),
         )
             .prop_map(
                 |(
                     (speaker, verdict, id, origin),
                     (reason, from, took, taken, expected, found),
-                    (kind, asked, raw, at),
+                    (kind, asked, raw, at, outcome),
                 )| Answer {
                     speaker,
                     verdict,
@@ -1259,6 +1454,7 @@ mod tests {
                     asked,
                     raw,
                     at,
+                    outcome,
                 },
             )
     }
