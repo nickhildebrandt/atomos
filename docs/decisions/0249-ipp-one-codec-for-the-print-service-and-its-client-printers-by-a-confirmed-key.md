@@ -1,13 +1,16 @@
 # 0249 -- IPP: one codec for the print service and its client, printers reached over IPPS by a confirmed key
 
-**Date:** 2026-12-21 · **Status:** accepted for the crate slice -- the
+**Date:** 2026-12-21 · **Status:** amended; accepted for the crate slice -- the
 codec, the client and DNS-SD (roadmap M12.2, first slice; Q-366, Q-487);
 the print service's local socket and its server role **settled** by the
 coordinator's disposition of 2026-12-22: "IPPS only" governs what crosses
 a network, and the local socket is no network; **amended 2026-12-23**
 for the GTK-4-only base (below), the print service built (roadmap M12.72,
 its first part) ·
-**Paragraphs:** §4, §5, §7, §12 · **Amends:** nothing
+**Paragraphs:** §4, §5, §7, §12 · **Amends:** nothing ·
+**Amended by:** [0423](0423-pdf-pages-and-the-desktop-drawn-by-the-graphics-card-printing-by-the-processor.md),
+2026-12-27: what a printer receives -- raster drawn by the service on the
+processor, never PDF
 
 **Amended 2026-12-23 -- no CUPS on the machine** (the owner, voice,
 2026-12-23 02:29, D-20261223-0229-4: the base has no GTK 2 or 3 and no
@@ -70,6 +73,36 @@ GTK 3 is gone. So:
   documents of jobs not over within 2 GiB, an account's within a quarter
   of it; a job created whose document does not come within 5 min aborted
   (RFC 8011 `multiple-operation-time-out`, action `abort-job`).
+
+**Amended 2026-12-27 -- what a printer receives** (the owner, 2026-12-27
+about 21:00 and 21:02, D-20261227-2100 and D-20261227-2102; recorded in
+[0423](0423-pdf-pages-and-the-desktop-drawn-by-the-graphics-card-printing-by-the-processor.md)
+point 6). This decision sent a printer the PDF a job carried, for the
+printer's own interpreter to draw, because the service drew nothing
+itself; and it refused a printer that takes no PDF, saying why, as a
+named state (`Standing::RasterOnly`) until the service could rasterise
+(roadmap M12.74). The owner's experience is that a printer reads some
+PDFs and not others, so that none can be relied on to read them; IPP
+Everywhere 1.1 requires PWG Raster of every printer and only recommends
+PDF (PWG 5100.14-2020 §6). So:
+
+- **Every printer receives raster, never PDF:** Apple Raster or PWG
+  Raster (PWG 5102.4), by one rule of choice, in sGray, sRGB, device CMYK
+  or 1-bit black as the printer takes it, streamed page by page.
+- **The service draws every page on the processor,** whether its machine
+  has a graphics card or not: the document helper interprets each sheet
+  side with purpose print, and the print drawer -- confined, no files,
+  no network, no device -- draws its tile programs with
+  `atomos-tile-raster` (0423 point 6; block 07-printraster and those
+  before it).
+- **The PDF sent to printers and the refusal of a printer that takes no
+  PDF end** with 07-printraster, `Standing::RasterOnly` deleted with them;
+  until it lands, the service behaves as this record describes. Which
+  printers "every printer" reaches beyond those that take Apple or PWG
+  Raster is the owner's question prd-1, open.
+- The Consequences' "a printer that does not take PDF needs the service
+  to rasterise" (M12.74) is now every printer, and the IPP Everywhere
+  suite (M12.76) meets raster as the service's one output.
 
 ## Context
 
