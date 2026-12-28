@@ -37,8 +37,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use wayland_server::backend::ClientId;
-use wayland_server::{Client, DisplayHandle};
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::{Client, DisplayHandle};
 
 use crate::compositor::exhausted;
 use crate::locking::locked;

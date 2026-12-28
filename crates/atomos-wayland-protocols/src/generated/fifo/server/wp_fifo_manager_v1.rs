@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::fifo::interfaces::WP_FIFO_MANAGER_V1_INTERFACE;
 use crate::fifo::server::wp_fifo_v1;
@@ -87,7 +90,7 @@ pub const REQUEST_GET_FIFO_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_GET_FIFO_OPCODE: u16 = 1;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// unbind from the manager interface
@@ -100,6 +103,21 @@ pub enum Request {
     ///
     /// A destructor: once it is received, the object is gone.
     Destroy,
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Destroy => 0,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// request fifo interface for surface
     ///
     /// ```text
@@ -120,12 +138,11 @@ pub enum Request {
     },
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::Destroy => 0,
             Self::GetFifo { .. } => 1,
         }
     }
@@ -201,6 +218,8 @@ impl std::hash::Hash for WpFifoManagerV1 {
 impl Resource for WpFifoManagerV1 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -223,7 +242,7 @@ impl Resource for WpFifoManagerV1 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -240,8 +259,8 @@ impl Resource for WpFifoManagerV1 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -257,8 +276,9 @@ impl Resource for WpFifoManagerV1 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -266,8 +286,8 @@ impl Resource for WpFifoManagerV1 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_get_fifo(display, arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_get_fifo(display, permit, arguments).map(Parsed::Making),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -292,24 +312,42 @@ impl Resource for WpFifoManagerV1 {
 /// `get_fifo`, read from its arguments; none where they are not what its table says.
 fn read_get_fifo(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::NewId(id)), Some(Argument::Object(surface))) = (
         arguments.next(),
         arguments.next(),
     ) else {
         return None;
     };
-    let id = New::wrap(wp_fifo_v1::WpFifoV1::from_id(display, id).ok()?);
+    let id = permit.new_object(wp_fifo_v1::WpFifoV1::from_id(display, id).ok()?);
     let surface = wl_surface::WlSurface::from_id(display, surface).ok()?;
-    Some(Request::GetFifo { id, surface })
+    Some(Making::GetFifo { id, surface })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for WpFifoManagerV1 {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl WpFifoManagerV1 {}
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: WP_FIFO_MANAGER_V1_INTERFACE.name,
         opcode,
