@@ -355,7 +355,9 @@ use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stor
 use acceptance::vm::{changed_in_its_project, root_logs_in};
 use common::administrator::acknowledging;
 use common::fixtures::{ON_A_POOL, edited, kept_on_a_pool};
-use without_settings::{NO_DEVICE, UNBOUND, UNSET_WITHOUT_ITS_NETWORKS, answered_as_built_without_its_settings};
+use without_settings::{
+    NO_DEVICE, UNBOUND, UNSET_WITHOUT_ITS_NETWORKS, answered_as_built_without_its_settings,
+};
 
 /// The parts the gateway the prober asks runs, each of which its readout
 /// judges. No push, as on the vaulted machine (`vault_opened`): nobody
