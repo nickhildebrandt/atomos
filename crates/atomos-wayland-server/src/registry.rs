@@ -232,7 +232,16 @@ impl<D> Registry<D> {
     /// `interface` at `version`: its interface, id and handler; or, where
     /// it may not, the words libwayland 1.23.1's `registry_bind`
     /// (`src/wayland-server.c:991-1029`) refuses it with, judged in its
-    /// order.
+    /// order but for one departure.
+    ///
+    /// The departure: a global the client may not see is refused first, in
+    /// the very words of a name no global has, whatever interface and
+    /// version the client names. libwayland judges the interface and the
+    /// version before whether the client may see the global, and so names a
+    /// hidden global's interface and version to a client that asks by a
+    /// wrong one: a confined client could probe what is kept from it. No
+    /// well-behaved client binds a name it was not told, so none can tell
+    /// the difference.
     pub(crate) fn check_bind(
         &self,
         client: &ClientId,
@@ -250,6 +259,11 @@ impl<D> Registry<D> {
             .and_then(|index| usize::try_from(index).ok())
             .and_then(|index| self.globals.get(index))
             .and_then(Option::as_ref)
+            .ok_or_else(unknown)?;
+        // Hidden before anything of the global is judged: refused as absent.
+        let handler = global
+            .handler::<D>()
+            .filter(|_| global.bindable::<D>(client, data))
             .ok_or_else(unknown)?;
         if global.interface.name != interface {
             return Err(Unbindable::Interface {
@@ -272,10 +286,6 @@ impl<D> Registry<D> {
                 wanted: version,
             });
         }
-        let handler = global
-            .handler::<D>()
-            .filter(|_| global.bindable::<D>(client, data))
-            .ok_or_else(unknown)?;
         Ok((global.interface, global.id.clone(), Arc::clone(handler)))
     }
 
@@ -296,8 +306,12 @@ impl<D> Registry<D> {
             .retain(|registry| !ended.contains(&registry.client));
     }
 
-    /// The global `id` disabled: every registry told it is removed, and it
-    /// is bound no more.
+    /// The global `id` disabled: every registry whose client may see it told
+    /// it is removed, and it is bound no more. A global kept from a client
+    /// is never named to it, not even as it goes -- a departure from
+    /// wayland-backend 0.3.17's `disable_global`
+    /// (`src/rs/server_impl/registry.rs:144-161`), which tells every
+    /// registry and so names a hidden global's name to every client.
     pub(crate) fn disable(&mut self, id: &GlobalId, clients: &mut [Option<ClientState<D>>]) {
         let Some(global) = Self::index(id)
             .and_then(|index| self.globals.get_mut(index))
@@ -311,7 +325,9 @@ impl<D> Registry<D> {
         }
         global.disabled = true;
         for registry in &self.known {
-            if let Some(client) = client_of(clients, &registry.client) {
+            if let Some(client) = client_of(clients, &registry.client)
+                && global.bindable::<D>(&client.id, &client.data)
+            {
                 let name = global.id.name;
                 let _told = client.send_event(
                     wayland_backend::protocol::Message {
