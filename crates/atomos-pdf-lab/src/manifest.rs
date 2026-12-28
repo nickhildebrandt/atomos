@@ -30,6 +30,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::words::{byte_count, is_https, is_name, is_origin, is_plain_path};
+
 /// The terms table as the crate carries it.
 pub const TERMS: &str = include_str!("../data/terms.tsv");
 
@@ -427,24 +429,6 @@ pub fn order_key(seed: u64, path: &str) -> [u8; 32] {
     )
 }
 
-/// Whether `word` is a name: lower-case letters, digits, hyphens and full
-/// stops, beginning with a letter or a digit.
-fn is_name(word: &str) -> bool {
-    word.bytes()
-        .next()
-        .is_some_and(|first| first.is_ascii_lowercase() || first.is_ascii_digit())
-        && word
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
-}
-
-/// Whether `url` is an HTTPS URL with a host.
-fn is_https(url: &str) -> bool {
-    url.strip_prefix("https://").is_some_and(|rest| {
-        !rest.is_empty() && !rest.starts_with('/') && rest.bytes().all(|b| b.is_ascii_graphic())
-    })
-}
-
 /// The name of the file at `url`: its last segment, where it has one
 /// beyond the host.
 fn file_name(url: &str) -> Option<&str> {
@@ -457,16 +441,6 @@ pub(crate) fn is_pdf_name(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(".pdf")
 }
 
-/// Whether `url` may be a file's origin: an HTTPS URL, or a plain-HTTP one
-/// -- what pdf.js's links name -- since the file is held to its digest,
-/// not to the way it came.
-fn is_origin(url: &str) -> bool {
-    is_https(url)
-        || url
-            .strip_prefix("http://")
-            .is_some_and(|rest| is_https(&format!("https://{rest}")))
-}
-
 /// The gates `written` lists, each once, separated by commas.
 fn gates(written: &str) -> Result<BTreeSet<Gate>, Why> {
     written
@@ -475,16 +449,6 @@ fn gates(written: &str) -> Result<BTreeSet<Gate>, Why> {
         .collect::<Option<BTreeSet<Gate>>>()
         .filter(|gates| gates.len() == written.split(',').count())
         .ok_or_else(|| Why::Gates(written.to_owned()))
-}
-
-/// Whether `path` is a plain relative path of two parts or more.
-fn is_plain_path(path: &str) -> bool {
-    let parts: Vec<&str> = path.split('/').collect();
-    parts.len() >= 2
-        && parts
-            .iter()
-            .all(|part| !part.is_empty() && *part != "." && *part != "..")
-        && !path.chars().any(|c| c == '\\' || c.is_control())
 }
 
 /// The row `fields` of a table of `columns`, each column not empty.
@@ -676,11 +640,7 @@ impl Manifest {
             return Err(Why::UnknownSource(path.to_owned()));
         };
         let digest = Digest::read(fields[1]).ok_or_else(|| Why::Digest(fields[1].to_owned()))?;
-        let size = fields[2]
-            .parse::<u64>()
-            .ok()
-            .filter(|size| *size > 0 && fields[2].bytes().all(|b| b.is_ascii_digit()))
-            .ok_or_else(|| Why::Size(fields[2].to_owned()))?;
+        let size = byte_count(fields[2]).ok_or_else(|| Why::Size(fields[2].to_owned()))?;
         if !is_origin(fields[3]) {
             return Err(Why::Url(fields[3].to_owned()));
         }

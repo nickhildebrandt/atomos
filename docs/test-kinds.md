@@ -258,6 +258,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
 | atomos-scene | yes | yes | yes | yes |
 | atomos-pdf-lab | yes | yes | yes | yes |
+| atomos-picture-lab | yes | yes | yes | yes |
 | atomos-directories | yes | yes | yes | yes |
 | atomos-pdf-image | no -- every module held through its public interface, by the tests of `tests/`, as the interpreter decodes an image through the syntax | yes | yes | yes |
 | atomos-ccitt | yes | yes | yes | yes |
