@@ -51,7 +51,7 @@ seconds of one core, 177 s.
    binary is not the file it was recorded with is not started, and fails its
    step, saying so. A test starts its own crate's binaries by
    `CARGO_BIN_EXE_<name>` alone, never a binary of the test build's
-   directory -- `target/debug`, coverage's `llvm-cov-target` -- by its path,
+   directory -- `target/debug`, coverage's `llvm-cov-continuous` -- by its path,
    whose replacement by a step built beside it no step would see.
    The `lint` stage's rule of §10 own binaries (`atomos-conformance`,
    formerly the contract stage's `check_own_binaries`) holds it; the one test that

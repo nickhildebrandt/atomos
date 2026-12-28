@@ -1465,9 +1465,16 @@ debug = true
 # every reader at its bound in both with room to spare; a crash AFL saves
 # at the margin is reproduced with AFL's own build. Unoptimised, a reader
 # at its depth bound took four times the stack; level 1 costs a cold build
-# 15 s more (measurement 0249).
+# 15 s more (measurement 0249). Its debug information is the line tables
+# alone, as the workspace's test build's is (measurement 0035: the rest was
+# half of a build's output and link): a crash's backtrace still names each
+# frame's file and line. Measured on one build VM, 2026-12-25, three runs
+# each way, interleaved: the build directory 11.0 GB rather than 25.9 GB,
+# and the replay's build after a change of atomos-error, 71 crates, 7.39 s
+# rather than 8.17 s in the median.
 [profile.dev]
 opt-level = 1
+debug = "line-tables-only"
 
 # The template engine optimised, as the workspace builds it for its tests and
 # as `cargo afl` builds every target: unoptimised, its frames are so much
