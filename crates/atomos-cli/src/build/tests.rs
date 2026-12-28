@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! The tests of `atomos build`: its route, what it says of it, and the programs
+//! an image is built with.
+
 use std::collections::BTreeMap;
 use std::time::UNIX_EPOCH;
 
