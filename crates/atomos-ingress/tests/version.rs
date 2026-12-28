@@ -1,58 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-ingress` says run as a program: to `--version`, the one line
-//! every atomos program says, through `atomos_version::Identity` (decision
-//! 0068); and to anything but the ways its units and Kea's start it, or to
-//! one of those ways given nothing to work on, the ways it is started.
+//! What `atomos-ingress` says to `--version`, `--help` and a word it does
+//! not know: what its tree says, as every atomos program says it.
 
-use atomos_testkit::run::Run;
-
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help` and a
+/// word it does not know. Oracle: specification (its tree,
+/// `atomos_ingress::command_line::COMMAND_LINE`: the help, the version line
+/// of decision 0068, GNU's refusal said in the journal at error, with the
+/// usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Run::new(env!("CARGO_BIN_EXE_atomos-ingress"))
-        .args(["--version"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-ingress"))
+        atomos_testkit::command_line::unanswered_at(
+            std::path::Path::new(env!("CARGO_BIN_EXE_atomos-ingress")),
+            &atomos_ingress::command_line::COMMAND_LINE,
+            Some(atomos_journal::Priority::Error),
+        ),
+        Vec::<String>::new()
     );
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
-}
-
-/// The program run with `words`, which it refuses as asked wrongly: exit 2,
-/// nothing on its output, and on its journal the ways it is started.
-fn refuses(words: &[&str]) {
-    let out = Run::new(env!("CARGO_BIN_EXE_atomos-ingress"))
-        .args(words)
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(out.status.code(), Some(2), "{out:?}");
-    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
-    // One entry on its stream, which a unit hands journald: an error, the
-    // catalogue's message by its name, and the ways it is started.
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        format!(
-            "<3>[{}] {}\n",
-            atomos_journal::message::ingress::INGRESS_ASKED_WRONGLY.id,
-            atomos_ingress::program::Asked::Usage
-        )
-    );
-}
-
-#[test]
-fn the_program_asked_anything_but_its_ways_says_them_and_does_nothing() {
-    refuses(&[]);
-    refuses(&["census"]);
-    refuses(&["attach"]);
-}
-
-#[test]
-fn the_program_asked_to_assess_feed_or_judge_a_card_for_nothing_says_its_ways_and_does_nothing() {
-    refuses(&["assess"]);
-    refuses(&["clients"]);
-    refuses(&["attach-card", "trunk-1"]);
-    refuses(&["detach-card"]);
 }

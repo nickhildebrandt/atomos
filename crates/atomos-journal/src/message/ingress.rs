@@ -18,13 +18,16 @@ messages! {
         kind: Operational,
         category: Build,
         title: "The ingress program was started wrongly",
-        explanation: "atomos-ingress is started by its units alone, as load, \
-                      unload, join, attach or detach with one attachment, \
-                      clients or assess with one or more, and it was started \
-                      otherwise: with no such word, an attachment that does \
-                      not read, one network given twice, or a network given to \
-                      clients that limits no DHCP. The entry says which. It did \
-                      nothing and ended with status 2.",
+        explanation: "atomos-ingress is started by its units alone, and reads \
+                      its words by its command line's tree first: a word it \
+                      does not know, an attachment that does not read or a \
+                      network given to clients that limits no DHCP is refused \
+                      there (command-line-refused). This entry says what the \
+                      tree cannot see: one network or interface given twice, \
+                      a card the networks given do not arrive on or that no \
+                      card of theirs is named, which ends the run with status \
+                      1; or a run its tree never asks, with status 2. The \
+                      entry says which. It did nothing.",
         remedy: "Where a unit of the image started it so, the image's units and \
                  the program disagree, a fault of the version: report it. \
                  Where a person started it by hand, nothing.",
