@@ -223,13 +223,18 @@ judgment; they wrote it twelve ways.
    manager, the person logged in -- a hurdle, as above); `Session(kind,
    Role)` (an open session of a class and PAM service, its `Leader` alone
    or any `Member`); `ActiveLocalSession` (the person in front of the
-   machine, point 3 below). A rule of the user alone reads nothing of the
-   process, so a connection whose process ended still speaks for its user
-   (0136 point 6); a rule that reads the process judges it by its pidfd
+   machine, point 3 below); `ActiveLocalUser` (a user one of whose
+   sessions, whichever, is in front as `ActiveLocalSession` judges a
+   session: the realtime grant's sound server, decision 0253 as the
+   coordinator ruled on 2026-12-28). A rule of the user alone --
+   `AnyUser`, `User`, `ActiveLocalUser` -- reads nothing of the process,
+   so a connection whose process ended still speaks for its user (0136
+   point 6); a rule that reads the process judges it by its pidfd
    and refuses it gone. The rules are ordered by what they admit: a rule
    appended to a list takes no admission away, `AnyUser` admits whatever
-   any rule admits, a `Member` whatever a `Leader` does; a rule put first
-   takes none away either, but from a connection whose process ended,
+   any rule admits, a `Member` whatever a `Leader` does, `ActiveLocalUser`
+   whatever `ActiveLocalSession` does; a rule put first takes none away
+   either, but from a connection whose process ended,
    which a rule that reads the process refuses (a property test holds
    each, REQ-PERM-168 and REQ-PERM-169). The caller is borrowed, so that a service that judges each call
    anew -- the power service, as who is in front changes while a
