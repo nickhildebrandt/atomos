@@ -8,6 +8,7 @@
 
 use atomos_json::{Map, Value};
 use atomos_power::critical::{AGAIN, Critical, HOLD, Moment};
+use atomos_power::gauge::Gauged;
 use atomos_power::interface::{State, refusal};
 use atomos_power::machine::Degraded;
 use atomos_power::policy::{Hold, Policy, Refused};
@@ -27,7 +28,9 @@ fn supply(mains: bool, percent: Option<u8>, charging: bool) -> Supply {
 /// The parameters of the reply the service sends of `policy`, as
 /// `GetState` and `Subscribe` both carry it.
 fn replied(policy: &Policy) -> Map<String, Value> {
-    State::of(policy, &[], &[], false, false).wire().parameters
+    State::of(policy, &[], &[], false, false, &Gauged::UNKNOWN)
+        .wire()
+        .parameters
 }
 
 /// What the daemon reads of the reply the service sends of `policy`.
@@ -157,9 +160,16 @@ fn the_service_s_power_off_is_read_as_the_action_s_warning_and_its_end_as_none()
     critical.read(empty, Moment::BOOT);
     let policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), empty);
     let held = Power::of(
-        &State::of(&policy, &[], &[], false, critical.powering_off())
-            .wire()
-            .parameters,
+        &State::of(
+            &policy,
+            &[],
+            &[],
+            false,
+            critical.powering_off(),
+            &Gauged::UNKNOWN,
+        )
+        .wire()
+        .parameters,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(held.powering_off);
@@ -168,9 +178,16 @@ fn the_service_s_power_off_is_read_as_the_action_s_warning_and_its_end_as_none()
     critical.read(plugged, Moment::BOOT);
     let policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), plugged);
     let called_off = Power::of(
-        &State::of(&policy, &[], &[], false, critical.powering_off())
-            .wire()
-            .parameters,
+        &State::of(
+            &policy,
+            &[],
+            &[],
+            false,
+            critical.powering_off(),
+            &Gauged::UNKNOWN,
+        )
+        .wire()
+        .parameters,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!called_off.powering_off);
@@ -186,9 +203,16 @@ fn the_rest_of_the_state_is_passed_over() {
         Profile::ALL.to_vec(),
         supply(false, Some(30), false),
     );
-    let parameters = State::of(&policy, &[Degraded::Lap, Degraded::Heat], &[], true, false)
-        .wire()
-        .parameters;
+    let parameters = State::of(
+        &policy,
+        &[Degraded::Lap, Degraded::Heat],
+        &[],
+        true,
+        false,
+        &Gauged::UNKNOWN,
+    )
+    .wire()
+    .parameters;
     let power =
         Power::of(&parameters).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!((power.percent, power.saver), (Some(30), Saver::Off));

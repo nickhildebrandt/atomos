@@ -2432,6 +2432,7 @@ entered by the block that adds it.
 | M22.71 | - | in force | R22.34 |
 | M22.72 | - | in force | REQ-IMAGE-242, R22.5, R22.39 |
 | M22.73 | - | in force | R21.4 |
+| M22.704 | - | in force | R21.4 |
 | M22.84 | amended 2026-12-22 | in force | REQ-IMAGE-235, REQ-SEC-177, REQ-SEC-178, REQ-SEC-179, R22.19 |
 | M22.85 | amended 2026-12-23 | in force | REQ-BUILD-584, R22.18 |
 | M22.146 | amended 2026-12-22 | superseded by M22.21 | REQ-BUILD-586, R22.18, R22.20 |

@@ -1,11 +1,12 @@
 # The machine's power profiles (decision 0202): the profile in force, the
 # one the person chose, those the hardware offers, the holds programs place
 # and the one a low battery places, whether an empty battery powers the
-# machine off, what holds performance back, what powers the machine, and
-# every setting of the profile in force that the hardware did not take as
-# written. Anyone may read; root and a process of the person in front of
-# the machine -- its session in the foreground of a seat, opened at the
-# machine -- may change the profile and hold one.
+# machine off, what holds performance back, what powers the machine, its
+# batteries' charge, limit and time left, and every setting of the profile
+# in force that the hardware did not take as written. Anyone may read;
+# root and a process of the person in front of the machine -- its session
+# in the foreground of a seat, opened at the machine -- may change the
+# profile and hold one.
 interface de.ts13.atomos.Power
 
 # A program's hold of a profile, as long as its call lasts; its holder's
@@ -17,10 +18,23 @@ type Hold (
 )
 
 # The machine's batteries, taken together: how full, in percent, where
-# they say, and whether one is being charged.
+# they say; whether one is being charged; whether they are held at their
+# charge limit -- the charger present, their charging stopped there as
+# the firmware was told, which is no other reason of not charging; the
+# limit, in percent, where their charging stops below 100; and the seconds
+# until they are empty, where the machine powers itself off, while they
+# discharge, and until they are full, or at their limit, while they
+# charge. A time is none for 10 seconds after the service's first reading,
+# after a battery begins or stops to charge or discharge and after a
+# suspend, as the rate it reports still says the time before, and none
+# where a battery that charges or discharges reports no rate.
 type Battery (
   percent: ?int,
-  charging: bool
+  charging: bool,
+  held: bool,
+  limit: ?int,
+  toEmpty: ?int,
+  toFull: ?int
 )
 
 # A setting of the profile in force that did not read back as written:

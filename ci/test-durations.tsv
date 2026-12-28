@@ -592,7 +592,7 @@ crates/atomos-location/src/service.rs	Duration::from_secs(600)	a moment the serv
 crates/atomos-location/tests/oracle.rs	Duration::from_secs(5)	the idle time handed to the loop, after which it ends: long enough for varlinkctl to connect between its calls
 crates/atomos-location/tests/program.rs	Duration::from_secs(1)	the idle time handed to the loop, after which it ends, and a second before 1970 the hour is counted from
 crates/atomos-location/tests/program.rs	Duration::from_secs(7_199)	a moment the hour is counted at, the subject: the last second of the second hour
-crates/atomos-power/tests/service.rs	Duration::from_millis(50)	how often the service looks at the supplies again on battery, which the test shortens from a minute to see a change no announcement brought
+crates/atomos-power/tests/service.rs	Duration::from_millis(50)	how often the service looks at the supplies again while a battery charges or discharges, which the test shortens from a minute to see a change no announcement brought
 crates/atomos-power/tests/service.rs	Duration::from_millis(10)	the first wait before a setting that did not read back is written again, which the test shortens from a second
 crates/atomos-power/tests/service.rs	Duration::from_millis(20)	the longest wait before writing again, which the test shortens from an hour to see the waits doubled and capped
 crates/atomos-system-settings/tests/window/pages.rs	Duration::from_millis(200)	the deadline a test gives a service that is to stay silent: the test is about what the page says when it passes
@@ -1137,3 +1137,19 @@ crates/atomos-setup/src/main.rs	Duration::from_hours(2)	a clock set before 1970,
 crates/atomos-pdf-lab/src/store.rs	Duration::from_millis(400)	the period a lay is handed, at which it says where it stands, and the bound one passes before its first note: the notes a two-second lay says, and the bound it overruns, are the subject
 crates/atomos-pdf-lab/src/store.rs	Duration::from_nanos(1)	the least period a lay's notes are reckoned at, a nanosecond: the next note reckoned at once past it is the subject
 crates/atomos-manual-build/src/pdf_lab.rs	Duration::from_millis(400)	the period the lay task is handed, at which it says where it stands: the note a two-second lay says is the subject
+crates/atomos-power/tests/gauge.rs	Duration::from_secs(10_350)	the time to empty the gauge says of 28.75 Wh above the power-off's 2.5 % at 10 W, worked out by hand
+crates/atomos-power/tests/gauge.rs	Duration::from_secs(8_625)	the time to empty the gauge says of 28.75 Wh at 1 A and 12 V, 12 W, worked out by hand
+crates/atomos-power/tests/gauge.rs	Duration::from_mins(116)	the time to empty the gauge says of 2.9 Ah above the power-off's 2.5 % at 1.5 A, worked out by hand
+crates/atomos-power/tests/gauge.rs	Duration::from_secs(103_500_000_000 / 10_001)	the time to empty the gauge says at the least rate it believes, 0.010001 W, worked out by hand
+crates/atomos-power/tests/gauge.rs	Duration::from_secs(345)	the time to empty the gauge says at the greatest rate it believes, 300 W, worked out by hand
+crates/atomos-power/tests/gauge.rs	Duration::from_mins(72)	the time to full the gauge says of 30 Wh at 25 W, worked out by hand
+crates/atomos-power/tests/gauge.rs	Duration::from_mins(48)	the time to full the gauge says of 20 Wh to an 80 % limit at 25 W, worked out by hand
+crates/atomos-power/tests/gauge.rs	Duration::from_secs(17_190)	the time to empty the gauge says of two batteries, 47.75 Wh above 2.5 % of 90 Wh at 10 W, worked out by hand
+crates/atomos-power/tests/gauge.rs	Duration::from_hours(1)	the time to full the gauge says of 20 Wh at 20 W, worked out by hand
+crates/atomos-power/tests/gauge.rs	Duration::from_mins(69)	the time to empty the breaker says after an unplug, the charger's 25 W taken as the discharge, worked out by hand
+crates/atomos-power/tests/interface.rs	Duration::from_millis(10_440_900)	a time to empty the interface carries in whole seconds, its fraction dropped
+crates/atomos-power/tests/interface.rs	Duration::from_mins(48)	a time to full the interface carries in seconds
+crates/atomos-power/src/interface.rs	Duration::from_millis(5_999)	a time the interface carries in whole seconds, its fraction dropped
+crates/atomos-power/tests/service.rs	Duration::from_millis(250)	the fuel gauge's distrust of the rate after a discontinuity, which the test shortens from 10 s to see the time said as it ends
+crates/atomos-power/tests/service.rs	Duration::from_hours(1)	how often the service looks at the supplies again, an hour, so that only the gauge's trust in the rate again brings the time
+crates/atomos-power/tests/gauge.rs	Duration::from_secs(1_728)	the time to full the gauge says of one battery's 4.8 Wh to its 60 % limit at 10 W beside another held above its limit, worked out by hand
