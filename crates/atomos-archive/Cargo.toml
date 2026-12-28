@@ -36,11 +36,5 @@ proptest = { workspace = true }
 # 0052).
 tempfile = { workspace = true }
 
-[features]
-# The RAR decoders' ways in for the fuzz targets (`rar::harness`), past the
-# headers' CRCs that a whole archive puts before them: no program enables
-# it.
-harness = []
-
 [lints]
 workspace = true
