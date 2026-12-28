@@ -33,6 +33,8 @@
 //! start slower than the half hour, a trial whose renewal was missed -- and
 //! the invariant holds all the same.
 
+mod common;
+
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet, VecDeque};
 
@@ -40,13 +42,10 @@ use atomos_etcd::answers::{Member, Members, Transacted};
 use atomos_etcd::turn::{Admission, Advanced, Rejoin, Renewal, Waiting as _};
 use atomos_etcd::{Error, Etcd, Expected, Keys, Then};
 
+use common::voters::id;
+
 /// The members, by their place: 0 and 1 are published to, 2 is not.
 const MEMBERS: usize = 3;
-
-/// A member's ID, as etcd lists it.
-fn id(member: usize) -> u64 {
-    u64::try_from(member).expect("small") + 0x10
-}
 
 /// Where a publication to a member is; each `bool` says whether the
 /// restart is the trial's, into the version before.

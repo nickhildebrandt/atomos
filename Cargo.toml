@@ -854,6 +854,15 @@ opt-level = 3
 [profile.dev.package.atomos-replication]
 opt-level = 3
 
+# The model check of the cluster's turn explores 124,565 runs of three voters
+# under every fault schedule, 20,000 drawn ones, and eight rules taken away:
+# unoptimised its tests took 64 and 89 seconds and 51 minutes of the cores,
+# optimised 10.4 and 11.0 seconds and 9 minutes (protocolmodels, 2026-12-28,
+# twice each on a build VM of 64 cores, itself loaded at about 100). Its
+# overflow checks stay on, as a debug build has them.
+[profile.dev.package.atomos-etcd]
+opt-level = 3
+
 # The website's Brotli copies at quality 11 (decision 0237), 12.9 MB of text
 # with the manual: the encoder unoptimised made them in 79 seconds of the
 # site's build; optimised, the same files' largest four, 5.8 MB, in 8.3 s,
