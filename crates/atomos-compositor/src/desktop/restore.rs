@@ -45,8 +45,8 @@ use atomos_wayland::compositor::with_state;
 use atomos_wayland::geometry::{Logical, Rectangle, Size};
 use atomos_wayland::session_management::{SessionManagementHandler, SessionManagementState};
 use atomos_wayland::xdg::ToplevelSurface;
-use atomos_wayland_server::Resource;
 use atomos_wayland_server::ObjectId;
+use atomos_wayland_server::Resource;
 
 use super::window::{Mode, Side, Window, pend_layout};
 use super::{Changed, Desktop, place};
