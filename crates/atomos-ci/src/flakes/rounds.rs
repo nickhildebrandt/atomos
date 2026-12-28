@@ -17,6 +17,13 @@
 //! other. Past its bound its group is asked to end, and ended a
 //! [`crate::process::GRACE`] later.
 //!
+//! Where the job runs in a run, each program starts too only once the
+//! run's jobserver has handed it the cores the machine's history measured
+//! it to keep busy ([`Admission`]): the one admission pool the test
+//! programs of every test job and every cargo of the run share, so that
+//! the rounds run beside the affected tests rather than after them, on
+//! what the machine has left (archreview-r93 R93-8).
+//!
 //! No program starts once [`Setting::budget`] is spent: the rounds run
 //! whole until then, and a round the budget ends is said with how many of
 //! its programs ran. The programs it left are the least run, so they are
@@ -44,6 +51,8 @@ use super::conditions::{self, Condition, Draw, OWN_PORTS, ROWS, STARVED_QUOTA, U
 use super::enter::{Conditions, NOT_ENTERED, UNENTERED};
 use super::groups::{self, Starving};
 use crate::process::{Exit, Program, RELAYED, Started};
+use crate::programs::pool;
+use crate::programs::schedule::{Pending, settled};
 
 /// How often the processors' pressure is sampled while programs run.
 pub const SAMPLED: Duration = Duration::from_secs(1);
@@ -65,6 +74,11 @@ pub struct Unit {
     pub krate: String,
     /// Its target, as cargo names it: `<kind>/<name>`.
     pub target: String,
+    /// The tests of it the rounds run, by their full names, each handed
+    /// with `--exact` (the rounds' `words`): the tests a change adds or edits, in a
+    /// change's run ([`super::Scope::Tests`]); every test where none are
+    /// named.
+    pub tests: Option<Vec<String>>,
 }
 
 /// How the rounds run.
@@ -249,6 +263,80 @@ pub enum Error {
     /// ended.
     #[error("the rounds were ended by signal {0}, which the job noted")]
     Interrupted(i32),
+    /// The run's jobserver could not be read or written.
+    #[error("the run's jobserver could not be drawn on")]
+    Pool(#[from] pool::Error),
+}
+
+/// How the rounds' programs are admitted beside the run's other jobs: by
+/// the one admission of the run's test programs ([`pool::Admission`]),
+/// the runner of the test steps' too -- the machine's room, its threads
+/// counted, and the run's jobserver -- each program by the cores the
+/// machine's history measured it to keep busy
+/// ([`super::admission::needs`]). Outside a run, where no admission is
+/// drawn on, the programs are admitted by [`Setting::jobs`] alone.
+#[derive(Debug, Default)]
+pub struct Admission {
+    /// The run's admission; none outside a run.
+    pub drawing: Option<pool::Admission>,
+    /// Each program's need, by its place in [`Setting::units`].
+    pub needs: Vec<Pending>,
+}
+
+impl Admission {
+    /// What program `unit` is counted as needing: none known, one core,
+    /// as though measured.
+    fn pending(&self, unit: usize) -> Pending {
+        self.needs.get(unit).copied().unwrap_or(Pending {
+            need: 1.0,
+            measured: true,
+        })
+    }
+
+    /// Which of `waiting`, the programs by their places in
+    /// [`Setting::units`] in the order they wait, start now, in the order
+    /// they start, beside the programs `running`, on a machine of `cores`
+    /// while fewer than `jobs` run; `settled`, whether the program never
+    /// measured started last has settled ([`settled`]): positions in
+    /// `waiting`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Pool`]: the jobserver could not be read or written.
+    pub fn starting(
+        &mut self,
+        waiting: &[usize],
+        running: &[usize],
+        (cores, jobs): (f64, usize),
+        settled: bool,
+    ) -> Result<Vec<usize>, Error> {
+        let pending: Vec<Pending> = waiting.iter().map(|unit| self.pending(*unit)).collect();
+        let held: Vec<f64> = running
+            .iter()
+            .map(|unit| self.pending(*unit).need)
+            .collect();
+        match self.drawing.as_mut() {
+            Some(drawing) => Ok(drawing.starting(&pending, &held, (cores, jobs), settled)?),
+            None => Ok((0..waiting.len().min(jobs.saturating_sub(running.len()))).collect()),
+        }
+    }
+
+    /// Whether the machine's history measured program `unit`.
+    fn measured(&self, unit: usize) -> bool {
+        self.pending(unit).measured
+    }
+
+    /// Every token held given back, as the rounds end.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Pool`]: the jobserver could not be written.
+    pub fn ended(&mut self) -> Result<(), Error> {
+        match self.drawing.as_mut() {
+            Some(drawing) => Ok(drawing.ended()?),
+            None => Ok(()),
+        }
+    }
 }
 
 /// How soon a signal the job noted -- its run's end -- is acted on: the
@@ -347,9 +435,13 @@ impl Waiter {
 /// # Errors
 ///
 /// What starting, waiting for or logging a program met.
-pub fn rounds(setting: &Setting<'_>, note: &mut dyn FnMut(&str)) -> Result<Ran, Error> {
+pub fn rounds(
+    setting: &Setting<'_>,
+    note: &mut dyn FnMut(&str),
+    admission: &mut Admission,
+) -> Result<Ran, Error> {
     let mut ran = Ran::begun(setting.units.len());
-    rounds_into(setting, note, &mut ran)?;
+    rounds_into(setting, note, &mut ran, admission)?;
     Ok(ran)
 }
 
@@ -368,15 +460,30 @@ impl Ran {
 
 /// [`rounds`] into `ran`, begun for the setting's programs
 /// ([`Ran::begun`]), which holds what was done when an error ends them:
-/// the runs made until then are the run's all the same.
+/// the runs made until then are the run's all the same. Every token of
+/// `admission` is given back as they end, however they end.
 ///
 /// # Errors
 ///
-/// What starting, waiting for or logging a program met.
+/// What starting, waiting for or logging a program met, or drawing on
+/// the run's jobserver.
 pub fn rounds_into(
     setting: &Setting<'_>,
     note: &mut dyn FnMut(&str),
     ran: &mut Ran,
+    admission: &mut Admission,
+) -> Result<(), Error> {
+    let ended = every_round(setting, note, ran, admission);
+    let given = admission.ended();
+    ended.and(given)
+}
+
+/// [`rounds_into`]'s rounds.
+fn every_round(
+    setting: &Setting<'_>,
+    note: &mut dyn FnMut(&str),
+    ran: &mut Ran,
+    admission: &mut Admission,
 ) -> Result<(), Error> {
     let began = Instant::now();
     // What each program took the first time it passed under a row.
@@ -395,7 +502,13 @@ pub fn rounds_into(
         }
         let round_began = Instant::now();
         let row = conditions::row_of(&setting.rows, round);
-        let (failures, started) = one_round(setting, round, &mut took, &mut waiter, (began, ran))?;
+        let (failures, started) = one_round(
+            setting,
+            round,
+            &mut took,
+            (&mut waiter, admission),
+            (began, ran),
+        )?;
         let line = format!(
             "round {round} of {} (row {row}: {}): {} failure(s), {:.0} s{}",
             setting.rounds,
@@ -424,14 +537,14 @@ pub fn rounds_into(
 }
 
 /// Round `round`: every program once, under its row, as many at once as
-/// the setting says, none started past the budget of the run begun at
-/// `began`, each start counted in `ran`. Its failures, and how many
-/// programs it started.
+/// the setting says and `admission` admits, none started past the budget
+/// of the run begun at `began`, each start counted in `ran`. Its failures,
+/// and how many programs it started.
 fn one_round(
     setting: &Setting<'_>,
     round: u32,
     took: &mut BTreeMap<(usize, usize), Duration>,
-    waiter: &mut Waiter,
+    (waiter, admission): (&mut Waiter, &mut Admission),
     (began, ran): (Instant, &mut Ran),
 ) -> Result<(Vec<Failure>, usize), Error> {
     let row = conditions::row_of(&setting.rows, round);
@@ -466,11 +579,17 @@ fn one_round(
     let mut failures = Vec::new();
     let mut started = 0;
     let mut sampled = Instant::now();
+    // The program never measured started last, which the next waits for.
+    let mut unmeasured: Option<usize> = None;
     loop {
-        while running.len() < setting.jobs.max(1) && began.elapsed() < setting.budget {
-            let Some(unit) = waiting.pop_front() else {
-                break;
-            };
+        let starting = admitted_now(
+            setting,
+            admission,
+            (&mut waiting, &running),
+            began,
+            &mut unmeasured,
+        )?;
+        for unit in starting {
             let free = (0..setting.jobs.max(1))
                 .find(|slot| {
                     !running
@@ -518,6 +637,62 @@ fn one_round(
             }
         }
     }
+}
+
+/// The programs of `waiting` that start now beside those `running`, as
+/// `admission` admits them on the machine's processors, in the order they
+/// start, taken out of `waiting`: none once the budget of the run begun at
+/// `began` is spent. `unmeasured`, the program never measured started
+/// last, which the next waits for to settle, becomes the last such of
+/// them.
+///
+/// # Errors
+///
+/// [`Error::Pool`]: the jobserver could not be read or written.
+fn admitted_now(
+    setting: &Setting<'_>,
+    admission: &mut Admission,
+    (waiting, running): (&mut VecDeque<usize>, &[Running]),
+    began: Instant,
+    unmeasured: &mut Option<usize>,
+) -> Result<Vec<usize>, Error> {
+    let open: Vec<usize> = if began.elapsed() < setting.budget {
+        waiting.iter().copied().collect()
+    } else {
+        Vec::new()
+    };
+    let ran_so_far = unmeasured.and_then(|unit| {
+        running
+            .iter()
+            .find(|entry| entry.unit == unit)
+            .map(|entry| entry.began.elapsed())
+    });
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a count of processors, far below 2^52"
+    )]
+    let cores = setting.processors as f64;
+    let chosen = admission.starting(
+        &open,
+        &places(running),
+        (cores, setting.jobs.max(1)),
+        settled(ran_so_far),
+    )?;
+    let starting: Vec<usize> = chosen.iter().map(|position| open[*position]).collect();
+    waiting.retain(|unit| !starting.contains(unit));
+    if let Some(unit) = starting
+        .iter()
+        .rev()
+        .find(|unit| !admission.measured(**unit))
+    {
+        *unmeasured = Some(*unit);
+    }
+    Ok(starting)
+}
+
+/// The places in [`Setting::units`] of the programs `running`.
+fn places(running: &[Running]) -> Vec<usize> {
+    running.iter().map(|entry| entry.unit).collect()
 }
 
 /// Every running program's group asked to end on a signal the job noted,
@@ -609,11 +784,14 @@ fn windowed(entry: &mut Running) -> Result<(), Error> {
 
 /// The words `of`, a program of `setting`'s, is started with after its
 /// path under `condition`: its thread count, where the row asks one; the
-/// tests only the machine's network serves skipped, where the row gives it
-/// a network of its own; and what ci/obsolete.tsv leaves out, handed every
-/// program (CONTRIBUTING §9, [`Setting::left_out`]). Beside them, whether
-/// the program runs in a network of its own, and whether tests of it were
-/// skipped for one.
+/// tests it runs alone, where it runs some ([`Unit::tests`]), by their
+/// full names after `--exact`, which libtest and the test harness take
+/// with any number of names, and which makes every `--skip` match a whole
+/// name too; the tests only the machine's network serves skipped, where
+/// the row gives it a network of its own; and what ci/obsolete.tsv leaves
+/// out, handed every program (CONTRIBUTING §9, [`Setting::left_out`]).
+/// Beside them, whether the program runs in a network of its own, and
+/// whether tests of it were skipped for one.
 pub(super) fn words(
     setting: &Setting<'_>,
     of: &Unit,
@@ -622,6 +800,10 @@ pub(super) fn words(
     let mut given: Vec<String> = Vec::new();
     if let Some(threads) = condition.threads.asked(setting.processors) {
         given.push(format!("--test-threads={threads}"));
+    }
+    if let Some(tests) = &of.tests {
+        given.push("--exact".to_owned());
+        given.extend(tests.iter().cloned());
     }
     let listed = setting.bound.get(&(of.krate.clone(), of.target.clone()));
     let own_network = condition.network && listed != Some(&Bound::Whole);
@@ -790,7 +972,143 @@ fn finished(
 
 #[cfg(test)]
 mod tests {
-    use super::Pressure;
+    use std::os::fd::AsRawFd as _;
+
+    use super::{Admission, Pressure};
+    use crate::programs::pool::{self, Named, Pool};
+    use crate::programs::schedule::Pending;
+
+    /// Verifies: REQ-CI-6111. Technique: state transition of the tokens
+    /// the rounds hold as programs start and end, on a machine whose room
+    /// is fixed; partition by whether the run's admission is drawn on.
+    /// Oracle: GNU make's protocol and the runner's rule of admission
+    /// ([`crate::programs::pool::Admission`]) -- the first program where
+    /// none runs starts on the job's own token; every other once the room
+    /// and the tokens held cover the cores all running need together,
+    /// rounded up, less that one; tokens taken for a program that cannot
+    /// start yet go back, as do those no running program needs; outside a
+    /// run the count at once alone admits.
+    #[test]
+    fn the_rounds_programs_start_on_the_room_and_the_tokens_they_need() {
+        use std::io::{Read as _, Write as _};
+        let (mut reading, mut writing) = std::io::pipe().expect("a pipe");
+        writing.write_all(b"+").expect("one token");
+        let named = Named::Pipe {
+            read: reading.as_raw_fd(),
+            write: writing.as_raw_fd(),
+        };
+        let measured = |need| Pending {
+            need,
+            measured: true,
+        };
+        let mut admission = Admission {
+            drawing: Some(pool::Admission::looking(
+                Some(Pool::opened(&named).expect("opened")),
+                || 0,
+            )),
+            needs: vec![measured(2.0), measured(2.0), measured(1.0)],
+        };
+        let held = |admission: &Admission| {
+            admission
+                .drawing
+                .as_ref()
+                .and_then(pool::Admission::pool)
+                .map(Pool::held)
+        };
+        let room = (16.0, 3);
+        assert_eq!(
+            admission
+                .starting(&[0, 1, 2], &[], room, true)
+                .expect("asked"),
+            [0],
+            "none runs: the first on the job's own token, the next wanting three"
+        );
+        assert_eq!(
+            held(&admission),
+            Some(1),
+            "what the first needs beside the job's own"
+        );
+        assert_eq!(
+            admission
+                .starting(&[1, 2], &[0], room, true)
+                .expect("asked"),
+            Vec::<usize>::new()
+        );
+        writing.write_all(b"++").expect("two more");
+        assert_eq!(
+            admission
+                .starting(&[1, 2], &[0], room, true)
+                .expect("asked"),
+            [0]
+        );
+        assert_eq!(held(&admission), Some(3));
+        assert_eq!(
+            admission.starting(&[], &[1], room, true).expect("asked"),
+            Vec::<usize>::new()
+        );
+        assert_eq!(
+            held(&admission),
+            Some(1),
+            "the ended first's tokens given back"
+        );
+        admission.ended().expect("given");
+        assert_eq!(held(&admission), Some(0));
+        drop(admission);
+        drop(writing);
+        let mut back = Vec::new();
+        reading.read_to_end(&mut back).expect("read");
+        assert_eq!(back, b"+++", "every token given back as it came");
+        let mut alone = Admission::default();
+        assert_eq!(
+            alone
+                .starting(&[0, 1, 2], &[5], (1.0, 3), false)
+                .expect("asked"),
+            [0, 1],
+            "no admission drawn on: the count at once alone admits"
+        );
+        alone.ended().expect("nothing to give back");
+    }
+
+    /// Verifies: REQ-CI-6111. Technique: boundary of the machine's room --
+    /// its runnable threads above its cores, every token there. Oracle:
+    /// the runner's floor ([`crate::programs::schedule::admitted`]) -- a
+    /// machine the threads of other jobs fill starts no second program,
+    /// however many tokens are free, and still the first where none runs.
+    #[test]
+    fn the_rounds_start_no_program_into_a_machine_the_threads_fill() {
+        let mut admission = Admission {
+            drawing: Some(pool::Admission::looking(None, || 40)),
+            needs: vec![
+                Pending {
+                    need: 1.0,
+                    measured: true,
+                };
+                3
+            ],
+        };
+        assert_eq!(
+            admission
+                .starting(&[0, 1, 2], &[], (32.0, 8), true)
+                .expect("asked"),
+            [0]
+        );
+        assert_eq!(
+            admission
+                .starting(&[1, 2], &[0], (32.0, 8), true)
+                .expect("asked"),
+            Vec::<usize>::new()
+        );
+        let mut quiet = Admission {
+            drawing: Some(pool::Admission::looking(None, || 0)),
+            needs: admission.needs.clone(),
+        };
+        assert_eq!(
+            quiet
+                .starting(&[1, 2], &[0], (32.0, 8), true)
+                .expect("asked"),
+            [0, 1]
+        );
+    }
 
     /// Verifies: REQ-CI-447. Technique: decision table over what the
     /// kernel said. Oracle: the words a failure is said with, as the shell

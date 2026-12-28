@@ -7,10 +7,10 @@
 //! anew replaces it under another step's test unseen: the runner sees a
 //! crate's own binaries, as cargo names them to its tests, and no binary
 //! of the test build's directory -- `target/debug`, coverage's
-//! `llvm-cov-target` -- that a test names by its path. So no Rust file of
+//! `llvm-cov-continuous` -- that a test names by its path. So no Rust file of
 //! the crates names a path there: a string literal -- plain, raw, byte or
 //! C, in code or in a macro's tokens, as the compiler reads it -- whose
-//! value holds `target/debug/` or `llvm-cov-target` is a finding, but in a
+//! value holds `target/debug/` or `llvm-cov-continuous` is a finding, but in a
 //! source `ci/own-binaries.tsv` names with its reason, a source that names
 //! such a path for another reason (the planner, which names each stage's
 //! build directory and starts nothing from it). The list only shrinks: a
@@ -58,7 +58,7 @@ const PLACES: &[&str] = &["crates/", LIST];
 
 /// What a path of the test build's directory holds: the debug profile's
 /// directory, and the coverage build's.
-const BUILD_DIRECTORIES: [&str; 2] = ["target/debug/", "llvm-cov-target"];
+const BUILD_DIRECTORIES: [&str; 2] = ["target/debug/", "llvm-cov-continuous"];
 
 /// The list of the cases, its header alone.
 const HEADER: (&str, &str) = (LIST, "# Sources that name the test build's directory.\n");
@@ -116,7 +116,7 @@ pub(crate) const RULE: Rule = Rule {
                 HEADER,
                 (
                     "crates/atomos-alpha/src/lib.rs",
-                    "fn f() { run!(r#\"target/llvm-cov-target/debug/a\"#); }\n",
+                    "fn f() { run!(r#\"target/llvm-cov-continuous/debug/a\"#); }\n",
                 ),
             ],
             links: &[],
@@ -185,7 +185,7 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     "crates/atomos-alpha/src/plan.rs",
-                    "const COVERAGE: &str = \"target/llvm-cov-target\";\n",
+                    "const COVERAGE: &str = \"target/llvm-cov-continuous\";\n",
                 ),
                 (
                     "crates/atomos-alpha/tests/a.rs",
@@ -353,14 +353,14 @@ mod tests {
     #[test]
     fn literals_are_read_in_code_and_macros_but_not_in_doc_comments() {
         let tokens = "/// target/debug/a\n#[doc = \"target/debug/b\"]\n\
-                      #[cfg(feature = \"target/debug/c\")]\nfn f() { m!(\"x\", \"llvm-cov-target\"); }"
+                      #[cfg(feature = \"target/debug/c\")]\nfn f() { m!(\"x\", \"llvm-cov-continuous\"); }"
             .parse()
             .expect("tokens");
         let mut found = named(tokens);
         found.sort_unstable();
         assert_eq!(
             found,
-            [((3, 17), "target/debug/"), ((4, 18), "llvm-cov-target"),]
+            [((3, 17), "target/debug/"), ((4, 18), "llvm-cov-continuous"),]
         );
     }
 
@@ -418,7 +418,7 @@ mod tests {
     #[test]
     fn only_a_doc_attribute_is_passed_over() {
         let tokens = "#![doc = \"target/debug/a\"]\n\
-                      fn f() { x.args([doc, \"target/debug/b\"]); v![doc, \"llvm-cov-target\"]; }\n\
+                      fn f() { x.args([doc, \"target/debug/b\"]); v![doc, \"llvm-cov-continuous\"]; }\n\
                       [doc, \"target/debug/c\"] ! [doc, \"target/debug/d\"]"
             .parse()
             .expect("tokens");
@@ -428,7 +428,7 @@ mod tests {
             found,
             [
                 ((2, 23), "target/debug/"),
-                ((2, 51), "llvm-cov-target"),
+                ((2, 51), "llvm-cov-continuous"),
                 ((3, 7), "target/debug/"),
                 ((3, 33), "target/debug/"),
             ]

@@ -25,10 +25,29 @@
 //! besides -- is not seen, and `--skip`, handed to every program, would
 //! leave it out too where its name holds the row's: the rule cannot rule
 //! that out, and review holds what a macro generates.
+//!
+//! **What a change adds or edits** ([`edited`]): each test keeps what it
+//! is as its tokens say it ([`Test::tokens`], [`fingerprint`]) -- its
+//! attributes, its signature and its body, as the lexer reads them, so
+//! that whitespace and comments count for nothing. Its documentation does
+//! not count either: a line of it, the `Verifies:` line among them,
+//! changes nothing the test does, while an attribute -- `#[ignore]`,
+//! `#[should_panic]`, a `#[cfg]` -- changes whether and how it runs. A
+//! program of `harness = false` names its trials by strings, in calls
+//! the reader finds in its files ([`Trials`]): a trial is added or edited
+//! where its call is new or changed, or the function its call names as
+//! its body is. A test of the tree is added or edited where the base has
+//! none of its program and full name, or one of other tokens; a test
+//! moved to another module has another full name, and is added. The
+//! flakes stage repeats only those in stage 2 (REQ-CI-6110): they alone
+//! can become unsteady by this change; stage 3 repeats every test. What
+//! a test calls is not part of it: a helper the change edits makes none
+//! of its callers edited, and stage 3 is where they are repeated.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
-use proc_macro2::{Delimiter, TokenTree};
+use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 use crate::Tree;
 use crate::lists::identity::{Target, TargetKind};
@@ -52,10 +71,38 @@ pub struct Test {
     /// `--ignored`, the oracles' and the networks', some of which must run
     /// a test.
     pub ignored: bool,
+    /// What it is, as an edit is told by: the [`fingerprint`] of its
+    /// item's tokens -- a trial's, of its call's and its body's
+    /// ([`Trials::named`]). A number compared within one run, never kept.
+    pub tokens: u64,
 }
 
 /// The tests of one program, each by its full name.
 pub type Tests = BTreeMap<String, Test>;
+
+/// The trials of a program whose tests the source does not name, as the
+/// calls in its files name them: the test harness's
+/// `Trial::test(<name>, <body>)` (`atomos_test_harness`), and the window
+/// tests' `Test::new(<name>, <body>)` and `Test::ignored(<name>,
+/// <reason>, <body>)` (`atomos_desktop_testkit::harness`), which hand
+/// each test to the harness as a trial of the same name.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Trials {
+    /// Each trial a call names by a string literal, by that name: its
+    /// tokens those of its call and of every function of the program's
+    /// files named by its body's path's last segment, where its body is a
+    /// path -- a closure is in the call's own tokens. A trial of
+    /// `Test::ignored` is ignored.
+    pub named: Tests,
+    /// Whether some trial is named otherwise: a call whose name is no
+    /// literal -- one computed, as over a table of cases -- or, in a
+    /// program of `tests/`, no call the reader finds at all. Its trials are
+    /// then known as the whole program alone.
+    pub unnamed: bool,
+    /// What the program's files are, all of them: the [`fingerprint`] of
+    /// each one's tokens with its path, in the order of their paths.
+    pub files: u64,
+}
 
 /// Every test program of the workspace, by its crate and its target.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -67,6 +114,147 @@ pub struct Inventory {
     /// named by strings -- each with the text it is read from: every path
     /// and file of its crate's `tests/`, or `src/` for a binary or library.
     pub unseen: BTreeMap<(String, Target), String>,
+    /// The trials of each program of [`Self::unseen`], read from the files
+    /// of its modules.
+    pub trials: BTreeMap<(String, Target), Trials>,
+}
+
+/// What a change adds or edits of one program's tests ([`edited`]).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Edited {
+    /// These tests, by the full names libtest, or the test harness, knows
+    /// them by.
+    Tests(BTreeSet<String>),
+    /// Every test of the program: one whose trials are not all named
+    /// ([`Trials::unnamed`]), whose files the change adds or edits.
+    Whole,
+}
+
+/// The tests of `tree`, the inventory of a change's tree, that `base`,
+/// the inventory of its base, lacks or holds with other tokens, by their
+/// programs: each program's tests by name ([`Edited::Tests`]), or the
+/// whole program where its trials are not all named and its files differ
+/// from the base's ([`Edited::Whole`]). A test the base holds and the
+/// tree does not is no test of the tree's, and none of them; a test
+/// moved to another module is one of them by its new full name.
+#[must_use]
+pub fn edited(tree: &Inventory, base: &Inventory) -> BTreeMap<(String, Target), Edited> {
+    let changed = |tests: &Tests, before: Option<&Tests>| -> BTreeSet<String> {
+        tests
+            .iter()
+            .filter(|(name, test)| {
+                before
+                    .and_then(|before| before.get(*name))
+                    .is_none_or(|was| was.tokens != test.tokens)
+            })
+            .map(|(name, _)| name.clone())
+            .collect()
+    };
+    let mut edited = BTreeMap::new();
+    for (program, tests) in &tree.programs {
+        let names = match tree.trials.get(program) {
+            Some(trials) if trials.unnamed => {
+                if base
+                    .trials
+                    .get(program)
+                    .is_none_or(|before| before.files != trials.files)
+                {
+                    edited.insert(program.clone(), Edited::Whole);
+                }
+                continue;
+            }
+            Some(trials) => changed(
+                &trials.named,
+                base.trials.get(program).map(|before| &before.named),
+            ),
+            None => changed(tests, base.programs.get(program)),
+        };
+        if !names.is_empty() {
+            edited.insert(program.clone(), Edited::Tests(names));
+        }
+    }
+    edited
+}
+
+/// What `tokens` are, as an edit is told by: each token in turn -- a
+/// word, a mark with whether the next is joined to it, a literal as it is
+/// written -- and each group's delimiters around its own, documentation
+/// (`#[doc = ..]` and `#![doc = ..]`, which `///` and `//!` are to the
+/// lexer) left out. The lexer leaves out what is no token: whitespace and
+/// every other comment. A number compared within one run, never kept: the
+/// standard library's hasher is the same within a run, not across its
+/// releases.
+#[must_use]
+pub fn fingerprint(tokens: impl IntoIterator<Item = TokenTree>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    fed(&mut hasher, tokens);
+    hasher.finish()
+}
+
+/// `tokens` fed to `hasher`, as [`fingerprint`] reads them.
+fn fed(hasher: &mut DefaultHasher, tokens: impl IntoIterator<Item = TokenTree>) {
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    let mut at = 0;
+    while at < tokens.len() {
+        if let Some(after) = documentation_end(&tokens, at) {
+            at = after;
+            continue;
+        }
+        match &tokens[at] {
+            TokenTree::Group(group) => {
+                let delimiter: u8 = match group.delimiter() {
+                    Delimiter::Parenthesis => 0,
+                    Delimiter::Brace => 1,
+                    Delimiter::Bracket => 2,
+                    Delimiter::None => 3,
+                };
+                (0_u8, delimiter).hash(hasher);
+                fed(hasher, group.stream());
+                1_u8.hash(hasher);
+            }
+            TokenTree::Ident(word) => (2_u8, word.to_string()).hash(hasher),
+            TokenTree::Punct(mark) => {
+                (3_u8, mark.as_char(), mark.spacing() == Spacing::Joint).hash(hasher);
+            }
+            TokenTree::Literal(literal) => (4_u8, literal.to_string()).hash(hasher),
+        }
+        at += 1;
+    }
+}
+
+/// Where the documentation that begins at `at` of `tokens` ends, where
+/// some does: a `#`, an inner attribute's `!`, and a `[..]` whose first
+/// word is `doc`.
+fn documentation_end(tokens: &[TokenTree], at: usize) -> Option<usize> {
+    if !matches!(tokens.get(at), Some(TokenTree::Punct(hash)) if hash.as_char() == '#') {
+        return None;
+    }
+    let mut next = at + 1;
+    if matches!(tokens.get(next), Some(TokenTree::Punct(bang)) if bang.as_char() == '!') {
+        next += 1;
+    }
+    match tokens.get(next) {
+        Some(TokenTree::Group(group))
+            if group.delimiter() == Delimiter::Bracket
+                && matches!(
+                    group.stream().into_iter().next(),
+                    Some(TokenTree::Ident(word)) if word == "doc"
+                ) =>
+        {
+            Some(next + 1)
+        }
+        _ => None,
+    }
+}
+
+/// What reading a program's modules found: its tests, and the files its
+/// modules are read from.
+#[derive(Debug, Default)]
+struct Found {
+    /// The tests.
+    tests: Tests,
+    /// The files, by their paths.
+    files: BTreeSet<String>,
 }
 
 impl Inventory {
@@ -101,9 +289,10 @@ impl Inventory {
             }
         }
         for (path, (name, target, crate_directory)) in roots {
-            let mut tests = Tests::new();
+            let mut found = Found::default();
             let directory = parent(&path).to_owned();
-            walk(tree, &path, &mut Vec::new(), &directory, &mut tests);
+            walk(tree, &path, &mut Vec::new(), &directory, &mut found);
+            let Found { tests, files } = found;
             if tests.is_empty() {
                 let scope = format!(
                     "{crate_directory}/{}/",
@@ -123,6 +312,10 @@ impl Inventory {
                 inventory
                     .unseen
                     .insert((name.clone(), target.clone()), text);
+                inventory.trials.insert(
+                    (name.clone(), target.clone()),
+                    trials(tree, &files, target.kind),
+                );
             }
             inventory.programs.insert((name, target), tests);
         }
@@ -133,6 +326,15 @@ impl Inventory {
     #[must_use]
     pub fn program(&self, crate_name: &str, target: &Target) -> Option<&Tests> {
         self.programs.get(&(crate_name.to_owned(), target.clone()))
+    }
+
+    /// The test or trial of `program` named `name`, where it has one.
+    #[must_use]
+    pub fn test(&self, program: &(String, Target), name: &str) -> Option<&Test> {
+        self.programs
+            .get(program)
+            .and_then(|tests| tests.get(name))
+            .or_else(|| self.trials.get(program)?.named.get(name))
     }
 
     /// Each program whose tests the source does not name, said as
@@ -265,12 +467,13 @@ fn parent(path: &str) -> &str {
 }
 
 /// The tests of the module whose file is `path`, at `modules`, its child
-/// modules' files in `directory`, added to `tests`.
+/// modules' files in `directory`, added to `found` with the file.
 /// [`Place::module`] descends no deeper than [`DEEPEST`].
-fn walk(tree: &Tree, path: &str, modules: &mut Vec<String>, directory: &str, tests: &mut Tests) {
+fn walk(tree: &Tree, path: &str, modules: &mut Vec<String>, directory: &str, found: &mut Found) {
     let Some(bytes) = tree.file(path) else {
         return;
     };
+    found.files.insert(path.to_owned());
     let Ok(file) = crate::syntax::read(path, bytes, READER) else {
         return;
     };
@@ -279,7 +482,7 @@ fn walk(tree: &Tree, path: &str, modules: &mut Vec<String>, directory: &str, tes
         file: parent(path),
         directory,
     };
-    place.items(&file.items, modules, tests);
+    place.items(&file.items, modules, found);
 }
 
 /// Where a module's items are read: the tree, the directory of the file
@@ -291,12 +494,12 @@ struct Place<'a> {
 }
 
 impl Place<'_> {
-    /// The tests of `items`, at `modules`, added to `tests`.
-    fn items(&self, items: &[syn::Item], modules: &mut Vec<String>, tests: &mut Tests) {
+    /// The tests of `items`, at `modules`, added to `found`.
+    fn items(&self, items: &[syn::Item], modules: &mut Vec<String>, found: &mut Found) {
         for item in items {
             match item {
                 syn::Item::Fn(function) if is_test(&function.attrs) => {
-                    tests.insert(
+                    found.tests.insert(
                         full_name(modules, &unraw(&function.sig.ident)),
                         Test {
                             ids: verified(&documentation(&function.attrs)),
@@ -304,17 +507,19 @@ impl Place<'_> {
                                 .attrs
                                 .iter()
                                 .any(|attribute| attribute.path().is_ident("ignore")),
+                            tokens: item_tokens(function),
                         },
                     );
                 }
-                syn::Item::Mod(module) => self.module(module, modules, tests),
+                syn::Item::Mod(module) => self.module(module, modules, found),
                 syn::Item::Macro(invoked) => {
-                    for (name, documentation) in in_tokens(invoked.mac.tokens.clone()) {
-                        tests.insert(
+                    for (name, documentation, tokens) in in_tokens(invoked.mac.tokens.clone()) {
+                        found.tests.insert(
                             full_name(modules, &name),
                             Test {
                                 ids: verified(&documentation),
                                 ignored: false,
+                                tokens,
                             },
                         );
                     }
@@ -325,7 +530,7 @@ impl Place<'_> {
     }
 
     /// The tests of `module`, a child of the module at `modules`.
-    fn module(&self, module: &syn::ItemMod, modules: &mut Vec<String>, tests: &mut Tests) {
+    fn module(&self, module: &syn::ItemMod, modules: &mut Vec<String>, found: &mut Found) {
         let name = unraw(&module.ident);
         let directory = format!("{}/{name}", self.directory);
         modules.push(name.clone());
@@ -336,13 +541,13 @@ impl Place<'_> {
                     file: self.file,
                     directory: &directory,
                 }
-                .items(inner, modules, tests);
+                .items(inner, modules, found);
             } else if let Some(at) = path_attribute(&module.attrs) {
                 // A file a `#[path]` names owns its directory, as a
                 // `mod.rs` does: its children are beside it.
                 let path = format!("{}/{at}", self.file);
                 let children = parent(&path).to_owned();
-                walk(self.tree, &path, modules, &children, tests);
+                walk(self.tree, &path, modules, &children, found);
             } else {
                 let file = format!("{}/{name}.rs", self.directory);
                 let path = if self.tree.file(&file).is_some() {
@@ -350,7 +555,7 @@ impl Place<'_> {
                 } else {
                     format!("{directory}/mod.rs")
                 };
-                walk(self.tree, &path, modules, &directory, tests);
+                walk(self.tree, &path, modules, &directory, found);
             }
         }
         modules.pop();
@@ -410,18 +615,35 @@ fn full_name(modules: &[String], name: &str) -> String {
     parts.join("::")
 }
 
+/// The [`fingerprint`] of `function`'s tokens as its file writes them,
+/// its attributes among them; none where its place says no text, as in a
+/// build for fuzzing, where every test's is the same.
+fn item_tokens(function: &syn::ItemFn) -> u64 {
+    use syn::spanned::Spanned as _;
+    function
+        .span()
+        .source_text()
+        .and_then(|text| text.parse::<TokenStream>().ok())
+        .map_or(0, fingerprint)
+}
+
 /// The tests a macro's body `tokens` holds: each function after a
 /// `#[test]` attribute, by its name, with the documentation written before
-/// it there (`///`, which the body holds as `#[doc = "..."]`).
-fn in_tokens(tokens: proc_macro2::TokenStream) -> Vec<(String, String)> {
+/// it there (`///`, which the body holds as `#[doc = "..."]`), and the
+/// [`fingerprint`] of its tokens -- its attributes, from the first, to the
+/// end of its body.
+fn in_tokens(tokens: TokenStream) -> Vec<(String, String, u64)> {
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
     let mut found = Vec::new();
     let mut test = false;
     let mut documentation = Vec::new();
-    let mut tokens = tokens.into_iter().peekable();
-    while let Some(token) = tokens.next() {
-        match &token {
+    // Where the attributes of the next function begin, once one is read.
+    let mut attributed: Option<usize> = None;
+    let mut at = 0;
+    while at < tokens.len() {
+        match &tokens[at] {
             TokenTree::Punct(punct) if punct.as_char() == '#' => {
-                if let Some(TokenTree::Group(group)) = tokens.peek()
+                if let Some(TokenTree::Group(group)) = tokens.get(at + 1)
                     && group.delimiter() == Delimiter::Bracket
                 {
                     let body: Vec<TokenTree> = group.stream().into_iter().collect();
@@ -434,22 +656,428 @@ fn in_tokens(tokens: proc_macro2::TokenStream) -> Vec<(String, String)> {
                         }
                         _ => {}
                     }
-                    tokens.next();
+                    attributed.get_or_insert(at);
+                    at += 2;
+                    continue;
                 }
             }
             TokenTree::Ident(word) if word == "fn" => {
-                if let Some(TokenTree::Ident(name)) = tokens.peek()
+                if let Some(TokenTree::Ident(name)) = tokens.get(at + 1)
                     && test
                 {
-                    found.push((unraw(name), documentation.join("\n")));
+                    // The function ends with its body, the first `{..}`.
+                    let end = tokens[at..]
+                        .iter()
+                        .position(|token| {
+                            matches!(token, TokenTree::Group(group) if group.delimiter() == Delimiter::Brace)
+                        })
+                        .map_or(tokens.len(), |body| at + body + 1);
+                    let begins = attributed.unwrap_or(at);
+                    found.push((
+                        unraw(name),
+                        documentation.join("\n"),
+                        fingerprint(tokens[begins..end].iter().cloned()),
+                    ));
                 }
                 test = false;
                 documentation.clear();
+                attributed = None;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    found
+}
+
+/// A call of a program's files that names a trial ([`Trials`]).
+struct Call {
+    /// The trial's name, where the call names it by a string literal.
+    name: Option<String>,
+    /// The word it names it by otherwise, where that is one word: one of
+    /// the parameters of the function the call is in, where that function
+    /// hands its own on ([`Forwarder`]).
+    named_by: Option<String>,
+    /// Whether the trial is ignored: `Test::ignored`'s.
+    ignored: bool,
+    /// The [`fingerprint`] of the call's tokens.
+    tokens: u64,
+    /// The last segment of its body's path, where its body is one.
+    body: Option<String>,
+}
+
+/// A function that hands a trial's name and body on as its parameters --
+/// `fn test(name: &'static str, body: fn()) -> Test { Test::new(name,
+/// body) }`: a call of it names a trial as the call it holds does, by the
+/// places of those parameters.
+#[derive(Debug, Clone, Copy)]
+struct Forwarder {
+    /// The place of the parameter that is the trial's name.
+    name: usize,
+    /// The place of the one that is its body, where one is.
+    body: Option<usize>,
+    /// Whether its trials are ignored.
+    ignored: bool,
+}
+
+/// A function's name and its parameters' names, in their order: none for
+/// a parameter that is a pattern of more than a name.
+type Signature = (String, Vec<Option<String>>);
+
+/// What a program's files hold ([`scanned`]).
+#[derive(Default)]
+struct Scan {
+    /// Each call that names a trial, with the function whose body holds it.
+    calls: Vec<(Call, Option<Signature>)>,
+    /// Each function's [`fingerprint`]s, by its name.
+    functions: BTreeMap<String, Vec<u64>>,
+}
+
+/// The trials of the program whose modules' files are `files` of `tree`,
+/// a program of `kind` ([`Trials`]). A file that does not lex counts with
+/// its bytes.
+fn trials(tree: &Tree, files: &BTreeSet<String>, kind: TargetKind) -> Trials {
+    let mut scan = Scan::default();
+    let mut lexed = Vec::new();
+    let mut whole = DefaultHasher::new();
+    for path in files {
+        let Some(bytes) = tree.file(path) else {
+            continue;
+        };
+        path.hash(&mut whole);
+        match crate::syntax::lexed(path, bytes, READER) {
+            Ok((_, tokens)) => {
+                fingerprint(tokens.clone()).hash(&mut whole);
+                scanned(tokens.clone(), None, &mut scan);
+                lexed.push(tokens);
+            }
+            Err(_) => bytes.hash(&mut whole),
+        }
+    }
+    let mut trials = Trials {
+        named: Tests::new(),
+        unnamed: scan.calls.is_empty() && kind == TargetKind::Test,
+        files: whole.finish(),
+    };
+    // A call that names its trial by a parameter of the function it is in
+    // makes that function a forwarder, whose calls name the trials.
+    let mut forwarders: BTreeMap<String, Forwarder> = BTreeMap::new();
+    let mut calls = Vec::new();
+    for (call, within) in scan.calls {
+        if call.name.is_some() {
+            calls.push(call);
+            continue;
+        }
+        match within.and_then(|signature| forwarder(&call, signature)) {
+            Some((function, forwarder)) => {
+                forwarders.insert(function, forwarder);
+            }
+            None => trials.unnamed = true,
+        }
+    }
+    if !forwarders.is_empty() {
+        for tokens in lexed {
+            forwarded(tokens, &forwarders, &mut calls);
+        }
+    }
+    for call in calls {
+        let Some(name) = call.name else {
+            trials.unnamed = true;
+            continue;
+        };
+        let mut hasher = DefaultHasher::new();
+        call.tokens.hash(&mut hasher);
+        if let Some(body) = &call.body {
+            let mut bodies = scan.functions.get(body).cloned().unwrap_or_default();
+            bodies.sort_unstable();
+            bodies.hash(&mut hasher);
+        }
+        let tokens = hasher.finish();
+        // A name two calls give is one trial, of both calls' tokens.
+        let trial = trials.named.entry(name).or_insert(Test {
+            ids: Vec::new(),
+            ignored: call.ignored,
+            tokens: 0,
+        });
+        let mut both = DefaultHasher::new();
+        (trial.tokens, tokens).hash(&mut both);
+        trial.tokens = both.finish();
+        trial.ignored &= call.ignored;
+    }
+    trials
+}
+
+/// The function of `signature` as a [`Forwarder`], with its name, where
+/// `call`, in its body, names its trial by one of its parameters.
+fn forwarder(call: &Call, (function, parameters): Signature) -> Option<(String, Forwarder)> {
+    let place = |word: &String| {
+        parameters
+            .iter()
+            .position(|parameter| parameter.as_ref() == Some(word))
+    };
+    let name = place(call.named_by.as_ref()?)?;
+    let body = call.body.as_ref().and_then(place);
+    Some((
+        function,
+        Forwarder {
+            name,
+            body,
+            ignored: call.ignored,
+        },
+    ))
+}
+
+/// The calls that name a trial in `tokens` and in every group they hold,
+/// each with the function whose body holds it -- `within`, where no
+/// function of `tokens` does -- and each function's [`fingerprint`], from
+/// its `fn` to the end of its body or of its declaration, by its name:
+/// added to `scan`.
+fn scanned(tokens: TokenStream, within: Option<&Signature>, scan: &mut Scan) {
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    // The bodies of the functions of `tokens`, by their places.
+    let mut bodies: BTreeMap<usize, Signature> = BTreeMap::new();
+    for (at, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Group(group) => scanned(group.stream(), bodies.get(&at).or(within), scan),
+            TokenTree::Ident(word) if word == "fn" => {
+                let Some(TokenTree::Ident(name)) = tokens.get(at + 1) else {
+                    continue;
+                };
+                let end = tokens[at..]
+                    .iter()
+                    .position(|token| match token {
+                        TokenTree::Group(group) => group.delimiter() == Delimiter::Brace,
+                        TokenTree::Punct(punct) => punct.as_char() == ';',
+                        _ => false,
+                    })
+                    .map_or(tokens.len(), |last| at + last + 1);
+                scan.functions
+                    .entry(unraw(name))
+                    .or_default()
+                    .push(fingerprint(tokens[at..end].iter().cloned()));
+                if let Some(TokenTree::Group(body)) = tokens.get(end - 1)
+                    && body.delimiter() == Delimiter::Brace
+                {
+                    let parameters = parameters(&tokens[at + 2..end - 1]);
+                    bodies.insert(end - 1, (unraw(name), parameters));
+                }
+            }
+            TokenTree::Ident(_) => scan.calls.extend(
+                trial_call(&tokens[at..])
+                    .or_else(|| trial_value(&tokens, at))
+                    .map(|call| (call, within.cloned())),
+            ),
+            _ => {}
+        }
+    }
+}
+
+/// The names of the parameters a function's tokens `between` its name and
+/// its body declare: those of its first `(..)` outside its generics.
+fn parameters(between: &[TokenTree]) -> Vec<Option<String>> {
+    let mut depth = 0_usize;
+    let mut arrow = false;
+    for token in between {
+        match token {
+            TokenTree::Punct(punct) if punct.as_char() == '<' => depth += 1,
+            // The `>` of an `->` closes no generics.
+            TokenTree::Punct(punct) if punct.as_char() == '>' && !arrow => {
+                depth = depth.saturating_sub(1);
+            }
+            TokenTree::Group(group)
+                if depth == 0 && group.delimiter() == Delimiter::Parenthesis =>
+            {
+                return given(group.stream())
+                    .iter()
+                    .map(|parameter| match parameter.as_slice() {
+                        [TokenTree::Ident(word), TokenTree::Punct(colon), ..]
+                        | [
+                            TokenTree::Ident(_),
+                            TokenTree::Ident(word),
+                            TokenTree::Punct(colon),
+                            ..,
+                        ] if colon.as_char() == ':' => Some(unraw(word)),
+                        _ => None,
+                    })
+                    .collect();
+            }
+            _ => {}
+        }
+        arrow = matches!(token, TokenTree::Punct(punct) if punct.as_char() == '-' && punct.spacing() == Spacing::Joint);
+    }
+    Vec::new()
+}
+
+/// The calls of `forwarders` in `tokens` and in every group they hold,
+/// each as the call it holds names its trial ([`Forwarder`]), added to
+/// `calls`. A function's definition, `fn test(..)`, and a method's call,
+/// `.test(..)`, are none.
+fn forwarded(tokens: TokenStream, forwarders: &BTreeMap<String, Forwarder>, calls: &mut Vec<Call>) {
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    for (at, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Group(group) => forwarded(group.stream(), forwarders, calls),
+            TokenTree::Ident(word) => {
+                let Some(forwarder) = forwarders.get(&unraw(word)) else {
+                    continue;
+                };
+                let Some(TokenTree::Group(arguments)) = tokens.get(at + 1) else {
+                    continue;
+                };
+                let defined = at
+                    .checked_sub(1)
+                    .and_then(|before| tokens.get(before))
+                    .is_some_and(|before| match before {
+                        TokenTree::Ident(word) => word == "fn",
+                        TokenTree::Punct(dot) => dot.as_char() == '.',
+                        _ => false,
+                    });
+                if defined || arguments.delimiter() != Delimiter::Parenthesis {
+                    continue;
+                }
+                let given = given(arguments.stream());
+                calls.push(Call {
+                    name: given.get(forwarder.name).and_then(|value| literal(value)),
+                    named_by: None,
+                    ignored: forwarder.ignored,
+                    tokens: fingerprint(tokens[at..at + 2].iter().cloned()),
+                    body: forwarder.body.and_then(|body| path_end(given.get(body)?)),
+                });
             }
             _ => {}
         }
     }
-    found
+}
+
+/// The call `tokens` begin with, where it names a trial:
+/// `Trial::test(<name>, <body>)`, `Test::new(<name>, <body>)` or
+/// `Test::ignored(<name>, <reason>, <body>)`, whatever path is before.
+fn trial_call(tokens: &[TokenTree]) -> Option<Call> {
+    let [
+        TokenTree::Ident(kind),
+        TokenTree::Punct(first),
+        TokenTree::Punct(second),
+        TokenTree::Ident(function),
+        TokenTree::Group(arguments),
+        ..,
+    ] = tokens
+    else {
+        return None;
+    };
+    if first.as_char() != ':'
+        || second.as_char() != ':'
+        || arguments.delimiter() != Delimiter::Parenthesis
+    {
+        return None;
+    }
+    let (body, ignored) = match (kind.to_string().as_str(), function.to_string().as_str()) {
+        ("Trial", "test") | ("Test", "new") => (1, false),
+        ("Test", "ignored") => (2, true),
+        _ => return None,
+    };
+    let given = given(arguments.stream());
+    let name = given.first().map_or(&[][..], Vec::as_slice);
+    Some(Call {
+        name: literal(name),
+        named_by: one_word(name),
+        ignored,
+        tokens: fingerprint(tokens[..5].iter().cloned()),
+        body: given.get(body).and_then(|path| path_end(path)),
+    })
+}
+
+/// The trial the value at `at` of `tokens` names, where it is one: `Test
+/// { name: <name>, body: <body> }` (`atomos_testkit::network_namespace`'s)
+/// -- not a type's definition or implementation of that name.
+fn trial_value(tokens: &[TokenTree], at: usize) -> Option<Call> {
+    let [TokenTree::Ident(kind), TokenTree::Group(fields), ..] = &tokens[at..] else {
+        return None;
+    };
+    let defined = at
+        .checked_sub(1)
+        .and_then(|before| tokens.get(before))
+        .is_some_and(|before| {
+            matches!(before, TokenTree::Ident(word)
+                if ["struct", "enum", "union", "impl", "for", "trait"].iter().any(|kind| word == kind))
+        });
+    if kind != "Test" || fields.delimiter() != Delimiter::Brace || defined {
+        return None;
+    }
+    let mut call = Call {
+        name: None,
+        named_by: None,
+        ignored: false,
+        tokens: fingerprint(tokens[at..at + 2].iter().cloned()),
+        body: None,
+    };
+    let mut named = false;
+    for field in given(fields.stream()) {
+        let (word, value) = match field.as_slice() {
+            [TokenTree::Ident(word)] => (unraw(word), field.as_slice()),
+            [TokenTree::Ident(word), TokenTree::Punct(colon), value @ ..]
+                if colon.as_char() == ':' =>
+            {
+                (unraw(word), value)
+            }
+            _ => continue,
+        };
+        match word.as_str() {
+            "name" => {
+                named = true;
+                call.name = literal(value);
+                call.named_by = one_word(value);
+            }
+            "body" => call.body = path_end(value),
+            _ => {}
+        }
+    }
+    named.then_some(call)
+}
+
+/// The arguments, or fields, `tokens` give: the tokens between their
+/// commas.
+fn given(tokens: TokenStream) -> Vec<Vec<TokenTree>> {
+    let mut given = Vec::new();
+    let mut one = Vec::new();
+    for token in tokens {
+        match &token {
+            TokenTree::Punct(comma) if comma.as_char() == ',' => {
+                given.push(std::mem::take(&mut one));
+            }
+            _ => one.push(token),
+        }
+    }
+    given.push(one);
+    given
+}
+
+/// The string `value` is, where it is one literal.
+fn literal(value: &[TokenTree]) -> Option<String> {
+    match value {
+        [literal @ TokenTree::Literal(_)] => crate::syntax::string_value(literal),
+        _ => None,
+    }
+}
+
+/// The word `value` is, where it is one.
+fn one_word(value: &[TokenTree]) -> Option<String> {
+    match value {
+        [TokenTree::Ident(word)] => Some(unraw(word)),
+        _ => None,
+    }
+}
+
+/// The last segment of the path `value` is, where it is one.
+fn path_end(value: &[TokenTree]) -> Option<String> {
+    let is_path = value.iter().all(|token| match token {
+        TokenTree::Ident(_) => true,
+        TokenTree::Punct(colon) => colon.as_char() == ':',
+        _ => false,
+    });
+    match value.last() {
+        Some(TokenTree::Ident(last)) if is_path => Some(unraw(last)),
+        _ => None,
+    }
 }
 
 /// The ids a test's `documentation` says it verifies: its `Verifies:`
@@ -485,7 +1113,14 @@ pub fn verified(documentation: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Inventory, verified};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
+
+    use super::{
+        Edited, Inventory, Scan, edited, fingerprint, parameters, path_end, scanned, trials,
+        verified,
+    };
     use crate::Tree;
     use crate::lists::identity::{Target, TargetKind};
 
@@ -760,6 +1395,261 @@ mod tests {
         assert_eq!(matched("nothing_of_that_name"), Vec::<String>::new());
     }
 
+    /// The inventory of the files `files`.
+    fn read(files: &[(&str, &str)]) -> Inventory {
+        let mut tree = Tree::new();
+        for (path, text) in files {
+            tree.insert(*path, *text);
+        }
+        Inventory::read(&tree)
+    }
+
+    /// The program of crate `krate` and `kind` and `name`.
+    fn program(krate: &str, kind: TargetKind, name: &str) -> (String, Target) {
+        (krate.to_owned(), target(kind, name))
+    }
+
+    /// The tests named, as a set.
+    fn named(names: &[&str]) -> Edited {
+        Edited::Tests(names.iter().map(|name| (*name).to_owned()).collect())
+    }
+
+    /// Verifies: REQ-CI-6110. Technique: equivalence partitioning over
+    /// what a change does to a test -- none, its body, an attribute, its
+    /// documentation, its whitespace and comments alone, added, removed,
+    /// moved to another module, a property's body, a program the base has
+    /// not. Oracle: specification -- the tests the change adds or edits
+    /// are named by their full names, each once; one edited in its
+    /// documentation, whitespace or comments alone, or removed, is not.
+    #[test]
+    fn the_tests_a_change_adds_or_edits_are_named_and_no_other() {
+        let base = read(&[
+            (
+                "crates/a/src/lib.rs",
+                "mod inner;\n/// Verifies: REQ-A-1.\n#[test]\nfn kept() { assert_eq!(1, 1); }\n\
+                 #[test]\nfn edited_body() { assert_eq!(1, 1); }\n\
+                 #[test]\nfn reformatted() { assert_eq!(1, 1); }\n\
+                 #[test]\nfn attributed() {}\n#[test]\nfn removed() {}\n#[test]\nfn moved() {}\n\
+                 proptest::proptest! {\n    #[test]\n    fn a_drawn_range_is_edited(x in 0..1) { let _ = x; }\n}\n",
+            ),
+            ("crates/a/src/inner.rs", "\n"),
+        ]);
+        let tree = read(&[
+            (
+                "crates/a/src/lib.rs",
+                "mod inner;\n/// Verifies: REQ-A-2. Documented otherwise.\n#[test]\nfn kept() { assert_eq!(1, 1); }\n\
+                 #[test]\nfn edited_body() { assert_eq!(1, 2); }\n\
+                 // A comment.\n#[test]\nfn reformatted() {\n    assert_eq!(\n        1, // one\n        1\n    );\n}\n\
+                 #[test]\n#[should_panic]\nfn attributed() {}\n#[test]\nfn added() {}\n\
+                 proptest::proptest! {\n    #[test]\n    fn a_drawn_range_is_edited(x in 0..2) { let _ = x; }\n}\n",
+            ),
+            ("crates/a/src/inner.rs", "#[test]\nfn moved() {}\n"),
+            ("crates/b/tests/new.rs", "#[test]\nfn fresh() {}\n"),
+        ]);
+        assert_eq!(
+            edited(&tree, &base),
+            BTreeMap::from([
+                (
+                    program("a", TargetKind::Lib, "a"),
+                    named(&[
+                        "added",
+                        "attributed",
+                        "edited_body",
+                        "a_drawn_range_is_edited",
+                        "inner::moved",
+                    ])
+                ),
+                (program("b", TargetKind::Test, "new"), named(&["fresh"])),
+            ])
+        );
+        assert_eq!(edited(&tree, &tree), BTreeMap::new());
+        assert_eq!(edited(&base, &base), BTreeMap::new());
+    }
+
+    /// Verifies: REQ-CI-6110. Technique: equivalence partitioning over
+    /// what a change does to a token stream -- whitespace, a comment,
+    /// documentation inner and outer, a mark joined or apart, a literal.
+    /// Oracle: specification -- the Rust Reference's tokens: whitespace,
+    /// comments and documentation count for nothing, every token and
+    /// whether a mark is joined to the next do (`a && b` is no `a & &b`).
+    #[test]
+    fn a_fingerprint_counts_the_tokens_and_nothing_else() {
+        let of =
+            |text: &str| fingerprint(text.parse::<proc_macro2::TokenStream>().expect("tokens"));
+        let plain = of("fn a() { b && c }");
+        assert_eq!(
+            of(
+                "/// Said.\n#[doc = \"more\"]\nfn a() {\n    //! Inner.\n    b /* c */ && c // d\n}"
+            ),
+            plain
+        );
+        assert_ne!(of("fn a() { b & &c }"), plain);
+        assert_ne!(of("fn a() { b && d }"), plain);
+        assert_ne!(of("fn a() { (b && c) }"), plain);
+        assert_ne!(of("fn a() { \"b\" }"), of("fn a() { \"b \" }"));
+        assert_ne!(of("#[ignore]\nfn a() { b && c }"), plain);
+    }
+
+    /// The inventories of a base and of a change of programs of
+    /// `harness = false`: crate `w`'s window tests, named by `Test::new`,
+    /// `Test::ignored` and `Trial::test` in a module of their own, two
+    /// programs of trials named by no literal, one of no call at all, and
+    /// a library of neither.
+    fn trial_inventories() -> (Inventory, Inventory) {
+        let editing_file = |editing: &str| -> (&'static str, String) {
+            ("crates/w/tests/window/editing.rs", editing.to_owned())
+        };
+        let shared = [
+            (
+                "crates/w/tests/window.rs",
+                "#[path = \"window/editing.rs\"]\nmod editing;\nfn main() { run(editing::tests()); }\n",
+            ),
+            ("crates/w/src/lib.rs", "pub fn f() {}\n"),
+            (
+                "crates/w/tests/cases.rs",
+                "// The cases.\nfn main() { for (name, case) in CASES { Trial::test(name, *case); } }\n\
+                 const CASES: &[(&str, fn())] = &[(\"one\", one)];\nfn one() {}\n",
+            ),
+            (
+                "crates/w/tests/table.rs",
+                "fn main() { for name in [\"a\"] { Trial::test(name, || {}); } }\n",
+            ),
+            (
+                "crates/w/tests/wrapped.rs",
+                "fn main() { run(vec![test(\"wrapped\", wrapped), test(\"unwrapped\", unwrapped)]); }\n\
+                 pub(crate) const fn test(name: &'static str, body: fn()) -> Test {\n    \
+                 Test::new(name, body)\n}\nfn wrapped() { assert!(true); }\nfn unwrapped() {}\n",
+            ),
+            (
+                "crates/w/tests/valued.rs",
+                "const TESTS: &[Test] = &[\n    Test { name: \"valued\", body: valued },\n    \
+                 Test { name: \"unvalued\", body: unvalued },\n];\nfn main() { run(TESTS); }\n\
+                 fn valued() {}\nfn unvalued() {}\npub struct Test {\n    name: &'static str,\n    body: fn(),\n}\n",
+            ),
+        ];
+        let calls = "pub fn tests() -> Vec<Test> {\n    vec![\n        \
+                     Test::new(\"kept\", kept),\n        \
+                     Test::new(\"body_edited\", crate::editing::body_edited),\n        \
+                     Test::new(\"call_edited\", call_edited),\n        \
+                     Test::new(\"reformatted\", reformatted),\n        \
+                     Test::ignored(\"ignored_one\", \"an oracle\", ignored_one),\n        \
+                     Trial::test(\"closure\", || { assert!(true) }),\n    ]\n}\n";
+        let base_editing = format!(
+            "{calls}fn kept() {{}}\nfn body_edited() {{ assert_eq!(1, 1); }}\nfn call_edited() {{}}\n\
+             fn other() {{}}\nfn reformatted() {{ assert_eq!(1, 1); }}\nfn ignored_one() {{}}\n"
+        );
+        let tree_editing = format!(
+            "{}fn kept() {{}}\nfn body_edited() {{ assert_eq!(1, 2); }}\nfn call_edited() {{}}\n\
+             fn other() {{}}\n/// Reformatted.\nfn reformatted() {{\n    assert_eq!(1, 1); // the same\n}}\n\
+             fn ignored_one() {{}}\nfn added() {{}}\n",
+            calls
+                .replace(
+                    "Test::new(\"call_edited\", call_edited)",
+                    "Test::new(\"call_edited\", other)"
+                )
+                .replace("assert!(true)", "assert!(false)")
+                .replace("    ]\n", "        Test::new(\"added\", added),\n    ]\n")
+        );
+        let files = |editing: &str, more: &[(&'static str, &'static str)]| {
+            let mut files: Vec<(&str, String)> = shared
+                .iter()
+                .map(|(path, text)| (*path, (*text).to_owned()))
+                .collect();
+            files.push(editing_file(editing));
+            files.extend(more.iter().map(|(path, text)| (*path, (*text).to_owned())));
+            files
+        };
+        let inventory = |files: &[(&str, String)]| {
+            read(
+                &files
+                    .iter()
+                    .map(|(path, text)| (*path, text.as_str()))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let base = inventory(&files(&base_editing, &[]));
+        let mut tree_files = files(
+            &tree_editing,
+            &[("crates/w/tests/plain.rs", "fn main() { checked(); }\n")],
+        );
+        for (path, text) in &mut tree_files {
+            match *path {
+                "crates/w/tests/cases.rs" => *text = text.replace("The cases.", "Every case."),
+                "crates/w/tests/table.rs" => *text = text.replace("[\"a\"]", "[\"a\", \"b\"]"),
+                "crates/w/src/lib.rs" => *text = "pub fn g() {}\n".to_owned(),
+                "crates/w/tests/wrapped.rs" => {
+                    *text = text.replace("assert!(true)", "assert!(false)");
+                }
+                "crates/w/tests/valued.rs" => {
+                    *text = text.replace("fn valued() {}", "fn valued() { let _ = 1; }");
+                }
+                _ => {}
+            }
+        }
+        (base, inventory(&tree_files))
+    }
+
+    /// Verifies: REQ-CI-6110. Technique: equivalence partitioning over a
+    /// trial of `harness = false` -- its call and its function unchanged,
+    /// its function's body edited, its call naming another function, its
+    /// function only reformatted, added, a closure edited, ignored, named
+    /// through a function that hands its name on, named by a value of
+    /// `Test { name, body }` -- and over programs whose trials are not all
+    /// named: by a computed name, by no call at all, edited or in a comment
+    /// alone, and a library of neither. Oracle: specification -- a trial is
+    /// named where its `Test::new`, `Test::ignored`, `Trial::test` or
+    /// forwarding call, or its value, or the function it names, is new or
+    /// changed; a program whose trials are not all named is repeated whole
+    /// where its files' tokens changed, and not otherwise.
+    #[test]
+    fn a_trial_is_named_where_its_call_or_its_function_changed() {
+        let (base, tree) = trial_inventories();
+        let window = program("w", TargetKind::Test, "window");
+        assert_eq!(
+            edited(&tree, &base),
+            BTreeMap::from([
+                (
+                    window.clone(),
+                    named(&["added", "body_edited", "call_edited", "closure"])
+                ),
+                (program("w", TargetKind::Test, "plain"), Edited::Whole),
+                (program("w", TargetKind::Test, "table"), Edited::Whole),
+                (program("w", TargetKind::Test, "valued"), named(&["valued"])),
+                (
+                    program("w", TargetKind::Test, "wrapped"),
+                    named(&["wrapped"])
+                ),
+            ])
+        );
+        assert_eq!(edited(&tree, &tree), BTreeMap::new());
+        let trials = &tree.trials[&window];
+        assert_eq!(
+            trials.named.keys().map(String::as_str).collect::<Vec<_>>(),
+            [
+                "added",
+                "body_edited",
+                "call_edited",
+                "closure",
+                "ignored_one",
+                "kept",
+                "reformatted"
+            ]
+        );
+        assert!(!trials.unnamed);
+        assert!(
+            tree.test(&window, "ignored_one")
+                .is_some_and(|test| test.ignored)
+        );
+        assert!(tree.test(&window, "kept").is_some_and(|test| !test.ignored));
+        assert!(tree.trials[&program("w", TargetKind::Test, "cases")].unnamed);
+        for named in ["wrapped", "valued"] {
+            let trials = &tree.trials[&program("w", TargetKind::Test, named)];
+            assert!(!trials.unnamed, "{named}");
+            assert_eq!(trials.named.len(), 2, "{named}");
+        }
+        assert!(!tree.trials[&program("w", TargetKind::Lib, "w")].unnamed);
+    }
+
     /// Verifies: REQ-CI-616. Technique: equivalence partitioning over a
     /// trace line's forms. Oracle: specification -- 0259 §2's grammar.
     #[test]
@@ -774,5 +1664,109 @@ mod tests {
         );
         assert_eq!(verified("Verifies:  . Technique"), Vec::<String>::new());
         assert_eq!(verified("verifies nothing"), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-CI-6110. Technique: equivalence partitioning over the
+    /// shapes the trial scanner meets in a program's tokens -- a
+    /// function's parameters behind generics that hold an `->`, a
+    /// signature of no parameters, a function pointer's type, a function
+    /// declared without a body, an index of a path that names a trial's
+    /// function, a call of a path that names no trial, a trial's value by field shorthand and
+    /// with a base, a body that is no path, an invisible group. Oracle: the
+    /// Rust Reference's grammar of functions, struct expressions and
+    /// paths -- each read as what it is, none taken for a trial or a
+    /// function it is not.
+    #[test]
+    fn the_scanner_reads_each_shape_by_its_grammar() {
+        let lexed = |text: &str| text.parse::<TokenStream>().expect("tokens");
+        let tokens = |text: &str| lexed(text).into_iter().collect::<Vec<TokenTree>>();
+        assert_eq!(
+            parameters(&tokens(
+                "<F: Fn() -> u8, T: Into<String>>(name: T, mut body: F)"
+            )),
+            [Some("name".to_owned()), Some("body".to_owned())]
+        );
+        assert_eq!(parameters(&[]), Vec::<Option<String>>::new());
+        assert_eq!(path_end(&tokens("run()")), None);
+        assert_eq!(path_end(&tokens("tests::run")), Some("run".to_owned()));
+        let mut scan = Scan::default();
+        scanned(
+            lexed(
+                "type F = fn(u8);\ntrait T { fn declared(); }\nconst C: u8 = Test::new[0];\n\
+                 fn make(name: &str) -> Test { Test { name, body: run, ..Test::default() } }",
+            ),
+            None,
+            &mut scan,
+        );
+        assert_eq!(
+            scan.functions.keys().collect::<Vec<_>>(),
+            ["declared", "make"]
+        );
+        assert_eq!(
+            scan.calls
+                .iter()
+                .map(|(call, within)| (
+                    call.name.clone(),
+                    call.named_by.clone(),
+                    call.body.clone(),
+                    within.as_ref().map(|(function, _)| function.clone())
+                ))
+                .collect::<Vec<_>>(),
+            [(
+                None,
+                Some("name".to_owned()),
+                Some("run".to_owned()),
+                Some("make".to_owned())
+            )]
+        );
+        let invisible = |delimiter| {
+            fingerprint(TokenStream::from(TokenTree::Group(Group::new(
+                delimiter,
+                lexed("a"),
+            ))))
+        };
+        assert_ne!(
+            invisible(Delimiter::None),
+            invisible(Delimiter::Parenthesis)
+        );
+        assert_ne!(invisible(Delimiter::None), invisible(Delimiter::Bracket));
+    }
+
+    /// Verifies: REQ-CI-6110. Technique: fault injection -- a forwarder
+    /// called with a name that is no literal, beside a mention of it that
+    /// is no call and a call after a group; a program's file the tree does
+    /// not hold. Oracle: specification -- a trial whose name the scanner
+    /// cannot read makes its program unnamed, which then runs whole; a
+    /// file the tree lacks is passed over, a program of no trial call is
+    /// unnamed.
+    #[test]
+    fn a_trial_named_by_no_literal_runs_its_program_whole() {
+        let mut tree = Tree::new();
+        tree.insert(
+            "crates/w/tests/forwarded.rs",
+            "fn make(name: &str) -> Test { Test { name, body: run } }\n\
+             fn main() { let made = make; [] make(\"literal\"); main(); make(format!(\"x\")); }\n",
+        );
+        let forwarded = trials(
+            &tree,
+            &BTreeSet::from(["crates/w/tests/forwarded.rs".to_owned()]),
+            TargetKind::Test,
+        );
+        assert!(forwarded.unnamed);
+        assert_eq!(
+            forwarded
+                .named
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["literal"]
+        );
+        let gone = trials(
+            &tree,
+            &BTreeSet::from(["crates/w/tests/gone.rs".to_owned()]),
+            TargetKind::Test,
+        );
+        assert!(gone.unnamed);
+        assert_eq!(gone.named.len(), 0);
     }
 }
