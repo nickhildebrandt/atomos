@@ -1,0 +1,16 @@
+capture	firmware
+capture	display
+capture	frames	--cycles	2	--samples	300
+capture	input
+capture	power
+capture	kms
+capture	suspend	--cycles	2	--seconds	30
+capture	gestures	--seconds	30
+capture	tpm
+capture	variables
+capture	sound
+capture	camera
+capture	wifi
+capture	bluetooth
+capture	devices
+capture	kdf

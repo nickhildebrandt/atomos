@@ -37,6 +37,9 @@ atomos-app-id = { workspace = true }
 # A capture's archive, a tar written by atomos's own writer (decision
 # 0135).
 atomos-archive = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The firmware's event log read and held to the TPM's PCR 7 by the one
 # reader and computation of PCR 7 atomos has (archreview-r28 R28-3), for
 # the claim `boot-authority` (roadmap M9.81); an edge from the test domain
@@ -121,6 +124,9 @@ atomos-namespace = { workspace = true }
 atomos-node = { workspace = true }
 # The one vocabulary of outcomes a person reads (docs/cli/standard.md,
 # "Outcomes"): a claim's verdict said in a record's evidence in its word.
+# And its command line answered on its streams: `--help` and `--version`
+# on standard output, a refusal on standard error (atomos_output::invoked,
+# §6b).
 atomos-output = { workspace = true }
 # The group a process is in, its `/proc/<pid>/cgroup` read by the one
 # reader of that file (decisions 0216, 0227), for the memory measures; and

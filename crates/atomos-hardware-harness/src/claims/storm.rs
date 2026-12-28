@@ -617,7 +617,7 @@ pub fn bombed(
             "atomos-hardware-harness: a bomb's process starts only in {WORKLOAD}, whose bound \
              holds it -- the storm claim's units start it there -- and this one runs elsewhere"
         );
-        return crate::command::WRONG;
+        return crate::command_line::COMMAND_LINE.usage;
     }
     program.map_or(1, |program| {
         let program = program.to_string_lossy();
@@ -715,7 +715,8 @@ mod tests {
         ended_well, fed_by, held_in_the_workload, judged, run, started, stormable, tree_fed,
         tried_again, waited,
     };
-    use crate::command::{Settings, WRONG};
+    use crate::command::Settings;
+    use crate::command_line::COMMAND_LINE;
     use crate::machine::Machine;
     use crate::pace::Pace;
     use crate::record::Verdict;
@@ -1299,8 +1300,11 @@ mod tests {
         // said.
         let mut errors = Vec::new();
         let here = || Ok(std::path::PathBuf::from("/usr/bin/true"));
-        assert_eq!(bombed(true, "0::/user.slice\n", here(), &mut errors), WRONG);
-        assert_eq!(bombed(false, "", here(), &mut errors), WRONG);
+        assert_eq!(
+            bombed(true, "0::/user.slice\n", here(), &mut errors),
+            COMMAND_LINE.usage
+        );
+        assert_eq!(bombed(false, "", here(), &mut errors), COMMAND_LINE.usage);
         let errors = String::from_utf8(errors).expect("text");
         assert_eq!(errors.lines().count(), 2, "{errors}");
         assert!(errors.contains("starts only in workload.slice"), "{errors}");

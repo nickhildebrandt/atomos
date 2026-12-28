@@ -1,0 +1,41 @@
+suspend
+power
+thermal
+gpu
+renderer
+cursor-plane
+pointer-latency
+touchpad-latency
+gestures
+clicks
+overview
+window-switcher
+files-resize
+files-resize-reference
+typed-at-once
+typed-at-once	--app	files
+typed-at-once	--app	weather
+clicked-at-once
+clicked-at-once	--app	files
+clicked-at-once	--app	weather
+app-motion
+click-after-drag
+lid
+camera
+sound
+wifi
+idle-memory
+rollback
+boot-authority
+unlock-policy
+tpm-parameters
+idle-lit
+idle-blanked
+attack-surface
+app-memory
+storm
+seal-opening
+restore-rate
+undriven-graphics
+rollback-trial
+script	--seconds	60
