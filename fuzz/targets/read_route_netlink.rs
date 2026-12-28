@@ -17,16 +17,16 @@
 //!
 //! Checksums: none.
 
-use atomos_netlink::route::{LONGEST_CONGESTION_NAME, neighbour, observed};
+use atomos_netlink::route::{
+    LONGEST_CONGESTION_NAME, LinkMessage, RouteNetlinkMessage, neighbour, observed,
+};
 use atomos_netlink::{Answer, Requests};
-use netlink_packet_route::RouteNetlinkMessage;
-use netlink_packet_route::link::LinkMessage;
 
 /// One run: read the input as a datagram of the answer to a socket's first
 /// request, the one the seeds' messages answer.
 fn exercise(data: &[u8]) {
     let mut answer: Answer = Requests::default()
-        .framed(RouteNetlinkMessage::GetLink(LinkMessage::default()), 0)
+        .framed(&RouteNetlinkMessage::GetLink(LinkMessage::default()), 0)
         .answer();
     let mut messages = Vec::new();
     if answer.read(data, |message| messages.push(message)).is_err() {
