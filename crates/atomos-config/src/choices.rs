@@ -1471,17 +1471,14 @@ fn lookup_missing(
         field: "location.lookup".to_owned(),
         after,
         replaces: None,
-        text: format!(
-            "{before}{word}  # beacondb free, no key; google with the project's key; none asks \
-             nobody"
-        ),
+        text: format!("{before}{word}  # beacondb free, no key; google with the project's key"),
         recommended: Some(word.to_owned()),
         why: "a machine of the project has a desktop session, and whom it asks where it is is \
               the project's: beaconDB, free and keyless, the service Debian's own location \
               service asks; google with a key of the project's, whose answers its terms allow \
-              on Google's maps alone; none, which leaves a desktop no position to tell an \
-              application. Access points leave a machine only for an application granted its \
-              precise position, while it asks"
+              on Google's maps alone. Which application has the position is the person's \
+              alone, never the project's (D-20261222-2231). Access points leave a machine only \
+              for an application granted its precise position, while it asks"
             .to_owned(),
         command: format!("atomos project set location.lookup={word}"),
         fill: Fill::Location(recommended),
