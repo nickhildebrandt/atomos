@@ -2108,6 +2108,13 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     assert!(said.contains("Not built  0"), "{said}");
     assert!(said.contains("Breaking passed"), "{said}");
     the_attackers_past_their_bounds_ended_their_claims(&at);
+    // Trial only (foldtraini, breakwaits2's check 2): every line of the
+    // test daemon's on the consoles, for the break round's figures.
+    for line in atomos_testkit::evidence::console_lines(&at) {
+        if line.contains("TESTD ") {
+            println!("TRIAL-CHECK2 {line}");
+        }
+    }
     // None without a breaker: a claim with none is told as not broken, with
     // why, after the run counts what it breaks -- and "Breaking passed" all
     // the same.
