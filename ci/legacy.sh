@@ -4522,12 +4522,15 @@ feature_gated_steps() {
 # in turn on this machine (roadmap M15.49, decision 0059's stage 3): `cargo
 # xtask bench` over every scenario, the candidate this checkout -- its
 # programs built as the effect stage builds them -- and the version before
-# `main`, the last release, and nothing else: each scenario is judged by
-# its row of the candidate's ci/budgets.tsv, and a slowdown the candidate
-# means to make is a shift that row accepts by the owner's grant, written
-# against this release (`base:`) and spent when the next one moves main,
-# never by comparing with another version. The version before is cloned beside this tree, on its
-# disk, sharing its objects -- outside it, as cargo reads the configuration
+# the base the driver chooses and says why (`bench base`,
+# atomos_ci::bench::base): `main`, the last release -- the checkout's, else
+# fetched from the repository it was cloned from -- or, where no release is,
+# the commit ci/bench-base.tsv pins, and nothing else: each scenario is
+# judged by its row of the candidate's ci/budgets.tsv, and a slowdown the
+# candidate means to make is a shift that row accepts by the owner's grant,
+# written against this base (`accepted: ... for <commit>`) and spent when
+# it moves, never by comparing with another version. The version before is
+# cloned beside this tree, on its disk, sharing its objects -- outside it, as cargo reads the configuration
 # of every directory above the one it runs in, and this tree's must not
 # build the version before -- and its programs built there by its own
 # `cargo xtask release programs` into its own target, as it was released;
@@ -4536,19 +4539,22 @@ feature_gated_steps() {
 # beyond its least change and its accepted factor, measured again and
 # slower again, the candidate's `atomos validate` executing more
 # instructions than its row allows (validate-instructions-reference), or a
-# run of the candidate's that failed, fails the stage.
-# What was not compared --
-# the release before that cannot be built, a scenario it could not run,
-# one blocked or measured and not judged -- is a skip, by a cause of a fixed
-# set (docs/ci.md): a skip no row of ci/skips-allowed.tsv allows holds main,
-# and each row is the owner's to consent to (Q-322).
+# run of the candidate's that failed, fails the stage, and so does a base
+# it cannot build as it was released -- one from before the entry point,
+# or whose build failed: then nothing is compared, which the stage says as
+# a failure, never as a skip.
+# What was not compared of a base that was built -- a scenario it could not
+# run, one blocked or measured and not judged -- is a skip, by a cause of a
+# fixed set (docs/ci.md): a skip no row of ci/skips-allowed.tsv allows
+# holds main, and each row is the owner's to consent to (Q-322).
 stage_bench() {
     if ! have_workspace; then skip "bench: no workspace yet"; return; fi
-    local commit before run="$REPO_ROOT/target/bench/run" status=0 scenario cause
-    if ! commit="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "main^{commit}")"; then
-        fail "bench: main names no commit, and the release before is what the candidate is compared with"
+    local commit candidate before run="$REPO_ROOT/target/bench/run" status=0 scenario cause
+    if ! commit="$("$ATOMOS_CI_DRIVER" bench base "$REPO_ROOT")"; then
+        fail "bench: no base to compare the candidate with (the driver said why above)"
         return
     fi
+    candidate="$(git -C "$REPO_ROOT" rev-parse --verify HEAD)"
     release_built "bench" || return
     if ! before="$(mktemp -d "$(dirname "$REPO_ROOT")/.atomos-bench-before.XXXXXX")"; then
         fail "bench: no directory for the version before could be made beside $REPO_ROOT"
@@ -4556,7 +4562,7 @@ stage_bench() {
     fi
     if ! git clone --quiet --shared --no-checkout "$REPO_ROOT" "$before/checkout" \
        || ! git -C "$before/checkout" checkout --quiet --detach "$commit"; then
-        fail "bench: the version before, main at $commit, could not be checked out in $before"
+        fail "bench: the version before, the base $commit, could not be checked out in $before"
         rm -rf "$before"
         return
     fi
@@ -4569,13 +4575,14 @@ stage_bench() {
     ( REPO_ROOT="$before/checkout"; unset CARGO_TARGET_DIR; cd "$REPO_ROOT" || exit 1
       help="$(cargo xtask help 2>/dev/null)" || exit 3
       grep -q '^ *release programs ' <<<"$help" || exit 3
-      release_built "bench: the version before, main" cargo xtask ) || built=$?
+      release_built "bench: the version before, the base $commit" cargo xtask ) || built=$?
     if [ "$built" -eq 3 ]; then
-        skip "bench: not compared: the last release, main, has no cargo xtask release programs to be built as it was released by"
+        fail "bench: not compared: the base, $commit, has no cargo xtask release programs to be built as it was released by"
+        action "pin a base that builds its programs by cargo xtask release programs in ci/bench-base.tsv, or make a release (docs/ci.md, the performance gate)"
         rm -rf "$before"
         return
     elif [ "$built" -ne 0 ]; then
-        skip "bench: not compared: the last release, main, could not be built as it was released"
+        fail "bench: not compared: the base, $commit, could not be built as it was released"
         rm -rf "$before"
         return
     fi
@@ -4598,8 +4605,8 @@ stage_bench() {
     # 4: none slower and a scenario not compared, each said as a skip above
     # (decision 0424: a skip has its own code).
     case "$status" in
-        0|4) ;;
-        *) fail "bench: the candidate is slower than main in processor time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
+        0|4) note "bench: the candidate $candidate compared with the base $commit (status $status; $(rel "$run") holds every run)" ;;
+        *) fail "bench: the candidate $candidate is slower than the base $commit in processor time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
 }
 

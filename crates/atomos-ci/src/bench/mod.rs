@@ -13,7 +13,9 @@
 //! It is the instrument every block that makes atomos faster measures
 //! itself with, before and after, and the stage-3 gate that holds what they
 //! gained: the `bench` stage of the release tier runs it with the release
-//! before (`main`) as the one version and the tree under test as the other.
+//! before (`main`) as the one version and the tree under test as the other
+//! -- or, where no release is, with the base `ci/bench-base.tsv` pins
+//! ([`base`], which chooses it and says why: `cargo xtask bench base`).
 //!
 //! - **What is measured**: the [scenarios](scenario), each a project of
 //!   `examples/` and a state of the cache, with the network taken out of
@@ -49,9 +51,9 @@
 //!   a run says. A scenario slower is measured again, as many rounds more,
 //!   and fails the bench only where that is slower too: so that one run's
 //!   chance -- each judged scenario's, at most half a percent -- does not
-//!   hold a release. A shift the owner granted for this release before (its
-//!   row's `accepted: +<n> % for <commit>`, the bench's `--base`) is said
-//!   with its grant.
+//!   hold a release. A shift the owner granted for this base (its row's
+//!   `accepted: +<n> % for <commit>`, the bench's `--base`) is said with
+//!   its grant.
 //!   Phases are said, never judged: compared one by one, a few dozen of
 //!   them would find a difference by chance in every run.
 //! - **The archive held still**: every run of either version fetches
@@ -81,6 +83,7 @@
 //! test turns red once it lands.
 
 pub mod archive;
+pub mod base;
 pub mod bounds;
 pub mod host;
 pub mod instructions;
@@ -111,6 +114,7 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
        cargo xtask bench --synthetic <scale> --into <directory>
        cargo xtask bench --measure-synthetic <atomos> --into <directory> [--rounds <n>]
        cargo xtask bench --count-validate <checkout> --into <directory>
+       cargo xtask bench base <checkout>
 
   --before <checkout>     the version compared with: a checkout whose target/release holds
                           the programs a release ships, built as a release builds them
@@ -122,8 +126,9 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
                           to 50, so that each version goes first as often (default 6)
   --warm-rounds <n>       runs a version of each scenario of seconds, likewise (default 12)
   --scenario <name>       this scenario alone; named again, these alone (default: all)
-  --base <commit>         the release before's commit in full, which a shift the
-                          candidate's ci/budgets.tsv accepts for one release names
+  --base <commit>         the bench's base's commit in full -- the release before, or where
+                          no release is the base ci/bench-base.tsv pins -- which a shift
+                          the candidate's ci/budgets.tsv accepts for that base names
   --seed-room <GiB>       the room a seed is counted as, a project's cache with everything
                           fetched and its images: the bench refuses a directory whose file
                           system cannot hold each seed and a run's copy (default 6)
@@ -140,10 +145,14 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
                           executes over a copy of its docs/schema/reference made in --into's
                           directory, counted by Valgrind's callgrind and judged by the
                           checkout's ci/budgets.tsv, validate-instructions-reference
+  base <checkout>         the commit the release tier's bench compares <checkout> with, and
+                          why: the release before, main -- the checkout's, else fetched
+                          from the repository it was cloned from -- or, where no release
+                          is, the base ci/bench-base.tsv pins; written alone on its line
 
 exit: 0 none slower, 1 slower twice in the time its row judges, a candidate's run failed or
 more instructions than the row of the count allows, 2 none slower and a scenario not
-compared (left-out.tsv says why), 3 usage
+compared (left-out.tsv says why), 3 usage; base: 0 a base said, 1 none, and why
 ";
 
 /// The confidence of every interval.
@@ -210,6 +219,8 @@ pub enum Command {
         /// The directory it is written into.
         into: PathBuf,
     },
+    /// The base the release tier compares a checkout with.
+    Base(PathBuf),
 }
 
 /// What a comparison was asked for.
@@ -229,8 +240,9 @@ pub struct Asked {
     pub warm_rounds: usize,
     /// The scenarios named, by their names; none for every one.
     pub scenarios: Vec<String>,
-    /// The commit of the release before, in full, which a shift accepted
-    /// for one release names.
+    /// The commit of the bench's base, in full -- the release before, or
+    /// where no release is the base `ci/bench-base.tsv` pins -- which a
+    /// shift accepted for that base names.
     pub base: Option<String>,
     /// The room a seed is counted as, in bytes.
     pub seed_room: u64,
@@ -269,9 +281,25 @@ pub enum Misused {
     /// The count asked with other options than its directory.
     #[error("--count-validate takes --into alone")]
     Counted,
+    /// `base` without its one checkout.
+    #[error("base names one checkout, and nothing else")]
+    Checkout,
     /// A room that is no whole number of gibibytes up to a tebibyte.
     #[error("--seed-room takes a whole number of gibibytes from 0 to 1024, not {0}")]
     Room(String),
+}
+
+/// `cargo xtask bench base <checkout>`, where the command line is it: the
+/// base the candidate in `<checkout>` is compared with, or the misuse of
+/// a `base` given no checkout or more than one.
+fn base_asked(arguments: &[String]) -> Option<Result<Command, Misused>> {
+    let [first, rest @ ..] = arguments else {
+        return None;
+    };
+    (first == "base").then(|| match rest {
+        [checkout] => Ok(Command::Base(PathBuf::from(checkout))),
+        _ => Err(Misused::Checkout),
+    })
 }
 
 /// The bench's command line read.
@@ -280,6 +308,9 @@ pub enum Misused {
 ///
 /// A usage error, named.
 pub fn read(arguments: &[String]) -> Result<Command, Misused> {
+    if let Some(asked) = base_asked(arguments) {
+        return asked;
+    }
     let (mut before, mut candidate, mut into) = (None, None, None);
     let mut base = None;
     let (mut rounds, mut warm_rounds) = (DEFAULT_ROUNDS, DEFAULT_WARM_ROUNDS);
@@ -454,6 +485,17 @@ fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode
                 }
             }
         }
+        Ok(Command::Base(checkout)) => match base::chosen(&checkout) {
+            Ok(base) => {
+                output.note(&base.to_string());
+                output.answer(&format!("{}\n", base.commit));
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                output.error(&atomos_error::said(&error));
+                ExitCode::FAILURE
+            }
+        },
         Ok(Command::Run(asked)) => {
             // Noted, as the driver notes them, so that a run asked to end
             // ends its runs' groups first; where the kernel would not take
@@ -2253,7 +2295,7 @@ fn measures(
 /// A scenario's runs compared and said: slower where a measure that gates
 /// ([`measures`]) is beyond its least change -- for the programs' time the
 /// shift of the scenario's row of the table of budgets, `bound`, and any
-/// shift that row accepts for this release before; every other measure
+/// shift that row accepts for this base; every other measure
 /// said beside it, with its interval, and never judged -- the other time
 /// (measurement 0191: on a shared machine the wall time varies with the
 /// others' load far beyond what a change shows), a machine's moment and
