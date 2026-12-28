@@ -554,7 +554,6 @@ pub fn narrowed(
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr as _;
 
     use atomos_access::record::Source;
     use atomos_access::verdict::{Answer as Verdicted, Grade};
@@ -578,7 +577,7 @@ mod tests {
     }
 
     fn key(subject: &str, resource: Resource) -> Key {
-        Key::new(Subject::from_str(subject).unwrap(), resource, None).unwrap()
+        Key::new(Subject::read(subject).unwrap(), resource, None).unwrap()
     }
 
     fn approximate(key: &Key) -> Narrowing {
@@ -1205,7 +1204,7 @@ mod tests {
                 .per_object()
                 .then(|| "app:org.example.Wallet".to_owned());
             let key = Key::new(
-                Subject::from_str("app:org.gnome.Snapshot").unwrap(),
+                Subject::read("app:org.gnome.Snapshot").unwrap(),
                 resource,
                 object,
             )
@@ -1384,7 +1383,7 @@ mod tests {
         let mut person = Table::new(Origin::Person);
         let mut once = Once::new();
         let maps = Subject::app(&unit("app-org.example.Maps.service", true)).unwrap();
-        assert_eq!(maps, Subject::from_str("app:org.example.Maps").unwrap());
+        assert_eq!(maps, Subject::read("app:org.example.Maps").unwrap());
         let granted = Key::new(maps, Resource::Location, None).unwrap();
         replied(
             &mut person,
@@ -1505,7 +1504,7 @@ mod tests {
             Err(crate::table::Error::Refused {
                 line: 1,
                 source: Refused::Privacy {
-                    subject: Subject::from_str("app:org.example.Kiosk").unwrap(),
+                    subject: Subject::read("app:org.example.Kiosk").unwrap(),
                     resource: Resource::Location,
                 }
             })
@@ -1548,7 +1547,7 @@ mod tests {
                 for (subject, app) in [("app:org.example.Chat", true), ("service:a.service", false)]
                 {
                     let key = Key::new(
-                        Subject::from_str(subject).unwrap(),
+                        Subject::read(subject).unwrap(),
                         resource,
                         object.map(str::to_owned),
                     )

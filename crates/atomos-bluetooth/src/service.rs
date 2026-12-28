@@ -24,12 +24,15 @@
 //! `atomos-peer` (decision 0216): its user, and the unit of the person's
 //! service manager its process runs in. What could bond a device --
 //! `Pair`, `MakeVisible` and `Answer` -- is Settings' alone ([`SETTINGS`]),
-//! in a unit named as the image names Settings' own -- by its name alone
-//! today, which a unit file or drop-in the person writes under that name
-//! bears too, until block 02-oneinstalled asks the manager whether the
-//! image installed it --, told by `atomos_peer::unit`,
-//! the one reader of an app's unit, through the one reader of it that
-//! grants (`Placement::granted`): another process of the person's, the
+//! in a unit named as the image names Settings' own, told by
+//! `atomos_peer::unit`, the one reader of an app's unit, through its claim
+//! (`Placement::claim`): by the unit's name alone, which a unit file or
+//! drop-in the person writes under that name bears too. The claim proves
+//! nothing by itself, and every other grant takes the proof the manager's
+//! description makes of it (`atomos_systemd_client::unit::Unit::granted`);
+//! this service, which asks no manager, takes the claim as it stands until
+//! block bluetoothout removes Bluetooth (decision 0216, amended
+//! 2026-12-27; D-20261227-1045): another process of the person's, the
 //! shell's quick settings and a terminal's shell among them, switches the
 //! radio, searches, connects, disconnects, forgets and hides, and is
 //! refused the rest (`PermissionDenied`). An app other than Settings, and
@@ -120,8 +123,8 @@ pub const CALLS: usize = 16;
 
 /// Settings' app ID, the desktop file ID its own unit is named by
 /// (decision 0239): the app whose processes may pair in that unit, told by
-/// `atomos_peer::unit`, the one reader of an app's unit
-/// (`Placement::granted`).
+/// `atomos_peer::unit`, the one reader of an app's unit, by its claim
+/// (`Placement::claim`).
 pub const SETTINGS: ReverseDomainName = atomos_namespace::name!("SystemSettings");
 
 /// Who may call, and what.
@@ -539,8 +542,9 @@ enum Rejection {
 /// What `caller` may do: rejected where it is not the person, or where
 /// its process is an app's other than Settings, or in the apps' slice and
 /// no app's own unit as the image installs it -- a scope bearing Settings'
-/// name among them ([`atomos_peer::unit::Placement::granted`], the one
-/// reader that grants); else whether it is Settings, which alone may pair,
+/// name among them ([`atomos_peer::unit::Placement::claim`], the claim
+/// by the unit's name, taken as it stands until Bluetooth goes); else
+/// whether it is Settings, which alone may pair,
 /// and, where its unit could not be read -- the process ended meanwhile,
 /// its group no unit's --, why: such a caller may do all but pair.
 fn standing(
@@ -558,7 +562,7 @@ fn standing(
     match judged
         .verdict()
         .as_ref()
-        .map(atomos_peer::unit::Placement::granted)
+        .map(atomos_peer::unit::Placement::claim)
     {
         Some(Ok(Some(own))) if own.app().as_str() == askers.pairing.word() => Ok((true, None)),
         Some(Ok(Some(own))) => Err(Rejection::App(own.app().to_string())),

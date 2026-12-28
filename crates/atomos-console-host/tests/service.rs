@@ -311,8 +311,8 @@ fn a_caller_the_manager_places_in_another_unit_is_refused() {
     assert_eq!(name, specified::ACCESS_DENIED.word());
     assert_eq!(
         text,
-        "the caller may not start a shell: the unit \"lane.service\" is not the Console's app \
-         unit"
+        "the caller may not start a shell: the unit is no app's own: app.slice/lane.service is \
+         in the apps' slice or named as an app's unit, and is no app's own unit there"
     );
     assert!(world.started().is_empty(), "nothing was started");
     // Inspect asks who calls as well.
@@ -325,31 +325,50 @@ fn a_caller_the_manager_places_in_another_unit_is_refused() {
     world.end().expect("the service ends with its bus");
 }
 
+/// Verifies: R22.35. Technique: partition -- transient, a file of the
+/// person's under the Console's exact name, one that climbs out of `/usr`,
+/// a drop-in of the person's on the image's unit. Oracle: specification --
+/// the one proof of an installed app
+/// (`atomos_systemd_client::unit::Unit::granted`) over the one judgement
+/// of a unit the image installed, whose refusal names what refused it.
 #[test]
 fn a_caller_whose_unit_the_image_did_not_install_is_refused() {
     let home = "/home/anna/.config/systemd/user";
     let installed = console();
-    for unit in [
-        common::systemd::Unit {
-            transient: true,
-            ..installed.clone()
-        },
-        common::systemd::Unit {
-            fragment: format!("{home}/app-de.ts13.atomos.Console.service"),
-            ..installed.clone()
-        },
-        common::systemd::Unit {
-            fragment: "/usr/../home/anna/unit.service".to_owned(),
-            ..installed.clone()
-        },
+    let drop_in = format!("{home}/app-de.ts13.atomos.Console.service.d/override.conf");
+    for (unit, why) in [
+        (
+            common::systemd::Unit {
+                transient: true,
+                ..installed.clone()
+            },
+            "is transient: made at run time, not installed".to_owned(),
+        ),
+        (
+            common::systemd::Unit {
+                fragment: format!("{home}/app-de.ts13.atomos.Console.service"),
+                ..installed.clone()
+            },
+            format!(
+                "is read from \"{home}/app-de.ts13.atomos.Console.service\", not from under /usr"
+            ),
+        ),
+        (
+            common::systemd::Unit {
+                fragment: "/usr/../home/anna/unit.service".to_owned(),
+                ..installed.clone()
+            },
+            "is read from \"/usr/../home/anna/unit.service\", not from under /usr".to_owned(),
+        ),
         // A drop-in of the person's can give the image's unit another
         // ExecStart=.
-        common::systemd::Unit {
-            drop_ins: vec![format!(
-                "{home}/app-de.ts13.atomos.Console.service.d/override.conf"
-            )],
-            ..installed.clone()
-        },
+        (
+            common::systemd::Unit {
+                drop_ins: vec![drop_in.clone()],
+                ..installed.clone()
+            },
+            format!("is read from {drop_in:?}, not from under /usr"),
+        ),
     ] {
         let mut world = World::new(
             "console-installed",
@@ -366,8 +385,8 @@ fn a_caller_whose_unit_the_image_did_not_install_is_refused() {
         assert_eq!(
             text,
             format!(
-                "the caller may not start a shell: the unit {CONSOLE:?} is not the one the image \
-                 installed"
+                "the caller may not start a shell: the app de.ts13.atomos.Console's own unit by \
+                 its name is not as the image installed it: the unit {CONSOLE} {why}"
             )
         );
         world.end().expect("the service ends with its bus");

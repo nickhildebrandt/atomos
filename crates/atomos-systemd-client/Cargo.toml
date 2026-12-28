@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "systemd's service manager as atomos asks it over D-Bus: each method of org.freedesktop.systemd1 atomos calls, as a message and the typed reading of its answer for any transport, its units' properties and signals typed, a unit's object path escaped once, and its refusals as errors"
+description = "systemd's service manager as atomos asks it over D-Bus: each method of org.freedesktop.systemd1 atomos calls, as a message and the typed reading of its answer for any transport, its units' properties and signals typed, a unit's object path escaped once, the one judgement of a unit as the image installed it, and for which manager, and of an app's claim to its own unit, which atomos-peer reads, by it, and its refusals as errors"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -22,6 +22,10 @@ atomos-dbus = { workspace = true }
 # The manager's interface, a standard's name, as a message names its
 # interface (decision 0319).
 atomos-namespace = { workspace = true }
+# An app's claim to its own unit by the unit's name, the one reader of an
+# app's unit, which the one judgement turns into the proof a grant takes
+# where the unit's description agrees (decision 0216, amended 2026-12-27).
+atomos-peer = { workspace = true }
 # An escaped byte of a unit's object path, in the lower-case hexadecimal
 # systemd writes it in (decision 0053).
 hex = { workspace = true }

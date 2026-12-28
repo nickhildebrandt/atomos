@@ -37,7 +37,7 @@ use atomos_journal::message::console::{
 };
 use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 use atomos_shell_interface::file_actions;
-use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
+use atomos_systemd_client::unit::{ActiveState, LoadState, NotGranted, Unit};
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
 use vte4::prelude::*;
@@ -863,12 +863,17 @@ fn refused_drawn() {
         fragment: format!("/home/person/.config/systemd/user/{console}"),
         drop_ins: Vec::new(),
     };
-    let refusal = atomos_console_model::unit::console(&own, &console)
-        .expect_err("a unit of the person's own file is refused");
-    assert_eq!(
-        refusal,
-        atomos_console_model::unit::Refusal::NotInstalled(console)
-    );
+    // The host's refusal of the Console's claim where the one judgement
+    // refuses the unit's description (`atomos_console_model::unit::console`,
+    // whose partition the model's own tests hold).
+    let refusal = atomos_console_model::unit::Refusal::NotGranted(NotGranted::NotInstalled {
+        app: atomos_console_model::unit::CONSOLE_ID
+            .parse()
+            .expect("the Console's app ID"),
+        source: own
+            .installed()
+            .expect_err("a unit of the person's own file is refused"),
+    });
     Host::get().state().refusal = Some(said(&atomos_console_host::caller::Refusal::Unit(refusal)));
     let window = Window::new(&application, &fresh_settings());
     let tab = window.add_tab(None, None, Some("Shell"));
@@ -880,7 +885,8 @@ fn refused_drawn() {
     assert!(
         title.starts_with("<b>Failed to start</b> \u{2014} ")
             && title.contains("the caller may not start a shell")
-            && title.contains("is not the one the image installed"),
+            && title.contains("is not as the image installed it")
+            && title.contains("not from under /usr"),
         "{title}"
     );
     assert!(Host::get().state().opened.is_empty(), "no shell is opened");
