@@ -669,7 +669,7 @@ fn a_hub_that_pulls_nobody_admits_no_key_and_knows_no_host() {
 /// the backup module writes.
 #[test]
 fn every_unit_a_backup_vetoes_a_renewal_by_is_one_its_image_carries() {
-    let second = "  - name: media\n    disks: 1\n    mirrored: false\n    encrypted: true\n    \
+    let second = "  - name: media\n    disks: 1\n    encrypted: true\n    \
                   datasets:\n      - name: photos\n        path: /var/lib/photos\n";
     let (keeper, files) = site(&files("passphrase", second), "");
     for (config, expected) in [

@@ -715,7 +715,7 @@ mod tests {
     /// Any port above the reserved ones is chosen for a socket bound to
     /// none; that port 1023 is refused without the capability is the
     /// `processes` target's
-    /// a_vsock_port_below_1024_is_refused_without_the_capability.
+    /// `a_vsock_port_below_1024_is_refused_without_the_capability`.
     #[test]
     fn a_vsock_socket_bound_to_any_port_gets_one_above_the_reserved_ones() {
         let chosen = super::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");

@@ -236,7 +236,7 @@ fn a_process_without_capabilities_is_answered_as_the_kernel_s_switch_says() -> R
 }
 
 fn io_uring_as_switched() -> Result<(), String> {
-    let before = std::fs::read_dir("/proc/self/fd").map(Iterator::count);
+    let before = std::fs::read_dir("/proc/self/fd").map(Iterator::count).ok();
     without_capabilities()?;
     let switch = switched()?;
     let answered = io_uring_creatable();
@@ -244,8 +244,8 @@ fn io_uring_as_switched() -> Result<(), String> {
         format!("answered {answered:?}, the switch says {switch:?}")
     })?;
     // No descriptor left behind, whatever the answer.
-    let after = std::fs::read_dir("/proc/self/fd").map(Iterator::count);
-    check(after.ok() == before.ok(), || {
+    let after = std::fs::read_dir("/proc/self/fd").map(Iterator::count).ok();
+    check(after == before, || {
         format!("descriptors before {before:?}, after {after:?}")
     })
 }
