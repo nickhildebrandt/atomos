@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_image::sector::Size;
-use atomos_pools_model::Machine;
+use atomos_pool_members::Places;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use proptest::prelude::*;
 
@@ -78,12 +78,7 @@ fn a_pool_s_disks_are_its_numbered_members_and_exactly_as_many_as_it_declares() 
     // partition is laid out with whatever the ESP holds beside the UKI.
     let guid = |layout: &atomos_image::disk::Layout<'_>| layout.data[0].guid.written();
     assert_eq!(
-        listed(
-            &declared,
-            (&two, &Machine::this(), Path::new(DEVICES)),
-            "gw"
-        )
-        .expect("listed"),
+        listed(&declared, (&two, &Places::this(), Path::new(DEVICES)), "gw").expect("listed"),
         format!(
             "data:1 {} internal\ndata:2 {} internal\n",
             guid(&layouts[0]),
@@ -198,14 +193,10 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
     // numbers the kernel has no name for. Oracle: the kernel's `removable`
     // as `atomos_hardware::transport` reads it.
     let directory = tempfile::tempdir().expect("a directory");
-    let machine = Machine {
+    let places = Places {
         block: directory.path().join("sys"),
         dev: directory.path().join("dev"),
-        hostid: directory.path().join("hostid"),
-        record: directory.path().join("pools.id"),
         members: directory.path().join("members.id"),
-        arc_share: directory.path().join("zfs-arc-share"),
-        arc_parameter: directory.path().join("zfs_arc_max"),
     };
     // The kernel's names by the devices' numbers, as /sys/dev/block
     // links them.
@@ -215,8 +206,8 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
         .into_iter()
         .zip(["8:0", "259:0"])
     {
-        std::fs::create_dir_all(machine.block.join(disk)).expect("made");
-        std::fs::write(machine.block.join(disk).join("removable"), removable).expect("written");
+        std::fs::create_dir_all(places.block.join(disk)).expect("made");
+        std::fs::write(places.block.join(disk).join("removable"), removable).expect("written");
         std::os::unix::fs::symlink(Path::new("../sys").join(disk), devices.join(numbers))
             .expect("linked");
     }
@@ -224,20 +215,20 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
         // Reached by a link named for its serial, and by one named like
         // another device: what carries it is the device's, by its
         // numbers, whatever its path says.
-        path: machine.dev.join("disk/by-id/usb-Stick_S1"),
+        path: places.dev.join("disk/by-id/usb-Stick_S1"),
         device,
         numbers,
         ..target(1)
     };
     let carried = |numbers: (u32, u32), device: bool| {
-        super::transport_of(&machine, &on(numbers, device), &devices).word()
+        super::transport_of(&places, &on(numbers, device), &devices).word()
     };
     assert_eq!(carried((8, 0), true), "external");
     assert_eq!(
-        external(&machine, (true, (8, 0)), &devices),
+        external(&places, (true, (8, 0)), &devices),
         Some("its disk is removable")
     );
-    assert_eq!(external(&machine, (false, (8, 0)), &devices), None);
+    assert_eq!(external(&places, (false, (8, 0)), &devices), None);
     assert_eq!(carried((259, 0), true), "internal");
     assert_eq!(carried((8, 0), false), "internal");
     assert_eq!(
@@ -249,7 +240,7 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
     // before anything is written, as the machine would refuse the member.
     let stick = || on((8, 0), true);
     let refused =
-        listed(&declaring(1, false), (&[stick()], &machine, &devices), "gw").expect_err("refused");
+        listed(&declaring(1, false), (&[stick()], &places, &devices), "gw").expect_err("refused");
     assert!(
         refused.to_string().ends_with(
             "usb-Stick_S1 is a disk anybody can take out, and the configuration of the pool data \
@@ -260,7 +251,7 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
         atomos_error::said(&refused)
     );
     let listed =
-        listed(&declaring(1, true), (&[stick()], &machine, &devices), "gw").expect("listed");
+        listed(&declaring(1, true), (&[stick()], &places, &devices), "gw").expect("listed");
     assert!(listed.ends_with(" external\n"), "{listed}");
 }
 
