@@ -36,6 +36,17 @@
 //! (`atomos_secret::Key`, decision 0156), never printed; the kernel says
 //! them only to a process with `CAP_NET_ADMIN` over the device's network
 //! namespace. A public key is a name, and no secret.
+//!
+//! **The messages that carry a key** are two: a `WG_CMD_SET_DEVICE`
+//! request that sets the device's private key or a peer's preshared key
+//! ([`Setting::commands`]), and the kernel's answer to `WG_CMD_GET_DEVICE`
+//! ([`device`]) where the asker may read the keys. A request is written
+//! whole into one [`crate::Buffer`] -- the attributes by
+//! [`attributes::Writer`], nests in place, into the [`Command`] framed as
+//! it is --, which wipes what it leaves as it grows and when it goes, so
+//! no copy of a key stays in memory freed; an answer is the bytes the
+//! caller received, which the caller wipes (the test daemon's reader
+//! does).
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 use std::time::Duration;

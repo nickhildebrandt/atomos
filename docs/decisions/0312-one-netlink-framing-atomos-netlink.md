@@ -201,3 +201,43 @@ packet family (`packet_diag`, linux/packet_diag.h), which
 as the leaf's rule lets a family no maintained crate has be its reader's;
 `INET_DIAG_CGROUP_ID` and `UNIX_DIAG_UID`, which the crate hands on as
 attributes it does not know, are read from them. No crate is added.
+
+## Amendment (2026-12-28): netlink's messages are atomos's own
+
+The owner released `netlink-packet-core` and `netlink-packet-sock-diag`
+(2026-12-27 19:53, D-20261227-1953: of netlink-packet-sock-diag and the
+other test libraries, "all of that can go, we do all of it ourselves"), and
+with them
+`netlink-packet-route`, which stands on the first, since each core
+technology is atomos's once (D-20261226-2153). So point 4 and what this
+record says of the libraries are replaced (roadmap M3.332, ownnetlink):
+
+- `atomos-netlink` frames netlink's header and its control messages itself
+  (`Payload`, `Readable`, `frame`, `messages`): the trait pair the leaf's
+  callers named from `netlink-packet-core` is its own. A request is
+  written whole into one buffer (`Buffer`) that wipes what it leaves as it
+  grows and when it goes, so that a WireGuard key a request carries stays
+  in no memory freed (decision 0156).
+- The route family's messages are `atomos_netlink::route`'s: each kind's
+  fixed header as `linux/rtnetlink.h`, `linux/if_link.h` and
+  `linux/fib_rules.h` lay it out, and its attributes kept as the kernel
+  wrote them. An attribute no reader knows is kept, never an error; the
+  ones the readers take are read whole or refuse the message, so that an
+  answer is still read whole or refused (REQ-NETLINK-4).
+- The sockets' diagnostics are `atomos_netlink::diagnostics`'s, the
+  amendment of 2026-12-24 read on the leaf's own codec: `inet_diag_req_v2`,
+  `unix_diag_req` and `packet_diag_req` written, `inet_diag_msg`,
+  `unix_diag_msg` and `packet_diag_msg` read with their attributes kept, a
+  socket of a family the diagnostics have no reader of refused.
+- The connection tracker's messages (`atomos_netlink::conntrack`) are
+  walked by the leaf's one reader of attributes.
+- Each number is held to the kernel's headers by the tests (`linux-raw-sys`,
+  `libc`), and the readers to iproute2's `ip -json`, `bridge -json` and `ss`
+  of a namespace of the test's own (the oracle groups of `ci/oracles.tsv`).
+- The three crates leave both locks and are refused by `ci/owners.tsv`;
+  the format table's netlink debts (M0.317) are paid, and M3.273, the
+  libraries' next release, is dropped.
+
+Decision 0121's point 2 and decision 0360's table, which weighed the same
+libraries, are replaced alike: no family atomos speaks is read by a
+foreign crate.

@@ -31,10 +31,8 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::Instant;
 
-use atomos_netlink::{
-    Answer, Heard, InfoBondPort, InfoPortData, Interrupted, LinkAttribute, LinkInfo, LinkMessage,
-    NLM_F_DUMP, Requests, RouteNetlinkMessage,
-};
+use atomos_netlink::route::{self, LinkMessage, RouteNetlinkMessage};
+use atomos_netlink::{Answer, Heard, Interrupted, Requests, flags};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::{ROUTE, SocketAddrNetlink, socket};
 use atomos_syscall::net::{RecvFlags, Waiting};
@@ -62,43 +60,25 @@ pub struct Member {
 }
 
 impl Member {
-    /// What the kernel says of a link, as the wait judges it.
+    /// What the kernel says of a link, as the wait judges it, read by the
+    /// one reader of a link every program asks (`route::link`); none for a
+    /// message with no name, or whose attributes cannot be read -- one of
+    /// the kernel's answer was refused as it was read.
     #[must_use]
-    pub fn of(message: &LinkMessage) -> Self {
-        let mut member = Self {
-            index: message.header.index,
-            name: String::new(),
-            master: None,
-            held: None,
-        };
-        for attribute in &message.attributes {
-            match attribute {
-                LinkAttribute::IfName(name) => member.name.clone_from(name),
-                LinkAttribute::Controller(index) => {
-                    member.master = Some(*index).filter(|index| *index != 0);
-                }
-                LinkAttribute::LinkInfo(infos) => {
-                    member.held = infos.iter().find_map(|info| match info {
-                        LinkInfo::PortData(InfoPortData::BondPort(port)) => {
-                            port.iter().find_map(|data| match data {
-                                InfoBondPort::PermHwaddr(address) => Some(address.clone()),
-                                _ => None,
-                            })
-                        }
-                        _ => None,
-                    });
-                }
-                _ => {}
-            }
-        }
-        member
+    pub fn of(message: &LinkMessage) -> Option<Self> {
+        route::link(message).map(|link| Self {
+            index: link.index,
+            name: link.name,
+            master: link.master,
+            held: link.bond_address,
+        })
     }
 
     /// The link a message of route netlink says, where it says one.
     #[must_use]
     pub fn told(message: &RouteNetlinkMessage) -> Option<Self> {
         match message {
-            RouteNetlinkMessage::NewLink(link) => Some(Self::of(link)),
+            RouteNetlinkMessage::NewLink(link) => Self::of(link),
             _ => None,
         }
     }
@@ -263,8 +243,8 @@ impl Rtnetlink {
     /// by.
     fn dumped(&mut self) -> Result<(Vec<Member>, Answer), Error> {
         let request = self.numbered.framed(
-            RouteNetlinkMessage::GetLink(LinkMessage::default()),
-            NLM_F_DUMP,
+            &RouteNetlinkMessage::GetLink(LinkMessage::default()),
+            flags::DUMP,
         );
         atomos_syscall::net::sendto(
             &self.requests,
@@ -279,7 +259,10 @@ impl Rtnetlink {
     }
 
     /// One datagram of the answer `answer` read, each link it says added to
-    /// `members`: whether the answer continues.
+    /// `members`: whether the answer continues. A link whose message cannot
+    /// be read -- a bond member's data that does not hold together among
+    /// them -- refuses the answer, as the route family's reader refuses it
+    /// for every reader alike.
     fn read(&mut self, answer: &mut Answer, members: &mut Vec<Member>) -> Result<Heard, Error> {
         let size = self.received()?;
         answer
@@ -329,8 +312,10 @@ mod tests {
     use std::path::Path;
     use std::time::Instant;
 
-    use atomos_netlink::{
-        InfoBondPort, InfoPortData, LinkAttribute, LinkInfo, LinkMessage, RouteNetlinkMessage,
+    use atomos_netlink::Payload as _;
+    use atomos_netlink::attributes::Writer;
+    use atomos_netlink::route::{
+        LinkMessage, RouteMessage, RouteNetlinkMessage, bond_port, link_attribute, link_information,
     };
 
     use super::{Links, Member, unheld, waited};
@@ -618,42 +603,124 @@ mod tests {
         );
     }
 
+    /// A link's message of `index`, its attributes as `write` writes them.
+    fn link(index: u32, write: impl FnOnce(&mut Writer)) -> LinkMessage {
+        let mut writer = Writer::new();
+        write(&mut writer);
+        LinkMessage {
+            index,
+            attributes: writer.bytes().expect("written").into_vec(),
+            ..LinkMessage::default()
+        }
+    }
+
     #[test]
     fn a_member_is_read_from_what_the_kernel_says_of_a_link() {
-        let mut message = LinkMessage::default();
-        message.header.index = 6;
-        message.attributes = vec![
-            LinkAttribute::IfName("eth6".to_owned()),
-            LinkAttribute::Controller(4),
-            LinkAttribute::LinkInfo(vec![
-                LinkInfo::PortKind(atomos_netlink::InfoPortKind::Bond),
-                LinkInfo::PortData(InfoPortData::BondPort(vec![
-                    InfoBondPort::LinkFailureCount(0),
-                    InfoBondPort::PermHwaddr(SECOND.to_vec()),
-                ])),
-            ]),
-            LinkAttribute::Mtu(1500),
-        ];
-        assert_eq!(Member::of(&message), member(6, Some(4), Some(SECOND)));
+        let mut port = Writer::new();
+        // IFLA_BOND_SLAVE_LINK_FAILURE_COUNT beside the address.
+        port.u32(3, 0).put(bond_port::PERMANENT_ADDRESS, &SECOND);
+        let port = port.bytes().expect("written");
+        let message = link(6, |writer| {
+            // The link's own kind beside its port's, which the member's
+            // reading passes over.
+            let mut information = Writer::new();
+            information
+                .string(link_information::KIND, "veth")
+                .string(link_information::PORT_KIND, "bond")
+                .put(link_information::PORT_DATA, &port);
+            writer
+                .string(link_attribute::NAME, "eth6")
+                .u32(link_attribute::MASTER, 4)
+                .put(
+                    link_attribute::INFORMATION,
+                    &information.bytes().expect("written"),
+                )
+                .u32(link_attribute::MTU, 1500);
+        });
+        assert_eq!(Member::of(&message), Some(member(6, Some(4), Some(SECOND))));
         // A link told by a message of route netlink, and none by another.
         assert_eq!(
             Member::told(&RouteNetlinkMessage::NewLink(message)),
             Some(member(6, Some(4), Some(SECOND)))
         );
         assert_eq!(
-            Member::told(&RouteNetlinkMessage::NewRoute(
-                atomos_netlink::RouteMessage::default()
-            )),
+            Member::told(&RouteNetlinkMessage::NewRoute(RouteMessage::default())),
             None
         );
         // A link of no bond: no master, no address held.
-        let mut alone = LinkMessage::default();
-        alone.header.index = 3;
-        alone.attributes = vec![
-            LinkAttribute::IfName("eth3".to_owned()),
-            LinkAttribute::Controller(0),
-            LinkAttribute::LinkInfo(vec![LinkInfo::PortData(InfoPortData::Other(vec![1]))]),
-        ];
-        assert_eq!(Member::of(&alone), member(3, None, None));
+        let alone = link(3, |writer| {
+            let mut information = Writer::new();
+            information.put(link_information::PORT_DATA, &[1]);
+            writer
+                .string(link_attribute::NAME, "eth3")
+                .u32(link_attribute::MASTER, 0)
+                .put(
+                    link_attribute::INFORMATION,
+                    &information.bytes().expect("written"),
+                );
+        });
+        assert_eq!(Member::of(&alone), Some(member(3, None, None)));
+        // A named link whose bond member's data does not hold together is
+        // no member.
+        let broken = link(7, |writer| {
+            let mut information = Writer::new();
+            information
+                .string(link_information::PORT_KIND, "bond")
+                .put(link_information::PORT_DATA, &[9, 0, 4, 0]);
+            writer.string(link_attribute::NAME, "eth7").put(
+                link_attribute::INFORMATION,
+                &information.bytes().expect("written"),
+            );
+        });
+        assert_eq!(Member::of(&broken), None);
+    }
+
+    /// Verifies: REQ-FIREWALL-214, REQ-NETLINK-4. Technique: boundary. Oracle: specification.
+    /// A link of the dump whose bond member's data does not hold together
+    /// refuses the answer as one that cannot be read, never read as a link
+    /// no bond holds.
+    #[test]
+    fn a_link_that_cannot_be_read_as_a_member_refuses_the_dump() {
+        let (requests, kernel) =
+            std::os::unix::net::UnixDatagram::pair().expect("a pair of sockets");
+        let mut links = super::Rtnetlink {
+            announcements: std::fs::File::open("/dev/null").expect("/dev/null").into(),
+            requests: requests.into(),
+            numbered: atomos_netlink::Requests::default(),
+            buffer: Vec::new(),
+        };
+        let request = atomos_netlink::Requests::default().framed(
+            &RouteNetlinkMessage::GetLink(LinkMessage::default()),
+            atomos_netlink::flags::DUMP,
+        );
+        let broken = link(7, |writer| {
+            let mut information = Writer::new();
+            information
+                .string(link_information::PORT_KIND, "bond")
+                .put(link_information::PORT_DATA, &[9, 0, 4, 0]);
+            writer.string(link_attribute::NAME, "eth7").put(
+                link_attribute::INFORMATION,
+                &information.bytes().expect("written"),
+            );
+        });
+        let told = RouteNetlinkMessage::NewLink(broken);
+        let mut payload = atomos_netlink::Buffer::new();
+        told.write(&mut payload);
+        let datagram = atomos_netlink::frame(
+            told.message_type(),
+            atomos_netlink::flags::MULTIPART,
+            request.sequence(),
+            &payload,
+        );
+        kernel.send(&datagram).expect("answered");
+        let mut members = Vec::new();
+        let read = links.read(&mut request.answer(), &mut members);
+        assert!(
+            matches!(
+                read,
+                Err(super::Error::Answer(atomos_netlink::Error::Undecodable))
+            ),
+            "{read:?}"
+        );
     }
 }

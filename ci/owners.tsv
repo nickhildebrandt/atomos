@@ -550,3 +550,6 @@ crate	liblzma-sys	liblzma	-	liblzma's binding, reached only through liblzma, the
 crate	zstd-safe	zstd	-	libzstd's safe layer, reached only through zstd, the crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
 crate	zstd-sys	zstd-safe	-	libzstd's binding, reached only through zstd-safe, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
 crate	libz-sys	flate2	-	zlib's binding, Debian's zlib (decision 0039), reached only through flate2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
+crate	netlink-packet-core	-	-	one netlink layer: netlink's framing and every family's messages atomos speaks are atomos-netlink's own, the route family's and the sockets' diagnostics' among them (decision 0312; the owner, 2026-12-27, D-20261227-1953; D-20261226-2153)
+crate	netlink-packet-route	-	-	one netlink layer: netlink's framing and every family's messages atomos speaks are atomos-netlink's own, the route family's and the sockets' diagnostics' among them (decision 0312; the owner, 2026-12-27, D-20261227-1953; D-20261226-2153)
+crate	netlink-packet-sock-diag	-	-	one netlink layer: netlink's framing and every family's messages atomos speaks are atomos-netlink's own, the route family's and the sockets' diagnostics' among them (decision 0312; the owner, 2026-12-27, D-20261227-1953; D-20261226-2153)

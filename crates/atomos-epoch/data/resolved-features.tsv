@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	214c2b3c785acc6a
+inputs	0ce47b39da059c57
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -443,7 +443,7 @@ workspace	libz-sys 1.1.33	-
 workspace	linebender_resource_handle 0.1.1	std
 workspace	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 workspace	lock_api 0.4.14	atomic_usize,default
-workspace	log 0.4.34	alloc,std
+workspace	log 0.4.34	-
 workspace	markup5ever 0.39.0	-
 workspace	mbox 0.7.1	default,stable_deref_trait,std
 workspace	mdbook-core 0.5.4	-
@@ -459,9 +459,6 @@ workspace	miniz_oxide 0.8.9	default,simd,simd-adler32,with-alloc
 workspace	miniz_oxide 0.9.1	default,simd,simd-adler32,with-alloc
 workspace	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
 workspace	muldiv 1.0.1	-
-workspace	netlink-packet-core 0.9.0	-
-workspace	netlink-packet-route 0.34.0	-
-workspace	netlink-packet-sock-diag 0.5.0	-
 workspace	new_debug_unreachable 1.0.6	-
 workspace	num-derive 0.4.2	-
 workspace	num-integer 0.1.47	i128
@@ -596,8 +593,6 @@ workspace	xkbcommon 0.9.0	-
 workspace	xkeysym 0.2.1	-
 workspace	yoke 0.8.4	alloc,default,derive,zerofrom
 workspace	yoke-derive 0.8.4	-
-workspace	zerocopy 0.8.66	derive,zerocopy-derive
-workspace	zerocopy-derive 0.8.66	-
 workspace	zerofrom 0.1.8	alloc,derive
 workspace	zerofrom-derive 0.1.8	-
 workspace	zeroize 1.9.2	alloc,default,zeroize_derive
@@ -1046,7 +1041,7 @@ workspace-tests	libz-sys 1.1.33	-
 workspace-tests	linebender_resource_handle 0.1.1	std
 workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,io_uring,ioctl,landlock,net,netlink,no_std,prctl,ptrace,std,xdp
 workspace-tests	lock_api 0.4.14	atomic_usize,default
-workspace-tests	log 0.4.34	alloc,std
+workspace-tests	log 0.4.34	-
 workspace-tests	markup5ever 0.39.0	-
 workspace-tests	mbox 0.7.1	default,stable_deref_trait,std
 workspace-tests	mdbook-core 0.5.4	-
@@ -1062,9 +1057,6 @@ workspace-tests	miniz_oxide 0.8.9	default,simd,simd-adler32,with-alloc
 workspace-tests	miniz_oxide 0.9.1	default,simd,simd-adler32,with-alloc
 workspace-tests	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
 workspace-tests	muldiv 1.0.1	-
-workspace-tests	netlink-packet-core 0.9.0	-
-workspace-tests	netlink-packet-route 0.34.0	-
-workspace-tests	netlink-packet-sock-diag 0.5.0	-
 workspace-tests	new_debug_unreachable 1.0.6	-
 workspace-tests	num-derive 0.4.2	-
 workspace-tests	num-integer 0.1.47	i128
@@ -1545,7 +1537,7 @@ release	liblzma-sys 0.4.9	bindgen
 release	libz-sys 1.1.33	-
 release	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 release	lock_api 0.4.14	atomic_usize,default
-release	log 0.4.34	alloc,std
+release	log 0.4.34	-
 release	markup5ever 0.39.0	-
 release	mdbook-core 0.5.4	-
 release	mdbook-driver 0.5.4	search
@@ -1560,9 +1552,6 @@ release	miniz_oxide 0.8.9	default,simd,simd-adler32,with-alloc
 release	miniz_oxide 0.9.1	default,simd,simd-adler32,with-alloc
 release	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
 release	muldiv 1.0.1	-
-release	netlink-packet-core 0.9.0	-
-release	netlink-packet-route 0.34.0	-
-release	netlink-packet-sock-diag 0.5.0	-
 release	new_debug_unreachable 1.0.6	-
 release	num-integer 0.1.47	i128
 release	num-modular 0.6.5	-
@@ -1676,8 +1665,6 @@ release	winnow 1.0.5	-
 release	winnow 1.0.5	alloc,ascii,binary,default,parser,std
 release	yoke 0.8.4	alloc,default,derive,zerofrom
 release	yoke-derive 0.8.4	-
-release	zerocopy 0.8.66	derive,zerocopy-derive
-release	zerocopy-derive 0.8.66	-
 release	zerofrom 0.1.8	alloc,derive
 release	zerofrom-derive 0.1.8	-
 release	zeroize 1.9.2	alloc,default
@@ -1845,11 +1832,7 @@ atomos-cli	liblzma 0.4.8	bindgen,default
 atomos-cli	liblzma-sys 0.4.9	bindgen
 atomos-cli	libz-sys 1.1.33	-
 atomos-cli	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
-atomos-cli	log 0.4.34	alloc,std
 atomos-cli	memchr 2.8.3	alloc,default,std
-atomos-cli	netlink-packet-core 0.9.0	-
-atomos-cli	netlink-packet-route 0.34.0	-
-atomos-cli	netlink-packet-sock-diag 0.5.0	-
 atomos-cli	once_cell 1.21.4	alloc,default,race,std
 atomos-cli	pin-project-lite 0.2.19	-
 atomos-cli	pkg-config 0.3.34	-
@@ -1867,7 +1850,7 @@ atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
 atomos-cli	smallvec 1.16.7	const_generics,const_new,union
 atomos-cli	strsim 0.11.1	-
-atomos-cli	syn 2.0.119	clone-impls,default,derive,full,parsing,printing,proc-macro
+atomos-cli	syn 2.0.119	clone-impls,derive,parsing,printing,proc-macro
 atomos-cli	syn 3.0.10	clone-impls,default,derive,full,parsing,printing,proc-macro
 atomos-cli	thiserror 2.0.21	default,std
 atomos-cli	thiserror-impl 2.0.21	-
@@ -1888,8 +1871,6 @@ atomos-cli	wayland-scanner 0.31.11	-
 atomos-cli	wayland-server 0.31.14	-
 atomos-cli	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
 atomos-cli	winnow 1.0.5	-
-atomos-cli	zerocopy 0.8.66	derive,zerocopy-derive
-atomos-cli	zerocopy-derive 0.8.66	-
 atomos-cli	zeroize 1.9.2	alloc,default
 atomos-cli	zmij 1.0.23	-
 atomos-cli	zstd 0.14.5	pkg-config
@@ -2104,7 +2085,7 @@ atomos-manual-build	liblzma-sys 0.4.9	bindgen
 atomos-manual-build	libz-sys 1.1.33	-
 atomos-manual-build	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 atomos-manual-build	lock_api 0.4.14	atomic_usize,default
-atomos-manual-build	log 0.4.34	alloc,std
+atomos-manual-build	log 0.4.34	-
 atomos-manual-build	markup5ever 0.39.0	-
 atomos-manual-build	mdbook-core 0.5.4	-
 atomos-manual-build	mdbook-driver 0.5.4	search
@@ -2117,9 +2098,6 @@ atomos-manual-build	memchr 2.8.3	alloc,default,std
 atomos-manual-build	miniz_oxide 0.8.9	default,simd,simd-adler32,with-alloc
 atomos-manual-build	miniz_oxide 0.9.1	default,simd,simd-adler32,with-alloc
 atomos-manual-build	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
-atomos-manual-build	netlink-packet-core 0.9.0	-
-atomos-manual-build	netlink-packet-route 0.34.0	-
-atomos-manual-build	netlink-packet-sock-diag 0.5.0	-
 atomos-manual-build	new_debug_unreachable 1.0.6	-
 atomos-manual-build	num-modular 0.6.5	-
 atomos-manual-build	num-order 1.2.0	default
@@ -2203,8 +2181,6 @@ atomos-manual-build	wayland-server 0.31.14	-
 atomos-manual-build	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
 atomos-manual-build	web_atoms 0.2.6	-
 atomos-manual-build	winnow 1.0.5	-
-atomos-manual-build	zerocopy 0.8.66	derive,zerocopy-derive
-atomos-manual-build	zerocopy-derive 0.8.66	-
 atomos-manual-build	zeroize 1.9.2	alloc,default
 atomos-manual-build	zmij 1.0.23	-
 atomos-manual-build	zstd 0.14.5	pkg-config
