@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike"
+description = "The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike -- and the one reader of Google's listing of Chromium's releases"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,9 +15,15 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# Google's listing of Chromium's releases is JSON (`chromiumdash`), read
+# by the workspace's one JSON library, whose error says the kind of a
+# listing's fault in the one wording of JSON's faults (decision 0200).
+atomos-json = { workspace = true }
 # The day a release came out and the day it is due, as civil dates: the
 # workspace's one library of time (decision 0200, Q3).
 jiff = { workspace = true }
+# The listing's entries, read by their fields (`chromiumdash`).
+serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
