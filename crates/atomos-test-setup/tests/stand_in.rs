@@ -689,6 +689,85 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
     );
 }
 
+/// Verifies: REQ-TPM-22, REQ-TPM-23. Technique: state transition -- every
+/// index defined and the minimum counted part of the way, the record never
+/// written, as a restart at the first start leaves a lay it cut off; then
+/// finished. Oracle: specification: the next run finishes the lay as
+/// Setup's act asked again does -- the minimum counted to the installed
+/// day, the record written -- and says so; the run after finds it
+/// installed and lays nothing.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_lay_a_restart_cut_off_is_finished_at_the_next_start() {
+    let directory = atomos_testkit::shallow::directory("test-setup-cut").expect("a directory");
+    let tpm = machine(directory.path());
+    let device = || Device::Emulator { port: tpm.port() };
+    // Cut off while it counted: every index defined, the minimum counted to
+    // 2 of 5, the record never written.
+    let mut opened = Tpm::open(device()).expect("the TPM");
+    let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
+    let pcr_7 = opened.pcrs(&[7]).expect("PCR 7")[0];
+    let policy = atomos_tpm::nv::proven_policy(&pcr_7);
+    for index in NvIndex::ALL {
+        let policy: &[u8] = if index.policed() { &policy } else { &[] };
+        atomos_tpm::nv::define(&mut opened, &parent, index, policy).expect("defined");
+    }
+    for _ in 0..2 {
+        atomos_tpm::nv::increment(&mut opened, &parent, atomos_tpm_model::Counter::Minimum)
+            .expect("counted");
+    }
+    drop(opened);
+    let mut said = Vec::new();
+    run(
+        device(),
+        &["nv".to_owned(), "5".to_owned()],
+        &mut |priority, line| {
+            said.push((priority, line));
+        },
+    )
+    .expect("finished");
+    assert_eq!(
+        said,
+        vec![(
+            Priority::Info,
+            "atomos's NV indices are defined as Setup defines them, a lay a restart cut off \
+             finished: the minimum counted to 5, the record of the last version marked good at 5"
+                .to_owned()
+        )]
+    );
+    let mut opened = Tpm::open(device()).expect("the TPM");
+    let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
+    for (index, policy) in [(NvIndex::Minimum, &[][..]), (NvIndex::Proven, &policy[..])] {
+        assert_eq!(
+            atomos_tpm::nv::held(&mut opened, &parent, index, policy).expect("read"),
+            Held::Written(5),
+            "{index}"
+        );
+    }
+    drop(opened);
+    // Finished, it is installed: the next run lays nothing.
+    let mut again = Vec::new();
+    run(
+        device(),
+        &["nv".to_owned(), "9".to_owned()],
+        &mut |priority, line| {
+            again.push((priority, line));
+        },
+    )
+    .expect("nothing laid");
+    assert_eq!(
+        again,
+        vec![(
+            Priority::Info,
+            format!(
+                "the TPM holds an index at the handle of {}: the machine is installed already, \
+                 and nothing is laid again",
+                NvIndex::Minimum
+            )
+        )]
+    );
+}
+
 /// Verifies: REQ-TPM-22. Technique: state transition -- written, lowered,
 /// written back. Oracle: specification: the breaker's `lower` keeps the
 /// record's count and writes it one lower, under its write policy, PCR 7
