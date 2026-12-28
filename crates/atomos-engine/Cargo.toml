@@ -113,6 +113,10 @@ atomos-ecosystem = { workspace = true }
 # counters: the one reader of ELF (roadmap M15.62).
 atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
+# A lifted sysctl.d(5) key's glob matched against the kernel's parameters
+# as systemd-sysctl matches it: the one matcher of shell patterns (roadmap
+# M0.560).
+atomos-fnmatch = { workspace = true }
 # The graph the edges a tree's files draw go into, by their relation and
 # strength (decision 0264); and the order of a build's steps: their edges a
 # graph of the one dependency model's, its urgency carried back and its list

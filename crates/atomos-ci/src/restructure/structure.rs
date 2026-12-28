@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 
 use atomos_cargo_workspace::manifest::PLACE;
+use atomos_fnmatch::Flags;
 
 use super::map::Map;
 use super::text::Rewriter;
@@ -25,6 +26,10 @@ pub const GLOBS: [&str; 3] = [
     "crates/*/*/atomos-*",
     "crates/*/*/*/atomos-*",
 ];
+
+/// How Cargo's `glob` reads a member's pattern, a name at a time: no
+/// wildcard takes a `/`, and a backslash is a character.
+const MEMBERS: Flags = Flags::PATHNAME.union(Flags::NOESCAPE);
 
 /// The section of a member's manifest that declares its place, beside the
 /// facts of its program, which stay.
@@ -49,7 +54,11 @@ pub fn moved(tree: &Tree, map: &Map) -> Tree {
         .collect();
     let members: Vec<&str> = GLOBS
         .into_iter()
-        .filter(|glob| manifests.iter().any(|directory| globbed(glob, directory)))
+        .filter(|glob| {
+            manifests
+                .iter()
+                .any(|directory| atomos_fnmatch::matches(glob, directory, MEMBERS))
+        })
         .collect();
     tree.iter()
         .map(|(path, entry)| {
@@ -69,18 +78,6 @@ pub fn moved(tree: &Tree, map: &Map) -> Tree {
             (after, entry)
         })
         .collect()
-}
-
-/// Whether the glob `glob` -- each component a name, or a name's beginning
-/// ended by `*` -- finds `directory`.
-fn globbed(glob: &str, directory: &str) -> bool {
-    let globs: Vec<&str> = glob.split('/').collect();
-    let names: Vec<&str> = directory.split('/').collect();
-    globs.len() == names.len()
-        && globs.iter().zip(&names).all(|(glob, name)| {
-            glob.strip_suffix('*')
-                .map_or(glob == name, |beginning| name.starts_with(beginning))
-        })
 }
 
 /// `tree`, moved by `map`, moved back: the inverse of [`moved`] but for
