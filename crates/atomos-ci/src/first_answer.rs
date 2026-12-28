@@ -701,7 +701,7 @@ pub fn said_failed(tests: &[Judged], run: &str, directory: &Path, root: &Path) -
                 );
             };
             let chosen = matches!(
-                rerun::start_of(directory, root, name, None),
+                rerun::start_of(directory, root, name, (None, None)),
                 Err(rerun::Unfound::Programs { .. })
             )
             .then(|| {
