@@ -28,6 +28,7 @@ use crate::acceptance::building::{
     enrolled_firmware, its_raw_disk, laying, on_what_it_needs, output, started_from,
 };
 use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
+use crate::acceptance::keyring_order;
 use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, ISP_PASSWORD, OPERATORS_TESTS_OF_THE_CLOCK, ROOT_READS_THE_JOURNAL,
@@ -806,6 +807,9 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     });
     let own = vaulted_built(&at, &configuration);
     its_raw_disk(&at);
+    // What says how its systemd ordered the keyring, which a person opens
+    // (decision 0327 as amended 2026-12-28).
+    laying(&at, &configuration, &keyring_order::order_asked_laid());
 
     // A provider that asks for MS-CHAPv1 first, which no machine may agree
     // to: declined, and CHAP taken, which the machine asks for before PAP
@@ -858,6 +862,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         &["TESTD summary", "Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
+    keyring_order::ordered(&machine, "the keyring a person opens");
     for claim in [
         "vault:held_open/passphrase",
         "vault:opened_by/passphrase",

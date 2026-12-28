@@ -87,8 +87,8 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
          PrivateUsers=yes\nPrivatePIDs=yes\n",
         // A /run of its own, in which the manager's private socket is not.
         "TemporaryFileSystem=/run\n",
-        "BindReadOnlyPaths=/run/systemd/notify\nBindReadOnlyPaths=-/run/dbus\n\
-         BindReadOnlyPaths=-/run/systemd/sessions\nBindReadOnlyPaths=-/run/systemd/users\n",
+        "BindReadOnlyPaths=/run/systemd/notify\nBindReadOnlyPaths=/run/dbus\n\
+         BindReadOnlyPaths=/run/systemd/sessions\nBindReadOnlyPaths=/run/systemd/users\n",
         "CapabilityBoundingSet=\n",
         "PrivateDevices=yes\n",
         "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
