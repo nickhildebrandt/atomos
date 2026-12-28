@@ -263,7 +263,6 @@ fn own(name: &str, carries: Vec<Prefix>) -> Declared {
         way_out: false,
         place: None,
         gateway: None,
-        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     }

@@ -35,9 +35,13 @@
 //! `ntske/1` agreed by ALPN, which judges a certificate's dates by the
 //! image's [`Dates`] while the clock is not set, and the exporter its keys
 //! come from ([`Stream::exported`]); and its server ([`NtsServer`]), which
-//! requires `ntske/1`. And the machine's own OpenSSL configuration
-//! ([`system`]), which holds every other program that speaks TLS through
-//! OpenSSL to the same version, suites and groups.
+//! requires `ntske/1`. And the server of DNS over TLS ([`ResolverServer`],
+//! RFC 7858), which agrees `dot` where a client offers it, and its client
+//! ([`ResolverClient`]), which trusts the roots it is given alone and judges
+//! a certificate's dates by the image's [`Dates`] as an [`NtsClient`] does.
+//! And the machine's own OpenSSL configuration ([`system`]), which holds
+//! every other program that speaks TLS through OpenSSL to the same version,
+//! suites and groups.
 //!
 //! A peer that offers nothing its profile agrees is refused, and the
 //! refusal says what it lacked and the declared exception that would let it
@@ -63,6 +67,7 @@ mod mutual;
 pub mod nonblocking;
 mod nts;
 mod pinning;
+mod resolver;
 pub mod revocation;
 mod server;
 mod stream;
@@ -93,6 +98,7 @@ pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use exceptions::{EXCEPTIONS, Exceptions, Unread};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
+pub use resolver::{DOT_PROTOCOL, ResolverClient, ResolverServer};
 pub use server::Server;
 pub use stream::Stream;
 pub use uninterrupted::{Clock, Monotonic, Socket, Uninterrupted};

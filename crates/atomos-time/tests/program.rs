@@ -75,6 +75,7 @@ fn a_written_configuration_is_checked_as_the_service_reads_it() {
         ],
         hypervisor: None,
         epoch: 1_765_843_200,
+        names_over_tls: None,
     };
     std::fs::write(&context.configuration, configuration.written()).expect("written");
     let mut journal = Recording::default();
@@ -661,6 +662,7 @@ fn the_steerer_answers_the_owner_of_the_socket_at_its_path_alone() {
             servers: Vec::new(),
             hypervisor: None,
             epoch: 1_700_000_000,
+            names_over_tls: None,
         };
         std::fs::write(&context.configuration, configuration.written()).expect("written");
         let bound = directory.path().join("bound");
@@ -802,6 +804,7 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
         servers: Vec::new(),
         hypervisor: None,
         epoch: 1_765_843_200,
+        names_over_tls: None,
     };
     std::fs::write(&context.configuration, configuration.written()).expect("written");
     // What systemd handed could not be taken.
@@ -914,6 +917,7 @@ fn the_steerer_takes_the_floor_the_tpm_s_record_holds_as_it_starts() {
         servers: Vec::new(),
         hypervisor: None,
         epoch: image,
+        names_over_tls: None,
     };
     std::fs::write(&context.configuration, configuration.written()).expect("written");
     let vouched: i64 = 1_799_000_000;

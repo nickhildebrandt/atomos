@@ -903,7 +903,7 @@ impl Prover<'_> {
                 )?,
             None => back,
         };
-        let flags: &[(u128, &str)] = if way.protocol == protocols::TCP {
+        let answers: &[(u128, &str)] = if way.protocol == protocols::TCP {
             &[
                 (SYN_ACK, "the answer to its first packet"),
                 (ACK, "an answer on its connection"),
@@ -911,26 +911,34 @@ impl Prover<'_> {
         } else {
             &[(0, "an answer on its connection")]
         };
-        for (flags, what) in flags {
-            let class = back
-                .clone()
-                .narrowed(Dimension::Flags, &point(Dimension::Flags, *flags))?;
-            let outcomes = self.evaluation.sending(&class, Load::Within)?;
-            *classes += outcomes.len();
-            if let Some(refused) = outcomes
-                .iter()
-                .find(|outcome| outcome.fate != Fate::Accepted)
-            {
-                return Ok(Some(Finding {
-                    property: Property::WayIn,
-                    what: format!("{what} of {} does not leave", way.because),
-                    packet: refused.class.packet(self.space).to_string(),
-                    decided: self.evaluation.decision(refused).to_string(),
-                    assumed: self.evaluation.assumed(&refused.trail),
-                }));
-            }
-        }
-        Ok(None)
+        // Every answer in one class, walked once: a rule that tells the
+        // answer to the first packet from those on its connection -- a
+        // flag's match -- splits it where it does, and nowhere else.
+        let parts: Vec<Atoms> = answers
+            .iter()
+            .map(|(flags, _)| point(Dimension::Flags, *flags))
+            .collect();
+        let flags: Vec<Interval> = answers
+            .iter()
+            .map(|(flags, _)| Interval::of(*flags))
+            .collect();
+        let class = back.narrowed(Dimension::Flags, &self.covering(Dimension::Flags, &flags))?;
+        let outcomes = self.evaluation.sending(&class, Load::Within)?;
+        *classes += outcomes.len();
+        let Some((index, refused, held)) = first_refused(&outcomes, Dimension::Flags, &parts)?
+        else {
+            return Ok(None);
+        };
+        let Some((_, what)) = answers.get(index) else {
+            return Ok(None);
+        };
+        Ok(Some(Finding {
+            property: Property::WayIn,
+            what: format!("{what} of {} does not leave", way.because),
+            packet: held.packet(self.space).to_string(),
+            decided: self.evaluation.decision(refused).to_string(),
+            assumed: self.evaluation.assumed(&refused.trail),
+        }))
     }
 
     /// V6: every IPv6 packet that arrives on an interface the plan does not
@@ -1191,6 +1199,36 @@ impl Prover<'_> {
         }
         pairs
     }
+}
+
+/// The first of `parts` -- atoms of `dimension`, in their order -- that a
+/// refused outcome of `outcomes` holds packets of: its index, the first
+/// such outcome, and that outcome's packets held to it. How V2's way back
+/// names the answer that does not leave after walking every answer in one
+/// class: the same finding, and the same packet, as walking each part alone
+/// in order and taking its first refusal (decision 0309).
+///
+/// # Errors
+///
+/// [`Inconsistent`] where a part is of another space than the outcomes'
+/// classes.
+pub fn first_refused<'o>(
+    outcomes: &'o [Outcome],
+    dimension: Dimension,
+    parts: &[Atoms],
+) -> Result<Option<(usize, &'o Outcome, Class)>, Inconsistent> {
+    for (index, part) in parts.iter().enumerate() {
+        for refused in outcomes
+            .iter()
+            .filter(|outcome| outcome.fate != Fate::Accepted)
+        {
+            let held = refused.class.clone().narrowed(dimension, part)?;
+            if !held.is_empty() {
+                return Ok(Some((index, refused, held)));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// `class` narrowed to what is new from its point of view on: IPv4, its

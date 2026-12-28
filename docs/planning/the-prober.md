@@ -176,7 +176,8 @@ command, and reads what the login shows before its prompt for the machine's
 greeting (`identity:greeting`, roadmap M18.55).
 
 **The daemon's own TLS checker** (Q-249) audits every TLS server the machine
-runs -- each site, the keys of its clock -- from the network a client meets
+runs -- each site, the keys of its clock, its resolver over TLS -- from the
+network a client meets
 it on (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)):
 a handful of handshakes, well under a second a server, where `testssl.sh`
 took about forty seconds a site.

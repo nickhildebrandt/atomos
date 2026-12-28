@@ -80,6 +80,7 @@ pub mod printd;
 pub mod realtime;
 pub mod reflect;
 pub mod resident;
+pub mod resolver_tls;
 pub mod revocation;
 pub mod search;
 pub mod search_feed;
@@ -389,6 +390,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-resident",
         messages: resident::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-resolver-tls",
+        messages: resolver_tls::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

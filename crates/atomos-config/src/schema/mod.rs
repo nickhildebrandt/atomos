@@ -738,12 +738,16 @@ impl Config {
     /// against the root's keys (the owner's answer of 2026-12-22, item 11.8,
     /// amending Q-053: the newest rules win, STD-SEC-59 and Q-634); the
     /// project's names it asks of the project's resolvers
-    /// ([`Self::project_zones`]). Each reader matches every variant of
-    /// [`dns::Resolution`] -- the profiles' resolvers
-    /// ([`Self::profile_resolver`]) and what goes by the resolvers its own
-    /// resolver forwards to ([`Self::forwards_to`]) among them. Every other
-    /// machine asks what its networks name, and one they name nothing asks
-    /// nobody.
+    /// ([`Self::project_zones`]). A machine on a network a machine of its
+    /// project runs, that names no resolvers and runs no network, asks the
+    /// project's resolvers through a resolver of its own, over TLS under
+    /// their names ([`Self::project_resolvers`]; Q-634, D-20261224-0545),
+    /// whatever its address there -- where every network that tells it a
+    /// resolver is the project's: one that a network of somebody else's
+    /// hands a resolver asks that one, as it did. Each reader matches every variant of
+    /// [`dns::Resolution`] -- what goes by the resolvers its own resolver
+    /// forwards to ([`Self::forwards_to`]) among them. Every other machine
+    /// asks what its networks name, and one they name nothing asks nobody.
     #[must_use]
     pub fn resolution(&self) -> dns::Resolution<'_> {
         if let Some(block) = &self.dns {
@@ -752,12 +756,35 @@ impl Config {
         if self.resolves_for_a_network() {
             return dns::Resolution::Local(dns::Forwarding::Alone);
         }
-        let told = self.networks.iter().any(|network| {
-            matches!(
-                network.told(),
-                dns::Told::Handed | dns::Told::ByItsProvider(_)
-            )
-        });
+        // Every network that hands it a resolver to ask, the project's:
+        // none hands it one of somebody else's, which it would no longer
+        // ask. A network it is on at a fixed address tells it its provider
+        // (`Told::ByItsProvider`) only where the project runs it. A machine
+        // of the project that runs several of its networks is said once, on
+        // the first, the rest its `also`.
+        let run_by_the_project = |network: &Network| {
+            network.named_by.is_some()
+                || self
+                    .networks
+                    .iter()
+                    .filter_map(|other| other.named_by.as_ref())
+                    .any(|runs| runs.also.contains(&network.name.value))
+        };
+        let project_s = self
+            .networks
+            .iter()
+            .filter(|network| matches!(network.told(), dns::Told::Handed))
+            .all(run_by_the_project);
+        if !self.project_resolvers().is_empty() && project_s {
+            return dns::Resolution::Local(dns::Forwarding::Project);
+        }
+        // A network of somebody else's that hands it one: asked as told. A
+        // network the project runs beside it tells it nothing of its own
+        // here -- its provider's name over TLS comes with M3.196.
+        let told = self
+            .networks
+            .iter()
+            .any(|network| matches!(network.told(), dns::Told::Handed));
         if told {
             dns::Resolution::Assigned
         } else {
@@ -773,7 +800,7 @@ impl Config {
     pub fn forwards_to(&self) -> Option<&Spanned<dns::Dns>> {
         match self.resolution() {
             dns::Resolution::Local(dns::Forwarding::Upstream(block)) => Some(block),
-            dns::Resolution::Local(dns::Forwarding::Alone)
+            dns::Resolution::Local(dns::Forwarding::Alone | dns::Forwarding::Project)
             | dns::Resolution::Assigned
             | dns::Resolution::Absent => None,
         }
@@ -816,25 +843,25 @@ impl Config {
         // runs, with that one's resolver where it serves the network's DNS
         // (roadmap M3.172): told on the first of its networks alone, and
         // the rest named there.
-        let asked: Vec<(&Network, &str)> = self
+        let asked: Vec<(&Network, dns::ProjectResolver)> = self
             .networks
             .iter()
-            .filter_map(|network| Some((network, network.named_by.as_ref()?.resolver.as_deref()?)))
+            .filter_map(|network| Some((network, network.named_by.as_ref()?.asked()?)))
             .flat_map(|(network, resolver)| {
                 let also = network.named_by.iter().flat_map(|runs| &runs.also);
                 std::iter::once(network)
                     .chain(also.filter_map(|also| {
                         self.networks.iter().find(|other| other.name.value == *also)
                     }))
-                    .map(move |network| (network, resolver))
+                    .map(move |network| (network, resolver.clone()))
             })
             .collect();
         let mut zones: Vec<dns::ProjectZone> = Vec::new();
         if let (Some(domain), Some((first, _))) = (&self.domain, asked.first()) {
-            let mut resolvers: Vec<String> = Vec::new();
+            let mut resolvers: Vec<dns::ProjectResolver> = Vec::new();
             for (_, resolver) in &asked {
-                if !resolvers.iter().any(|known| known == resolver) {
-                    resolvers.push((*resolver).to_owned());
+                if !resolvers.contains(resolver) {
+                    resolvers.push(resolver.clone());
                 }
             }
             zones.push(dns::ProjectZone {
@@ -852,27 +879,33 @@ impl Config {
             // addresses' names alone: no zone is asked twice.
             zones.extend(reverse.into_iter().map(|zone| dns::ProjectZone {
                 zone,
-                resolvers: vec![resolver.to_owned()],
+                resolvers: vec![resolver.clone()],
                 network: network.name.value.clone(),
             }));
         }
         zones
     }
 
-    /// The resolver the backend's profile of `network` names: its
-    /// provider's address, where the machine asks the resolvers its
-    /// networks name and that one is told it beside a fixed address. None
-    /// anywhere else -- a server or a session hands its own with the
-    /// address, and a machine that runs its own resolver asks that.
+    /// The project's resolvers a machine that names none and runs no
+    /// network asks every name of ([`dns::Forwarding::Project`]): the
+    /// machine of its project that runs each network it is on and serves its
+    /// DNS (roadmap M3.172), by its address there and the name its
+    /// certificate proves over TLS, each once, in the order of the networks.
+    /// None where no machine of the project runs a network it is on and
+    /// serves its DNS.
     #[must_use]
-    pub fn profile_resolver<'a>(&self, network: &'a Network) -> Option<&'a str> {
-        match (self.resolution(), network.told()) {
-            (dns::Resolution::Assigned, dns::Told::ByItsProvider(resolver)) => Some(resolver),
-            (
-                dns::Resolution::Assigned | dns::Resolution::Absent | dns::Resolution::Local(_),
-                _,
-            ) => None,
+    pub fn project_resolvers(&self) -> Vec<dns::ProjectResolver> {
+        let mut out: Vec<dns::ProjectResolver> = Vec::new();
+        for asked in self
+            .networks
+            .iter()
+            .filter_map(|network| network.named_by.as_ref()?.asked())
+        {
+            if !out.contains(&asked) {
+                out.push(asked);
+            }
         }
+        out
     }
 
     /// The interface an access's tunnel is (Q-132): the network's own, for a
