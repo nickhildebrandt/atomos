@@ -18,6 +18,9 @@ kind = "own"
 # A module's `.modinfo` found by its name among the object's sections, by
 # the one reader of ELF (atomos-elf, a leaf as this crate is).
 atomos-elf = { workspace = true }
+# An alias matched as kmod matches it, fnmatch(3) with no flags: the one
+# matcher of shell patterns.
+atomos-fnmatch = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
