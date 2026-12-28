@@ -42,8 +42,7 @@ use atomos_journal::message::keyring::{
     KEYRING_DIAL_REFUSED, KEYRING_DIAL_UNFOLLOWED, KEYRING_DIAL_UP_AGAIN,
 };
 use atomos_serving::Backoff;
-
-use crate::secrets::Table;
+use atomos_settings::secrets::Table;
 
 /// The setting of a `PPPoE` session's profile, which its password is in.
 pub(crate) const PPPOE: &str = "pppoe";
@@ -334,9 +333,9 @@ mod tests {
     };
     use atomos_pppoe::redial::{REFUSED_FIRST, REFUSED_LONGEST, SPREAD};
     use atomos_serving::Backoff;
+    use atomos_settings::secrets;
 
     use super::{ACTIVATED, ACTIVATING, Act, Cause, DEACTIVATED, Dials};
-    use crate::secrets;
 
     const EXTERNAL: &str = "0f4e3c2a-1b2c-8d3e-9f40-112233445566";
     const OFFICE: &str = "0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff";
