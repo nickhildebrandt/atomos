@@ -100,7 +100,7 @@ pub(crate) fn unit(part: &str) -> String {
 }
 
 /// One property of a unit, as systemd says it.
-fn property(port: u16, root: &Path, unit: &str, name: &str) -> String {
+pub(crate) fn property(port: u16, root: &Path, unit: &str, name: &str) -> String {
     as_root(
         port,
         root,
@@ -1930,7 +1930,7 @@ const FAILING: &str = "50-failing.conf";
 /// from its journal line, and that starts the consoles' unit; the
 /// compositor never runs. Here the unit's program is made to fail as
 /// the session is started anew after it failed for good
-/// ([`super::desktop::a_session_that_cannot_start_gives_the_screen_to_the_consoles`]):
+/// ([`super::desktop_start::a_session_that_cannot_start_gives_the_screen_to_the_consoles`]):
 /// the compositor's own program asked to write its file where no directory
 /// is, which ends it with status 1.
 pub(crate) fn a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(

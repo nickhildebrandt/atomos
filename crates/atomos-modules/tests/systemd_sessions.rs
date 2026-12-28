@@ -646,7 +646,7 @@ fn a_program_in_front_of_a_person_sees_no_process_but_its_own() {
     // whose units always are, and never where it is not asked.
     let program = ProgramManifest {
         pids: Pids::Own,
-        stopped: atomos_program_manifest::Stopped::WithinSeconds,
+        stopped: atomos_program_manifest::Stopped::Within(std::time::Duration::from_secs(5)),
         groups: vec!["atomos-kiosk-screen".to_owned()],
         user: User::Fixed("kiosk".to_owned()),
         ..plain()

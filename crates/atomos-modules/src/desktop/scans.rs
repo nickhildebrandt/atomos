@@ -9,12 +9,13 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{Kind, Limits, Network, ProgramManifest, User};
+use atomos_program_manifest::{Kind, Limits, Network, Patience, ProgramManifest, User};
 
 use super::{ID, PART, SCANS_PART};
 use crate::account::{self, Account};
 use crate::apt;
 use crate::systemd::{self, Framing, Listening, Service};
+use crate::tries::{STOPPED, TRIED};
 
 /// The packages the scan service needs: OpenSSL, which it links -- the
 /// TLS a scanner is spoken to over, held to the key a person confirmed
@@ -91,6 +92,8 @@ pub fn scan_service() -> Service {
         groups: &atomos_scand::found::MDNS_GROUPS,
     });
     program.kind = Kind::Notify;
+    program.start_patience = Some(Patience::Tried(TRIED));
+    program.stopped = STOPPED;
     program.user = User::Fixed(SCAN_SERVICE.to_owned());
     program.netlink = true;
     // No device of the machine's: a /dev of its own, with the pseudo

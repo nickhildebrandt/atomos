@@ -24,6 +24,8 @@ RuntimeWatchdogSec=1min
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Watch the temperatures, the fans and the memory's errors
+StartLimitIntervalSec=235s
+StartLimitBurst=5
 
 [Service]
 Type=notify
@@ -31,6 +33,9 @@ Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-node-health
 Restart=on-failure
 WatchdogSec=3min
+TimeoutStopSec=5s
+TimeoutStartSec=30s
+TimeoutStartFailureMode=kill
 DynamicUser=yes
 RuntimeDirectory=atomos-node-health
 RuntimeDirectoryPreserve=restart
