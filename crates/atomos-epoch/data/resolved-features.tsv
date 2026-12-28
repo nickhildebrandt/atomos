@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	11e8d6a9a43a1283
+inputs	382a42511853ea22
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -143,6 +143,7 @@ workspace	atomos-instance-channel 0.1.0	-
 workspace	atomos-instance-listener 0.1.0	-
 workspace	atomos-intake 0.1.0	-
 workspace	atomos-intrusion-detection 0.1.0	-
+workspace	atomos-intrusion-protocols 0.1.0	-
 workspace	atomos-intrusion-rules 0.1.0	-
 workspace	atomos-ip-address 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
@@ -751,6 +752,7 @@ workspace-tests	atomos-instance-channel 0.1.0	-
 workspace-tests	atomos-instance-listener 0.1.0	-
 workspace-tests	atomos-intake 0.1.0	-
 workspace-tests	atomos-intrusion-detection 0.1.0	-
+workspace-tests	atomos-intrusion-protocols 0.1.0	-
 workspace-tests	atomos-intrusion-rules 0.1.0	-
 workspace-tests	atomos-ip-address 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
