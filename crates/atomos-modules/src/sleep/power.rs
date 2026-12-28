@@ -139,11 +139,16 @@ pub fn power() -> Service {
         watchdog: Some("120s".to_owned()),
         // Who is in front of the machine, as logind records it: what the
         // service judges a change of the profile by (decision 0202 as
-        // amended 2026-12-23).
+        // amended 2026-12-23). Never left out: systemd's own tmpfiles make
+        // both directories at every start, before `sysinit.target`, which
+        // the service comes after (decision 0327 as amended 2026-12-28).
         own_run: Some(
             atomos_program_manifest::SESSION_RECORDS
                 .into_iter()
-                .map(Shown::read)
+                .map(|path| Shown {
+                    needed: true,
+                    ..Shown::read(path)
+                })
                 .collect(),
         ),
         ..ProgramManifest::new(

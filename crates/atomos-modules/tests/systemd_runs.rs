@@ -926,7 +926,9 @@ fn of_root(case: Root, kind: Kind) -> ProgramManifest {
 /// open a local socket sees a `/run` of its own whatever its caller says,
 /// in which the manager's sockets are not: the notify socket shown where
 /// systemd waits for it to say it is ready, the bus's directory where its
-/// case acts on the manager over the bus, and said why in its unit; and it
+/// case acts on the manager over the bus -- bound always, never left out
+/// where it is not there yet (decision 0327 as amended 2026-12-28) -- and
+/// said why in its unit; and it
 /// runs in a user namespace of its own, but where it reads ZFS's datasets.
 /// Technique: equivalence partitioning over the cases (local socket and
 /// the bus, local socket alone, none) and the kinds (notify, simple), with
@@ -947,7 +949,7 @@ fn a_case_of_root_s_with_a_local_socket_sees_a_run_of_its_own_whatever_its_calle
     );
     assert_eq!(
         values_of(&keyring, "BindReadOnlyPaths"),
-        ["/run/systemd/notify", "-/run/dbus"],
+        ["/run/systemd/notify", "/run/dbus"],
         "{keyring}"
     );
     assert_eq!(

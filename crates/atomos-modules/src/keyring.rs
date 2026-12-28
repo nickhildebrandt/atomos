@@ -17,7 +17,9 @@
 //!   says and holds it, root's ([`Root::Vault`]): no capability, local
 //!   sockets alone, the file system read-only but for the one directory a
 //!   question for the passphrase goes in and the device vault, nothing of
-//!   its memory swapped or dumped; a vault that does not open leaves the
+//!   its memory swapped or dumped, the bus's directory made for it by
+//!   systemd's tmpfiles before it starts (decision 0327 as amended
+//!   2026-12-28); a vault that does not open leaves the
 //!   machine running without its secrets, the cause and the way back on its
 //!   console at every start (Q-499, replacing decision 0031's halt and
 //!   amending decision 0152 §7's failed unit) -- ordered before nothing the
@@ -61,6 +63,7 @@ use atomos_config::schema::vault::{
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
@@ -71,6 +74,7 @@ use atomos_program_manifest::{
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Service, Stage, TpmRole, Watch, Watched};
+use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("keyring");
@@ -178,6 +182,7 @@ impl Legacy for Keyring {
                 units = units.writes(place);
             }
         }
+        units = units.writes(Place::path(BUS_DIRECTORY_MADE));
         steps.push(units);
         Ok(steps)
     }
@@ -212,9 +217,47 @@ impl Legacy for Keyring {
         if way == Unlock::Passphrase {
             systemd::watch(build.image, ID, &serial_watch())?;
         }
-        Ok(())
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: BUS_DIRECTORY_MADE.to_owned(),
+                contents: BUS_DIRECTORY_RULE.to_owned(),
+                because: "the system bus's directory, there before the keyring starts, which it \
+                          is shown whatever starts first (decision 0327 as amended 2026-12-28)"
+                    .to_owned(),
+            },
+        )
     }
 }
+
+/// Where the rule of [`BUS_DIRECTORY_RULE`] is written: one file of the
+/// keyring module's among `tmpfiles.d(5)`'s.
+const BUS_DIRECTORY_MADE: &str = "/etc/tmpfiles.d/atomos-keyring.conf";
+
+/// The system bus's directory ([`atomos_program_manifest::BUS_DIRECTORY`]),
+/// made by systemd's tmpfiles at every start (`systemd-tmpfiles-setup.service`)
+/// as `dbus.socket` would make it: root's, `0755` -- `DirectoryMode=`'s
+/// default (systemd.socket(5)), which every account connecting to the bus
+/// passes through -- and never cleaned.
+///
+/// The keyring's `/run` is one of its own (decision 0327), into which its
+/// unit binds the bus's directory, and the bind is made once, as the
+/// keyring starts. Where the TPM opens the vault the keyring starts before
+/// `sysinit.target`, and `dbus.socket` makes the directory only after it:
+/// a bind left out where the directory was not there would leave the
+/// keyring a `/run` in which the bus never appears, and its agent waiting
+/// for it for good (the QEMU runs of 2026-12-28 on 62550bff816). So the
+/// directory is there before the keyring starts, made by this rule, which
+/// the keyring's unit is ordered after ([`TMPFILES`]); its socket the bus
+/// makes in it when it listens, which the keyring's agent waits for by its
+/// event (decision 0032 as amended 2026-12-28). Neither Debian's `dbus`
+/// nor systemd's own rules make the directory (`dbus-daemon`'s
+/// `/usr/lib/tmpfiles.d/dbus.conf` makes `/var/lib/dbus` alone, 1.16.2-2).
+const BUS_DIRECTORY_RULE: &str = "d /run/dbus 0755 root root -";
+
+/// systemd's unit that runs the rules of `tmpfiles.d(5)` at every start:
+/// after the local filesystems, before `sysinit.target`.
+const TMPFILES: &str = "systemd-tmpfiles-setup.service";
 
 /// The input the way the vault opens is under: [`Unlock::word`].
 const UNLOCK: &str = "unlock";
@@ -300,6 +343,11 @@ fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> Progr
             // `/run`. A TPM that does not answer holds `sysinit.target` up a
             // minute at most, then the unit fails, said:
             // the opening has a minute, as the early unit's has.
+            // Each file of the policy left out where it is not there:
+            // `atomos-init` hands on what the UKI carries, and an image
+            // that carries no policy hands on none
+            // (`atomos_init::policy::Handed::Nothing`), which the program
+            // says as the seal that does not open, naming the file.
             program = TpmRole::VaultOpener.granted(program);
             program.start_patience = Some(Patience::Span("1min"));
             program.own_run = Some(PCR_POLICY.into_iter().map(Shown::read).collect());
@@ -354,7 +402,10 @@ fn holding(program: ProgramManifest, way: Unlock) -> Service {
 /// NetworkManager's way to ask, so that it stops before the bus does
 /// (systemd.unit(5): stopping is ordered in reverse) and its secret agent
 /// never outlives the bus -- but for the TPM's way, which opens the vault
-/// before `sysinit.target`, before the bus can start.
+/// before `sysinit.target`, before the bus can start. After systemd's
+/// tmpfiles, whichever way, which make the bus's directory the keyring is
+/// shown before it starts ([`BUS_DIRECTORY_RULE`]; decision 0327 as amended
+/// 2026-12-28).
 fn keyring(way: Unlock, device_vault: bool) -> Service {
     let mut service = holding(manifest(way, device_vault), way)
         .in_layer(Layer::Trust)
@@ -373,6 +424,11 @@ fn keyring(way: Unlock, device_vault: bool) -> Service {
     if way == Unlock::Passphrase {
         service.before = vec![WALL_AGENT.to_owned()];
     }
+    // The bus's directory there as it starts, whichever way: made by
+    // systemd's tmpfiles, which it wants and waits for
+    // ([`BUS_DIRECTORY_RULE`]).
+    service.after.push(TMPFILES.to_owned());
+    service.wants.push(TMPFILES.to_owned());
     if device_vault {
         let mount = format!(
             "{}.mount",
@@ -765,24 +821,33 @@ mod tests {
         // of systemd's that measures into a PCR before then, without
         // systemd's default dependencies, which would order it after
         // (decision 0258 as amended 2026-12-23).
+        // After systemd's tmpfiles whichever way, which make the bus's
+        // directory it is shown (decision 0327 as amended 2026-12-28).
         let (before, after) = match way {
             Unlock::Tpm => (
                 vec!["Before=sysinit.target shutdown.target"],
                 vec![
                     "After=tpm2.target systemd-tpm2-setup-early.service \
                      systemd-tpm2-setup.service systemd-pcrmachine.service \
-                     systemd-pcrfs-root.service",
+                     systemd-pcrfs-root.service systemd-tmpfiles-setup.service",
                 ],
             ),
             Unlock::Passphrase => (
                 vec!["Before=systemd-ask-password-wall.service"],
-                vec!["After=dbus.service"],
+                vec!["After=dbus.service systemd-tmpfiles-setup.service"],
             ),
-            Unlock::Hypervisor => (Vec::new(), vec!["After=dbus.service"]),
+            Unlock::Hypervisor => (
+                Vec::new(),
+                vec!["After=dbus.service systemd-tmpfiles-setup.service"],
+            ),
         };
         assert_eq!(set(unit, "Before"), before, "{unit}");
         assert_eq!(set(unit, "After"), after, "{unit}");
-        assert!(set(unit, "Wants").is_empty(), "{unit}");
+        assert_eq!(
+            set(unit, "Wants"),
+            ["Wants=systemd-tmpfiles-setup.service"],
+            "{unit}"
+        );
         assert_eq!(
             holds(unit, "DefaultDependencies=no"),
             way == Unlock::Tpm,
@@ -974,10 +1039,11 @@ mod tests {
             ] {
                 assert!(holds(&unit, &wanted), "{wanted:?} in:\n{unit}");
             }
-            // The mount wanted.
+            // The mount wanted, beside systemd's tmpfiles.
             assert_eq!(
                 set(&unit, "Wants"),
-                ["Wants=var-lib-atomos\\x2dkeyring-vault.mount"],
+                ["Wants=systemd-tmpfiles-setup.service \
+                  var-lib-atomos\\x2dkeyring-vault.mount"],
                 "{unit}"
             );
             assert!(set(&unit, "Requires").is_empty(), "{unit}");
@@ -989,10 +1055,12 @@ mod tests {
                 Unlock::Tpm => {
                     "After=tpm2.target systemd-tpm2-setup-early.service \
                      systemd-tpm2-setup.service systemd-pcrmachine.service \
-                     systemd-pcrfs-root.service var-lib-atomos\\x2dkeyring-vault.mount"
+                     systemd-pcrfs-root.service systemd-tmpfiles-setup.service \
+                     var-lib-atomos\\x2dkeyring-vault.mount"
                 }
                 Unlock::Hypervisor | Unlock::Passphrase => {
-                    "After=dbus.service var-lib-atomos\\x2dkeyring-vault.mount"
+                    "After=dbus.service systemd-tmpfiles-setup.service \
+                     var-lib-atomos\\x2dkeyring-vault.mount"
                 }
             };
             assert_eq!(set(&unit, "After"), [after], "{unit}");
@@ -1342,6 +1410,50 @@ mod tests {
                     pool == Pool::Encrypted,
                     "{way:?} on {pool:?}"
                 );
+            }
+        }
+    }
+
+    /// Requirement: decision 0327 as amended 2026-12-28 -- the bus's
+    /// directory is bound into the keyring's `/run` always, never left out
+    /// where it is not there yet, and is there before the keyring starts
+    /// whichever way the vault opens: a rule of systemd's tmpfiles the
+    /// units step writes, which the keyring is ordered after and wants.
+    /// Technique: equivalence partitioning over the way the vault opens and
+    /// the pool (none, plain, encrypted). Oracle: the decision's rule, as
+    /// `dbus.socket` makes the directory (root's, `0755`), and
+    /// systemd.exec(5) -- a bind path without `-` is one the unit cannot
+    /// start without.
+    #[test]
+    fn the_bus_s_directory_is_made_before_the_keyring_and_bound_into_its_run_always() {
+        for way in AT_BOOT {
+            for pool in [Pool::None, Pool::Plain, Pool::Encrypted] {
+                let step = units_step(&configured(way, pool))
+                    .unwrap_or_else(|| panic!("{way:?} on {pool:?} writes the keyring's units"));
+                let image = ran(&step);
+                let rule = String::from_utf8(
+                    image
+                        .read(super::BUS_DIRECTORY_MADE)
+                        .unwrap_or_else(|| panic!("{way:?} on {pool:?}: the rule is written"))
+                        .to_vec(),
+                )
+                .expect("a rule is text");
+                let rules: Vec<&str> = rule.lines().filter(|line| !line.starts_with('#')).collect();
+                assert_eq!(rules, ["d /run/dbus 0755 root root -"], "{rule}");
+                let keyring = unit(&image, "atomos-keyring.service");
+                assert!(
+                    holds(&keyring, "BindReadOnlyPaths=/run/dbus")
+                        && !keyring.contains("BindReadOnlyPaths=-/run/dbus"),
+                    "{way:?} on {pool:?}:\n{keyring}"
+                );
+                for directive in ["After", "Wants"] {
+                    assert!(
+                        set(&keyring, directive).iter().any(|line| line
+                            .split(['=', ' '])
+                            .any(|unit| unit == "systemd-tmpfiles-setup.service")),
+                        "{way:?} on {pool:?}, {directive}:\n{keyring}"
+                    );
+                }
             }
         }
     }
