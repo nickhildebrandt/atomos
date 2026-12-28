@@ -170,6 +170,7 @@ at the rates that measurement assumes.
 | ci/coverage-exceptions.tsv | critical | REQ-CI-417; REQ-CI-418 | the lines excepted from coverage |
 | ci/coverage-gaps.tsv | critical | REQ-CI-422 | the lines a file may keep uncovered |
 | ci/coverage-machines.tsv | critical | REQ-CI-419; REQ-CI-420 | the figures held in the release tier |
+| ci/forking-tests.tsv | critical | REQ-CI-6131; REQ-CI-6203; REQ-TEST-881 | the tests that start a process, each run alone; one missing fails its first gate, one run beside others holds another test's descriptors |
 | ci/fuzz-seeds.py | major | REQ-CI-433; REQ-CI-434 | the fuzz stage's seed measurement, outside the gates |
 | ci/host-setup.sh | major | REQ-CI-374; REQ-CI-381; REQ-CI-502 | the host set up, the gate slots made |
 | ci/install-vale.sh | major | REQ-CI-569 | the pinned Vale, held to its digest |
@@ -528,7 +529,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/password_lists.rs | critical | [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md); REQ-CI-607 | builds the lists of compromised passwords again from the sources their record pins; a false pass lets lists nobody rebuilt stand as the release's |
 | crates/atomos-ci/src/plan.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-330; REQ-CI-351; REQ-CI-352; REQ-CI-354; REQ-CI-357; REQ-CI-8; REQ-CI-9; REQ-CI-558; REQ-CI-666; REQ-CI-774; REQ-CI-6111; REQ-CI-6186 | every job a run takes from its tier and stages; a job left out is a check never run |
 | crates/atomos-ci/src/process.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §15; REQ-CI-350; REQ-CI-359; REQ-CI-363; REQ-CI-364; REQ-CI-365; REQ-CI-12; REQ-CI-13 | starts every program of the run and reads its exit status; a misread status passes a failed check |
-| crates/atomos-ci/src/programs/ | critical | [0144](../decisions/0144-test-programs-side-by-side.md), amended 2026-12-24; REQ-CI-402; REQ-CI-404; REQ-CI-407; REQ-CI-610; REQ-CI-611; REQ-CI-612; REQ-CI-613; REQ-CI-614; REQ-CI-672; REQ-CI-673; REQ-CI-665; REQ-CI-6130 | the test runner; a program never run, run against another build or past its deadline passes the gate |
+| crates/atomos-ci/src/programs/ | critical | [0144](../decisions/0144-test-programs-side-by-side.md), amended 2026-12-28; REQ-CI-402; REQ-CI-404; REQ-CI-407; REQ-CI-610; REQ-CI-611; REQ-CI-612; REQ-CI-613; REQ-CI-614; REQ-CI-672; REQ-CI-673; REQ-CI-665; REQ-CI-6130; REQ-CI-6131; REQ-CI-6132; REQ-CI-6203 | the test runner; a program never run, run against another build or past its deadline passes the gate |
 | crates/atomos-ci/src/protocol_models.rs | critical | CONTRIBUTING §7; REQ-CI-675; REQ-CI-676 | proves every formal model with its breakers; a verdict misread or a breaker not run passes a model that proves nothing |
 | crates/atomos-ci/src/reaper.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-366; REQ-CI-367 | no job outlives the run; a fault leaves processes behind, visibly |
 | crates/atomos-ci/src/recipes.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the recipes the acceptance tests' images need, built first; a fault fails the run, visibly |
@@ -558,7 +559,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/tools/ | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-379; REQ-CI-380; REQ-CI-381; REQ-CI-382; REQ-CI-383 | checks the host's tools before a job; a missing tool fails the job, visibly |
 | crates/atomos-ci/src/touched.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-499 | which packages a change touched since develop, for rustfmt in the commit tier and for cargo-machete asked by name there; a touched package missed passes its faults until stage 2 |
 | crates/atomos-ci/src/unicode.rs | major | REQ-OUT-4 | takes in the Unicode Character Database's files only where each is the one published, by its SHA-256; a file let through unchecked makes the width table of another's data |
-| crates/atomos-ci/src/verdict/ | critical | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) §9; Q-643; REQ-CI-602; REQ-CI-603; REQ-CI-604; REQ-CI-605; REQ-CI-606; REQ-CI-622; REQ-CI-653; REQ-CI-674; REQ-CI-6193 | judges a test job's failed tests by running each again alone and honours only the quarantine the base holds; a failure judged flaky or quarantined that is not lets a gate pass that should fail |
+| crates/atomos-ci/src/verdict/ | critical | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) §9; Q-643; REQ-CI-602; REQ-CI-603; REQ-CI-604; REQ-CI-605; REQ-CI-606; REQ-CI-622; REQ-CI-653; REQ-CI-674; REQ-CI-6193; REQ-CI-6132 | judges a test job's failed tests by running each again alone and honours only the quarantine the base holds; a failure judged flaky or quarantined that is not lets a gate pass that should fail |
 | crates/atomos-watch/ | major | M24.9; [0125](../decisions/0125-atomos-syscall.md); [0200](../decisions/0200-the-ci-in-rust.md), amended 2026-12-30 | the upstream watch, a program the CI's driver starts; one that fails open lets a newer release or a source not read pass unsaid |
 | crates/atomos-watch/src/archive.rs | critical | REQ-DEP-289 | an upstream's archive read in memory within its bounds, each member named by the one checked name; one read wrongly lays a foreign file or misjudges what changed |
 | crates/atomos-watch/src/dependencies.rs | critical | REQ-DEP-17; REQ-DEP-273; REQ-DEP-275 | each crate the locks pin held to crates.io's newest release; a release missed is a work item never opened |
@@ -3037,13 +3038,14 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
 | crates/atomos-testkit/src/repository.rs | minor | CONTRIBUTING §5d rule 50 | the one way a test makes a Git repository, its housekeeping off |
 | crates/atomos-testkit/src/retained/ | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions; its open descriptors as memcheck lists them |
-| crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
+| crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7; CONTRIBUTING §5d rule 55; REQ-TEST-881 | a program a test runs to its end, refused in a process whose tests share it |
 | crates/atomos-testkit/src/run_waits.rs | minor | CONTRIBUTING §7 | what a bound takes away from the clock: its threads' waits and its groups' throttled time |
 | crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
 | crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
 | crates/atomos-testkit/src/secure_boot.rs | minor | M8.51 | the db keys a test signs UKIs with, a project's, its next and another project's |
 | crates/atomos-testkit/src/served.rs | minor | Q-113 | a directory served to a machine |
 | crates/atomos-testkit/src/shallow.rs | minor | CONTRIBUTING §5d | a short directory of a test's own |
+| crates/atomos-testkit/src/sharing.rs | minor | CONTRIBUTING §5d rule 55; REQ-TEST-881 | whether a test may start a program where it runs: refused where the runner says its tests share their process |
 | crates/atomos-testkit/src/simulation.rs | critical | M0.139; M0.637; REQ-SIMULATION-1; REQ-SIMULATION-2; REQ-SIMULATION-3; REQ-SIMULATION-4; REQ-SIMULATION-5; REQ-SIMULATION-6; REQ-SIMULATION-7; REQ-SIMULATION-9 | the deterministic simulation the model checks run on; a schedule drawn or a failure reported wrongly lets a model check pass that should fail |
 | crates/atomos-testkit/src/sockets.rs | minor | CONTRIBUTING §7 | the sockets bound in the namespace |
 | crates/atomos-testkit/src/sparse.rs | minor | CONTRIBUTING §5d rule 28 | whether two files hold the same bytes, a sparse disk compared a mebibyte at a time for what it holds |

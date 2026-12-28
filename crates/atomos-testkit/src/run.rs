@@ -795,13 +795,15 @@ fn killed_with_its_group(child: &Child) {
 /// that ([`Command::env`], [`Run::env`]); one that clears the environment
 /// names them again, and the mark, since a client given no address goes to
 /// the machine's system bus, and a program given neither a state directory
-/// nor a home to the one its user's account names.
+/// nor a home to the one its user's account names. Where the CI's runner
+/// runs the test beside others, it refuses, and panics ([`crate::sharing`]).
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
     reason = "the one way a test starts a program: given its buses and its state here"
 )]
 pub fn command(program: impl AsRef<OsStr>) -> Command {
+    crate::sharing::refused();
     let mut command = Command::new(program);
     given_its_surroundings(&mut command);
     command

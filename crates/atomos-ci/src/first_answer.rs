@@ -69,6 +69,7 @@ use crate::affected::{self, Selection};
 use crate::deps::metadata::{self, Members};
 use crate::process::{self, Program};
 use crate::programs::bound::{self, MachineBound, Network};
+use crate::programs::forking::{self, Forking};
 use crate::programs::recorded;
 use crate::programs::schedule::{self, Order, Setting, StepLine};
 use crate::programs::targets;
@@ -152,7 +153,7 @@ pub enum Error {
     /// Cargo's messages named no target of a program.
     #[error(transparent)]
     Targets(#[from] targets::Error),
-    /// `ci/machine-bound.tsv` could not be read.
+    /// `ci/machine-bound.tsv` or `ci/forking-tests.tsv` could not be read.
     #[error(transparent)]
     Bound(#[from] bound::Error),
     /// The machine could not be measured.
@@ -931,6 +932,7 @@ fn setting(
         results: results.to_owned(),
         driver: own_program()?,
         bound: MachineBound::read(&root.join(crate::flakes::bound::LIST))?,
+        forking: Forking::read(&root.join(forking::LIST))?,
         order: Order::Nearest(distances),
         ends_at_red: true,
     })
