@@ -381,16 +381,18 @@ at the rates that measurement assumes.
 | crates/atomos-camera/src/settings.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
 | crates/atomos-camera/src/sound.rs | minor | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | the shutter's sound |
 | crates/atomos-camera/src/window/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
-| crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files, the leaf the cache epochs, the CI's driver and the image programs' build read with |
+| crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files a shipped program reads, the leaf the cache epochs, the CI's driver and the image programs' build read with, no reading of TOML in it |
 | crates/atomos-cargo/src/configuration.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md) | the one reader of Cargo's configuration, every unknown line refused; a fault refuses a build, visibly |
 | crates/atomos-cargo/src/lib.rs | major | CONTRIBUTING §13 | the crate's surface |
-| crates/atomos-cargo/src/lock.rs | critical | CONTRIBUTING §13 | the versions Cargo.lock pins for the crates a build links; a crate missed leaves its change out of the epoch |
-| crates/atomos-cargo/src/manifest.rs | critical | CONTRIBUTING §13 | the crates a manifest links and their paths; a source missed leaves its change out of the epoch |
-| crates/atomos-cargo/src/members.rs | critical | CONTRIBUTING §13 | the workspace's members as Cargo finds them from its globs; a member missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/resolved.rs | critical | CONTRIBUTING §13 | the features cargo resolves in each build root; a feature missed leaves its change out of the epoch |
-| crates/atomos-cargo/src/toml.rs | critical | CONTRIBUTING §13 | reads Cargo's manifests and lock into statements; a misread drops a dependency from the epoch |
 | crates/atomos-cargo/src/vendored.rs | critical | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md); M24.4 | the checksum file of a crate laid as cargo's directory source; a fault lets cargo hold the crate to another checksum than its lock's, or refuse it |
 | crates/atomos-cargo/src/tree.rs | critical | CONTRIBUTING §13; M24.66 | the one reader of what `cargo tree` prints, each crate with its features: the CI's resolved features the cache epochs read, and a cargo recipe's effective features; a misread drops a feature from the epoch or holds a recipe to features it did not take |
+| crates/atomos-cargo-workspace/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | the workspace as Cargo declares and locks it, the leaf the cache epochs, the CI's driver and the repository's rules read it with, which no shipped program links |
+| crates/atomos-cargo-workspace/src/document.rs | critical | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | reads Cargo's manifests and lock on the `toml` crate's document, each statement by its place; a misread drops a dependency from the epoch |
+| crates/atomos-cargo-workspace/src/lib.rs | major | CONTRIBUTING §13 | the crate's surface |
+| crates/atomos-cargo-workspace/src/lock.rs | critical | CONTRIBUTING §13 | the versions Cargo.lock pins for the crates a build links; a crate missed leaves its change out of the epoch |
+| crates/atomos-cargo-workspace/src/manifest.rs | critical | CONTRIBUTING §13 | the crates a manifest links and their paths; a source missed leaves its change out of the epoch |
+| crates/atomos-cargo-workspace/src/members.rs | critical | CONTRIBUTING §13 | the workspace's members as Cargo finds them from its globs; a member missed leaves its change out of the epoch |
 | crates/atomos-catalogue/ | major | [0154](../decisions/0154-one-taxonomy-of-findings.md) | the shape of the catalogue of findings and the one severity |
 | crates/atomos-catalogue/src/runtime/ | major | M7.18; [0302](../decisions/0302-what-a-machine-says-of-itself.md); REQ-OBSERVE-369; REQ-OBSERVE-370; REQ-OBSERVE-371 | the checks a running machine judges itself by and the one table of thresholds; a wrong bound says fine of a machine in trouble |
 | crates/atomos-cbor/ | major | [0322](../decisions/0322-cbor-read-and-written-once.md) | the one CBOR codec; its critical modules are named one by one |

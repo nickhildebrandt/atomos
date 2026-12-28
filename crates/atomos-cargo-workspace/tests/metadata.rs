@@ -25,8 +25,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use atomos_cargo::lock::{self, Lock};
-use atomos_cargo::manifest::{self, Fact, Manifest};
+use atomos_cargo_workspace::lock::{self, Lock};
+use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 use atomos_json::Value;
 
 /// The workspace's manifest.

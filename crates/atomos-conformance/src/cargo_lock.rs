@@ -304,7 +304,7 @@ mod tests {
         assert_eq!(read["b"].iter().copied().collect::<Vec<_>>(), ["0.3.0"]);
         let refused =
             Graph::read("version = 4\n\n[[package]]\nname = \"b\"\n").expect_err("refused");
-        assert_eq!(refused.line, 3);
+        assert_eq!(refused.line(), Some(3));
     }
 
     /// Verifies: REQ-DEP-21. Technique: boundary (two packages of one name

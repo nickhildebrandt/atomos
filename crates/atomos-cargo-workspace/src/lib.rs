@@ -8,6 +8,23 @@
 //! the `toml` crate's document, which Cargo reads its files with
 //! ([`document`]).
 //!
+//! A manifest is read for the package it names and the crates it links, a
+//! form TOML has but Cargo's files do not refused by its line:
+//!
+//! ```
+//! use atomos_cargo_workspace::manifest;
+//!
+//! let read = manifest::read(
+//!     "[package]\nname = \"atomos-a\"\n\n[dependencies]\natomos-b = { workspace = true }\n",
+//! )
+//! .expect("a manifest Cargo reads");
+//! assert_eq!(read.name.as_deref(), Some("atomos-a"));
+//! assert_eq!(read.linked, ["atomos-b"]);
+//!
+//! let refused = manifest::read("[patch.crates-io]\nx = { path = \"x\" }\n");
+//! assert_eq!(refused.err().and_then(|refused| refused.line()), Some(1));
+//! ```
+//!
 //! A leaf of the development tools, apart from `atomos-cargo` so that no
 //! shipped program links a reading of TOML for code it does not run: the
 //! cache epochs' crate, `atomos-epoch`, a build dependency alone, reads the

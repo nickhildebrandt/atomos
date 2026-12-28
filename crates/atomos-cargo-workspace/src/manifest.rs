@@ -699,21 +699,6 @@ mod tests {
                 "a program's fact of another form",
             ),
             (
-                "[package.metadata.atomos]\nwaits = { atomos-power = 3 }\n",
-                2,
-                "a program's fact of another form",
-            ),
-            (
-                "[package.metadata.atomos]\nwaits = { atomos.power = \"M12.50\" }\n",
-                2,
-                "a program's fact of another form",
-            ),
-            (
-                "[package.metadata.atomos]\nwaits = { a = \"M1.1\", a = \"M1.2\" }\n",
-                2,
-                "a program's fact of another form",
-            ),
-            (
                 "[package.metadata.atomos]\nrole = \"app\"\nrole = \"helper\"\n",
                 3,
                 "a program's fact declared twice",
@@ -964,6 +949,39 @@ mod tests {
                 "[workspace]\nresolver = \"3\"\nmembers = \"crates/a\"\n",
                 3,
                 "members that are no list of strings",
+            ),
+        ] {
+            assert_eq!(
+                read(text),
+                Err(Error::Line {
+                    line,
+                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+                    form,
+                }),
+                "{text:?}"
+            );
+        }
+    }
+
+    /// Requirement: a fact's table of strings holds strings under plain
+    /// names, each written once, or it is refused by its line.
+    #[test]
+    fn a_fact_s_table_of_another_form_is_refused() {
+        for (text, line, form) in [
+            (
+                "[package.metadata.atomos]\nwaits = { atomos-power = 3 }\n",
+                2,
+                "a program's fact of another form",
+            ),
+            (
+                "[package.metadata.atomos]\nwaits = { atomos.power = \"M12.50\" }\n",
+                2,
+                "a program's fact of another form",
+            ),
+            (
+                "[package.metadata.atomos]\nwaits = { a = \"M1.1\", a = \"M1.2\" }\n",
+                2,
+                "a program's fact of another form",
             ),
         ] {
             assert_eq!(

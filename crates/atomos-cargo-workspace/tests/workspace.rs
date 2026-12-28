@@ -8,9 +8,9 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use atomos_cargo::lock::{self, Lock};
-use atomos_cargo::manifest::{self, Manifest};
-use atomos_cargo::members;
+use atomos_cargo_workspace::lock::{self, Lock};
+use atomos_cargo_workspace::manifest::{self, Manifest};
+use atomos_cargo_workspace::members;
 
 /// The workspace's manifest.
 const ROOT_MANIFEST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml");

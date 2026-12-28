@@ -482,7 +482,7 @@ fn manifests(
 /// commit, or in the index where it is none, than at `before`, as
 /// [`rules::raised`] takes them: by its name and version, `-` one no longer
 /// pinned, `+` one pinned anew -- by its name, version, source and
-/// checksum, as `atomos-cargo` reads a lock --, or why a lock could not be
+/// checksum, as `atomos-cargo-workspace` reads a lock --, or why a lock could not be
 /// read.
 ///
 /// # Errors
@@ -1507,7 +1507,7 @@ mod tests {
 
     /// Verifies: REQ-CI-23. Technique: partition -- a lock written anew
     /// with its packages as they were, and one with a package moved.
-    /// Oracle: specification (§2, §4) as `atomos-cargo` reads a lock: a
+    /// Oracle: specification (§2, §4) as `atomos-cargo-workspace` reads a lock: a
     /// raise moves no package, as the raise to 1.100.1 moved three.
     #[test]
     fn a_raise_that_moves_a_package_of_its_lock_fails() {
