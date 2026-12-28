@@ -33,6 +33,7 @@
 use std::time::{Duration, Instant};
 
 use atomos_config::media::{DEFAULT_QUANTUM, GRAPH_RATE, SOUND_EXPOSURE, SOUND_UNITS};
+use atomos_config::schema::Target;
 use atomos_modules::media::NEVER_PLAYED_BY;
 use atomos_statistics::Sample;
 use atomos_testkit::timeout::Timeout;
@@ -133,6 +134,7 @@ pub(crate) fn a_desktop_with_a_sound_card(at: &std::path::Path) -> Desktop {
             ..its_hardware(at, network)
         },
         |_, _| {},
+        Target::Vm,
     )
 }
 

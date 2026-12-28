@@ -368,6 +368,15 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
             assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
         }
     }
+    // The service that holds the way to sleep, read for every machine of
+    // hardware that may sleep and for no other (decision 0400); said apart
+    // too.
+    assert_eq!(
+        read.remove(atomos_programs::RESIDENT.name).is_some(),
+        config.holds_the_way_to_sleep(),
+        "{:?}",
+        read.keys()
+    );
     let runs = registry.runs(config);
     read.into_keys()
         .map(|name| {
@@ -576,14 +585,15 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
          datasets:\n      - name: srv\n        path: /srv\n",
     )
     .expect("parses");
-    // The programs every image carries there but the init, the pools'
-    // not.
+    // The programs every image carries there but the init, and the
+    // service that holds the way to sleep; the pools' not.
     let at = tempfile::tempdir().expect("a directory of the test's own");
     let missing = atomos_testkit::programs::laid(
         &at.path().join("programs"),
         atomos_programs::every_image()
             .into_iter()
             .filter(|every| *every != &atomos_programs::INIT)
+            .chain([&atomos_programs::RESIDENT])
             .map(|every| (every.name, std::path::Path::new("/bin/true"))),
     );
     let asked = crate::program::Where {
