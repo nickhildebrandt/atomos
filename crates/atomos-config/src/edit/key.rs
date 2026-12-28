@@ -29,16 +29,19 @@
 //! that two commands making it at once end with one key. A key that is a symbolic link, not a
 //! regular file of 32 bytes, not the running user's own or open to anyone
 //! else -- or one in a directory that is any of these -- is refused, named
-//! ([`Refusal`]). Root keeps its own, under its own home, like any user.
+//! ([`Refusal`]): the key by the one reader of a key of a fixed length,
+//! `atomos_secret::credential::key`, which opens it through no link and
+//! judges it by its open descriptor, the directory by its own look. Root
+//! keeps its own, under its own home, like any user.
 
-use std::io::{Read as _, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atomos_cryptography::{random, seal};
 use atomos_directories::{Base, Directories};
-use atomos_secret::{KEY, SecretBox};
+use atomos_secret::{KEY, SecretBox, credential};
 
 use super::Error;
 
@@ -216,39 +219,22 @@ impl Keyring {
         match std::fs::symlink_metadata(directory) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(unkeyed(directory, error)),
-            Ok(metadata) => checked(directory, &metadata, (false, 0o700))?,
+            Ok(metadata) => checked(directory, &metadata)?,
         }
-        let opened = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(
-                (atomos_syscall::fs::OFlags::NOFOLLOW | atomos_syscall::fs::OFlags::NONBLOCK)
-                    .bits()
-                    .cast_signed(),
-            )
-            .open(file);
-        let mut opened = match opened {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(_) if std::fs::symlink_metadata(file).is_ok_and(|there| there.is_symlink()) => {
-                return Err(refused(file, Refusal::Linked));
-            }
-            opened => opened.map_err(|error| unkeyed(file, error))?,
+        // A path that names no file -- `..`, `/` -- or none in UTF-8 names
+        // no key a credential's reader can be asked for.
+        let Some(name) = file.file_name().and_then(std::ffi::OsStr::to_str) else {
+            return Err(unkeyed(file, std::io::ErrorKind::InvalidInput.into()));
         };
-        let metadata = opened.metadata().map_err(|error| unkeyed(file, error))?;
-        checked(file, &metadata, (true, 0o600))?;
-        if metadata.len() != KEY as u64 {
-            return Err(refused(
-                file,
-                Refusal::Length {
-                    length: metadata.len(),
-                },
-            ));
+        let access = credential::Access {
+            group: 0,
+            owner: Some(atomos_syscall::process::geteuid().as_raw()),
+        };
+        match credential::key(Some(directory), name, access) {
+            Ok(key) => Ok(Some(JournalKey(key))),
+            Err(credential::Error::Absent { .. }) => Ok(None),
+            Err(error) => Err(unopened(file, error)),
         }
-        let mut read = Ok(());
-        let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
-            read = opened.read_exact(key);
-        });
-        read.map_err(|error| unkeyed(file, error))?;
-        Ok(Some(JournalKey(key)))
     }
 
     /// The key, made where it is not there yet.
@@ -301,7 +287,7 @@ fn made_directory(directory: &Path) -> Result<(), Error> {
         .map_err(|error| unkeyed(directory, error))?;
     let metadata =
         std::fs::symlink_metadata(directory).map_err(|error| unkeyed(directory, error))?;
-    checked(directory, &metadata, (false, 0o700))
+    checked(directory, &metadata)
 }
 
 /// The refusal `why` of `path`, said as an error.
@@ -312,31 +298,58 @@ fn refused(path: &Path, why: Refusal) -> Error {
     }
 }
 
-/// `metadata`, of `path`, held to what the key, or its directory, is: a
-/// regular file where `file`, a directory where not, of the running user's,
-/// at the mode `wanted` -- a directory at no mode that opens it to anyone
+/// The key's file at `file` refused, as the one reader of a key refused
+/// it (`atomos_secret::credential::key`): each of its refusals said as the
+/// key's own, and what it could not read as a key that could not be read.
+fn unopened(file: &Path, error: credential::Error) -> Error {
+    let why = match error {
+        credential::Error::Linked { .. } => Refusal::Linked,
+        credential::Error::Irregular { .. } => Refusal::Irregular,
+        credential::Error::Owned { uid, owner, .. } => Refusal::Owner {
+            uid,
+            running: owner,
+        },
+        credential::Error::Exposed { mode, .. } | credential::Error::Shared { mode, .. } => {
+            Refusal::Mode {
+                mode,
+                wanted: 0o600,
+            }
+        }
+        credential::Error::Length { length, .. } => Refusal::Length { length },
+        credential::Error::Unread { source, .. } => return unkeyed(file, source),
+        // A key that held more than its descriptor said: the reader's own
+        // word, kept beneath.
+        error => return unkeyed(file, std::io::Error::other(error)),
+    };
+    refused(file, why)
+}
+
+/// `metadata`, of `directory`, held to what the key's directory is: a
+/// directory of the running user's, at no mode that opens it to anyone
 /// else.
-fn checked(
-    path: &Path,
-    metadata: &std::fs::Metadata,
-    (file, wanted): (bool, u32),
-) -> Result<(), Error> {
+fn checked(directory: &Path, metadata: &std::fs::Metadata) -> Result<(), Error> {
     let running = atomos_syscall::process::geteuid().as_raw();
     let mode = metadata.mode() & 0o7777;
     if metadata.is_symlink() {
-        Err(refused(path, Refusal::Linked))
-    } else if (file && !metadata.is_file()) || (!file && !metadata.is_dir()) {
-        Err(refused(path, Refusal::Irregular))
+        Err(refused(directory, Refusal::Linked))
+    } else if !metadata.is_dir() {
+        Err(refused(directory, Refusal::Irregular))
     } else if metadata.uid() != running {
         Err(refused(
-            path,
+            directory,
             Refusal::Owner {
                 uid: metadata.uid(),
                 running,
             },
         ))
-    } else if (file && mode != wanted) || (!file && mode & 0o077 != 0) {
-        Err(refused(path, Refusal::Mode { mode, wanted }))
+    } else if mode & 0o077 != 0 {
+        Err(refused(
+            directory,
+            Refusal::Mode {
+                mode,
+                wanted: 0o700,
+            },
+        ))
     } else {
         Ok(())
     }
@@ -348,6 +361,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_directories::{Directories, Variable};
+    use atomos_secret::credential;
 
     use super::{JournalKey, Keyring, Refusal, checked};
     use crate::edit::Error;
@@ -406,6 +420,12 @@ mod tests {
         );
         // Nothing of it printed.
         assert_eq!(format!("{made:?}"), "JournalKey { .. }");
+        // Read at 0400 too, which opens it to nobody else either.
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).expect("mode");
+        assert_eq!(
+            bytes(&keyring.read().expect("read").expect("there")),
+            bytes(&made)
+        );
     }
 
     #[test]
@@ -443,16 +463,19 @@ mod tests {
                 assert!(said.contains("0600"), "{said}");
             }
         };
-        // Open to its group; too short; a link to a key; a directory.
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).expect("mode");
-        refused(
-            &keyring,
-            &file,
-            Refusal::Mode {
-                mode: 0o640,
-                wanted: 0o600,
-            },
-        );
+        // Open to its group, or to others; too short; a link to a key; a
+        // directory.
+        for mode in [0o640, 0o604] {
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).expect("mode");
+            refused(
+                &keyring,
+                &file,
+                Refusal::Mode {
+                    mode,
+                    wanted: 0o600,
+                },
+            );
+        }
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("mode");
         let key = std::fs::read(&file).expect("read");
         std::fs::write(&file, &key[..31]).expect("written");
@@ -486,20 +509,20 @@ mod tests {
 
     #[test]
     fn a_key_another_user_owns_is_refused() {
-        // Root's own where the test runs as somebody else; where it runs as
-        // root, one given to nobody.
+        // Its directory: root's own where the test runs as somebody else;
+        // where it runs as root, one given to nobody.
         let state = state();
         let running = atomos_syscall::process::geteuid().as_raw();
         let path = if running == 0 {
             let path = state.path().join("given");
-            std::fs::write(&path, [0; 32]).expect("written");
+            std::fs::create_dir(&path).expect("made");
             std::os::unix::fs::chown(&path, Some(65_534), Some(65_534)).expect("given away");
             path
         } else {
-            PathBuf::from("/etc/hostname")
+            PathBuf::from("/etc")
         };
-        let metadata = std::fs::metadata(&path).expect("there");
-        let error = checked(&path, &metadata, (true, 0o600)).expect_err("refused");
+        let metadata = std::fs::symlink_metadata(&path).expect("there");
+        let error = checked(&path, &metadata).expect_err("refused");
         assert!(
             matches!(&error, Error::Key { why: Refusal::Owner { uid, running: by }, .. }
                 if *uid == metadata.uid() && *by == running),
@@ -511,6 +534,23 @@ mod tests {
                 "belongs to user {}, and atomos runs as user {running}",
                 metadata.uid()
             )),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // The key itself, as the one reader of a key refuses another's:
+        // said as the key's own refusal, of the key's file.
+        let file = state.path().join("journal.key");
+        let error = super::unopened(
+            &file,
+            credential::Error::Owned {
+                name: "journal.key".to_owned(),
+                uid: 65_534,
+                owner: running,
+            },
+        );
+        assert!(
+            matches!(&error, Error::Key { path, why: Refusal::Owner { uid: 65_534, running: by } }
+                if Path::new(path) == file && *by == running),
             "{}",
             atomos_error::said(&error)
         );
@@ -533,6 +573,47 @@ mod tests {
                 atomos_error::said(&error)
             );
         }
+        // A name longer than a file's may be, or a path that names no
+        // file: a key the reader cannot open, its word kept beneath.
+        let directory = state.path().join("atomos");
+        std::fs::create_dir(&directory).expect("made");
+        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        let long = directory.join("k".repeat(256));
+        let error = Keyring::at(long.clone()).read().expect_err("unread");
+        assert!(
+            matches!(&error, Error::Unkeyed { path, source }
+                if Path::new(path) == long && source.raw_os_error() == Some(36)),
+            "{}",
+            atomos_error::said(&error)
+        );
+        let unnamed = directory.join("..");
+        let error = Keyring::at(unnamed.clone()).read().expect_err("unread");
+        assert!(
+            matches!(&error, Error::Unkeyed { path, source }
+                if Path::new(path) == unnamed
+                    && source.kind() == std::io::ErrorKind::InvalidInput),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // A key that held more than its descriptor said, as the one reader
+        // of a key says it: the reader's word kept beneath.
+        let file = directory.join("journal.key");
+        let error = super::unopened(
+            &file,
+            credential::Error::Grown {
+                name: "journal.key".to_owned(),
+            },
+        );
+        assert!(
+            matches!(&error, Error::Unkeyed { path, .. } if Path::new(path) == file),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(
+            atomos_error::said(&error).ends_with("holds more than its descriptor said"),
+            "{}",
+            atomos_error::said(&error)
+        );
         // A directory nobody may write to; root writes to it all the same.
         let closed = state.path().join("closed");
         std::fs::create_dir(&closed).expect("made");
