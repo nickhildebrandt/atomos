@@ -672,6 +672,37 @@ impl Desktop {
         let _presentation = PresentationState::new::<Self>(display).global();
     }
 
+    /// The globals made on `display` after the desktop's own, each in the
+    /// place clients have seen it at, so that the globals before keep
+    /// theirs.
+    fn later_globals(display: &DisplayHandle) {
+        // The primary selection: public, offered as the clipboard is
+        // (`transfer`, D-10). Made after the globals above, so that each of
+        // them is announced at the place it had.
+        let _primary_selection = PrimarySelectionState::new::<Self>(display).global();
+        // Data-control, seen by the clipboard history's role alone
+        // (`Privilege::DataControl`, decision 0303, items 6 and 7); made
+        // after the primary selection for the same reason.
+        let _data_control = DataControlState::new::<Self>(display).global();
+        // The clipboard history's own, seen by its role alone
+        // (`Privilege::ClipboardHistory`): its copy kept after its program
+        // closed (D-20261224-1413-13); made after data-control for the
+        // same reason.
+        let _clipboard_history = ClipboardHistoryState::new::<Self>(display).global();
+        // The pacing of a client's frames, which Vulkan's swapchains and
+        // games ask for: public, made after every global before them
+        // (`pacing`).
+        let _fifo = FifoState::new::<Self>(display).global();
+        let _commit_timing = CommitTimingState::new::<Self>(display).global();
+        let _tearing_control = TearingControlState::new::<Self>(display).global();
+        // Which of its application's windows a window is, and a client's
+        // session of windows: public, by which each window is given back
+        // its layout (`restore`, decision 0361). After every global
+        // before them, which keep their places.
+        let _toplevel_tag = ToplevelTagState::new::<Self>(display).global();
+        let _sessions = SessionManagementState::global::<Self>(display);
+    }
+
     /// The globals made on `display`, `outputs` shown to clients, the
     /// primary first, and a seat whose keyboard has `keymap`. The pointer
     /// starts in the middle of the primary output and shows `cursor`, the
@@ -785,31 +816,7 @@ impl Desktop {
             unanswered: liveness::Unanswered::default(),
             pacing: pacing::Pacing::default(),
         };
-        // The primary selection: public, offered as the clipboard is
-        // (`transfer`, D-10). Made after the globals above, so that each of
-        // them is announced at the place it had.
-        let _primary_selection = PrimarySelectionState::new::<Self>(display).global();
-        // Data-control, seen by the clipboard history's role alone
-        // (`Privilege::DataControl`, decision 0303, items 6 and 7); made
-        // after the primary selection for the same reason.
-        let _data_control = DataControlState::new::<Self>(display).global();
-        // The clipboard history's own, seen by its role alone
-        // (`Privilege::ClipboardHistory`): its copy kept after its program
-        // closed (D-20261224-1413-13); made after data-control for the
-        // same reason.
-        let _clipboard_history = ClipboardHistoryState::new::<Self>(display).global();
-        // The pacing of a client's frames, which Vulkan's swapchains and
-        // games ask for: public, made after every global before them
-        // (`pacing`).
-        let _fifo = FifoState::new::<Self>(display).global();
-        let _commit_timing = CommitTimingState::new::<Self>(display).global();
-        let _tearing_control = TearingControlState::new::<Self>(display).global();
-        // Which of its application's windows a window is, and a client's
-        // session of windows: public, by which each window is given back
-        // its layout (`restore`, decision 0361). After every global
-        // before them, which keep their places.
-        let _toplevel_tag = ToplevelTagState::new::<Self>(display).global();
-        let _sessions = SessionManagementState::global::<Self>(display);
+        Self::later_globals(display);
         desktop
     }
 
