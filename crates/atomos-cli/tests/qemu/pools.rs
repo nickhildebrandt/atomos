@@ -3,7 +3,8 @@
 //! A machine on its pool (decisions 0054, 0094; Q-370): the pool encrypted,
 //! its early datasets opened before the vault and the rest after (Q-399);
 //! the OpenZFS its build signed loaded under Secure Boot (M19.2); its power
-//! cut and its own pool imported again without force (M19.51); a pool
+//! cut and its own pool imported again without force (M19.51); a dataset
+//! its pool lost said and held, never made again (M19.68); a pool
 //! another host left imported refused (M19.52); a reboot asked while the
 //! pool is created (M19.58); a pool whose GUID cannot be kept let go, and
 //! kept at the next start (M0.358); a mirror started without a member,
@@ -32,6 +33,7 @@ use crate::acceptance::building::{
 use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
+use crate::acceptance::natives::keeps_an_update_on_trial_whose_pool_lost_a_dataset;
 use crate::acceptance::pooled::{
     answers_the_backup_s_calls_as_openzfs_was_recorded, attacks_asked_again_measured,
     copies_measured, imports_its_own_pool_after_its_power_is_cut, journal_at_its_largest_measured,
@@ -42,6 +44,7 @@ use crate::acceptance::pooled::{
     refuses_a_key_that_is_not_the_dataset_s, refuses_a_pool_another_host_left_imported,
     waits_for_its_pools_creation_when_it_is_stopped, withstands_the_attack_round,
 };
+use crate::acceptance::pooled_lost::holds_what_needs_a_dataset_its_pool_lost;
 use crate::acceptance::raidz::a_raidz_short_absent_gone_and_back;
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -193,6 +196,34 @@ fn a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_f
     // passing on the machine, where `/dev/zfs` opens (CONTRIBUTING §3,
     // ZF-2, ZF-9, ZF-10).
     imports_its_own_pool_after_its_power_is_cut(&workspace());
+}
+
+/// Verifies: REQ-ZFS-20. Technique: scenario. Oracle: observation.
+#[test]
+fn a_dataset_its_pool_lost_is_said_and_held_and_never_made_again_empty() {
+    // Roadmap M19.68, the owner's D-20261225-0413-3: a dataset the pool's
+    // record says was made, destroyed and the machine stopped, is said at
+    // the next start -- the journal's `dataset-missing`, the pool and the
+    // dataset in its fields -- and never made again, empty: its mount is
+    // held, never failed, so systemd's check of the boot's assessment
+    // passes; what keeps its state there does not start, and the rest of
+    // the machine does. A dataset made again by hand passes none of that,
+    // and a mount that fails for another reason fails the check (the
+    // breakers); every dataset is made once, at the first start, and
+    // recorded; and a second image that names a new dataset makes it once.
+    holds_what_needs_a_dataset_its_pool_lost(&workspace());
+}
+
+/// Verifies: REQ-ZFS-20. Technique: state transition. Oracle:
+/// specification.
+#[test]
+fn an_update_on_trial_whose_pool_lost_a_dataset_is_kept_and_says_it() {
+    // Roadmap M19.68, the coordinator's ruling 2 (a) of 2026-12-28: an
+    // update does not fall back for a fault of the data. The version
+    // before loses its service's dataset as it stops for the update; the
+    // version after, on trial, holds the dataset's mount and its service,
+    // says the dataset missing, and is marked good.
+    keeps_an_update_on_trial_whose_pool_lost_a_dataset(&workspace());
 }
 
 #[test]

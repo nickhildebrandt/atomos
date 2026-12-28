@@ -16,6 +16,7 @@ fn papers() -> systemd::Dataset {
         options: vec!["noexec".to_owned()],
         needs: vec!["atomos-pool-import-data.service".to_owned()],
         keyed: false,
+        held: "/run/atomos-pools/held/data+papers".to_owned(),
         because: "The dataset papers of the pool data".to_owned(),
     }
 }
@@ -43,6 +44,8 @@ fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before
         // before it waits for the disks.
         "TimeoutSec=10s\n",
         "WantedBy=local-fs.target\n",
+        // Held, never failed, where its pool's act laid that it lost it.
+        "AssertPathExists=!/run/atomos-pools/held/data+papers\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
@@ -79,6 +82,7 @@ fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before
         "After=local-fs-pre.target atomos-pool-import-data.service atomos-pool-key-data.service\n",
         "Conflicts=umount.target\n",
         "Before=umount.target\n",
+        "AssertPathExists=!/run/atomos-pools/held/data+papers\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
@@ -128,6 +132,20 @@ fn a_dataset_that_cannot_be_said_is_refused() {
                 ..papers()
             },
             "no unit is named that imports it",
+        ),
+        (
+            systemd::Dataset {
+                held: "held/data+papers".to_owned(),
+                ..papers()
+            },
+            "\"held/data+papers\" is no absolute path of one file that holds it",
+        ),
+        (
+            systemd::Dataset {
+                held: "/run/held/data papers".to_owned(),
+                ..papers()
+            },
+            "is no absolute path of one file that holds it",
         ),
         (
             systemd::Dataset {

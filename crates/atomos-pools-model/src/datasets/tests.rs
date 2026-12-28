@@ -1,0 +1,705 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of a pool's record of its datasets: what it reads and writes,
+//! and what it makes of a pool at each start, cut where a power lost cuts
+//! it.
+
+use std::collections::BTreeSet;
+
+use atomos_journal::Priority;
+use proptest::prelude::*;
+
+use super::{Given, LONGEST, PROPERTY, Record, Stage, Store, given};
+use crate::acts::Told;
+
+/// A pool in memory: its root's record, its datasets, and how many more
+/// writes it takes before its power is lost -- every write after that one,
+/// and every one after, refused, as a process killed writes nothing more.
+#[derive(Debug, Clone, Default)]
+struct Pool {
+    /// The root's [`PROPERTY`], where it is set.
+    recorded: Option<String>,
+    /// The datasets there.
+    datasets: BTreeSet<String>,
+    /// How many writes it takes yet; any number where none is said.
+    writes: Option<usize>,
+    /// Each dataset made, in order.
+    made: Vec<String>,
+    /// What the store answers to each of its calls instead, where a test
+    /// provokes a refusal: the call's name.
+    refusing: Option<&'static str>,
+}
+
+impl Pool {
+    /// The pool `data` with `record` set on its root, where one is, and
+    /// `datasets` there.
+    fn of(record: Option<&str>, datasets: &[&str]) -> Self {
+        Self {
+            recorded: record.map(str::to_owned),
+            datasets: datasets.iter().map(|one| (*one).to_owned()).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Whether a write may be done: a write spent, or refused once the
+    /// power is lost.
+    fn spent(&mut self) -> bool {
+        match &mut self.writes {
+            Some(0) => false,
+            Some(left) => {
+                *left -= 1;
+                true
+            }
+            None => true,
+        }
+    }
+
+    /// The record as read from the root.
+    fn record(&self) -> Option<Record> {
+        self.recorded
+            .as_deref()
+            .map(|text| Record::read("data", text).expect("a record written is read"))
+    }
+}
+
+/// Why the pool in memory refused a call, as ZFS would.
+#[derive(Debug, thiserror::Error)]
+enum Refused {
+    /// Whether a dataset is there was not asked.
+    #[error("not asked")]
+    NotAsked,
+    /// The record was not read.
+    #[error("not read")]
+    NotRead,
+    /// The record was not written: refused, or the power lost.
+    #[error("not written")]
+    NotWritten,
+    /// The dataset was not made: refused, or the power lost.
+    #[error("no room")]
+    NoRoom,
+    /// The dataset to make is there already.
+    #[error("{0} exists")]
+    Exists(String),
+    /// The dataset to make is below one that is not there.
+    #[error("{0} is not there")]
+    NoParent(String),
+}
+
+impl Store for Pool {
+    type Error = Refused;
+
+    fn recorded(&self) -> Result<Option<String>, Refused> {
+        match self.refusing {
+            Some("recorded") => Err(Refused::NotRead),
+            _ => Ok(self.recorded.clone()),
+        }
+    }
+
+    fn record(&mut self, text: &str) -> Result<(), Refused> {
+        if self.refusing == Some("record") || !self.spent() {
+            return Err(Refused::NotWritten);
+        }
+        self.recorded = Some(text.to_owned());
+        Ok(())
+    }
+
+    fn there(&self, name: &str) -> Result<bool, Refused> {
+        match self.refusing {
+            Some("there") => Err(Refused::NotAsked),
+            _ => Ok(self.datasets.contains(name)),
+        }
+    }
+
+    fn make(&mut self, name: &str) -> Result<(), Refused> {
+        if self.datasets.contains(name) {
+            return Err(Refused::Exists(name.to_owned()));
+        }
+        // ZFS makes no dataset below one that is not there.
+        if let Some((parent, _)) = name.rsplit_once('/')
+            && !self.datasets.contains(parent)
+        {
+            return Err(Refused::NoParent(parent.to_owned()));
+        }
+        if self.refusing == Some("make") || !self.spent() {
+            return Err(Refused::NoRoom);
+        }
+        self.datasets.insert(name.to_owned());
+        self.made.push(name.to_owned());
+        Ok(())
+    }
+}
+
+/// `names` owned.
+fn named(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+/// What [`given`] makes of `named` on `pool`: what became of each, what it
+/// said, and whether it failed.
+fn started(pool: &mut Pool, named: &[String]) -> (Vec<Given>, Vec<(Priority, String)>, bool) {
+    let mut told = Told::default();
+    let given = given(pool, "data", named, &mut told);
+    (given, told.lines().to_vec(), told.failed())
+}
+
+/// Verifies: REQ-ZFS-20. Technique: partition. Oracle: specification.
+/// The classes of a record -- its root alone, datasets of each stage,
+/// nested ones, a thing made in one -- read as written (the module's
+/// grammar), each key at its stage, and none it does not hold.
+#[test]
+fn a_record_is_read_as_it_is_written() {
+    assert_eq!(Record::begun("data").written(), "data=made");
+    let text = "data=made data/a.b:c-d_e=planned data/db=found data/srv=made \
+                data/srv#vault-1=planned data/srv/x=made";
+    let record = Record::read("data", text).expect("read");
+    assert_eq!(record.written(), text);
+    assert_eq!(record.stage("data"), Some(Stage::Made));
+    assert_eq!(record.stage("data/srv#vault-1"), Some(Stage::Planned));
+    assert_eq!(record.stage("data/a.b:c-d_e"), Some(Stage::Planned));
+    assert_eq!(record.stage("data/srv/x"), Some(Stage::Made));
+    assert_eq!(record.stage("data/db"), Some(Stage::Found));
+    assert_eq!(record.stage("data/other"), None);
+    assert_eq!(Stage::Planned.word(), "planned");
+    assert_eq!(Stage::Found.word(), "found");
+    assert_eq!(PROPERTY, "atomos:made");
+}
+
+/// Verifies: REQ-ZFS-20. Technique: syntax. Oracle: specification.
+/// Each production of the module's grammar mutated -- a word without its
+/// stage, a stage that is none, a key of no dataset of the pool's, out of
+/// order, twice, the root missing or planned -- refused, saying what is
+/// wrong, never a record.
+#[test]
+fn a_text_that_is_no_record_of_the_pool_s_is_refused_saying_what() {
+    let long = format!("data=made data/{}=made", "a".repeat(251));
+    for (text, why) in [
+        ("", "\"\" is no key and its stage"),
+        ("data", "\"data\" is no key and its stage"),
+        ("data=made  data/a=made", "\"\" is no key and its stage"),
+        (
+            "data=made data/a=kept",
+            "\"kept\" is no stage: planned, made or found",
+        ),
+        (
+            "data=made other/a=made",
+            "\"other/a\" is no dataset of the pool, nor a thing made in one",
+        ),
+        (
+            "data=made datas=made",
+            "\"datas\" is no dataset of the pool, nor a thing made in one",
+        ),
+        (
+            "data=made data//a=made",
+            "\"data//a\" is no dataset of the pool, nor a thing made in one",
+        ),
+        (
+            "data=made data/a/=made",
+            "\"data/a/\" is no dataset of the pool, nor a thing made in one",
+        ),
+        (
+            "data=made data/a b=made",
+            "\"data/a\" is no key and its stage",
+        ),
+        (
+            "data=made data/a@s=made",
+            "\"data/a@s\" is no dataset of the pool, nor a thing made in one",
+        ),
+        (
+            "data=made data/b=made data/a=made",
+            "\"data/a\" is not after the key before it",
+        ),
+        (
+            "data=made data/a=made data/a=planned",
+            "\"data/a\" is not after the key before it",
+        ),
+        ("data/a=made", "it does not begin with data=made"),
+        (
+            "data=planned data/a=made",
+            "it does not begin with data=made",
+        ),
+        (
+            long.as_str(),
+            "is no dataset of the pool, nor a thing made in one",
+        ),
+        (
+            "data=made data/a#=made",
+            "\"data/a#\" is no dataset of the pool, nor a thing made in one",
+        ),
+        (
+            "data=made data/a#Vault=made",
+            "\"data/a#Vault\" is no dataset of the pool, nor a thing made in one",
+        ),
+        (
+            "data=made other#vault=made",
+            "\"other#vault\" is no dataset of the pool, nor a thing made in one",
+        ),
+        (
+            "data=made data/a/b=made data/a#vault=made",
+            "\"data/a#vault\" is not after the key before it",
+        ),
+    ] {
+        let refused = Record::read("data", text).expect_err(text);
+        assert_eq!(
+            (refused.pool.as_str(), refused.text.as_str()),
+            ("data", text)
+        );
+        assert!(refused.why.contains(why), "{text:?}: {}", refused.why);
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.starts_with("the record of the pool data's datasets, its root's atomos:made"),
+            "{said}"
+        );
+    }
+    // A name of the longest ZFS keeps is one.
+    let longest = format!("data=made data/{}=made", "a".repeat(250));
+    assert!(Record::read("data", &longest).is_ok());
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-ZFS-20. Technique: property. Oracle: invariant.
+    /// Any text a person or a fault may leave in the property is read or
+    /// refused, never a panic, and what is read is written as it was.
+    #[test]
+    fn any_text_is_read_as_it_was_written_or_refused(text in "[a-z/=: #.-]{0,40}") {
+        if let Ok(record) = Record::read("data", &text) {
+            prop_assert_eq!(record.written(), text);
+        }
+    }
+
+    /// Verifies: REQ-ZFS-20. Technique: property. Oracle: relation.
+    /// Any record of the pool's, written, reads as itself.
+    #[test]
+    fn any_record_written_is_read_as_itself(
+        datasets in proptest::collection::btree_map(
+            "[a-z]{1,3}(/[a-z]{1,3}){0,2}(#[a-z0-9-]{1,4})?",
+            any::<bool>(),
+            0..6,
+        ),
+    ) {
+        let mut record = Record::begun("data");
+        for (name, made) in &datasets {
+            let stage = if *made { Stage::Made } else { Stage::Planned };
+            record.put(&format!("data/{name}"), stage);
+        }
+        prop_assert_eq!(Record::read("data", &record.written()), Ok(record));
+    }
+}
+
+/// Verifies: REQ-ZFS-20. Technique: decision-table. Oracle: specification.
+/// Each rule of the module's table -- a dataset recorded made, planned or
+/// not, there or not -- as the owner's D-20261225-0413-3 asks: made what
+/// is new or a creation cut short, recorded what a cut left unrecorded,
+/// said and never made what was lost, said and left unrecorded what atomos
+/// did not make, each said at its level; an entry of a thing made in a
+/// dataset kept as it was read.
+#[test]
+fn each_dataset_is_given_as_its_record_and_the_pool_say() {
+    let mut pool = Pool::of(
+        Some(
+            "data=made data/cut-after=planned data/cut-before=planned data/kept=made \
+             data/kept#vault=planned data/lost=made",
+        ),
+        &["data", "data/kept", "data/cut-after", "data/foreign"],
+    );
+    let asked = named(&[
+        "data/kept",
+        "data/lost",
+        "data/cut-before",
+        "data/cut-after",
+        "data/new",
+        "data/foreign",
+    ]);
+    let (given, lines, failed) = started(&mut pool, &asked);
+    assert_eq!(
+        given,
+        [
+            Given::There,
+            Given::Lost,
+            Given::Made,
+            Given::There,
+            Given::Made,
+            Given::There
+        ]
+    );
+    assert!(!failed, "a lost dataset fails no act: {lines:?}");
+    assert_eq!(pool.made, named(&["data/cut-before", "data/new"]));
+    assert_eq!(
+        pool.recorded.as_deref(),
+        Some(
+            "data=made data/cut-after=made data/cut-before=made data/foreign=found \
+             data/kept=made data/kept#vault=planned data/lost=made data/new=made"
+        ),
+        "nothing lost recorded otherwise, everything made recorded made, the foreign one \
+         recorded found, a thing made in a dataset kept as it was"
+    );
+    assert!(!pool.datasets.contains("data/lost"), "the lost never made");
+    let said: Vec<(Priority, &str)> = lines
+        .iter()
+        .map(|(priority, line)| (*priority, line.as_str()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (Priority::Notice, super::holding("data/lost").as_str()),
+            (
+                Priority::Notice,
+                "making data/cut-before: a start that planned it ended, or was refused it, before \
+                 it was made"
+            ),
+            (
+                Priority::Notice,
+                "data/cut-after was made at a start that ended before it was recorded: it is \
+                 recorded now"
+            ),
+            (
+                Priority::Notice,
+                "making data/new: the image names it, and the pool never had it"
+            ),
+            (
+                Priority::Notice,
+                "data/foreign is there, and the pool's record never had it: atomos did not make \
+                 it; it is used as it is and recorded as found, so that it is never made again, \
+                 empty, once it is lost"
+            ),
+        ]
+    );
+    assert!(super::missing("data", "data/lost").starts_with(
+        "the dataset data/lost of the pool data is recorded as given to it, and is not there"
+    ));
+    assert!(super::holding("data/lost").starts_with(
+        "data/lost is recorded as given to the pool, and is not there: it is not made again, \
+             empty, and its mount is held"
+    ));
+    // The start after: the same, but nothing is made and nothing written.
+    let before = pool.recorded.clone();
+    let (given, lines, _) = started(&mut pool, &asked);
+    assert_eq!(
+        given,
+        [
+            Given::There,
+            Given::Lost,
+            Given::There,
+            Given::There,
+            Given::There,
+            Given::There
+        ]
+    );
+    assert_eq!(pool.recorded, before);
+    assert_eq!(pool.made.len(), 2, "made once");
+    assert_eq!(lines.len(), 1, "the lost said again, alone: {lines:?}");
+}
+
+/// Verifies: REQ-ZFS-20. Technique: scenario. Oracle: specification. The
+/// review's case to its end (the coordinator's ruling 1 of 2026-12-27): a
+/// person makes `data/db` by hand; an image then names it, and the start
+/// finds it there -- used, and recorded found; the pool loses it; the next
+/// start says it missing and never makes it again, empty, nor at the start
+/// after.
+#[test]
+fn a_dataset_a_person_made_is_recorded_found_and_never_made_again_once_lost() {
+    let mut pool = Pool::of(Some("data=made data/srv=made"), &["data", "data/srv"]);
+    // By hand, outside atomos.
+    pool.datasets.insert("data/db".to_owned());
+    let asked = named(&["data/srv", "data/db"]);
+    let (given, lines, failed) = started(&mut pool, &asked);
+    assert_eq!((given, failed), (vec![Given::There, Given::There], false));
+    assert_eq!(
+        pool.recorded.as_deref(),
+        Some("data=made data/db=found data/srv=made")
+    );
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0].0, Priority::Notice);
+    // Said once: known from then on, the next start says nothing of it.
+    let (given, lines, failed) = started(&mut pool, &asked);
+    assert_eq!((given, failed), (vec![Given::There, Given::There], false));
+    assert_eq!(lines, Vec::new(), "said again");
+    // Its service filled it; the disk lost it.
+    pool.datasets.remove("data/db");
+    for _ in 0..2 {
+        let (given, lines, failed) = started(&mut pool, &asked);
+        assert_eq!((given, failed), (vec![Given::There, Given::Lost], false));
+        assert_eq!(pool.made, Vec::<String>::new(), "made again, empty");
+        assert!(!pool.datasets.contains("data/db"));
+        assert_eq!(lines, [(Priority::Notice, super::holding("data/db"))]);
+        assert_eq!(
+            pool.recorded.as_deref(),
+            Some("data=made data/db=found data/srv=made")
+        );
+    }
+}
+
+/// Verifies: REQ-ZFS-20. Technique: decision-table. Oracle: specification.
+/// A pool without a record -- none of its datasets there, some there --
+/// and one whose record cannot be read (the owner's D-20261225-0413-3;
+/// the brief's item 5): a pool atomos created carries
+/// its record from its creation on, so one without is said, nothing on it
+/// made -- each dataset there used as it is --, and nothing guessed or
+/// written.
+#[test]
+fn a_pool_without_a_record_is_said_and_nothing_on_it_made() {
+    let asked = named(&["data/a", "data/b"]);
+    let mut bare = Pool::of(None, &["data"]);
+    let (given, lines, failed) = started(&mut bare, &asked);
+    assert_eq!((given, failed), (vec![Given::Absent, Given::Absent], false));
+    assert_eq!((bare.recorded, bare.made.len()), (None, 0));
+    assert_eq!(
+        lines,
+        [(
+            Priority::Error,
+            "the pool data carries no record of the datasets it was given (atomos:made), which \
+             its creation writes: nothing is made on it, as nothing tells a dataset never made \
+             from one lost -- each that is there is used as it is"
+                .to_owned()
+        )]
+    );
+    let mut unrecorded = Pool::of(None, &["data", "data/b"]);
+    let (given, lines, failed) = started(&mut unrecorded, &asked);
+    assert_eq!((given, failed), (vec![Given::Absent, Given::There], false));
+    assert_eq!((unrecorded.recorded, unrecorded.made.len()), (None, 0));
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].0, Priority::Error);
+    assert!(lines[0].1.contains("carries no record"), "{lines:?}");
+    let mut unreadable = Pool::of(Some("data=made data/a"), &["data"]);
+    let (given, lines, failed) = started(&mut unreadable, &asked);
+    assert_eq!((given, failed), (vec![Given::Absent, Given::Absent], false));
+    assert_eq!(unreadable.made.len(), 0);
+    assert_eq!(lines[0].0, Priority::Error);
+    assert!(
+        lines[0]
+            .1
+            .ends_with("\"data/a\" is no key and its stage: nothing is made"),
+        "{lines:?}"
+    );
+}
+
+/// Verifies: REQ-ZFS-20. Technique: fault-injection. Oracle: specification.
+/// Each call of the store refused: what is not asked, not read or
+/// not written makes nothing after it, fails the act and says why; a
+/// dataset not made stays planned, so that the next start makes it.
+#[test]
+fn a_refused_call_makes_nothing_after_it_and_fails_the_act() {
+    let asked = named(&["data/a"]);
+    for (refusing, why) in [
+        ("there", "whether data/a is there was not asked: not asked"),
+        (
+            "recorded",
+            "the record of the pool data's datasets was not read: nothing is made (not read)",
+        ),
+        (
+            "record",
+            "the record of the pool data's datasets was not written: nothing more is made (not \
+             written)",
+        ),
+        (
+            "make",
+            "data/a is not made: nothing is mounted from it (no room)",
+        ),
+    ] {
+        let mut pool = Pool::of(Some("data=made"), &["data"]);
+        pool.refusing = Some(refusing);
+        let (given, lines, failed) = started(&mut pool, &asked);
+        assert_eq!(given, [Given::Absent], "{refusing}");
+        assert!(failed, "{refusing}");
+        assert_eq!(lines.last(), Some(&(Priority::Error, why.to_owned())));
+        assert!(pool.made.is_empty(), "{refusing}");
+        if refusing == "make" {
+            assert_eq!(pool.recorded.as_deref(), Some("data=made data/a=planned"));
+        }
+    }
+}
+
+/// Verifies: REQ-ZFS-20. Technique: boundary. Oracle: specification.
+/// The record's length, [`LONGEST`] bytes and one more
+/// (`zfs_check_userprops()`, OpenZFS 2.4.5: a user
+/// property's value is at most `ZAP_MAXVALUELEN` (8192) bytes with its
+/// NUL): the longest ZFS keeps is planned and made; one byte more plans
+/// nothing, fails the act and says why.
+#[test]
+fn a_record_is_written_up_to_the_longest_zfs_keeps_and_never_longer() {
+    // "data=made" and 31 entries of " data/<name>=planned": 9 + 30 * 264 +
+    // (14 + the last name's length) bytes.
+    let many = |last: usize| -> Vec<String> {
+        (0..30)
+            .map(|n| format!("data/{n:02}{}", "a".repeat(248)))
+            .chain([format!("data/30{}", "a".repeat(last - 2))])
+            .collect()
+    };
+    let mut pool = Pool::of(Some("data=made"), &["data"]);
+    let (given, lines, failed) = started(&mut pool, &many(248));
+    assert!(!failed, "{lines:?}");
+    assert!(given.iter().all(|one| *one == Given::Made));
+    assert_eq!(pool.made.len(), 31);
+    let mut pool = Pool::of(Some("data=made"), &["data"]);
+    let (given, lines, failed) = started(&mut pool, &many(249));
+    assert!(failed);
+    assert!(given.iter().all(|one| *one == Given::Absent));
+    assert_eq!(pool.made, Vec::<String>::new());
+    assert_eq!(pool.recorded.as_deref(), Some("data=made"));
+    assert_eq!(
+        lines.last().map(|(_, line)| line.as_str()),
+        Some(
+            format!(
+                "the record of the pool data's datasets would be {} bytes, more than the \
+                 {LONGEST} ZFS keeps of a property: nothing more is made",
+                LONGEST + 1
+            )
+            .as_str()
+        )
+    );
+}
+
+/// Verifies: REQ-ZFS-20. Technique: decision-table. Oracle: specification.
+/// A dataset below one the pool lost -- new to the record, or planned by
+/// a start cut short (the owner's D-20261225-0413-3): made, it would be
+/// made into the place of what was lost, so it is said and not made, and
+/// the act -- which holds the rest of the pool -- does not fail.
+#[test]
+fn a_dataset_below_one_the_pool_lost_is_said_and_not_made() {
+    for record in [
+        "data=made data/a=made data/c=made",
+        "data=made data/a=made data/c=made data/c/d=planned",
+    ] {
+        let mut pool = Pool::of(Some(record), &["data", "data/a"]);
+        let (given, lines, failed) = started(&mut pool, &named(&["data/a", "data/c", "data/c/d"]));
+        assert_eq!(
+            (given, failed),
+            (
+                vec![Given::There, Given::Lost, Given::Below("data/c".to_owned())],
+                false
+            ),
+            "{record}: {lines:?}"
+        );
+        assert_eq!(pool.made, Vec::<String>::new(), "{record}");
+        assert_eq!(pool.recorded.as_deref(), Some(record));
+        assert_eq!(
+            lines.last(),
+            Some(&(
+                Priority::Error,
+                "data/c/d is not made: the dataset it is made in, data/c, is lost (said above)"
+                    .to_owned()
+            )),
+            "{record}"
+        );
+    }
+}
+
+/// One start of the machine, as the property test plays it: the datasets
+/// its image names, how many writes it makes before its power is lost
+/// (none: it ends), and the datasets lost before it, by their place among
+/// the datasets there.
+#[derive(Debug, Clone)]
+struct Start {
+    /// Which of [`UNIVERSE`] the image names.
+    named: Vec<bool>,
+    /// The writes it makes before its power is lost.
+    cut: Option<usize>,
+    /// The datasets there destroyed before it, by a person or a fault.
+    lost: Vec<usize>,
+}
+
+/// Every dataset an image of the property test may name.
+const UNIVERSE: [&str; 4] = ["data/a", "data/b", "data/c", "data/c/d"];
+
+fn a_start() -> impl Strategy<Value = Start> {
+    (
+        proptest::collection::vec(any::<bool>(), UNIVERSE.len()),
+        proptest::option::of(0..6_usize),
+        proptest::collection::vec(0..8_usize, 0..2),
+    )
+        .prop_map(|(named, cut, lost)| Start { named, cut, lost })
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-ZFS-20. Technique: property, state-transition. Oracle:
+    /// invariant. Starts that name any datasets, each cut at any of its
+    /// writes or not, datasets destroyed between them; the owner's
+    /// D-20261225-0413-3 and the brief's item 1 as invariants: a dataset
+    /// destroyed once its record said it made is never made again, and is
+    /// said lost at every start that names it; a start that is not cut
+    /// leaves every other dataset it names there and recorded made; the
+    /// record is always one the reader reads.
+    #[test]
+    fn a_dataset_recorded_made_is_never_made_again_and_a_cut_start_is_finished(
+        starts in proptest::collection::vec(a_start(), 1..8),
+    ) {
+        // Created with its record, as atomos-pools' creation creates it.
+        let mut pool = Pool::of(Some("data=made"), &["data"]);
+        let mut lost: BTreeSet<String> = BTreeSet::new();
+        for start in starts {
+            let there: Vec<String> = pool
+                .datasets
+                .iter()
+                .filter(|one| *one != "data")
+                .cloned()
+                .collect();
+            for place in start.lost {
+                let Some(gone) = there.get(place % there.len().max(1)) else {
+                    continue;
+                };
+                // Destroyed with what is below it, as `zfs destroy -r` does:
+                // each lost that its record says was made.
+                let record = pool.record();
+                let below = format!("{gone}/");
+                let destroyed: Vec<String> = pool
+                    .datasets
+                    .iter()
+                    .filter(|one| *one == gone || one.starts_with(&below))
+                    .cloned()
+                    .collect();
+                for one in destroyed {
+                    pool.datasets.remove(&one);
+                    if matches!(
+                        record.as_ref().and_then(|record| record.stage(&one)),
+                        Some(Stage::Made | Stage::Found)
+                    ) {
+                        lost.insert(one);
+                    }
+                }
+            }
+            // An image that names a dataset names the one it is below.
+            let mut asked: Vec<String> = UNIVERSE
+                .iter()
+                .zip(&start.named)
+                .filter(|(_, named)| **named)
+                .map(|(name, _)| (*name).to_owned())
+                .collect();
+            let names = |name: &str| asked.iter().any(|one| one == name);
+            if names("data/c/d") && !names("data/c") {
+                asked.insert(asked.len() - 1, "data/c".to_owned());
+            }
+            pool.writes = start.cut;
+            pool.made.clear();
+            let mut told = Told::default();
+            let given = given(&mut pool, "data", &asked, &mut told);
+            pool.writes = None;
+            for made in &pool.made {
+                prop_assert!(!lost.contains(made), "{made} was made again");
+            }
+            prop_assert!(start.cut.is_some() || !told.failed(), "{:?}", told.lines());
+            prop_assert!(pool.recorded.is_none() || pool.record().is_some());
+            for (name, given) in asked.iter().zip(&given) {
+                let below_a_lost = lost.iter().any(|one| name.starts_with(&format!("{one}/")));
+                if lost.contains(name) {
+                    prop_assert_eq!(given, &Given::Lost);
+                    prop_assert!(
+                        told.lines().contains(&(Priority::Notice, super::holding(name))),
+                        "{} not said lost", name
+                    );
+                } else if below_a_lost {
+                    prop_assert!(matches!(given, Given::Below(_)), "{:?}", given);
+                    prop_assert!(!pool.made.contains(name), "{} made below a lost one", name);
+                } else if start.cut.is_none() {
+                    prop_assert!(pool.datasets.contains(name), "{} not there", name);
+                    prop_assert_eq!(
+                        pool.record().and_then(|record| record.stage(name)),
+                        Some(Stage::Made)
+                    );
+                }
+            }
+        }
+    }
+}

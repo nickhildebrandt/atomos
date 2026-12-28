@@ -22,8 +22,18 @@
 //!   A creation a crash cut short leaves nothing the next start cannot
 //!   finish: labels that never committed are cleared and the pool created
 //!   again; a pool committed without the rest is completed by the units
-//!   after, which make at every start what is missing -- the root's
-//!   properties and each dataset, an encrypted one with its key.
+//!   after: the root's properties set at every start, and each dataset made
+//!   once, as the pool's record of its datasets says -- an encrypted one
+//!   with its key.
+//! - **A dataset is made once, never again** (the owner's
+//!   D-20261225-0413-3): the pool's root records each dataset it is given,
+//!   planned before it is made and made once it is
+//!   (`atomos_pools_model::datasets`); one the record says was made that the
+//!   pool lacks is said -- the journal's `dataset-missing`, by a unit of
+//!   the pool's without root -- and never made again, empty: its mount is
+//!   held by systemd's own assertion of the fact the act lays of it, never
+//!   failed, so nothing that keeps its state there starts, the rest of the
+//!   machine does, and the check of a boot's assessment passes it over.
 //! - **Each pool is imported by a unit of its own, with a time limit**: the
 //!   pool waited for until its every disk is there, or for ten seconds once
 //!   one is, then imported once -- never with `-f`, which would take a pool
@@ -103,7 +113,7 @@ use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
     ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST, Key, Owner,
     POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset,
-    import_unit, key_unit, reserve_unit,
+    import_unit, key_unit, lost_unit, reserve_unit,
 };
 use atomos_config::schema::vault::{
     CREDENTIAL_TABLES, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_GIVE, EARLY_UNIT, GIVE,
@@ -117,8 +127,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Device, Failing, Kind, Output, ProgramManifest, Restart, Root,
-    Stopped, User,
+    AddressFamily, Capability, Device, Failing, Kind, Network, Output, ProgramManifest, Restart,
+    Root, Stopped, User,
 };
 
 use crate::systemd::{self, Changed, Daemon, First, Mount, Service, Stage, Timer};
@@ -231,6 +241,7 @@ fn device_vault_mounted(image: &mut Rootfs, kept: &str) -> Result<(), Error> {
             options: vec!["noexec".to_owned()],
             needs,
             keyed: false,
+            held: held(&dataset(pool, DEVICE_VAULT_DATASET)),
             because: "The device vault, on this machine's first pool (Q-128)".to_owned(),
         },
     )
@@ -287,6 +298,18 @@ pub const BLOCK_CLONING_OFF: &str = "zfs_bclone_enabled=0";
 /// `atomos-pools arc` reads to tell the module how much the ARC may hold, as
 /// `atomos_pools_model::arc::SHARE` names it.
 pub const ARC_SHARE: &str = "/etc/atomos/zfs-arc-share";
+
+/// Where each act of a pool that gives it datasets lays the fact of each one
+/// it holds -- lost, or not made below one lost -- a file each, which the
+/// dataset's mount asserts is not there, as
+/// `atomos_pools_model::datasets::held::DIRECTORY` names it.
+const HELD_FACTS: &str = "/run/atomos-pools/held";
+
+/// The fact of the dataset `dataset` in [`HELD_FACTS`], its name with each `/`
+/// written as `+`, as `atomos_pools_model::datasets::held::path` names it.
+fn held(dataset: &str) -> String {
+    format!("{HELD_FACTS}/{}", dataset.replace('/', "+"))
+}
 
 /// OpenZFS's parameter of the ARC's most, which the ARC's unit alone may
 /// write, as `atomos_pools_model::arc::PARAMETER` names it.
@@ -548,7 +571,12 @@ fn with_pool(mut step: Step, pool: &Pool) -> Step {
         .writes(unit(&format!("local-fs.target.wants/{import}")))
         .writes(unit(&import))
         .writes(unit(&format!("local-fs.target.wants/{create}")))
-        .writes(unit(&create));
+        .writes(unit(&create))
+        .writes(unit(&lost_unit(name)))
+        .writes(unit(&format!(
+            "multi-user.target.wants/{}",
+            lost_unit(name)
+        )));
     for what in LOOKED_AFTER {
         let service = format!("atomos-{what}-{name}");
         step = step
@@ -893,6 +921,7 @@ fn each_mounted(image: &mut Rootfs, datasets: &[Mounted<'_>]) -> Result<(), Erro
                 // The early key's are among the local filesystems: what
                 // gives it waits for nothing that waits for them.
                 keyed: one.encrypted == Some(Key::Pool),
+                held: held(&dataset(one.pool, one.name)),
                 because: one.because.to_owned(),
             },
         )?;
@@ -951,11 +980,21 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                     what: format!("Load the pool {pool}'s key"),
                     datasets: &keyed,
                     early: false,
+                    beside_the_early: step.inputs.contains_key(&format!("{EARLY}{pool}")),
                 },
             )?;
             let _ = writeln!(table, "pool\t{}\t{KEY}\t{pool}", key_unit(pool));
         }
         looked_after(build.image, pool)?;
+        // After every act of the pool that gives it datasets.
+        let mut acts = vec![import_unit(pool)];
+        if declared.encrypted && !keyed.is_empty() {
+            acts.push(key_unit(pool));
+        }
+        if step.inputs.contains_key(&format!("{EARLY}{pool}")) {
+            acts.push(EARLY_KEY_UNIT.to_owned());
+        }
+        lost_said(build.image, pool, acts)?;
     }
     for (key, value) in &step.inputs {
         if let Some(pool) = key.strip_prefix(EARLY) {
@@ -1243,10 +1282,15 @@ fn create(declared: &Declared<'_>) -> Vec<String> {
 /// Never forced: a pool another host ID imported last is another
 /// machine's until somebody says otherwise. Nothing of it mounted by ZFS,
 /// which the mount units do; and no cache file, which a root in memory
-/// would not keep. Then, imported, what a creation a crash cut short may
-/// have left undone, and what a configuration added since: the root's
-/// properties set again, and each of `plain` -- the datasets of the pool
-/// that have no key -- made where it is not there yet, never mounted. Run
+/// would not keep. Then, imported, the root's properties set again, and
+/// each of `plain` -- the datasets of the pool that have no key -- given to
+/// the pool as its record of its datasets says
+/// (`atomos_pools_model::datasets`): made, never mounted, where the record
+/// never had it -- a new pool, or a dataset a configuration added since --
+/// or a start cut short its creation; said where the pool lost it, never
+/// made again, empty (the owner's D-20261225-0413-3), its mount held
+/// ([`holds`]) and nothing that keeps its state there started, while the
+/// rest starts. Run
 /// as root ([`Root::Storage`]), so that each dataset's root is root's,
 /// holding the right to administer alone, with `/dev/zfs` and the disks
 /// alone of the devices: root owns every disk's node, and every file of the
@@ -1274,6 +1318,7 @@ fn imported(
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs, Device::Disks];
     program.limits.time = Some(IMPORT_LIMIT.to_owned());
+    holds(&mut program);
     let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
         Stage::LocalFileSystems,
         "the pool is imported before its datasets are mounted",
@@ -1397,6 +1442,7 @@ fn early_loaded(image: &mut Rootfs, pool: &str, early: &str) -> Result<(), Error
             what: format!("Load the pool {pool}'s early key"),
             datasets: &early,
             early: true,
+            beside_the_early: false,
         },
     )
 }
@@ -1415,6 +1461,10 @@ struct Loading<'a> {
     /// loaded before the local filesystems are mounted -- two of them need
     /// it -- rather than a key the keyring gives once the vault is open.
     early: bool,
+    /// Whether the pool's early key is loaded too, by a unit of its own:
+    /// this one runs after it, so that the two never write the pool's
+    /// record of its datasets at once.
+    beside_the_early: bool,
 }
 
 /// A key loaded into each of the `datasets` that does not have it yet:
@@ -1430,12 +1480,16 @@ struct Loading<'a> {
 /// secret does. An early key given and not loaded halts the machine
 /// (decision 0152 §7).
 ///
-/// A dataset not there yet -- the machine's first start, or one the
-/// configuration added since (Q-370) -- is made with that key, its own
-/// encryption root, never mounted -- as root ([`Root::Storage`]), so that
-/// its root is root's. A start cut short after a dataset is made loads it
-/// at the next with the same key: the vault's derive it, and so does the
-/// unlock key the early key comes from.
+/// Each dataset is given to the pool as the pool's record of its datasets
+/// says (`atomos_pools_model::datasets`): one the record never had -- the
+/// machine's first start, or one the configuration added since (Q-370) --
+/// is made with that key, its own encryption root, never mounted -- as root
+/// ([`Root::Storage`]), so that its root is root's; one the pool lost is
+/// said, never made again, empty (the owner's D-20261225-0413-3), and its
+/// mount held ([`holds`]), which fails no key and halts nothing. A start
+/// cut short
+/// after a dataset is made loads it at the next with the same key: the
+/// vault's derive it, and so does the unlock key the early key comes from.
 fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     let start = load(loading);
     let import = import_unit(loading.pool);
@@ -1463,11 +1517,15 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
         program.standard_error = Output::JournalAndConsole;
     }
     program.limits.time = Some(KEY_LIMIT.to_owned());
+    holds(&mut program);
     let mut service = Service::declared(program).in_layer(Layer::Storage);
     // Nothing of a pool's in atomos Setup, where it is not imported.
     service.conditions = vec![systemd::outside_setup()];
     service.requires = vec![import.clone()];
     service.after = vec![import];
+    if loading.beside_the_early {
+        service.after.push(EARLY_KEY_UNIT.to_owned());
+    }
     if loading.early {
         service.requires.push(EARLY_UNIT.to_owned());
         service.after.push(EARLY_UNIT.to_owned());
@@ -1480,6 +1538,50 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
             .push(("ConditionPathExists".to_owned(), EARLY_GIVE.to_owned()));
     }
     service.early = loading.early;
+    systemd::install(image, ID, &service)
+}
+
+/// `program`, an act of a pool's that gives it datasets, given the
+/// directory it lays the fact of each dataset it holds in ([`HELD_FACTS`]):
+/// `/run`'s, which systemd makes
+/// for it, and kept past it, as every such act of each pool shares it and
+/// the readers read it after them -- each dataset's mount, which asserts
+/// that its fact is not there, and the pool's unit that says what it lost.
+fn holds(program: &mut ProgramManifest) {
+    program.directories.runtime = vec![HELD_FACTS.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
+}
+
+/// The pool `pool`'s unit that says each dataset its acts found lost
+/// (`atomos-pools lost`, [`atomos_pools_model::datasets::held::said`]):
+/// as the journal's catalogue's `dataset-missing`, the pool and the
+/// dataset in fields of their own, by which the health alert and the
+/// dashboard find it -- what its acts cannot say so, which run as root
+/// and reach no socket (§12b). A user of the moment, with local sockets
+/// for the journal's and no device, once the import -- which it requires --
+/// and every unit of the pool that loads a key -- `after` -- have laid
+/// their facts; started with the machine's ordinary target, so that it
+/// runs at every start, and never in atomos Setup. It fails only where the facts do not read, which it says.
+fn lost_said(image: &mut Rootfs, pool: &str, after: Vec<String>) -> Result<(), Error> {
+    let mut program = ProgramManifest::new(
+        lost_unit(pool).trim_end_matches(".service"),
+        format!("Say which datasets the pool {pool} lost"),
+    )
+    .running(&[CHECKER, "lost", pool]);
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.network = Network::Unix;
+    program.leaves_nothing = Some("it reads the facts its pool's acts laid".to_owned());
+    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
+        Stage::MultiUser,
+        "what the pool lost is said at every start",
+    );
+    // Nothing of a pool's in atomos Setup, where it is not imported.
+    service.conditions = vec![systemd::outside_setup()];
+    // Never where the import did not run, which would leave no fact to say
+    // and so no loss: nothing is said then but the import's failure.
+    service.requires = vec![import_unit(pool)];
+    service.after = after;
     systemd::install(image, ID, &service)
 }
 
@@ -1763,6 +1865,7 @@ mod tests {
                 what: String::new(),
                 datasets,
                 early,
+                beside_the_early: false,
             })
             .iter()
             .map(|word| (*word).to_owned())

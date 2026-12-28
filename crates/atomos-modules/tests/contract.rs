@@ -546,9 +546,12 @@ const ROWS: &[Row] = &[
         // absent, then with it back, and filled; a RAIDZ2 a disk short at
         // its creation, two absent, all absent, and back (M0.358); and an
         // encrypted pool's key unit given a key that is no longer a
-        // dataset's, and no room to make one (M0.358).
+        // dataset's, and no room to make one (M0.358); and a dataset the
+        // pool lost while the machine was off, said and never made again,
+        // what keeps its state there held (M19.68).
         faults: Tests(&[
             "atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s",
+            "a_dataset_its_pool_lost_is_said_and_held_and_never_made_again_empty",
             "an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after",
             "a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force",
             "a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted",

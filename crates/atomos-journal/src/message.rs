@@ -66,6 +66,30 @@ pub static ACCESS_DECISION: Message = Message {
              mediator's entries around this one name.",
 };
 
+/// A dataset a pool's record says was made or found is not there (the owner's
+/// D-20261225-0413-3): said by `atomos-pools lost`, the pool's unit without
+/// root, from the facts the import and the key units laid, and never made
+/// again, empty.
+pub static DATASET_MISSING: Message = Message {
+    id: 0xc8a6_05f1_6778_f8c1_0fa9_ed48_d059_1b5e,
+    name: "dataset-missing",
+    subject: "A dataset of a pool is missing",
+    explanation: "The pool's record of its datasets -- the user property \
+                  atomos:made of its root dataset -- says that \
+                  ATOMOS_DATASET was made or found on the pool ATOMOS_POOL, and the \
+                  pool does not have it: what it kept was lost, or a person \
+                  destroyed it. atomos does not make it again, empty, \
+                  which would start its services on nothing: its mount \
+                  is held, and every service that keeps its state there \
+                  is not started. Everything else on the machine starts.",
+    remedy: "Bring the data back by a restore of the pool from its backups: \
+             atomos restore orders it, and the machine's next image carries \
+             the order. Where no backup holds it and its data is given up, \
+             it cannot be made anew, empty, by atomos yet. Where the \
+             dataset is there under another name, it was renamed by hand: \
+             give it back its name.",
+};
+
 /// A program left out entries of one line of its source, for their number:
 /// [`crate::limit`].
 pub static ENTRIES_LEFT_OUT: Message = Message {
@@ -475,6 +499,7 @@ pub static SENSORS_WITHIN_LIMITS: Message = Message {
 /// Every message of the catalogue, in the order of their names.
 pub static MESSAGES: &[&Message] = &[
     &ACCESS_DECISION,
+    &DATASET_MISSING,
     &ENTRIES_LEFT_OUT,
     &FRAME_RATE_FELL,
     &FRAMES_ATTRIBUTED,
