@@ -1563,7 +1563,7 @@ entered by the block that adds it.
 | M5.218 | amended 2026-12-26 | in force | none: no requirement of the TEST or CLUSTER pages names it yet |
 | M5.252 | - | in force | REQ-IDS-1, REQ-IDS-2, REQ-IDS-3, REQ-IDS-4, REQ-IDS-5, REQ-IDS-6, REQ-IDS-7, REQ-IDS-8, REQ-IDS-9, REQ-IDS-10, REQ-IDS-11 |
 | M5.255 | - | in force | none: no requirement of the IDS page names it yet |
-| M5.256 | - | in force | REQ-IDS-12, REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-IDS-16, REQ-IDS-17, REQ-IDS-18, REQ-IDS-19, REQ-IDS-20, REQ-IDS-21, REQ-SYSCALL-114 |
+| M5.256 | - | in force | REQ-IDS-12, REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-IDS-16, REQ-IDS-17, REQ-IDS-18, REQ-IDS-19, REQ-IDS-20, REQ-IDS-21, REQ-IDS-22, REQ-SYSCALL-114 |
 | M5.257 | - | in force | none: no requirement of the IDS page names it yet |
 | M5.258 | - | in force | none: no requirement of the IDS page names it yet |
 | M5.259 | - | in force | none: no requirement of the IDS page names it yet |

@@ -18,12 +18,23 @@
 //! systemd's, a socket that is no packet socket, a memory bound that holds
 //! no flow table, a second message, descriptors it cannot hold, and a card
 //! gone down while it reads.
+//!
+//! And each way a call of the kernel's can fail it while it serves, by
+//! fault injection: the engine run with a seccomp filter of the test's
+//! own under its own, which answers the one call `ENOSYS` -- the one error
+//! number a filter of atomos's gives a call it refuses (SC-12;
+//! `atomos_syscall::seccomp::Action::Unsupported`) --, a row each, the
+//! line it says and what it does next asserted. Beside them, the two ends
+//! of serving no error number brings about: a reconciler that reads no
+//! more of what the engine answers, and one that ends its reading of the
+//! connection, not its writing.
 
-use std::io::Read as _;
+use std::io::{BufRead as _, BufReader, Read as _};
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::{Child, ExitCode, Stdio};
+use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
 use atomos_confinement::layers::{self, Confinement};
@@ -36,13 +47,17 @@ use atomos_json::Value;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::filter::{Filter, Instruction};
 use atomos_syscall::net::packet::{Fanout, set_packet_fanout};
+use atomos_syscall::net::sockopt::set_socket_send_buffer_size;
 use atomos_syscall::net::{self, SocketAddrLink, SocketType, Waiting, eth};
+use atomos_syscall::seccomp::{self, Action, SystemCall, seccomp_set_mode_filter};
+use atomos_syscall::thread::set_no_new_privs;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::netdevice::{
     InterfaceFlags, interface_flags, name_to_index, set_interface_flags,
 };
 use atomos_testkit::card;
 use atomos_testkit::network_namespace::Test;
+use atomos_testkit::processes::ended_within;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
@@ -63,6 +78,19 @@ const MEMORY_GIVEN: &str = "ATOMOS_INTRUSION_DETECTION_MEMORY";
 /// Set where the engine is handed its connection at another number than
 /// systemd hands it at.
 const ELSEWHERE: &str = "ATOMOS_INTRUSION_DETECTION_ELSEWHERE";
+
+/// Set where the engine serves with a call of the kernel's that fails:
+/// the call's name, which a filter of the test's answers `ENOSYS`.
+const UNSUPPORTED: &str = "ATOMOS_INTRUSION_DETECTION_UNSUPPORTED";
+
+/// Set where the engine's connection holds the least the kernel lets a
+/// socket hold unread of what it sent.
+const SMALL_SEND: &str = "ATOMOS_INTRUSION_DETECTION_SMALL_SEND";
+
+/// The longest the tests wait for the engine's end between two frames
+/// they send it: a quarter of its turn of a second, so that each turn
+/// counts a frame.
+const TURN: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The memory bound the engine is run with.
 const MEMORY: u64 = 32 << 20;
@@ -140,6 +168,19 @@ fn main() -> ExitCode {
             name: "a_card_gone_down_is_said_and_the_other_networks_are_read_on",
             body: a_card_gone_down_is_said_and_the_other_networks_are_read_on,
         },
+        Test {
+            name: "each_call_of_the_kernel_s_that_fails_is_said_and_ends_the_engine_or_not_as_it_must",
+            body:
+                each_call_of_the_kernel_s_that_fails_is_said_and_ends_the_engine_or_not_as_it_must,
+        },
+        Test {
+            name: "a_reconciler_that_reads_no_more_ends_the_engine",
+            body: a_reconciler_that_reads_no_more_ends_the_engine,
+        },
+        Test {
+            name: "a_reconciler_that_ends_its_reading_ends_the_engine_as_an_end_of_the_connection",
+            body: a_reconciler_that_ends_its_reading_ends_the_engine_as_an_end_of_the_connection,
+        },
     ])
 }
 
@@ -165,11 +206,33 @@ fn engine_program(socket: &str) -> ExitCode {
     } else {
         connection
     };
+    if std::env::var_os(SMALL_SEND).is_some() {
+        // The kernel takes the least it allows for less.
+        set_socket_send_buffer_size(&connection, 1).expect("its room");
+    }
+    if let Ok(call) = std::env::var(UNSUPPORTED) {
+        unsupported(&call);
+    }
     ExitCode::from(serve::serve(
         connection,
         memory,
         &mut atomos_journal::Process,
     ))
+}
+
+/// The calling thread -- the engine's one -- given a seccomp filter that
+/// answers `call` `ENOSYS` and lets every other call through: the engine's
+/// own filter, laid over it, lets the call through to this one.
+fn unsupported(call: &str) {
+    let call: SystemCall = call.parse().expect("a call Linux knows");
+    set_no_new_privs(true).expect("no new privileges");
+    seccomp_set_mode_filter(&[
+        seccomp::Instruction::load_system_call(),
+        seccomp::Instruction::jump_if_equal(call.number(), 0, 1),
+        seccomp::Instruction::give(Action::Unsupported),
+        seccomp::Instruction::give(Action::Allow),
+    ])
+    .expect("the test's filter");
 }
 
 /// The attempt `how`: the one socket handed beside a message taken and
@@ -673,4 +736,165 @@ fn a_card_gone_down_is_said_and_the_other_networks_are_read_on() {
         said.contains("a capture socket could not be read"),
         "{said}"
     );
+}
+
+/// What the engine `child` says on its standard error, line by line, as it
+/// says it: read on a thread of the test's to the stream's end.
+fn lines_of(child: &mut Child) -> Receiver<String> {
+    let said = child.stderr.take().expect("its standard error");
+    let (lines, read) = channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(said).lines().map_while(Result::ok) {
+            if lines.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    read
+}
+
+/// Waits, within the bound of an answer, until `lines` has said a line
+/// holding `text` `times` times.
+fn said_times(lines: &Receiver<String>, text: &str, times: usize) {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut seen = 0;
+    while seen < times {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let line = lines
+            .recv_timeout(left)
+            .unwrap_or_else(|_| panic!("{text:?} said {seen} times of {times}"));
+        seen += usize::from(line.contains(text));
+    }
+}
+
+/// How the engine goes on once the call fails.
+#[derive(Debug, Clone, Copy)]
+enum Next {
+    /// It ends at once, with this code.
+    Ends(u8),
+    /// It serves on, saying the failure at each turn that meets it, until
+    /// the reconciler ends the connection: then 0.
+    ServesOn,
+}
+
+/// The calls of the kernel's the engine makes while it serves, each
+/// answered `ENOSYS`: what it says, and what it does next.
+const FAULTS: [(&str, &str, Next); 5] = [
+    // The connection read before the call: no call to serve.
+    ("recvmsg", "the connection failed", Next::Ends(1)),
+    // The connection and the sockets waited on together.
+    ("ppoll", "waiting failed", Next::Ends(1)),
+    // The counts sent on the connection.
+    ("sendmsg", "the connection's socket failed", Next::Ends(1)),
+    // The kernel's counts of a socket, each second.
+    ("getsockopt", "the kernel's counts", Next::ServesOn),
+    // A capture socket's frames.
+    (
+        "recvmmsg",
+        "a capture socket could not be read",
+        Next::ServesOn,
+    ),
+];
+
+/// Verifies: REQ-IDS-18, REQ-IDS-19. Technique: fault-injection. Oracle:
+/// specification.
+/// Each row of [`FAULTS`]: the engine, its call answered by the test's
+/// filter, says the line of the row and ends with its code, or serves on
+/// -- a second's turn after another, its counts unchanged -- and ends
+/// with 0 when the reconciler ends the connection.
+fn each_call_of_the_kernel_s_that_fails_is_said_and_ends_the_engine_or_not_as_it_must() {
+    wired("m0", "m1");
+    for (call, line, next) in FAULTS {
+        let (_directory, mut connection, mut child) =
+            engine_with(&[(UNSUPPORTED, call)], Stdio::piped());
+        let lines = lines_of(&mut child);
+        connection.send(
+            &capture_call(&[network("household")]).json(),
+            vec![capture_socket("m1")],
+        );
+        assert!(connection.flush().expect("sent"), "{call}");
+        match next {
+            Next::Ends(code) => {
+                said_times(&lines, line, 1);
+                assert_eq!(ended(&mut child), Some(i32::from(code)), "{call}");
+            }
+            Next::ServesOn => {
+                said_times(&lines, line, 2);
+                drop(connection);
+                assert_eq!(ended(&mut child), Some(0), "{call}");
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-IDS-19. Technique: boundary. Oracle: specification.
+/// The engine holds at most 256 KiB unsent: a reconciler that reads none
+/// of its answers -- the counts of 64 networks of long names, a frame on
+/// their card each turn, so that each second's answer is new -- past what
+/// the kernel holds of them ends it with 1, saying why.
+fn a_reconciler_that_reads_no_more_ends_the_engine() {
+    wired("n0", "n1");
+    let (_directory, mut connection, mut child) =
+        engine_with(&[(SMALL_SEND, "yes")], Stdio::piped());
+    let lines = lines_of(&mut child);
+    let networks: Vec<Network> = (0..64)
+        .map(|number| network(&format!("{number:02}{}", "n".repeat(800))))
+        .collect();
+    let sockets = (0..64).map(|_| capture_socket("n1")).collect();
+    connection.send(&capture_call(&networks).json(), sockets);
+    assert!(connection.flush().expect("sent"));
+    let client = capture_socket("n0");
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut number = 0;
+    // A frame on the card, then its end waited for -- the engine's turn
+    // counts it within the wait --, until it ends.
+    loop {
+        assert!(Instant::now() < deadline, "the engine served on");
+        let frame = frame(1, number);
+        number += 1;
+        assert_eq!(net::send(&client, &frame), Ok(frame.len()));
+        if ended_within(child.id(), TURN).expect("its end waited on") {
+            break;
+        }
+    }
+    let status = child.wait().expect("the engine ended");
+    assert_eq!(status.code(), Some(1), "{status:?}");
+    said_times(&lines, "the reconciler reads no more", 1);
+}
+
+/// Verifies: REQ-IDS-19. Technique: boundary. Oracle: specification.
+/// A reconciler that shuts its connection for reading, not for writing:
+/// the engine's next answer is refused (`EPIPE`), and it ends with 0 as at
+/// the connection's end, saying nothing of it.
+fn a_reconciler_that_ends_its_reading_ends_the_engine_as_an_end_of_the_connection() {
+    wired("o0", "o1");
+    let (_directory, mut connection, mut child) = engine_with(&[], Stdio::piped());
+    let lines = lines_of(&mut child);
+    connection.send(
+        &capture_call(&[network("household")]).json(),
+        vec![capture_socket("o1")],
+    );
+    assert!(connection.flush().expect("sent"));
+    let first = reply(&mut connection, &mut child);
+    assert_eq!(first.error, None, "{first:?}");
+    net::shutdown_reading(connection.as_fd()).expect("reading ended");
+    let client = capture_socket("o0");
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut number = 0;
+    // A frame on the card, then its end waited for -- the engine's turn
+    // counts it within the wait --, until it ends.
+    loop {
+        assert!(Instant::now() < deadline, "the engine served on");
+        let frame = frame(1, number);
+        number += 1;
+        assert_eq!(net::send(&client, &frame), Ok(frame.len()));
+        if ended_within(child.id(), TURN).expect("its end waited on") {
+            break;
+        }
+    }
+    let status = child.wait().expect("the engine ended");
+    assert_eq!(status.code(), Some(0), "{status:?}");
+    drop(connection);
+    let said: Vec<String> = lines.iter().collect();
+    assert!(said.iter().all(|line| !line.contains("failed")), "{said:?}");
 }
