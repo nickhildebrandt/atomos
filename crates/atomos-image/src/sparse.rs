@@ -19,7 +19,7 @@ use std::io::{Seek, Write};
 /// The unit the disk image formats count a disk's size and their own
 /// structures in: 512 bytes, in qcow2, a raw file and a VMDK descriptor alike,
 /// whatever the logical sector of the disk inside them is
-/// ([`crate::sector::Size`]) -- a hypervisor is told that apart from the
+/// ([`atomos_boot_disk::sector::Size`]) -- a hypervisor is told that apart from the
 /// file.
 pub const SECTOR: u64 = 512;
 

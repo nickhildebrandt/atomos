@@ -724,7 +724,7 @@ pub const PCR_BARRIER: &str = "systemd-pcrphase-sysinit.service";
 /// leaves it and as the host key was sealed to it. Each reason said where it
 /// has not.
 fn moment_closed() -> String {
-    use crate::schema::update::ON_TRIAL_NAMED;
+    use atomos_boot_disk::slot::ON_TRIAL_NAMED;
     format!(
         "said=; action=$(systemctl show -P FailureAction {PCR_BARRIER}); \
          case \"$action\" in halt) ;; \

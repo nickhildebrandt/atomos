@@ -202,7 +202,7 @@ mod tests {
         let plan = Plan::of(
             &File::open(&disk).expect("opened"),
             SECTORS * 512,
-            atomos_image::sector::Size::Bytes512,
+            atomos_boot_disk::sector::Size::Bytes512,
         )
         .expect("a plan");
         let efivars = at.join("efivars");

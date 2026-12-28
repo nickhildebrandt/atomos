@@ -18,6 +18,11 @@ kind = "own"
 # A squashfs block read back, Zstandard decoded by the one bounded decoder
 # (roadmap M4.80), refused past what a block may be.
 atomos-archive-decoder = { workspace = true }
+# The boot disk's formats, read and written as the machine reads them:
+# the partition table, the layout and its slots, the ESP's files, the
+# variables of systemd-boot, the verified root and the UKI's sections
+# (repo-structure R1).
+atomos-boot-disk = { workspace = true }
 # A GPT's CRC-32 and btrfs's CRC-32C, the one CRC of atomos (§5d rule
 # 28).
 atomos-crc = { workspace = true }

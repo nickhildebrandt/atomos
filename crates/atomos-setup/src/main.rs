@@ -37,7 +37,7 @@ use atomos_output::Output;
 
 /// Where `atomos-init` mounted the ESP the machine started from, which
 /// holds the UKI that started it, its boot loader and its settings.
-const ESP: &str = atomos_init::esp::RUNNING_AT;
+const ESP: &str = atomos_boot_disk::esp::RUNNING_AT;
 
 /// The directory of `/run` the service hands the program as its own
 /// (`RuntimeDirectory=atomos-setup`), where the writer lays each disk out
@@ -190,7 +190,7 @@ fn installed(
         "what the image declares its installation is held to and lays out",
     )?)?;
     installation::not_sealed_yet(&declared.machine, declared.sealed)?;
-    let efivars = root.join(atomos_init::esp::EFIVARS.trim_start_matches('/'));
+    let efivars = root.join(atomos_boot_disk::esp::EFIVARS.trim_start_matches('/'));
     let (origin, entry) = started::Origin::read(&efivars, &declared.machine)?;
     let settings_at = origin.settings(&esp);
     let settings = read(
@@ -379,8 +379,8 @@ mod tests {
         crate::started::tests::made(
             &root
                 .path()
-                .join(atomos_init::esp::EFIVARS.trim_start_matches('/'))
-                .join(atomos_init::slot::LOADER_ENTRY_SELECTED),
+                .join(atomos_boot_disk::esp::EFIVARS.trim_start_matches('/'))
+                .join(atomos_boot_disk::slot::LOADER_ENTRY_SELECTED),
             &crate::started::tests::variable("atomos_20261223t0900z.efi@setup"),
         );
         let settings = said(run(root.path(), &BTreeMap::new()).expect_err("no settings"));
@@ -506,7 +506,7 @@ mod tests {
             "hostname: another\n",
         );
         let esp = &laid.esp;
-        std::fs::remove_dir_all(esp.join(atomos_init::esp::BOOT_IMAGES)).expect("gone");
+        std::fs::remove_dir_all(esp.join(atomos_boot_disk::esp::BOOT_IMAGES)).expect("gone");
         crate::started::tests::made(
             &esp.join(atomos_image::installer::boot_image("box", "20261223t0900z")),
             &laid.uki,
@@ -516,7 +516,9 @@ mod tests {
             settings.as_bytes(),
         );
         crate::started::tests::made(
-            &laid.efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED),
+            &laid
+                .efivars
+                .join(atomos_boot_disk::slot::LOADER_ENTRY_SELECTED),
             &crate::started::tests::variable("box.conf"),
         );
         let ended = run(&directory.path().join("root"), &named).expect_err("no boot entry");
@@ -554,7 +556,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let one_shot = directory
             .path()
-            .join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
+            .join(atomos_boot_disk::slot::LOADER_ENTRY_ONE_SHOT);
         let settings = atomos_settings::Settings::read("hostname: box\n").expect("settings");
         let whose = atomos_installer::install::Destination::This;
         let mut setup = super::Setup::new(

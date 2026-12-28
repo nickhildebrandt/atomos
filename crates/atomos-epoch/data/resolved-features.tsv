@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	9aa170d1b4e77faf
+inputs	4461e99978f2eadd
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -35,6 +35,7 @@ workspace	atomos-authority-model 0.1.0	-
 workspace	atomos-backup-moment 0.1.0	-
 workspace	atomos-base-line 0.1.0	-
 workspace	atomos-bluetooth 0.1.0	-
+workspace	atomos-boot-disk 0.1.0	-
 workspace	atomos-brake 0.1.0	-
 workspace	atomos-budget 0.1.0	-
 workspace	atomos-bus 0.1.0	-
@@ -297,9 +298,12 @@ workspace	atomos-update 0.1.0	-
 workspace	atomos-update-interface 0.1.0	-
 workspace	atomos-uri 0.1.0	-
 workspace	atomos-usb 0.1.0	-
+workspace	atomos-usb-admission 0.1.0	-
+workspace	atomos-uuid 0.1.0	-
 workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
+workspace	atomos-version-floor 0.1.0	-
 workspace	atomos-wake 0.1.0	-
 workspace	atomos-wake-interface 0.1.0	-
 workspace	atomos-wayland 0.1.0	-
@@ -640,6 +644,7 @@ workspace-tests	atomos-authority-model 0.1.0	-
 workspace-tests	atomos-backup-moment 0.1.0	-
 workspace-tests	atomos-base-line 0.1.0	-
 workspace-tests	atomos-bluetooth 0.1.0	-
+workspace-tests	atomos-boot-disk 0.1.0	-
 workspace-tests	atomos-brake 0.1.0	-
 workspace-tests	atomos-budget 0.1.0	-
 workspace-tests	atomos-bus 0.1.0	-
@@ -902,9 +907,12 @@ workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-update-interface 0.1.0	-
 workspace-tests	atomos-uri 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
+workspace-tests	atomos-usb-admission 0.1.0	-
+workspace-tests	atomos-uuid 0.1.0	-
 workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
+workspace-tests	atomos-version-floor 0.1.0	-
 workspace-tests	atomos-wake 0.1.0	-
 workspace-tests	atomos-wake-interface 0.1.0	-
 workspace-tests	atomos-wayland 0.1.0	harness
@@ -1243,6 +1251,7 @@ release	atomos-archive-manager-model 0.1.0	-
 release	atomos-archive-read 0.1.0	-
 release	atomos-archive-reader 0.1.0	-
 release	atomos-backup-moment 0.1.0	-
+release	atomos-boot-disk 0.1.0	-
 release	atomos-brake 0.1.0	-
 release	atomos-budget 0.1.0	-
 release	atomos-bus-policy 0.1.0	-
@@ -1437,9 +1446,12 @@ release	atomos-update 0.1.0	-
 release	atomos-update-interface 0.1.0	-
 release	atomos-uri 0.1.0	-
 release	atomos-usb 0.1.0	-
+release	atomos-usb-admission 0.1.0	-
+release	atomos-uuid 0.1.0	-
 release	atomos-varlink 0.1.0	-
 release	atomos-vault 0.1.0	-
 release	atomos-version 0.1.0	-
+release	atomos-version-floor 0.1.0	-
 release	atomos-wake 0.1.0	-
 release	atomos-wake-interface 0.1.0	-
 release	atomos-wayland 0.1.0	-
@@ -1732,6 +1744,7 @@ atomos-cli	atomos-archive-decoder 0.1.0	bzip2
 atomos-cli	atomos-archive-encoder 0.1.0	-
 atomos-cli	atomos-archive-read 0.1.0	-
 atomos-cli	atomos-backup-moment 0.1.0	-
+atomos-cli	atomos-boot-disk 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-bus-policy 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
@@ -1846,9 +1859,12 @@ atomos-cli	atomos-update 0.1.0	-
 atomos-cli	atomos-update-interface 0.1.0	-
 atomos-cli	atomos-uri 0.1.0	-
 atomos-cli	atomos-usb 0.1.0	-
+atomos-cli	atomos-usb-admission 0.1.0	-
+atomos-cli	atomos-uuid 0.1.0	-
 atomos-cli	atomos-varlink 0.1.0	-
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
+atomos-cli	atomos-version-floor 0.1.0	-
 atomos-cli	atomos-wake-interface 0.1.0	-
 atomos-cli	atomos-wayland 0.1.0	-
 atomos-cli	atomos-wayland-protocols 0.1.0	server
@@ -1973,6 +1989,7 @@ atomos-manual-build	atomos-archive-decoder 0.1.0	bzip2
 atomos-manual-build	atomos-archive-encoder 0.1.0	-
 atomos-manual-build	atomos-archive-read 0.1.0	-
 atomos-manual-build	atomos-backup-moment 0.1.0	-
+atomos-manual-build	atomos-boot-disk 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-budget 0.1.0	-
 atomos-manual-build	atomos-bus-policy 0.1.0	-
@@ -2103,9 +2120,12 @@ atomos-manual-build	atomos-update 0.1.0	-
 atomos-manual-build	atomos-update-interface 0.1.0	-
 atomos-manual-build	atomos-uri 0.1.0	-
 atomos-manual-build	atomos-usb 0.1.0	-
+atomos-manual-build	atomos-usb-admission 0.1.0	-
+atomos-manual-build	atomos-uuid 0.1.0	-
 atomos-manual-build	atomos-varlink 0.1.0	-
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
+atomos-manual-build	atomos-version-floor 0.1.0	-
 atomos-manual-build	atomos-wake-interface 0.1.0	-
 atomos-manual-build	atomos-wayland 0.1.0	-
 atomos-manual-build	atomos-wayland-protocols 0.1.0	server

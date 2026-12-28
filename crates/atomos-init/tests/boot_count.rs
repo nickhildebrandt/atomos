@@ -7,7 +7,7 @@
 //! the start on every state atomos writes and systemd-boot's starts reach,
 //! never with more tries than the version had (roadmap M8.32).
 
-use atomos_init::esp::boot_count::{Count, FALLBACK_TRIES, MOST, TRIES, read};
+use atomos_boot_disk::esp::boot_count::{Count, FALLBACK_TRIES, MOST, TRIES, read};
 use proptest::prelude::*;
 
 /// systemd-boot 257's reading of a UKI's count, transliterated from its C

@@ -44,6 +44,30 @@
 //! `usb-storage` where that matches the device's IDs, and a disk would come
 //! up at a locked machine. The refusal stands for the state, not the boot:
 //! unlocked, the device is decided as any other that came while locked.
+//!
+//! A crate of its own beside PID 1 (archreview-r1 A8): the decision is the
+//! same on both sides, and `atomos-hotplug` links it without linking PID 1.
+//!
+//! A keyboard plugged in at a locked machine reaches the password field;
+//! a disk waits:
+//!
+//! ```
+//! use atomos_usb_admission::drivers::Matched;
+//! use atomos_usb_admission::{Facts, HID, MASS_STORAGE, Origin, State, Verdict, decide};
+//!
+//! let keyboard = Facts {
+//!     class: HID,
+//!     drivers: Matched { input: 1, ..Matched::default() },
+//! };
+//! let disk = Facts {
+//!     class: MASS_STORAGE,
+//!     drivers: Matched { storage: 1, ..Matched::default() },
+//! };
+//! assert_eq!(decide(State::Absent, Origin::New, keyboard), Verdict::Admitted);
+//! assert_eq!(decide(State::Absent, Origin::New, disk), Verdict::Held);
+//! ```
+
+#![forbid(unsafe_code)]
 
 pub mod bus;
 pub mod drivers;

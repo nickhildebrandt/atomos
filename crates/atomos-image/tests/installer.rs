@@ -7,10 +7,10 @@
 
 mod common;
 
-use atomos_image::disk::{self, Error};
-use atomos_image::gpt::{self, Kind};
+use atomos_boot_disk::gpt::{self, Kind};
+use atomos_boot_disk::sector::Size;
+use atomos_image::disk::Error;
 use atomos_image::installer::{self, Carried, Medium, Menu};
-use atomos_image::sector::Size;
 use atomos_image::verity;
 
 use common::guid;
@@ -67,7 +67,10 @@ fn a_medium_carries_each_machine_s_system_beside_the_esp_in_either_sector_size()
         // The ESP a mebibyte in and a gibibyte large; each system after it,
         // a mebibyte to each part -- what they hold is a few blocks -- and its
         // verity partition where it ends.
-        assert_eq!(placed.esp, ((1 << 20) / one, disk::ESP / one));
+        assert_eq!(
+            placed.esp,
+            ((1 << 20) / one, atomos_boot_disk::disk::ESP / one)
+        );
         let mebibyte = (1 << 20) / one;
         let after = placed.esp.0 + placed.esp.1;
         assert_eq!(
@@ -127,7 +130,11 @@ fn a_medium_carries_each_machine_s_system_beside_the_esp_in_either_sector_size()
                 "medium-2-verity"
             ]
         );
-        assert_eq!(disk::slots(&found), None, "a medium has no slots");
+        assert_eq!(
+            atomos_boot_disk::disk::slots(&found),
+            None,
+            "a medium has no slots"
+        );
     }
 }
 
@@ -183,7 +190,7 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
                 .map(|(_, contents)| contents.as_slice())
         };
         assert_eq!(
-            file(disk::BOOT_FILE),
+            file(atomos_boot_disk::disk::BOOT_FILE),
             Some(&b"MZ, systemd-boot"[..]),
             "the first machine's boot loader at the fallback path"
         );
@@ -215,7 +222,7 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
         assert!(
             esp.files
                 .iter()
-                .all(|(path, _)| !path.starts_with(disk::BOOT_IMAGES)),
+                .all(|(path, _)| !path.starts_with(atomos_boot_disk::esp::BOOT_IMAGES)),
             "no version under EFI/Linux, which systemd-boot would offer untitled"
         );
         assert_eq!(esp.started, installer::boot_image("gw", "20261220t0900z"));
@@ -336,7 +343,7 @@ fn the_esp_grows_past_a_gibibyte_where_the_machines_ukis_need_it() {
     let menu = Menu::of(&machines);
     let placed = installer::place(&machines, &menu, Size::Bytes4096);
     let esp = placed.esp.1 * 4096;
-    assert!(esp > disk::ESP, "{esp} bytes");
+    assert!(esp > atomos_boot_disk::disk::ESP, "{esp} bytes");
     assert!(esp >= 3 * (400 << 20), "{esp} bytes hold the three");
     assert_eq!(esp % (1 << 20), 0, "a whole number of mebibytes");
 }
@@ -363,7 +370,8 @@ fn a_medium_of_no_machine_or_one_too_large_or_on_a_smaller_disk_is_refused() {
     // A system larger than a slot, which the machine could not hold: its
     // bytes untouched, as only its size is asked.
     let (_, held) = a_system(1, 0);
-    let oversized = vec![0u8; usize::try_from(disk::SYSTEM + 4096).expect("in memory")];
+    let oversized =
+        vec![0u8; usize::try_from(atomos_boot_disk::disk::SYSTEM + 4096).expect("in memory")];
     let machines = [carried("gw", b"MZ", (&oversized, &held))];
     let menu = Menu::of(&machines);
     let refused = installer::lay_out(&Medium {

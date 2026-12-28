@@ -110,7 +110,7 @@ pub fn read(text: &str) -> Result<Vec<Listed>, Malformed> {
             let hexadecimal = written
                 .bytes()
                 .all(|byte| byte.is_ascii_hexdigit() || byte == b'-');
-            let partition = atomos_init::esp::guid(written).filter(|_| hexadecimal)?;
+            let partition = atomos_boot_disk::esp::guid(written).filter(|_| hexadecimal)?;
             let once = !out.iter().any(|one| {
                 one.partition == partition || (one.pool == pool && one.number == number)
             });
@@ -138,12 +138,15 @@ mod tests {
 
     #[test]
     fn the_list_is_on_the_esp_beside_the_machine_s_id() {
-        let (directory, _) = atomos_init::esp::ID_FILE
+        let (directory, _) = atomos_boot_disk::esp::ID_FILE
             .rsplit_once('/')
             .expect("a directory");
         assert_eq!(
             FILE,
-            format!("{}/{directory}/members.id", atomos_init::esp::RUNNING_AT)
+            format!(
+                "{}/{directory}/members.id",
+                atomos_boot_disk::esp::RUNNING_AT
+            )
         );
     }
 
@@ -161,13 +164,13 @@ mod tests {
                 Listed {
                     pool: "data".to_owned(),
                     number: 1,
-                    partition: atomos_init::esp::guid(ONE).expect("a GUID"),
+                    partition: atomos_boot_disk::esp::guid(ONE).expect("a GUID"),
                     transport: Transport::Internal,
                 },
                 Listed {
                     pool: "system".to_owned(),
                     number: 2,
-                    partition: atomos_init::esp::guid(TWO).expect("a GUID"),
+                    partition: atomos_boot_disk::esp::guid(TWO).expect("a GUID"),
                     transport: Transport::External,
                 },
             ]

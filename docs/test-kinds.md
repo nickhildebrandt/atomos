@@ -155,6 +155,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-http-agent | yes | yes | yes | yes |
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |
+| atomos-boot-disk | yes | yes | yes | yes |
+| atomos-version-floor | yes | no -- names and the counter's day arithmetic, held through the public interface by its unit tests and by atomos-update's tests/floor.rs, which reads the minimum as the updater does | no -- the counter's bytes and the record's, the input that varies, are the fuzz target read_tpm_floor's; the day's arithmetic is held by known answers and its two ends | yes |
 | atomos-image-viewer-model | yes | yes | yes | yes |
 | atomos-metadata | yes | yes | yes | yes |
 | atomos-picture | yes | yes | yes | yes |
@@ -163,6 +165,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-ingress-definition | yes | no -- data and pure readers, each held by its unit and property tests where it is, and what the build and the units make of them by atomos-modules' and atomos-config's integration tests | yes | yes |
 | atomos-init | yes | yes | yes | yes |
+| atomos-usb-admission | yes | no -- its decision and the kernel's switches are held through the public interface by its unit tests over a sysfs of the test's own, and on a running machine by atomos-hotplug's tests/service.rs and the QEMU tests of PID 1 | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, in sysfs |
+| atomos-uuid | yes | no -- one type, its reader and writer held through the public interface by its unit tests, and by the tests of the GPT that stores it | yes | yes |
 | atomos-installer | yes | no -- a library of the two installers, held through its public functions by its unit tests on files and directories of the test's own, by `atomos install`'s and `atomos installer write`'s tests, and on a machine by the QEMU tests of both (`installed`, `installed_by_setup`) | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |
 | atomos-journal | yes | yes | yes | yes |
@@ -303,7 +307,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-connection-table | yes | yes | yes | no -- it reads two files: a share, read by `atomos_hardware::memory::Share::read`, and `/etc/atomos/handshakes.nft`, the build's own, whose `limit <name> {` lines `Table::handshakes` finds by a `strip_prefix` and a `strip_suffix` and writes again, a file only root writes, held by its unit test that what it writes it reads back to the same, and by `atomos-modules`' property test over random ports and tables; the rest is arithmetic over the memory, held by its property test |
 | atomos-pipewire | yes | yes | yes | yes |
 | atomos-program-manifest | no -- every function held through its public interface, by the tests of `tests/`, as the unit writer and the claims use it | yes | yes | no -- it reads nothing: a description is Rust the build holds, compiled into lines systemd's own reader and the verifier read |
-| atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-init's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-init's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
+| atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-boot-disk's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-boot-disk's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-kms | yes | yes | yes | yes |
 | atomos-protobuf | yes | no -- a leaf of functions with no input or output: its unit tests read and write every wire type, error and bound within the crate, and the KMS plugin and the OTLP agent test it through their messages | yes | yes |

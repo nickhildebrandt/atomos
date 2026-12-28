@@ -46,11 +46,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, Error, anyhow, bail};
+use atomos_boot_disk::uki::{self, Section};
 use atomos_config::expectations::wire::Provider;
 use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
 use atomos_image::read::{self, Format};
-use atomos_image::uki::{self, Section};
 use atomos_output::timeline::Timed;
 use atomos_output::{Outcome, Output};
 use atomos_qemu::machine::{Card, Network};
@@ -420,7 +420,7 @@ impl Carried {
         run: &Path,
         machine: &str,
         (image, uki): (&Path, &[u8]),
-    ) -> Result<(PathBuf, atomos_image::sector::Size), Error> {
+    ) -> Result<(PathBuf, atomos_boot_disk::sector::Size), Error> {
         let mut members = self.image.members.clone().unwrap_or_default();
         members.extend(stand_in::listed(&self.members).into_bytes());
         members.extend(
@@ -1243,7 +1243,7 @@ fn prober_doubts_itself(said: &str) -> bool {
 mod tests {
     use std::path::Path;
 
-    use atomos_image::uki::Section;
+    use atomos_boot_disk::uki::Section;
 
     use super::running::lines_of;
     use super::{Declared, Report, a_configuration, prober_doubts_itself, testable};
@@ -1849,7 +1849,7 @@ mod tests {
         impl Fn(Sections<'_>) -> Vec<u8>,
         atomos_image::verity::Verity,
     ) {
-        use atomos_image::uki::{Payload, open};
+        use atomos_boot_disk::uki::{Payload, open};
         let stub = crate::slot::tests::stub();
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
@@ -2206,7 +2206,7 @@ mod tests {
 
     #[test]
     fn a_section_of_an_image_that_is_not_text_is_said_by_its_name() {
-        use atomos_image::uki::{Payload, Section, open};
+        use atomos_boot_disk::uki::{Payload, Section, open};
         let directory = tempfile::tempdir().expect("a directory");
         let stub = crate::slot::tests::stub();
         let (mut uki, last) = open(
@@ -2359,12 +2359,12 @@ mod tests {
     }
 
     /// Equivalence partition of a UKI's claims, the oracle the sections a
-    /// build writes (`atomos_image::uki::Section`): one that carries none
+    /// build writes (`atomos_boot_disk::uki::Section`): one that carries none
     /// and one whose claims are no text are refused, each naming the
     /// section, before anything is read beside them or booted.
     #[test]
     fn an_image_without_its_claims_or_with_claims_that_are_no_text_is_refused() {
-        use atomos_image::uki::{Payload, Section, open};
+        use atomos_boot_disk::uki::{Payload, Section, open};
 
         let directory = tempfile::tempdir().expect("a directory");
         let stub = crate::slot::tests::stub();
@@ -2599,7 +2599,7 @@ mod tests {
             .expect("written");
         assert_eq!(
             sector,
-            atomos_image::sector::Size::Bytes512,
+            atomos_boot_disk::sector::Size::Bytes512,
             "the disk's own"
         );
         let read = started_over(&again, &started);
@@ -2701,11 +2701,11 @@ mod tests {
     fn installed(
         directory: &Path,
         uki: &[u8],
-        own: atomos_image::gpt::Guid,
-        elsewhere: atomos_image::gpt::Guid,
+        own: atomos_boot_disk::gpt::Guid,
+        elsewhere: atomos_boot_disk::gpt::Guid,
     ) -> std::path::PathBuf {
+        use atomos_boot_disk::gpt::Guid;
         use atomos_image::disk::{self, Data, Layout, Transport};
-        use atomos_image::gpt::Guid;
         let names = [disk::member("data", 1), disk::member("data", 2)];
         let list = disk::members_list(&[
             (&names[0], own, Transport::Internal),
@@ -2715,12 +2715,12 @@ mod tests {
         let mut file = std::fs::File::create(&path).expect("created");
         disk::write(
             &Layout {
-                sector: atomos_image::sector::Size::Bytes512,
+                sector: atomos_boot_disk::sector::Size::Bytes512,
                 guid: Guid::from_bytes([0x33; 16]),
                 esp: Guid::from_bytes([0x44; 16]),
                 uki,
                 beside: &[atomos_image::fat::File {
-                    path: disk::MEMBERS_FILE,
+                    path: atomos_boot_disk::disk::MEMBERS_FILE,
                     contents: list.as_bytes(),
                 }],
                 system: None,
@@ -2753,7 +2753,7 @@ mod tests {
         directory: &Path,
         uki: &[u8],
     ) {
-        use atomos_image::gpt::Guid;
+        use atomos_boot_disk::gpt::Guid;
         // The members the disk the machine starts from lists, by pool and
         // number, and whether each is under a GUID `listed` gives it.
         let relisted =
@@ -2823,12 +2823,12 @@ mod tests {
             let path = directory.join(format!("{name}.qcow2"));
             atomos_image::disk::write(
                 &atomos_image::disk::Layout {
-                    sector: atomos_image::sector::Size::Bytes512,
+                    sector: atomos_boot_disk::sector::Size::Bytes512,
                     guid: Guid::from_bytes([0x33; 16]),
                     esp: Guid::from_bytes([0x44; 16]),
                     uki,
                     beside: &[atomos_image::fat::File {
-                        path: atomos_image::disk::MEMBERS_FILE,
+                        path: atomos_boot_disk::disk::MEMBERS_FILE,
                         contents: listed,
                     }],
                     system: None,

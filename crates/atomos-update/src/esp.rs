@@ -30,9 +30,9 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use atomos_image::disk;
-use atomos_init::esp::boot_count::{self, Count};
-use atomos_init::esp::trial::{self, Trial};
+use atomos_boot_disk::disk;
+use atomos_boot_disk::esp::boot_count::{self, Count};
+use atomos_boot_disk::esp::trial::{self, Trial};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::manifest::Held;
@@ -348,7 +348,7 @@ impl Esp {
 
     /// The directory the UKIs lie in.
     fn images(&self) -> PathBuf {
-        self.at.join(disk::BOOT_IMAGES)
+        self.at.join(atomos_boot_disk::esp::BOOT_IMAGES)
     }
 
     /// Where the UKI of `version` is written before it is put in place:
@@ -574,7 +574,7 @@ impl Esp {
 
     /// The state of the boot that runs as a version on trial, counted in the
     /// file `counted` names -- systemd-boot's `LoaderBootCountPath`, as
-    /// [`atomos_init::slot::counted_file`] reads it, none where the boot is
+    /// [`atomos_boot_disk::slot::counted_file`] reads it, none where the boot is
     /// not counted -- read by the one reader PID 1 and the trial's generator
     /// ask too ([`Trial::of`]) over the names of the versions' UKIs here:
     /// whether `atomos-update trial` starts the machine again (decision
@@ -586,7 +586,10 @@ impl Esp {
     ///
     /// [`Error::Trial`] where the file is no version's UKI under a count,
     /// and [`Error::Io`] where the UKIs' directory does not list.
-    pub fn trial(&self, counted: Option<&atomos_init::slot::CountedFile>) -> Result<Trial, Error> {
+    pub fn trial(
+        &self,
+        counted: Option<&atomos_boot_disk::slot::CountedFile>,
+    ) -> Result<Trial, Error> {
         let names: Vec<String> = match counted {
             None => Vec::new(),
             Some(_) => std::fs::read_dir(self.images())
@@ -619,7 +622,7 @@ impl Esp {
             }
         };
         // In any case, as FAT matches names: a version is written in small
-        // letters (`atomos_init::esp::is_version`).
+        // letters (`atomos_boot_disk::esp::is_version`).
         let mut found: Vec<(String, PathBuf)> = listed
             .filter_map(Result::ok)
             .filter_map(|entry| {
@@ -896,9 +899,9 @@ impl Esp {
     }
 
     /// The files of `EFI/Linux/` named as a staged UKI is, `.new` in any
-    /// case, but under no version's name ([`atomos_init::esp::stray`]), and
+    /// case, but under no version's name ([`atomos_boot_disk::esp::stray`]), and
     /// those named as a version's UKI's alias is
-    /// ([`atomos_init::esp::alias_of_a_uki`]) -- an alias a cut power left,
+    /// ([`atomos_boot_disk::esp::alias_of_a_uki`]) -- an alias a cut power left,
     /// its long name's pieces lost: whose chain it shares is not known
     /// through the kernel's driver, nor which version a UKI's is, so while
     /// one is there nothing is taken away or written. `atomos-init` makes
@@ -914,7 +917,7 @@ impl Esp {
             .filter_map(Result::ok)
             .filter(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                atomos_init::esp::stray(&name) || atomos_init::esp::alias_of_a_uki(&name)
+                atomos_boot_disk::esp::stray(&name) || atomos_boot_disk::esp::alias_of_a_uki(&name)
             })
             .map(|entry| entry.path())
             .collect();
@@ -932,7 +935,7 @@ impl Esp {
     /// systemd-boot starts what it names instead (decision 0067).
     #[must_use]
     pub fn pinned(&self, efivars: &Path) -> Option<Pin> {
-        use atomos_init::slot::{LOADER_ENTRY_DEFAULT, LOADER_ENTRY_ONE_SHOT, text};
+        use atomos_boot_disk::slot::{LOADER_ENTRY_DEFAULT, LOADER_ENTRY_ONE_SHOT, text};
         for (variable, by) in [
             (LOADER_ENTRY_ONE_SHOT, "LoaderEntryOneShot"),
             (LOADER_ENTRY_DEFAULT, "LoaderEntryDefault"),
@@ -1031,7 +1034,7 @@ impl Esp {
             .filter_map(|entry| {
                 let name = entry.file_name().into_string().ok()?;
                 Some((
-                    atomos_init::esp::staged_version(&name)?.to_owned(),
+                    atomos_boot_disk::esp::staged_version(&name)?.to_owned(),
                     entry.path(),
                 ))
             })
@@ -1043,7 +1046,7 @@ impl Esp {
 
 #[cfg(test)]
 mod tests {
-    use atomos_init::esp::trial::{self, Trial};
+    use atomos_boot_disk::esp::trial::{self, Trial};
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Error, Esp, Unheld, streamed};
@@ -1547,7 +1550,7 @@ mod tests {
     /// Technique: state transition through the filesystem -- never counted,
     /// on trial with a try left, on trial with none, marked good, marked
     /// bad, renamed by another -- and the two it cannot be read in. Oracle:
-    /// `atomos_init::esp::trial`'s decision table, one row of each state.
+    /// `atomos_boot_disk::esp::trial`'s decision table, one row of each state.
     #[test]
     fn a_boot_s_state_on_trial_is_read_from_the_uki_s_the_esp_lists() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1605,12 +1608,12 @@ mod tests {
 
     /// The file `LoaderBootCountPath` names as systemd-boot sets it for a
     /// UKI: `\EFI\Linux\<name>`.
-    fn counted_in(name: &str) -> atomos_init::slot::CountedFile {
+    fn counted_in(name: &str) -> atomos_boot_disk::slot::CountedFile {
         let mut variable = vec![7, 0, 0, 0];
         for unit in format!("\\EFI\\Linux\\{name}").encode_utf16().chain([0]) {
             variable.extend_from_slice(&unit.to_le_bytes());
         }
-        atomos_init::slot::counted_file(&variable).expect("a file")
+        atomos_boot_disk::slot::counted_file(&variable).expect("a file")
     }
 
     #[test]
@@ -1786,8 +1789,8 @@ mod tests {
         // The firmware's variables come first: the next start's, then the
         // default; one that is empty, or names every version, is none.
         std::fs::remove_file(&conf).expect("taken away");
-        let default = efivars.join(atomos_init::slot::LOADER_ENTRY_DEFAULT);
-        let one_shot = efivars.join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
+        let default = efivars.join(atomos_boot_disk::slot::LOADER_ENTRY_DEFAULT);
+        let one_shot = efivars.join(atomos_boot_disk::slot::LOADER_ENTRY_ONE_SHOT);
         std::fs::write(&default, variable("")).expect("written");
         assert_eq!(at.pinned(&efivars), None);
         std::fs::write(&default, variable("atomos_*")).expect("written");

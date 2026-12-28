@@ -566,7 +566,7 @@ fn hardware(machine: &Machine) -> u8 {
 /// first ([`Machine::restart_cleared`]), and where it cannot be, nothing is
 /// decided, 1.
 fn trial(machine: &Machine) -> u8 {
-    use atomos_init::esp::trial::Trial;
+    use atomos_boot_disk::esp::trial::Trial;
 
     use crate::esp::Esp;
     if let Err(error) = machine.restart_cleared() {
@@ -661,13 +661,13 @@ fn marked_good_read(machine: &Machine) -> (u8, Option<(Priority, String)>) {
 fn marked_good_judged(
     read: Result<
         (
-            atomos_init::esp::trial::Trial,
-            Option<atomos_init::slot::CountedFile>,
+            atomos_boot_disk::esp::trial::Trial,
+            Option<atomos_boot_disk::slot::CountedFile>,
         ),
         String,
     >,
 ) -> (u8, Option<(Priority, String)>) {
-    use atomos_init::esp::trial::Trial;
+    use atomos_boot_disk::esp::trial::Trial;
     let why = match read {
         Ok((Trial::Good | Trial::Uncounted, _)) => return (0, None),
         Ok((Trial::Restarted | Trial::Exhausted | Trial::Bad, _)) => return (1, None),
@@ -1224,22 +1224,22 @@ pub fn waited_said(
 
 /// Whether something can set the machine's clock, as the word `clock` a
 /// unit hands the program says, the module having written it from the
-/// configuration ([`atomos_image::floor::SETTABLE`],
-/// [`atomos_image::floor::UNSETTABLE`]); none for a word it does not know,
+/// configuration ([`atomos_version_floor::SETTABLE`],
+/// [`atomos_version_floor::UNSETTABLE`]); none for a word it does not know,
 /// said with what it was `asked`: a unit that would wait, or warn, as the
 /// machine does not.
 fn settable_of(clock: &str, asked: &str) -> Option<bool> {
     match clock {
-        atomos_image::floor::SETTABLE => Some(true),
-        atomos_image::floor::UNSETTABLE => Some(false),
+        atomos_version_floor::SETTABLE => Some(true),
+        atomos_version_floor::UNSETTABLE => Some(false),
         _ => {
             say(
                 Priority::Error,
                 format_args!(
                     "asked {asked} on a clock {clock:?}: it is `{}` or `{}`, as the module writes \
                      the unit",
-                    atomos_image::floor::SETTABLE,
-                    atomos_image::floor::UNSETTABLE
+                    atomos_version_floor::SETTABLE,
+                    atomos_version_floor::UNSETTABLE
                 ),
             );
             None
@@ -1257,7 +1257,7 @@ fn settable_of(clock: &str, asked: &str) -> Option<bool> {
 /// earlier day than the minimum, below it or under a minimum ahead of the
 /// clock ([`crate::floor::Error::Unsynchronised`]). There, and only there,
 /// the clock is waited for, two minutes at most
-/// ([`atomos_image::floor::CLOCK_PATIENCE`]), where `clock` says something
+/// ([`atomos_version_floor::CLOCK_PATIENCE`]), where `clock` says something
 /// can set it -- asked once where nothing the machine reaches can -- and the
 /// version judged again by the clock then; every other verdict is given at
 /// once, so that a version's trial waits for no clock it does not need
@@ -1272,7 +1272,7 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
     let Some(settable) = settable_of(clock, "to hold the version that runs to the minimum") else {
         return 2;
     };
-    let held = || -> Result<(atomos_image::floor::Floor, String), crate::machine::Error> {
+    let held = || -> Result<(atomos_version_floor::Floor, String), crate::machine::Error> {
         Ok((machine.floor()?, machine.version()?))
     };
     let (floor, running) = match held() {
@@ -1296,7 +1296,7 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
     let judged = |clock| crate::floor::held(floor, &running, clock, recorded);
     let mut verdict = judged(clock_by(context, day_of_the_wall));
     if settable && matches!(verdict, Err(crate::floor::Error::Unsynchronised { .. })) {
-        let patience = Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
+        let patience = Duration::from_secs(u64::from(atomos_version_floor::CLOCK_PATIENCE));
         let (priority, said) = (context.wait_for_the_clock)(patience);
         say(priority, said);
         verdict = judged(clock_by(context, day_of_the_wall));
@@ -1360,7 +1360,7 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
 
 /// `floor read`: the minimum version's counter and the record of the last
 /// version marked good beside it read from the TPM, each held to the Name
-/// atomos defines it with ([`Kept`]) -- and what was read, or why not, left in [`atomos_image::floor::DIRECTORY`]
+/// atomos defines it with ([`Kept`]) -- and what was read, or why not, left in [`atomos_version_floor::DIRECTORY`]
 /// for `floor held`, the writer and the reporter, which reach no TPM
 /// ([`crate::kept::left`]). Nothing is defined, counted or written: atomos
 /// Setup defined both and counted the counter as it installed the machine.
@@ -1381,7 +1381,7 @@ fn floor_read(machine: &Machine, context: &Context) -> u8 {
 /// [`crate::kept::left`]: 0, and 1 where it could not be, said.
 fn left_floor(
     machine: &Machine,
-    minimum: &Result<atomos_image::floor::Floor, Unkept>,
+    minimum: &Result<atomos_version_floor::Floor, Unkept>,
     proven: &Result<Proven, Unkept>,
 ) -> u8 {
     let directory = machine.floor_directory();
@@ -1477,8 +1477,8 @@ fn floor_record(machine: &Machine, context: &Context) -> u8 {
 /// follows with the unit's `ExecStopPost=` too -- the raise said as
 /// outstanding, a warning ([`crate::floor::Outstanding`]) naming what makes
 /// it happen -- the clock as it comes where `clock` is
-/// [`atomos_image::floor::SETTABLE`], a time source in the configuration
-/// where it is [`atomos_image::floor::UNSETTABLE`], as the module writes
+/// [`atomos_version_floor::SETTABLE`], a time source in the configuration
+/// where it is [`atomos_version_floor::UNSETTABLE`], as the module writes
 /// the unit from the configuration -- where the kernel says the clock
 /// is not set, the version that runs is marked good, as the raise's
 /// condition judges it ([`marked_good_judged`]), and the minimum the TPM
@@ -1513,7 +1513,7 @@ fn outstanding_judged(
     clock: Clock,
     settable: bool,
     marked_good: impl FnOnce() -> bool,
-    held: impl FnOnce() -> Option<(atomos_image::floor::Floor, String)>,
+    held: impl FnOnce() -> Option<(atomos_version_floor::Floor, String)>,
 ) -> Option<crate::floor::Outstanding> {
     if matches!(clock, Clock::Synchronised(_)) || !marked_good() {
         return None;
@@ -1592,7 +1592,7 @@ fn floor_raise(machine: &Machine, context: &Context) -> u8 {
                         target - floor.count
                     ),
                 );
-                atomos_image::floor::Floor { count }
+                atomos_version_floor::Floor { count }
             }
             Err(error) => {
                 say(Priority::Error, atomos_error::said(&error));
@@ -2245,8 +2245,8 @@ mod tests {
     /// (`<1>`, `SD_ALERT`).
     #[test]
     fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
-        use atomos_init::esp::trial::Trial;
-        let counted = atomos_init::slot::CountedFile {
+        use atomos_boot_disk::esp::trial::Trial;
+        let counted = atomos_boot_disk::slot::CountedFile {
             directory: "/EFI/Linux".to_owned(),
             name: "atomos_2+2-1.efi".to_owned(),
         };
@@ -2300,9 +2300,9 @@ mod tests {
     fn a_raise_held_back_by_the_clock_is_said_while_it_is_outstanding_and_only_then() {
         use crate::floor::{Clock, Outstanding};
         let today: atomos_vault::administrator::Day = "2026-12-26".parse().expect("a day");
-        let first = atomos_image::floor::Floor { count: 1 };
-        let raised = atomos_image::floor::Floor {
-            count: atomos_image::floor::count(today.number()),
+        let first = atomos_version_floor::Floor { count: 1 };
+        let raised = atomos_version_floor::Floor {
+            count: atomos_version_floor::count(today.number()),
         };
         let running = "20261226t0800z";
         let held = |floor| move || Some((floor, running.to_owned()));

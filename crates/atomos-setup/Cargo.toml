@@ -19,6 +19,11 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The boot disk's formats, read and written as the machine reads them:
+# the partition table, the layout and its slots, the ESP's files, the
+# variables of systemd-boot, the verified root and the UKI's sections
+# (repo-structure R1).
+atomos-boot-disk = { workspace = true }
 atomos-error = { workspace = true }
 # What the machine's processor can do, as CPUID says it, which the image
 # is held to (decision 0099).
@@ -26,9 +31,6 @@ atomos-hardware = { workspace = true }
 # The UKI's command line, and the verity partition made again from the
 # system the kernel verified, by the build's own writer.
 atomos-image = { workspace = true }
-# Where atomos-init recorded the root hash and mounted the ESP, and the
-# readers of systemd-boot's variables: one definition with PID 1's.
-atomos-init = { workspace = true }
 # The one installation, as `atomos install` installs.
 atomos-installer = { workspace = true }
 # Where the kernel says what is mounted, which the program reads under its

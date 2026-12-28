@@ -32,8 +32,8 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::gpt::Guid;
 use atomos_image::boot_order;
-use atomos_image::gpt::Guid;
 use atomos_image::load_option::{self, LoadOption};
 
 /// How many bytes of a variable's file are its attributes, before its value.
@@ -102,7 +102,7 @@ pub enum Error {
 }
 
 /// The firmware's variables, as efivarfs has them at a place -- on a
-/// machine started by UEFI, [`atomos_init::esp::EFIVARS`] -- and what was
+/// machine started by UEFI, [`atomos_boot_disk::esp::EFIVARS`] -- and what was
 /// written into them.
 #[derive(Debug)]
 pub struct Efivars<'a> {
@@ -364,8 +364,8 @@ fn written(file: &Path, whole: &[u8]) -> Result<(), Error> {
 mod tests {
     use std::path::Path;
 
+    use atomos_boot_disk::gpt::Guid;
     use atomos_image::boot_order::{self, VENDOR};
-    use atomos_image::gpt::Guid;
     use atomos_image::load_option::{self, HardDrive, LoadOption};
 
     use super::Efivars;

@@ -24,10 +24,10 @@
 //! - **The image names the key it was signed with** (`.pcrpkey`), and a
 //!   signature is made only over an image that names this key.
 
+use atomos_boot_disk::uki::{self, Section};
 use atomos_cryptography::Refused;
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_image::pcr;
-use atomos_image::uki::{self, Section};
 
 /// How large the key is, in bits.
 pub const KEY_BITS: u32 = 2048;

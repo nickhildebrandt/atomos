@@ -12,10 +12,10 @@
 //! The real stub is exercised where the claim is about firmware rather than
 //! about bytes: the QEMU acceptance tests, which boot the result.
 
-use atomos_image::pcr;
-use atomos_image::uki::{
+use atomos_boot_disk::uki::{
     Error, MAX_IMAGE_SIZE, Payload, Profile, Section, carried, carried_in, open, profiles, stub_of,
 };
+use atomos_image::pcr;
 
 /// What a build makes of these: every payload but the last laid out by
 /// `open`, the last appended where it was opened, and the headers finished --

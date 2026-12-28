@@ -16,9 +16,13 @@ members = [
     "crates/atomos-cache",
     "crates/atomos-oci",
     "crates/atomos-image",
+    "crates/atomos-boot-disk",
+    "crates/atomos-version-floor",
     "crates/atomos-image-names",
     "crates/atomos-testkit",
     "crates/atomos-init",
+    "crates/atomos-usb-admission",
+    "crates/atomos-uuid",
     "crates/atomos-pools",
     "crates/atomos-connection-table",
     "crates/atomos-trial-generator",
@@ -647,6 +651,8 @@ atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-ipp = { path = "crates/atomos-ipp", version = "0.1.0" }
 atomos-uri = { path = "crates/atomos-uri", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
+atomos-boot-disk = { path = "crates/atomos-boot-disk", version = "0.1.0" }
+atomos-version-floor = { path = "crates/atomos-version-floor", version = "0.1.0" }
 atomos-image-names = { path = "crates/atomos-image-names", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
 atomos-installer = { path = "crates/atomos-installer", version = "0.1.0" }
@@ -667,6 +673,8 @@ atomos-kiosk-options = { path = "crates/atomos-kiosk-options", version = "0.1.0"
 atomos-mdns = { path = "crates/atomos-mdns", version = "0.1.0" }
 atomos-reflect = { path = "crates/atomos-reflect", version = "0.1.0" }
 atomos-usb = { path = "crates/atomos-usb", version = "0.1.0" }
+atomos-usb-admission = { path = "crates/atomos-usb-admission", version = "0.1.0" }
+atomos-uuid = { path = "crates/atomos-uuid", version = "0.1.0" }
 atomos-login = { path = "crates/atomos-login", version = "0.1.0" }
 atomos-login-client = { path = "crates/atomos-login-client", version = "0.1.0" }
 atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.1.0" }

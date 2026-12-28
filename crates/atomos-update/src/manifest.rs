@@ -83,10 +83,10 @@
 
 use std::fmt::Write as _;
 
+use atomos_boot_disk::disk;
 use atomos_brake::class::Class;
 use atomos_brake::kept::{Entry, Kept};
 use atomos_brake::limits::Limits;
-use atomos_image::disk;
 use atomos_update_interface::{is_version, sha256, well_named};
 use atomos_vault::administrator::{
     self, Administrator, Day, Malformed, PrivateKey, PublicKey, Schemed,
@@ -836,8 +836,8 @@ mod tests {
                 "20261213t1200z.efi"
             ]
         );
-        assert_eq!(Part::System.largest(), atomos_image::disk::SYSTEM);
-        assert_eq!(Part::Verity.largest(), atomos_image::disk::VERITY);
+        assert_eq!(Part::System.largest(), atomos_boot_disk::disk::SYSTEM);
+        assert_eq!(Part::Verity.largest(), atomos_boot_disk::disk::VERITY);
         assert_eq!(Part::Uki.largest(), LARGEST_UKI);
         assert_eq!(manifest().held(Part::Verity).bytes, 8192);
     }
@@ -1236,7 +1236,7 @@ mod tests {
         fn what_reads_is_what_its_statement_says(
             project in "[a-z][a-z0-9-]{0,20}[a-z0-9]",
             version in "[0-9]{8}t[0-9]{4}z",
-            bytes in 1u64..=atomos_image::disk::VERITY,
+            bytes in 1u64..=atomos_boot_disk::disk::VERITY,
         ) {
             let key = PrivateKey::generate().expect("a key");
             let mut manifest = manifest();

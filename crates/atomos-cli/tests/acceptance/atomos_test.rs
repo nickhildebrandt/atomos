@@ -441,7 +441,7 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     let kept = std::fs::read(directory.join(&name)).expect("the test image");
     let fitted =
         atomos_engine::store::opened_test_image(&name, &kept).expect("the test image, whole");
-    let cmdline = atomos_image::uki::carried(fitted, atomos_image::uki::Section::Cmdline)
+    let cmdline = atomos_boot_disk::uki::carried(fitted, atomos_boot_disk::uki::Section::Cmdline)
         .expect("its cmdline");
     assert!(
         atomos_test_image::fitting::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),

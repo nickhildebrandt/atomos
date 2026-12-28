@@ -127,7 +127,7 @@ $B poweroff -f
 /// `atomos-init` writes the version into, and the modules it mounts the
 /// ESP with, below the kernel's release as an image carries them -- and
 /// the shipped `atomos-trial-generator` with what it needs to start, the
-/// two drop-ins an image carries for it (`atomos_init::slot::ON_TRIAL`,
+/// two drop-ins an image carries for it (`atomos_boot_disk::slot::ON_TRIAL`,
 /// `RESCUED_ON_TRIAL`), a unit that stops the machine where it fails, a
 /// package's unit atomos's drop-in makes stop it, and one that does not.
 pub(super) fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
@@ -174,11 +174,11 @@ pub(super) fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
     }
     for (path, text) in [
         (
-            atomos_init::slot::ON_TRIAL,
+            atomos_boot_disk::slot::ON_TRIAL,
             "[Unit]\nFailureAction=reboot\n",
         ),
         (
-            atomos_init::slot::RESCUED_ON_TRIAL,
+            atomos_boot_disk::slot::RESCUED_ON_TRIAL,
             "[Service]\nRuntimeMaxSec=15min\n",
         ),
         (
@@ -376,7 +376,12 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
         the_shipped_init_starting(&parts, &root_probing_the_count(&parts));
     let image = every_image_s_uki(&parts, &archive, &line, &policy);
     let disk = slot_disk(&parts, &at, &image, (&system, &written), &[]);
-    let file = |count: &str| format!("{}{count}.efi", atomos_image::disk::version_name(VERSION));
+    let file = |count: &str| {
+        format!(
+            "{}{count}.efi",
+            atomos_boot_disk::disk::version_name(VERSION)
+        )
+    };
     let setup_line = String::from_utf8(atomos_engine::deliver::setup_line(line.as_bytes()))
         .expect("a line of text");
 

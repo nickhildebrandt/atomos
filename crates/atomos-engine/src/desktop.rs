@@ -905,10 +905,13 @@ pub(crate) mod tests {
         };
         // The build's names are the program's own, and the rescue modes the
         // desktop module lays its drop-in over are those the program knows.
-        assert_eq!(CONSOLES_PROGRAM, atomos_init::boot::IN_THE_ROOT);
-        assert_eq!(CONSOLES_WORD, atomos_init::boot::CONSOLES_ONTO_THE_SCREEN);
-        assert_eq!(CONSOLES_UNIT, atomos_init::boot::CONSOLES_UNIT);
-        assert_eq!(RESCUE_UNITS, atomos_init::slot::RESCUE_UNITS);
+        assert_eq!(CONSOLES_PROGRAM, atomos_boot_disk::boot::IN_THE_ROOT);
+        assert_eq!(
+            CONSOLES_WORD,
+            atomos_boot_disk::boot::CONSOLES_ONTO_THE_SCREEN
+        );
+        assert_eq!(CONSOLES_UNIT, atomos_boot_disk::boot::CONSOLES_UNIT);
+        assert_eq!(RESCUE_UNITS, atomos_boot_disk::slot::RESCUE_UNITS);
         let init = program();
         let config =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", DESKTOP).expect("assembles");

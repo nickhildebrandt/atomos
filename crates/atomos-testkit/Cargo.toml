@@ -177,6 +177,11 @@ tracing = { workspace = true }
 # PCRs it read and PCR 7 predicted across a Secure Boot certificate update
 # (archreview-r28, R28-3).
 atomos-attestation = { workspace = true }
+# The boot disk's formats, read and written as the machine reads them:
+# the partition table, the layout and its slots, the ESP's files, the
+# variables of systemd-boot, the verified root and the UKI's sections
+# (repo-structure R1).
+atomos-boot-disk = { workspace = true }
 # The configuration of the machine whose finished build a guest installs,
 # read as the build reads it, for what its record says the image needs.
 atomos-config = { workspace = true }

@@ -19,11 +19,11 @@ role = "service"
 kind = "own"
 
 [dependencies]
-atomos-error = { workspace = true }
 # The names of the boot loader's variables, the ESP's places and a UKI's
-# count, Setup's line, and which unit stops the machine: what PID 1 reads
-# the same boot by.
-atomos-init = { workspace = true }
+# count, Setup's line, and which unit stops the machine: the boot disk's
+# formats, which PID 1 reads the same boot by.
+atomos-boot-disk = { workspace = true }
+atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

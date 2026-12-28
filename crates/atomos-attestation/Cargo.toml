@@ -15,6 +15,11 @@ domain = "build"
 kind = "own"
 
 [dependencies]
+# The boot disk's formats, read and written as the machine reads them:
+# the partition table, the layout and its slots, the ESP's files, the
+# variables of systemd-boot, the verified root and the UKI's sections
+# (repo-structure R1).
+atomos-boot-disk = { workspace = true }
 # SHA-256, the digest of the bank replayed and of an event's data (decision
 # 0074).
 atomos-cryptography = { workspace = true }

@@ -54,8 +54,10 @@
 //! its **first three groups little-endian** and the last two as written. A table
 //! whose type GUIDs are byte-reversed looks perfectly well-formed and identifies
 //! every partition as something else, so the conversion happens in exactly one
-//! place (`Guid::from_written`) and the tests check it against the bytes a real
-//! ESP has on disk.
+//! place, the one UUID's (`atomos_uuid::Uuid::gpt_bytes`), and the tests check
+//! it against the bytes a real ESP has on disk.
+
+use atomos_uuid::Uuid;
 
 use crate::sector;
 
@@ -111,8 +113,21 @@ pub struct Guid([u8; 16]);
 impl Guid {
     /// The sixteen bytes as they are stored.
     #[must_use]
-    pub fn bytes(self) -> [u8; 16] {
+    pub const fn bytes(self) -> [u8; 16] {
         self.0
+    }
+
+    /// The GUID that stores `uuid`: its first three groups little-endian,
+    /// the last two as written, by the one conversion (`atomos_uuid`).
+    #[must_use]
+    pub const fn of(uuid: Uuid) -> Self {
+        Self(uuid.gpt_bytes())
+    }
+
+    /// The UUID it stores.
+    #[must_use]
+    pub const fn uuid(self) -> Uuid {
+        Uuid::from_gpt_bytes(self.0)
     }
 
     /// From sixteen bytes that are already in storage order.
@@ -139,25 +154,11 @@ impl Guid {
     }
 
     /// The usual written form, in lower case as the kernel and `blkid` say a
-    /// partition's -- `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`: the first three
-    /// groups stored little-endian, the last two as written.
+    /// partition's -- `c12a7328-f81f-11d2-ba4b-00a0c93ec93b`: the UUID it
+    /// stores, written as the one UUID is.
     #[must_use]
     pub fn written(self) -> String {
-        let group = |range: std::ops::Range<usize>, reversed: bool| {
-            let mut bytes = self.0[range].to_vec();
-            if reversed {
-                bytes.reverse();
-            }
-            hex::encode(bytes)
-        };
-        format!(
-            "{}-{}-{}-{}-{}",
-            group(0..4, true),
-            group(4..6, true),
-            group(6..8, true),
-            group(8..10, false),
-            group(10..16, false)
-        )
+        self.uuid().to_string()
     }
 
     /// From a UUID's sixteen bytes in the order it is written, as they are and
@@ -166,54 +167,8 @@ impl Guid {
     /// Partitions Specification derives from a root hash carries, so that
     /// `blkid` says the UUID the hash names.
     #[must_use]
-    pub fn from_uuid(written: [u8; 16]) -> Self {
-        let mut bytes = written;
-        bytes[..4].reverse();
-        bytes[4..6].reverse();
-        bytes[6..8].reverse();
-        Self(bytes)
-    }
-
-    /// From the usual written form, `C12A7328-F81F-11D2-BA4B-00A0C93EC93B`.
-    ///
-    /// The three little-endian groups are reversed here, in one place, because a
-    /// table with byte-reversed type GUIDs is well-formed and wrong.
-    ///
-    /// # Panics
-    ///
-    /// Never for the constants in this module, which are the only callers a build
-    /// has; a malformed literal is a mistake in this file and the panic names it.
-    #[must_use]
-    pub(crate) fn from_written(text: &str) -> Self {
-        let groups: Vec<&str> = text.split('-').collect();
-        assert_eq!(groups.len(), 5, "a GUID has five groups: {text:?}");
-        let mut bytes = [0u8; 16];
-        let mut at = 0;
-
-        for (index, group) in groups.iter().enumerate() {
-            let mut raw = Vec::with_capacity(group.len() / 2);
-            let digits: Vec<char> = group.chars().collect();
-            assert!(
-                digits.len().is_multiple_of(2),
-                "a GUID group has an even number of digits: {group:?}"
-            );
-            for pair in digits.chunks(2) {
-                let text: String = pair.iter().collect();
-                raw.push(
-                    u8::from_str_radix(&text, 16)
-                        .unwrap_or_else(|_| panic!("{text:?} is not hexadecimal")),
-                );
-            }
-            // The first three groups are stored little-endian; the last two as
-            // written.
-            if index < 3 {
-                raw.reverse();
-            }
-            bytes[at..at + raw.len()].copy_from_slice(&raw);
-            at += raw.len();
-        }
-        assert_eq!(at, 16, "a GUID is sixteen bytes: {text:?}");
-        Self(bytes)
+    pub const fn from_uuid(written: [u8; 16]) -> Self {
+        Self::of(Uuid::from_bytes(written))
     }
 }
 
@@ -229,7 +184,7 @@ pub enum Kind {
     EfiSystem,
     /// A member of a pool the machine creates at its first start (Q-370):
     /// atomos's own type, which marks it as one and says its name is the
-    /// pool's and the member's number, [`crate::disk::member`]. The machine
+    /// pool's and the member's number, `atomos_image::disk::member`. The machine
     /// creates the pool only on partitions of this type, and only where
     /// they are empty (`atomos_pools_model`).
     PoolMember,
@@ -246,16 +201,39 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The type GUID, as the specification writes it.
+    /// The type GUID, as the specification writes it: UEFI 2.10 §5.3.3's
+    /// ESP, atomos's own pool member, and the Discoverable Partitions
+    /// Specification's x86-64 root, its verity and Linux's data, each held
+    /// to its written form by a test.
     #[must_use]
-    pub fn guid(self) -> Guid {
-        match self {
-            Self::EfiSystem => Guid::from_written("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
-            Self::PoolMember => Guid::from_written("A9BFC33B-A71F-4296-B2BF-445DBABB14DC"),
-            Self::Root => Guid::from_written("4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"),
-            Self::RootVerity => Guid::from_written("2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5"),
-            Self::LinuxData => Guid::from_written("0FC63DAF-8483-4772-8E79-3D69D8477DE4"),
-        }
+    pub const fn guid(self) -> Guid {
+        Guid::of(Uuid::from_bytes(match self {
+            // C12A7328-F81F-11D2-BA4B-00A0C93EC93B
+            Self::EfiSystem => [
+                0xC1, 0x2A, 0x73, 0x28, 0xF8, 0x1F, 0x11, 0xD2, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E,
+                0xC9, 0x3B,
+            ],
+            // A9BFC33B-A71F-4296-B2BF-445DBABB14DC
+            Self::PoolMember => [
+                0xA9, 0xBF, 0xC3, 0x3B, 0xA7, 0x1F, 0x42, 0x96, 0xB2, 0xBF, 0x44, 0x5D, 0xBA, 0xBB,
+                0x14, 0xDC,
+            ],
+            // 4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709
+            Self::Root => [
+                0x4F, 0x68, 0xBC, 0xE3, 0xE8, 0xCD, 0x4D, 0xB1, 0x96, 0xE7, 0xFB, 0xCA, 0xF9, 0x84,
+                0xB7, 0x09,
+            ],
+            // 2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5
+            Self::RootVerity => [
+                0x2C, 0x73, 0x57, 0xED, 0xEB, 0xD2, 0x46, 0xD9, 0xAE, 0xC1, 0x23, 0xD4, 0x37, 0xEC,
+                0x2B, 0xF5,
+            ],
+            // 0FC63DAF-8483-4772-8E79-3D69D8477DE4
+            Self::LinuxData => [
+                0x0F, 0xC6, 0x3D, 0xAF, 0x84, 0x83, 0x47, 0x72, 0x8E, 0x79, 0x3D, 0x69, 0xD8, 0x47,
+                0x7D, 0xE4,
+            ],
+        }))
     }
 }
 
@@ -427,7 +405,7 @@ pub fn write(table: &Table) -> Result<Written, Error> {
     // LBA 2 for the primary, and the array's own length back from the backup
     // header for the other copy.
     let backup_array = last - Written::reserved_at_the_end(sector) + 1;
-    let primary = header(
+    let primary = header_bytes(
         table,
         &Layout {
             self_lba: 1,
@@ -437,7 +415,7 @@ pub fn write(table: &Table) -> Result<Written, Error> {
             entries_crc,
         },
     );
-    let backup = header(
+    let backup = header_bytes(
         table,
         &Layout {
             self_lba: last,
@@ -618,7 +596,7 @@ pub(crate) fn checked<'a>(
 }
 
 /// One header, ninety-two bytes of meaning in a sector of zeroes.
-fn header(table: &Table, layout: &Layout) -> Vec<u8> {
+fn header_bytes(table: &Table, layout: &Layout) -> Vec<u8> {
     let mut sector = vec![0u8; length(table.sector)];
     sector[0..8].copy_from_slice(SIGNATURE);
     sector[8..12].copy_from_slice(&REVISION.to_le_bytes());
@@ -800,11 +778,71 @@ pub struct Held {
 /// no partition by its number.
 pub fn read(front: &[u8], sector: sector::Size) -> Result<Found, Malformed> {
     let one = length(sector);
-    let (Some(mbr), Some(header), Some(entries)) = (
+    let (Some(mbr), Some(bytes), Some(entries)) = (
         front.get(..one),
         front.get(one..one + HEADER as usize),
         front.get(2 * one..front_bytes(sector)),
     ) else {
+        return Err(Malformed::Unpartitioned);
+    };
+    let header = header(bytes)?;
+    if header.at != 1 || header.entries_at != 2 {
+        return Err(Malformed::Unusual {
+            why: "its header or its entries not where they begin",
+        });
+    }
+    if header.count as usize != ENTRIES || header.size as usize != ENTRY {
+        return Err(Malformed::Unusual {
+            why: "not 128 entries of 128 bytes",
+        });
+    }
+    header.sealing(entries)?;
+    let usable = usable(sector, header.usable, header.backup)?;
+    Ok(Found {
+        sector,
+        mbr: mbr.to_vec(),
+        header: bytes.to_vec(),
+        entries: entries.to_vec(),
+        held: held(entries, ENTRY, usable)?,
+    })
+}
+
+/// A table's primary header as [`header`] reads it: what it says of the
+/// table, in the disk's own sectors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Header {
+    /// The sector it says it is in itself.
+    pub at: u64,
+    /// The sector its backup is in.
+    pub backup: u64,
+    /// The first and the last sector its partitions may lie in.
+    pub usable: (u64, u64),
+    /// The sector its entry array begins at.
+    pub entries_at: u64,
+    /// How many entries the array has.
+    pub count: u32,
+    /// How long each entry is, in bytes.
+    pub size: u32,
+    /// The entry array's checksum, as the header says it.
+    pub sealed: u32,
+}
+
+/// The primary header at the front of `bytes`, its first 92, as the one
+/// checked reader of a table reads it -- [`read`]'s and the image reader's;
+/// PID 1 and pools find their partitions without it yet, a debt of roadmap
+/// M3.80 ([`crate::esp::entries`]): its signature, its size of 92 bytes and
+/// its checksum holding (the UEFI Specification 2.10, 5.3.2) -- a header
+/// whose checksum fails is no header its tool wrote, and nothing it says is
+/// read.
+/// Where it says the entries are and how many, it is taken at its word; the
+/// entries are [`Header::partitions`].
+///
+/// # Errors
+///
+/// [`Malformed::Unpartitioned`] where no header begins, and
+/// [`Malformed::Checksum`] for one whose checksum or size does not hold.
+pub fn header(bytes: &[u8]) -> Result<Header, Malformed> {
+    let Some(header) = bytes.get(..HEADER as usize) else {
         return Err(Malformed::Unpartitioned);
     };
     if header[..8] != *SIGNATURE {
@@ -817,29 +855,59 @@ pub fn read(front: &[u8], sector: sector::Size) -> Result<Found, Malformed> {
     if crc32(&zeroed) != small(16) || small(12) != HEADER {
         return Err(Malformed::Checksum { what: "header" });
     }
-    if number(24) != 1 || number(72) != 2 {
-        return Err(Malformed::Unusual {
-            why: "its header or its entries not where they begin",
-        });
-    }
-    if small(80) as usize != ENTRIES || small(84) as usize != ENTRY {
-        return Err(Malformed::Unusual {
-            why: "not 128 entries of 128 bytes",
-        });
-    }
-    if crc32(entries) != small(88) {
-        return Err(Malformed::Checksum {
-            what: "entry array",
-        });
-    }
-    let usable = usable(sector, (number(40), number(48)), number(32))?;
-    Ok(Found {
-        sector,
-        mbr: mbr.to_vec(),
-        header: header.to_vec(),
-        entries: entries.to_vec(),
-        held: held(entries, usable)?,
+    Ok(Header {
+        at: number(24),
+        backup: number(32),
+        usable: (number(40), number(48)),
+        entries_at: number(72),
+        count: small(80),
+        size: small(84),
+        sealed: small(88),
     })
+}
+
+impl Header {
+    /// How many bytes the entry array takes: its count times its size.
+    #[must_use]
+    pub fn array_length(&self) -> u64 {
+        u64::from(self.count) * u64::from(self.size)
+    }
+
+    /// The partitions of `array`, the [`Header::array_length`] bytes at
+    /// [`Header::entries_at`]: its checksum holding, and each partition
+    /// inside the usable sectors and on none of another's, as the one check
+    /// of a table's partitions holds it; an unused entry -- its type nought
+    /// -- none. The name of an entry is its 72 bytes from byte 56, whatever
+    /// its size.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Checksum`] for an array whose checksum does not hold or
+    /// that is not the length the header says, [`Malformed::Unusual`] for
+    /// entries shorter than 128 bytes, and [`Malformed::Partition`] for an
+    /// entry that is no partition a disk can hold.
+    pub fn partitions(&self, array: &[u8]) -> Result<Vec<Held>, Malformed> {
+        self.sealing(array)?;
+        match usize::try_from(self.size) {
+            Ok(size) if size >= NAME_END => held(array, size, self.usable),
+            _ => Err(Malformed::Unusual {
+                why: "entries shorter than the 128 bytes an entry is",
+            }),
+        }
+    }
+
+    /// Whether `array` is the entry array this header was sealed over: its
+    /// length the header's and its checksum the header's.
+    fn sealing(&self, array: &[u8]) -> Result<(), Malformed> {
+        if u64::try_from(array.len()).ok() != Some(self.array_length())
+            || crc32(array) != self.sealed
+        {
+            return Err(Malformed::Checksum {
+                what: "entry array",
+            });
+        }
+        Ok(())
+    }
 }
 
 /// The usable sectors a header says, `(first, last)`, of a table whose
@@ -868,23 +936,26 @@ fn usable(
     Ok((first, last))
 }
 
-/// The partitions of `entries`, the entry array of a table whose partitions
-/// may lie in `usable`, each as [`checked`] holds it: an unused entry --
-/// its type nought -- none.
-fn held(entries: &[u8], usable: (u64, u64)) -> Result<Vec<Held>, Malformed> {
-    let field = |entry: &[u8; ENTRY], at: usize| {
+/// Where an entry's name ends: 36 UTF-16 code units from byte 56 (the UEFI
+/// Specification 2.10, 5.3.3), and the least an entry is long.
+const NAME_END: usize = 128;
+
+/// The partitions of `entries`, the entry array of a table whose entries are
+/// `size` bytes long, at least [`NAME_END`], and whose partitions may lie in
+/// `usable`, each as [`checked`] holds it: an unused entry -- its type
+/// nought -- none.
+fn held(entries: &[u8], size: usize, usable: (u64, u64)) -> Result<Vec<Held>, Malformed> {
+    let field = |entry: &[u8], at: usize| {
         let mut bytes = [0; 8];
         bytes.copy_from_slice(&entry[at..at + 8]);
         u64::from_le_bytes(bytes)
     };
-    let used: Vec<(u32, &[u8; ENTRY], String)> = entries
-        .as_chunks::<ENTRY>()
-        .0
-        .iter()
+    let used: Vec<(u32, &[u8], String)> = entries
+        .chunks_exact(size)
         .zip(1..)
         .filter(|(entry, _)| entry[..16] != [0; 16])
         .map(|(entry, number)| {
-            let units: Vec<u16> = entry[56..]
+            let units: Vec<u16> = entry[56..NAME_END]
                 .as_chunks::<2>()
                 .0
                 .iter()
@@ -1085,6 +1156,8 @@ fn sealed(mut sector: Vec<u8>, entries: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_uuid::Uuid;
+
     use super::{Guid, Kind, crc32};
 
     #[test]
@@ -1111,11 +1184,25 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-164. Technique: known answer. Oracle: specification
+    /// (UEFI 2.10 §5.3.3; the Discoverable Partitions Specification).
+    /// Each type GUID is the one its specification writes, read by the one
+    /// UUID's reader, and stores as that UUID.
     #[test]
-    #[should_panic(expected = "\"G1\" is not hexadecimal")]
-    fn a_guid_literal_with_a_digit_that_is_not_one_names_it() {
-        // A mistake in this file's constants, said where it is.
-        let _ = Guid::from_written("G12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+    fn each_type_guid_is_the_one_its_specification_writes() {
+        for (kind, written) in [
+            (Kind::EfiSystem, "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
+            (Kind::PoolMember, "A9BFC33B-A71F-4296-B2BF-445DBABB14DC"),
+            (Kind::Root, "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709"),
+            (Kind::RootVerity, "2C7357ED-EBD2-46D9-AEC1-23D437EC2BF5"),
+            (Kind::LinuxData, "0FC63DAF-8483-4772-8E79-3D69D8477DE4"),
+        ] {
+            let uuid = Uuid::read(written).expect("a UUID");
+            assert_eq!(kind.guid(), Guid::of(uuid), "{kind:?}");
+            assert_eq!(kind.guid().uuid(), uuid);
+            assert_eq!(kind.guid().written(), written.to_ascii_lowercase());
+            assert_eq!(Guid::from_uuid(uuid.bytes()), kind.guid());
+        }
     }
 
     #[test]
@@ -1129,7 +1216,7 @@ mod tests {
 
         // And the reading agrees with a GUID written down by somebody else:
         // the ESP's type is version one.
-        let esp = Guid::from_written("C12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+        let esp = Kind::EfiSystem.guid();
         assert_eq!(
             u16::from_le_bytes([esp.bytes()[6], esp.bytes()[7]]) >> 12,
             1

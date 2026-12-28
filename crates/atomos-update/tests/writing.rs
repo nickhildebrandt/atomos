@@ -12,7 +12,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use atomos_image::disk;
+use atomos_boot_disk::disk;
 use atomos_init::esp::medium::Medium;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::esp;
@@ -170,7 +170,7 @@ fn a_signed_newer_version_is_written_into_the_free_slot_on_either_sector_size() 
     // A disk of 4096-byte sectors is updated as one of 512: the parts go
     // into the slots' partitions, which udev links whatever the disk's
     // sectors, and the table read in the disk's own (decision 0133).
-    for sector in atomos_image::sector::Size::ALL {
+    for sector in atomos_boot_disk::sector::Size::ALL {
         let machine = Machine::on(Some(BEFORE), sector);
         let update = Update::of(NEWER, &machine.key);
         let slot_a = machine.slot_a();
@@ -670,8 +670,8 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
     // The floor's unit left nothing -- no TPM, or the unit failed -- or left
     // an index that is not atomos's counter: refused, and nothing written.
     let machine = Machine::new(Some(BEFORE));
-    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
-    let count = machine.path(&format!("{directory}/{}", atomos_image::floor::COUNT));
+    let directory = atomos_version_floor::DIRECTORY.trim_start_matches('/');
+    let count = machine.path(&format!("{directory}/{}", atomos_version_floor::COUNT));
     std::fs::remove_file(&count).expect("removed");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = || Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
@@ -694,7 +694,7 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
     std::fs::remove_dir(&count).expect("removed");
     // Or left what is no count.
     machine.write(
-        &format!("{directory}/{}", atomos_image::floor::COUNT),
+        &format!("{directory}/{}", atomos_version_floor::COUNT),
         [0u8; 7],
     );
     let error = written::written(&machine.updater(), &handing(), common::pass(), SlotName::B)
@@ -714,7 +714,7 @@ fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
     // or the TPM refused it: what it said is what the writer says, writing
     // nothing.
     let machine = Machine::new(Some(BEFORE));
-    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    let directory = atomos_version_floor::DIRECTORY.trim_start_matches('/');
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
     for said in [
@@ -723,7 +723,7 @@ fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
         "TPM2_NV_Read: 0x921, the TPM is in lockout",
     ] {
         machine.write(
-            &format!("{directory}/{}", atomos_image::floor::FAILED),
+            &format!("{directory}/{}", atomos_version_floor::FAILED),
             said,
         );
         let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
@@ -746,7 +746,7 @@ fn a_minimum_ahead_of_the_clock_holds_a_version_to_the_one_that_runs_alone() {
     // older than the version that runs is refused, as before the minimum.
     let machine = Machine::new(Some(BEFORE));
     let ahead = |day: &str| {
-        atomos_image::floor::count(
+        atomos_version_floor::count(
             day.parse::<atomos_vault::administrator::Day>()
                 .expect("a day")
                 .number(),
@@ -1636,7 +1636,7 @@ fn a_boot_loader_told_to_start_another_entry_keeps_a_version_from_being_written(
         &format!(
             "{}/{}",
             atomos_update::machine::EFIVARS,
-            atomos_init::slot::LOADER_ENTRY_DEFAULT
+            atomos_boot_disk::slot::LOADER_ENTRY_DEFAULT
         ),
         &pinned,
     );
@@ -1967,8 +1967,8 @@ fn a_machine_whose_minimum_is_unread_is_offered_nothing_whatever_its_report_says
     // unread`); the writer believes no version without the minimum, and
     // asks for nothing: a TPM whose owner another system set, whose unit
     // recorded the refusal, and one whose unit has not run.
-    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
-    let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
+    let directory = atomos_version_floor::DIRECTORY.trim_start_matches('/');
+    let failed = format!("{directory}/{}", atomos_version_floor::FAILED);
     let machine = Machine::new(None);
     machine.write(&failed, "TPM2_NV_Read: 0x9a2, an authorization failure\n");
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
@@ -1980,7 +1980,7 @@ fn a_machine_whose_minimum_is_unread_is_offered_nothing_whatever_its_report_says
     let refused =
         written::newest(&machine.updater(), &handing, common::pass()).expect_err("no minimum");
     assert!(
-        atomos_error::said(&refused).contains(atomos_image::floor::DIRECTORY),
+        atomos_error::said(&refused).contains(atomos_version_floor::DIRECTORY),
         "{}",
         atomos_error::said(&refused)
     );

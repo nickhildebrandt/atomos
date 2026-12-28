@@ -54,7 +54,7 @@ What systemd 257 does with load options, read at its source (v257.9):
   (`src/boot/boot.c`, `image_start`): it sets a UKI's options only from an
   entry's, which a type #2 entry does not have, or from its editor. On
   every disk atomos lays out, `\EFI\BOOT\BOOTX64.EFI` is systemd-boot
-  (`atomos_image::disk::BOOT_FILE`), so firmware data handed to it ends
+  (`atomos_boot_disk::disk::BOOT_FILE`), so firmware data handed to it ends
   there -- the QEMU test below proves it. The laptop's report says its
   `BOOTX64.EFI` held a `.cmdline`, which is a UKI's: a disk written by an
   earlier layout, when the UKI was the fallback path. Whatever starts the

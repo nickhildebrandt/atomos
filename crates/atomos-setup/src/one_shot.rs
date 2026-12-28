@@ -58,7 +58,7 @@ impl Armed {
     /// A variable that cannot be made.
     pub(crate) fn of(efivars: &Path, entry: &str) -> Result<Option<Self>, Error> {
         use std::os::unix::fs::OpenOptionsExt as _;
-        let path = efivars.join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
+        let path = efivars.join(atomos_boot_disk::slot::LOADER_ENTRY_ONE_SHOT);
         let made = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -137,14 +137,14 @@ mod tests {
         // and efivarfs's deletion, a write of the attributes alone.
         let directory = tempfile::tempdir().expect("a directory");
         let efivars = directory.path();
-        let path = efivars.join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
+        let path = efivars.join(atomos_boot_disk::slot::LOADER_ENTRY_ONE_SHOT);
         let armed = Armed::of(efivars, "atomos_20261223t0900z.efi@setup")
             .expect("made")
             .expect("not there before");
         let value = std::fs::read(&path).expect("there");
         assert_eq!(value[..4], [7, 0, 0, 0]);
         assert_eq!(
-            atomos_init::slot::text(&value).as_deref(),
+            atomos_boot_disk::slot::text(&value).as_deref(),
             Some("atomos_20261223t0900z.efi@setup")
         );
         assert_eq!(value[value.len() - 2..], [0, 0], "ended by a nought");

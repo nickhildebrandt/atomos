@@ -26,9 +26,9 @@ as `atomos-tpm` over `tss-esapi` (roadmap M18.4, under Q-343 and Q-345)
 > shown. `atomos-init` makes the verified root's device with the
 > device-mapper identifier (`uuid`) `ATOMOS-VERITY-<root hash>`, from the
 > same reading of the image's own command line its table is loaded with
-> (`atomos_init::verity::Root::identifier`); the kernel never changes a
+> (`atomos_boot_disk::verity::Root::identifier`); the kernel never changes a
 > `uuid` once set, and shows it at `/sys/block/<device>/dm/uuid`, where
-> `atomos-update` reads it (`atomos_init::verity::identifier::read`). Of
+> `atomos-update` reads it (`atomos_boot_disk::verity::identifier::read`). Of
 > the three sources weighed (measurement
 > [0227](../measurements/0227-where-the-running-root-hash-is-read.md),
 > Debian's 6.12.122 kernel), it is the only one that widens no sandbox:
@@ -102,7 +102,7 @@ read, no longer "by role".
 >      beside the UKI any more: the version is read from the verified
 >      root's `usr/lib/os-release`, and a UKI's `.osrel` by the reader the
 >      writer and `atomos publish` share (`atomos_update::release::Stated`,
->      `atomos_init::slot::field`). Tests: `release::tests::*` (a text that
+>      `atomos_boot_disk::slot::field`). Tests: `release::tests::*` (a text that
 >      is no version names none, any text reads) and
 >      `slot::tests::a_field_is_its_own_key_s_last_assignment_and_no_other_s`.
 >   2. **The signer an administrator the image lists, by a key whose days
@@ -257,7 +257,7 @@ mechanism of atomos's own.
 
 The gap it closes (QA, confirmed): the updater held a manifest to the
 version that runs, and that version is the name of the UKI on the ESP
-(`atomos_init::slot::version`, `LoaderEntrySelected`), which nothing signs
+(`atomos_boot_disk::slot::version`, `LoaderEntrySelected`), which nothing signs
 -- a version is never in the image's bytes (Q-325). Whoever renames the
 running version's UKI lower makes an older, validly signed release newer
 than the name, and the updater wrote it. And the minimum below would be no
@@ -311,7 +311,7 @@ on the disk. Its only cost is that it adds one at a time.
   (`TPM_NT_COUNTER`), counted and read by its own empty authorization value
   (`TPMA_NV_AUTHWRITE`, `TPMA_NV_AUTHREAD`) so that no hierarchy's is
   needed, no dictionary-attack lockout (`TPMA_NV_NO_DA`), eight bytes
-  (`atomos_image::floor`). Anything that may open the TPM may raise it;
+  (`atomos_version_floor`). Anything that may open the TPM may raise it;
   nothing may lower it -- which cuts both ways: what may open the TPM may
   also raise it past every release, and nothing brings it back ([a
   minimum ahead of the clock](#a-minimum-ahead-of-the-clock)).
@@ -415,14 +415,14 @@ files alone, leaves be -- and **no UKI is laid without it**:
 `/etc/os-release` as `IMAGE_VERSION`, as before this decision: a claim,
 which nothing signs -- and only where the name is exactly a version's
 UKI's, `atomos_<version>.efi` or with the boots systemd-boot counts,
-`+<left>` or `+<left>-<done>`, decimal (`atomos_init::slot::version`). An
+`+<left>` or `+<left>-<done>`, decimal (`atomos_boot_disk::slot::version`). An
 entry that begins as one and is not -- `atomos_<version>+x.efi`, whose
 suffix systemd-boot does not strip, or a Type #1 `.conf` entry, which
 starts whatever file it names -- names no version: said by `atomos-init`,
 and the check of the boot's assessment fails for a version it cannot
 name. Beside it, `atomos-init` records the root hash it gave dm-verity,
 from the UKI's signed command line, at `/run/atomos-init/root-hash`
-(`atomos_init::slot::ROOT_HASH`), which only root writes and the writer
+(`atomos_boot_disk::slot::ROOT_HASH`), which only root writes and the writer
 is shown read-only. The **proof** is `atomos-update`'s
 (`atomos_update::proof`), asked by every reader that judges by the version
 that runs -- the check of the boot's assessment, the raise and the writer
@@ -653,7 +653,7 @@ chrony set:
   (the third review, 2026-12-15; corrected by decision 0094): the raise
   records it before it raises the counter, whatever the counter does, in an
   ordinary NV index of the TPM beside the counter
-  (`atomos_image::floor::proven`, `0x01A70002`), written under a policy of
+  (`atomos_version_floor::proven`, `0x01A70002`), written under a policy of
   PCR 7 alone -- the Secure Boot state this start measured -- never lower.
   A version of an earlier day than it fails the check at every start
   (`floor::Error::BelowProven`), whatever the minimum. The record is made,
@@ -700,7 +700,7 @@ for two minutes at most, a second at most left to correct
 (`waitsync 24 1 0 5`: with no bound, a selected source passes while a step
 left to slew -- `makestep` used up, or a reference clock selected without
 authentication -- still holds the clock a day off; the starter's own wait
-asks the same) (`atomos_image::floor::CLOCK_PATIENCE`: chrony's
+asks the same) (`atomos_version_floor::CLOCK_PATIENCE`: chrony's
 first samples set the clock within seconds of a network; a clock not set by
 then is an offline machine or refused servers, and a longer wait delays
 the verdict without changing it), and leaves the answer as a mark

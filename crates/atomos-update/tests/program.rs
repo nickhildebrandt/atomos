@@ -10,7 +10,7 @@ mod common;
 
 use std::ffi::OsString;
 
-use atomos_image::disk;
+use atomos_boot_disk::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_time_record::waiting::Waited;
@@ -36,11 +36,11 @@ fn context(machine: &Machine) -> Context {
 /// The check of the minimum as the unit runs it on a machine whose clock
 /// nothing the machine reaches can set: the kernel asked once, every
 /// verdict by the clock as the context reads it.
-const HELD: [&str; 3] = ["floor", "held", atomos_image::floor::UNSETTABLE];
+const HELD: [&str; 3] = ["floor", "held", atomos_version_floor::UNSETTABLE];
 
 /// The same on a machine whose clock something can set: a verdict that
 /// needs the clock waits for it, by the context's wait.
-const HELD_SETTABLE: [&str; 3] = ["floor", "held", atomos_image::floor::SETTABLE];
+const HELD_SETTABLE: [&str; 3] = ["floor", "held", atomos_version_floor::SETTABLE];
 
 /// `context`, the kernel saying the clock is set where `set`.
 fn clocked(context: &Context, set: bool) -> Context {
@@ -370,7 +370,7 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     let machine = Machine::new(None);
     let context = context(&machine);
     let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
-    let at = atomos_image::floor::count(running_day.number());
+    let at = atomos_version_floor::count(running_day.number());
     // Counted to the day that runs already: held.
     assert_eq!(answered(&context, &HELD), (0, String::new()));
     // Counted once: held.
@@ -386,7 +386,7 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     // After tomorrow, 2026-12-14: ahead of a clock its keeper set -- held, never
     // a trial failed for it. By a clock nobody set, which may be the
     // firmware's set back: below.
-    let ahead = atomos_image::floor::count(today().days_later(2).number());
+    let ahead = atomos_version_floor::count(today().days_later(2).number());
     machine.floor(ahead);
     assert_eq!(ran(&context, &HELD), 1);
     // Clocks that would not read: the clock taken as not set, said.
@@ -434,8 +434,8 @@ fn the_minimum_is_held_to_the_version_that_runs() {
     }
     runs_as(&machine, RUNNING);
     // The TPM refused `floor read`: not held, the cause named.
-    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
-    let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
+    let directory = atomos_version_floor::DIRECTORY.trim_start_matches('/');
+    let failed = format!("{directory}/{}", atomos_version_floor::FAILED);
     machine.write(&failed, "the TPM was not reached: Could not load tcti\n");
     assert_eq!(ran(&context, &HELD), 1);
     std::fs::remove_file(machine.path(&failed)).expect("removed");
@@ -515,12 +515,12 @@ fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowher
     // and the clock (set as the check began, set by the wait, never set),
     // every wait observed. Oracle: decision 0078's table "The clock a trial
     // is judged by", and the wait's patience,
-    // `atomos_image::floor::CLOCK_PATIENCE`.
+    // `atomos_version_floor::CLOCK_PATIENCE`.
     let machine = Machine::new(None);
     let context = context(&machine);
     let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
-    let at = atomos_image::floor::count(running_day.number());
-    let patience = std::time::Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
+    let at = atomos_version_floor::count(running_day.number());
+    let patience = std::time::Duration::from_secs(u64::from(atomos_version_floor::CLOCK_PATIENCE));
     let waiting = |waited: fn(std::time::Duration) -> (atomos_journal::Priority, String)| Context {
         wait_for_the_clock: waited,
         clocks: clocks_as_waited,
@@ -563,7 +563,7 @@ fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowher
     );
     // Under a minimum after tomorrow: ahead -- held, said -- where the wait
     // ends with the clock set; held closed where it runs out.
-    machine.floor(atomos_image::floor::count(today().days_later(2).number()));
+    machine.floor(atomos_version_floor::count(today().days_later(2).number()));
     assert_eq!(ran(&waiting(waited_set), &HELD_SETTABLE), 0, "ahead");
     assert_eq!(waits_taken(), [patience]);
     assert_eq!(ran(&waiting(waited_unset), &HELD_SETTABLE), 1, "closed");
@@ -619,7 +619,7 @@ fn how_a_wait_for_the_clock_ended_is_said_at_the_priority_its_end_takes() {
     for waited in [
         Waited::Unsettable,
         Waited::Elapsed {
-            within: std::time::Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE)),
+            within: std::time::Duration::from_secs(u64::from(atomos_version_floor::CLOCK_PATIENCE)),
         },
     ] {
         let (waited, said) = ended(waited);
@@ -649,7 +649,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     // minimum's place while it is after tomorrow by a clock its keeper set.
     let machine = Machine::new(None);
     let context = context(&machine);
-    let at = atomos_image::floor::count(
+    let at = atomos_version_floor::count(
         atomos_update::floor::day_of(RUNNING)
             .expect("a day")
             .number(),
@@ -666,7 +666,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     assert_eq!(ran(&context, &HELD), 0, "unread, in force");
     // The minimum ahead of the clock: held to the record in its place.
     machine.proven(Left::Record(at + 3));
-    machine.floor(atomos_image::floor::count(today().days_later(2).number()));
+    machine.floor(atomos_version_floor::count(today().days_later(2).number()));
     let context = clocked(&context, true);
     assert_eq!(ran(&context, &HELD), 1, "below, ahead");
     machine.proven(Left::Record(at));
@@ -675,8 +675,8 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     machine.write(
         &format!(
             "{}/{}",
-            atomos_image::floor::DIRECTORY.trim_start_matches('/'),
-            atomos_image::floor::proven::VALUE
+            atomos_version_floor::DIRECTORY.trim_start_matches('/'),
+            atomos_version_floor::proven::VALUE
         ),
         [0u8; 7],
     );
@@ -712,7 +712,7 @@ fn with_the_minimum_ahead_and_no_record_only_a_version_of_the_last_thirty_days_p
             ..context.clone()
         }
     };
-    machine.floor(atomos_image::floor::count(day("2027-01-03").number()));
+    machine.floor(atomos_version_floor::count(day("2027-01-03").number()));
     let lost = [
         Left::Absent,
         Left::Unwritten,
@@ -740,7 +740,7 @@ fn with_the_minimum_ahead_and_no_record_only_a_version_of_the_last_thirty_days_p
         );
     }
     // A record of its own day holds it, however old.
-    machine.proven(Left::Record(atomos_image::floor::count(
+    machine.proven(Left::Record(atomos_version_floor::count(
         atomos_update::floor::day_of(RUNNING)
             .expect("a day")
             .number(),
@@ -763,7 +763,7 @@ fn loader_boot_count_path() -> String {
     format!(
         "{}/{}",
         atomos_update::machine::EFIVARS,
-        atomos_init::slot::LOADER_BOOT_COUNT_PATH
+        atomos_boot_disk::slot::LOADER_BOOT_COUNT_PATH
     )
 }
 
@@ -949,7 +949,7 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
 /// would fail the unit.
 #[test]
 fn what_is_outstanding_of_the_raise_is_judged_after_each_pass_and_fails_nothing() {
-    use atomos_image::floor::{SETTABLE, UNSETTABLE};
+    use atomos_version_floor::{SETTABLE, UNSETTABLE};
     let machine = Machine::new(None);
     let unclocked = context(&machine);
     let clocked = clocked(&unclocked, true);
@@ -973,7 +973,7 @@ fn what_is_outstanding_of_the_raise_is_judged_after_each_pass_and_fails_nothing(
     assert_eq!(outstanding(&clocked), 0, "a clock");
     // Raised to the day that runs.
     let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
-    machine.floor(atomos_image::floor::count(running_day.number()));
+    machine.floor(atomos_version_floor::count(running_day.number()));
     assert_eq!(outstanding(&unclocked), 0, "raised");
     // On trial.
     machine.floor(1);
@@ -988,7 +988,7 @@ fn what_is_outstanding_of_the_raise_is_judged_after_each_pass_and_fails_nothing(
     assert_eq!(ran(&unclocked, &["marked-good"]), 1, "on trial");
     assert_eq!(outstanding(&unclocked), 0, "on trial");
     // The minimum not read: nothing the minimum's units left.
-    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    let directory = atomos_version_floor::DIRECTORY.trim_start_matches('/');
     std::fs::remove_dir_all(machine.path(directory)).expect("taken away");
     assert_eq!(outstanding(&unclocked), 0, "unread");
 }

@@ -26,9 +26,12 @@
 //!
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 
-/// The size of a data block and of a hash block: the page size, which is what
-/// dm-verity reads in and what `veritysetup` chooses.
-pub const BLOCK: usize = 4096;
+use atomos_boot_disk::verity::{Word, split, words};
+
+/// The size of a data block and of a hash block, [`atomos_boot_disk::verity::BLOCK`]
+/// -- the page size, which is what dm-verity reads in and what `veritysetup`
+/// chooses -- as a length in memory: a power of two, its one bit taken over.
+pub const BLOCK: usize = 1 << atomos_boot_disk::verity::BLOCK.trailing_zeros();
 
 /// How long a digest is: SHA-256's.
 const DIGEST: usize = 32;
@@ -144,7 +147,7 @@ impl Verity {
              data-block-size={BLOCK},hash-block-size={BLOCK},data-blocks={},hash-offset={},\
              salt={},fec-offset={},fec-roots={ROOTS}",
             self.root_hash(),
-            atomos_init::verity::HASH,
+            atomos_boot_disk::verity::HASH,
             self.data_blocks,
             self.hash_offset(),
             hex::encode(self.salt),
@@ -195,9 +198,11 @@ pub fn named(cmdline: &str, partition: &[u8]) -> Option<Verity> {
 /// build of atomos does.
 #[must_use]
 pub fn rooted(cmdline: &str) -> Option<([u8; DIGEST], [u8; SALT])> {
-    let root: [u8; DIGEST] = cmdline
-        .split_ascii_whitespace()
-        .find_map(|word| word.strip_prefix("roothash="))
+    let root: [u8; DIGEST] = words(cmdline)
+        .find_map(|word| match word {
+            Word::RootHash(text) => Some(text),
+            Word::Options(_) => None,
+        })
         .and_then(|text| hex::decode(text).ok())?
         .try_into()
         .ok()?;
@@ -208,18 +213,22 @@ pub fn rooted(cmdline: &str) -> Option<([u8; DIGEST], [u8; SALT])> {
     Some((root, salt))
 }
 
-/// The options the line gives the system's verity, as a build writes them.
+/// The options the line gives the system's verity, as a build writes them:
+/// the first such word, by the one reading of the line's words
+/// ([`atomos_boot_disk::verity::words`]).
 fn options_of(cmdline: &str) -> Option<&str> {
-    cmdline
-        .split_ascii_whitespace()
-        .find_map(|word| word.strip_prefix("systemd.verity_root_options="))
+    words(cmdline).find_map(|word| match word {
+        Word::Options(text) => Some(text),
+        Word::RootHash(_) => None,
+    })
 }
 
 /// The option `name` of `options`, parted by commas, as `name=value`.
 fn option<'a>(options: &'a str, name: &str) -> Option<&'a str> {
-    options
-        .split(',')
-        .find_map(|option| option.strip_prefix(name)?.strip_prefix('='))
+    options.split(',').find_map(|option| match split(option) {
+        (named, Some(value)) if named == name => Some(value),
+        _ => None,
+    })
 }
 
 /// A verity partition, made: what it holds the image to, and its contents.
@@ -384,7 +393,7 @@ fn superblock(salt: &[u8; SALT], uuid: [u8; 16], data_blocks: u64) -> Vec<u8> {
     block.extend_from_slice(&1u32.to_le_bytes());
     block.extend_from_slice(&uuid);
     let mut algorithm = [0u8; 32];
-    let hash = atomos_init::verity::HASH.as_bytes();
+    let hash = atomos_boot_disk::verity::HASH.as_bytes();
     algorithm[..hash.len()].copy_from_slice(hash);
     block.extend_from_slice(&algorithm);
     let size = BLOCK_FIELD.to_le_bytes();
@@ -566,6 +575,88 @@ mod tests {
             verify(&data, &written.partition, &other),
             Err(Mismatch { block: 0 })
         );
+    }
+
+    /// Verifies: REQ-BOOT-164. The verity line has one reader of its words,
+    /// `atomos_boot_disk::verity::words`, under PID 1's reading of the whole
+    /// line (`atomos_boot_disk::verity::read`) and the build's reading back
+    /// of the root and the salt ([`super::rooted`]): each side asks of the
+    /// words what it asked before they were one, and takes no more and no
+    /// less. Technique: decision table, a row per line, each side's answer
+    /// to it written out. Oracle: the two readers as they stood at
+    /// 8fe239583ea4 -- PID 1 taking the last of each word and every option
+    /// as written, the build the first and the salt alone.
+    #[test]
+    fn each_side_reads_the_verity_line_as_it_did_by_the_one_reading_of_its_words() {
+        use atomos_boot_disk::verity::{Error as Said, read};
+
+        // A line; whether PID 1 starts a root from it, and which (its
+        // hash), or why not; and the root and the salt the build reads.
+        type Row = (
+            String,
+            Result<Option<String>, Said>,
+            Option<([u8; 32], [u8; 32])>,
+        );
+
+        let written = super::write(&image(3), [4; 32]).expect("whole blocks");
+        let line = written.verity.cmdline();
+        let (root, salt) = (written.verity.root, written.verity.salt);
+        let other = "ab".repeat(32);
+        let pid_1 =
+            |line: &str| read(line).map(|root| root.map(|root| root.root_hash().to_owned()));
+        let ours = hex::encode(root);
+        let rows: Vec<Row> = vec![
+            (line.clone(), Ok(Some(ours.clone())), Some((root, salt))),
+            ("quiet".to_owned(), Ok(None), None),
+            (
+                line.replace("salt=04", "salt=4"),
+                Err(Said::Value("the salt")),
+                None,
+            ),
+            (
+                format!("roothash={ours}"),
+                Err(Said::Missing("systemd.verity_root_options")),
+                None,
+            ),
+            (
+                line.replace(&format!("roothash={ours}"), ""),
+                Ok(None),
+                None,
+            ),
+            // Said twice: PID 1 takes the last, the build the first.
+            (
+                format!("{line} roothash={other}"),
+                Ok(Some(other.clone())),
+                Some((root, salt)),
+            ),
+            // An option every build writes left out: PID 1 refuses it, the
+            // build reads its root and its salt all the same.
+            (
+                line.replace("format=1,", ""),
+                Err(Said::Missing("format=1")),
+                Some((root, salt)),
+            ),
+            // A bare `salt` before the salt: PID 1 reads it as an empty
+            // salt, the build the first `salt=` there is.
+            (
+                line.replace(",salt=", ",salt,salt="),
+                Err(Said::Value("the salt")),
+                Some((root, salt)),
+            ),
+            // The root hash in capitals, and a bare `roothash` before it.
+            (
+                format!(
+                    "roothash {}",
+                    line.replace(&ours, &ours.to_ascii_uppercase())
+                ),
+                Ok(Some(ours.clone())),
+                Some((root, salt)),
+            ),
+        ];
+        for (line, pid_1_reads, build_reads) in rows {
+            assert_eq!(pid_1(&line), pid_1_reads, "PID 1: {line}");
+            assert_eq!(super::rooted(&line), build_reads, "the build: {line}");
+        }
     }
 
     #[test]

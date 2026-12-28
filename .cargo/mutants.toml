@@ -57,7 +57,7 @@ exclude_re = [
     # `open` cut to the twelve below the type's.
     'atomos-image/src/initramfs\.rs:\d+:\d+: replace \| with \^ in ',
     # And of the two flags a UKI's sections carry.
-    'atomos-image/src/uki\.rs:\d+:\d+: replace \| with \^$',
+    'atomos-boot-disk/src/uki\.rs:\d+:\d+: replace \| with \^$',
     # Whether two inode numbers are close enough for one directory header: the
     # inodes are written in the order they are numbered, so two in one
     # metadata block are a few hundred apart at most, and the difference

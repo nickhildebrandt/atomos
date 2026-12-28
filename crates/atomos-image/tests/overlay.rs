@@ -12,10 +12,10 @@ mod common;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::sector::Size;
 use atomos_image::disk::{self, Data, Layout};
 use atomos_image::overlay::{self, Started};
 use atomos_image::read::{self, Format};
-use atomos_image::sector::Size;
 use atomos_image::sparse::Disk;
 use atomos_image::{qcow2, raw};
 
@@ -63,7 +63,7 @@ fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
             contents: b"MZ, the update's UKI",
         },
         atomos_image::fat::File {
-            path: disk::MEMBERS_FILE,
+            path: atomos_boot_disk::disk::MEMBERS_FILE,
             contents: b"data:1 own\n",
         },
     ];
@@ -182,7 +182,7 @@ fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
         (esp.at, esp.size, esp.disk),
         (
             2048 * 512,
-            disk::ESP,
+            atomos_boot_disk::disk::ESP,
             std::fs::metadata(&image).expect("there").len()
         )
     );

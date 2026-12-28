@@ -12,9 +12,9 @@
 
 /// One run: the version of the entry, and the file a boot is counted in.
 fn exercise(data: &[u8]) {
-    if let Ok(version) = atomos_init::slot::version(data) {
-        assert!(atomos_init::esp::is_version(&version));
-        let entry = atomos_init::slot::text(data)
+    if let Ok(version) = atomos_boot_disk::slot::version(data) {
+        assert!(atomos_boot_disk::esp::is_version(&version));
+        let entry = atomos_boot_disk::slot::text(data)
             .unwrap_or_default()
             .to_ascii_lowercase();
         // A profile's entry after the first: the file, `@`, the profile's
@@ -25,7 +25,7 @@ fn exercise(data: &[u8]) {
         assert!(file.starts_with("atomos_") && file.ends_with(".efi"));
         assert!(file.contains(&version));
     }
-    if let Some(file) = atomos_init::slot::counted_file(data) {
+    if let Some(file) = atomos_boot_disk::slot::counted_file(data) {
         assert!(!file.name.is_empty() && !file.name.contains(['\\', '/']));
         assert!(!file.directory.contains('\\'));
     }

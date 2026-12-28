@@ -217,7 +217,7 @@ pub enum Command {
         /// device answers for itself, as the kernel says it, is laid out in
         /// its own, and is refused this.
         #[arg(long, value_name = "BYTES", value_parser = a_sector_size)]
-        sector_size: Option<atomos_image::sector::Size>,
+        sector_size: Option<atomos_boot_disk::sector::Size>,
     },
 
     /// Make a project's first configuration (Q-223): named after the
@@ -1840,11 +1840,11 @@ pub fn a_cache_size(text: &str) -> Result<u64, String> {
 ///
 /// What the disk layout says of a size no disk it lays out has, which clap
 /// shows beside the option.
-pub fn a_sector_size(text: &str) -> Result<atomos_image::sector::Size, String> {
+pub fn a_sector_size(text: &str) -> Result<atomos_boot_disk::sector::Size, String> {
     let bytes: u64 = text
         .parse()
         .map_err(|_| format!("{text:?} is no number of bytes: 512 or 4096"))?;
-    atomos_image::sector::Size::try_from(bytes).map_err(|error| atomos_error::said(&error))
+    atomos_boot_disk::sector::Size::try_from(bytes).map_err(|error| atomos_error::said(&error))
 }
 
 /// What can be done with an installer medium.
@@ -1919,7 +1919,7 @@ pub enum Medium {
         /// device answers for itself, as the kernel says it, and is refused
         /// this.
         #[arg(long, value_name = "BYTES", value_parser = a_sector_size)]
-        sector_size: Option<atomos_image::sector::Size>,
+        sector_size: Option<atomos_boot_disk::sector::Size>,
     },
 }
 

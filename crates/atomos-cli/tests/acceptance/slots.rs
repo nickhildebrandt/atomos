@@ -38,9 +38,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_boot_disk::gpt::{self, Kind};
+use atomos_boot_disk::sector::Size;
 use atomos_config::schema::update::RECEIVE_PORT;
-use atomos_image::gpt::{self, Kind};
-use atomos_image::sector::Size;
 use atomos_qemu::machine::{self, Forward, Network};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::listening::{self, Transport};
@@ -1592,7 +1592,7 @@ pub(crate) fn said_below_the_last_proven(started: Lowered, at: &Path) -> String 
     assert_eq!(
         record_in(at),
         Some(
-            atomos_image::floor::count(day.number())
+            atomos_version_floor::count(day.number())
                 .to_be_bytes()
                 .to_vec()
         ),
@@ -1722,10 +1722,10 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> Lowered {
             (
                 "/usr/bin/mren",
                 vec![
-                    format!("::/{}", atomos_image::disk::boot_image(&lowered)),
+                    format!("::/{}", atomos_boot_disk::disk::boot_image(&lowered)),
                     format!(
                         "::/{}/atomos_{today}+x.efi",
-                        atomos_image::disk::BOOT_IMAGES
+                        atomos_boot_disk::esp::BOOT_IMAGES
                     ),
                 ],
             ),
@@ -1859,7 +1859,7 @@ pub(crate) fn counted(disk: &Path, version: &str, named: &[(&str, &str)]) {
     let image = |(version, count): (&str, &str)| {
         format!(
             "::/{}/atomos_{version}{count}.efi",
-            atomos_image::disk::BOOT_IMAGES
+            atomos_boot_disk::esp::BOOT_IMAGES
         )
     };
     let (first, copies) = named.split_first().expect("a name at least");
@@ -1868,7 +1868,7 @@ pub(crate) fn counted(disk: &Path, version: &str, named: &[(&str, &str)]) {
         steps.push((
             "/usr/bin/mren",
             vec![
-                format!("::/{}", atomos_image::disk::boot_image(version)),
+                format!("::/{}", atomos_boot_disk::disk::boot_image(version)),
                 image(*first),
             ],
         ));
@@ -2140,7 +2140,7 @@ fn counter_ran_ahead(at: &Path, version: &str) {
     let define = [other, "-C", "o", "-s", "8", "-a", attributes.as_str()];
     let (increment, undefine) = (["-C", other, other], [other, "-C", "o"]);
     let mut seed: Vec<(&str, &[&str])> = vec![("tpm2_nvdefine", &define)];
-    for _ in 0..atomos_image::floor::count(ahead.number()) {
+    for _ in 0..atomos_version_floor::count(ahead.number()) {
         seed.push(("tpm2_nvincrement", &increment));
     }
     seed.push(("tpm2_nvundefine", &undefine));
@@ -2179,7 +2179,7 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
     let day = atomos_update::floor::day_of(&update.before).expect("a day");
     let recorded = format!(
         "the record of the last version marked good at {}",
-        atomos_image::floor::count(day.number())
+        atomos_version_floor::count(day.number())
     );
     assert!(said.contains(&recorded), "{recorded}:\n{}", tail(&said));
     assert!(
@@ -2229,7 +2229,7 @@ fn seeded(at: &Path, seed: &[(&str, &[&str])]) {
 fn minimum_kept(at: &Path, version: &str) {
     use atomos_tpm_model::{NvIndex, SIZE};
     let day = atomos_update::floor::day_of(version).expect("a day");
-    let target = atomos_image::floor::count(day.number());
+    let target = atomos_version_floor::count(day.number());
     let words: Vec<[String; 7]> = [
         NvIndex::Minimum,
         NvIndex::LedgerAnchor,
@@ -2291,7 +2291,7 @@ fn minimum_in(at: &Path) -> u64 {
 /// 0078, "The residual risk").
 fn minimum_counted_to(at: &Path, version: &str) {
     let day = atomos_update::floor::day_of(version).expect("a day");
-    let target = atomos_image::floor::count(day.number());
+    let target = atomos_version_floor::count(day.number());
     let minimum = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.handle());
     let increment = ["-C", minimum.as_str(), minimum.as_str()];
     let seed: Vec<(&str, &[&str])> = (minimum_in(at)..target)
@@ -2320,7 +2320,7 @@ fn minimum_taken_away(at: &Path) {
 /// (`atomos-test-setup nv`), and shut down. The record read back on the
 /// host is `version`'s day.
 fn recorded_by_its_installation(at: &Path, version: &str) {
-    use atomos_image::floor::count;
+    use atomos_version_floor::count;
     let recording = at.join("recording");
     let build = recording.join("first");
     one_project(&at.join("first"), &build);
@@ -2391,7 +2391,7 @@ fn record_written_elsewhere(at: &Path, version: &str) {
     let left = at.join("seeded");
     std::fs::create_dir_all(&left).expect("a directory");
     let day = atomos_update::floor::day_of(version).expect("a day");
-    let written = atomos_image::floor::count(day.number()).to_be_bytes();
+    let written = atomos_version_floor::count(day.number()).to_be_bytes();
     let value = left.join("record");
     std::fs::write(&value, written).expect("left to be written");
     let policy = left.join("record-policy");

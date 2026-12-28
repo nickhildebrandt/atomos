@@ -61,8 +61,8 @@ pub fn installed_disk<'a>(
     pool: &Pool,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
     system: Option<disk::System<'a>>,
-    (member, partition): (u32, atomos_image::gpt::Guid),
-    (bytes, sector): (u64, atomos_image::sector::Size),
+    (member, partition): (u32, atomos_boot_disk::gpt::Guid),
+    (bytes, sector): (u64, atomos_boot_disk::sector::Size),
     (machine, serial): (&str, &str),
 ) -> Result<disk::Layout<'a>, Error> {
     // The least the pool's partition is: on the first pool, room for what
@@ -116,9 +116,9 @@ pub fn virtual_data(partitions: &[(&str, u64)]) -> Result<Vec<disk::Data>, Error
 /// # Errors
 ///
 /// [`Error::Drawn`], where the machine produced no randomness.
-pub fn drawn() -> Result<atomos_image::gpt::Guid, Error> {
+pub fn drawn() -> Result<atomos_boot_disk::gpt::Guid, Error> {
     atomos_cryptography::random::public_array::<16>()
-        .map(atomos_image::gpt::Guid::from_bytes)
+        .map(atomos_boot_disk::gpt::Guid::from_bytes)
         .map_err(Error::Drawn)
 }
 
@@ -134,7 +134,7 @@ pub fn around_the_uki<'a>(
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
     system: disk::System<'a>,
     data: Vec<disk::Data>,
-    (sector, least): (atomos_image::sector::Size, u64),
+    (sector, least): (atomos_boot_disk::sector::Size, u64),
 ) -> disk::Layout<'a> {
     let named = Named(vec![machine.to_string()]);
     disk::Layout {
@@ -157,7 +157,7 @@ pub fn around_the_uki<'a>(
 /// the unit every partition on it is aligned to. The rest is a hole in the
 /// file.
 #[must_use]
-pub fn held_whole(data: &[disk::Data], sector: atomos_image::sector::Size, least: u64) -> u64 {
+pub fn held_whole(data: &[disk::Data], sector: atomos_boot_disk::sector::Size, least: u64) -> u64 {
     disk::place(data, sector)
         .sectors
         .max(least.div_ceil(sector.bytes()))
@@ -170,7 +170,7 @@ pub fn held_whole(data: &[disk::Data], sector: atomos_image::sector::Size, least
 /// machine.
 #[must_use]
 pub fn listed(data: &[disk::Data], transport: disk::Transport) -> String {
-    let members: Vec<(&str, atomos_image::gpt::Guid, disk::Transport)> = data
+    let members: Vec<(&str, atomos_boot_disk::gpt::Guid, disk::Transport)> = data
         .iter()
         .map(|data| (data.name.as_str(), data.guid, transport))
         .collect();
@@ -210,8 +210,8 @@ impl Named {
         bytes
     }
 
-    fn guid(&self, role: &str) -> atomos_image::gpt::Guid {
-        atomos_image::gpt::Guid::from_bytes(self.derived(role))
+    fn guid(&self, role: &str) -> atomos_boot_disk::gpt::Guid {
+        atomos_boot_disk::gpt::Guid::from_bytes(self.derived(role))
     }
 }
 
@@ -221,7 +221,7 @@ fn member_partition(
     pool: &str,
     number: u32,
     bytes: u64,
-    guid: atomos_image::gpt::Guid,
+    guid: atomos_boot_disk::gpt::Guid,
 ) -> disk::Data {
     disk::Data {
         name: disk::member(pool, number),
@@ -235,7 +235,7 @@ mod tests {
     //! How the installer lays a machine's disks out: an installed machine's
     //! and a virtual machine's, in either sector size.
 
-    use atomos_image::sector::Size;
+    use atomos_boot_disk::sector::Size;
 
     use super::{Error, Named, around_the_uki, installed_disk, virtual_data, vmdk_content_id};
     use crate::declared::Pool;
@@ -286,8 +286,8 @@ mod tests {
     }
 
     /// A GUID of the bytes `byte`, for a member the installer drew.
-    fn drawn(byte: u8) -> atomos_image::gpt::Guid {
-        atomos_image::gpt::Guid::from_bytes([byte; 16])
+    fn drawn(byte: u8) -> atomos_boot_disk::gpt::Guid {
+        atomos_boot_disk::gpt::Guid::from_bytes([byte; 16])
     }
 
     /// The virtual machine `machine`'s disk of `partitions`, in `sector`,
@@ -318,7 +318,7 @@ mod tests {
         // partition the rest of the disk, to a whole mebibyte -- held to the
         // disk it is for, and its identifiers its own. Technique: example
         // and boundary of the disk's size. Oracle: decision 0061's layout,
-        // the boot region of `atomos_image::disk::BOOT_DISK` before the
+        // the boot region of `atomos_boot_disk::disk::BOOT_DISK` before the
         // pool's member.
         let pool = data();
         let beside = [atomos_image::fat::File {
@@ -331,7 +331,7 @@ mod tests {
             (b"a uki", &beside),
             Some(system()),
             (1, drawn(1)),
-            (bytes, atomos_image::sector::Size::Bytes512),
+            (bytes, atomos_boot_disk::sector::Size::Bytes512),
             ("gw", "S1"),
         )
         .expect("laid out");
@@ -345,13 +345,16 @@ mod tests {
         assert_eq!(disk.data[0].guid, drawn(1), "the member's GUID, as drawn");
         let member = disk.data[0].bytes;
         assert_eq!(member % (1 << 20), 0, "{member}");
-        assert!(member <= bytes - atomos_image::disk::BOOT_DISK, "{member}");
         assert!(
-            member > bytes - atomos_image::disk::BOOT_DISK - (4 << 20),
+            member <= bytes - atomos_boot_disk::disk::BOOT_DISK,
+            "{member}"
+        );
+        assert!(
+            member > bytes - atomos_boot_disk::disk::BOOT_DISK - (4 << 20),
             "{member}"
         );
         assert_eq!(
-            atomos_image::disk::fits(bytes, member, atomos_image::sector::Size::Bytes512),
+            atomos_image::disk::fits(bytes, member, atomos_boot_disk::sector::Size::Bytes512),
             Ok(())
         );
         assert_eq!(disk.beside.len(), 1);
@@ -361,7 +364,7 @@ mod tests {
             (b"a uki", &beside),
             None,
             (2, drawn(2)),
-            (bytes, atomos_image::sector::Size::Bytes512),
+            (bytes, atomos_boot_disk::sector::Size::Bytes512),
             ("gw", "S2"),
         )
         .expect("laid out");
@@ -375,7 +378,7 @@ mod tests {
                 (b"a uki", &beside),
                 None,
                 (1, drawn(1)),
-                (16 << 30, atomos_image::sector::Size::Bytes512),
+                (16 << 30, atomos_boot_disk::sector::Size::Bytes512),
                 ("gw", "S1")
             ),
             Err(Error::TooSmall(_))
@@ -402,7 +405,7 @@ mod tests {
                         ("gw", "S1"),
                     )
                 };
-                let enough = atomos_image::disk::BOOT_DISK + least;
+                let enough = atomos_boot_disk::disk::BOOT_DISK + least;
                 let Err(Error::TooSmall(small)) = lay(enough - (1 << 20)) else {
                     panic!("a disk a mebibyte short is laid out");
                 };
@@ -429,7 +432,7 @@ mod tests {
             );
             assert_eq!(layout.data[0].bytes, 8 << 30);
             assert_eq!(layout.data[1].bytes, 1 << 30);
-            let listed: Vec<atomos_image::gpt::Guid> =
+            let listed: Vec<atomos_boot_disk::gpt::Guid> =
                 layout.data.iter().map(|data| data.guid).collect();
             assert_ne!(listed[0], listed[1], "each its own");
             // Drawn anew at every write: nobody foresees them (Q-370).
@@ -481,7 +484,7 @@ mod tests {
         // read back as a hypervisor shows the disk, in either sector size.
         let list = b"data:1 ... internal\n";
         let beside = [atomos_image::fat::File {
-            path: atomos_image::disk::MEMBERS_FILE,
+            path: atomos_boot_disk::disk::MEMBERS_FILE,
             contents: list,
         }];
         for sector in [Size::Bytes512, Size::Bytes4096] {
@@ -514,9 +517,9 @@ mod tests {
             let mut laid: Vec<String> = esp.files.into_iter().map(|(path, _)| path).collect();
             laid.sort();
             let mut wanted = vec![
-                atomos_image::disk::BOOT_FILE.to_owned(),
-                atomos_image::disk::boot_image("20261209t0130z"),
-                atomos_image::disk::MEMBERS_FILE.to_owned(),
+                atomos_boot_disk::disk::BOOT_FILE.to_owned(),
+                atomos_boot_disk::disk::boot_image("20261209t0130z"),
+                atomos_boot_disk::disk::MEMBERS_FILE.to_owned(),
             ];
             wanted.sort();
             assert_eq!(laid, wanted);

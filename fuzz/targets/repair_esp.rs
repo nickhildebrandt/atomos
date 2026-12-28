@@ -25,9 +25,10 @@
 
 use std::cell::RefCell;
 
+use atomos_boot_disk::esp::{self, Started};
+use atomos_init::esp::long_names;
 use atomos_init::esp::medium::Medium;
 use atomos_init::esp::shared::Shared;
-use atomos_init::esp::{self, Started, long_names};
 use atomos_init::sealed_key;
 
 /// How large the volume is taken to be: the seeds' size.

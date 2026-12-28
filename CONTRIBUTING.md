@@ -1787,7 +1787,11 @@ can test.
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
-| `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
+| `atomos-init` | PID 1 inside the built image, the ESP it repairs in place before mounting it -- FAT32 with its long names, until atomos's one FAT implementation takes it (D-20261223-0355) -- and a device read and written past the page cache, the medium that FAT32 and an image's writer go through |
+| `atomos-boot-disk` | The boot disk's formats, for the build, PID 1, the installer and the updater alike: the GUID partition table in the disk's own sectors, the boot disk's layout and its two slots, the ESP's files and the boots systemd-boot counts, systemd-boot's variables, the verified root the signed command line names, the Unified Kernel Image's sections, and the words PID 1 and the build share for a start |
+| `atomos-version-floor` | The minimum version a machine's TPM holds (decision 0078): a day counted in its NV counter, the last version marked good beside it, and where the unit that reads them at a start leaves what it read -- what the build writes into the units and atomos-update reads back |
+| `atomos-usb-admission` | Which interface of a USB device gets its driver, and when (decision 0310): the one decision PID 1 makes while it looks for the system and atomos-hotplug makes on the running machine, and the kernel's switches of the USB bus in sysfs it is carried out by |
+| `atomos-uuid` | The one UUID of atomos (RFC 9562): sixteen bytes read from and written as the text 8-4-4-4-12, and stored as UEFI stores a GUID, its first three groups little-endian |
 | `atomos-pools` | The program every unit of a pool runs, the creating one among them (Q-370, decision 0054): each asks it for an act in one argument vector, done through ZFS's libraries (`atomos-zfs`) and never a shell, `zpool` or `zfs` -- the pool created at the machine's first start and its GUID kept, its import by that GUID from its members alone, the room its datasets keep, its keys, its scrub, its trim, the check of its health and of its room, and the ARC's most, a share of the machine's memory, written to OpenZFS at every start -- as `atomos-pools-model` decides; the one crate of the pools that links ZFS |
 | `atomos-pools-model` | What `atomos-pools` decides, without ZFS's libraries: the members of a pool the machine creates at its first start, found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, the layout the pool is created with and the GUID it was created with kept on the ESP; the acts the pool's units ask for, read from their words, and what each makes of ZFS's answers; and the ARC's most, a share of the machine's memory (decision 0054, the program's half that links no ZFS, which the build, the installer and the engine link without the sysroot) |
 | `atomos-zfs` | ZFS through its own libraries: libzfs, libzfs_core and libnvpair of the one OpenZFS release atomos builds, links and ships, through one generated binding and a checked layer over it -- pools created, found, imported, read, scrubbed, trimmed and exported, datasets made and their keys loaded from memory -- the one crate whose unsafe touches ZFS (decision 0054, the owner's of 2026-12-22) |
@@ -2118,7 +2122,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
-  `atomos-reflect`, `atomos-usb`, `atomos-testd`,
+  `atomos-reflect`, `atomos-usb`, `atomos-usb-admission`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-node-health`,
   `atomos-forecasts`, `atomos-tpm`, `atomos-signer`, `atomos-device-signer`,
@@ -2127,8 +2131,9 @@ inherited from the workspace, each by the crate it is:
   nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
-- `atomos-pools-model` depends on `atomos-init`, whose reader of a partition
-  table it reads every disk's with, on `atomos-hardware`, whose one
+- `atomos-pools-model` depends on `atomos-boot-disk`, whose reader of a
+  partition table it reads every disk's with, PID 1's too, on
+  `atomos-hardware`, whose one
   definition of what carries a disk it holds a member to (decision 0099)
   and whose share of the memory the ARC's most is worked out by, on
   `atomos-syscall`, whose `sysinfo(2)` counts the memory, on
@@ -2161,22 +2166,46 @@ inherited from the workspace, each by the crate it is:
   ruleset's loader
   (roadmap M21.19) will reach the same arithmetic. It runs on the target,
   as its unit asks it before `systemd-sysctl` and the ruleset.
-- `atomos-trial-generator` depends on `atomos-init`, whose names of
+- `atomos-trial-generator` depends on `atomos-boot-disk`, whose names of
   systemd-boot's variables, of the ESP's places and of a UKI's count, whose
-  one reader of a boot's state on trial, and whose reading of which unit
-  stops the machine, PID 1 reads the same boot by. systemd runs it before
+  one reader of a boot's state on trial, and whose reading of the command
+  line, PID 1 reads the same boot by. systemd runs it before
   any unit.
-- `atomos-image` depends on `atomos-init`, whose code reads and writes an
-  ESP in place -- FAT32, its long names, the disk it goes through: PID 1
-  repairs the ESP it booted from with it before it mounts the volume, and
-  `atomos install --beside` writes another system's ESP with it. The lower
-  crate holds what both need, as `atomos-pools-model` reads a partition
-  table by PID 1's reader; `atomos-init` never depends on the image crate but in its
-  tests. `atomos-modules` reads the commands the updater's units keep the
-  minimum version and the ledger's anchor in the TPM with, and the partition
-  types its udev rules link the slots by (decisions 0078, 0097) -- pure
-  functions and data -- so that the units the `updates` module writes and
-  the program they run are one description.
+- `atomos-boot-disk` holds the boot disk's formats -- the GUID partition
+  table in the disk's own sectors, the layout and its two slots, the ESP's
+  files and boot counts, systemd-boot's variables, the verified root the
+  signed command line names, the UKI's sections and the words of a start
+  and of a measured image's share (repo-structure R1, archreview-r1 A8).
+  A GPT has its one checked reader here, under the build's, the
+  installer's and the image's readings; PID 1 and pools still find the
+  ESP and the slots by its unchecked walkers, a debt of roadmap M3.80.
+  It depends on `atomos-crc`, `atomos-image-names` and `atomos-uuid`
+  alone: no cryptography, which PID 1 never links, no FAT and no syscall,
+  so that PID 1, the build, the installer and the updater on the machine
+  each read the one disk by it and none links another's program or the
+  build's side. `atomos-uuid` depends on nothing of this project: the one
+  UUID, its text and UEFI's order of its bytes, which every crate that
+  reads or writes a UUID reaches. `atomos-version-floor` depends on
+  nothing of this project: the minimum version's day and where its unit
+  leaves what it read, which the build writes into the units and the
+  updater reads back (decision 0078). `atomos-usb-admission` depends on
+  `atomos-kernel-modules`, whose aliases say which drivers an interface
+  matches, `atomos-syscall`, which opens the bus's switches, and
+  `atomos-journal` and `atomos-error`: the one decision PID 1 and
+  `atomos-hotplug` make (decision 0310).
+- `atomos-image` depends on `atomos-boot-disk`, whose formats it writes,
+  and on `atomos-init` for the ESP read and written in place -- FAT32, its
+  long names, the disk it goes through: PID 1 repairs the ESP it booted
+  from with it before it mounts the volume, and `atomos install --beside`
+  writes another system's ESP with it -- until atomos's one FAT
+  implementation holds it (D-20261223-0355), an edge
+  `ci/program-libraries.tsv` names. `atomos-init` never depends on the
+  image crate but in its tests. `atomos-modules` reads the commands the
+  updater's units keep the minimum version and the ledger's anchor in the
+  TPM with (`atomos-version-floor`), and the partition types its udev
+  rules link the slots by (decisions 0078, 0097) -- pure functions and data
+  -- so that the units the `updates` module writes and the program they
+  run are one description.
 - `atomos-attestation` depends on `atomos-image` -- the one extend of a
   PCR, the SHA-256 bank's identifier and the reader of the Secure Boot
   databases' signature lists -- and on `atomos-cryptography`, and on
@@ -2187,8 +2216,9 @@ inherited from the workspace, each by the crate it is:
   `atomos install`, `atomos installer write` and atomos Setup's install
   program each call, in one order, rather than three copies. It depends on
   `atomos-image` -- the one layout and the tables, the FAT and the UKI it
-  writes -- on `atomos-init`, whose FAT and reader of systemd-boot's
-  variables PID 1 reads with, on `atomos-settings`, whose file names the
+  writes -- on `atomos-boot-disk`, whose reader of systemd-boot's variables
+  PID 1 reads with, on `atomos-init`, whose FAT medium it writes an ESP in
+  place through until atomos's one FAT implementation holds it, on `atomos-settings`, whose file names the
   disks, on `atomos-hardware`, whose one definition of what carries a disk
   it holds a member to, on `atomos-pools`, whose name a member is found by,
   on `atomos-mounts`, `atomos-cryptography` and `atomos-output`, on
@@ -2204,20 +2234,22 @@ inherited from the workspace, each by the crate it is:
   disk's derived identifiers and the system's verity salt are named by --
   and `atomos-modules` depend on it, in that direction alone.
 - `atomos-setup` depends on `atomos-installer` and on what it reads the
-  machine it runs on with -- `atomos-init`, `atomos-image`,
+  machine it runs on with -- `atomos-boot-disk`, `atomos-image`,
   `atomos-settings`, `atomos-hardware` for its processor, `atomos-mounts`
   for the kernel's mount table, `atomos-update` for whom its image takes
   the proof of its version from -- and on nothing
   from the build side. It runs on the target, in atomos Setup, as the
   `setup` module's service asks it.
-- `atomos-update` depends on `atomos-image` -- the reader of a partition
-  table udev's `slot-of` reads the boot disk's with, the slots' names, and
-  the reader of a UKI's command line, pure functions with no process and no
-  file system -- on `atomos-vault`, whose reader of keys and signatures
+- `atomos-update` depends on `atomos-boot-disk` -- the reader of a
+  partition table udev's `slot-of` reads the boot disk's with, the slots'
+  names, the reader of a UKI's command line, the reader of systemd-boot's
+  variables PID 1 reads the entry it started with, and the one reader of a
+  boot's state on trial PID 1 decides its start again by: pure functions
+  with no process and no file system, and nothing of the build's side
+  (REQ-UPDATE-184) -- on `atomos-version-floor`, whose counter holds the
+  minimum version, on `atomos-vault`, whose reader of keys and signatures
   checks an update's manifest, on `atomos-cryptography`, whose SHA-256
-  checks its parts, on `atomos-init`, whose reader of systemd-boot's
-  variables PID 1 reads the entry it started with, and whose one reader of
-  a boot's state on trial PID 1 decides its start again by, on
+  checks its parts, on
   `atomos-ledger`, whose
   protocol holds the brake's ledger to its anchor in the TPM, on
   `atomos-time-record`, whose one wait for the clock the check of the
@@ -2581,11 +2613,11 @@ inherited from the workspace, each by the crate it is:
   program of its own beside `atomos-node`, which has no listener (Q-497),
   as the OTLP receiver is (reconciliation R-63). Nothing depends on it yet: what
   renders a job's pod (roadmap M9.50) asks it the resource's name.
-- `atomos-hotplug` depends on `atomos-init`, whose decision of which
-  interface of a USB device gets its driver and whose reading and writing
-  of the kernel's switches PID 1 makes too, so that one decision holds
-  before and after the root is entered (decision 0310) -- as
-  `atomos-pools` and `atomos-update` take its readers; on `atomos-dbus`,
+- `atomos-hotplug` depends on `atomos-usb-admission`, whose decision of
+  which interface of a USB device gets its driver and whose reading and
+  writing of the kernel's switches PID 1 makes too, so that one decision
+  holds before and after the root is entered (decision 0310), without
+  linking PID 1; on `atomos-dbus`,
   over which it hears logind; on `atomos-journal`, `atomos-error` and
   `atomos-version`; on `atomos-syscall` and `atomos-syscall-process`,
   whose netlink socket of the kernel's announcements and `poll(2)` it
@@ -3324,10 +3356,10 @@ inherited from the workspace, each by the crate it is:
   module's name as kmod does, by its `Name`, which `atomos-modules`
   checks the image's modules and the kernel's built-in ones against
   (roadmap M4.144). One reader, so that the initramfs and the image
-  cannot read one tree two ways. `atomos-engine` reaches `atomos-init`
-  for the modules PID 1 declares it loads -- the initramfs's roots -- as
-  `atomos-image` reaches it for the ESP: the lower crate holds what both
-  sides need.
+  cannot read one tree two ways. `atomos-engine` reaches
+  `atomos-boot-disk` for the modules PID 1 declares it loads -- the
+  initramfs's roots -- as `atomos-image` reaches it for the disk's formats:
+  the lower crate holds what both sides need, and neither links PID 1.
 - `atomos-elf` depends on nothing of this project: the one reader of ELF
   files (roadmap M15.62), a leaf so that every crate that reads a binary
   reads it by one code, below every edge (the owner's "one way", Q-339,
@@ -4973,7 +5005,7 @@ it.
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
+    only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, boot-disk, compliance, config, confinement,
     cryptography, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control, diagram. A crate with a small surface keeps its modules private behind the root: cbor, http, https, jinja,
@@ -13666,7 +13698,7 @@ partition is never touched. The requirement stated for every boot disk is
 **20 GB at least** ([the requirements](docs/requirements.md)): 17.5 GiB
 fixed for the system, the rest for data.
 
-**Enforcement:** the constants `atomos_image::disk::ESP`, `SYSTEM` and
+**Enforcement:** the constants `atomos_boot_disk::disk::ESP`, `SYSTEM` and
 `VERITY`, used by everything that lays out a disk; a test that a full slot's
 hash tree and parity fit its verity partition, that the ESP holds two boot
 images, and that a system one block too large is refused; and

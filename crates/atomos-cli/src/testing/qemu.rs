@@ -197,7 +197,7 @@ pub(crate) struct Machine<'a> {
     pub(crate) disk: &'a Path,
     /// The logical sector its disk is presented in: the one it is laid out
     /// in (decision 0133).
-    pub(crate) sector: atomos_image::sector::Size,
+    pub(crate) sector: atomos_boot_disk::sector::Size,
     /// How much memory it gets, in mebibytes.
     pub(crate) memory: NonZeroU64,
     /// How many processors it gets.
@@ -1377,7 +1377,7 @@ pub(super) mod tests {
         Machine {
             name: "gw",
             disk: Path::new("/run/gw,1.disk.qcow2"),
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: atomos_boot_disk::sector::Size::Bytes512,
             memory: mebibytes(1536),
             processors: NonZeroU32::MIN,
             clock: super::Clock::Real,
@@ -1492,7 +1492,7 @@ pub(super) mod tests {
         // Decision 0133: the firmware finds the table where the disk's own
         // sectors put it; a disk stood in for a mount is QEMU's usual.
         let machine = Machine {
-            sector: atomos_image::sector::Size::Bytes4096,
+            sector: atomos_boot_disk::sector::Size::Bytes4096,
             beside: super::Beside {
                 stood_in: vec![PathBuf::from("/run/standin0.raw")],
                 nvme: None,

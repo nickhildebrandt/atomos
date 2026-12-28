@@ -20,7 +20,7 @@
 
 use std::ops::Range;
 
-use crate::uki::{MAX_IMAGE_SIZE, rechecksum};
+use atomos_boot_disk::uki::{MAX_IMAGE_SIZE, rechecksum};
 
 /// `WIN_CERTIFICATE`'s revision 2.0, the one there is.
 const REVISION: u16 = 0x0200;

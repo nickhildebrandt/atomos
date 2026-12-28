@@ -23,7 +23,6 @@ use std::path::Path;
 use std::process::{Child, Output};
 
 use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
-use atomos_image::floor::{Floor, count};
 use atomos_ledger::anchor::{Anchor as _, Asked, Reading};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::tpm::{Emulator, Interposed, TPM_CC_NV_INCREMENT, TPM_RC_FAILURE};
@@ -35,6 +34,7 @@ use atomos_update::kept::{ANCHOR_FAILED, ANCHOR_READING, Kept, Unkept};
 use atomos_update::machine::Machine as Updater;
 use atomos_update::program::Context;
 use atomos_vault::administrator::Day;
+use atomos_version_floor::{Floor, count};
 
 use common::{Machine, RUNNING, ran, today};
 
@@ -208,7 +208,7 @@ fn the_minimum_and_the_record_are_read_raised_and_written_as_the_units_ask() {
     assert_eq!(
         ran(
             &context,
-            &["floor", "held", atomos_image::floor::UNSETTABLE]
+            &["floor", "held", atomos_version_floor::UNSETTABLE]
         ),
         0
     );
@@ -218,7 +218,7 @@ fn the_minimum_and_the_record_are_read_raised_and_written_as_the_units_ask() {
     assert_eq!(
         ran(
             &context,
-            &["floor", "held", atomos_image::floor::UNSETTABLE]
+            &["floor", "held", atomos_version_floor::UNSETTABLE]
         ),
         0
     );
@@ -284,7 +284,7 @@ fn what_setup_did_not_define_is_said_and_never_defined() {
     assert_eq!(
         ran(
             &context,
-            &["floor", "held", atomos_image::floor::UNSETTABLE]
+            &["floor", "held", atomos_version_floor::UNSETTABLE]
         ),
         1
     );
@@ -351,7 +351,7 @@ fn an_index_of_another_program_s_at_atomos_s_handle_is_refused_and_left() {
     assert_eq!(
         ran(
             &context,
-            &["floor", "held", atomos_image::floor::UNSETTABLE]
+            &["floor", "held", atomos_version_floor::UNSETTABLE]
         ),
         1
     );
@@ -424,7 +424,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
         emulator.tool("tpm2_nvincrement", &["-C", other, other]);
     }
     emulator.tool("tpm2_nvundefine", &[other, "-C", "o"]);
-    let installed = Day::at(0).days_later(atomos_image::floor::EPOCH_DAY + 1);
+    let installed = Day::at(0).days_later(atomos_version_floor::EPOCH_DAY + 1);
     let pumped = Floor {
         count: provisioned(&emulator, installed).minimum,
     };

@@ -223,12 +223,12 @@ mod tests {
 
     #[test]
     fn the_record_is_on_the_esp_beside_the_machine_s_id() {
-        let (directory, _) = atomos_init::esp::ID_FILE
+        let (directory, _) = atomos_boot_disk::esp::ID_FILE
             .rsplit_once('/')
             .expect("a directory");
         assert_eq!(
             FILE,
-            format!("{}/{directory}/pools.id", atomos_init::esp::RUNNING_AT)
+            format!("{}/{directory}/pools.id", atomos_boot_disk::esp::RUNNING_AT)
         );
         let name = FILE.rsplit('/').next().expect("a name");
         let (stem, extension) = name.split_once('.').expect("eight and three");

@@ -43,8 +43,7 @@
 //! `systemd-measure` byte for byte, and to a software TPM that opens what is
 //! sealed with it.
 
-use crate::uki;
-
+use atomos_boot_disk::uki;
 /// The PCR the stub measures the image into, and the signed policy binds:
 /// systemd's `TPM2_PCR_KERNEL_BOOT`.
 pub const KERNEL_BOOT_PCR: u8 = 11;

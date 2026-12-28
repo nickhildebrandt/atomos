@@ -22,9 +22,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::process::Stdio;
 
+use atomos_boot_disk::disk;
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{self, Identity, Pin, Pinned, Uninterrupted};
-use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
@@ -746,7 +746,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
 fn the_brake_s_keeper_keeps_the_ledger_for_its_period_and_exits_as_its_unit_expects() {
     let machine = Machine::new(None);
     // The keeper reads no minimum, which its unit does not show it.
-    std::fs::remove_dir_all(machine.path(atomos_image::floor::DIRECTORY.trim_start_matches('/')))
+    std::fs::remove_dir_all(machine.path(atomos_version_floor::DIRECTORY.trim_start_matches('/')))
         .expect("the minimum's directory taken away");
     for days in ["0", "3651", "ninety"] {
         assert_eq!(shown(&machine, &["brake", "keep", days]).0, 2, "{days}");
@@ -1175,8 +1175,8 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     // report is said all the same, its minimum unread -- what the
     // administrator is shown before the writer names the cause -- and the
     // version its image says, which hangs on no minimum.
-    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
-    let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
+    let directory = atomos_version_floor::DIRECTORY.trim_start_matches('/');
+    let failed = format!("{directory}/{}", atomos_version_floor::FAILED);
     machine.write(&failed, "TPM2_NV_Read: 0x9a2, an authorization failure\n");
     let (status, unread, said) = reported(&context);
     assert_eq!(status, 0);

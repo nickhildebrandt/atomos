@@ -31,7 +31,7 @@ pub enum Firmware {
 
 impl Firmware {
     /// The machine's firmware, where its variables would be at `at` --
-    /// `atomos_init::esp::EFIVARS` -- as the mount table at `mounts` --
+    /// `atomos_boot_disk::esp::EFIVARS` -- as the mount table at `mounts` --
     /// `atomos_mounts::MOUNTINFO` -- says them: a table that does not read
     /// is said ([`Firmware::Unread`]), never taken for an empty one.
     #[must_use]

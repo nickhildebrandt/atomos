@@ -49,10 +49,9 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use atomos_boot_disk::sector;
 use atomos_init::esp::long_names;
 use atomos_init::esp::shared::entry;
-
-use crate::sector;
 
 /// A cluster: four kibibytes, which is what every tool that makes an ESP
 /// chooses and what keeps the tables small -- eight sectors of 512 bytes,
@@ -713,8 +712,9 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    use atomos_boot_disk::sector;
+
     use super::{CLUSTER, Counted, FIRST_CLUSTER, RESERVED, State, TABLES, geometry};
-    use crate::sector;
 
     #[test]
     fn the_esp_holds_two_boot_images_of_five_hundred_mebibytes_and_its_directories() {
@@ -725,7 +725,7 @@ mod tests {
         // The same on a disk of either sector size.
         for size in sector::Size::ALL {
             let counted = Counted::of(size);
-            let sectors = u32::try_from(crate::disk::ESP / size.bytes()).expect("a u32");
+            let sectors = u32::try_from(atomos_boot_disk::disk::ESP / size.bytes()).expect("a u32");
             let (_, clusters) = geometry(sectors, counted);
             let image = (500u64 << 20).div_ceil(u64::from(CLUSTER));
             let needed = 2 * image + 4;

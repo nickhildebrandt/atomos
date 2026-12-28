@@ -258,9 +258,10 @@ pub const DOMAINS: &[Domain] = &[
 ];
 
 /// The edges between crates that the domains do not permit, each named
-/// with its reason. The two edges of `atomos-image` and `atomos-update`
-/// between the build and the machine are none of them: they are the
-/// violations `atomos-boot-disk` removes (roadmap M3.80).
+/// with its reason. The edge of `atomos-image` to `atomos-init` between the
+/// build and the machine is none of them: it is the FAT code that atomos's
+/// one FAT implementation removes (roadmap M24.52), the last of the
+/// violations `atomos-boot-disk` removed (roadmap M3.80).
 pub const NAMED_EDGES: &[NamedEdge] = &[
     NamedEdge {
         from: "atomos-testkit",
@@ -301,11 +302,6 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
         from: "atomos-modules",
         to: "atomos-time",
         why: "a module reads the program's public constants: the status, the places and the format the program reads (decision 0207; repo-standards §3.3)",
-    },
-    NamedEdge {
-        from: "atomos-engine",
-        to: "atomos-init",
-        why: "the build carries into the initramfs what PID 1 declares it loads, never a copy: its modules and the hash's implementations (decision 0061; roadmap M15.71, M15.87)",
     },
 ];
 

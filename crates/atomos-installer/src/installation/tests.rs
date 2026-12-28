@@ -48,10 +48,10 @@ fn stub() -> Vec<u8> {
 
 /// A UKI whose command line is `line`, as a build closes one.
 fn uki(line: &str) -> Vec<u8> {
-    let (mut uki, opened) = atomos_image::uki::open(
+    let (mut uki, opened) = atomos_boot_disk::uki::open(
         &stub(),
-        &[] as &[atomos_image::uki::Payload<'_>],
-        atomos_image::uki::Section::Cmdline,
+        &[] as &[atomos_boot_disk::uki::Payload<'_>],
+        atomos_boot_disk::uki::Section::Cmdline,
         &[],
     )
     .expect("opened");

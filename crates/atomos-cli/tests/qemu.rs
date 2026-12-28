@@ -670,7 +670,7 @@ fn never_said_outstanding(said: &str) {
 /// minimum its TPM's counter was first counted to, the epoch's day,
 /// unchanged, said with why and what raises it (the brief raiseunsaid).
 fn the_raise_the_clock_holds_back_is_said(machine: &Machine) {
-    let first = atomos_update::floor::day(atomos_image::floor::Floor { count: 1 });
+    let first = atomos_update::floor::day(atomos_version_floor::Floor { count: 1 });
     let unraised = format!("{OUTSTANDING}{first}, not yet raised to ");
     // The raise starts once the boot completed and waits five minutes for
     // the clock; the daemon's round may end before it does.

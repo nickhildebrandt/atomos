@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The verified root's identifier: the device-mapper's `uuid` of the
-//! mapping `atomos-init` makes ([`super::create`]), which names the
+//! mapping `atomos-init` makes (`atomos_init::verity::create`), which names the
 //! subsystem that made it first, as LVM's `LVM-` and cryptsetup's `CRYPT-`
 //! do, and then the root hash the table was loaded with
 //! ([`super::Root::identifier`]). The kernel keeps it for the mapping's life

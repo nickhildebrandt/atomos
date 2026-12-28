@@ -5,7 +5,7 @@
 //! hypervisor imports (Q-427), or the qcow2 a test starts a machine from.
 //!
 //! What `atomos test` reads an image it is handed with: the claims are in the
-//! UKI's own sections ([`crate::uki::carried`]), and a virtual machine's UKI
+//! UKI's own sections ([`atomos_boot_disk::uki::carried`]), and a virtual machine's UKI
 //! is on its disk, where the firmware finds it. So this reads each format the
 //! way a hypervisor does -- the disk a guest sees, wherever the format keeps
 //! each part of it -- then the partition table for the ESP, then FAT32 for
@@ -33,9 +33,10 @@
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use crate::gpt::{self, Guid, Kind};
+use atomos_boot_disk::gpt::{self, Guid, Kind};
+use atomos_boot_disk::sector;
+
 use crate::load_option::{HardDrive, LoadOption};
-use crate::sector;
 
 /// What could not be read, and of which file.
 #[derive(Debug, thiserror::Error)]
@@ -177,8 +178,12 @@ pub enum Unreadable {
         /// Its number, as the kernel numbers a partition.
         number: u32,
         /// What is wrong with it.
-        error: crate::gpt::Error,
+        error: atomos_boot_disk::gpt::Error,
     },
+    /// A partition table that is not the one its tool wrote -- its header's
+    /// or its entries' checksum failing -- or entries no reader can take.
+    #[error(transparent)]
+    Gpt(atomos_boot_disk::gpt::Malformed),
     /// An EFI System Partition that ends past the disk's last sector, in a
     /// table whose usable sectors say the disk is larger than it is.
     #[error(
@@ -285,7 +290,7 @@ pub struct Image {
     /// boot loader to start it by.
     pub started: Option<Started>,
     /// The list of the partitions the machine may create its pools on, as
-    /// its ESP holds it (Q-370, [`crate::disk::MEMBERS_FILE`]): nothing for a
+    /// its ESP holds it (Q-370, [`atomos_boot_disk::disk::MEMBERS_FILE`]): nothing for a
     /// UKI, or a disk whose ESP holds none.
     pub members: Option<Vec<u8>>,
     /// The unique GUID of every partition its table holds, in the order a
@@ -294,7 +299,7 @@ pub struct Image {
     pub partitions: Vec<[u8; 16]>,
     /// The boot entry the firmware has to be given to start the disk
     /// (decision 0061): where its ESP holds atomos's systemd-boot under
-    /// `EFI/atomos/` ([`crate::disk::BESIDE_LOADER`]) and the fallback path
+    /// `EFI/atomos/` ([`atomos_boot_disk::disk::BESIDE_LOADER`]) and the fallback path
     /// is not atomos's ([`crate::disk::owns_the_fallback`]) -- a disk
     /// `atomos install --beside` installed beside another system's loader
     /// -- one that names that loader on the ESP's partition
@@ -318,7 +323,7 @@ pub struct Started {
     pub name: String,
     /// The boot loader the firmware starts it by: systemd-boot under
     /// `EFI/atomos/` on an ESP shared with another system
-    /// ([`crate::disk::BESIDE_LOADER`]), at the fallback path on any other.
+    /// ([`atomos_boot_disk::disk::BESIDE_LOADER`]), at the fallback path on any other.
     pub loader: Vec<u8>,
 }
 
@@ -976,65 +981,34 @@ impl Partition<'_> {
 /// the table lists -- and the unique GUID of every partition the table
 /// holds, an entry of type nought being none.
 ///
-/// The table is read in the sectors it was laid out in ([`header_of`]).
+/// The table is read in the sectors it was laid out in ([`header_of`]), by
+/// atomos's one checked reader of a table ([`gpt::header`],
+/// [`gpt::Header::partitions`]): both checksums holding, every partition
+/// inside the usable sectors.
 fn esp_of(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreadable> {
     let (sector, header) = header_of(disk)?;
-    let entries_at = u64::from_le_bytes(field(&header, 72)).saturating_mul(sector.bytes());
-    let count = u32::from_le_bytes(field(&header, 80));
-    let size = u32::from_le_bytes(field(&header, 84));
+    let (count, size) = (header.count, header.size);
     // An entry is 128 bytes times a power of two; a table holds 128 of them
     // where it is written by anything this side of a disk utility's options.
     if size < 128 || !size.is_power_of_two() || size > 4096 || count > 1024 {
         return Err(Unreadable::GptEntries { count, size });
     }
-    let esp = Kind::EfiSystem.guid().bytes();
-    let mut entry = vec![0u8; size as usize];
-    let mut used: Vec<Used> = Vec::new();
-    for (index, number) in (0..u64::from(count)).zip(1..) {
-        disk.read_at(
-            entries_at.saturating_add(index * u64::from(size)),
-            &mut entry,
-        )?;
-        if entry[..16] == [0; 16] {
-            continue;
-        }
-        let units: Vec<u16> = entry[56..128]
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|unit| u16::from_le_bytes(*unit))
-            .take_while(|unit| *unit != 0)
-            .collect();
-        used.push(Used {
-            number,
-            kind: field(&entry, 0),
-            guid: field(&entry, 16),
-            first: u64::from_le_bytes(field(&entry, 32)),
-            last: u64::from_le_bytes(field(&entry, 40)),
-            name: String::from_utf16_lossy(&units),
-        });
-    }
-    // The one check of a table's partitions, inside the header's first and
-    // last usable sector (the UEFI Specification 2.10, 5.3.2 and 5.3.3).
-    let usable = (
-        u64::from_le_bytes(field(&header, 40)),
-        u64::from_le_bytes(field(&header, 48)),
-    );
-    let extents = gpt::checked(
-        used.iter()
-            .map(|one| gpt::Claim::stored(&one.name, one.first, one.last)),
-        usable,
-    )
-    .map_err(|(index, error)| Unreadable::GptPartition {
-        number: used[index].number,
-        error,
-    })?;
-    let partitions = used.iter().map(|one| one.guid).collect();
+    // At most 4 MiB, by the check above.
+    let mut array = vec![
+        0u8;
+        addressed(
+            header.array_length(),
+            Unreadable::GptEntries { count, size }
+        )?
+    ];
+    disk.read_at(header.entries_at.saturating_mul(sector.bytes()), &mut array)?;
+    let used = header.partitions(&array).map_err(malformed)?;
+    let esp = Kind::EfiSystem.guid();
+    let partitions = used.iter().map(|one| one.guid.bytes()).collect();
     let (extent, named) = used
         .iter()
-        .zip(&extents)
-        .find(|(one, _)| one.kind == esp)
-        .map(|(one, extent)| (*extent, (one.number, one.guid)))
+        .find(|one| one.kind == esp)
+        .map(|one| (one.extent, (one.number, one.guid.bytes())))
         .ok_or(Unreadable::NoEsp)?;
     // On the disk, every sector of it, whatever the header says of the
     // disk's size: so that where it lies and how large it is are bytes of
@@ -1060,27 +1034,23 @@ fn esp_of(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreada
     ))
 }
 
-/// An entry of a partition table in use, as it says itself.
-struct Used {
-    /// Its number, as the kernel numbers a partition.
-    number: u32,
-    /// Its type.
-    kind: [u8; 16],
-    /// Its unique GUID.
-    guid: [u8; 16],
-    /// Its first sector.
-    first: u64,
-    /// Its last.
-    last: u64,
-    /// Its name.
-    name: String,
+/// What the one checked reader of a table refused, as this reader says it.
+fn malformed(why: gpt::Malformed) -> Unreadable {
+    match why {
+        gpt::Malformed::Unpartitioned => Unreadable::Unpartitioned,
+        gpt::Malformed::Partition { number, error } => Unreadable::GptPartition { number, error },
+        other @ (gpt::Malformed::Checksum { .. } | gpt::Malformed::Unusual { .. }) => {
+            Unreadable::Gpt(other)
+        }
+    }
 }
 
 /// The disk's partition table's header, and the sector it was found in --
 /// the second of 512 bytes or of 4096, where a table of the other size holds
 /// noughts: the rest of the protective MBR's sector, or a part of its
-/// entries, and never the header's signature.
-fn header_of(disk: &mut dyn Disk) -> Result<(sector::Size, [u8; 92]), Unreadable> {
+/// entries, and never the header's signature. A header whose checksum fails
+/// is refused, never read on ([`gpt::header`]).
+fn header_of(disk: &mut dyn Disk) -> Result<(sector::Size, gpt::Header), Unreadable> {
     let mut header = [0u8; 92];
     disk.read_at(sector::Size::Bytes512.bytes(), &mut header)?;
     let mut sector = sector::Size::Bytes512;
@@ -1088,10 +1058,9 @@ fn header_of(disk: &mut dyn Disk) -> Result<(sector::Size, [u8; 92]), Unreadable
         disk.read_at(sector::Size::Bytes4096.bytes(), &mut header)?;
         sector = sector::Size::Bytes4096;
     }
-    if header[..8] != *b"EFI PART" {
-        return Err(Unreadable::Unpartitioned);
-    }
-    Ok((sector, header))
+    gpt::header(&header)
+        .map(|header| (sector, header))
+        .map_err(malformed)
 }
 
 /// The highest cluster number FAT32 has: its entries are 28 bits.
@@ -1293,7 +1262,7 @@ impl<'a> Fat<'a> {
             .max_by(|one, other| one.0.rank().cmp(&other.0.rank()));
         let Some((version, entry)) = started else {
             if let Some((uki, version, path)) = self.medium_s()? {
-                let loader = self.file(crate::disk::BOOT_FILE)?;
+                let loader = self.file(atomos_boot_disk::disk::BOOT_FILE)?;
                 return Ok((
                     uki,
                     loader.map(|loader| Started {
@@ -1305,18 +1274,18 @@ impl<'a> Fat<'a> {
                 ));
             }
             return self
-                .file(crate::disk::BOOT_FILE)?
-                .map(|uki| (uki, None, crate::disk::BOOT_FILE.to_owned()))
+                .file(atomos_boot_disk::disk::BOOT_FILE)?
+                .map(|uki| (uki, None, atomos_boot_disk::disk::BOOT_FILE.to_owned()))
                 .ok_or(Unreadable::NoBootFile);
         };
         let uki = self.read_file(entry.first, entry.length)?;
         // The fallback path is read only where atomos's own loader is not
         // there: beside another system it is that system's.
-        let loader = match self.file(crate::disk::BESIDE_LOADER)? {
+        let loader = match self.file(atomos_boot_disk::disk::BESIDE_LOADER)? {
             Some(beside) => Some(beside),
-            None => self.file(crate::disk::BOOT_FILE)?,
+            None => self.file(atomos_boot_disk::disk::BOOT_FILE)?,
         };
-        let path = format!("{}/{}", crate::disk::BOOT_IMAGES, version.name);
+        let path = format!("{}/{}", atomos_boot_disk::esp::BOOT_IMAGES, version.name);
         Ok((
             uki,
             loader.map(|loader| Started {
@@ -1352,7 +1321,7 @@ impl<'a> Fat<'a> {
             .rsplit('/')
             .next()
             .and_then(|name| name.strip_suffix(".efi"))
-            .and_then(crate::disk::version_of)
+            .and_then(atomos_boot_disk::disk::version_of)
             .map(str::to_owned);
         let (Some(version), Some(uki)) = (version, self.file(&path)?) else {
             return Ok(None);
@@ -1370,10 +1339,10 @@ impl<'a> Fat<'a> {
     /// under `EFI/atomos/` from `partition`, the ESP: one where that loader
     /// is there and the fallback path is not atomos's; nothing otherwise.
     fn entry(&mut self, partition: HardDrive) -> Result<Option<LoadOption>, Unreadable> {
-        let Some(loader) = self.file(crate::disk::BESIDE_LOADER)? else {
+        let Some(loader) = self.file(atomos_boot_disk::disk::BESIDE_LOADER)? else {
             return Ok(None);
         };
-        let fallback = self.file(crate::disk::BOOT_FILE)?;
+        let fallback = self.file(atomos_boot_disk::disk::BOOT_FILE)?;
         Ok(
             (!crate::disk::owns_the_fallback(fallback.as_deref(), Some(&loader)))
                 .then(|| LoadOption::atomos(&[], partition, crate::load_option::LOADER)),
@@ -1383,7 +1352,7 @@ impl<'a> Fat<'a> {
     /// The list of the pools' members, `EFI/ATOMOS/MEMBERS.ID`: nothing
     /// where the ESP holds none.
     fn members(&mut self) -> Result<Option<Vec<u8>>, Unreadable> {
-        self.file(crate::disk::MEMBERS_FILE)
+        self.file(atomos_boot_disk::disk::MEMBERS_FILE)
     }
 
     /// Every file on the volume, by its path from the root, in the order
@@ -1441,12 +1410,12 @@ impl Entry {
     /// The version a UKI named `name` is, in any case, as FAT holds its
     /// names; nothing for a name of anybody else's. A counter that is no
     /// number is no counter, as systemd-boot reads one
-    /// ([`atomos_init::esp::boot_count::read`]): the name is then no
+    /// ([`atomos_boot_disk::esp::boot_count::read`]): the name is then no
     /// version's.
     fn named(name: &str) -> Option<Self> {
-        let named = atomos_init::esp::boot_count::read(&name.to_ascii_lowercase()).ok()?;
+        let named = atomos_boot_disk::esp::boot_count::read(&name.to_ascii_lowercase()).ok()?;
         Some(Self {
-            version: crate::disk::version_of(named.stem())?.to_owned(),
+            version: atomos_boot_disk::disk::version_of(named.stem())?.to_owned(),
             name: name.to_owned(),
             counted: named.count().map(|count| (count.left(), count.done())),
         })

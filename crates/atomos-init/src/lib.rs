@@ -11,7 +11,12 @@
 //! (Q-102): the command line is a parser boundary (§7), and a program is
 //! something a fuzz target cannot link. The program is `main.rs`, and its
 //! system calls, through atomos-syscall, stay there -- the media's alone
-//! excepted.
+//! excepted. No other crate links it (§5d rule 4, archreview-r1 A8): what
+//! PID 1 shares with the build and the updater -- the boot disk's formats
+//! and the words of a start -- is `atomos_boot_disk`'s, and the decision
+//! which interface of a USB device gets its driver `atomos_usb_admission`'s,
+//! both crates of their own. What another crate still takes from here is
+//! named, with the block that ends it, in `ci/program-libraries.tsv`.
 
 #![forbid(unsafe_code)]
 
@@ -21,9 +26,6 @@ pub mod direct;
 pub mod esp;
 pub mod host;
 pub mod layers;
-pub mod measurement;
-pub mod peripherals;
 pub mod policy;
 pub mod sealed_key;
-pub mod slot;
 pub mod verity;

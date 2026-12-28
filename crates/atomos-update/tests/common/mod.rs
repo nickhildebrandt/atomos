@@ -21,9 +21,9 @@ use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use atomos_boot_disk::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_boot_disk::sector;
 use atomos_image::disk;
-use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
-use atomos_image::sector;
 use atomos_update::machine::SlotName;
 use atomos_update::manifest::{Declared, Held, Manifest};
 use atomos_update::source::{Handed, Handing as Pieces, Request, Source};
@@ -663,8 +663,8 @@ impl Machine {
     /// `atomos-update floor read` leaves it.
     pub(crate) fn floor(&self, count: u64) {
         atomos_update::kept::left_minimum(
-            &self.path(atomos_image::floor::DIRECTORY.trim_start_matches('/')),
-            &Ok(atomos_image::floor::Floor { count }),
+            &self.path(atomos_version_floor::DIRECTORY.trim_start_matches('/')),
+            &Ok(atomos_version_floor::Floor { count }),
         )
         .expect("left");
     }
@@ -673,10 +673,10 @@ impl Machine {
     /// unit leaves it (decision 0094): what it read at the record's handle,
     /// as `left` says.
     pub(crate) fn proven(&self, left: Left) {
-        use atomos_image::floor::DIRECTORY;
-        use atomos_image::floor::proven::{ABSENT, FAILED, UNBOUND, UNWRITTEN, VALUE};
         use atomos_update::floor::{Lost, Proven};
         use atomos_update::kept::Unkept;
+        use atomos_version_floor::DIRECTORY;
+        use atomos_version_floor::proven::{ABSENT, FAILED, UNBOUND, UNWRITTEN, VALUE};
         let directory = self.path(DIRECTORY.trim_start_matches('/'));
         let read = match left {
             Left::Record(count) => {
@@ -719,7 +719,7 @@ impl Machine {
         let variable = format!(
             "{}/{}",
             atomos_update::machine::EFIVARS,
-            atomos_init::slot::LOADER_BOOT_COUNT_PATH
+            atomos_boot_disk::slot::LOADER_BOOT_COUNT_PATH
         );
         let entry = file.map(|file| format!("\\EFI\\Linux\\{file}"));
         let Some(entry) = entry else {
@@ -741,7 +741,7 @@ impl Machine {
             IDENTIFIED,
             format!(
                 "{}{}\n",
-                atomos_init::verity::identifier::PREFIX,
+                atomos_boot_disk::verity::identifier::PREFIX,
                 hex::encode(root_hash)
             ),
         );
@@ -775,7 +775,7 @@ impl Machine {
         // good (decision 0094).
         self.proven(Left::Absent);
         // The version that runs marked good: the TPM's minimum its day.
-        self.floor(atomos_image::floor::count(
+        self.floor(atomos_version_floor::count(
             atomos_update::floor::day_of(RUNNING)
                 .expect("a day")
                 .number(),
@@ -810,7 +810,10 @@ impl Machine {
         // The brake's ledger, holding the publish of the version that runs,
         // which an update wrote (decision 0097).
         self.ledger_holding(RUNNING);
-        self.write(&format!("efi/{}", disk::boot_image(RUNNING)), running_uki());
+        self.write(
+            &format!("efi/{}", atomos_boot_disk::disk::boot_image(RUNNING)),
+            running_uki(),
+        );
         // The system it was verified against, as the kernel shows the
         // identifier atomos-init made the verified root with.
         self.booted(&RUNNING_ROOT);
@@ -819,7 +822,7 @@ impl Machine {
         self.hardware(&HARDWARE);
         if let Some(version) = b {
             self.write(
-                &format!("efi/{}", disk::boot_image(version)),
+                &format!("efi/{}", atomos_boot_disk::disk::boot_image(version)),
                 b"MZ, the version before's UKI",
             );
         }

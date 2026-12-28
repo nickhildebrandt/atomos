@@ -18,8 +18,8 @@
 use std::io::Write;
 use std::path::Path;
 
-use atomos_init::peripherals::bus::Bus;
 use atomos_journal::Priority;
+use atomos_usb_admission::bus::Bus;
 
 use crate::say;
 use crate::service::REFUSED;

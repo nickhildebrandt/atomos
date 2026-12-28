@@ -247,6 +247,12 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 # mutated table so that the fuzzer reaches what lies behind them
 # (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
 atomos-crc = { path = "../crates/atomos-crc" }
+# The boot disk's formats: the partition table (`read_partition_table`),
+# the ESP's files and boot counts (`read_esp`, `read_boot_count`),
+# systemd-boot's variables (`check_boot_entry`), the verified root
+# (`read_verity_parameters`, `read_verity_identifier`) and the command line
+# as the kernel reads it (`read_cmdline`).
+atomos-boot-disk = { path = "../crates/atomos-boot-disk" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What an image declares its installation lays out, which atomos Setup's
@@ -671,6 +677,9 @@ wayland-server = "0.31.14"
 # `read_position`).
 atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
+# The minimum version a machine's TPM holds, read as the updater reads it
+# (`read_tpm_floor`, decision 0078).
+atomos-version-floor = { path = "../crates/atomos-version-floor" }
 # The grammar of a version an os-release states (`read_os_release`).
 atomos-update-interface = { path = "../crates/atomos-update-interface" }
 # A Varlink message, a call or a reply (`read_varlink_message`), a
@@ -739,6 +748,9 @@ atomos-scand = { path = "../crates/atomos-scand" }
 # interfaces of IPP over USB chosen of them (`read_usb_descriptors`,
 # decision 0305).
 atomos-usb = { path = "../crates/atomos-usb" }
+# The one UUID's reader and writer and its UEFI order (`read_identifier`,
+# coretech-r5).
+atomos-uuid = { path = "../crates/atomos-uuid" }
 # The Document Scanner's draft index (`read_document_scanner_draft`) and a
 # page a scanner sent, decoded (`decode_scanned_page`).
 atomos-document-scanner-model = { path = "../crates/atomos-document-scanner-model" }
@@ -1048,6 +1060,10 @@ path = "targets/check_boot_entry.rs"
 [[bin]]
 name = "read_boot_count"
 path = "targets/read_boot_count.rs"
+
+[[bin]]
+name = "read_identifier"
+path = "targets/read_identifier.rs"
 
 [[bin]]
 name = "read_installation"

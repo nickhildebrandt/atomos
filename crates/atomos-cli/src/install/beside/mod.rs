@@ -13,7 +13,7 @@
 //! order ([`atomos_installer::firmware::boot_entry`]), which a disk whose fallback path another
 //! system owns cannot start without (decision 0102); the four partitions of the two slots go into
 //! the first free stretch that holds them, named and identified for where
-//! they lie (`atomos_image::disk::SLOT_NAMES`, decision 0067), slot A
+//! they lie (`atomos_boot_disk::disk::SLOT_NAMES`, decision 0067), slot A
 //! holding the system, which the root hash knows by its verity partition's
 //! top block, and slot B left for the first update; and the table gains
 //! those four entries, every entry it held kept byte for byte. No other
@@ -76,8 +76,8 @@ use std::fs::File;
 use std::path::Path;
 
 use anyhow::{Context as _, Error};
+use atomos_boot_disk::gpt::{self, Found, Held, Kind};
 use atomos_image::disk::{self, Beside, Owner, Present};
-use atomos_image::gpt::{self, Found, Held, Kind};
 use atomos_image::load_option::{HardDrive, LoadOption, Node};
 use atomos_image::medium::{Journal, Pretend};
 use atomos_init::direct::{self, Alignment, Direct};
@@ -102,13 +102,13 @@ mod starting;
 /// Where atomos's own files go on a shared ESP: eight and three, as the
 /// firmware and `atomos-init` find them in whichever case -- systemd-boot,
 /// which starts the version's UKI under `EFI/Linux/`
-/// ([`disk::boot_image`]), and what the fallback path held before.
-const LOADER_ON_THE_ESP: &str = disk::BESIDE_LOADER;
+/// ([`atomos_boot_disk::disk::boot_image`]), and what the fallback path held before.
+const LOADER_ON_THE_ESP: &str = atomos_boot_disk::disk::BESIDE_LOADER;
 const PREVIOUS_ON_THE_ESP: &str = "EFI/ATOMOS/PREVIOUS.EFI";
 const FALLBACK: &str = "EFI/BOOT/BOOTX64.EFI";
 
 /// The most read of a file on a shared ESP to tell whether it is atomos's:
-/// none of atomos's is larger than atomos's own ESP ([`disk::ESP`]), and
+/// none of atomos's is larger than atomos's own ESP ([`atomos_boot_disk::disk::ESP`]), and
 /// another system's volume may say any size for its files.
 const LARGEST_OF_OURS: u32 = 1 << 30;
 
@@ -173,7 +173,7 @@ impl Machine {
     pub(super) fn this(another: bool) -> Self {
         Self {
             firmware: Firmware::read(
-                Path::new(atomos_init::esp::EFIVARS),
+                Path::new(atomos_boot_disk::esp::EFIVARS),
                 Path::new(atomos_mounts::MOUNTINFO),
             ),
             root: firmware::root_device(Path::new("/")),
@@ -196,7 +196,7 @@ impl Machine {
 pub(super) fn prepared(
     place: &reading::Place,
     asked: &Where<'_>,
-    (at, files): (&Path, Option<atomos_image::sector::Size>),
+    (at, files): (&Path, Option<atomos_boot_disk::sector::Size>),
     (yes, machine_here): (bool, &Machine),
 ) -> Result<Prepared, Error> {
     let reading::Place::Machine { project, name, .. } = place else {
@@ -371,7 +371,7 @@ pub(super) fn finished(
         None
     };
     let files = Files {
-        uki: (&disk::boot_image(system.version), &uki),
+        uki: (&atomos_boot_disk::disk::boot_image(system.version), &uki),
         loader: system.loader,
         settings: &settings,
         id: id.as_deref(),
@@ -643,7 +643,7 @@ impl Ours {
     /// Looked for on the ESP at `esp` of `plan`.
     fn found(esp: (&dyn Medium, u64), plan: &Plan) -> Result<Self, Error> {
         let volume = Shared::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
-        let id = within(volume.file(super::ID_ON_THE_ESP, atomos_init::esp::ID_LONGEST))?;
+        let id = within(volume.file(super::ID_ON_THE_ESP, atomos_boot_disk::esp::ID_LONGEST))?;
         let loader = within(volume.file(LOADER_ON_THE_ESP, LARGEST_OF_OURS))?;
         let fallback = disk::owns_the_fallback(
             within(volume.file(FALLBACK, LARGEST_OF_OURS))?.as_deref(),
@@ -742,7 +742,7 @@ struct Plan {
     sectors: u64,
     /// The size of its sectors, which its table counts in and is read in
     /// (decision 0133).
-    sector: atomos_image::sector::Size,
+    sector: atomos_boot_disk::sector::Size,
 }
 
 impl Plan {
@@ -752,7 +752,7 @@ impl Plan {
     fn of(
         disk: &dyn Medium,
         bytes: u64,
-        sector: atomos_image::sector::Size,
+        sector: atomos_boot_disk::sector::Size,
     ) -> Result<Self, Error> {
         let sectors = bytes / sector.bytes();
         let back_sectors = gpt::Written::reserved_at_the_end(sector);
@@ -875,7 +875,7 @@ impl Plan {
                 self.mebibyte(last)
             ),
         ]);
-        let image = disk::boot_image(version);
+        let image = atomos_boot_disk::disk::boot_image(version);
         let mut written = vec![
             "EFI/atomos/atomos.efi (systemd-boot)",
             &image,
@@ -1018,8 +1018,9 @@ pub(crate) mod tests {
     use std::os::unix::fs::FileExt as _;
     use std::path::{Path, PathBuf};
 
-    use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
-    use atomos_image::uki::{Section, open};
+    use atomos_boot_disk::gpt::{self, Guid, Kind, Partition, Table};
+    use atomos_boot_disk::sector::Size;
+    use atomos_boot_disk::uki::{Section, open};
     use atomos_init::direct::Alignment;
     use atomos_init::esp::medium::Medium;
     use atomos_init::esp::shared::Shared;
@@ -1082,7 +1083,7 @@ pub(crate) mod tests {
         files: &[atomos_image::fat::File<'_>],
         name: &str,
     ) {
-        a_disk_beside_another_system_in(at, (files, name), atomos_image::sector::Size::Bytes512);
+        a_disk_beside_another_system_in(at, (files, name), Size::Bytes512);
     }
 
     /// [`a_disk_beside_another_system`], laid out in `sector` sectors: every
@@ -1090,7 +1091,7 @@ pub(crate) mod tests {
     pub(crate) fn a_disk_beside_another_system_in(
         at: &Path,
         (files, name): (&[atomos_image::fat::File<'_>], &str),
-        sector: atomos_image::sector::Size,
+        sector: Size,
     ) {
         let per = sector.bytes() / 512;
         let file = File::create(at).expect("made");
@@ -1223,7 +1224,7 @@ pub(crate) mod tests {
         );
         let disk = directory.path().join("disk.raw");
         let windows = b"the other system's boot manager".to_vec();
-        let large = atomos_image::sector::Size::Bytes4096;
+        let large = Size::Bytes4096;
         a_disk_beside_another_system_in(
             &disk,
             (
@@ -1260,11 +1261,7 @@ pub(crate) mod tests {
         let mut front = vec![0u8; gpt::front_bytes(large)];
         file.read_exact_at(&mut front, 0).expect("read");
         assert!(
-            gpt::read(
-                &front[..gpt::front_bytes(atomos_image::sector::Size::Bytes512)],
-                atomos_image::sector::Size::Bytes512
-            )
-            .is_err(),
+            gpt::read(&front[..gpt::front_bytes(Size::Bytes512)], Size::Bytes512).is_err(),
             "no table in 512-byte sectors"
         );
         let held = gpt::read(&front, large).expect("a table in 4096").held();
@@ -1393,7 +1390,7 @@ pub(crate) mod tests {
             before[1024..1280],
             "both entries as they were"
         );
-        let table = gpt::read(&front, atomos_image::sector::Size::Bytes512).expect("a table");
+        let table = gpt::read(&front, Size::Bytes512).expect("a table");
         let held = table.held();
         let names: Vec<&str> = held.iter().map(|held| held.name.as_str()).collect();
         assert_eq!(
@@ -1438,7 +1435,7 @@ pub(crate) mod tests {
         assert_eq!(plan_said, said);
 
         // Read back against what was not written, it says so.
-        let plan = Plan::of(&file, SECTORS * 512, atomos_image::sector::Size::Bytes512).err();
+        let plan = Plan::of(&file, SECTORS * 512, Size::Bytes512).err();
         assert!(
             plan.is_some_and(|error| error.to_string().contains("slots need")),
             "no room left for another pair"
@@ -1544,8 +1541,7 @@ pub(crate) mod tests {
                 "",
             );
             let file = File::open(&disk).expect("opened");
-            let plan = Plan::of(&file, SECTORS * 512, atomos_image::sector::Size::Bytes512)
-                .expect("a plan");
+            let plan = Plan::of(&file, SECTORS * 512, Size::Bytes512).expect("a plan");
             let found = super::Ours::found((&file, ESP.0 * 512), &plan).expect("found");
             assert_eq!(found.fallback, ours, "{under_atomos:?}");
             std::fs::remove_file(&disk).expect("removed");
@@ -1564,12 +1560,11 @@ pub(crate) mod tests {
             .write(true)
             .open(&disk)
             .expect("opened");
-        let plan =
-            Plan::of(&file, SECTORS * 512, atomos_image::sector::Size::Bytes512).expect("a plan");
+        let plan = Plan::of(&file, SECTORS * 512, Size::Bytes512).expect("a plan");
         assert!(!plan.held.is_empty(), "the other system's partitions");
         let empty = gpt::write(&Table {
             guid: Guid::from_bytes([9; 16]),
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: Size::Bytes512,
             sectors: SECTORS,
             partitions: Vec::new(),
         })
@@ -1593,8 +1588,7 @@ pub(crate) mod tests {
             .write(true)
             .open(&disk)
             .expect("opened");
-        let plan =
-            Plan::of(&file, SECTORS * 512, atomos_image::sector::Size::Bytes512).expect("a plan");
+        let plan = Plan::of(&file, SECTORS * 512, Size::Bytes512).expect("a plan");
         let system = atomos_image::disk::System {
             image: &image,
             verity: &written_system.partition,
@@ -1614,7 +1608,7 @@ pub(crate) mod tests {
             "{}",
             atomos_error::said(slot.as_ref())
         );
-        let image_at = atomos_image::disk::boot_image(system.version);
+        let image_at = atomos_boot_disk::disk::boot_image(system.version);
         let files = Files {
             uki: (&image_at, &uki),
             loader: system.loader,
@@ -1691,7 +1685,7 @@ pub(crate) mod tests {
         file.set_len(LAPTOP * 512).expect("sized");
         let table = gpt::write(&Table {
             guid: Guid::from_bytes([9; 16]),
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: Size::Bytes512,
             sectors: LAPTOP,
             partitions: vec![
                 Partition {
@@ -1732,7 +1726,7 @@ pub(crate) mod tests {
                 u32::try_from(LAPTOP_ESP.0).expect("small"),
                 u32::try_from(LAPTOP_ESP.1).expect("small"),
             ),
-            atomos_image::sector::Size::Bytes512,
+            Size::Bytes512,
         )
         .expect("a volume");
         for piece in &volume.pieces {
@@ -2092,7 +2086,7 @@ pub(crate) mod tests {
             version: "20261209t0130z",
             loader: b"MZ, systemd-boot",
         };
-        let image_at = atomos_image::disk::boot_image(system.version);
+        let image_at = atomos_boot_disk::disk::boot_image(system.version);
         let files = Files {
             uki: (&image_at, &uki),
             loader: system.loader,
@@ -2115,8 +2109,7 @@ pub(crate) mod tests {
                 .write(true)
                 .open(&disk)
                 .expect("opened");
-            let plan = Plan::of(&file, SECTORS * 512, atomos_image::sector::Size::Bytes512)
-                .expect("a plan");
+            let plan = Plan::of(&file, SECTORS * 512, Size::Bytes512).expect("a plan");
             let failing = Failing {
                 file: &file,
                 writes: std::cell::Cell::new(0),
@@ -2173,8 +2166,7 @@ pub(crate) mod tests {
             .write(true)
             .open(&disk)
             .expect("opened");
-        let plan =
-            Plan::of(&file, LAPTOP * 512, atomos_image::sector::Size::Bytes512).expect("a plan");
+        let plan = Plan::of(&file, LAPTOP * 512, Size::Bytes512).expect("a plan");
         let system = atomos_image::disk::System {
             image: &image,
             verity: &held.partition,
@@ -2182,7 +2174,7 @@ pub(crate) mod tests {
             version: "20261209t0130z",
             loader: b"MZ, systemd-boot",
         };
-        let image_at = atomos_image::disk::boot_image(system.version);
+        let image_at = atomos_boot_disk::disk::boot_image(system.version);
         let files = Files {
             uki: (&image_at, &uki),
             loader: system.loader,
@@ -2300,7 +2292,7 @@ pub(crate) mod tests {
         opened.set_len((SECTORS - 8192) * 512).expect("shrunk");
         let table = gpt::write(&Table {
             guid: Guid::from_bytes([9; 16]),
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: Size::Bytes512,
             sectors: SECTORS - 8192,
             partitions: vec![Partition {
                 kind: Kind::EfiSystem,
@@ -2387,7 +2379,7 @@ pub(crate) mod tests {
             atomos_image::disk::slot_partitions(Guid::from_bytes([9; 16]), [(0, 0); 4])[2].guid;
         let table = gpt::write(&Table {
             guid: Guid::from_bytes([9; 16]),
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: Size::Bytes512,
             sectors: SECTORS,
             partitions: vec![
                 Partition {
@@ -2470,7 +2462,7 @@ pub(crate) mod tests {
         let carrying = directory.path().join("carrying.efi");
         let (mut uki, opened) = open(
             &stub(),
-            &[] as &[atomos_image::uki::Payload<'_>],
+            &[] as &[atomos_boot_disk::uki::Payload<'_>],
             Section::Cmdline,
             &[],
         )
@@ -2743,7 +2735,7 @@ pub(crate) mod tests {
         let plan = Plan::of(
             &File::open(&disk).expect("opened"),
             SECTORS * 512,
-            atomos_image::sector::Size::Bytes512,
+            Size::Bytes512,
         )
         .expect("a plan");
         let owned = Ours {

@@ -968,7 +968,7 @@ fn the_key_opened_is_the_copy_pid_1_held_to_how_atomos_seals_it() {
     assert_eq!(
         format!(
             "{}/{}",
-            atomos_init::esp::RUNNING_AT,
+            atomos_boot_disk::esp::RUNNING_AT,
             atomos_init::sealed_key::HOST_KEY.sealed
         ),
         atomos_config::expectations::SSH_HOST_KEY_SEALED

@@ -227,7 +227,7 @@ pub(crate) fn heard(socket: impl AsFd, buffer: &mut [u8]) -> Result<Option<Heard
 }
 
 /// One request to the device-mapper, through its control device: `request`
-/// as `atomos_init::verity` writes it.
+/// as `atomos_boot_disk::verity` writes it.
 ///
 /// # Errors
 ///
@@ -445,7 +445,7 @@ mod tests {
     #[test]
     fn the_device_mapper_s_header_is_the_one_atomos_init_writes() {
         // atomos-syscall makes no request whose header says a length beyond
-        // its buffer, and reads the header as atomos_init::verity writes it.
+        // its buffer, and reads the header as atomos_boot_disk::verity writes it.
         assert_eq!(
             atomos_init::verity::HEADER,
             atomos_syscall::device_mapper::HEADER

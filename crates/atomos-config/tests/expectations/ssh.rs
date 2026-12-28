@@ -892,7 +892,7 @@ fn on_trial_the_barrier_that_starts_the_machine_again_holds_the_claim() {
         .join("generator/systemd-pcrphase-sysinit.service.d");
     std::fs::create_dir_all(&laid).expect("made");
     std::fs::write(
-        laid.join(atomos_config::schema::update::ON_TRIAL_NAMED),
+        laid.join(atomos_boot_disk::slot::ON_TRIAL_NAMED),
         "[Unit]\nFailureAction=reboot\n",
     )
     .expect("written");

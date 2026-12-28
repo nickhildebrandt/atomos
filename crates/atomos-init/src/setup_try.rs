@@ -11,7 +11,7 @@
 //! boot of its own failed. Here, as Setup's start is told by the kernel's
 //! line (`boot::Options::setup`), the file systemd-boot counted the try in
 //! -- its `LoaderBootCountPath` -- is renamed back to the count before the
-//! start ([`atomos_init::esp::boot_count`]), on the ESP the machine started
+//! start ([`atomos_boot_disk::esp::boot_count`]), on the ESP the machine started
 //! from, mounted at `/efi`: before systemd, so nothing of Setup sees the
 //! version counted.
 //!
@@ -25,7 +25,7 @@
 //! update rename the same file, and the directory is synced after it. A
 //! power cut between the two writes of the rename leaves both names on one
 //! chain, which `atomos-init` makes one at the next start, keeping the name
-//! with fewer tries ([`atomos_init::esp::forgotten`]): a give-back cut short
+//! with fewer tries ([`atomos_boot_disk::esp::forgotten`]): a give-back cut short
 //! is one not made, never a try more than the version had. That next start
 //! itself counts nothing: systemd-boot starts the name with more tries and
 //! cannot rename it to the other, which is there, so it sets no
@@ -42,8 +42,8 @@
 
 use std::path::Path;
 
-use atomos_init::esp::{self, boot_count};
-use atomos_init::slot::{self, CountedFile};
+use atomos_boot_disk::esp::{self, boot_count};
+use atomos_boot_disk::slot::{self, CountedFile};
 use atomos_journal::Priority;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -141,7 +141,7 @@ pub(crate) fn kept(
 /// systemd-boot's `LoaderBootCountPath`, as efivarfs gives it, read with
 /// the disks' drivers: nothing where the start counted no try.
 pub(crate) fn counted() -> Result<Option<Vec<u8>>, Error> {
-    Modules::of(Path::new(atomos_init::boot::MODULE_DIRECTORY))
+    Modules::of(Path::new(atomos_boot_disk::boot::MODULE_DIRECTORY))
         .and_then(|modules| machine_id::variable(&modules, slot::LOADER_BOOT_COUNT_PATH))
         .map_err(Error::Unread)
 }
@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn a_variable_that_does_not_read_is_said_as_not_known_and_by_its_name() {
         let unread = Error::Unread(crate::machine_id::Error::VariableUnread {
-            name: atomos_init::slot::LOADER_BOOT_COUNT_PATH.to_owned(),
+            name: atomos_boot_disk::slot::LOADER_BOOT_COUNT_PATH.to_owned(),
             why: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
         });
         assert_eq!(

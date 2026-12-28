@@ -25,7 +25,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_image::uki::{self, Payload, Section};
+use atomos_boot_disk::uki::{self, Payload, Section};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -279,7 +279,7 @@ fn laid_out(at: &Path, pair: &Pair<'_>) -> PathBuf {
     let place = |name: &str| {
         format!(
             "{}/{}",
-            atomos_image::disk::BOOT_IMAGES,
+            atomos_boot_disk::esp::BOOT_IMAGES,
             name.replace(BUILT, &version)
         )
     };
@@ -306,11 +306,11 @@ fn laid_out(at: &Path, pair: &Pair<'_>) -> PathBuf {
         ("/usr/bin/mmove", vec![format!("::/{built_as}"), aside]),
         (
             "/usr/bin/mrd",
-            vec![format!("::/{}", atomos_image::disk::BOOT_IMAGES)],
+            vec![format!("::/{}", atomos_boot_disk::esp::BOOT_IMAGES)],
         ),
         (
             "/usr/bin/mmd",
-            vec![format!("::/{}", atomos_image::disk::BOOT_IMAGES)],
+            vec![format!("::/{}", atomos_boot_disk::esp::BOOT_IMAGES)],
         ),
     ];
     if pair.copy_first {
@@ -324,7 +324,7 @@ fn laid_out(at: &Path, pair: &Pair<'_>) -> PathBuf {
         .files
         .iter()
         .map(|(name, _)| name.to_ascii_lowercase())
-        .filter(|name| name.starts_with(&atomos_image::disk::BOOT_IMAGES.to_ascii_lowercase()))
+        .filter(|name| name.starts_with(&atomos_boot_disk::esp::BOOT_IMAGES.to_ascii_lowercase()))
         .collect();
     let expected: Vec<String> = if pair.copy_first {
         vec![copy.to_ascii_lowercase(), own.to_ascii_lowercase()]

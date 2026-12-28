@@ -73,7 +73,7 @@ fn started_by_entries(
 
 /// The entry systemd-boot knows `version`'s UKI by, in small letters.
 fn entry(version: &str) -> String {
-    format!("{}.efi", atomos_image::disk::version_name(version)).to_ascii_lowercase()
+    format!("{}.efi", atomos_boot_disk::disk::version_name(version)).to_ascii_lowercase()
 }
 
 /// What the serial line of `machine` said once `until` ends, in the run's

@@ -231,7 +231,7 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
     program.dev = DevSeen::ReadOnly;
     program.own_run = Some(
         [
-            atomos_image::floor::DIRECTORY,
+            atomos_version_floor::DIRECTORY,
             HARDWARE_RECORDED,
             atomos_brake::clock::DIRECTORY,
         ]
@@ -399,7 +399,7 @@ fn reporter(clustered: bool) -> Service {
         .chain([RESTART])
         .filter(|_| clustered);
     program.own_run = Some(
-        std::iter::once(atomos_image::floor::DIRECTORY)
+        std::iter::once(atomos_version_floor::DIRECTORY)
             .chain(standings)
             .map(Shown::read)
             .collect(),
@@ -605,9 +605,9 @@ fn fallback(clustered: bool) -> Service {
 }
 
 /// What the minimum's units share (decision 0078): the TPM's, their
-/// directory [`atomos_image::floor::DIRECTORY`].
+/// directory [`atomos_version_floor::DIRECTORY`].
 fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
-    reaching_the_tpm(of_root(name, description), atomos_image::floor::DIRECTORY)
+    reaching_the_tpm(of_root(name, description), atomos_version_floor::DIRECTORY)
 }
 
 /// The unit that reads the minimum version from the TPM (decision 0078):
@@ -619,7 +619,7 @@ fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
 /// (`atomos-update floor held`), the clock waited for by the program itself
 /// where its verdict needs it and only there -- a version of an earlier day
 /// than the minimum, two minutes at most
-/// ([`atomos_image::floor::CLOCK_PATIENCE`]), asked once where nothing can
+/// ([`atomos_version_floor::CLOCK_PATIENCE`]), asked once where nothing can
 /// set it (`settable`, [`clock_said`]) -- so that a version of the
 /// minimum's day or later is held at once and its trial completes without
 /// a clock (decision 0078, as amended 2026-12-26); a version on trial
@@ -648,7 +648,7 @@ fn floor(settable: bool) -> Service {
 
 /// The unit that raises the minimum version to the version marked good
 /// (decision 0078), the clock set -- five minutes for the clock
-/// ([`atomos_image::floor::RAISE_CLOCK_PATIENCE`], asked once where nothing
+/// ([`atomos_version_floor::RAISE_CLOCK_PATIENCE`], asked once where nothing
 /// can set it, `settable`), waited for inside the sandbox, a pass skipped
 /// where it is not set -- after `boot-complete.target`, so that no trial
 /// waits for it -- and the rest of its time to spare: the record of the
@@ -685,7 +685,7 @@ fn floor(settable: bool) -> Service {
 /// `systemd-boot-check-no-failures`, after the default target, on every
 /// counted start. After `basic.target` through the minimum's read.
 fn raise(settable: bool) -> Service {
-    use atomos_image::floor::RAISE_CLOCK_PATIENCE;
+    use atomos_version_floor::RAISE_CLOCK_PATIENCE;
     let mut program = of_the_minimum(
         RAISE,
         "Raise this machine's minimum version to the version marked good",
@@ -771,12 +771,12 @@ fn hardware() -> Service {
 /// The word that tells `atomos-update floor held` and `floor outstanding`
 /// whether something can set the machine's clock, as the configuration has
 /// it (`settable`, [`atomos_config::schema::time::settable`]):
-/// [`atomos_image::floor::SETTABLE`] or [`atomos_image::floor::UNSETTABLE`].
+/// [`atomos_version_floor::SETTABLE`] or [`atomos_version_floor::UNSETTABLE`].
 fn clock_said(settable: bool) -> &'static str {
     if settable {
-        atomos_image::floor::SETTABLE
+        atomos_version_floor::SETTABLE
     } else {
-        atomos_image::floor::UNSETTABLE
+        atomos_version_floor::UNSETTABLE
     }
 }
 
@@ -808,9 +808,9 @@ mod tests {
     use atomos_config::schema::Config;
     use atomos_config::schema::update::{
         ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, ETCD_CREDENTIALS, FALLBACK,
-        FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE,
-        REBOOT, RECEIVER, RECEIVER_SOCKET, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER,
-        RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket, writer,
+        FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, PROGRAM, Published, RAISE, REBOOT, RECEIVER,
+        RECEIVER_SOCKET, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, SLOT_RULES,
+        SLOTS, push_socket, writer,
     };
     use atomos_modulekit::build::Build;
     use atomos_modulekit::material::Generated;
@@ -1854,14 +1854,16 @@ mod tests {
     /// the build writes them; each socket starts the template the
     /// configuration names beside it. Technique: equality of each name to the
     /// one its reader holds. Oracle: the readers' own constants
-    /// (`atomos_init::slot`) and systemd.socket(5) (a socket with
+    /// (`atomos_boot_disk::slot`) and systemd.socket(5) (a socket with
     /// `Accept=yes` named `<name>.socket` starts `<name>@.service`).
     #[test]
     fn the_names_atomos_init_and_the_configuration_read_are_the_ones_written() {
-        assert_eq!(&DIRECTORY[1..], atomos_init::slot::UNITS);
-        assert_eq!(&ON_TRIAL[1..], atomos_init::slot::ON_TRIAL);
-        assert_eq!(ON_TRIAL_NAMED, atomos_init::slot::ON_TRIAL_NAMED);
-        assert_eq!(&RESCUED_ON_TRIAL[1..], atomos_init::slot::RESCUED_ON_TRIAL);
+        assert_eq!(&DIRECTORY[1..], atomos_boot_disk::slot::UNITS);
+        assert_eq!(&ON_TRIAL[1..], atomos_boot_disk::slot::ON_TRIAL);
+        assert_eq!(
+            &RESCUED_ON_TRIAL[1..],
+            atomos_boot_disk::slot::RESCUED_ON_TRIAL
+        );
         let accepting: Vec<(String, String)> = units::services(true, true, true)
             .into_iter()
             .filter(|service| service.accepting.is_some())
@@ -1999,7 +2001,7 @@ mod tests {
         let rescued = text(&written(true, true), RESCUED_ON_TRIAL);
         let temporary = tempfile::tempdir().expect("a directory");
         let directory = temporary.path();
-        let units: Vec<std::path::PathBuf> = atomos_init::slot::RESCUE_UNITS
+        let units: Vec<std::path::PathBuf> = atomos_boot_disk::slot::RESCUE_UNITS
             .iter()
             .map(|name| {
                 let unit = directory.join(name);
@@ -2010,7 +2012,11 @@ mod tests {
                 .expect("Debian's unit");
                 let drop_ins = directory.join(format!("{name}.d"));
                 std::fs::create_dir_all(&drop_ins).expect("made");
-                std::fs::write(drop_ins.join(ON_TRIAL_NAMED), &rescued).expect("written");
+                std::fs::write(
+                    drop_ins.join(atomos_boot_disk::slot::ON_TRIAL_NAMED),
+                    &rescued,
+                )
+                .expect("written");
                 unit
             })
             .collect();
@@ -2030,8 +2036,8 @@ mod tests {
         assert!(said.trim().is_empty(), "systemd-analyze verify:\n{said}");
         std::fs::write(
             directory
-                .join(format!("{}.d", atomos_init::slot::RESCUE_UNITS[0]))
-                .join(ON_TRIAL_NAMED),
+                .join(format!("{}.d", atomos_boot_disk::slot::RESCUE_UNITS[0]))
+                .join(atomos_boot_disk::slot::ON_TRIAL_NAMED),
             rescued.replace("SuccessAction", "SuccesAction"),
         )
         .expect("written");
@@ -2137,7 +2143,7 @@ mod tests {
         );
         assert!(has(&keep, "TimeoutStartSec=10min"), "{keep}");
         // It reads no minimum: it keeps the ledger by its own clocks.
-        assert!(!keep.contains(atomos_image::floor::DIRECTORY), "{keep}");
+        assert!(!keep.contains(atomos_version_floor::DIRECTORY), "{keep}");
         // Where nothing can set the clock, it is told so.
         let unsettable = unit(&written(false, true), BRAKE_KEEP);
         assert_eq!(
@@ -2297,9 +2303,9 @@ mod tests {
             // to raise, or a time source's it lacks (the coordinator's
             // ruling of 2026-12-26 on the review, 3 b).
             let clock = if settable {
-                atomos_image::floor::SETTABLE
+                atomos_version_floor::SETTABLE
             } else {
-                atomos_image::floor::UNSETTABLE
+                atomos_version_floor::UNSETTABLE
             };
             assert_eq!(
                 commands(&raise, "ExecStopPost"),
@@ -2501,11 +2507,11 @@ mod tests {
     /// Requirement: decision 0078 -- the claims of the configuration, which
     /// cannot reach `atomos-image`, read the epoch the units count by, and the files the minimum's read leaves where it leaves them.
     /// Technique: equality of each claimed constant to the counter's. Oracle:
-    /// `atomos_image::floor`, the counter's own definition.
+    /// `atomos_version_floor`, the counter's own definition.
     #[test]
     fn the_claim_reads_the_counter_the_units_keep() {
         use atomos_config::schema::update as claimed;
-        use atomos_image::floor as kept;
+        use atomos_version_floor as kept;
         assert_eq!(claimed::FLOOR_EPOCH_DAY, kept::EPOCH_DAY);
         for (claim, file) in [
             (claimed::FLOOR_READ_COUNT, kept::COUNT),

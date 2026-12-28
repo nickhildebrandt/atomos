@@ -17,9 +17,9 @@
 use std::io::Cursor;
 use std::path::Path;
 
+use atomos_boot_disk::uki::{self, Payload, Section};
 use atomos_image::initramfs::Initramfs;
 use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs};
-use atomos_image::uki::{self, Payload, Section};
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -280,7 +280,7 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     // systemd-boot names a UKI's entries by its file's name in small
     // letters, each profile after the first with its `ID=` after an `@`.
     let system_entry =
-        format!("{}.efi", atomos_image::disk::version_name(VERSION)).to_ascii_lowercase();
+        format!("{}.efi", atomos_boot_disk::disk::version_name(VERSION)).to_ascii_lowercase();
     assert!(
         probe["LoaderEntrySelected"].eq_ignore_ascii_case(&system_entry),
         "{said}"

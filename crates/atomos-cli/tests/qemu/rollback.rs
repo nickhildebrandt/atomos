@@ -148,15 +148,15 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
 /// command line.
 fn armed(at: &Path) -> (PathBuf, String) {
     let fitted = signed_test_image(at);
-    let carried = |section: atomos_image::uki::Section| {
+    let carried = |section: atomos_boot_disk::uki::Section| {
         String::from_utf8_lossy(
-            atomos_image::uki::carried(&fitted, section)
+            atomos_boot_disk::uki::carried(&fitted, section)
                 .unwrap_or_else(|why| panic!("the test image's {}: {why}", section.word())),
         )
         .trim()
         .to_owned()
     };
-    let released = carried(atomos_image::uki::Section::OsRelease);
+    let released = carried(atomos_boot_disk::uki::Section::OsRelease);
     let sort_key = released_as(&released, "IMAGE_ID")
         .or_else(|| released_as(&released, "ID"))
         .unwrap_or_else(|| panic!("an os-release that names the image:\n{released}"));
@@ -167,9 +167,12 @@ fn armed(at: &Path) -> (PathBuf, String) {
         .replace("@SORT_KEY@", sort_key)
         .replace(
             "@UKI@",
-            &format!("/{}", atomos_image::disk::boot_image(&version)),
+            &format!("/{}", atomos_boot_disk::disk::boot_image(&version)),
         )
-        .replace("@OPTIONS@", &carried(atomos_image::uki::Section::Cmdline));
+        .replace(
+            "@OPTIONS@",
+            &carried(atomos_boot_disk::uki::Section::Cmdline),
+        );
     assert!(
         !entry.contains('@'),
         "a placeholder left unfilled:\n{entry}"

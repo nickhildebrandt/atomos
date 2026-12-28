@@ -19,6 +19,11 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The slots found in the disk's table, the names of a version's partitions
+# and UKI, the UKI's sections, the ESP's files and what systemd-boot's
+# variables say: the boot disk's formats, as the build writes them and PID 1
+# reads them, with nothing of the build's side (repo-structure R1).
+atomos-boot-disk = { workspace = true }
 # The velocity brake (decision 0097): a publish's acts counted from the
 # ledger on the ESP, judged, and approved.
 atomos-brake = { workspace = true }
@@ -34,11 +39,10 @@ atomos-etcd = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
 # and the one comparison of the two (Q-318): a leaf.
 atomos-hardware = { workspace = true }
-# The slot's partitions found and named in the disk's table, and the names
-# of a version's partitions and UKI: written once, for the build, the
-# installer and this (§5d rule 28).
-atomos-image = { workspace = true }
-# What systemd-boot's variables say, read as PID 1 reads them.
+# A device read and written past the page cache (`direct`) and the medium
+# FAT32 goes through (`esp::medium`), as PID 1 writes them: atomos-init's
+# until the FAT and its medium are a crate of their own (fatcrate, roadmap
+# M24.52), an edge ci/program-libraries.tsv names.
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
 # The protocol of the brake's ledger anchor in the TPM, which the log engine
@@ -83,11 +87,18 @@ atomos-update-interface = { workspace = true }
 atomos-vault = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
+# The minimum version the TPM holds and the last version marked good
+# (decision 0078): the counter, its Name and the commands of tpm2-tools.
+atomos-version-floor = { workspace = true }
 # The manifest's hashes, written as hexadecimal (decision 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The build's side the tests write a disk with -- its slots' partitions,
+# their identifiers derived as the installer derives them -- for the
+# updater to find on it.
+atomos-image = { workspace = true }
 # A Varlink call's parameters.
 atomos-json = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).

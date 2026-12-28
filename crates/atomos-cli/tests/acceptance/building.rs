@@ -28,7 +28,7 @@ use crate::common::released;
 /// of the archive partitioned into the init, what it names, and the rest;
 /// oracle: the owner's words, "the old shell goes and nothing is added".
 pub(crate) fn the_boot_image_holds_no_shell(uki: &[u8]) {
-    let archive = atomos_image::uki::carried(uki, atomos_image::uki::Section::Initrd)
+    let archive = atomos_boot_disk::uki::carried(uki, atomos_boot_disk::uki::Section::Initrd)
         .expect("an initramfs in the image");
     let members = newc_members(archive);
     let file_name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
@@ -508,7 +508,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         installer_written(
             at,
             (&source, &machine),
-            (&disk, atomos_image::sector::Size::Bytes512),
+            (&disk, atomos_boot_disk::sector::Size::Bytes512),
         );
         disk
     });
@@ -758,7 +758,7 @@ pub(crate) fn a_virtual_machine(source: &Path) -> Option<String> {
 pub(crate) fn installer_written(
     at: &Path,
     (source, machine): (&Path, &str),
-    (disk, sector): (&Path, atomos_image::sector::Size),
+    (disk, sector): (&Path, atomos_boot_disk::sector::Size),
 ) -> String {
     let built = at.join("built");
     std::fs::create_dir_all(&built).expect("a directory for the build");
@@ -796,7 +796,7 @@ pub(crate) fn installer_written(
             at.join("keys").as_os_str(),
         ])
         .timeout(Timeout::Start);
-    let write = if sector == atomos_image::sector::Size::Bytes512 {
+    let write = if sector == atomos_boot_disk::sector::Size::Bytes512 {
         write
     } else {
         write.args(["--sector-size".to_owned(), sector.bytes().to_string()])
@@ -969,8 +969,8 @@ pub(crate) fn on_what_it_needs(
         .processors
         .max(std::num::NonZeroU32::new(needs.minimum.cores).unwrap_or(std::num::NonZeroU32::MIN));
     let uki = std::fs::read(output(at, "efi")).expect("the image the build wrote");
-    let world =
-        atomos_image::uki::carried(&uki, atomos_image::uki::Section::World).expect("its world");
+    let world = atomos_boot_disk::uki::carried(&uki, atomos_boot_disk::uki::Section::World)
+        .expect("its world");
     let floor = atomos_config::expectations::wire::world_read(
         std::str::from_utf8(world).expect("its world is text"),
     )
@@ -1031,7 +1031,7 @@ pub(crate) enum Starting<'a> {
 /// what a disk carries; in the sectors the disk is laid out in, 512 bytes or
 /// 4096, whichever its table's header is found in (decision 0133).
 pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device: &str) {
-    use atomos_image::sector::Size;
+    use atomos_boot_disk::sector::Size;
     // The table alone, as far as a table of 4096-byte sectors reaches -- 48
     // sectors of 512 bytes -- read through QEMU's own reader.
     let table = disk.with_extension("table");
@@ -1051,11 +1051,11 @@ pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device:
     std::fs::remove_file(&table).expect("the table's copy removed");
     let sector = [Size::Bytes512, Size::Bytes4096]
         .into_iter()
-        .find(|&sector| atomos_image::gpt::read(&front, sector).is_ok())
+        .find(|&sector| atomos_boot_disk::gpt::read(&front, sector).is_ok())
         .unwrap_or_else(|| panic!("{} holds no table in either sectors", disk.display()));
-    let member = atomos_image::gpt::Kind::PoolMember.guid().bytes();
+    let member = atomos_boot_disk::gpt::Kind::PoolMember.guid().bytes();
     let entries = 2 * usize::try_from(sector.bytes()).expect("a sector's bytes");
-    let members: Vec<usize> = front[entries..atomos_image::gpt::front_bytes(sector)]
+    let members: Vec<usize> = front[entries..atomos_boot_disk::gpt::front_bytes(sector)]
         .as_chunks::<128>()
         .0
         .iter()
@@ -1085,7 +1085,7 @@ pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device:
 /// on.
 pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<'_>) {
     around_in(
-        (disk, atomos_image::sector::Size::Bytes512),
+        (disk, atomos_boot_disk::sector::Size::Bytes512),
         uki,
         listed,
         starting,
@@ -1096,7 +1096,7 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<
 /// installer lays out a disk of that logical sector (decision 0133); an
 /// overlay of a disk keeps the disk's own.
 pub(crate) fn around_in(
-    (disk, sector): (&Path, atomos_image::sector::Size),
+    (disk, sector): (&Path, atomos_boot_disk::sector::Size),
     uki: &[u8],
     listed: &[u8],
     starting: Starting<'_>,
@@ -1133,7 +1133,7 @@ pub(crate) fn around_with(
 ) {
     let _installing = phase(Phase::Install, "the disk laid out around the image");
     laid_around(
-        (disk, atomos_image::sector::Size::Bytes512),
+        (disk, atomos_boot_disk::sector::Size::Bytes512),
         uki,
         (&[], built),
         also,
@@ -1143,13 +1143,14 @@ pub(crate) fn around_with(
 /// The disk [`around_in`] lays out around the build at `built`, `listed` on
 /// its ESP where it lists anything, and `also`.
 fn laid_around(
-    (disk, sector): (&Path, atomos_image::sector::Size),
+    (disk, sector): (&Path, atomos_boot_disk::sector::Size),
     uki: &[u8],
     (listed, built): (&[u8], &Path),
     also: &[atomos_image::fat::File<'_>],
 ) {
-    use atomos_image::disk::{Layout, MEMBERS_FILE, System, write};
-    use atomos_image::gpt::Guid;
+    use atomos_boot_disk::disk::MEMBERS_FILE;
+    use atomos_boot_disk::gpt::Guid;
+    use atomos_image::disk::{Layout, System, write};
     let mut file = std::fs::File::create(disk).expect("a writable disk file");
     let beside: Vec<atomos_image::fat::File<'_>> = (!listed.is_empty())
         .then_some(atomos_image::fat::File {
@@ -1172,7 +1173,7 @@ fn laid_around(
         read("loader.efi"),
     );
     let cmdline = String::from_utf8_lossy(
-        atomos_image::uki::carried(uki, atomos_image::uki::Section::Cmdline)
+        atomos_boot_disk::uki::carried(uki, atomos_boot_disk::uki::Section::Cmdline)
             .expect("a command line"),
     )
     .into_owned();
@@ -1444,7 +1445,7 @@ pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
 /// carries, as `atomos test` decides it
 /// ([`atomos_test_image::fitting::takes_updates`]).
 pub(crate) fn takes_updates(uki: &[u8]) -> bool {
-    let claims = atomos_image::uki::carried(uki, atomos_image::uki::Section::Claims)
+    let claims = atomos_boot_disk::uki::carried(uki, atomos_boot_disk::uki::Section::Claims)
         .unwrap_or_else(|why| panic!("the image's claims: {why}"));
     atomos_test_image::fitting::takes_updates(
         std::str::from_utf8(claims).expect("the image's claims are text"),
@@ -1457,7 +1458,7 @@ pub(crate) fn takes_updates(uki: &[u8]) -> bool {
 pub(crate) fn installed_count(version: &str) -> u64 {
     let day =
         atomos_update::floor::day_of(version).unwrap_or_else(|| panic!("{version} is of a day"));
-    atomos_image::floor::count(day.number())
+    atomos_version_floor::count(day.number())
 }
 
 /// A virtual machine with nothing else to it, written as a disk and as its

@@ -25,9 +25,9 @@ use std::io::Write as _;
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_image::disk::{self, Slot};
-use atomos_image::gpt;
-use atomos_image::sector;
+use atomos_boot_disk::disk::{self, Slot};
+use atomos_boot_disk::gpt;
+use atomos_boot_disk::sector;
 use atomos_ledger::anchor::{Anchor, Reading};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_vault::administrator::{Administrator, Day, PublicKey};
@@ -36,7 +36,7 @@ use crate::floor::{Lost, Proven};
 use crate::settings::Settings;
 
 /// The name the device-mapper gives the verified root, as `atomos-init`
-/// makes it (`atomos_init::verity::NAME`).
+/// makes it (`atomos_boot_disk::verity::NAME`).
 pub const VERIFIED_ROOT: &str = "root";
 
 /// Where the kernel lists its block devices.
@@ -177,7 +177,7 @@ pub enum Error {
         path: PathBuf,
         /// Why.
         #[source]
-        source: atomos_init::verity::identifier::Error,
+        source: atomos_boot_disk::verity::identifier::Error,
     },
     /// A file it records could not be written.
     #[error("writing {}", path.display())]
@@ -194,7 +194,7 @@ pub enum Error {
     #[error(
         "the record of the last version marked good, as atomos-update-floor.service \
          read it from this machine's TPM into {}, is not known: {said}",
-        atomos_image::floor::DIRECTORY
+        atomos_version_floor::DIRECTORY
     )]
     Unrecorded {
         /// Why, as the unit said it.
@@ -243,7 +243,7 @@ pub enum Error {
     #[error(
         "the minimum version this machine's TPM holds, as atomos-update-floor.service read it \
          into {}, is not known: {said}",
-        atomos_image::floor::DIRECTORY
+        atomos_version_floor::DIRECTORY
     )]
     Floor {
         /// Why, as the unit said it.
@@ -552,13 +552,13 @@ impl Machine {
     /// `IMAGE_ID` the running system's own `os-release` says
     /// ([`crate::release::FILE`]), which the build wrote and dm-verity
     /// verifies, read by the one reader of an `os-release`
-    /// ([`atomos_init::slot::field`]).
+    /// ([`atomos_boot_disk::slot::field`]).
     ///
     /// # Errors
     ///
     /// [`Error::Read`] or [`Error::Unnamed`].
     pub fn named(&self) -> Result<String, Error> {
-        atomos_init::slot::field(&self.text(crate::release::FILE)?, "IMAGE_ID")
+        atomos_boot_disk::slot::field(&self.text(crate::release::FILE)?, "IMAGE_ID")
             .map(str::to_owned)
             .ok_or(Error::Unnamed)
     }
@@ -580,7 +580,7 @@ impl Machine {
 
     /// The file systemd-boot counts this boot's try in, as the firmware's
     /// variable `LoaderBootCountPath` names it
-    /// ([`atomos_init::slot::counted_file`]): none where the boot is not
+    /// ([`atomos_boot_disk::slot::counted_file`]): none where the boot is not
     /// counted -- the variable is not there, among the firmware's variables
     /// that are. The variables not there at all are not read: no boot is
     /// taken for one not counted where nothing could say it is.
@@ -590,15 +590,15 @@ impl Machine {
     /// [`Error::Read`] where the firmware's variables are not there, or the
     /// variable does not read, and [`Error::Uncounted`] where it names no
     /// file.
-    pub fn counted(&self) -> Result<Option<atomos_init::slot::CountedFile>, Error> {
+    pub fn counted(&self) -> Result<Option<atomos_boot_disk::slot::CountedFile>, Error> {
         let variables = self.path(EFIVARS);
         std::fs::read_dir(&variables).map_err(|source| Error::Read {
             path: variables.clone(),
             source,
         })?;
-        let path = variables.join(atomos_init::slot::LOADER_BOOT_COUNT_PATH);
+        let path = variables.join(atomos_boot_disk::slot::LOADER_BOOT_COUNT_PATH);
         match std::fs::read(&path) {
-            Ok(variable) => atomos_init::slot::counted_file(&variable)
+            Ok(variable) => atomos_boot_disk::slot::counted_file(&variable)
                 .map(Some)
                 .ok_or(Error::Uncounted { path }),
             Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -669,7 +669,7 @@ impl Machine {
     }
     /// The last version the machine ran and marked good, as
     /// the unit that reads the minimum read the TPM's record of it into
-    /// [`atomos_image::floor::DIRECTORY`] (decision 0094,
+    /// [`atomos_version_floor::DIRECTORY`] (decision 0094,
     /// [`crate::kept::left`]): lost where the TPM holds no index at the
     /// record's handle -- taken away, as atomos Setup defines it --, where
     /// the index there holds no version, never written or written as none,
@@ -682,7 +682,7 @@ impl Machine {
     /// TPM refused, another program's index at its handle -- or nothing
     /// left of it at all: none of which is taken for a record taken away.
     pub fn proven(&self) -> Result<Proven, Error> {
-        use atomos_image::floor::proven::{ABSENT, FAILED, Record, UNBOUND, UNWRITTEN, VALUE};
+        use atomos_version_floor::proven::{ABSENT, FAILED, Record, UNBOUND, UNWRITTEN, VALUE};
         if let Some(failed) = self.left(FAILED)? {
             return Err(Error::Unrecorded {
                 said: String::from_utf8_lossy(&failed).trim_end().to_owned(),
@@ -715,22 +715,22 @@ impl Machine {
     }
 
     /// The directory the unit that reads the minimum leaves what it read
-    /// in, [`atomos_image::floor::DIRECTORY`], under the root.
+    /// in, [`atomos_version_floor::DIRECTORY`], under the root.
     #[must_use]
     pub fn floor_directory(&self) -> PathBuf {
-        self.path(atomos_image::floor::DIRECTORY.trim_start_matches('/'))
+        self.path(atomos_version_floor::DIRECTORY.trim_start_matches('/'))
     }
 
-    /// `file` of [`atomos_image::floor::DIRECTORY`], under the root.
+    /// `file` of [`atomos_version_floor::DIRECTORY`], under the root.
     fn floored(&self, file: &str) -> PathBuf {
         self.path(&format!(
             "{}/{file}",
-            atomos_image::floor::DIRECTORY.trim_start_matches('/')
+            atomos_version_floor::DIRECTORY.trim_start_matches('/')
         ))
     }
 
     /// What the unit that reads the minimum left in
-    /// [`atomos_image::floor::DIRECTORY`] as `file`; none where it left none.
+    /// [`atomos_version_floor::DIRECTORY`] as `file`; none where it left none.
     fn left(&self, file: &str) -> Result<Option<Vec<u8>>, Error> {
         let path = self.floored(file);
         match std::fs::read(&path) {
@@ -741,7 +741,7 @@ impl Machine {
     }
 
     /// The minimum version the machine's TPM holds, as its unit read it
-    /// into [`atomos_image::floor::DIRECTORY`] (decision 0078,
+    /// into [`atomos_version_floor::DIRECTORY`] (decision 0078,
     /// [`crate::kept::left`]): read there, as the writer's sandbox reaches no
     /// TPM; the unit held it to the Name atomos defines it with before it
     /// read it. Where it could not, why, as it said it.
@@ -751,8 +751,8 @@ impl Machine {
     /// [`Error::Unfloored`] where the unit left nothing -- the unit has not
     /// run -- and [`Error::Floor`] where it could not read the counter, or
     /// what it left is not a count.
-    pub fn floor(&self) -> Result<atomos_image::floor::Floor, Error> {
-        use atomos_image::floor::{COUNT, FAILED, Floor};
+    pub fn floor(&self) -> Result<atomos_version_floor::Floor, Error> {
+        use atomos_version_floor::{COUNT, FAILED, Floor};
         if let Some(failed) = self.left(FAILED)? {
             return Err(Error::Floor {
                 said: String::from_utf8_lossy(&failed).trim_end().to_owned(),
@@ -788,7 +788,7 @@ impl Machine {
     /// it (`dm/uuid`), which `atomos-init` made the device with from the root
     /// hash it loaded dm-verity's table with -- the root hash of the signed
     /// command line of the UKI that booted, whatever its file on the ESP is
-    /// named ([`atomos_init::verity::identifier`]): what an update's is told
+    /// named ([`atomos_boot_disk::verity::identifier`]): what an update's is told
     /// apart from, and what the report says. Read there, which every unit that sees `/sys`
     /// reads, and which the kernel keeps unchanged for the device's life;
     /// not from the table, which the kernel shows only to `CAP_SYS_ADMIN`,
@@ -807,7 +807,7 @@ impl Machine {
             path: path.clone(),
             source,
         })?;
-        atomos_init::verity::identifier::read(&shown)
+        atomos_boot_disk::verity::identifier::read(&shown)
             .map_err(|source| Error::Unrooted { path, source })
     }
 

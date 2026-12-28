@@ -51,7 +51,7 @@ use super::{
 fn beside_it<'a>(
     (name, carried): (&'a str, &Carried),
     firmware: &'a qemu::Firmware,
-    (disk, sector): (&'a Path, atomos_image::sector::Size),
+    (disk, sector): (&'a Path, atomos_boot_disk::sector::Size),
     cards: Vec<Card>,
     (vault, beside): (Option<qemu::Opened<'a>>, qemu::Beside),
 ) -> qemu::Machine<'a> {
@@ -916,7 +916,7 @@ fn machines<'a>(
     carried: &'a Carried,
     (run, firmware): (&Path, &'a qemu::Firmware),
     ((disk, sector), vault, credentials): (
-        (&'a Path, atomos_image::sector::Size),
+        (&'a Path, atomos_boot_disk::sector::Size),
         Option<qemu::Opened<'a>>,
         Vec<PathBuf>,
     ),
@@ -1526,7 +1526,7 @@ fn provisioned_for<'a>(
     let setup = setup.filter(|_| takes_updates(claims))?;
     let version = atomos_update::release::Stated::of_uki(uki)?.version?;
     let day = atomos_update::floor::day_of(&version)?;
-    Some((setup, atomos_image::floor::count(day.number())))
+    Some((setup, atomos_version_floor::count(day.number())))
 }
 
 /// The stand-ins for atomos Setup a machine carrying `carried`, its vault's
@@ -1585,7 +1585,7 @@ mod tests {
             super::provisioned_for(setup, (updated, &uki)),
             Some((
                 &b"the stand-in"[..],
-                atomos_image::floor::count(day.number())
+                atomos_version_floor::count(day.number())
             ))
         );
         assert_eq!(
@@ -1673,7 +1673,7 @@ mod tests {
         let machine = super::beside_it(
             ("files", &carried),
             &firmware,
-            (disk, atomos_image::sector::Size::Bytes512),
+            (disk, atomos_boot_disk::sector::Size::Bytes512),
             vec![card],
             (
                 None,
@@ -1685,7 +1685,7 @@ mod tests {
         );
         assert_eq!(machine.name, "files");
         assert_eq!(machine.disk, disk);
-        assert_eq!(machine.sector, atomos_image::sector::Size::Bytes512);
+        assert_eq!(machine.sector, atomos_boot_disk::sector::Size::Bytes512);
         assert_eq!(machine.memory, carried.memory);
         assert_eq!(machine.display, atomos_qemu::machine::Display::Vga);
         assert_eq!(machine.clock, super::qemu::Clock::under_test());
@@ -2265,7 +2265,7 @@ mod tests {
             &carried,
             (run, &firmware),
             (
-                (&image_disk, atomos_image::sector::Size::Bytes4096),
+                (&image_disk, atomos_boot_disk::sector::Size::Bytes4096),
                 None,
                 Vec::new(),
             ),
@@ -2281,7 +2281,7 @@ mod tests {
         )
         .expect("the image alone");
         assert!(none.is_none(), "no prober");
-        assert_eq!(alone.sector, atomos_image::sector::Size::Bytes4096);
+        assert_eq!(alone.sector, atomos_boot_disk::sector::Size::Bytes4096);
         assert_eq!(
             alone.cards[0].network,
             switched("0"),
@@ -2302,7 +2302,7 @@ mod tests {
                 &garbled,
                 (run, &firmware),
                 (
-                    (&image_disk, atomos_image::sector::Size::Bytes4096),
+                    (&image_disk, atomos_boot_disk::sector::Size::Bytes4096),
                     None,
                     Vec::new(),
                 ),
@@ -2366,7 +2366,7 @@ mod tests {
             &carried,
             (run, &firmware),
             (
-                (&image_disk, atomos_image::sector::Size::Bytes512),
+                (&image_disk, atomos_boot_disk::sector::Size::Bytes512),
                 Some(super::qemu::Opened::Credential(&credential)),
                 vec![run.join("left-out.credential")],
             ),

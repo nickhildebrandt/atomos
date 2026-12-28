@@ -84,7 +84,7 @@ fn a_disk_with_another_system_s_esp() -> (tempfile::TempDir, File) {
             u32::try_from(AT / 512).expect("sectors"),
             u32::try_from(BYTES / 512).expect("sectors"),
         ),
-        atomos_image::sector::Size::Bytes512,
+        atomos_boot_disk::sector::Size::Bytes512,
     )
     .expect("a volume");
     for piece in &volume.pieces {
@@ -1035,7 +1035,7 @@ fn a_small_esp() -> (u64, Vec<(u64, Vec<u8>)>) {
             },
         ],
         (0, 600_000),
-        atomos_image::sector::Size::Bytes512,
+        atomos_boot_disk::sector::Size::Bytes512,
     )
     .expect("a volume");
     let pieces = volume
@@ -1077,12 +1077,12 @@ proptest::proptest! {
             return Ok(());
         };
         let _ = volume.file("EFI/Linux/atomos_20261213t1200z+3-0.efi", WHOLE);
-        let Ok(sharing) = volume.sharing(atomos_init::esp::BOOT_IMAGES) else {
+        let Ok(sharing) = volume.sharing(atomos_boot_disk::esp::BOOT_IMAGES) else {
             return Ok(());
         };
         for set in &sharing {
-            for name in atomos_init::esp::forgotten(set, &atomos_init::esp::Started::default()) {
-                let _ = volume.forgotten(&format!("{}/{name}", atomos_init::esp::BOOT_IMAGES));
+            for name in atomos_boot_disk::esp::forgotten(set, &atomos_boot_disk::esp::Started::default()) {
+                let _ = volume.forgotten(&format!("{}/{name}", atomos_boot_disk::esp::BOOT_IMAGES));
             }
         }
         let _ = volume.put("EFI/Linux/STAGED.NEW", b"a staged UKI");

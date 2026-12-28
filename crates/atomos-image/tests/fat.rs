@@ -12,8 +12,8 @@
 use std::io::Write as _;
 use std::path::Path;
 
+use atomos_boot_disk::sector::Size;
 use atomos_image::fat::{self, Error, File};
-use atomos_image::sector::Size;
 
 /// Big enough to be FAT32 at all: the specification's floor is 65 525 clusters,
 /// which at four kilobytes each is a little over 256 MiB.

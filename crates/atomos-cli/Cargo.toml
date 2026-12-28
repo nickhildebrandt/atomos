@@ -139,6 +139,11 @@ anyhow = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # which a restore order names its moments by (Q-454).
 atomos-backup-moment = { workspace = true }
+# The boot disk's formats, read and written as the machine reads them:
+# the partition table, the layout and its slots, the ESP's files, the
+# variables of systemd-boot, the verified root and the UKI's sections
+# (repo-structure R1).
+atomos-boot-disk = { workspace = true }
 # What `atomos brake` signs, and holds to the project (decision 0097).
 atomos-brake = { workspace = true }
 # How much a cache may keep where nothing says otherwise (Q-213).
@@ -278,6 +283,9 @@ atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
+# The minimum version the TPM holds (decision 0078): the day a test's
+# machine counts its counter to.
+atomos-version-floor = { workspace = true }
 # Every file the command line writes in a project or for its user -- the
 # project's file and its vault together, a key, the hosts' list -- edited in
 # the file's own style and put in place whole (decision 0101).

@@ -21,9 +21,8 @@
 use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
+use atomos_boot_disk::esp;
 use atomos_syscall::net::netlink::uevent::{Action, Announcement, Heard};
-
-use crate::esp;
 
 /// The kernel's announcements, as a wait for a disk hears them.
 pub trait Announcements {

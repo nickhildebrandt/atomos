@@ -15,6 +15,11 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+# The boot disk's formats, read and written as the machine reads them:
+# the partition table, the layout and its slots, the ESP's files, the
+# variables of systemd-boot, the verified root and the UKI's sections
+# (repo-structure R1).
+atomos-boot-disk = { workspace = true }
 # The decisions' names the layer is written with: the testd path, the
 # vault's places, the updater's writers and the world as the claims read it.
 atomos-config = { workspace = true }

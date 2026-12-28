@@ -59,7 +59,7 @@ pub enum Error {
 pub const VOLATILE_ROOT: &str = "run/systemd/volatile-root";
 
 /// What every name of a version's UKI begins with, as the build writes it
-/// (`atomos_image::disk::version_name`).
+/// ([`crate::disk::version_name`]).
 const NAMED: &str = "atomos_";
 
 /// The variable systemd-boot sets, as efivarfs names it: the entry it

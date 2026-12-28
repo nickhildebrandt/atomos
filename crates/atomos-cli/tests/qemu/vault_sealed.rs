@@ -190,7 +190,7 @@ fn on_trial(sealed: &Sealed) -> impl Fn(&str) -> String + '_ {
     let named = move |count: &str| {
         format!(
             "::/{}/atomos_{}{count}.efi",
-            atomos_image::disk::BOOT_IMAGES,
+            atomos_boot_disk::esp::BOOT_IMAGES,
             sealed.second.version
         )
     };
@@ -409,7 +409,12 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
         },
         &earliest,
     );
-    let disk = laid(&at, &first, &fitted, atomos_image::sector::Size::Bytes512);
+    let disk = laid(
+        &at,
+        &first,
+        &fitted,
+        atomos_boot_disk::sector::Size::Bytes512,
+    );
     let firmware = the_firmware(&at, false);
     // Setup's start, which seals the unlock key and ends here.
     let Started { mut machine, .. } =

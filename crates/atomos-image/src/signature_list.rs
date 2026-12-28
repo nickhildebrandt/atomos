@@ -13,7 +13,7 @@
 //! hold the project's db certificate or start nothing atomos signed. A list
 //! read is written back as the very bytes it was read from ([`bytes`]).
 
-use crate::gpt::Guid;
+use atomos_boot_disk::gpt::Guid;
 
 /// The variable the database of allowed signatures is kept in.
 pub const DATABASE: &str = "db";
@@ -184,6 +184,7 @@ pub fn certificates(lists: &[List]) -> impl Iterator<Item = &[u8]> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_boot_disk::gpt::Guid;
     use proptest::prelude::*;
 
     use super::{
@@ -191,7 +192,6 @@ mod tests {
         X509, bytes, certificates, read,
     };
     use crate::boot_order;
-    use crate::gpt::Guid;
 
     #[test]
     fn the_vendors_are_the_guids_efivarfs_writes() {

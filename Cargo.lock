@@ -248,6 +248,7 @@ dependencies = [
 name = "atomos-attestation"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-cryptography",
  "atomos-error",
  "atomos-image",
@@ -317,6 +318,22 @@ dependencies = [
  "atomos-syscall",
  "atomos-testkit",
  "atomos-varlink",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-boot-disk"
+version = "0.1.0"
+dependencies = [
+ "atomos-crc",
+ "atomos-error",
+ "atomos-image",
+ "atomos-image-names",
+ "atomos-testkit",
+ "atomos-uuid",
+ "hex",
  "proptest",
  "tempfile",
  "thiserror",
@@ -632,6 +649,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-bluetooth",
+ "atomos-boot-disk",
  "atomos-brake",
  "atomos-cache",
  "atomos-cargo-workspace",
@@ -703,6 +721,7 @@ dependencies = [
  "atomos-update",
  "atomos-vault",
  "atomos-version",
+ "atomos-version-floor",
  "atomos-wake-interface",
  "atomos-wayland",
  "atomos-yaml",
@@ -958,6 +977,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-backup-moment",
+ "atomos-boot-disk",
  "atomos-brake",
  "atomos-catalogue",
  "atomos-config",
@@ -971,7 +991,6 @@ dependencies = [
  "atomos-graph",
  "atomos-hardware",
  "atomos-http-agent",
- "atomos-image",
  "atomos-ingress-definition",
  "atomos-journal",
  "atomos-json",
@@ -993,6 +1012,7 @@ dependencies = [
  "atomos-tpm-model",
  "atomos-tsv",
  "atomos-vault",
+ "atomos-version-floor",
  "atomos-yaml",
  "atomos-yaml-edit",
  "hex",
@@ -1478,6 +1498,7 @@ dependencies = [
  "atomos-archive-read",
  "atomos-backup-moment",
  "atomos-base-line",
+ "atomos-boot-disk",
  "atomos-brake",
  "atomos-bus-policy",
  "atomos-cache",
@@ -1502,7 +1523,6 @@ dependencies = [
  "atomos-image",
  "atomos-image-names",
  "atomos-ingress-definition",
- "atomos-init",
  "atomos-installer",
  "atomos-journal",
  "atomos-json",
@@ -1998,12 +2018,12 @@ dependencies = [
  "atomos-crc",
  "atomos-dbus",
  "atomos-error",
- "atomos-init",
  "atomos-journal",
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-usb-admission",
  "atomos-version",
  "proptest",
  "tempfile",
@@ -2074,6 +2094,7 @@ name = "atomos-image"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-boot-disk",
  "atomos-crc",
  "atomos-cryptography",
  "atomos-error",
@@ -2142,6 +2163,7 @@ dependencies = [
 name = "atomos-init"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-error",
  "atomos-image",
  "atomos-image-names",
@@ -2150,6 +2172,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-usb-admission",
  "atomos-version",
  "hex",
  "proptest",
@@ -2161,6 +2184,7 @@ dependencies = [
 name = "atomos-installer"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-cryptography",
  "atomos-error",
  "atomos-hardware",
@@ -2654,6 +2678,7 @@ dependencies = [
  "atomos-archive-read",
  "atomos-backup-moment",
  "atomos-base-line",
+ "atomos-boot-disk",
  "atomos-brake",
  "atomos-bus-policy",
  "atomos-cache",
@@ -2713,6 +2738,7 @@ dependencies = [
  "atomos-unbound-control",
  "atomos-update",
  "atomos-vault",
+ "atomos-version-floor",
  "atomos-wake-interface",
  "atomos-wayland",
  "atomos-yaml",
@@ -3358,10 +3384,10 @@ dependencies = [
 name = "atomos-pools-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-cryptography",
  "atomos-error",
  "atomos-hardware",
- "atomos-init",
  "atomos-journal",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4110,10 +4136,10 @@ dependencies = [
 name = "atomos-setup"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-error",
  "atomos-hardware",
  "atomos-image",
- "atomos-init",
  "atomos-installer",
  "atomos-mounts",
  "atomos-output",
@@ -4497,6 +4523,7 @@ dependencies = [
 name = "atomos-test-image"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-config",
  "atomos-cryptography",
  "atomos-elf",
@@ -4616,6 +4643,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-attestation",
+ "atomos-boot-disk",
  "atomos-bus",
  "atomos-bus-policy",
  "atomos-config",
@@ -4817,8 +4845,8 @@ dependencies = [
 name = "atomos-trial-generator"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-error",
- "atomos-init",
  "atomos-journal",
  "atomos-testkit",
  "atomos-version",
@@ -4861,6 +4889,7 @@ dependencies = [
 name = "atomos-update"
 version = "0.1.0"
 dependencies = [
+ "atomos-boot-disk",
  "atomos-brake",
  "atomos-cryptography",
  "atomos-error",
@@ -4885,6 +4914,7 @@ dependencies = [
  "atomos-varlink",
  "atomos-vault",
  "atomos-version",
+ "atomos-version-floor",
  "hex",
  "proptest",
  "tempfile",
@@ -4919,6 +4949,30 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-usb-admission"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-journal",
+ "atomos-kernel-modules",
+ "atomos-syscall",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-uuid"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "hex",
+ "proptest",
  "thiserror",
 ]
 
@@ -4962,6 +5016,10 @@ dependencies = [
  "atomos-error",
  "atomos-revision",
 ]
+
+[[package]]
+name = "atomos-version-floor"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-wake"

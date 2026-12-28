@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_image::sector::Size;
+use atomos_boot_disk::sector::Size;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{self, Machine, booted_from, card, described};
 use atomos_testkit::timeout::Timeout;

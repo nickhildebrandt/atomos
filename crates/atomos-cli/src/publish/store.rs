@@ -356,9 +356,10 @@ impl Store {
         let image = std::fs::read(&uki).with_context(|| format!("reading {}", uki.display()))?;
         let verity = std::fs::read(&verity_at)
             .with_context(|| format!("reading {}", verity_at.display()))?;
-        let cmdline = atomos_image::uki::carried(&image, atomos_image::uki::Section::Cmdline)
-            .map(String::from_utf8_lossy)
-            .with_context(|| format!("{} carries no command line", uki.display()))?;
+        let cmdline =
+            atomos_boot_disk::uki::carried(&image, atomos_boot_disk::uki::Section::Cmdline)
+                .map(String::from_utf8_lossy)
+                .with_context(|| format!("{} carries no command line", uki.display()))?;
         let root_hash = atomos_image::verity::named(&cmdline, &verity)
             .and_then(|held| hex::decode(held.root_hash()).ok())
             .and_then(|root| <[u8; 32]>::try_from(root).ok())
@@ -808,7 +809,7 @@ mod tests {
         declared: Option<&atomos_update::manifest::Declared>,
     ) -> String {
         let version = version.map_or_else(String::new, |version| {
-            format!("{}={version}\n", atomos_init::slot::VERSION)
+            format!("{}={version}\n", atomos_boot_disk::slot::VERSION)
         });
         let declaration = declared.map_or_else(String::new, |declared| {
             format!("{}\n", declared.declaration().release_line())

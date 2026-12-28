@@ -1792,7 +1792,7 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     );
     // Pulled before its firmware ends: no server answers its first start.
     machine.cable(0, false).expect("the cable pulled");
-    let first = atomos_update::floor::day(atomos_image::floor::Floor {
+    let first = atomos_update::floor::day(atomos_version_floor::Floor {
         count: installed_count(&installed),
     });
     let unraised = format!("{}{first}, not yet raised to ", crate::OUTSTANDING);
@@ -1836,7 +1836,7 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     let counted = as_root(port, &root, COUNTED);
     assert_eq!(
         counted.trim(),
-        atomos_image::floor::count(built.number()).to_string(),
+        atomos_version_floor::count(built.number()).to_string(),
         "the minimum, raised to {built}:\n{}",
         tail(&raised)
     );
@@ -2140,7 +2140,7 @@ fn the_entry_started(port: u16, root: &Path) -> String {
         root,
         &format!(
             "cat /sys/firmware/efi/efivars/{} | tail -c +5 | tr -d '\\000'",
-            atomos_init::slot::LOADER_ENTRY_SELECTED
+            atomos_boot_disk::slot::LOADER_ENTRY_SELECTED
         ),
     )
     .trim()
@@ -2180,7 +2180,7 @@ fn kept_and_raised(at: &Path, (version, before): (&str, &str), wire_at: usize, w
         .collect::<Vec<_>>(),
         [
             "clean".to_owned(),
-            atomos_image::floor::count(built.number()).to_string(),
+            atomos_version_floor::count(built.number()).to_string(),
             format!("atomos_{before}+1.efi"),
             format!("atomos_{version}.efi")
         ],

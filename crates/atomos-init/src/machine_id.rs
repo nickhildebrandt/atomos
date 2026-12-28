@@ -2,7 +2,7 @@
 
 //! The machine's ID, from the ESP it booted from, into the new root (Q-130).
 //!
-//! What is decided is in [`atomos_init::esp`]; this is the doing of it, in
+//! What is decided is in [`atomos_boot_disk::esp`]; this is the doing of it, in
 //! order: ask the firmware's variable which partition the UKI came from, load
 //! the drivers that could show the disk it is on -- the image's own, by the
 //! aliases its kernel's modules declare -- find the partition by reading each
@@ -20,16 +20,16 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_boot_disk::esp;
+use atomos_boot_disk::slot;
 use atomos_init::arrival::{self, Waited};
-use atomos_init::esp;
-use atomos_init::peripherals::drivers::Families;
-use atomos_init::peripherals::search::Search;
-use atomos_init::slot;
 use atomos_journal::Priority;
 use atomos_kernel_modules::builtin::Builtin;
 use atomos_kernel_modules::tree::Tree;
 use atomos_kernel_modules::{Name, aliases, dependencies, soft};
 use atomos_syscall::net::netlink::uevent::{self, Heard};
+use atomos_usb_admission::drivers::Families;
+use atomos_usb_admission::search::Search;
 
 use crate::sys;
 
@@ -741,7 +741,7 @@ fn read_variable(efivars: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
 /// on any, said ([`atomos_init::verity::holding`]).
 pub(crate) fn slot_holding(
     modules: &Modules,
-    root: &atomos_init::verity::Root,
+    root: &atomos_boot_disk::verity::Root,
 ) -> Result<(PathBuf, PathBuf), Error> {
     use atomos_init::verity::Holding;
     // A variable that does not read is one that names no disk.
@@ -765,7 +765,7 @@ pub(crate) fn slot_holding(
                 booted.is_some_and(|esp| esp::partition_number(&entries, size, esp).is_some());
             // A size no usize holds is none an entry has: no slot.
             let size = usize::try_from(size).unwrap_or_default();
-            for (system, verity) in atomos_init::verity::slots(&entries, size) {
+            for (system, verity) in atomos_boot_disk::verity::slots(&entries, size) {
                 let (Some(system), Some(verity)) = (node(&disk, system), node(&disk, verity))
                 else {
                     continue;
@@ -869,8 +869,8 @@ fn load_storage_drivers(modules: &Modules, loaded: &mut BTreeSet<String>) -> Res
     clippy::disallowed_methods,
     reason = "PID 1 links the C library alone: the kernel's SHA-256 (decision 0039, CONTRIBUTING.md §13)"
 )]
-fn tops(root: &atomos_init::verity::Root, verity: &Path) -> Result<bool, Error> {
-    let mut top = vec![0u8; usize::try_from(atomos_init::verity::BLOCK).unwrap_or(4096)];
+fn tops(root: &atomos_boot_disk::verity::Root, verity: &Path) -> Result<bool, Error> {
+    let mut top = vec![0u8; usize::try_from(atomos_boot_disk::verity::BLOCK).unwrap_or(4096)];
     let read = std::fs::File::open(verity).and_then(|mut device| {
         device.seek(SeekFrom::Start(root.hash_offset()))?;
         device.read_exact(&mut top)
@@ -1111,7 +1111,7 @@ mod tests {
                 contents: b"0123456789abcdef0123456789abcdef\n",
             }],
             (0, u32::try_from(BYTES / 512).expect("sectors")),
-            atomos_image::sector::Size::Bytes512,
+            atomos_boot_disk::sector::Size::Bytes512,
         )
         .expect("a volume");
         let file = std::fs::OpenOptions::new()
@@ -1287,7 +1287,7 @@ mod tests {
             .prefix("atomos-init-machine-id-")
             .tempdir()
             .expect("a directory of the test's own");
-        let name = atomos_init::slot::LOADER_BOOT_COUNT_PATH;
+        let name = atomos_boot_disk::slot::LOADER_BOOT_COUNT_PATH;
         assert!(matches!(read_variable(efivars.path(), name), Ok(None)));
         std::fs::write(efivars.path().join(name), b"\x06\0\0\0a\0\0\0").expect("written");
         assert_eq!(
@@ -1336,7 +1336,7 @@ mod tests {
         )
         .expect("modules.alias");
         let modules = Modules::of(directory).expect("read");
-        let (priority, said) = modules.load_implementations(atomos_init::verity::HASH);
+        let (priority, said) = modules.load_implementations(atomos_boot_disk::verity::HASH);
         assert_eq!(priority, Priority::Warning);
         assert!(
             said.ends_with(&format!(

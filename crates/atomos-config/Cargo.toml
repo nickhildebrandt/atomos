@@ -22,6 +22,12 @@ atomos-accounts = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # read by the one reader both sides share (Q-454).
 atomos-backup-moment = { workspace = true }
+# The boot disk's words PID 1 and the trial's generator read -- the name
+# the trial's drop-in is laid over a unit under -- written here as they
+# read them, one constant (decision 0067); and in its tests the layout of
+# a boot disk the installer writes, which a claim about the disk is held
+# to: one truth, not a fixture's copy of it (decisions 0061, 0067).
+atomos-boot-disk = { workspace = true }
 # The velocity brake's catalogue of classes and its limits (decision
 # 0097): what a project's `brake` block writes, read into the limits every
 # machine carries.
@@ -74,11 +80,6 @@ atomos-hardware = { workspace = true }
 # policy and the hosts it names -- which the threat protection never refuses
 # (roadmap M5.53): data of the one client's driver, which links no TLS.
 atomos-http-agent = { workspace = true }
-# The floor's directory, whose mark the brake's provider reads its clock
-# by (decision 0324); and the layout of a boot disk the installer writes --
-# its partitions' names and sizes (decisions 0061, 0067) -- that a claim
-# about the disk is held to: one truth, not a fixture's copy of it.
-atomos-image = { workspace = true }
 # The XDP ingress program's protections, how an interface is attached and
 # the names its units share (decision 0086), which the attachments and the
 # expectations are derived as: its definition, a leaf that links none of
@@ -154,6 +155,9 @@ atomos-tsv = { workspace = true }
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.
 atomos-vault = { workspace = true }
+# The floor's directory, whose mark the brake's provider reads its clock
+# by (decision 0324).
+atomos-version-floor = { workspace = true }
 # The reader every configuration is read with, each value with where it
 # was written (decision 0126).
 atomos-yaml = { workspace = true }

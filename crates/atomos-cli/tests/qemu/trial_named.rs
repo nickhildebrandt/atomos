@@ -105,7 +105,7 @@ fn a_version_on_trial_named_by_a_one_shot_is_the_one_systemd_boot_starts() {
     let versions = boot_images(&disk);
     let tried = versions
         .iter()
-        .filter_map(|name| atomos_init::esp::boot_count::read(name).ok())
+        .filter_map(|name| atomos_boot_disk::esp::boot_count::read(name).ok())
         .find(|named| named.stem() == older)
         .unwrap_or_else(|| panic!("the older version's UKI is not on the ESP: {versions:?}"));
     assert!(
@@ -136,9 +136,9 @@ fn laid_twice(at: &Path) -> OneShotDisk {
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
     let version = atomos_engine::manifest::version(&record)
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
-    let older = atomos_image::disk::version_name(&days_before(&version, 1));
+    let older = atomos_boot_disk::disk::version_name(&days_before(&version, 1));
     let counted = format!("{older}+3-0.efi");
-    let path = format!("{}/{counted}", atomos_image::disk::BOOT_IMAGES);
+    let path = format!("{}/{counted}", atomos_boot_disk::esp::BOOT_IMAGES);
     let disk = at.join("named.qcow2");
     around_with(
         &disk,
@@ -166,7 +166,7 @@ fn utf16(text: &str) -> Vec<u8> {
 }
 
 /// The names of the UKIs on the ESP of `disk`, the machine stopped: the
-/// files of [`atomos_image::disk::BOOT_IMAGES`] ending in `.efi`, in any
+/// files of [`atomos_boot_disk::esp::BOOT_IMAGES`] ending in `.efi`, in any
 /// case, as FAT names them.
 fn boot_images(disk: &Path) -> Vec<String> {
     let esp = atomos_image::read::esp(disk).expect("the disk's ESP");
@@ -174,7 +174,7 @@ fn boot_images(disk: &Path) -> Vec<String> {
         .iter()
         .filter_map(|(path, _)| {
             let (directory, name) = path.rsplit_once('/')?;
-            let uki = directory.eq_ignore_ascii_case(atomos_image::disk::BOOT_IMAGES)
+            let uki = directory.eq_ignore_ascii_case(atomos_boot_disk::esp::BOOT_IMAGES)
                 && Path::new(name)
                     .extension()
                     .is_some_and(|ending| ending.eq_ignore_ascii_case("efi"));

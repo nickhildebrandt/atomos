@@ -49,7 +49,7 @@ fn holding(side: OwnedFd) -> Child {
 fn leading(side: OwnedFd, made: &[&str]) -> Child {
     atomos_testkit::run::command("setsid")
         .args(made)
-        .args([PROGRAM, atomos_init::boot::HOLD_THE_CONSOLE])
+        .args([PROGRAM, atomos_boot_disk::boot::HOLD_THE_CONSOLE])
         .stdin(Stdio::from(side))
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -142,7 +142,7 @@ fn a_terminal_that_is_not_its_own_session_s_is_refused() {
     // standard input, and the controlling terminal of no session it leads.
     let (_controller, side) = a_terminal();
     let mut child = atomos_testkit::run::command(PROGRAM)
-        .arg(atomos_init::boot::HOLD_THE_CONSOLE)
+        .arg(atomos_boot_disk::boot::HOLD_THE_CONSOLE)
         .stdin(Stdio::from(side))
         .stdout(Stdio::null())
         .stderr(Stdio::piped())

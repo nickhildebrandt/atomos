@@ -20,8 +20,8 @@
 //! Checksums: the CRC32 of the GPT header, over its 92 bytes with its own
 //! field nought, and the CRC32 of its entry array, recomputed by `sealed`.
 
-use atomos_image::gpt::{self, Kind, Partition};
-use atomos_image::sector;
+use atomos_boot_disk::gpt::{self, Kind, Partition};
+use atomos_boot_disk::sector;
 
 /// One run: the bytes as the front of a disk and its end, read in each
 /// sector size a disk is laid out in (decision 0133) -- the same bytes a
@@ -54,12 +54,25 @@ fn sealed(data: &[u8], size: sector::Size) -> Vec<u8> {
     sealed
 }
 
-/// Every reading of `data` as a table of `size`-byte sectors.
+/// Every reading of `data` as a table of `size`-byte sectors: by the header
+/// and the entries it says, of any count and size, as the image reader
+/// reads a table, and as the table `atomos install --beside` edits.
 fn read_as(data: &[u8], size: sector::Size) {
+    let one = usize::try_from(size.bytes()).unwrap_or(usize::MAX);
+    if let Ok(header) = gpt::header(data.get(one..).unwrap_or_default()) {
+        let start = header.entries_at.saturating_mul(size.bytes());
+        if let (Ok(start), Ok(length)) = (
+            usize::try_from(start),
+            usize::try_from(header.array_length()),
+        ) {
+            if let Some(array) = data.get(start..start.saturating_add(length)) {
+                let _ = header.partitions(array);
+            }
+        }
+    }
     let Ok(found) = gpt::read(data, size) else {
         return;
     };
-    let one = usize::try_from(size.bytes()).unwrap_or(usize::MAX);
     for held in found.held() {
         let _ = (held.extent.sectors(), held.extent.end());
     }

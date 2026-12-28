@@ -343,7 +343,7 @@ pub(crate) fn entries_of(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
 /// The archive a test image `tested` holds after the initrd of the image it
 /// was made from, `shipped`: the test's layer.
 pub(crate) fn layer_of(shipped: &[u8], tested: &[u8]) -> Vec<u8> {
-    use atomos_image::uki::{Section, carried};
+    use atomos_boot_disk::uki::{Section, carried};
     let alone = carried(shipped, Section::Initrd).expect("an initrd").len();
     carried(tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
 }

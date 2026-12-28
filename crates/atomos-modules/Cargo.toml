@@ -93,6 +93,11 @@ atomos-archive-decoder = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # which the snapshots' program names them by (Q-454).
 atomos-backup-moment = { workspace = true }
+# The boot disk's formats, read and written as the machine reads them:
+# the partition table, the layout and its slots, the ESP's files, the
+# variables of systemd-boot, the verified root and the UKI's sections
+# (repo-structure R1).
+atomos-boot-disk = { workspace = true }
 # The velocity brake's clock the updater's units read for its writer: where
 # it is kept, and the commands that read it (decision 0097) -- one format
 # between the units and the program.
@@ -228,6 +233,9 @@ atomos-unbound-control = { workspace = true }
 # the host authority's key and the keys it revoked, written as
 # atomos-vault's `ssh` module reads them.
 atomos-vault = { workspace = true }
+# The minimum version the TPM holds and the last version marked good
+# (decision 0078): the counter, its Name and the commands of tpm2-tools.
+atomos-version-floor = { workspace = true }
 # The interface of the broker that wakes the machine for a person's alarm
 # (decision 0138): where its socket is and the alarm service's unit, which
 # the desktop's units name -- one place for the broker, the service and
