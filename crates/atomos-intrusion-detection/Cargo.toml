@@ -43,6 +43,9 @@ atomos-confinement = { workspace = true }
 atomos-dhcp = { workspace = true }
 # An error said with every cause under it (section 5d rule 39).
 atomos-error = { workspace = true }
+# A client's and a server's card, written as the one hardware address of
+# the workspace (roadmap M3.339): a leaf.
+atomos-hardware-address = { workspace = true }
 # A network's prefixes, in the one vocabulary of an address's prefix
 # (decision 0364).
 atomos-ip-address = { workspace = true }

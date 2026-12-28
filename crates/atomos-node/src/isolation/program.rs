@@ -27,6 +27,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
+use atomos_hardware_address::HardwareAddress;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::{Field, Personal};
@@ -35,7 +36,7 @@ use atomos_journal::message::{NETWORK, PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
 use atomos_journal::notify::{Supervisor, Systemd, Watch};
 use atomos_syscall_process::Errno;
 
-use super::evidence::{self, Change, Findings, HardwareAddress};
+use super::evidence::{self, Change, Findings};
 use super::kernel::{self, Announcements};
 use super::settings::{self, Kept, Settings};
 use crate::program::{BEAT, say, waited};
@@ -450,6 +451,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr};
     use std::time::{Duration, Instant};
 
+    use atomos_hardware_address::HardwareAddress;
     use atomos_journal::notify::{ALIVE, RESTING, Told};
     use atomos_netlink::route::KernelNeighbour;
     use atomos_netlink::route::NeighbourState;
@@ -458,7 +460,7 @@ mod tests {
     use super::{
         BEAT, Kernel, Machine, Observer, Started, observe_isolation, observed, said_of, serve,
     };
-    use crate::isolation::evidence::{Change, HardwareAddress, Leak};
+    use crate::isolation::evidence::{Change, Leak};
     use crate::isolation::kernel;
     use crate::isolation::settings::{Kept, Settings};
 
@@ -771,8 +773,8 @@ mod tests {
                 network: "lan".to_owned(),
                 leak: Leak {
                     peer: IpAddr::V4(Ipv4Addr::new(192, 168, 10, 23)),
-                    hardware: HardwareAddress(vec![2, 0, 0, 0, 0, 23]),
-                    provider: [HardwareAddress(vec![2, 0, 0, 0, 0, 1])].into(),
+                    hardware: HardwareAddress([2, 0, 0, 0, 0, 23]),
+                    provider: [HardwareAddress([2, 0, 0, 0, 0, 1])].into(),
                     peers,
                 },
             };
