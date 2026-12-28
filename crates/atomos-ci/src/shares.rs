@@ -5,7 +5,8 @@
 //! xtask shares`, which the coverage stage's machines start.
 //!
 //! Each measured machine counts onto a share of its own, an ext4 file
-//! system in a file (`<shares>/<name>.ext4`, `atomos_testkit::measured`).
+//! system in a file (`<shares>/<name>.ext4`), a copy of the run's blank
+//! (`atomos_qemu::share`).
 //! `debugfs` reads it as the machine left it -- no kernel here mounts it,
 //! and there is no journal to replay -- and each record is copied into the
 //! run as `machine-<name>-<record>`, beside the host's, where
