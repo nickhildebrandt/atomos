@@ -38,9 +38,23 @@ dynamically, one copy of each library ([CONTRIBUTING.md §3](../../CONTRIBUTING.
 
 A pin lists every path a component lays. A file is listed with its mode
 and SHA-256, and a link with its target. The paths are sorted and each
-appears once, and none leads out of the sysroot. The reader is strict, and
-a fuzz target (`read_sysroot_pin`) holds it to that. The pin is written by
-`cargo xtask sysroot pin` and never edited by hand.
+appears once, and none leads out of the sysroot. Before them, after the
+component's line, the pin names the step key the build facility built the
+component under: the address its result is kept under in the store, a
+digest of everything it is built from -- the recipe's module and the code
+it reaches, the release, its source and switches, its environment's
+packages:
+
+```text
+component openzfs 2.4.5
+key <64 hexadecimal digits>
+file usr/include/libzfs/libzfs.h 0644 <64 hexadecimal digits>
+link usr/lib/x86_64-linux-gnu/libzfs.so libzfs.so.7.0.0
+```
+
+The reader is strict, and a fuzz target (`read_sysroot_pin`) holds it to
+that. The pin is written by `cargo xtask sysroot pin` and never edited by
+hand.
 
 The environments the components are built in are pinned too, by
 `ci/sysroot.lock`. That file is a lock list like a project's: the archive's
@@ -86,8 +100,20 @@ taken from this user's store, `$XDG_CACHE_HOME/atomos` (the one `atomos
 build` keeps its results in), or built there in the build sandbox: a
 store is needed only then. OpenZFS's userland took 1 min 47 s to 2 min
 cold. Whatever is built is held
-to the pins before anything is written: a different build is refused,
-naming the first file that differs, and the sysroot already laid is kept.
+to the pins before anything is written, and a different build is refused
+for what it is; the sysroot already laid is kept. Different bytes made
+under the pin's own step key are a build that is not reproducible: the
+refusal names the first file that differs, says so, and says that the
+recipe needs mending before it is pinned anew. Different bytes made under
+another key mean that the recipe, the code of its module included, has
+changed since the pin was made: the pin is of an older recipe, and the
+refusal names both keys and says that `cargo xtask sysroot pin` makes it
+anew. The pin's own bytes made under another key are laid: the key moves
+with every change of the code the recipe's module reaches, a moved
+comment included, and the bytes only with what the build reads. So a
+build that is not reproducible is told as such only under the pin's own
+key: on a machine whose store keeps that key's result, or from a checkout
+of the pin's own commit.
 A new sysroot is written beside the old one and checked; then the old one
 is moved aside, the new one renamed into its place, and the old one
 removed. One laying runs at a time: a second waits on the first's lock,

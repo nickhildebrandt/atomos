@@ -1,5 +1,6 @@
 # a pin
 component openzfs 2.4.5
+key 1111111111111111111111111111111111111111111111111111111111111111
 file usr/include/libzfs/libzfs.h 0644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 link usr/lib/x86_64-linux-gnu/libzfs.so libzfs.so.7.0.0
 file usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0 0755 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

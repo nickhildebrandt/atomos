@@ -15,12 +15,16 @@
 //!   key, and built otherwise, in an environment held to the lock list
 //!   [`LOCK`]. What it made of the sysroot's paths
 //!   (`atomos_sysroot::is_development`) is held to the pin, and the sysroot
-//!   laid whole.
+//!   laid whole; other bytes than the pin's are refused, under another step
+//!   key than the pin's as a pin of an older recipe, under its own as a
+//!   build that is not reproducible (`atomos_sysroot::laid::lay`).
 //! - **Pinned** (`cargo xtask sysroot pin`): every component built against
 //!   the lock list's state of the archive -- the archive as it is now where
 //!   the list has none, or a component no environment of it -- and the lock
-//!   list and every component's pin written from what was laid and made:
-//!   their diff is the review.
+//!   list and every component's pin written from what was laid and made,
+//!   the pin with the step key it was built under: their diff is the
+//!   review. The pins it replaces are not read, so that a pin of a format
+//!   or recipe of before is made anew.
 //!
 //! Each component has its own recipe, pin, key and environment, named
 //! `sysroot-<component>` in the lock list: a component added builds that
@@ -217,6 +221,8 @@ pub(crate) fn lay(
         return Ok(false);
     }
     let lock = read_lock(workspace)?;
+    // Each component's result, with the step key it was made under: one
+    // carried over is the pin's own, laid under its key.
     let mut made = Vec::with_capacity(components.len());
     for ((component, pin), stale) in components.into_iter().zip(pins).zip(stale) {
         let Some(stale) = stale else {
@@ -224,7 +230,7 @@ pub(crate) fn lay(
                 "{} {}: carried over as it is laid",
                 component.name, component.release
             ));
-            made.push(laid::taken(root, pin).map_err(laid::Unlaid::from)?);
+            made.push((laid::taken(root, pin).map_err(laid::Unlaid::from)?, pin.key));
             continue;
         };
         output.note(&format!(
@@ -239,12 +245,19 @@ pub(crate) fn lay(
         };
         let built = built(&locking, component, with)?;
         said(component, &built.made, output);
-        made.push(development(component.name, &built.made.tree)?);
+        made.push((
+            development(component.name, &built.made.tree)?,
+            built.made.address,
+        ));
     }
     let laying: Vec<Made<'_>> = pins
         .iter()
         .zip(&made)
-        .map(|(pin, made)| Made { pin, made })
+        .map(|(pin, (made, key))| Made {
+            pin,
+            made,
+            key: *key,
+        })
         .collect();
     laid::lay(root, &laying)?;
     output.note(&format!("laid the sysroot at {}", root.display()));
@@ -295,7 +308,12 @@ pub(crate) fn pin(
             .iter()
             .map(|(path, content)| (path.clone(), content.entry()))
             .collect();
-        let pin = Pin::new(component.name, component.release, entries);
+        let pin = Pin::new(
+            component.name,
+            component.release,
+            built.made.address,
+            entries,
+        );
         // What every build script reads back: a pin past the reader's
         // bounds would stop them all.
         atomos_sysroot::pin::read(&pin.text()).map_err(|source| {
@@ -310,7 +328,11 @@ pub(crate) fn pin(
     let laying: Vec<Made<'_>> = pins
         .iter()
         .zip(&made)
-        .map(|(pin, made)| Made { pin, made })
+        .map(|(pin, made)| Made {
+            pin,
+            made,
+            key: pin.key,
+        })
         .collect();
     laid::lay(root, &laying)?;
     for pin in &pins {
@@ -319,9 +341,10 @@ pub(crate) fn pin(
             &pin.text(),
         )?;
         output.note(&format!(
-            "pinned {} {}: {} paths",
+            "pinned {} {} under {}: {} paths",
             pin.component,
             pin.version,
+            hex::encode(pin.key),
             pin.entries.len()
         ));
     }
@@ -492,9 +515,17 @@ mod tests {
     /// The module the stand-in recipe's refusals name.
     const RECIPE: ModuleId = ModuleId::new("recipe");
 
+    /// The step key the stand-in recipes make their results under.
+    const KEY: [u8; 32] = [1; 32];
+
     /// The stand-in recipe: its environment, the test archive's root, said
-    /// installed by dpkg's database and held to; and `tree`.
+    /// installed by dpkg's database and held to; and `tree`, under [`KEY`].
     fn recipe(facility: &dyn Facility, tree: Rootfs) -> Result<Kept, Refused> {
+        keyed(facility, tree, KEY)
+    }
+
+    /// The stand-in recipe, making `tree` under the step key `address`.
+    fn keyed(facility: &dyn Facility, tree: Rootfs, address: [u8; 32]) -> Result<Kept, Refused> {
         let refused = |refusal| Refused::sandboxed(RECIPE, "laying", refusal);
         let packages = facility.packages(&[]).map_err(refused)?;
         let status = packages
@@ -515,7 +546,7 @@ mod tests {
         facility.kept_environment((&[], &[(RECIPE, [1; 32])]), &laying)?;
         Ok(Kept {
             tree,
-            address: [1; 32],
+            address,
             made: Made::Built,
         })
     }
@@ -525,9 +556,20 @@ mod tests {
         recipe(facility, zfs(b"\x7fELF libzfs"))
     }
 
-    /// OpenZFS making another build of it.
+    /// OpenZFS making another build of it under the same key.
     fn another(facility: &dyn Facility) -> Result<Kept, Refused> {
         recipe(facility, zfs(b"\x7fELF another"))
+    }
+
+    /// OpenZFS made by a newer recipe: other bytes, under another key.
+    fn newer(facility: &dyn Facility) -> Result<Kept, Refused> {
+        keyed(facility, zfs(b"\x7fELF newer"), [2; 32])
+    }
+
+    /// OpenZFS made under another key, as a moved epoch makes it: the
+    /// pinned bytes.
+    fn moved(facility: &dyn Facility) -> Result<Kept, Refused> {
+        keyed(facility, zfs(b"\x7fELF libzfs"), [2; 32])
     }
 
     /// A second component, a library of its own.
@@ -641,8 +683,9 @@ mod tests {
         let (workspace, root, store, pins) = pinned(directory.path(), &registry);
         let [zfs, own] = &pins;
         assert_eq!(
-            (zfs.component.as_str(), zfs.version.as_str()),
-            ("openzfs", atomos_modules::zfs::VERSION)
+            (zfs.component.as_str(), zfs.version.as_str(), zfs.key),
+            ("openzfs", atomos_modules::zfs::VERSION, KEY),
+            "the pin names the step key its result was made under"
         );
         assert_eq!(
             zfs.entries.keys().collect::<Vec<_>>(),
@@ -685,8 +728,11 @@ mod tests {
     fn a_component_laid_as_its_pin_is_carried_over_and_only_the_others_are_built() {
         // Requirement: a further component builds nothing already laid
         // (zfssysroot, item 4), and only a component to build needs a
-        // store. Technique: one byte of OpenZFS changed, and the other
-        // component's recipe refusing; then faults of the facility. Oracle:
+        // store; a result other than the pin is refused for its cause
+        // (roadmap M24.8). Technique: one byte of OpenZFS changed, and the
+        // other component's recipe refusing; then faults of the facility:
+        // other bytes under the pin's step key and under another, a
+        // refusing recipe, and the pin's bytes under another key. Oracle:
         // the pins, and the error's kind.
         let directory = tempfile::tempdir().expect("a directory");
         let (registry, output) = (registry(true), Output::new(false));
@@ -716,7 +762,9 @@ mod tests {
         );
         as_pinned(&root, &pins);
 
-        // Another build than the pinned one is never laid.
+        // Another build than the pinned one is never laid: under the pin's
+        // key, not reproducible; under another, of a newer recipe -- and the
+        // pinned bytes under another key are laid (below).
         std::fs::remove_dir_all(&root).expect("taken away");
         let extra_s = Component {
             recipe: &extra,
@@ -731,6 +779,20 @@ mod tests {
                 &output
             ),
             Err(Error::Laid(laid::Unlaid::Differs { .. }))
+        ));
+        let renewed = [openzfs(&newer), extra_s];
+        assert!(matches!(
+            lay(
+                (&workspace, &root),
+                &pins,
+                &with(&store, &registry, &renewed),
+                &output
+            ),
+            Err(Error::Laid(laid::Unlaid::Recipe {
+                pinned: KEY,
+                built: [2, ..],
+                ..
+            }))
         ));
         // A recipe's refusal, said as the component's.
         let refusals = [openzfs(&refusing), extra_s];
@@ -748,6 +810,17 @@ mod tests {
                 && said.contains("the compiler is gone"),
             "{said}"
         );
+        let epoch = [openzfs(&moved), extra_s];
+        assert!(
+            lay(
+                (&workspace, &root),
+                &pins,
+                &with(&store, &registry, &epoch),
+                &output
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        );
+        as_pinned(&root, &pins);
     }
 
     #[test]
@@ -766,6 +839,7 @@ mod tests {
         let pins = [Pin::new(
             "openzfs",
             atomos_modules::zfs::VERSION,
+            KEY,
             BTreeMap::new(),
         )];
         // No lock list to be held to.
@@ -851,7 +925,7 @@ mod tests {
             }))
         ));
         // A pin of another release.
-        let older = [Pin::new("openzfs", "2.4.4", BTreeMap::new())];
+        let older = [Pin::new("openzfs", "2.4.4", KEY, BTreeMap::new())];
         assert!(matches!(
             lay((&workspace, &root), &older, &making, &output),
             Err(Error::Release { .. })

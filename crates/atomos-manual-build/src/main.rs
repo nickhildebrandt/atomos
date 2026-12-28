@@ -777,11 +777,13 @@ fn sysroot_task(
         components: &components,
     };
     let root = sysroot::named()?;
-    let pins = atomos_sysroot::components().map_err(sysroot::Error::from)?;
     match what {
         SysrootTask::Lay => {
+            let pins = atomos_sysroot::components().map_err(sysroot::Error::from)?;
             sysroot::lay((&workspace, &root), &pins, &with, output)?;
         }
+        // The pins it replaces are not read: a pin of a format of before is
+        // made anew, not refused.
         SysrootTask::Pin => sysroot::pin(&workspace, &root, &with, output)?,
     }
     Ok(())

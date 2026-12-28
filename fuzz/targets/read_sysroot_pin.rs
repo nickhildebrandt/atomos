@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A pin of a component of atomos's sysroot (roadmap M24.8, §7: every
-//! parser boundary): the paths, modes, hashes and links a component lays,
-//! which every build script that links against the sysroot reads. Whatever
-//! the bytes are, the reader refuses them or reads a pin -- never a crash
-//! -- and a pin read names no path out of the sysroot, and is written and
-//! read back as itself.
+//! parser boundary): the step key a component was built under and the
+//! paths, modes, hashes and links it lays, which every build script that
+//! links against the sysroot reads. Whatever the bytes are, the reader
+//! refuses them or reads a pin -- never a crash -- and a pin read names no
+//! path out of the sysroot, and is written and read back as itself.
 //!
 //! Checksums: none.
 

@@ -2,6 +2,7 @@
 # SHA-256, and every link. Written by `cargo xtask sysroot pin` from the
 # build facility's result; not edited by hand.
 component openzfs 2.4.5
+key 613bef59320cbe73791c54c9bc5dea129dbbe17de5413a73d60057be113c226f
 file usr/include/libspl/assert.h 0644 648fb31a94b350930c21b76d1d42832414af68d5103f85424b1ee3a1f8dd0afc
 file usr/include/libspl/atomic.h 0644 c7221fbb608c3783db16588de96d7daf75683c5b7d49861adc7e13d6c512fd4e
 file usr/include/libspl/libgen.h 0644 dc2765104fc5e1269a4b4291837b19cf94c9cb920be4784d1af77df55f7be562
@@ -236,22 +237,22 @@ file usr/include/libzfs/zfs_prop.h 0644 e94dcfdedc829f8f5328d688f40f8a53408985bc
 file usr/include/libzfs/zfs_valstr.h 0644 02b62473055e3838bbe1a92546c5eb8a4fbee5ba4bdced5a5326072581cf58a9
 link usr/lib/x86_64-linux-gnu/libnvpair.so libnvpair.so.3.1.0
 link usr/lib/x86_64-linux-gnu/libnvpair.so.3 libnvpair.so.3.1.0
-file usr/lib/x86_64-linux-gnu/libnvpair.so.3.1.0 0755 740118629000cad2918457881488a7fc91e4ae5190da512b6e748c099ffb5dbf
+file usr/lib/x86_64-linux-gnu/libnvpair.so.3.1.0 0755 add77fec2eab348544513216914778bcfb289cfae0cb7d7eca69cac9c0d44e50
 link usr/lib/x86_64-linux-gnu/libuutil.so libuutil.so.3.0.0
 link usr/lib/x86_64-linux-gnu/libuutil.so.3 libuutil.so.3.0.0
-file usr/lib/x86_64-linux-gnu/libuutil.so.3.0.0 0755 2d229d02c9c274af4b58c1ac450b2be8860580996c748d4a59c5174281d4465b
+file usr/lib/x86_64-linux-gnu/libuutil.so.3.0.0 0755 b0d4186891bfd03fc3a51de22fa5b7d9352f36c338a403818fddc388224746bb
 link usr/lib/x86_64-linux-gnu/libzfs.so libzfs.so.7.0.0
 link usr/lib/x86_64-linux-gnu/libzfs.so.7 libzfs.so.7.0.0
-file usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0 0755 b8750812883e767386fe6f67b4f0e742edeba4936d3f3e5e0aed49900c490bea
+file usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0 0755 92cc6f33de8f5bb147898159352fc058d9dac4a6dae1e7f6ac5e8549e0e26946
 link usr/lib/x86_64-linux-gnu/libzfs_core.so libzfs_core.so.3.0.0
 link usr/lib/x86_64-linux-gnu/libzfs_core.so.3 libzfs_core.so.3.0.0
-file usr/lib/x86_64-linux-gnu/libzfs_core.so.3.0.0 0755 76b492886207d5674a5478eff3013a014f65fc3b7756654974338baeeb89b71c
+file usr/lib/x86_64-linux-gnu/libzfs_core.so.3.0.0 0755 484582de35089af2787fd7e6ad8b0c340eebaa971f47bf557cd071642145b30f
 link usr/lib/x86_64-linux-gnu/libzfsbootenv.so libzfsbootenv.so.1.0.0
 link usr/lib/x86_64-linux-gnu/libzfsbootenv.so.1 libzfsbootenv.so.1.0.0
-file usr/lib/x86_64-linux-gnu/libzfsbootenv.so.1.0.0 0755 b21dae9598a218c5846231885f75303fe03b781d6658f66d4b7e61d85ea6e984
+file usr/lib/x86_64-linux-gnu/libzfsbootenv.so.1.0.0 0755 b379d32a19bd8deabe2e30ebf8dc642344a955a4394155e88bae75d362fbd00b
 link usr/lib/x86_64-linux-gnu/libzpool.so libzpool.so.7.0.0
 link usr/lib/x86_64-linux-gnu/libzpool.so.7 libzpool.so.7.0.0
-file usr/lib/x86_64-linux-gnu/libzpool.so.7.0.0 0755 5d61d804699b5c8b754297bd5068a8eb43f1c27f3070a61d0515c73eb5715bd5
+file usr/lib/x86_64-linux-gnu/libzpool.so.7.0.0 0755 b0fc4c669239d02827b3b4c41a8b0e565a62cf6d1035d12e8b428e4d5c960a8a
 file usr/lib/x86_64-linux-gnu/pkgconfig/libzfs.pc 0644 2098fe457ab80d2cc6bf596bab6a61ce5a0fbf10a43fea8d9b1fa2f345e690cf
 file usr/lib/x86_64-linux-gnu/pkgconfig/libzfs_core.pc 0644 7590b715375bb916442fc9572731de7dba51a9aed3c9634a9bfc22153dafea2d
 file usr/lib/x86_64-linux-gnu/pkgconfig/libzfsbootenv.pc 0644 fa8fdde7e6d5bc7298e6dc6046f5e6d41db1672ba9f22b41b21e6c286813f87b

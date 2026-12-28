@@ -10,6 +10,20 @@
 //! a build script only ever points the linker at the libraries the pins
 //! name ([`crate::link`]).
 //!
+//! **Its pin's bytes, the cause of others told.** A component is laid only
+//! where the facility made exactly the pin's bytes. Where it made others,
+//! the step key it built under tells why: under the pin's own key, the
+//! build is not reproducible, a verdict only one key can give; under
+//! another, the recipe -- the code of its module included -- changed since
+//! the pin was made, the pin is of an older recipe, and `cargo xtask
+//! sysroot pin` makes it anew. The pin's bytes made under another key are
+//! laid: the key moves with every change of the code the recipe's module
+//! reaches -- its epoch, a moved comment included -- and the bytes only
+//! with what the build reads. A build that is not reproducible under a key
+//! other than the pin's is told only where a build under the pin's own key
+//! is held to it, a machine whose store keeps that key's result or a
+//! checkout of the pin's own commit.
+//!
 //! **Laid whole.** [`lay`] writes every component into a directory beside
 //! the sysroot, holds it to the pins there, and only then moves the old
 //! sysroot aside, renames the new one into its place and takes the old one
@@ -101,17 +115,42 @@ pub enum Stale {
 /// Why a sysroot was not laid.
 #[derive(Debug, thiserror::Error)]
 pub enum Unlaid {
-    /// The facility made nothing at a path a pin names.
-    #[error("the facility's {component} has nothing at {path}, which its pin names")]
+    /// The facility made the component otherwise than its pin names, under
+    /// another step key than the pin's: the pin is of an older recipe.
+    #[error(
+        "the pin of {component} is of an older recipe: it was built under the step key {}, and the \
+         facility builds it under {} now; `cargo xtask sysroot pin` makes it anew",
+        hex::encode(.pinned),
+        hex::encode(.built)
+    )]
+    Recipe {
+        /// The component.
+        component: String,
+        /// The step key the pin names.
+        pinned: [u8; 32],
+        /// The step key the facility built it under.
+        built: [u8; 32],
+    },
+    /// The facility made nothing at a path a pin names, under the pin's
+    /// own step key: its build is not reproducible.
+    #[error(
+        "the facility's {component}, built under its pin's own step key, has nothing at {path}, \
+         which its pin names: its build is not reproducible, and its recipe needs mending before \
+         it is pinned anew"
+    )]
     Lacking {
         /// The component.
         component: String,
         /// The path.
         path: String,
     },
-    /// The facility made something else than the pin names: its build is
-    /// not the pinned one.
-    #[error("the facility's {component} has {made} at {path}, where its pin names {pinned}")]
+    /// The facility made something else than the pin names under the
+    /// pin's own step key: its build is not reproducible.
+    #[error(
+        "the facility's {component}, built under its pin's own step key, has {made} at {path}, \
+         where its pin names {pinned}: its build is not reproducible, and its recipe needs mending \
+         before it is pinned anew"
+    )]
     Differs {
         /// The component.
         component: String,
@@ -122,8 +161,13 @@ pub enum Unlaid {
         /// What the pin names.
         pinned: String,
     },
-    /// The facility made more than the pin names of the sysroot's paths.
-    #[error("the facility's {component} has {path}, which its pin does not name")]
+    /// The facility made more than the pin names of the sysroot's paths,
+    /// under the pin's own step key: its build is not reproducible.
+    #[error(
+        "the facility's {component}, built under its pin's own step key, has {path}, which its pin \
+         does not name: its build is not reproducible, and its recipe needs mending before it is \
+         pinned anew"
+    )]
     Unpinned {
         /// The component.
         component: String,
@@ -244,15 +288,18 @@ fn said(entry: &Entry) -> String {
     }
 }
 
-/// One component, as [`lay`] takes it: its pin, and what the facility made
-/// of each path of the sysroot -- every path [`crate::is_development`]
-/// takes of its result.
+/// One component, as [`lay`] takes it: its pin, what the facility made of
+/// each path of the sysroot -- every path [`crate::is_development`] takes
+/// of its result -- and the step key it made it under.
 #[derive(Debug, Clone, Copy)]
 pub struct Made<'a> {
     /// The pin.
     pub pin: &'a Pin,
     /// What the facility made.
     pub made: &'a std::collections::BTreeMap<String, Content>,
+    /// The step key the facility made it under: the content address its
+    /// result is kept under in the store.
+    pub key: [u8; 32],
 }
 
 /// The sysroot at `root` laid whole from `components`: each made exactly
@@ -263,11 +310,12 @@ pub struct Made<'a> {
 ///
 /// # Errors
 ///
-/// [`Unlaid`]: a component made otherwise than pinned, or a file that
-/// could not be written or taken away.
+/// [`Unlaid`]: a component made otherwise than pinned -- under another
+/// step key than its pin's, [`Unlaid::Recipe`] -- or a file that could not
+/// be written or taken away.
 pub fn lay(root: &Path, components: &[Made<'_>]) -> Result<(), Unlaid> {
-    for Made { pin, made } in components {
-        agrees(pin, made)?;
+    for component in components {
+        agrees(component)?;
     }
     let beside = |suffix: &str| {
         let mut name = root.as_os_str().to_owned();
@@ -286,7 +334,7 @@ pub fn lay(root: &Path, components: &[Made<'_>]) -> Result<(), Unlaid> {
     let _held =
         atomos_syscall_process::locked::Locked::exclusive(lock).map_err(unwritten(&guard))?;
     atomos_removal::taken_away(&part)?;
-    for Made { pin, made } in components {
+    for Made { pin, made, .. } in components {
         for path in pin.entries.keys() {
             let at = part.join(path);
             made.get(path)
@@ -313,9 +361,25 @@ fn unwritten(path: &Path) -> impl FnOnce(std::io::Error) -> Unlaid + '_ {
     }
 }
 
-/// Whether `made` is exactly what `pin` names: every path there as named,
-/// and no other.
-fn agrees(pin: &Pin, made: &std::collections::BTreeMap<String, Content>) -> Result<(), Unlaid> {
+/// Whether `made` is exactly what `pin` names, every path there as named
+/// and no other: where not, under another step key than the pin's, a pin
+/// of an older recipe, and under its own, the first path that is not.
+fn agrees(&Made { pin, made, key }: &Made<'_>) -> Result<(), Unlaid> {
+    as_pinned(pin, made).map_err(|unlaid| {
+        if key == pin.key {
+            unlaid
+        } else {
+            Unlaid::Recipe {
+                component: pin.component.clone(),
+                pinned: pin.key,
+                built: key,
+            }
+        }
+    })
+}
+
+/// Whether `made` is every path `pin` names, as named, and no other.
+fn as_pinned(pin: &Pin, made: &std::collections::BTreeMap<String, Content>) -> Result<(), Unlaid> {
     for (path, pinned) in &pin.entries {
         let content = made.get(path).ok_or_else(|| Unlaid::Lacking {
             component: pin.component.clone(),
@@ -367,6 +431,9 @@ mod tests {
     use super::{Content, Made, Stale, Unlaid, check, lay, taken};
     use crate::pin::Pin;
 
+    /// The step key the test's component is built under.
+    const KEY: [u8; 32] = [0x2a; 32];
+
     /// What the facility made of a component of two files and a link.
     fn made() -> BTreeMap<String, Content> {
         BTreeMap::from([
@@ -397,7 +464,7 @@ mod tests {
             .iter()
             .map(|(path, content)| (path.clone(), content.entry()))
             .collect();
-        Pin::new("openzfs", "2.4.5", entries)
+        Pin::new("openzfs", "2.4.5", KEY, entries)
     }
 
     /// A sysroot laid from [`made`], in a directory of its own.
@@ -411,6 +478,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &made,
+                key: KEY,
             }],
         )
         .expect("laid");
@@ -516,6 +584,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &other,
+                key: KEY,
             }],
         )
         .expect_err("refused");
@@ -528,6 +597,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &lacking,
+                key: KEY,
             }],
         )
         .expect_err("refused");
@@ -543,6 +613,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &more,
+                key: KEY,
             }],
         )
         .expect_err("refused");
@@ -557,6 +628,148 @@ mod tests {
     }
 
     #[test]
+    fn other_bytes_under_another_step_key_are_refused_as_of_an_older_recipe() {
+        // Requirement: laid by content key, verified (zfssysroot, item 1):
+        // a pin made under an older recipe is told from a build that is not
+        // reproducible (roadmap M24.8). Technique: a decision table over
+        // the key and the bytes, under another step key: the pin's bytes,
+        // one byte changed, a path lacking. Oracle: the pin's bytes laid
+        // whatever the key; otherwise the pin's key and the key built
+        // under, both named, and the command that pins anew, the earlier
+        // sysroot as it was.
+        let (_directory, root, pin) = laid();
+        let newer = [0x3b; 32];
+        let made = made();
+        lay(
+            &root,
+            &[Made {
+                pin: &pin,
+                made: &made,
+                key: newer,
+            }],
+        )
+        .expect("the pin's bytes, laid under another key");
+        check(&root, &pin).expect("as pinned");
+
+        let mut other = made.clone();
+        other.insert(
+            "usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0".to_owned(),
+            Content::File {
+                bytes: b"\x7fELF newer".to_vec(),
+                mode: 0o755,
+            },
+        );
+        let mut lacking = made.clone();
+        lacking.remove("usr/include/libzfs/libzfs.h");
+        for made in [other, lacking] {
+            let refused = lay(
+                &root,
+                &[Made {
+                    pin: &pin,
+                    made: &made,
+                    key: newer,
+                }],
+            )
+            .expect_err("refused");
+            assert!(
+                matches!(&refused, Unlaid::Recipe { component, pinned, built }
+                    if component == "openzfs" && *pinned == KEY && *built == newer),
+                "{refused:?}"
+            );
+            assert_eq!(
+                refused.to_string(),
+                format!(
+                    "the pin of openzfs is of an older recipe: it was built under the step key \
+                     {}, and the facility builds it under {} now; `cargo xtask sysroot pin` \
+                     makes it anew",
+                    "2a".repeat(32),
+                    "3b".repeat(32)
+                )
+            );
+            check(&root, &pin).expect("the old sysroot as it was");
+        }
+    }
+
+    #[test]
+    fn other_bytes_under_the_pin_s_own_step_key_are_refused_as_not_reproducible() {
+        // Requirement: laid by content key, verified (zfssysroot, item 1):
+        // a build that is not reproducible is told from a pin of an older
+        // recipe (roadmap M24.8). Technique: one case per way a result is
+        // other than its pin -- a byte of a library changed, a path lacking,
+        // a path more -- each made under the pin's own step key. Oracle:
+        // the path, both modes and digests, and the sentence that the build
+        // is not reproducible, with its remedy; the earlier sysroot as it
+        // was.
+        let (_directory, root, pin) = laid();
+        let library = "usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0";
+        let header = "usr/include/libzfs/libzfs.h";
+        let digest = |bytes: &[u8]| hex::encode(atomos_cryptography::digest::content(bytes));
+        let remedy = "its build is not reproducible, and its recipe needs mending before it is \
+                      pinned anew";
+        let mut other = made();
+        other.insert(
+            library.to_owned(),
+            Content::File {
+                bytes: b"\x7fELF libzfX".to_vec(),
+                mode: 0o755,
+            },
+        );
+        let mut lacking = made();
+        lacking.remove(header);
+        let mut more = made();
+        more.insert(
+            "usr/include/libzfs/more.h".to_owned(),
+            Content::Link("x".to_owned()),
+        );
+        let cases = [
+            (
+                other,
+                format!(
+                    "the facility's openzfs, built under its pin's own step key, has a file of \
+                     mode 0755 and SHA-256 {} at {library}, where its pin names a file of mode \
+                     0755 and SHA-256 {}: {remedy}",
+                    digest(b"\x7fELF libzfX"),
+                    digest(b"\x7fELF libzfs")
+                ),
+            ),
+            (
+                lacking,
+                format!(
+                    "the facility's openzfs, built under its pin's own step key, has nothing at \
+                     {header}, which its pin names: {remedy}"
+                ),
+            ),
+            (
+                more,
+                format!(
+                    "the facility's openzfs, built under its pin's own step key, has \
+                     usr/include/libzfs/more.h, which its pin does not name: {remedy}"
+                ),
+            ),
+        ];
+        for (made, said) in cases {
+            let refused = lay(
+                &root,
+                &[Made {
+                    pin: &pin,
+                    made: &made,
+                    key: KEY,
+                }],
+            )
+            .expect_err("refused");
+            assert!(
+                matches!(
+                    &refused,
+                    Unlaid::Differs { .. } | Unlaid::Lacking { .. } | Unlaid::Unpinned { .. }
+                ),
+                "{refused:?}"
+            );
+            assert_eq!(refused.to_string(), said);
+            check(&root, &pin).expect("the old sysroot as it was");
+        }
+    }
+
+    #[test]
     fn a_new_laying_replaces_the_old_sysroot_whole() {
         // Requirement: a sysroot is the pins' or absent. Technique: lay
         // over a sysroot holding a file no pin names. Oracle: the pins.
@@ -568,6 +781,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &made,
+                key: KEY,
             }],
         )
         .expect("laid again");
@@ -595,6 +809,7 @@ mod tests {
             &[Made {
                 pin: &nested_pin,
                 made: &nested,
+                key: KEY,
             }],
         )
         .expect_err("refused");
@@ -648,6 +863,7 @@ mod tests {
                     &[Made {
                         pin: &pin,
                         made: &made,
+                        key: KEY,
                     }],
                 )
             });

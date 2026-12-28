@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A component's pin: every file and link it lays into the sysroot, each
-//! file by its mode and SHA-256, and the release it is of.
+//! file by its mode and SHA-256, the release it is of, and the step key the
+//! build facility built it under.
 //!
 //! The file is plain text, a fact a line, in one order -- the component's
-//! line, then its entries by path -- so that a change of what is pinned is a
-//! change of its lines and nothing else:
+//! line, the key's, then its entries by path -- so that a change of what is
+//! pinned is a change of its lines and nothing else:
 //!
 //! ```text
 //! component openzfs 2.4.5
+//! key <64 hexadecimal digits>
 //! file usr/include/libzfs/libzfs.h 0644 <64 hexadecimal digits>
 //! link usr/lib/x86_64-linux-gnu/libzfs.so libzfs.so.7.0.0
 //! ```
+//!
+//! The key is the content address the facility keeps the recipe's result
+//! under, a digest of everything the result is built from -- the recipe's
+//! module and the code it reaches (its epoch), the release, its source and
+//! switches, the packages of its environment: other bytes than the pin's,
+//! made under the pin's key, are a build that is not reproducible, and
+//! under another key, a pin of an older recipe ([`crate::laid::lay`] tells
+//! the two apart).
 //!
 //! [`read`] takes only that form, and what it reads [`Pin::text`] writes
 //! back byte for byte. A path is the sysroot's own: relative, of printable
@@ -57,6 +67,9 @@ pub struct Pin {
     pub component: String,
     /// The release of that recipe it is.
     pub version: String,
+    /// The step key the build facility built it under: the content address
+    /// its result is kept under in the store.
+    pub key: [u8; 32],
     /// Every path it lays, with what is there.
     pub entries: BTreeMap<String, Entry>,
 }
@@ -73,6 +86,11 @@ pub enum Malformed {
     /// Its first line that is not said for a reader is not the component's.
     #[error("line {0}: a pin begins with `component <name> <version>`")]
     Unnamed(usize),
+    /// The line after the component's is not the step key's.
+    #[error(
+        "line {0}: a pin's component is followed by `key <step key>`, the key it was built under"
+    )]
+    Unkeyed(usize),
     /// A line of no form this file has.
     #[error("line {line}: {said:?} is no line of a pin")]
     Line {
@@ -107,12 +125,19 @@ pub enum Malformed {
 }
 
 impl Pin {
-    /// The pin of `component` at `version` laying `entries`.
+    /// The pin of `component` at `version`, built under the step key `key`,
+    /// laying `entries`.
     #[must_use]
-    pub fn new(component: &str, version: &str, entries: BTreeMap<String, Entry>) -> Self {
+    pub fn new(
+        component: &str,
+        version: &str,
+        key: [u8; 32],
+        entries: BTreeMap<String, Entry>,
+    ) -> Self {
         Self {
             component: component.to_owned(),
             version: version.to_owned(),
+            key,
             entries,
         }
     }
@@ -122,6 +147,7 @@ impl Pin {
     pub fn text(&self) -> String {
         let mut text = String::from(HEADER);
         let _ = writeln!(text, "component {} {}", self.component, self.version);
+        let _ = writeln!(text, "key {}", hex::encode(self.key));
         for (path, entry) in &self.entries {
             let _ = match entry {
                 Entry::File { mode, sha256 } => {
@@ -181,6 +207,15 @@ pub fn read(text: &str) -> Result<Pin, Malformed> {
     };
     word(first, component, "a component's name", is_name)?;
     word(first, version, "a version", is_version)?;
+    let key = match lines.next() {
+        Some((line, said)) => match said.split_once(' ') {
+            Some(("key", key)) => {
+                digest(line, key, "a step key in 64 lower-case hexadecimal digits")?
+            }
+            _ => return Err(Malformed::Unkeyed(line)),
+        },
+        None => return Err(Malformed::Unkeyed(first + 1)),
+    };
     let mut entries = BTreeMap::new();
     let mut before: Option<String> = None;
     for (line, said) in lines {
@@ -198,7 +233,7 @@ pub fn read(text: &str) -> Result<Pin, Malformed> {
     if entries.is_empty() {
         return Err(Malformed::Empty(component.to_owned()));
     }
-    Ok(Pin::new(component, version, entries))
+    Ok(Pin::new(component, version, key, entries))
 }
 
 /// One entry's line, read.
@@ -211,21 +246,11 @@ fn entry(line: usize, said: &str) -> Result<(String, Entry), Malformed> {
                 .filter(|mode| mode.len() == 4 && mode.starts_with('0'))
                 .and_then(|mode| u32::from_str_radix(mode, 8).ok())
                 .ok_or_else(|| mistaken(line, mode, "a mode of four octal digits"))?;
-            let sha256 = Some(*sha256)
-                .filter(|digits| {
-                    digits
-                        .bytes()
-                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                })
-                .and_then(|digits| hex::decode(digits).ok())
-                .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
-                .ok_or_else(|| {
-                    mistaken(
-                        line,
-                        sha256,
-                        "a SHA-256 in 64 lower-case hexadecimal digits",
-                    )
-                })?;
+            let sha256 = digest(
+                line,
+                sha256,
+                "a SHA-256 in 64 lower-case hexadecimal digits",
+            )?;
             Ok(((*path).to_owned(), Entry::File { mode, sha256 }))
         }
         ["link", path, target] => {
@@ -236,6 +261,20 @@ fn entry(line: usize, said: &str) -> Result<(String, Entry), Malformed> {
         }
         _ => Err(unread(line, said)),
     }
+}
+
+/// `said`, 32 bytes in 64 lower-case hexadecimal digits: or the error that
+/// names it as not `what`.
+fn digest(line: usize, said: &str, what: &'static str) -> Result<[u8; 32], Malformed> {
+    Some(said)
+        .filter(|digits| {
+            digits
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        })
+        .and_then(|digits| hex::decode(digits).ok())
+        .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+        .ok_or_else(|| mistaken(line, said, what))
 }
 
 /// `said`, held to `holds`: or the error that names it as not `what`.
@@ -298,6 +337,9 @@ mod tests {
 
     use super::{Entry, LARGEST, Malformed, Pin, read};
 
+    /// The step key the test's pins are built under.
+    const KEY: [u8; 32] = [0xcd; 32];
+
     /// A pin of the form OpenZFS's takes.
     fn openzfs() -> Pin {
         let mut entries = BTreeMap::new();
@@ -321,7 +363,7 @@ mod tests {
                 sha256: [0x01; 32],
             },
         );
-        Pin::new("openzfs", "2.4.5", entries)
+        Pin::new("openzfs", "2.4.5", KEY, entries)
     }
 
     #[test]
@@ -335,6 +377,7 @@ mod tests {
             lines,
             [
                 "component openzfs 2.4.5".to_owned(),
+                format!("key {}", "cd".repeat(32)),
                 format!("file usr/include/libzfs/libzfs.h 0644 {}", "ab".repeat(32)),
                 "link usr/lib/x86_64-linux-gnu/libzfs.so libzfs.so.7.0.0".to_owned(),
                 format!(
@@ -388,6 +431,7 @@ mod tests {
         let pin = openzfs().text();
         let replaced = |from: &str, to: &str| pin.replacen(from, to, 1);
         let digest = "ab".repeat(32);
+        let key = format!("key {}\n", "cd".repeat(32));
         let cases: Vec<(String, Malformed)> = vec![
             (String::new(), Malformed::Unended),
             ("component openzfs\n".to_owned(), Malformed::Unnamed(1)),
@@ -410,7 +454,7 @@ mod tests {
             (
                 replaced("libzfs.h 0644", "libzfs.h 644"),
                 Malformed::Word {
-                    line: 5,
+                    line: 6,
                     said: "644".to_owned(),
                     what: "a mode of four octal digits",
                 },
@@ -418,7 +462,7 @@ mod tests {
             (
                 replaced("libzfs.h 0644", "libzfs.h 0648"),
                 Malformed::Word {
-                    line: 5,
+                    line: 6,
                     said: "0648".to_owned(),
                     what: "a mode of four octal digits",
                 },
@@ -426,7 +470,7 @@ mod tests {
             (
                 replaced(&digest, &digest.to_uppercase()),
                 Malformed::Word {
-                    line: 5,
+                    line: 6,
                     said: digest.to_uppercase(),
                     what: "a SHA-256 in 64 lower-case hexadecimal digits",
                 },
@@ -434,7 +478,7 @@ mod tests {
             (
                 replaced(&digest, &digest[2..]),
                 Malformed::Word {
-                    line: 5,
+                    line: 6,
                     said: digest[2..].to_owned(),
                     what: "a SHA-256 in 64 lower-case hexadecimal digits",
                 },
@@ -442,7 +486,7 @@ mod tests {
             (
                 replaced("usr/include/libzfs/", "usr/include/../"),
                 Malformed::Word {
-                    line: 5,
+                    line: 6,
                     said: "usr/include/../libzfs.h".to_owned(),
                     what: "a path in the sysroot",
                 },
@@ -450,7 +494,7 @@ mod tests {
             (
                 replaced("libzfs.so libzfs.so.7.0.0", "libzfs.so ../libzfs.so.7.0.0"),
                 Malformed::Word {
-                    line: 6,
+                    line: 7,
                     said: "../libzfs.so.7.0.0".to_owned(),
                     what: "a name in the link's own directory",
                 },
@@ -458,7 +502,7 @@ mod tests {
             (
                 replaced("link usr", "hardlink usr"),
                 Malformed::Line {
-                    line: 6,
+                    line: 7,
                     said: "hardlink usr/lib/x86_64-linux-gnu/libzfs.so libzfs.so.7.0.0".to_owned(),
                 },
             ),
@@ -466,12 +510,12 @@ mod tests {
             (
                 format!("{pin}\n"),
                 Malformed::Line {
-                    line: 8,
+                    line: 9,
                     said: String::new(),
                 },
             ),
             (
-                "component openzfs 2.4.5\n".to_owned(),
+                format!("component openzfs 2.4.5\n{key}"),
                 Malformed::Empty("openzfs".to_owned()),
             ),
             ("x".repeat(LARGEST + 1), Malformed::Large(LARGEST + 1)),
@@ -482,22 +526,52 @@ mod tests {
     }
 
     #[test]
+    fn a_pin_without_the_step_key_after_its_component_is_refused_by_its_line() {
+        // Requirement: a pin names the step key its component was built
+        // under, after the component's line (module documentation).
+        // Technique: one case per refusal -- the key's line missing, the
+        // pin ending after the component, a key not of the digest's form.
+        // Oracle: the format, and the line each case breaks.
+        let pin = openzfs().text();
+        let key = format!("key {}\n", "cd".repeat(32));
+        let cases: Vec<(String, Malformed)> = vec![
+            (pin.replacen(&key, "", 1), Malformed::Unkeyed(5)),
+            (
+                "component openzfs 2.4.5\n".to_owned(),
+                Malformed::Unkeyed(2),
+            ),
+            (
+                pin.replacen(&key, &format!("key {}\n", "CD".repeat(32)), 1),
+                Malformed::Word {
+                    line: 5,
+                    said: "CD".repeat(32),
+                    what: "a step key in 64 lower-case hexadecimal digits",
+                },
+            ),
+        ];
+        for (text, refused) in cases {
+            assert_eq!(read(&text), Err(refused), "{text:?}");
+        }
+    }
+
+    #[test]
     fn a_path_named_twice_or_out_of_order_is_refused() {
         // Requirement: one order, each path once. Technique: both breaks.
         // Oracle: the order of paths as strings.
-        let text = "component openzfs 2.4.5\nlink b/c d\nlink a/b c\n";
+        let key = "cd".repeat(32);
+        let text = format!("component openzfs 2.4.5\nkey {key}\nlink b/c d\nlink a/b c\n");
         assert_eq!(
-            read(text),
+            read(&text),
             Err(Malformed::Unordered {
-                line: 3,
+                line: 4,
                 path: "a/b".to_owned(),
                 before: "b/c".to_owned(),
             })
         );
-        let twice = "component openzfs 2.4.5\nlink a/b c\nlink a/b c\n";
+        let twice = format!("component openzfs 2.4.5\nkey {key}\nlink a/b c\nlink a/b c\n");
         assert!(matches!(
-            read(twice),
-            Err(Malformed::Unordered { line: 3, .. })
+            read(&twice),
+            Err(Malformed::Unordered { line: 4, .. })
         ));
     }
 
@@ -510,6 +584,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_pin_written_reads_back_as_it_was(
+            key in prop::array::uniform32(any::<u8>()),
             files in prop::collection::btree_map(
                 prop::collection::vec(name(), 1..4).prop_map(|parts| parts.join("/")),
                 (0u32..0o1000, prop::array::uniform32(any::<u8>()), prop::option::of(name())),
@@ -526,7 +601,7 @@ mod tests {
                     (path, entry)
                 })
                 .collect();
-            let pin = Pin::new("openzfs", "2.4.5", entries);
+            let pin = Pin::new("openzfs", "2.4.5", key, entries);
             prop_assert_eq!(read(&pin.text()), Ok(pin));
         }
 

@@ -72,13 +72,14 @@ fn laid(directory: &Path) -> (Pin, PathBuf) {
         .iter()
         .map(|(path, content)| (path.clone(), content.entry()))
         .collect();
-    let pin = Pin::new("openzfs", "2.4.5", entries);
+    let pin = Pin::new("openzfs", "2.4.5", [0x2a; 32], entries);
     let root = directory.join("sysroot");
     laid::lay(
         &root,
         &[Made {
             pin: &pin,
             made: &made,
+            key: pin.key,
         }],
     )
     .expect("laid");

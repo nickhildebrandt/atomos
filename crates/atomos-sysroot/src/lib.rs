@@ -25,10 +25,10 @@
 //! ## Pinned, checked, laid
 //!
 //! - **Pinned:** each component's pin ([`pin`]) names every file it lays by
-//!   its mode and SHA-256, and every link. The pins are this crate's own
-//!   data, `data/<component>.pin`, written by `cargo xtask sysroot pin` from
-//!   a build of the facility, and reviewed as every change of what atomos
-//!   links is.
+//!   its mode and SHA-256, every link, and the step key the facility built
+//!   it under. The pins are this crate's own data, `data/<component>.pin`,
+//!   written by `cargo xtask sysroot pin` from a build of the facility, and
+//!   reviewed as every change of what atomos links is.
 //! - **Checked:** a build script that links a library of the sysroot calls
 //!   [`link`], which holds the sysroot to the pin of every component, byte
 //!   for byte ([`laid::check`]). A sysroot missing, stale or changed ends
@@ -45,7 +45,9 @@
 //!   driver and every release build, before they compile -- lays a sysroot
 //!   that is not its pins: each component that is not is built by the
 //!   facility, or taken from its kept result, and the sysroot is laid whole,
-//!   refusing a result other than its pin ([`laid::lay`]).
+//!   refusing a result other than its pin ([`laid::lay`]): under another
+//!   step key than the pin's as a pin of an older recipe, under the pin's
+//!   own as a build that is not reproducible.
 //!
 //! ## What a build is linked with
 //!
