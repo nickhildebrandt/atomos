@@ -70,6 +70,28 @@ fn tokens(path: &str, bytes: &[u8]) -> Result<TokenStream, Unreadable> {
     })
 }
 
+/// What the file at `path` of `bytes` says of the test code of its crate's
+/// module graph ([`crate::test_code`]), from its tokens as the run read
+/// them, read once in a run ([`memoised`]) however many rules ask for a
+/// tree's test code -- each walk of the tokens copies them -- or nothing
+/// where it is no Rust: the rule that reads it says it cannot.
+pub(crate) fn tested(path: &str, bytes: &[u8]) -> Option<Rc<crate::test_code::Read>> {
+    remembered(&TESTED, path, bytes, || {
+        tokens(path, bytes).map(|tokens| Rc::new(crate::test_code::Read::of(tokens)))
+    })
+    .ok()
+}
+
+/// What `parse` makes of the TOML document at `path` of `bytes`, made once
+/// in a run ([`memoised`]) however many rules read the document -- a
+/// manifest is read by a dozen -- and anew outside one.
+pub(crate) fn toml_parsed(path: &str, bytes: &[u8], parse: impl FnOnce() -> Parsed) -> Parsed {
+    match remembered(&TOML, path, bytes, || Ok(parse())) {
+        Ok(parsed) => parsed,
+        Err(Unreadable(why)) => Err((0, why)),
+    }
+}
+
 /// What one run of the rules over a tree has read ([`memoised`]): each
 /// file by its path, with the bytes it was read from and what reading them
 /// gave.
@@ -93,7 +115,16 @@ thread_local! {
     static LEXED: Read<TokenStream> = const { RefCell::new(None) };
     /// The files parsed in the run, each once ([`read`]).
     static PARSED: Read<Rc<syn::File>> = const { RefCell::new(None) };
+    /// What the files say of the module graph's test code, each read once
+    /// in the run ([`tested`]).
+    static TESTED: Read<Rc<crate::test_code::Read>> = const { RefCell::new(None) };
+    /// The TOML documents read in the run, each once ([`toml_parsed`]).
+    static TOML: Read<Parsed> = const { RefCell::new(None) };
 }
+
+/// A TOML document as a run read it ([`toml_parsed`]): its table, or the line
+/// where the reading stopped and why.
+pub(crate) type Parsed = Result<Rc<toml::Table>, (usize, String)>;
 
 #[cfg(test)]
 thread_local! {
@@ -127,10 +158,14 @@ pub(crate) fn memoised<T>(run: impl FnOnce() -> T) -> T {
         fn drop(&mut self) {
             LEXED.with(|read| read.borrow_mut().take());
             PARSED.with(|read| read.borrow_mut().take());
+            TESTED.with(|read| read.borrow_mut().take());
+            TOML.with(|read| read.borrow_mut().take());
         }
     }
     LEXED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
     PARSED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
+    TESTED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
+    TOML.with(|read| *read.borrow_mut() = Some(HashMap::new()));
     let _forget = Forget;
     run()
 }

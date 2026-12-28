@@ -43,6 +43,7 @@
 //! held 17 tests no stage ran).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
@@ -74,7 +75,7 @@ impl TestCode {
             .filter(|path| syntax::is_rust(path))
             .collect();
         let mut test: BTreeSet<String> = BTreeSet::new();
-        let mut read: Vec<(&str, Read)> = Vec::new();
+        let mut read: Vec<(&str, Rc<Read>)> = Vec::new();
         for (path, bytes) in tree.under(&[CRATES]) {
             if !syntax::is_rust(path) {
                 continue;
@@ -85,10 +86,9 @@ impl TestCode {
             }
             // A file that does not lex is no test code: the rule that
             // reads it says it cannot.
-            let Ok((_, tokens)) = syntax::lexed(path, bytes, "") else {
+            let Some(found) = syntax::tested(path, bytes) else {
                 continue;
             };
-            let found = Read::of(tokens);
             if found.whole {
                 test.insert(path.to_owned());
             }
@@ -256,7 +256,7 @@ fn is_beside_the_source(path: &str) -> bool {
 
 /// What a file says of its modules.
 #[derive(Debug, Default)]
-struct Read {
+pub(crate) struct Read {
     /// Whether an inner attribute makes the whole file a test's.
     whole: bool,
     /// The features its inner `#![cfg]` requires of the whole file.
@@ -345,7 +345,7 @@ fn joined(directory: &str, target: &str) -> Option<String> {
 impl Read {
     /// What the tokens of a file say of its modules, read without
     /// recursing into anything but inline modules, and those from a stack.
-    fn of(tokens: TokenStream) -> Self {
+    pub(crate) fn of(tokens: TokenStream) -> Self {
         let mut read = Self::default();
         let file: Vec<TokenTree> = tokens.into_iter().collect();
         // Its inner attributes, before its first item.
@@ -466,7 +466,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::TestCode;
-    use crate::Tree;
+    use crate::{Tree, syntax};
 
     /// A tree of `files`, each a path and its text.
     fn tree(files: &[(&str, &str)]) -> Tree {
@@ -475,6 +475,49 @@ mod tests {
             tree.insert(*path, text.as_bytes());
         }
         tree
+    }
+
+    /// Verifies: REQ-CI-42 (the oneparse block). Technique: state-based, by
+    /// the test build's count of the readings. Oracle: invariant -- in a
+    /// run, the test code of a tree that several rules ask for reads each
+    /// file's part of it once, and answers as a reading of its own does.
+    #[test]
+    fn a_run_reads_what_each_file_says_of_its_test_code_once() {
+        let files = tree(&[
+            (
+                "crates/a/src/lib.rs",
+                "mod helper;\n#[cfg(test)]\nmod tests;\n",
+            ),
+            ("crates/a/src/helper.rs", "fn g() {}\n"),
+            ("crates/a/src/tests.rs", "fn t() {}\n"),
+        ]);
+        let alone = TestCode::of(&files);
+        let _ = syntax::readings();
+        let (first, second) = syntax::memoised(|| (TestCode::of(&files), TestCode::of(&files)));
+        let tested: Vec<(String, usize)> = syntax::readings()
+            .into_iter()
+            .filter(|((_, kind), _)| kind.ends_with("test_code::Read>"))
+            .map(|((path, _), count)| (path, count))
+            .collect();
+        assert_eq!(
+            tested,
+            [
+                ("crates/a/src/helper.rs".to_owned(), 1),
+                ("crates/a/src/lib.rs".to_owned(), 1),
+                ("crates/a/src/tests.rs".to_owned(), 1),
+            ]
+        );
+        for code in [&first, &second] {
+            for path in [
+                "crates/a/src/lib.rs",
+                "crates/a/src/helper.rs",
+                "crates/a/src/tests.rs",
+            ] {
+                assert_eq!(code.is_test_code(path), alone.is_test_code(path), "{path}");
+            }
+        }
+        assert!(alone.is_test_code("crates/a/src/tests.rs"));
+        assert!(!alone.is_test_code("crates/a/src/helper.rs"));
     }
 
     /// A disputed case: what it is, its files, the file asked about, and
