@@ -2123,6 +2123,7 @@ can test.
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
+| `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words and prefixes; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -3981,6 +3982,16 @@ inherited from the workspace, each by the crate it is:
   the file. A leaf, so that a service, the command line, a model without a
   screen and a GTK program find a person's places by the same rules, and
   none writes them a second time.
+- `atomos-unit-file` depends of this project on `atomos-text-location`
+  alone, the one place type its refusals name: systemd's unit files read
+  and written once (systemd.syntax(7)) -- the engine's reading of an
+  image's units, the module kit's of a unit's `[Install]`, the modules'
+  check of what they write and the typed form they write it from, the
+  program manifest's lines of a unit, typed as that form's, and the
+  repository's rule that finds a unit's writer (C-HARDENING-2). A leaf, so
+  that `atomos-conformance` may link it (decision 0200) and the product's
+  crates read the format by the same rules; a Desktop Entry's key file is
+  another dialect, `atomos-desktop-entry`'s (decision 0342).
 - `atomos-rollout` depends on `atomos-cryptography`, whose SHA-256 names
   a plan, and on `atomos-update-interface` for the grammar of a machine's
   name, a version and a digest, which the updater's manifest is written in
@@ -4877,8 +4888,9 @@ and a JSON parser's fault, behind its `serde_json` feature), `atomos-cargo`
 (Cargo's files a shipped program reads), `atomos-cargo-workspace` (a
 manifest, the lock and the members), `atomos-crc` (the one CRC-32 and FNV-1a), `atomos-tsv` (every table of tab-separated
 values), `atomos-output`, `atomos-debian`, `atomos-dns`,
-`atomos-toolchain-file`, `atomos-epoch`, and `atomos-intake`, a leaf of
-the same kind the driver links (roadmap M24.9); the calendar is `jiff`'s,
+`atomos-toolchain-file`, `atomos-epoch`, `atomos-unit-file` (systemd's
+unit files), and `atomos-intake`, a leaf of the same kind the driver
+links (roadmap M24.9); the calendar is `jiff`'s,
 the workspace's one library of time. A leaf that is wanted and
 not there yet is added to 0200's table in the change that needs it, with
 its reason -- never a copy in the driver beside the product's own.

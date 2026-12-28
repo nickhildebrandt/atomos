@@ -75,7 +75,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to: the gzip of a kept run's consoles, which `cargo xtask claims` reads; one decoder for the whole tree, for which the driver pays its C libraries' build, about six seconds cold (amendment of 2026-12-28) | `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26); a manifest and the lock moved to `atomos-cargo-workspace` (amendment of 2026-12-28) | `atomos-crc`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest, the lock and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28) | `atomos-cargo`; `thiserror`, `toml` |
-| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-error`, `atomos-roadmap`, `atomos-tsv`, `atomos-xml`; `jiff`, `memchr`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
+| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-error`, `atomos-roadmap`, `atomos-tsv`, `atomos-unit-file`, `atomos-xml`; `jiff`, `memchr`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
 | `atomos-diff` | the difference of two sequences and the unified format of two texts' ([decision 0387](0387-one-difference-of-sequences-atomos-diff.md)), by whose longest common subsequence a fold's merge matches each side's rows to the base's | nothing |
 | `atomos-directories` | a person's directories, read once: the XDG Base Directory places and the user directories of `user-dirs.dirs` (amendment of 2026-12-27; roadmap M22.621) | `thiserror` |
@@ -97,6 +97,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
 | `atomos-crc` | the one CRC-32 and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs are hashed by (amendment of 2026-12-26) | nothing |
 | `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants | `jiff` |
+| `atomos-unit-file` | systemd's unit files read and written once, by whose reader the hardening rules find a unit's sections in a string of the product's code (amendment of 2026-12-28, roadmap M3.340) | `atomos-text-location`; `thiserror` |
 | `atomos-xml` | the one XML reader, by which the repository's rules read the XML files they hold, the settings' and the search's | `atomos-text-location`; `memchr`, `thiserror` |
 | `atomos-compositor-interface` | the compositor's frame records ([decision 0225](0225-the-fluidity-harness.md)), which the fluidity harness reads | `atomos-json`; `serde`, `thiserror` |
 | `atomos-text-location` | where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1) | nothing |
@@ -1013,3 +1014,21 @@ fields. Both are crates the driver linked already; nothing of the product
 comes with them. `atomos-testkit` names the reader for the address its
 publisher answers the listing at, a test's dependency the driver does not
 link.
+
+## Amendment of 2026-12-28: systemd's unit files read and written once (M3.340, block unitsyntax)
+
+systemd's unit files -- units, drop-ins and the managers' configuration,
+one syntax (systemd.syntax(7)) -- were read four times, by the engine, the
+module kit, the modules and the repository's rule C-HARDENING-2, each with
+its own idea of a comment inside a continued line, and written by hand in
+the modules. Their one reader and writer is `atomos-unit-file`, a leaf on
+`atomos-text-location` and `thiserror`, so that the repository's rules may
+link it and the driver still links nothing of the product: a file read as
+systemd 257's parser reads it (measured, the reader's oracle against the
+pinned systemd), its sections in order and each assignment at its place,
+what systemd loads nothing of refused by its line and column
+(C-REFUSALS-1), a command line's words and prefixes, and the typed form
+the modules write every unit from, in one fixed order. It owns the format
+(`ci/formats.tsv`, C-FORMATS-1); its fuzz target is `read_unit_file`. A
+Desktop Entry's key file stays `atomos-desktop-entry`'s (decision 0342):
+another dialect, with no continued line and a key's locale.

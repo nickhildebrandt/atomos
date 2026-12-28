@@ -7,20 +7,18 @@
 //! in a drop-in or a link of this project's own, the package's unit as it
 //! was shipped (§12a).
 
-use std::fmt::Write as _;
-
 use atomos_config::expectations::{CREDENTIALS_DROP_IN, HARDENING_DROP_IN, VARLINK_DROP_IN};
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::FALLBACK;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::unit_file;
 use atomos_program_manifest::{AddressFamily, BASELINE, Capability, Root};
+use atomos_unit_file::UnitFile;
+use atomos_unit_file::written::{Line, Part, Unit, command_line, literal};
 
-use super::escaping::command_line;
 use super::sayable::{is_condition, not_by_its_path, sayable_value};
-use super::{DIRECTORY, ID, PACKAGED, doing};
+use super::{DIRECTORY, ID, PACKAGED, doing, text_or_refusal};
 use crate::systemfile::SystemFile;
 
 /// A daemon a package ships, and what it can live with (Q-091).
@@ -192,6 +190,19 @@ pub(super) fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
     }
 }
 
+/// Close `part`, a drop-in's `[Service]` over the package's unit
+/// `packaged`, with its ceiling: derived from the two, as systemd reads
+/// them. A text that cannot be said is refused where it is written, and
+/// says no ceiling.
+fn with_ceiling(part: &mut Part, packaged: &str) {
+    if let Ok(said) = super::unit_of([part.clone()]).text() {
+        part.directive(
+            atomos_config::expectations::CEILING,
+            super::exposure::exposure(&[packaged, &said]).to_string(),
+        );
+    }
+}
+
 /// Lay the baseline over a daemon a package ships, in a drop-in.
 ///
 /// Every list it writes starts with an empty assignment: systemd merges a
@@ -219,18 +230,18 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         .map_or_else(String::new, |bytes| {
             String::from_utf8_lossy(bytes).into_owned()
         });
-    let mut out = String::from("[Service]\n");
+    let mut part = Part::new("Service");
     for line in daemon.because {
-        let _ = writeln!(out, "# {line}");
+        part.comment(*line);
     }
-    let _ = writeln!(
-        out,
-        "#\n# The unit is not atomos's -- a package's, or a generator's; this is the baseline\n\
-         # every unit of atomos's carries (§12), and what this daemon is granted on top of it."
-    );
+    part.comment("")
+        .comment("The unit is not atomos's -- a package's, or a generator's; this is the baseline")
+        .comment(
+            "every unit of atomos's carries (§12), and what this daemon is granted on top of it.",
+        );
     // The layer's slice, as every unit atomos writes is placed (decision
     // 0152).
-    let _ = writeln!(out, "Slice={}", daemon.layer.slice());
+    part.directive("Slice", daemon.layer.slice());
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
@@ -240,83 +251,83 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         // and a package's deny list read first would turn the baseline's
         // allow list into calls taken back out of it.
         if matches!(*directive, "SystemCallFilter" | "SystemCallArchitectures") {
-            let _ = writeln!(out, "{directive}=");
+            part.directive(*directive, "");
         }
-        let _ = writeln!(out, "{directive}={value}");
+        part.directive(*directive, *value);
     }
     for group in daemon.system_calls {
-        let _ = writeln!(out, "SystemCallFilter={group}");
+        part.directive("SystemCallFilter", *group);
     }
-    let _ = writeln!(out, "RestrictAddressFamilies=");
     let families: Vec<&str> = daemon.families.iter().map(|family| family.word()).collect();
-    let _ = writeln!(out, "RestrictAddressFamilies={}", families.join(" "));
+    part.directive("RestrictAddressFamilies", "")
+        .directive("RestrictAddressFamilies", families.join(" "));
     let mut capabilities = daemon.capabilities.to_vec();
     capabilities.sort_unstable();
     capabilities.dedup();
     let kept: Vec<&str> = capabilities.iter().map(|c| c.directive()).collect();
-    let _ = writeln!(out, "CapabilityBoundingSet=");
-    let _ = writeln!(out, "CapabilityBoundingSet={}", kept.join(" "));
+    part.directive("CapabilityBoundingSet", "")
+        .directive("CapabilityBoundingSet", kept.join(" "));
     match daemon.user {
         DaemonUser::Account(user) => {
-            let _ = writeln!(out, "User={user}");
-            let _ = writeln!(out, "AmbientCapabilities=");
-            let _ = writeln!(out, "AmbientCapabilities={}", kept.join(" "));
+            part.directive("User", user)
+                .directive("AmbientCapabilities", "")
+                .directive("AmbientCapabilities", kept.join(" "));
         }
         // As its package's unit runs it, and why.
         DaemonUser::Root(case) => {
-            let _ = writeln!(out, "# As root (§12b): this daemon {}.", case.because());
+            part.comment(format!("As root (§12b): this daemon {}.", case.because()));
         }
     }
-    let _ = writeln!(out, "ReadWritePaths=");
+    part.directive("ReadWritePaths", "");
     if !daemon.writes.is_empty() {
-        let _ = writeln!(out, "ReadWritePaths={}", daemon.writes.join(" "));
+        part.directive("ReadWritePaths", daemon.writes.join(" "));
     }
     // Under the baseline's closed policy.
-    let _ = writeln!(out, "DeviceAllow=");
+    part.directive("DeviceAllow", "");
     if daemon.devices.is_empty() {
         // Nothing a daemon of a package's touches is a device of the machine's.
-        let _ = writeln!(out, "PrivateDevices=yes");
+        part.directive("PrivateDevices", "yes");
     }
     for device in daemon.devices {
-        let _ = writeln!(out, "DeviceAllow={device}");
+        part.directive("DeviceAllow", *device);
     }
     if let Some(runtime) = daemon.runtime {
-        let _ = writeln!(out, "RuntimeDirectory={runtime}");
-        let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+        part.directive("RuntimeDirectory", runtime)
+            .directive("RuntimeDirectoryPreserve", "yes");
     }
     if let Some(state) = daemon.state {
-        let _ = writeln!(out, "StateDirectory={state}");
+        part.directive("StateDirectory", state);
     }
     if let Some(mode) = daemon.configuration_mode {
-        let _ = writeln!(out, "ConfigurationDirectoryMode={mode:04o}");
+        part.directive("ConfigurationDirectoryMode", format!("{mode:04o}"));
     }
     if let Some(tasks) = daemon.tasks {
         // Its program's tasks, or what its start holds where that is more,
         // as this drop-in's settings over its package's unit say them
         // (decision 0152 §4).
+        // A package's unit systemd loads nothing of says nothing.
+        let shipped = UnitFile::read(&packaged).unwrap_or_default();
         let start = atomos_config::layers::start_tasks(|key| {
-            unit_file::last(&out, "Service", key)
-                .or_else(|| unit_file::last(&packaged, "Service", key))
+            last(&part, key)
+                .or_else(|| shipped.last("Service", key))
+                .map(str::to_owned)
         });
-        let _ = writeln!(out, "TasksMax={}", u64::from(tasks).max(start));
+        part.directive("TasksMax", u64::from(tasks).max(start).to_string());
     }
     for (directive, why) in daemon.lifted {
-        let _ = writeln!(
-            out,
-            "# Lifted from the baseline: {directive}, because {why}."
-        );
+        part.comment(format!(
+            "Lifted from the baseline: {directive}, because {why}."
+        ));
     }
-
-    // Its ceiling, derived from the package's unit and this drop-in over it,
-    // as systemd reads the two.
-    let ceiling = super::exposure::ceiling_line(&[&packaged, &out]);
-    out.push_str(&ceiling);
+    with_ceiling(&mut part, &packaged);
+    let mut drop_in = Unit::new();
+    drop_in.push(part);
 
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{}.d/{HARDENING_DROP_IN}", daemon.unit),
-            contents: out,
+            contents: text_or_refusal(&drop_in, &format!("the hardening of {}", daemon.unit))?,
             because: format!("the hardening of {} (Q-091)", daemon.unit),
         },
     )
@@ -395,6 +406,15 @@ impl Prerequisite {
     }
 }
 
+/// The value of the last directive `key` in `part`, as the drop-in says it
+/// so far: none where nothing in it sets it.
+fn last<'a>(part: &'a Part, key: &str) -> Option<&'a str> {
+    part.lines().iter().rev().find_map(|line| match line {
+        Line::Directive { name, value } if name == key => Some(value.as_str()),
+        Line::Directive { .. } | Line::Comment(_) | Line::Blank => None,
+    })
+}
+
 /// Make a unit the image already has a check of the boot's assessment
 /// (Q-383, decision 0078): `boot-complete.target` requires it, as
 /// `systemctl add-requires boot-complete.target <unit>` makes it, and is
@@ -457,20 +477,21 @@ pub fn boot_check(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{unit}.d/{BOOT_CHECK}"),
-            contents: check.drop_in(failed),
+            contents: text_or_refusal(&check.drop_in(failed), &format!("the check {unit}"))?,
             because: format!("{unit}, a check boot-complete.target is ordered after"),
         },
     )
 }
 
 impl BootCheck<'_> {
-    /// The text of its [`BOOT_CHECK`], where its failure is `failed`:
-    /// ordered before the target, the fallback where it falls back, and its
-    /// prerequisites wanted and ordered after -- and nothing else.
-    fn drop_in(&self, failed: Failed) -> String {
-        let mut out = "[Unit]\nBefore=boot-complete.target\n".to_owned();
+    /// Its [`BOOT_CHECK`], where its failure is `failed`: ordered before
+    /// the target, the fallback where it falls back, and its prerequisites
+    /// wanted and ordered after -- and nothing else.
+    fn drop_in(&self, failed: Failed) -> Unit {
+        let mut ordered = Part::new("Unit");
+        ordered.directive("Before", "boot-complete.target");
         if failed == Failed::FallsBack {
-            let _ = writeln!(out, "OnFailure={FALLBACK}");
+            ordered.directive("OnFailure", FALLBACK);
         }
         let needed: Vec<&str> = self
             .prerequisites
@@ -479,9 +500,11 @@ impl BootCheck<'_> {
             .collect();
         if !needed.is_empty() {
             let needed = needed.join(" ");
-            let _ = write!(out, "Wants={needed}\nAfter={needed}\n");
+            ordered
+                .directive("Wants", needed.as_str())
+                .directive("After", needed);
         }
-        out
+        super::unit_of([ordered])
     }
 }
 
@@ -646,16 +669,14 @@ pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(),
         return Err(refused(format!("{line:?} is not one line")));
     }
 
-    let mut out = String::from("[Unit]\n");
+    let mut part = Part::new("Unit");
     for line in because {
-        let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
+        part.comment(*line);
     }
-    out.push_str(
-        "#\n\
-         # An empty condition resets every condition the unit had, of every kind;\n\
-         # each one it is to ask is written again after it.\n\
-         ConditionPathExists=\n",
-    );
+    part.comment("")
+        .comment("An empty condition resets every condition the unit had, of every kind;")
+        .comment("each one it is to ask is written again after it.")
+        .directive("ConditionPathExists", "");
     for (directive, value) in asked {
         if !is_condition(directive) {
             return Err(refused(format!("{directive} is not a condition")));
@@ -665,14 +686,16 @@ pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(),
                 "{directive}={value:?} cannot be written as it is"
             )));
         }
-        let _ = writeln!(out, "{directive}={}", value.replace('%', "%%"));
+        part.directive(*directive, literal(value));
     }
+    let mut drop_in = Unit::new();
+    drop_in.push(part);
 
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{unit}.d/10-atomos.conf"),
-            contents: out,
+            contents: text_or_refusal(&drop_in, &format!("the conditions of {unit}"))?,
             because: format!("the conditions of {unit}"),
         },
     )
@@ -946,11 +969,16 @@ const KEPT_ON: &str = "10-atomos-kept-on.conf";
 /// points at, says it as the unit's `Docs:` -- the unit's name as systemd
 /// spells it (`%n`), a mount's `\x2d` among it. A machine carries no
 /// manual and knows no address of one, so the header names its section.
-pub(super) const KEPT_ON_LINES: &str = "[Unit]\n\
-                                        Documentation=file:///etc/systemd/system/%n.d/\
-                                        10-atomos-kept-on.conf\n\
-                                        RefuseManualStop=yes\n\
-                                        IgnoreOnIsolate=yes\n";
+/// Each its directive's name and its value, in `[Unit]`; the `%n` is
+/// systemd's, which it reads as the unit's name.
+pub(super) const KEPT_ON_LINES: [(&str, &str); 3] = [
+    (
+        "Documentation",
+        "file:///etc/systemd/system/%n.d/10-atomos-kept-on.conf",
+    ),
+    ("RefuseManualStop", "yes"),
+    ("IgnoreOnIsolate", "yes"),
+];
 
 /// Why [`KEPT_ON`] is there, said in its header: where a protection is
 /// changed, and the manual's section that says more.
@@ -981,11 +1009,17 @@ pub fn kept_on(rootfs: &mut Rootfs, unit: &str) -> Result<(), Error> {
             ),
         });
     }
+    let mut kept = Part::new("Unit");
+    for (directive, value) in KEPT_ON_LINES {
+        kept.directive(directive, value);
+    }
+    let mut drop_in = Unit::new();
+    drop_in.push(kept);
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{unit}.d/{KEPT_ON}"),
-            contents: KEPT_ON_LINES.to_owned(),
+            contents: text_or_refusal(&drop_in, &format!("keeping {unit} on"))?,
             because: format!("{unit} holds {KEPT_ON_BECAUSE}"),
         },
     )
@@ -1022,11 +1056,15 @@ pub fn upheld(rootfs: &mut Rootfs, by: &str, unit: &str, because: &str) -> Resul
             ),
         });
     }
+    let mut upholds = Part::new("Unit");
+    upholds.directive("Upholds", unit);
+    let mut drop_in = Unit::new();
+    drop_in.push(upholds);
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{by}.d/{UPHOLDS}"),
-            contents: format!("[Unit]\nUpholds={unit}\n"),
+            contents: text_or_refusal(&drop_in, &format!("the upholding of {unit} by {by}"))?,
             because: because.to_owned(),
         },
     )
@@ -1088,16 +1126,18 @@ pub fn import_none(rootfs: &mut Rootfs, unit: &str, because: &[&str]) -> Result<
             problem: format!("the credentials of {unit}: {problem}"),
         });
     }
-    let mut out = String::new();
+    let mut drop_in = Unit::new();
     for line in because {
-        let _ = writeln!(out, "# {line}");
+        drop_in.opening(*line);
     }
-    out.push_str("[Service]\nImportCredential=\n");
+    let mut imported = Part::new("Service");
+    imported.directive("ImportCredential", "");
+    drop_in.push(imported);
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{unit}.d/{CREDENTIALS_DROP_IN}.conf"),
-            contents: out,
+            contents: text_or_refusal(&drop_in, &format!("the credentials of {unit}"))?,
             because: format!("that {unit} imports no credential the machine was handed"),
         },
     )
@@ -1127,16 +1167,18 @@ pub fn for_root(rootfs: &mut Rootfs, socket: &str, because: &[&str]) -> Result<(
             problem: format!("the mode of {socket}: {problem}"),
         });
     }
-    let mut out = String::new();
+    let mut drop_in = Unit::new();
     for line in because {
-        let _ = writeln!(out, "# {line}");
+        drop_in.opening(*line);
     }
-    out.push_str("[Socket]\nSocketMode=0600\n");
+    let mut mode = Part::new("Socket");
+    mode.directive("SocketMode", "0600");
+    drop_in.push(mode);
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{socket}.d/{VARLINK_DROP_IN}.conf"),
-            contents: out,
+            contents: text_or_refusal(&drop_in, &format!("the mode of {socket}"))?,
             because: format!("that {socket} is root's alone"),
         },
     )
@@ -1184,9 +1226,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         )
     };
 
-    let mut out = String::new();
+    let mut drop_in = Unit::new();
     for line in changed.because {
-        let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
+        drop_in.opening(*line);
     }
     let vault = needs_the_vault(changed);
     if changed.description.is_some()
@@ -1197,31 +1239,28 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.part_of.is_empty()
         || vault
     {
-        out.push_str("[Unit]\n");
+        let mut unit = Part::new("Unit");
         if let Some(description) = changed.description {
-            let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+            unit.directive("Description", literal(description));
         }
-        if !changed.requires.is_empty() {
-            let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
-        }
-        if !changed.bound_to.is_empty() {
-            let _ = writeln!(out, "BindsTo={}", changed.bound_to.join(" "));
-        }
-        if !changed.part_of.is_empty() {
-            let _ = writeln!(out, "PartOf={}", changed.part_of.join(" "));
-        }
-        if !changed.wants.is_empty() {
-            let _ = writeln!(out, "Wants={}", changed.wants.join(" "));
-        }
-        if !changed.after.is_empty() {
-            let _ = writeln!(out, "After={}", changed.after.join(" "));
+        for (directive, units) in [
+            ("Requires", changed.requires),
+            ("BindsTo", changed.bound_to),
+            ("PartOf", changed.part_of),
+            ("Wants", changed.wants),
+            ("After", changed.after),
+        ] {
+            if !units.is_empty() {
+                unit.directive(directive, units.join(" "));
+            }
         }
         // A package's unit given a secret of the vault, or handing it
         // something to keep: as every unit written here, it waits for the
         // vault and does not start without it (Q-499).
         if vault {
-            super::vault_opened(&mut out);
+            super::vault_opened(&mut unit);
         }
+        drop_in.push(unit);
     }
     if changed.slice.is_some()
         || !changed.start.is_empty()
@@ -1232,31 +1271,32 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.groups.is_empty()
         || !changed.reloaded.is_empty()
     {
-        out.push_str("[Service]\n");
+        let mut service = Part::new("Service");
         if let Some(layer) = changed.slice {
-            let _ = writeln!(out, "Slice={}", layer.slice());
+            service.directive("Slice", layer.slice());
         }
         for before in changed.start_before {
-            let _ = writeln!(out, "ExecStartPre={}", command(before));
+            service.directive("ExecStartPre", command(before));
         }
         if !changed.start.is_empty() {
-            out.push_str("ExecStart=\n");
-            let _ = writeln!(out, "ExecStart={}", command(changed.start));
+            service
+                .directive("ExecStart", "")
+                .directive("ExecStart", command(changed.start));
         }
         for then in changed.then {
-            let _ = writeln!(out, "ExecStartPost={}", command(then));
+            service.directive("ExecStartPost", command(then));
         }
         for (name, source) in changed.credentials {
-            let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
+            service.directive("LoadCredential", format!("{name}:{}", literal(source)));
         }
         for (name, value) in changed.environment {
-            let _ = writeln!(out, "Environment={name}={value}");
+            service.directive("Environment", format!("{name}={value}"));
         }
         if !changed.groups.is_empty() {
-            let _ = writeln!(out, "SupplementaryGroups={}", changed.groups.join(" "));
+            service.directive("SupplementaryGroups", changed.groups.join(" "));
         }
         for reloaded in changed.reloaded {
-            let _ = writeln!(out, "ExecReload={}", command(reloaded));
+            service.directive("ExecReload", command(reloaded));
         }
         if !changed.start_before.is_empty()
             || !changed.then.is_empty()
@@ -1264,9 +1304,11 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         {
             // Each command it adds ends by itself, and systemd gives the
             // unit's every process one environment (`super::by_the_stream`).
-            super::ByTheStream::ACommandBesideEnds.said(&mut out);
+            super::ByTheStream::ACommandBesideEnds.said(&mut service);
         }
+        drop_in.push(service);
     }
+    let out = text_or_refusal(&drop_in, &format!("the change of {}", changed.unit))?;
 
     super::write_unit(
         rootfs,
@@ -1390,29 +1432,32 @@ pub fn bound(rootfs: &mut Rootfs, bounded: &Bounded<'_>) -> Result<(), Error> {
             ),
         });
     };
-    let mut out = String::new();
+    let mut drop_in = Unit::new();
     for line in bounded.because {
-        let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
+        drop_in.opening(*line);
     }
-    let _ = writeln!(out, "[{section}]");
+    let mut part = Part::new(section);
     if let Some(limit) = bounded.limit {
-        let _ = writeln!(out, "MemoryMax={limit}%");
+        part.directive("MemoryMax", format!("{limit}%"));
     }
     match bounded.swap_limit {
-        Some(0) => out.push_str("MemorySwapMax=0\n"),
+        Some(0) => {
+            part.directive("MemorySwapMax", "0");
+        }
         Some(share) => {
-            let _ = writeln!(out, "MemorySwapMax={share}%");
+            part.directive("MemorySwapMax", format!("{share}%"));
         }
         None => {}
     }
     if let Some((setting, amount)) = protected {
-        let _ = writeln!(out, "{setting}={amount}");
+        part.directive(setting, amount.to_string());
     }
+    drop_in.push(part);
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{}.d/{}.conf", bounded.unit, bounded.name),
-            contents: out,
+            contents: text_or_refusal(&drop_in, &format!("the bounds of {}", bounded.unit))?,
             because: if bounded.limit.is_none() && bounded.swap_limit.is_none() {
                 format!(
                     "what of the memory is kept for everything in {}",
@@ -1558,34 +1603,39 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
             ),
         });
     }
-    let mut out = String::new();
+    let mut drop_in = Unit::new();
     for line in carried.because {
-        let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
+        drop_in.opening(*line);
     }
+    let what = format!("the drop-in carried at {}", carried.path);
     if !carried.bounds.is_empty() {
-        out.push_str("[Slice]\n");
+        let mut bounds = Part::new("Slice");
         for setting in carried.bounds {
-            let _ = writeln!(out, "{setting}=");
+            bounds.directive(*setting, "");
         }
+        drop_in.push(bounds);
         // Kept outside systemd's directories, as every carried drop-in is.
         return crate::systemfile::install(
             rootfs,
             &SystemFile {
                 path: carried.path.to_owned(),
-                contents: out,
+                contents: text_or_refusal(&drop_in, &what)?,
                 because: format!("a slice's bounds atomos-init fills in, {}", carried.path),
             },
         );
     }
-    out.push_str("[Unit]\n");
+    let mut actions = Part::new("Unit");
     if carried.success_restarts {
-        out.push_str("SuccessAction=reboot\n");
+        actions.directive("SuccessAction", "reboot");
     }
     if carried.failure_restarts {
-        out.push_str("FailureAction=reboot\n");
+        actions.directive("FailureAction", "reboot");
     }
+    drop_in.push(actions);
     if let Some(span) = carried.runs_at_most {
-        let _ = write!(out, "\n[Service]\nRuntimeMaxSec={span}\n");
+        let mut runs = Part::new("Service");
+        runs.directive("RuntimeMaxSec", span);
+        drop_in.push(runs);
     }
     // Kept outside systemd's directories, where the generator reads it:
     // a system file, written as one.
@@ -1593,7 +1643,7 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
         rootfs,
         &SystemFile {
             path: carried.path.to_owned(),
-            contents: out,
+            contents: text_or_refusal(&drop_in, &what)?,
             because: format!(
                 "a drop-in atomos-trial-generator lays over units, {}",
                 carried.path
