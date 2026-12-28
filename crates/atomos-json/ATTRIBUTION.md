@@ -384,6 +384,10 @@ These have no upstream counterpart:
 - `json_test_suite.rs`: JSONTestSuite at commit 1ef36fa012 (MIT),
   vendored in `tests/fixtures/json-test-suite/` with its `LICENSE` and
   `SHA256SUMS`.
+- `canonical.rs`: canonicaljson-rs's full example at commit 8b4a6559dc1b
+  (MIT), the serializer Mozilla's Remote Settings server signs by,
+  vendored in `tests/fixtures/canonicaljson-rs/` with its `LICENSE`, its
+  input written again with JSON's escapes for what is not ASCII.
 - `differential.rs`: proptest against the unchanged serde_json 1.0.157,
   with round-trip properties.
 - The line-coverage tests: `data_model.rs` (serde's data model through the
