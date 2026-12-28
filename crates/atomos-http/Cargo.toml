@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395)"
+description = "HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395), and HTTP's dates and `Retry-After` read and written"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -23,6 +23,10 @@ source = "crates.io"
 version = "0.7.2"
 
 [dependencies]
+# The calendar an HTTP date is counted in, and the printer that writes the
+# date a sender writes: atomos's one time home (decision 0107, amended
+# 2026-12-25).
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
