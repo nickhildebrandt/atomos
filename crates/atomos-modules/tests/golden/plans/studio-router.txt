@@ -8,6 +8,7 @@ manuals	Install manual page viewer (man-db)
 memory	Swap to compressed memory (zRAM, zstd), and bound every login
 nss	Find the accounts systemd makes up by name (libnss-systemd)
 setup	Install the libraries atomos Setup's install program links
+telemetry	Install the OpenSSL, Zstandard and XZ atomos-node links
 time	Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24, 192.168.20.0/24, 192.168.30.0/24, 10.20.0.0/24
 updates	Count a new version's boots
 zfs	Build OpenZFS 2.4.5 for the kernel, sign and install it
@@ -25,6 +26,7 @@ hostname	Set hostname: router
 ingress	Compile the XDP ingress program and attach it: 1:staff/10=early,dhcp,storm@192.168.10.0 2:servers/20=early,storm 3:guests/30=early,dhcp,storm@192.168.30.0
 journal	Configure the journal: on the pool state, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+telemetry	Serve the machine's status (atomos-node serve-status)
 dyndns	Keep studio.example.com pointing at this machine by dyndns2
 identity	Write OS identification: router
 networks	Configure DHCP and DNS for network staff

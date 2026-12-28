@@ -53,11 +53,54 @@ What the build writes for it:
   key -- and nothing else is given it.
 - **Debian's libraries**: OpenSSL, Zstandard and XZ (journald compresses a
   long field with one of them), and zlib, whose gzip a receiver outside the
-  project's domain is sent.
+  project's domain is sent, on every machine, as the program is.
 
 The program is one atomos ships beside `atomos-keyring`, put into the image
 with the vault it needs -- beside the `atomos` binary in a release, or in the
 directory `atomos build --programs` names ([the CLI](../../manual/src/reference/commands.md)).
+
+### The machine's status
+
+On **every machine** -- whatever its project names -- the same program
+judges the machine and says what it found: `atomos-node serve-status`
+([decision 0302](../decisions/0302-what-a-machine-says-of-itself.md),
+roadmap M17.45). It reads what any account may read -- the time service's
+record, the root file system's room, the power supplies -- and judges each
+reading by its check of the runtime catalogue alone, once a minute, as
+soon as the time service writes its record, and when root asks; a
+warning or a fault raises a finding in the journal (`finding-raised`),
+cleared there as it is fine again (`finding-cleared`), and said on its
+item, with the moment it was raised, to whoever sees that item. No
+history: the journal is that. A power supply's change waits for the next
+round: the kernel announces it only on the host's network, which the
+agent, on none, never joins.
+
+```text
+  /run/atomos-time/status, /, /sys/class/power_supply
+            |                                    de.ts13.atomos.Status (Varlink)
+            v                                    Get, Subscribe, Check
+  atomos-node serve-status  <--  /run/atomos-node/de.ts13.atomos.Status  <--  root, anyone
+  (a user of the moment, no capability,         (systemd's socket, 0666)
+   no network; a minute's round)
+```
+
+- **Its unit**, `atomos-node-status.service`, started at boot, and its
+  socket, `atomos-node-status.socket`, systemd's from `sockets.target` on:
+  a stream for Varlink's messages, every user's to connect to. A call made
+  while the agent is not running waits in the socket's queue.
+- **Each caller its tier**, by the user the kernel names for its
+  connection: root's user root, every other anyone. Every verdict is
+  anyone's; a value is told only to its tier -- the item table's -- and
+  never written to a connection below it.
+- **A check is root's.** `Check` evaluates anew for root, at most once in
+  ten seconds; anyone else is answered the last evaluation, with its
+  moment, at once. The agent starts nothing for it: starting what is due
+  of the root oneshots and the claims runner over systemd's D-Bus, and
+  waiting for them before `Check` is asked, is `run0 atomos status
+  --check`'s (roadmap M17.53).
+- **Bounded.** 16 connections of one user, 64 of all users but root, a
+  call of 4096 bytes at most, 1 MiB not read by a subscriber; past a bound
+  the connection is ended and said.
 
 ### The machine's metrics
 

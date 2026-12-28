@@ -52,6 +52,21 @@ pub struct Item {
     judged: Judged,
     details: Vec<Detail>,
     dependents: Vec<ItemId>,
+    /// Read back from a tier's view (`crate::wire::read`): how many of its
+    /// details were for a tier above the view's, and how many things depend
+    /// on it where the view only counted them. Nought for an item the agent
+    /// made, which holds them all.
+    told: Told,
+}
+
+/// What a tier's view only counted of an item: its details above the
+/// tier, and what depends on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Told {
+    /// Details for a tier above the view's.
+    pub(crate) details_withheld: usize,
+    /// What depends on the item, counted.
+    pub(crate) dependents_counted: usize,
 }
 
 impl Item {
@@ -63,7 +78,14 @@ impl Item {
             judged,
             details: Vec::new(),
             dependents: Vec::new(),
+            told: Told::default(),
         }
+    }
+
+    /// The item with what a tier's view only counted of it.
+    pub(crate) fn with_told(mut self, told: Told) -> Self {
+        self.told = told;
+        self
     }
 
     /// The item with its details, in the order a person reads them.
@@ -129,7 +151,9 @@ impl Item {
             .iter()
             .filter(|detail| tier >= detail.tier)
             .collect();
-        let withheld = self.details.len() - seen.len();
+        // What a view read back says is withheld beside them, saturated:
+        // a count past any a machine holds reads back as no view made it.
+        let withheld = (self.details.len() - seen.len()).saturating_add(self.told.details_withheld);
         Some((seen, withheld))
     }
 
@@ -143,7 +167,11 @@ impl Item {
         } else if tier >= SERVICES_DEPENDENCIES.tier {
             Some(Dependents::Named(&self.dependents))
         } else {
-            Some(Dependents::Counted(self.dependents.len()))
+            Some(Dependents::Counted(
+                self.dependents
+                    .len()
+                    .saturating_add(self.told.dependents_counted),
+            ))
         }
     }
 

@@ -28,10 +28,14 @@ atomos-terminal-text = { workspace = true }
 # When a value was read, and as of when a told fact holds: a moment, with
 # its arithmetic and its one written form (RFC 3339).
 jiff = { workspace = true }
-# The JSON form, written from the model's own types.
+# The JSON form, written from the model's own types, and read back.
 serde = { features = ["derive"], workspace = true }
+# Why a view could not be read back, each cause under it (§5d rule 22).
+thiserror = { workspace = true }
 
 [dev-dependencies]
+# Why a view was refused, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and the one reading of ATOMOS_BLESS.
 atomos-testkit = { workspace = true }

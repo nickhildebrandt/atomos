@@ -102,34 +102,34 @@ pub struct Deviation {
 /// when, where it was wanted and how severe it is.
 impl Facts for Deviation {
     fn facts(&self) -> Vec<Fact> {
-        let absent = Value::Word("none");
+        let absent = Value::Word("none".into());
         let mut facts = vec![
             Fact {
-                term: self.subject.kind.word(),
+                term: self.subject.kind.word().into(),
                 value: Value::Name(self.subject.name.clone()),
             },
             Fact {
-                term: "wanted",
+                term: "wanted".into(),
                 value: self.wanted.clone().unwrap_or_else(|| absent.clone()),
             },
             Fact {
-                term: "is",
+                term: "is".into(),
                 value: self.is.clone().unwrap_or(absent),
             },
             Fact {
-                term: "since",
+                term: "since".into(),
                 value: Value::Moment(self.since),
             },
         ];
         if let Some(origin) = &self.origin {
             facts.push(Fact {
-                term: "wanted by",
+                term: "wanted by".into(),
                 value: Value::Name(format!("{}:{}", origin.file, origin.line)),
             });
         }
         facts.push(Fact {
-            term: "severity",
-            value: Value::Word(self.severity.word()),
+            term: "severity".into(),
+            value: Value::Word(self.severity.word().into()),
         });
         facts
     }
@@ -156,8 +156,8 @@ mod tests {
                 kind: SubjectKind::Unit,
                 name: "sshd.service".to_owned(),
             },
-            wanted: Some(Value::Word("running")),
-            is: Some(Value::Word("stopped")),
+            wanted: Some(Value::Word("running".into())),
+            is: Some(Value::Word("stopped".into())),
             since,
             origin: Some(Origin {
                 file: "machines/gateway.yaml".to_owned(),
@@ -182,7 +182,7 @@ mod tests {
                 name: "/etc/samba/extra.conf".to_owned(),
             },
             wanted: None,
-            is: Some(Value::Word("present")),
+            is: Some(Value::Word("present".into())),
             since,
             origin: None,
             severity: Severity::Critical,

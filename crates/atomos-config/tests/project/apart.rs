@@ -389,7 +389,7 @@ fn a_client_kept_apart_observes_its_network_and_claims_a_leak_said_with_the_prov
     // keeps apart observes it, judged by the provider's address there, the
     // one the project tells it; and claims a device that reaches it directly
     // said as an isolation leak, broken by the observer stopped. Partitions:
-    // the client (observed, claimed, runs the agent), the provider (neither:
+    // the client (observed and claimed), the provider (neither:
     // it is no client), the network saying `none` (neither).
     let machines = office_with(NAS);
     let files = named(&machines, "files");
@@ -399,7 +399,6 @@ fn a_client_kept_apart_observes_its_network_and_claims_a_leak_said_with_the_prov
         .map(|(network, provider)| (network.name.value.as_str(), provider))
         .collect();
     assert_eq!(observed, [("lan", "192.168.10.1")]);
-    assert!(files.runs_node());
     let claims = expectations::derive(files);
     let claim = claims
         .iter()
@@ -443,7 +442,6 @@ fn a_client_kept_apart_observes_its_network_and_claims_a_leak_said_with_the_prov
     let machines = office_of(&together, &[("gw", ROUTER), ("files", NAS)]).expect("assembles");
     let files = named(&machines, "files");
     assert!(files.observed_apart().is_empty());
-    assert!(!files.runs_node());
 }
 
 #[test]
