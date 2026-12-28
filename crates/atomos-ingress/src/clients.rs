@@ -41,16 +41,17 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_arguments::Invocation;
 use atomos_error::said;
-use atomos_ingress_definition::attachment::{Attachment, Protection, read};
+use atomos_ingress_definition::attachment::Attachment;
 use atomos_ingress_definition::leases::{self, Held};
 use atomos_journal::Priority;
 use atomos_journal::message::ingress::{
-    INGRESS_ASKED_WRONGLY, LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD, LEASES_NOT_WATCHED,
+    LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD, LEASES_NOT_WATCHED,
 };
 use atomos_journal::notify::Supervisor;
 
-use crate::program::{Asked, Context};
+use crate::program::{Context, attachments, unrun};
 use crate::xdp::loader;
 
 /// The clients' table, as the program keys it: the kernel's through
@@ -155,26 +156,6 @@ pub fn written<T: Table>(
     failed.map_or(Ok(done), Err)
 }
 
-/// The attachments `words` names: one or more, each limiting DHCP, no
-/// network twice.
-fn asked(words: &[String]) -> Result<Vec<Attachment>, Asked> {
-    if words.is_empty() {
-        return Err(Asked::Usage);
-    }
-    let mut out: Vec<Attachment> = Vec::new();
-    for word in words {
-        let attachment = read(word)?;
-        if !attachment.protections.contains(&Protection::Dhcp) {
-            return Err(Asked::Unlimited(word.clone()));
-        }
-        if out.iter().any(|each| each.number == attachment.number) {
-            return Err(Asked::Twice(word.clone()));
-        }
-        out.push(attachment);
-    }
-    Ok(out)
-}
-
 /// The networks of `served` told their clients: a round, then a wait, for
 /// ever -- or for `rounds`, a test's -- through `table` and `watch`, telling
 /// `supervisor` once the table is told whole and at every wake, and saying
@@ -259,24 +240,23 @@ pub fn run<T: Table, W: Watch>(
     }
 }
 
-/// `clients <attachment>...` on the machine: [`run`] on the attachments
-/// `words` names, its rounds woken by [`Inotify`] on Kea's state directory
-/// of `context`, and `supervisor` told -- for ever, or for a test's
-/// `rounds`. 2 where it was asked wrongly, 1 where the directory cannot be
-/// watched.
+/// `clients ATTACHMENT...` on the machine: [`run`] on the attachments
+/// `invocation`, the tree's reading of the command line, names -- each
+/// limiting DHCP, which the tree holds them to --, its rounds woken by
+/// [`Inotify`] on Kea's state directory of `context`, and `supervisor`
+/// told -- for ever, or for a test's `rounds`. 1 where the directory
+/// cannot be watched, or where the units name one network twice, said;
+/// the usage status, said, where none is.
 pub fn serve<T: Table>(
-    words: &[String],
+    invocation: &Invocation,
     context: &Context,
     (table, supervisor): (&mut T, &mut dyn Supervisor),
     journal: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
 ) -> u8 {
-    let served = match asked(words) {
+    let served = match attachments(invocation) {
         Ok(served) => served,
-        Err(why) => {
-            journal.say(Priority::Error, &INGRESS_ASKED_WRONGLY, said(&why));
-            return 2;
-        }
+        Err(why) => return unrun(&why, journal),
     };
     match Inotify::on(&context.kea) {
         Ok(mut watch) => run(
@@ -393,6 +373,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
+    use atomos_arguments::Invocation;
     use atomos_ingress_definition::attachment::read;
     use atomos_ingress_definition::leases::Held;
     use atomos_journal::message::ingress::{
@@ -402,6 +383,7 @@ mod tests {
     use atomos_journal::{Priority, Recording};
 
     use super::{Inotify, Table, Watch, held, run, serve, wanted, written};
+    use crate::command_line::COMMAND_LINE;
     use crate::program::Context;
     use crate::xdp::loader::source;
 
@@ -543,8 +525,7 @@ mod tests {
     ) -> (u8, Recording) {
         let root = tempfile::tempdir().expect("a directory");
         leased(root.path());
-        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-        let served = super::asked(&words).expect("asked rightly");
+        let served = crate::program::attachments(&invoked(words)).expect("asked rightly");
         let mut journal = Recording::default();
         let code = run(
             &served,
@@ -696,38 +677,54 @@ mod tests {
         assert!(unwatched[0].text.ends_with(": no watch"), "{journal:?}");
     }
 
+    /// The invocation `clients` with `attachments` is, as its tree reads
+    /// it.
+    fn invoked(attachments: &[&str]) -> Invocation {
+        let words: Vec<&str> = std::iter::once("clients")
+            .chain(attachments.iter().copied())
+            .collect();
+        atomos_testkit::command_line::started(&COMMAND_LINE, &words)
+            .unwrap_or_else(|why| panic!("{why}"))
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- one network twice,
+    /// which the tree reads, and none, which only a hand-made invocation
+    /// is. Oracle: specification (the coordinator's ruling of 2026-12-27:
+    /// the network the units name twice a failed run, its one sentence at
+    /// error; none the usage status; nothing told).
     #[test]
     fn what_is_asked_wrongly_is_refused() {
-        for (words, why) in [
-            (&[][..], crate::program::Asked::Usage),
+        let none = Invocation {
+            path: vec![COMMAND_LINE.root, &crate::command_line::CLIENTS],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        let twice = invoked(&["1:lan=dhcp@192.168.10.0", "1:voice=dhcp@10.30.0.0"]);
+        for (invocation, why, status) in [
+            (&none, crate::program::Asked::Usage, 2),
             (
-                &["1:lan=early"],
-                crate::program::Asked::Unlimited("1:lan=early".to_owned()),
-            ),
-            (
-                &["1:lan=dhcp@192.168.10.0", "1:voice=dhcp@10.30.0.0"],
+                &twice,
                 crate::program::Asked::Twice("1:voice=dhcp@10.30.0.0".to_owned()),
-            ),
-            (
-                &["lan"],
-                crate::program::Asked::from(read("lan").expect_err("no attachment")),
+                1,
             ),
         ] {
-            let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
             let root = tempfile::tempdir().expect("a directory");
             let mut journal = Recording::default();
+            let mut told = Told::default();
             let code = serve(
-                &words,
+                invocation,
                 &context(root.path()),
-                (&mut Stand::default(), &mut Told::default()),
+                (&mut Stand::default(), &mut told),
                 &mut journal,
                 Some(1),
             );
-            assert_eq!(code, 2, "{words:?}");
+            assert_eq!(code, status, "{journal:?}");
             assert_eq!(journal.said(), ["ingress-asked-wrongly"]);
             let asked = journal.of(&INGRESS_ASKED_WRONGLY);
             assert_eq!(asked[0].priority, Priority::Error);
             assert_eq!(asked[0].text, atomos_error::said(&why));
+            assert!(told.states().is_empty(), "{told:?}");
         }
     }
 
@@ -735,11 +732,11 @@ mod tests {
     fn the_machine_s_rounds_are_woken_by_kea_s_directory() {
         let root = tempfile::tempdir().expect("a directory");
         leased(root.path());
-        let words = ["1:lan=dhcp@192.168.10.0".to_owned()];
+        let invocation = invoked(&["1:lan=dhcp@192.168.10.0"]);
         let mut journal = Vec::new();
         let mut told = Told::default();
         let code = serve(
-            &words,
+            &invocation,
             &context(root.path()),
             (&mut Stand::default(), &mut told),
             &mut journal,
@@ -752,7 +749,7 @@ mod tests {
         elsewhere.kea = root.path().join("none").join("kea");
         let mut journal = Recording::default();
         let code = serve(
-            &words,
+            &invocation,
             &elsewhere,
             (&mut Stand::default(), &mut Told::default()),
             &mut journal,
