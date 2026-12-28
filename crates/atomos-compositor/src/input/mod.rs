@@ -11,8 +11,7 @@
 //! binding of the compositor's may take it ([`bindings`]); and what none
 //! of them took goes to the client with the keyboard's focus, resolved
 //! from the keyboard's state before the key and composed by the seat's one
-//! composer ([`composition`]), or to the input method that holds the
-//! keyboard, uncomposed. A key whose
+//! composer ([`composition`]). A key whose
 //! press the compositor took never reaches a client, nor does its release:
 //! the client never saw it go down. The Super key pressed and let go with
 //! no other key or button between opens or leaves the activities overview,

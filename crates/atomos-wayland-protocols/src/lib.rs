@@ -17,8 +17,9 @@
 //! `xdg_shell`, `ext_idle_notify`, `desktop_shell`, `atomos_motion` and
 //! `atomos_keys` for atomos's own `atomos_desktop_shell_v1`,
 //! `atomos_motion_v1` and `atomos_keys_v1`, whose XML is written in
-//! `protocols/` and names no upstream release, the input method's, and the
-//! protocols the compositor serves beyond them: `viewporter`,
+//! `protocols/` and names no upstream release, `text_input` -- by which a
+//! field says what it holds, a password's among them (decision 0303) --
+//! and the protocols the compositor serves beyond them: `viewporter`,
 //! `presentation_time`, `fractional_scale`, `xdg_activation`,
 //! `ext_session_lock`, `security_context`, `primary_selection` -- the
 //! selection a middle click pastes -- `ext_data_control`, the clipboard

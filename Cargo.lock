@@ -5318,7 +5318,6 @@ dependencies = [
  "tempfile",
  "thiserror",
  "wayland-client",
- "xkbcommon",
 ]
 
 [[package]]

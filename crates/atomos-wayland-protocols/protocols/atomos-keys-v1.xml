@@ -22,17 +22,13 @@
     follows carries the key's serial, its time and whether it went down or
     up, and this protocol's event what the key means. Every
     wl_keyboard.key of a wl_keyboard that has an atomos_keyboard_v1 is so
-    preceded, the keys an input method types back through its virtual
-    keyboard included. Keys the compositor keeps for itself and keys an
-    input method's keyboard grab takes reach the client in neither
-    protocol.
+    preceded. Keys the compositor keeps for itself reach the client in
+    neither protocol.
 
     The compositor composes keys once, for the seat: never twice, never
-    in two places. While an input method holds the keyboard for the
-    field with the focus, the keys go to it uncomposed, and the keys it
-    types back pass the composer untouched; a password field, or any
-    field the text input protocol marks hidden or sensitive, is never
-    handed to an input method and is composed by the compositor alone.
+    in two places. No input method is served: a password field, or any
+    field the text input protocol marks hidden or sensitive, is composed
+    by the compositor alone, as every field is.
 
     The protocol sends keys to clients and takes none from them: no
     request carries more than an object.
@@ -170,7 +166,7 @@
     <event name="composing">
       <description summary="the composition pending">
         The text of the composition pending, which a field shows in place
-        of the text to come, as an input method's preedit is shown: a dead
+        of the text to come, as a preedit is shown: a dead
         key as its spacing character (^ for the dead circumflex), the
         compose key as a middle dot (U+00B7) where it is the only key so
         far, is not the first or is one of several, as GTK shows it, every
@@ -181,8 +177,7 @@
 
         Sent when the composition changes: immediately before the key
         event of the key that changed it, or alone, where it ended without
-        a key -- an input method took the keyboard, or the layout
-        changed. A client the keyboard's focus leaves drops what it shows;
+        a key -- the layout changed. A client the keyboard's focus leaves drops what it shows;
         the composer starts anew for the client the focus goes to.
       </description>
       <arg name="text" type="string" summary="the composition pending, or empty"/>
