@@ -2,8 +2,9 @@
 
 //! How a recipe builds: its build system's kind, the kind the key (decision
 //! 0282, S3), with the switches it sets -- each a typed value with where
-//! the release's own build file says what it does -- and how the release's
-//! own tests are run.
+//! the release's own build file says what it does. A release's own test
+//! suite has no place here: a foreign project's suite is not run for what
+//! atomos only builds (D-20261225-0414-8).
 //!
 //! The eight kinds, and how each spells a switch:
 //!
@@ -521,7 +522,7 @@ struct RawSwitch {
     records: Option<Recorded>,
 }
 
-/// Why a build, a switch or a check as written is not one.
+/// Why a build or a switch as written is not one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unbuildable {
     /// A switch of a Dickey configure held where its log keeps nothing.
@@ -601,20 +602,6 @@ pub enum Unbuildable {
         /// What the kind takes instead, where that is not plain.
         why: &'static str,
     },
-    /// None, or both, of a check's command and its reason.
-    #[error(
-        "a check is a command, with the tests it sets apart or none; a Makefile's targets with \
-         where its build file says them (verified_in) and the directory they are made in where \
-         it is not the build's; or none with the reason no test is run -- exactly one"
-    )]
-    NotOneCheck,
-    /// Tests set apart without a test, or one without its directory or its
-    /// reason.
-    #[error(
-        "the tests a check sets apart are named, each as its suite names it (directory/name), \
-         each with the reason the sandbox cannot run it"
-    )]
-    ApartUnexplained,
     /// More than one of a switch's symbols.
     #[error(
         "{0}: a switch names one of conditional, define, inverse_define, summary, output or \
@@ -2150,153 +2137,6 @@ impl Build {
                 _ => "",
             },
         })
-    }
-}
-
-/// How the release's own tests are run, or why they are not (debianexit's
-/// addendum, item 2).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, try_from = "RawCheck")]
-pub enum Check {
-    /// The command, in the release's build directory, after the build;
-    /// and the tests set apart from it, where the recipe names any.
-    Command(Vec<Word>, Option<SetApart>),
-    /// Targets of a Makefile, made after the build with the build's own
-    /// compiler and variables -- a test built with other variables than
-    /// the library's tests another library -- in the build's directory, or
-    /// in the one of the release the recipe names (zstd's and lz4's
-    /// `tests`, whose Makefiles build the library's sources again for
-    /// their programs).
-    Targets {
-        /// Where they are made; none for the build's own directory.
-        directory: Option<ReleasePath>,
-        /// The targets.
-        targets: Targets,
-    },
-    /// Why no test is run.
-    None(String),
-}
-
-/// Tests of a release's suite that the build's sandbox cannot run as they
-/// ask -- as root, at niceness 0 -- set apart from the suite there by the
-/// project's own way of leaving a test out, and each run alone in a guest
-/// against the very build, through the project's own way of running a
-/// built program elsewhere: glibc's `configparms` and `tests-unsupported`,
-/// and its `test-wrapper` (`INSTALL`). Nothing is waived: each is run, and
-/// its result held as the suite's are.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SetApart {
-    /// The file of make variables the project's make reads from its build
-    /// directory.
-    pub file: Word,
-    /// The make variable, in it, whose tests are left out of the suite.
-    pub variable: Word,
-    /// The make variable that names the program each built test is run
-    /// through, which runs it in the guest.
-    pub wrapper: Word,
-    /// The command that builds and runs one test, failing where it fails:
-    /// glibc's `make test stop-on-test-failure=y`.
-    pub run: Vec<Word>,
-    /// The make variable that names the one test it runs (`t`).
-    pub named: Word,
-    /// Where the release says each of them.
-    pub verified_in: Citations,
-    /// The tests, each as the suite names it (`nptl/tst-setuid3`).
-    pub tests: Vec<SetApartTest>,
-}
-
-/// One test set apart, and why.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SetApartTest {
-    /// The test, as the suite names it: its directory and its name.
-    pub test: Word,
-    /// Why the sandbox cannot run it as it asks.
-    pub reason: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawCheck {
-    #[serde(default)]
-    command: Option<Vec<Word>>,
-    #[serde(default)]
-    apart: Option<SetApart>,
-    #[serde(default)]
-    directory: Option<ReleasePath>,
-    #[serde(default)]
-    targets: Option<Vec<Word>>,
-    #[serde(default)]
-    verified_in: Option<Citations>,
-    #[serde(default)]
-    none: Option<String>,
-}
-
-impl TryFrom<RawCheck> for Check {
-    type Error = Unbuildable;
-
-    fn try_from(raw: RawCheck) -> Result<Self, Unbuildable> {
-        if let Some(apart) = &raw.apart {
-            let explained = !apart.tests.is_empty()
-                && apart.tests.iter().all(|each| {
-                    !each.reason.trim().is_empty() && each.test.as_str().split_once('/').is_some()
-                });
-            if !explained {
-                return Err(Unbuildable::ApartUnexplained);
-            }
-        }
-        let targets = raw.directory.is_some() || raw.targets.is_some();
-        match (
-            raw.command,
-            raw.apart,
-            raw.targets,
-            raw.verified_in,
-            raw.none,
-        ) {
-            (Some(command), apart, None, None, None) if !command.is_empty() && !targets => {
-                Ok(Self::Command(command, apart))
-            }
-            (None, None, Some(targets), Some(verified_in), None) if !targets.is_empty() => {
-                Ok(Self::Targets {
-                    directory: raw.directory,
-                    targets: Targets::try_from(RawTargets {
-                        targets,
-                        verified_in,
-                    })?,
-                })
-            }
-            (None, None, None, None, Some(reason)) if !reason.trim().is_empty() && !targets => {
-                Ok(Self::None(reason))
-            }
-            _ => Err(Unbuildable::NotOneCheck),
-        }
-    }
-}
-
-impl fmt::Display for Check {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Command(command, apart) => {
-                let words: Vec<&str> = command.iter().map(Word::as_str).collect();
-                formatter.write_str(&words.join(" "))?;
-                if let Some(apart) = apart {
-                    let tests: Vec<&str> =
-                        apart.tests.iter().map(|each| each.test.as_str()).collect();
-                    write!(formatter, ", apart and in a guest: {}", tests.join(" "))?;
-                }
-                Ok(())
-            }
-            Self::Targets { directory, targets } => {
-                let words: Vec<&str> = targets.targets.iter().map(Word::as_str).collect();
-                formatter.write_str("make ")?;
-                if let Some(directory) = directory {
-                    write!(formatter, "in {directory} ")?;
-                }
-                write!(formatter, "{}, with the build's variables", words.join(" "))
-            }
-            Self::None(reason) => write!(formatter, "none: {reason}"),
-        }
     }
 }
 

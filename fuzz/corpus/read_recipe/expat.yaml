@@ -9,8 +9,8 @@
 # build system based on GNU Autotools at some point" (README.md:247-250).
 #
 # xmlwf, the command-line checker, is not built (--without-xmlwf): no
-# consumer needs it. The examples are not built; the tests are, since the
-# check runs them (they are never installed). The hash salt comes from
+# consumer needs it. Neither the examples nor the tests are built: no
+# image carries them, and nothing runs them. The hash salt comes from
 # glibc's arc4random_buf alone, which configure is told to require
 # (--with-arc4random-buf fails configure where it is missing,
 # configure.ac:257-288): every other entropy source is a `check` default
@@ -61,9 +61,9 @@ build:
         verified_in: [configure.ac:217-221]
         reason: {row: M24.18}
         conditional: WITH_EXAMPLES
-      - with: tests
+      - without: tests
         verified_in: [configure.ac:223-230, Makefile.am:43-45, tests/Makefile.am:39-40]
-        reason: {row: M24.18}
+        reason: {decision: D-20261225-0414-8}
         conditional: WITH_TESTS
       - without: docbook
         verified_in: [configure.ac:467-505]
@@ -112,8 +112,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:5294,5300"]
-check:
-  command: [make, check]
 outputs:
   runtime:
     - file: /usr/lib/libexpat.so.1.14.0

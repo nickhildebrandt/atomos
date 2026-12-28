@@ -27,30 +27,31 @@
 # nginx (a service) or the desktop should have the JIT is the owner's
 # (question), with a measurement.
 #
-# pcre2test is installed: the check needs PCRE2_BUILD_TESTS, and the
-# release installs pcre2test whenever it builds it (CMakeLists.txt:1427-1434,
-# 1601-1603), with no switch to keep it out. libpcre2-posix is built and
-# installed with the 8-bit library, no switch either (:1036, 1095-1140); no
-# consumer links it. The documentation (man pages, text, HTML) is
+# The tests are not built (PCRE2_BUILD_TESTS off): nothing runs them
+# (D-20261225-0414-8), and the release installs pcre2test whenever it
+# builds them (CMakeLists.txt:1427-1434, 1601-1603). libpcre2-posix is
+# built and installed with the 8-bit library, no switch either (:1036,
+# 1095-1140); no consumer links it. The documentation (man pages, text, HTML) is
 # installed unconditionally (:1656-1680).
 #
 # FORMAT GAP (reported, not in the switches): the release's CMake finds
 # BZip2, ZLIB, Readline and Editline on the build host before any option
 # (CMakeLists.txt:180-183) and turns on linking pcre2grep and pcre2test
 # against what it found (:507-531). On the build VM, with the recipe's
-# switches alone, pcre2test linked Debian's libreadline. The switch that
-# keeps a host package out, CMAKE_DISABLE_FIND_PACKAGE_<name>=ON, is
+# switches alone, pcre2test (built then) linked Debian's libreadline. The
+# switch that keeps a host package out, CMAKE_DISABLE_FIND_PACKAGE_<name>=ON, is
 # CMake's own variable, which the cache records UNINITIALIZED and the hold
 # skips; PCRE2_SUPPORT_LIBREADLINE and its siblings are options only where
 # the package was found (:507-531), so OFF holds on such a host and is
 # refused on a clean one. The evidence build passed the four
 # CMAKE_DISABLE_FIND_PACKAGE_ variables. In the facility's own build
 # environment, which holds only the recipe's inputs, nothing is found and
-# none is needed; on any other host they are. What it would take: a CMake
-# switch kind for CMake's own variables, held to what find_package logged
-# (CMakeFiles/CMakeConfigureLog.yaml) or to the absence of <name>_FOUND.
-# The check runs RunTest.py under the host's Python 3 where one is found,
-# else the release's RunTest shell script (:1493-1510).
+# none is needed; on any other host they would be. With pcre2grep and
+# pcre2test both off, nothing this recipe builds links what CMake finds:
+# the gap stays one of the format, and reaches nothing of pcre2's now.
+# What it would take: a CMake switch kind for CMake's own variables, held
+# to what find_package logged (CMakeFiles/CMakeConfigureLog.yaml) or to
+# the absence of <name>_FOUND.
 name: pcre2
 version: "10.50"
 tag: pcre2-10.50
@@ -98,9 +99,9 @@ build:
       - disable: PCRE2_BUILD_PCRE2GREP
         verified_in: [CMakeLists.txt:468, CMakeLists.txt:1412-1421]
         reason: {decision: D-20261223-0556-4}
-      - enable: PCRE2_BUILD_TESTS
+      - disable: PCRE2_BUILD_TESTS
         verified_in: [CMakeLists.txt:469, CMakeLists.txt:1427-1434]
-        reason: {row: M24.18}
+        reason: {decision: D-20261225-0414-8}
       - enable: PCRE2_SYMVERS
         verified_in: [CMakeLists.txt:502-504]
         reason: {row: M24.18}
@@ -120,8 +121,6 @@ profile:
   # to no variable of 10.50; on the match block it would take the 16
   # instructions away with no departure.
   kept: "its project's release: CMake's Release; the zeroed stack's cost is not settled (measurement 0449), so the hardening stays until the rerun on the test laptop (brief 05-benchcommand) decides"
-check:
-  command: [ctest, --output-on-failure]
 outputs:
   runtime:
     - file: /usr/lib/libpcre2-8.so.0.17.0
@@ -148,9 +147,6 @@ outputs:
       mode: "0644"
     - directory: /usr/lib/cmake/pcre2
     - file: /usr/bin/pcre2-config
-      mode: "0755"
-    # The check's driver, installed whenever the tests are built.
-    - file: /usr/bin/pcre2test
       mode: "0755"
     # Documentation, installed unconditionally; never shipped
     # (D-20261223-0309).

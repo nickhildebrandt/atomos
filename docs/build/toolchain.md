@@ -31,7 +31,7 @@ the line's run (`atomos_engine::line`, M24.4) keeps the passes' result
 under it, and keys every other recipe by that result's output digest. It is made of the Debian
 environment's output digest and its description's, the compiler's pin,
 every pass's place, its plan's build as a recipe's key prints it (no
-output's owner or licence) and its check, and the `source` part of its
+output's owner or licence), and the `source` part of its
 recipe's key -- every source and switch -- the key's `line` part, the
 line's processor level and build profile, the proof, and the `protocol`
 part, the epoch of the code that carries a plan out: a changed
@@ -131,21 +131,6 @@ constraints its recipe cites:
 
 ## What the root is held to
 
-- **Its suite.** glibc's own `make check run-built-tests=yes` runs in pass
-  7, under the loader it built; a failure is named by its test, and none is
-  waived. Two tests ask what the pass's sandbox is not: `nptl/tst-setuid3`
-  changes its ids with `setuid`, which fails with `EINVAL` in a user
-  namespace that maps only the builder, and `posix/tst-nice` lowers its
-  niceness from 0, where the build runs at 19. Each is set apart by
-  glibc's own means, cited in the recipe (`check.apart`): it runs first,
-  alone against the very build, in a guest as root at niceness 0, through
-  glibc's `test-wrapper` (`make test t=nptl/tst-setuid3
-  stop-on-test-failure=y`), and fails the pass if it fails; then
-  `configparms` names it in `tests-unsupported` and the suite runs without
-  running it again. Both pass as root at niceness 0 in a QEMU guest, and
-  the suite then exits 0: 7266 PASS, no FAIL (measurement 0355's second
-  run). That the facility gives `test-wrapper` a runner into a guest is
-  M24.4's, with the rest of its run of these plans.
 - **A program of each language.** The probe compiles a C and a C++
   program with the official Clang against the root alone (`--sysroot`,
   LLD) and runs each under the root's own loader: the C one says it runs
@@ -199,7 +184,11 @@ sed that ran the passes and generated sources, leaves no name in the code
 it changed. A bootstrap's comparison would catch only the part of such a
 fault that makes GCC build itself differently, and the second builder
 that would have checked further is struck (D-20261224-0010); what holds
-the code's behaviour is glibc's suite and the probe.
+the code's behaviour today is the probe alone, which proves that a C and
+a C++ program link and run. atomos's own tests of the finished system
+will hold glibc's behaviour beyond that (roadmap M24.92, which lands
+before the base line is laid into any image); glibc's suite is not run
+(D-20261225-0414-8).
 
 GCC is built three times: pass 3 without a C library, pass 5 whole, and
 pass 8, whose top-level Makefile makes a compiler before the runtime
@@ -216,9 +205,10 @@ s), of the passes' 26.
 
 ## Where it runs
 
-On the build VMs only: the eight passes take about 26 minutes of wall time
-on 48 jobs of a build VM of 64 vCPUs, ten of them glibc's suite, and
-the most of the rest GCC (measurement 0355). Every pass runs in a
+On the build VMs only: the eight passes took about 26 minutes of wall time
+on 48 jobs of a build VM of 64 vCPUs, ten of them glibc's suite, which
+they run no more (D-20261225-0414-8), and the most of the rest GCC
+(measurement 0355). Every pass runs in a
 sandbox over the Debian environment with the fixed places `/source`,
 `/build`, `/tools`, `/sysroot`, `/destination` and `/opt/llvm`, a clean
 environment, `PATH=/tools/bin:/opt/llvm/bin:/usr/bin` and

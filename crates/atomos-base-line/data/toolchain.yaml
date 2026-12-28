@@ -40,7 +40,7 @@ environment:
   #   from the releases its recipe pins beside it, newer than each;
   # - texinfo (INSTALL:508), PExpect and GDB (INSTALL:554, :569): its
   #   manual and the pretty printers' tests, neither of which the line
-  #   builds -- those tests say UNSUPPORTED (measurement 0355);
+  #   builds;
   # - autoconf, gettext (INSTALL:585, :589; install.texi:533, :539),
   #   GNU m4 and automake (install.texi:540, :545): only to change a
   #   release's sources, which no recipe does, or for NLS, which is off;
@@ -228,7 +228,7 @@ passes:
     because: "the kernel's interface in the line's root, which every later recipe is compiled against"
   - recipe: glibc
     place: destination
-    because: "the C library the line ships, built again by the whole GCC as glibc's own scripts/build-many-glibcs.py builds the C library it tests, its suite run"
+    because: "the C library the line ships, built again by the whole GCC as glibc's own scripts/build-many-glibcs.py builds the C library it tests"
     switches:
       - with: headers
         value: /sysroot/usr/include

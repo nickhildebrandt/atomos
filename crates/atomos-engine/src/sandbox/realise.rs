@@ -96,7 +96,7 @@ pub struct Realisation<'a> {
     pub recipe: &'a str,
     /// The build environment: the root its programs run in.
     pub root: &'a Rootfs,
-    /// The plan: its variables and its build steps; never its check.
+    /// The plan: its variables and its steps.
     pub plan: &'a Plan,
     /// The recipe's own release's file, unpacked into [`SOURCE`]; none for
     /// a plan that builds no release of its own.
@@ -585,7 +585,6 @@ mod tests {
             steps: Vec::new(),
             outputs: Outputs::default(),
             effective: None,
-            check: Vec::new(),
         }
     }
 

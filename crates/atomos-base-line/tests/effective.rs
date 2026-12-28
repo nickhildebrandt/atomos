@@ -68,10 +68,11 @@ fn differences(refused: Result<Effective, Refused>) -> Vec<String> {
 /// it leaves out and what it keeps on purpose: TLS 1.0 and 1.1 (decision
 /// 0261), MD4, DES and the legacy provider (D-20261223-0556-2), RC4
 /// (D-20261223-0640) -- and the record says so (brief recipeeffective,
-/// test 5; archreview-r37 R37-5). Technique: integration over the record
-/// `perl configdata.pm --options` printed after `Configure` ran with the
-/// plan's switches, OpenSSL 3.5.10 on a build VM. Oracle: the upstream
-/// record itself.
+/// test 5; archreview-r37 R37-5), and its test programs are not built
+/// (D-20261225-0414-8). Technique: integration over the record `perl
+/// configdata.pm --options` printed after `Configure` ran with the plan's
+/// switches, OpenSSL 3.5.10 on a build VM (atomos-build18, 2026-12-28,
+/// with `no-tests`). Oracle: the upstream record itself.
 #[test]
 fn openssl_s_record_holds_every_switch_its_recipe_asks() {
     let build = line_build("openssl");
@@ -86,6 +87,7 @@ fn openssl_s_record_holds_every_switch_its_recipe_asks() {
         ("rc2", "disabled"),
         ("ssl3", "disabled"),
         ("ktls", "enabled"),
+        ("tests", "disabled"),
     ] {
         assert_eq!(
             effective.entries.get(feature).map(String::as_str),
@@ -191,7 +193,8 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
 
 /// Requirement: kbd's build took every switch its recipe asks -- no
 /// compressed data and no library to read it, no vlock, no XKB conversion,
-/// translations kept (roadmap M24.19, D-20261220-2110) -- and a build that
+/// no tests built (D-20261225-0414-8), translations kept (roadmap M24.19,
+/// D-20261220-2110) -- and a build that
 /// sees a library of its host is refused: the build declares no libbz2, and
 /// configure looks for one with `AC_CHECK_LIB` whatever `--without-bzip2`
 /// says (configure.ac:295-301@v2.10.0), so on a host that has it the
@@ -201,7 +204,7 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
 /// `config.log` of the plan's own `./configure` in two build roots, one
 /// without libbz2 and one with the host's, and breakers of a conditional
 /// and a definition. Oracle: the upstream records themselves, both of
-/// atomos-build12 (2026-12-26, Clang 19): the first in a mount namespace
+/// atomos-build13 (2026-12-28, Clang 19.1.7): the first in a mount namespace
 /// where libbz2's files read empty, standing in for the sandbox; the second
 /// on the host as it is, whose summary said "with dlopen libbz2: yes".
 #[test]
@@ -218,7 +221,7 @@ fn kbd_s_config_log_holds_every_switch_its_recipe_asks() {
         ("conditional USE_ZSTD", "false"),
         ("conditional USE_XKB", "false"),
         ("conditional TESTS_MEMCHECK", "false"),
-        ("conditional BUILD_TESTS", "true"),
+        ("conditional BUILD_TESTS", "false"),
         ("conditional OPTIONAL_PROGS", "false"),
         ("conditional BUILD_LIBKEYMAP", "false"),
         ("conditional BUILD_LIBKFONT", "false"),
@@ -585,7 +588,8 @@ fn a_run_check_against_a_library_laid_noexec_is_refused() {
 /// it keeps on purpose (polkit for logind's console switch, decision 0293;
 /// the BPF framework that makes the walls hold, archreview-r29; `AppArmor`,
 /// Q-576; resolved for multicast DNS alone, Q-574; PID 1's metrics,
-/// D-20261223-1738) and what it leaves out -- and no option of the build is
+/// D-20261223-1738) and what it leaves out, its tests among them
+/// (D-20261225-0414-8) -- and no option of the build is
 /// the build host's: every option its record leaves `auto` is a meson
 /// feature, which `-Dauto_features=disabled` disables; every run-check of
 /// its configuration ran its program, and none reads the build host's
@@ -595,7 +599,8 @@ fn a_run_check_against_a_library_laid_noexec_is_refused() {
 /// (atomos-build11, 2026-12-24, Clang 19, meson 1.7.0), under the plan's
 /// former `--buildtype=plain`: the hold, which now holds the plan's
 /// `--buildtype=release` as well (M24.55; review of fix round 1, finding
-/// 1), refuses that record for its build type alone, and a record of the
+/// 1), refuses that record for its build type and its tests, which it
+/// built (`-Dtests=false` came on 2026-12-28), alone, and a record of the
 /// release comes with the recipe's next build; error guessing -- the
 /// record of a build that dropped polkit. Oracle: the upstream records
 /// themselves, and meson's documented `auto_features`.
@@ -604,7 +609,8 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     let build = line_build("systemd");
     let text = record("systemd/intro-buildoptions.json");
     let plain = "--buildtype=release: requested release, effective plain";
-    assert_eq!(differences(line_held(&build, &text)), [plain]);
+    let tests = "-Dtests=false: requested false, effective true";
+    assert_eq!(differences(line_held(&build, &text)), [plain, tests]);
     let effective = Format::Meson.read(&text).expect("the record");
     for (option, value) in [
         ("auto_features", "disabled"),
@@ -656,7 +662,8 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
         differences(line_held(&build, &dropped)),
         [
             plain,
-            "-Dpolkit=enabled: requested enabled, effective disabled"
+            "-Dpolkit=enabled: requested enabled, effective disabled",
+            tests
         ]
     );
     // Every run-check of its configuration ran its program.

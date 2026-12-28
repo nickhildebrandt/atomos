@@ -202,8 +202,6 @@ profile:
     - remove: -ftrivial-auto-var-init=zero
       only: CFLAGS_FOR_TARGET
       verified_in: [gcc/config/i386/i386.cc:10529, libgcc/unwind.inc:140, configure.ac:3003-3017]
-check:
-  none: "its suite needs DejaGnu, which the environment is not laid with; what it builds for the line -- its runtime libraries -- runs in the toolchain's probe, a C++ program that throws and catches under the line's loader"
 # As pass 8 of the toolchain installs them (measurement 0355): the shared
 # libraries shipped 0644, as a library is not run (libtool installs them
 # 0755); the rest built against, never shipped.

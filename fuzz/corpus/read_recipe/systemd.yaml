@@ -63,11 +63,6 @@
 # when an image is laid. The compiled hwdb (hwdb.bin) is
 # made from the installed hwdb.d by `systemd-hwdb update` where an image is
 # composed; its vendor files stay (the coordinator, 2026-12-23).
-#
-# `meson test` runs 1858 tests; in an unprivileged build root without a
-# delegated cgroup three fail by their environment, not by the build
-# (test-cgroup-setup: no cgroup to create, EACCES; test-sd-device: no mount
-# namespace, EPROTO; test-sd-device-monitor: no netlink uevent send, EPERM).
 name: systemd
 version: "263"
 tag: v263
@@ -460,13 +455,15 @@ build:
         value: "127"
         verified_in: ["meson_options.txt:426-427", "meson.build:1039-1072"]
         reason: {decision: Q-125}
+      - set: tests
+        value: "false"
+        verified_in: ["meson_options.txt:617-618", "meson.build:363-367,2285,2318"]
+        reason: {decision: D-20261225-0414-8}
 profile:
   # Tuning row (M24.55): meson's release configuration with its own
   # -Dmode=release. The first measurement basebuildplan section 5.2 names
   # (row 12: -Db_lto=true, as upstream's CI builds) is not taken yet.
   kept: "its project's release: meson's buildtype release and its mode release; its first measurement (row 12, LTO) is not taken, and nothing departs without one"
-check:
-  command: [meson, test]
 outputs:
   runtime:
     - file: /usr/bin/bootctl

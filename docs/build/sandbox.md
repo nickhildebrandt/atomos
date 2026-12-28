@@ -407,8 +407,7 @@ every option, the build's record of its switches held and kept, the debug
 information split off. That crate is the one thing a recipe's key names
 of how it was built (its `protocol` part): it holds no recipe, so a recipe
 changed rebuilds no other. The first step that fails ends the build, named
-by its place in the plan; a guest's step, a check's, is refused, since no
-foreign project's suite runs in a build (D-20261225-0414-8).
+by its place in the plan.
 
 The range of ids below is the package path's alone, and leaves with dpkg at
 the exit's stage B5 (M24.29).
