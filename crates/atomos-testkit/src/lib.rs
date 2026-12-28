@@ -30,7 +30,8 @@
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`]. And an IPP Everywhere printer a test stands up, scripted
-//! to fail as real printers fail, over HTTP and over TLS: [`ipp`] -- served
+//! to fail as real printers fail, over HTTP and over TLS: [`ipp`], with its
+//! one reader of the printers' raster formats, [`printer_raster`] -- served
 //! by the one server of a simulated device, `atomos-device-simulator`,
 //! which the eSCL scanner (`atomos-escl-simulator`) is served by too; and
 //! the dyndns2 provider a program that keeps a domain asks: [`dyndns2`],
@@ -174,6 +175,7 @@ pub mod peers;
 mod polled;
 pub mod postgres;
 pub mod prefaced;
+pub mod printer_raster;
 pub mod processes;
 pub mod programs;
 pub mod properties;

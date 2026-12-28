@@ -2229,6 +2229,7 @@ at the rates that measurement assumes.
 | crates/atomos-printd/src/sending.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | sends each job over IPPS by the key confirmed for its printer, so an error hands a person's document to another device |
 | crates/atomos-printd/src/service.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | whose jobs a caller sees and cancels, and to which printer a job goes, so an error shows or ends another person's document |
 | crates/atomos-printd/src/serving.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | the socket's connections, each caller named by the kernel; a fault refuses a caller, visibly |
+| crates/atomos-printer-raster/ | major | M12.119 | the pages the print service writes to a printer, in the printer's raster format: a fault prints a page wrong or not at all, or a page described past its bounds is written, its size the job's caller chose |
 | crates/atomos-program-manifest/ | major | CONTRIBUTING §12; [0323](../decisions/0323-one-description-per-program-on-systemd.md) | one description per program: who it runs as, what it may reach and how it starts and ends, each a typed fact a unit and its claims share; a fact said wrong is a unit and its claim wrong together |
 | crates/atomos-program-manifest/src/addresses.rs | critical | CONTRIBUTING §12; [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md); [0323](../decisions/0323-one-description-per-program-on-systemd.md) | the local networks and multicast groups a unit's reach is held to (`IPAddressAllow=`): a prefix or a group said wrong lets a service reach beyond the networks it was given |
 | crates/atomos-program-manifest/src/baseline.rs | critical | CONTRIBUTING §12; [0323](../decisions/0323-one-description-per-program-on-systemd.md) | the baseline every unit gets whatever it asked for: a directive missing from it is missing from every service |
@@ -2703,6 +2704,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
 | crates/atomos-testkit/src/http.rs | minor | [0336](../decisions/0336-one-reader-of-http-heads.md); CONTRIBUTING §7 | the harness's one HTTP/1.1 server on the loopback, of which every server of a test's is a configuration |
 | crates/atomos-testkit/src/ipp.rs | minor | CONTRIBUTING §7 | a printer in a test's process |
+| crates/atomos-testkit/src/printer_raster.rs | minor | CONTRIBUTING §7 | a printer's reading of raster in a test's process |
 | crates/atomos-testkit/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
 | crates/atomos-testkit/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |
 | crates/atomos-testkit/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |

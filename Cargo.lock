@@ -3732,6 +3732,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-printer-raster"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-program-manifest"
 version = "0.1.0"
 dependencies = [
