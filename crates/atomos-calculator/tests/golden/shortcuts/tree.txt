@@ -340,7 +340,6 @@ Dialog AdwDialog [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                             Label GtkLabel "Escape" [named]
-
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
