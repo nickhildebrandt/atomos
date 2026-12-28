@@ -487,6 +487,7 @@ After=atomos-pool-import-data.service atomos-pool-key-data.service atomos-early-
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -548,6 +549,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=simple
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/sbin/sshd -D -e -f /etc/atomos/backup/sshd_config
 Restart=on-failure
 User=atomos-backup
@@ -598,6 +600,7 @@ RequiresMountsFor=/srv
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/mark-a-pool data
@@ -652,6 +655,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/snapshot-a-pool data
@@ -719,6 +723,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/check-a-restore data asked
@@ -779,6 +784,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/fetch-a-restore data newest
@@ -828,6 +834,7 @@ After=atomos-backup-delegation.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/release-a-restore data
