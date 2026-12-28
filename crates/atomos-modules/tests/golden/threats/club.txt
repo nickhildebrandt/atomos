@@ -114,6 +114,7 @@ After=unbound.service
 [Service]
 Type=oneshot
 Slice=base-network.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStartPre=/usr/lib/atomos/atomos-feeds take changed
@@ -167,6 +168,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=exec
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-feeds fetch
