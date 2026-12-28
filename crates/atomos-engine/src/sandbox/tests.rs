@@ -233,12 +233,12 @@ fn a_recipe_s_build_is_said_under_its_holder_with_how_it_ended() {
     let commands = [vec![
         "env".to_owned(),
         "-C".to_owned(),
-        "/build".to_owned(),
+        "/source".to_owned(),
         "clang-19".to_owned(),
         "-c".to_owned(),
         "s.c".to_owned(),
         "-o".to_owned(),
-        "/out/s.o".to_owned(),
+        "/destination/s.o".to_owned(),
     ]];
     let took = std::time::Duration::from_millis(1200);
     let mut output = super::Rootfs::new();
@@ -249,7 +249,7 @@ fn a_recipe_s_build_is_said_under_its_holder_with_how_it_ended() {
         super::recipe_said(&HOLDER, &commands, &Ok(output), took),
         [
             "in the recipe's sandbox, under the build facility's grant (CONTRIBUTING \
-             §15.11): env -C /build clang-19 -c s.c -o /out/s.o",
+             §15.11): env -C /source clang-19 -c s.c -o /destination/s.o",
             "the recipe's sandbox handed back its output, 1 path, in 1.2s",
         ]
     );
@@ -267,7 +267,7 @@ fn a_recipe_s_build_is_said_under_its_holder_with_how_it_ended() {
         failed: None,
     };
     let failed = super::why_it_failed(
-        "env -C /build clang-19 -c s.c -o /out/s.o exit status: 1",
+        "env -C /source clang-19 -c s.c -o /destination/s.o exit status: 1",
         "env".to_owned(),
         std::process::ExitStatus::from_raw(1 << 8),
         &heard,
@@ -276,9 +276,9 @@ fn a_recipe_s_build_is_said_under_its_holder_with_how_it_ended() {
         super::recipe_said(&HOLDER, &commands, &Err(failed), took),
         [
             "in the recipe's sandbox, under the build facility's grant (CONTRIBUTING \
-             §15.11): env -C /build clang-19 -c s.c -o /out/s.o",
-            "the recipe's sandbox refused in 1.2s: env in the sandbox: env -C /build clang-19 \
-             -c s.c -o /out/s.o exit status: 1; the last the programs said:\n    s.c:1: \
+             §15.11): env -C /source clang-19 -c s.c -o /destination/s.o",
+            "the recipe's sandbox refused in 1.2s: env in the sandbox: env -C /source clang-19 \
+             -c s.c -o /destination/s.o exit status: 1; the last the programs said:\n    s.c:1: \
              written on standard output\n    s.c:2: error: written on standard error",
         ]
     );
