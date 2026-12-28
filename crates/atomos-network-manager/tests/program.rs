@@ -342,7 +342,7 @@ fn a_card_the_kernel_has_under_another_name_is_coming_until_udev_names_it() {
     // first look is coming, judged by its permanent address. Technique:
     // scenario. Oracle: the decision's words.
     let mut fake = Fake::with_cards(&CARDS[..3]);
-    let index = fake.add("eth9", KernelKind::Device, None);
+    let index = fake.add("eth9", atomos_netlink::route::KernelKind::Device, None);
     fake.link_mut(index).expect("the card").permanent = Some([0x52, 0x54, 0, 0, 0, 4]);
     let mut around = Around::default();
     let (_, journal) = around.ran(&mut fake, 2);

@@ -366,9 +366,7 @@ fn ready(
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
     crate::module::needs_met_in(read.resolution.as_deref())??;
-    // What owns the machine's links, as the build is asked -- the atomos
-    // Network Manager only for a test's preview (decision 0338) -- before
-    // anything reads it: the programs the modules run first.
+    // What owns the links as asked (decision 0338), before anything reads it.
     read.config.subsystem = wanted.subsystem();
     let registry = atomos_modules::registry().context("building the module registry")?;
     // The programs of atomos's own the configuration's modules run, read
@@ -380,11 +378,8 @@ fn ready(
     // The machine's vault and its passphrase one pair before anything is
     // written: a build on another computer, without the vault, stops here.
     whole_pair(place, &read.config, &kept_in)?;
-    to_make_it_from(
-        place,
-        &read.config,
-        (asked.keys.map(PathBuf::as_path), asking),
-    )?;
+    let told_keys = asked.keys.map(PathBuf::as_path);
+    to_make_it_from(place, &read.config, (told_keys, asking))?;
     // What the project derives and its vault lacks, made before anything of
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).

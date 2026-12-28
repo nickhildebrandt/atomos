@@ -78,15 +78,12 @@ fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
                     .networks
                     .iter()
                     .find(|network| on_a_card(config, network))
-                    .map_or_else(
-                        || {
-                            Breaker::Unbreakable(
-                                Why::Elsewhere,
-                                "a machine with no network on a card of its own has no card to \
-                                 let go of: the status for a card not there is the service's \
-                                 own tests'",
-                            )
-                        },
+                    .map_or(
+                        Breaker::Unbreakable(
+                            Why::Elsewhere,
+                            "a machine with no network on a card of its own has no card to let \
+                             go of: the status for a card not there is the service's own tests'",
+                        ),
                         |network| let_go(&network.name.value),
                     ),
                 id: "networks:plan_held".to_owned(),
