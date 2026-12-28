@@ -282,8 +282,7 @@ where its build was bound by the same settings, with `atomos build
 on the EFI System Partition when it starts.
 
 ```text
-$ atomos build office/gw01.atomos.yaml --settings gw01.yaml
-$ atomos build office/files.atomos.yaml --settings files.yaml
+$ atomos build office --settings gw01.yaml --settings files.yaml
 $ sudo atomos installer write /dev/sdb office/atomos.project.yaml --settings gw01=gw01.yaml --settings files=files.yaml
 $ atomos installer write office-medium.img office --settings gw01=gw01.yaml --settings files=files.yaml --sector-size 4096
 ```
