@@ -6,9 +6,10 @@
 //! every machine has, the [`monitor`] it is asked over, QMP, its
 //! [`serial`] line followed as QEMU writes it, the [`directory`] it is
 //! started in, which its sockets are named in, the [`verdict`] its kernel
-//! says of Secure Boot, held to what its variables say, and the
+//! says of Secure Boot, held to what its variables say, the
 //! [`reservation`] of the memory machines are given, held while they run
-//! where their run admits machines by what they are given.
+//! where their run admits machines by what they are given, and in a
+//! measured run the [`share`] each machine keeps its coverage counters on.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -39,6 +40,7 @@ pub mod machine;
 pub mod monitor;
 pub mod reservation;
 pub mod serial;
+pub mod share;
 pub mod tpm;
 pub mod variables;
 pub mod verdict;
