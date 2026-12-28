@@ -43,7 +43,15 @@
 //! - **A machine the kernel killed for want of memory** in a test's groups
 //!   is said after what the test said ([`control_groups::killed_for_memory`]):
 //!   at the run's bound the kernel kills in the run's own groups, and the
-//!   machine ends without a word.
+//!   machine ends without a word. The runner's own group's count is read
+//!   as each test starts and ends, for every test -- a test in no groups of
+//!   its own runs there, its machines with it --: a kill there while tests
+//!   ran counts for each of them, as the kernel does not say whose it was.
+//!   Where that count cannot be read -- a runner in the machine's own root,
+//!   or in a group not handed the memory controller -- no test's peak is
+//!   kept, and each test says so on the stage's standard error. Beside the red of a test so killed stand
+//!   the words "no verdict: its machine was killed for memory", and the most
+//!   it held -- cut short -- is never kept as its need.
 //! - **A wait for room is no time of the test's own:** it is left out of
 //!   its time, which the stage judges and keeps, and its deadline is moved
 //!   by it; the time is said beside the test. Where every running test
@@ -62,7 +70,9 @@
 //! the page cache of files -- and its groups are emptied when it ends,
 //! before its memory is given back. How it came out is written to
 //! `<results>/<test>.done`: its status, its seconds, the most
-//! it held or reserved in mebibytes (`-` where neither was measured) and
+//! it held or reserved in mebibytes (`-` where neither was measured, where
+//! the kernel killed any process for want of memory in its groups or in
+//! the runner's own group while it ran, or where that is not known) and
 //! the seconds it waited for room. A test is told the file it names the
 //! case it ran in, `<results>/<test>.case` ([`CASE`]), and is handed what the
 //! stage and the driver placed for every test ([`PLACED`]): the run's
@@ -324,6 +334,10 @@ struct Running {
     deadline: Duration,
     /// Its groups, where the run is laid in control groups.
     groups: Option<[PathBuf; 2]>,
+    /// How many processes of the run's own group the kernel had killed for
+    /// want of memory as it started ([`room::Host::killed_for_memory`]), or
+    /// why that is not known.
+    kills: Result<u64, String>,
     /// The most its groups held at once, in mebibytes.
     peak: Option<u64>,
     /// Its requests waiting, and since when one has.
@@ -498,6 +512,12 @@ impl Runner<'_> {
             arguments.extend(["--ignored".to_owned(), "--nocapture".to_owned()]);
         }
         arguments.push("--test-threads=1".to_owned());
+        // Read before the test starts, so that whatever it is killed by is
+        // counted after.
+        let kills = run
+            .host
+            .killed_for_memory()
+            .map_err(|error| atomos_error::said(&error));
         let program = match &run.scope {
             Some(scope) => Program::new(&run.driver)
                 .args(["control-groups", "exec"])
@@ -548,6 +568,7 @@ impl Runner<'_> {
                 began: Instant::now(),
                 deadline: test.deadline,
                 groups,
+                kills,
                 peak: None,
                 waiting: 0,
                 since: None,
@@ -724,16 +745,19 @@ impl Runner<'_> {
             .saturating_sub(waited);
         let reserved = self.ledger.end(account);
         self.answers.retain(|_, (owner, _)| *owner != account);
-        let peak = match (running.peak, reserved) {
-            (None, 0) => "-".to_owned(),
-            (peak, reserved) => peak.unwrap_or(0).max(reserved).to_string(),
-        };
         if let Some(emptied) = emptied {
             self.output.error(&format!("{}: {emptied}", running.name));
         }
-        if let Some(groups) = &running.groups {
-            killed(self.run, &running.name, groups, self.output)?;
-        }
+        let killed = killed(self.run, &running);
+        let spared = said_killed(self.run, &running.name, &killed, status, self.output)?;
+        // The most a test held or reserved is its need only where nothing
+        // of it was killed for memory: one killed half way held no more
+        // than it had reached, and its machines not yet started reserved
+        // nothing.
+        let peak = match (spared, running.peak, reserved) {
+            (false, ..) | (true, None, 0) => "-".to_owned(),
+            (true, peak, reserved) => peak.unwrap_or(0).max(reserved).to_string(),
+        };
         let done = format!(
             "{status} {:.3} {peak} {:.3}\n",
             seconds.as_secs_f64(),
@@ -808,36 +832,108 @@ fn within(bounding: Option<(&Path, u64)>) -> String {
     )
 }
 
-/// What the kernel's out-of-memory killer killed of `test`'s in its
-/// `groups`, said after what the test said (`<results>/<test>.log`) and
-/// through `output`, the stage's display: where the run's bound is reached the kernel
-/// kills in the run's own groups, and a machine killed so ends without a
-/// word, which its test reads as a machine that stopped answering. A count
-/// that cannot be read is said through `output`.
-fn killed(run: &Run, test: &str, groups: &[PathBuf; 2], output: &Output) -> Result<(), Error> {
-    let mut killed = 0;
-    for group in groups {
+/// The words that stand beside the red of a test the kernel killed
+/// processes of for want of memory: its red says nothing of the code it
+/// tests.
+const NO_VERDICT: &str = "no verdict: its machine was killed for memory";
+
+/// What the kernel's out-of-memory killer killed for want of memory while
+/// a test ran, as far as it is known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Killed {
+    /// Its count read in each place: of the test's own groups (`oom_kill`
+    /// of their `memory.events`), nought where it has none; and of the
+    /// run's own group, from as the test started to as it ended.
+    Counted {
+        /// In the test's own groups.
+        own: u64,
+        /// In the run's own group, as the test started and as it ended.
+        window: (u64, u64),
+    },
+    /// A count that could not be read, and why.
+    Unknown(String),
+}
+
+/// What the kernel killed for want of memory while `running` ran: in its
+/// own groups, where it has any, and in the run's own group -- where a test
+/// in no group of its own runs, and its machines with it -- between its
+/// start and its end; a kill there counts for every test that ran
+/// meanwhile, as the kernel does not say whose it was.
+fn killed(run: &Run, running: &Running) -> Killed {
+    let mut own = 0;
+    for group in running.groups.iter().flatten() {
         match control_groups::killed_for_memory(group) {
-            Ok(count) => killed += count,
-            Err(error) => {
-                output.error(&format!(
-                    "{test}: whether the kernel killed any of its processes for want of memory \
-                     is not known: {}",
-                    atomos_error::said(&error)
-                ));
-                return Ok(());
-            }
+            Ok(count) => own += count,
+            Err(error) => return Killed::Unknown(atomos_error::said(&error)),
         }
     }
-    if killed == 0 {
-        return Ok(());
+    let ended = run.host.killed_for_memory();
+    match (&running.kills, ended) {
+        (Ok(started), Ok(ended)) => Killed::Counted {
+            own,
+            window: (*started, ended),
+        },
+        (Err(why), _) => Killed::Unknown(why.clone()),
+        (_, Err(error)) => Killed::Unknown(atomos_error::said(&error)),
     }
-    let sentence = format!(
-        "the kernel killed {killed} of this test's processes for want of memory within \
-         {} (oom_kill of its groups' memory.events): a machine of the test's that \
-         ended without a word was killed so, and did not hang",
-        within(run.host.bounding())
+}
+
+/// Whether `test` is known to have been spared by the kernel's
+/// out-of-memory killer, by what it `killed`. A kill is said after what
+/// the test said (`<results>/<test>.log`) and through `output`, the
+/// stage's display: where the run's bound is reached the kernel kills in
+/// the run's own groups, and a machine killed so ends without a word,
+/// which its test reads as a machine that stopped answering. Where the test failed --
+/// `status`, how it came out, not nought -- the words [`NO_VERDICT`] begin
+/// what is said: the stage prints what the test said above its red. A
+/// count that cannot be read is said through `output`, and the test is
+/// not known to be spared.
+fn said_killed(
+    run: &Run,
+    test: &str,
+    killed: &Killed,
+    status: i32,
+    output: &Output,
+) -> Result<bool, Error> {
+    let (own, (started, ended)) = match killed {
+        Killed::Counted { own, window } => (*own, *window),
+        Killed::Unknown(why) => {
+            output.error(&format!(
+                "{test}: whether the kernel killed any of its processes for want of memory is \
+                 not known, and the most it held is not kept as its need: {why}"
+            ));
+            return Ok(false);
+        }
+    };
+    let within = within(run.host.bounding());
+    let mut parts = Vec::new();
+    if own > 0 {
+        parts.push(format!(
+            "the kernel killed {own} of this test's processes for want of memory within {within} \
+             (oom_kill of its groups' memory.events)"
+        ));
+    }
+    if ended > started {
+        parts.push(format!(
+            "the kernel killed {} of the processes in the run's own group for want of memory \
+             within {within} while this test ran (oom_kill of its memory.events, {started} as it started \
+             and {ended} as it ended)",
+            ended - started
+        ));
+    }
+    if parts.is_empty() {
+        return Ok(true);
+    }
+    let what = format!(
+        "{}: a machine of the test's that ended without a word may have been killed so, rather \
+         than hang; the most it held is not kept as its need",
+        parts.join("; ")
     );
+    let sentence = if status == 0 {
+        what
+    } else {
+        format!("{NO_VERDICT} -- {what}")
+    };
     let log = run.results.join(format!("{test}.log"));
     std::fs::OpenOptions::new()
         .append(true)
@@ -848,7 +944,7 @@ fn killed(run: &Run, test: &str, groups: &[PathBuf; 2], output: &Output) -> Resu
         })
         .map_err(|source| Error::Unwritten(test.to_owned(), log, source))?;
     output.error(&format!("{test}: {sentence}"));
-    Ok(())
+    Ok(false)
 }
 
 /// A failed `test`'s record kept in `kept`: what it said, in `results`, as
@@ -1398,1461 +1494,4 @@ fn test(line: &str) -> Option<Test> {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
-    use std::ffi::OsString;
-    use std::io::Read as _;
-    use std::os::unix::net::UnixStream;
-    use std::path::{Path, PathBuf};
-    use std::time::Duration;
-
-    use atomos_output::Output;
-
-    use super::broker::{Broker, Event};
-    use super::ledger::Ledger;
-    use super::{
-        CONFIGURATION, Error, LIBRARY_PATH, MEASUREMENT, ORACLES, PLACED, Run, Runner, TIER, Test,
-        UNMEASURED, UNSTARTED, Unplaced, linked, needs, placed, placed_names, processes, run, test,
-        within,
-    };
-    use crate::history::fields;
-
-    /// The files of a kernel of `directory`'s own.
-    fn kernel_in(directory: &Path) -> crate::machine::Kernel {
-        crate::machine::Kernel {
-            meminfo: directory.join("meminfo"),
-            cgroup: directory.join("cgroup"),
-            groups: directory.join("groups"),
-            hostname: directory.join("hostname"),
-            processes: directory.join("processes"),
-        }
-    }
-
-    /// A host of `directory`'s own of `mebibytes`, whose kernel says all of
-    /// them are free, the process in no bounded group.
-    fn host_with(directory: &Path, mebibytes: u64) -> super::room::Host {
-        let kernel = kernel_in(directory);
-        std::fs::write(
-            &kernel.meminfo,
-            format!("MemTotal: {0} kB\nMemAvailable: {0} kB\n", mebibytes * 1024),
-        )
-        .expect("written");
-        std::fs::write(&kernel.cgroup, "0::/run.scope\n").expect("written");
-        super::room::Host::of(&kernel).expect("this process's group read")
-    }
-
-    /// A run of `binary` in `directory`, three at a time in 4 GiB, laid in
-    /// `scope` where one is given, born there by `driver`.
-    fn asked(directory: &Path, binary: &Path, scope: Option<&Path>, driver: &Path) -> Run {
-        Run {
-            jobs: 3,
-            host: host_with(directory, 4096),
-            scope: scope.map(Path::to_owned),
-            driver: driver.to_owned(),
-            directory: directory.to_owned(),
-            binary: binary.to_owned(),
-            results: directory.to_owned(),
-            ignored: false,
-            sockets: Some(directory.to_owned()),
-            placed: Vec::new(),
-            told: super::Told::new(),
-        }
-    }
-
-    fn named(name: &str) -> Test {
-        Test {
-            name: name.to_owned(),
-            deadline: atomos_testkit::timeout::Timeout::Start.duration(),
-        }
-    }
-
-    /// A driver in `here` that bears a test in its groups, as `cargo xtask
-    /// control-groups exec` does, writing `<test>.born` where it does.
-    fn driver_in(here: &Path) -> PathBuf {
-        let driver = here.join("driver");
-        atomos_testkit::executable::write(
-            &driver,
-            "#!/bin/sh\n[ \"$1 $2 $5\" = 'control-groups exec --' ] || exit 9\n\
-             printf '%s\\n' \"$4\" >\"$4.born\"\nshift 5\nexec \"$@\"\n",
-            0o755,
-        );
-        driver
-    }
-
-    /// `test`'s two groups under `scope`, empty and holding nothing, the
-    /// kernel having killed `killed` of its processes in the first.
-    fn emptied(scope: &Path, test: &str, killed: u64) {
-        for (group, killed) in [("tests", killed), ("builds", 0)] {
-            let at = scope.join(group).join(test);
-            std::fs::create_dir_all(&at).expect("made");
-            std::fs::write(at.join("memory.current"), "0\n").expect("written");
-            std::fs::write(
-                at.join("memory.stat"),
-                "anon 0\nfile 0\nshmem 0\ninactive_file 0\nactive_file 0\nslab_reclaimable 0\n",
-            )
-            .expect("written");
-            std::fs::write(
-                at.join("memory.events"),
-                format!("oom {killed}\noom_kill {killed}\n"),
-            )
-            .expect("written");
-            std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
-        }
-    }
-
-    /// Verifies: REQ-CI-490, REQ-CI-642. Technique: partition. Oracle:
-    /// specification: the most of the last five measured runs in the tier,
-    /// ten gibibytes where none.
-    #[test]
-    fn a_test_needs_the_most_of_its_last_five_measured_runs_in_its_tier() {
-        let history = "1\tfeature\tc\t900\tok\ta\t-\t-\t-\t-\n\
-                       2\tfeature\tc\t100\tok\ta\t-\t-\t-\t-\n\
-                       3\tfeature\tc\t200\tfailed\ta\t-\t-\t-\t-\n\
-                       4\tfeature\tc\t300\tok\ta\t-\t-\t-\t-\n\
-                       5\tfeature\tc\t-\tok\ta\t-\t-\t-\t-\n\
-                       6\tfeature\tc\t1.5\tok\ta\t-\t-\t-\t-\n\
-                       7\tfeature\tc\t250\tok\ta\t-\t-\t-\t-\n\
-                       8\tfeature\tc\t260\tok\ta\t-\t-\t-\t-\n\
-                       9\trelease\tc\t5000\tok\ta\t-\t-\t-\t-\n\
-                       10\tfeature\tc\t700\tok\tb\t-\t-\t-\t-\n";
-        let rows = fields(history.as_bytes());
-        assert_eq!(needs(&rows, "feature", "a"), 300, "900 is six runs back");
-        assert_eq!(needs(&rows, "release", "a"), 5000);
-        assert_eq!(needs(&rows, "feature", "b"), 700);
-        assert_eq!(needs(&rows, "feature", "c"), UNMEASURED);
-    }
-
-    /// Verifies: REQ-CI-490. Technique: partition. Oracle: specification:
-    /// a deadline in whole seconds, a tab, a name.
-    #[test]
-    fn a_test_is_its_deadline_and_its_name() {
-        assert_eq!(
-            test("60\tmodule::a_test"),
-            Some(Test {
-                name: "module::a_test".to_owned(),
-                deadline: Duration::from_secs(60),
-            })
-        );
-        for unread in ["60", "sixty\ta", "60\t", "-1\ta"] {
-            assert_eq!(test(unread), None, "{unread:?}");
-        }
-    }
-
-    /// Verifies: REQ-CI-490, REQ-CI-570. Technique: equivalence classes
-    /// of each variable (a value, empty, unset), every other variable of
-    /// the project's own set beside them. Oracle: specification: what the
-    /// stage and the driver placed for the tests is each variable of
-    /// `PLACED` that names anything, in its order, and nothing else; the
-    /// records are where the driver names them, and nowhere where it names
-    /// none.
-    #[test]
-    fn what_is_placed_for_the_tests_is_each_variable_that_names_anything() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        // A directory no configuration of cargo's is above: what is placed
-        // alone.
-        let placed = |variable: &dyn Fn(&str) -> Option<OsString>| {
-            placed(here, &[], variable)
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-        };
-        assert_eq!(PLACED[1], atomos_testkit::evidence::RECORDS);
-        assert_eq!(PLACED[2], atomos_testkit::driver_run::VARIABLE);
-        assert_eq!(MEASUREMENT, atomos_testkit::measured::VARIABLE);
-        let environment = |empty: &'static str, unset: &'static str| {
-            move |name: &str| match name {
-                _ if name == unset => None,
-                _ if name == empty => Some(OsString::new()),
-                _ => Some(OsString::from(format!("/placed/{name}"))),
-            }
-        };
-        let every: Vec<_> = PLACED
-            .into_iter()
-            .map(|name| (name, OsString::from(format!("/placed/{name}"))))
-            .collect();
-        assert_eq!(placed(&environment("", "")), every);
-        for left in PLACED {
-            let without: Vec<_> = every
-                .iter()
-                .filter(|(name, _)| *name != left)
-                .cloned()
-                .collect();
-            assert_eq!(placed(&environment(left, "")), without, "{left} empty");
-            assert_eq!(placed(&environment("", left)), without, "{left} unset");
-        }
-        let records = |placed| Run {
-            placed,
-            ..asked(here, &here.join("t"), None, &here.join("d"))
-        };
-        assert_eq!(
-            records(every.clone()).records(),
-            Some(Path::new("/placed/ATOMOS_CI_RECORDS"))
-        );
-        let unnamed = placed(&environment(crate::run::RECORDS_VARIABLE, ""));
-        assert_eq!(records(unnamed).records(), None, "an empty path names none");
-        assert_eq!(placed(&|_: &str| None), Vec::new(), "none set");
-    }
-
-    /// Verifies: REQ-CI-6121. Technique: partition -- the workspace's own
-    /// configuration of cargo's, found from the workspace and from a
-    /// crate's directory beneath it, with the caller's variables and
-    /// without; none; one that does not read; one that cannot be read.
-    /// Oracle: specification, cargo's `[env]` -- after what is placed, the
-    /// sysroot beneath the workspace in every case, as no program the
-    /// driver starts is handed the caller's; the C compiler's flags where
-    /// the caller sets none; nothing of cargo's without the file; and a
-    /// file that does not read refused by its path and line.
-    #[test]
-    fn a_test_is_handed_what_cargo_s_configuration_gives_it_after_what_is_placed() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
-        let none = |_: &str| None;
-        let tier = |name: &str| (name == TIER).then(|| OsString::from("release"));
-        assert_eq!(placed(root.path(), &[], &none).expect("none"), []);
-        std::fs::create_dir(root.path().join(".cargo")).expect("made");
-        let configuration = root.path().join(CONFIGURATION);
-        std::fs::write(
-            &configuration,
-            include_str!("../../../../.cargo/config.toml"),
-        )
-        .expect("written");
-        let krate = root.path().join("crates/atomos-a");
-        std::fs::create_dir_all(&krate).expect("made");
-        let sysroot = root.path().join("target/sysroot").into_os_string();
-        for directory in [root.path(), &krate] {
-            let handed = placed(directory, &[], &tier).expect("handed");
-            assert_eq!(handed.len(), 3, "{handed:?}");
-            assert_eq!(handed[0], (TIER, OsString::from("release")));
-            assert_eq!(handed[1].0, "CFLAGS_x86_64_unknown_linux_gnu");
-            assert_eq!(handed[2], ("ATOMOS_SYSROOT", sysroot.clone()));
-        }
-        let names: Vec<&str> = placed_names().collect();
-        assert_eq!(names[..PLACED.len()], PLACED);
-        assert_eq!(
-            names[PLACED.len()..],
-            [
-                LIBRARY_PATH,
-                "CFLAGS_x86_64_unknown_linux_gnu",
-                "ATOMOS_SYSROOT"
-            ]
-        );
-        let callers =
-            |name: &str| (!PLACED.contains(&name)).then(|| OsString::from("/the/caller-s"));
-        assert_eq!(
-            placed(&krate, &[], &callers).expect("handed"),
-            [("ATOMOS_SYSROOT", sysroot)]
-        );
-        std::fs::write(&configuration, "[build]\n").expect("written");
-        let refused = placed(&krate, &[], &none).expect_err("refused");
-        assert!(
-            matches!(&refused, Unplaced::Configuration { path, .. } if path == &configuration),
-            "{refused:?}"
-        );
-        assert!(
-            atomos_error::said(&refused).contains("line 1"),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        std::fs::remove_file(&configuration).expect("removed");
-        std::fs::create_dir(&configuration).expect("made");
-        assert!(matches!(
-            placed(&krate, &[], &none),
-            Err(Unplaced::Read { path, .. }) if path == configuration
-        ));
-    }
-
-    /// A message of cargo's that the build script of `package` ran, naming
-    /// `linked` to the linker, where it names any.
-    fn executed(package: &str, linked: Option<&[&str]>) -> String {
-        let paths = linked.map_or_else(String::new, |linked| {
-            format!(
-                ",\"linked_paths\":[{}]",
-                linked
-                    .iter()
-                    .map(|path| format!("\"{path}\""))
-                    .collect::<Vec<_>>()
-                    .join(",")
-            )
-        });
-        format!(
-            "{{\"reason\":\"build-script-executed\",\"package_id\":\"path+file:///w/{package}#0.1.0\",\
-             \"linked_libs\":[]{paths},\"cfgs\":[],\"env\":[],\"out_dir\":\"/t/debug/build/{package}/out\"}}\n"
-        )
-    }
-
-    /// Verifies: REQ-CI-6121. Technique: partition -- a directory inside
-    /// the build's profile directory, one in the target directory outside
-    /// it, one of the machine's, one beside it whose name only begins as the
-    /// profile directory's does; each kind of search path cargo's `-L`
-    /// takes, none, and a word before `=` that is no kind; a message with no
-    /// `linked_paths`, one with none named, another kind of message, a line
-    /// that is no JSON; several build scripts, a directory named twice alike
-    /// and one under two kinds. Oracle: cargo's own path (The Cargo Book,
-    /// "Environment variables", "Dynamic library paths"), measured on a
-    /// build VM with cargo 1.101 as its runner `printenv` said it to a test
-    /// program whose two build scripts named what the first build here
-    /// names: what was named, once, ordered as written path by path, the
-    /// kind taken off, what lies inside the profile directory alone, a
-    /// directory under two kinds twice.
-    #[test]
-    fn the_loader_s_path_is_what_the_build_scripts_named_inside_the_profile_directory() {
-        let (out, other) = ("/t/debug/build/a/1/out", "/t/debug/build/b/2/out");
-        let first = [format!("native={other}/bb")];
-        let second = [
-            format!("native={out}/zz"),
-            format!("all={out}/aa"),
-            format!("{out}/mm"),
-            format!("dependency={out}/kk"),
-            "native=/usr/lib/x86_64-linux-gnu".to_owned(),
-            format!("native={out}/zz"),
-            "native=/t/outside-profile".to_owned(),
-            format!("native={out}/twice"),
-            format!("all={out}/twice"),
-        ];
-        let measured = [
-            executed("b", Some(&first.each_ref().map(String::as_str))),
-            executed("a", Some(&second.each_ref().map(String::as_str))),
-        ]
-        .concat();
-        let profile = Path::new("/t/debug");
-        assert_eq!(
-            linked(&measured, profile),
-            [
-                format!("{out}/mm"),
-                format!("{out}/aa"),
-                format!("{out}/twice"),
-                format!("{out}/kk"),
-                format!("{out}/twice"),
-                format!("{out}/zz"),
-                format!("{other}/bb"),
-            ]
-            .map(PathBuf::from)
-        );
-        let messages = [
-            executed(
-                "atomos-zfs",
-                Some(&[
-                    "native=/t/debug/build/x/out/lib",
-                    "crate=/t/debug/crate",
-                    "unknown=/t/debug/unknown",
-                ]),
-            ),
-            executed("atomos-a", None),
-            executed("atomos-b", Some(&[])),
-            "{\"reason\":\"compiler-artifact\",\"linked_paths\":[\"native=/t/debug/artifact\"]}\n"
-                .to_owned(),
-            "not JSON\n".to_owned(),
-            executed(
-                "atomos-c",
-                Some(&[
-                    "framework=/t/debug/framework",
-                    "/t/debug/bare",
-                    "native=/t/debug-other/lib",
-                    "native=/t/debug/build/x/out/lib",
-                ]),
-            ),
-        ]
-        .concat();
-        assert_eq!(
-            linked(&messages, profile),
-            [
-                "/t/debug/bare",
-                "/t/debug/crate",
-                "/t/debug/framework",
-                "/t/debug/build/x/out/lib",
-            ]
-            .map(PathBuf::from)
-        );
-        assert_eq!(
-            linked(&messages, Path::new("/elsewhere")),
-            Vec::<PathBuf>::new()
-        );
-        assert_eq!(linked("", profile), Vec::<PathBuf>::new());
-    }
-
-    /// Verifies: REQ-CI-6121. Technique: partition -- the directories of a
-    /// build, none, one that cannot be on the loader's path; a program
-    /// started with what is placed, and one started with nothing placed,
-    /// whose caller has a path of its own. Oracle: specification and
-    /// `ld.so(8)` -- the loader's path the build's directories alone, a
-    /// colon between, after what the stage placed and before cargo's
-    /// configuration; never the caller's, which is withheld as the runner's;
-    /// a directory holding a colon refused by its name.
-    #[test]
-    fn a_program_the_driver_starts_is_handed_the_loader_s_path_of_its_build_alone() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
-        std::fs::create_dir(root.path().join(".cargo")).expect("made");
-        std::fs::write(
-            root.path().join(CONFIGURATION),
-            include_str!("../../../../.cargo/config.toml"),
-        )
-        .expect("written");
-        let linked = [
-            PathBuf::from("/t/b/sysroot-libraries"),
-            PathBuf::from("/t/a"),
-        ];
-        // The caller has a path of its own: it is never asked for.
-        let caller = |name: &str| match name {
-            TIER => Some(OsString::from("feature")),
-            LIBRARY_PATH => Some(OsString::from("/the/caller-s")),
-            _ => None,
-        };
-        let handed = placed(root.path(), &linked, &caller).expect("handed");
-        let names: Vec<&str> = handed.iter().map(|(name, _)| *name).collect();
-        assert_eq!(
-            names,
-            [
-                TIER,
-                LIBRARY_PATH,
-                "CFLAGS_x86_64_unknown_linux_gnu",
-                "ATOMOS_SYSROOT"
-            ]
-        );
-        assert_eq!(handed[1].1, "/t/b/sysroot-libraries:/t/a");
-        let none = placed(root.path(), &[], &caller).expect("handed");
-        assert!(
-            none.iter().all(|(name, _)| *name != LIBRARY_PATH),
-            "{none:?}"
-        );
-        let colon = PathBuf::from("/t/a:b");
-        let refused =
-            placed(root.path(), &[linked[0].clone(), colon.clone()], &caller).expect_err("refused");
-        assert!(
-            matches!(&refused, Unplaced::Unsearchable { path } if *path == colon),
-            "{refused:?}"
-        );
-        assert_eq!(
-            atomos_error::said(&refused),
-            "/t/a:b holds a `:`, which the loader's path LD_LIBRARY_PATH separates directories by"
-        );
-        // What a program is started with: the build's path where it is
-        // handed one, and no path at all where none is -- this test's own
-        // runner gave it one, which it never hands on.
-        let said = |handed: &[(&'static str, OsString)]| {
-            let program = handed.iter().fold(
-                crate::process::Program::new("/bin/sh")
-                    .args(["-c", "printf '%s' \"${LD_LIBRARY_PATH-none}\""]),
-                |program, (name, value)| program.env(name, value),
-            );
-            let said = program
-                .output(atomos_testkit::timeout::Timeout::Start.duration())
-                .expect("ran");
-            assert!(said.exit.success());
-            String::from_utf8_lossy(&said.output).into_owned()
-        };
-        assert_eq!(said(&handed), "/t/b/sysroot-libraries:/t/a");
-        assert_eq!(said(&none), "none");
-    }
-
-    /// Verifies: REQ-CI-490, REQ-CI-641, REQ-CI-642. Technique: scenario (a
-    /// run laid in control groups, its groups read). Oracle: specification:
-    /// a test born through the driver, what its groups held that the
-    /// kernel cannot give back at once the most it held, its groups
-    /// emptied, a group that cannot be emptied said, what the kernel killed
-    /// of a test's for want of memory said after what the test said, and
-    /// nothing said of a test it killed nothing of.
-    #[test]
-    fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        let driver = driver_in(here);
-        let binary = here.join("program");
-        atomos_testkit::executable::write(&binary, "#!/bin/sh\necho \"$@\"\n", 0o755);
-        let scope = here.join("scope");
-        // A machine of the test's killed by the kernel for want of memory,
-        // in its group under `tests/`.
-        // Its groups hold three mebibytes beside five of page cache on the
-        // file lists -- a sixth, shared memory, lies on the anonymous ones --
-        // and one: four.
-        for (group, current, stat, events) in [
-            (
-                "tests",
-                "8388608\n",
-                "anon 2097152\nfile 6291456\nshmem 1048576\ninactive_file 5242880\n\
-                 active_file 0\nslab_reclaimable 0\n",
-                "oom 1\noom_kill 1\n",
-            ),
-            (
-                "builds",
-                "1048576\n",
-                "anon 1048576\nfile 0\nshmem 0\ninactive_file 0\nactive_file 0\n\
-                 slab_reclaimable 0\n",
-                "oom 0\noom_kill 0\n",
-            ),
-        ] {
-            let at = scope.join(group).join("measured");
-            std::fs::create_dir_all(&at).expect("made");
-            std::fs::write(at.join("memory.current"), current).expect("written");
-            std::fs::write(at.join("memory.stat"), stat).expect("written");
-            std::fs::write(at.join("memory.events"), events).expect("written");
-            std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
-        }
-        emptied(&scope, "spared", 0);
-        // A test whose groups were never made: nothing measured, and its
-        // groups said, as they cannot be emptied.
-        let run_of = asked(here, &binary, Some(&scope), &driver);
-        let most = run(
-            &run_of,
-            vec![named("measured"), named("unmade"), named("spared")],
-            |_| 1,
-            &Output::kept(false).0,
-        )
-        .expect("ran");
-        assert_eq!(most, 3);
-        let done = |name: &str| {
-            std::fs::read_to_string(here.join(format!("{name}.done"))).expect("its end written")
-        };
-        let measured: Vec<String> = done("measured")
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
-        assert_eq!(
-            (measured[0].as_str(), measured[2].as_str()),
-            ("0", "4"),
-            "{measured:?}"
-        );
-        assert_eq!(
-            std::fs::read_to_string(here.join("measured.born")).expect("born through the driver"),
-            "measured\n"
-        );
-        assert_eq!(
-            std::fs::read_to_string(here.join("measured.log")).expect("said"),
-            "--exact measured --test-threads=1\n\
-             the kernel killed 1 of this test's processes for want of memory within the \
-             host's memory (oom_kill of its groups' memory.events): a machine of the test's \
-             that ended without a word was killed so, and did not hang\n"
-        );
-        assert_eq!(
-            std::fs::read_to_string(here.join("unmade.log")).expect("said"),
-            "--exact unmade --test-threads=1\n",
-            "nothing said of kills it cannot count"
-        );
-        assert_eq!(
-            std::fs::read_to_string(here.join("spared.log")).expect("said"),
-            "--exact spared --test-threads=1\n",
-            "nothing said where nothing was killed"
-        );
-        for group in ["tests", "builds"] {
-            assert_eq!(
-                std::fs::read_to_string(scope.join(group).join("measured/cgroup.kill"))
-                    .expect("killed"),
-                "1"
-            );
-        }
-        assert!(done("unmade").starts_with("0 "), "{}", done("unmade"));
-        assert!(
-            done("unmade").contains(" 0 "),
-            "nothing it held: {}",
-            done("unmade")
-        );
-    }
-
-    /// Verifies: REQ-CI-490. Technique: fault injection (the test's log
-    /// gone as it ends). Oracle: specification: a kill of the kernel's that
-    /// cannot be said after what the test said fails the run, naming the
-    /// log.
-    #[test]
-    fn a_kill_that_cannot_be_said_after_what_the_test_said_fails_the_run() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        let driver = driver_in(here);
-        let binary = here.join("program");
-        atomos_testkit::executable::write(
-            &binary,
-            format!("#!/bin/sh\nrm '{}'/\"$2.log\"\n", here.display()),
-            0o755,
-        );
-        let scope = here.join("scope");
-        emptied(&scope, "gone", 1);
-        let run_of = asked(here, &binary, Some(&scope), &driver);
-        let error =
-            run(&run_of, vec![named("gone")], |_| 1, &Output::kept(false).0).expect_err("unsaid");
-        assert!(
-            matches!(&error, Error::Unwritten(test, log, _)
-                if test == "gone" && *log == here.join("gone.log")),
-            "{}",
-            atomos_error::said(&error)
-        );
-    }
-
-    /// Verifies: REQ-CI-490. Technique: partition (a bounded group over
-    /// the run, none). Oracle: specification: a kill is said within the
-    /// tightest bound over the run, else within the host's memory.
-    #[test]
-    fn a_kill_is_said_within_the_tightest_bound_or_the_host_s_memory() {
-        assert_eq!(within(None), "the host's memory");
-        assert_eq!(
-            within(Some((Path::new("/sys/fs/cgroup/user.slice"), 1 << 30))),
-            "the bound of /sys/fs/cgroup/user.slice"
-        );
-    }
-
-    /// Verifies: REQ-CI-641. Technique: partition (a test in its groups,
-    /// one in none; a group that cannot be read). Oracle: specification: a
-    /// test's processes are those of its groups where it runs in any, else
-    /// its first and their descendants; a group that cannot be read has
-    /// none.
-    #[test]
-    fn a_test_s_processes_are_its_groups_or_else_its_first_and_their_descendants() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        let groups = [here.join("tests/t"), here.join("builds/t")];
-        for (group, procs) in groups.iter().zip(["41\n", "52\n53\n"]) {
-            std::fs::create_dir_all(group).expect("made");
-            std::fs::write(group.join("cgroup.procs"), procs).expect("written");
-        }
-        for (pid, children) in [(7, "8"), (8, "")] {
-            let task = here.join(format!("processes/{pid}/task/{pid}"));
-            std::fs::create_dir_all(&task).expect("made");
-            std::fs::write(task.join("children"), children).expect("written");
-        }
-        let host = host_with(here, 4096);
-        let mut found = processes(Some(&groups), 7, &host);
-        found.sort_unstable();
-        assert_eq!(found, vec![41, 52, 53], "its groups', not its first's");
-        assert_eq!(processes(None, 7, &host), vec![7, 8]);
-        let unread = [groups[0].clone(), here.join("gone")];
-        assert_eq!(processes(Some(&unread), 7, &host), vec![41]);
-    }
-
-    /// Verifies: REQ-CI-490, REQ-CI-570. Technique: equivalence classes of
-    /// a test's end (failed, passed) and of the records' place (one that
-    /// can be made, one under a file). Oracle: specification: a failed
-    /// test's record holds what it said, its secret withheld, as
-    /// `output.log` and its `.done` as `ended`; a passed test keeps none; a
-    /// record that cannot be made is said and fails nothing; every test, a
-    /// program of its own started as the run starts it, is told the file it
-    /// names its case in and everything the stage and the driver placed for
-    /// it (`PLACED`), each by the variable the test kit and the tests read.
-    #[test]
-    fn a_failed_test_keeps_what_it_said_in_its_record_and_a_passed_one_nothing() {
-        assert_eq!(super::CASE, atomos_testkit::case::VARIABLE);
-        assert_eq!(super::ORACLES, atomos_testkit::oracle::ENVIRONMENT);
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        let binary = here.join("qemu-0123");
-        atomos_testkit::executable::write(
-            &binary,
-            format!(
-                "#!/bin/sh\nprintf '%s\\n' \"${}\" \"${}\" \"${}\" \"${}\" \"${}\" \"${}\" >\"$2.told\"\n\
-                 case \"$2\" in fails) echo '| a table |'; echo 'panicked at {}' >&2; \
-                 exit 101 ;; esac\n",
-                super::CASE,
-                PLACED[0],
-                PLACED[1],
-                PLACED[2],
-                PLACED[3],
-                PLACED[4],
-                ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat()
-            ),
-            0o755,
-        );
-        let records = here.join("records");
-        let oracles = here.join("oracles");
-        let run_of = Run {
-            placed: vec![
-                (ORACLES, oracles.clone().into_os_string()),
-                (
-                    crate::run::RECORDS_VARIABLE,
-                    records.clone().into_os_string(),
-                ),
-                (crate::inputs::RUN, OsString::from("/run/ci/1-2")),
-                (TIER, OsString::from("release")),
-                (MEASUREMENT, OsString::from("/run/ci/measured")),
-            ],
-            ..asked(here, &binary, None, &binary)
-        };
-        run(
-            &run_of,
-            vec![named("fails"), named("passes")],
-            |_| 1,
-            &Output::kept(false).0,
-        )
-        .expect("ran");
-        let kept = records.join("qemu-0123/fails");
-        assert_eq!(
-            std::fs::read_to_string(kept.join("output.log")).expect("kept"),
-            "| a table |\npanicked at <withheld>\n"
-        );
-        let ended = std::fs::read_to_string(kept.join("ended")).expect("kept");
-        assert!(ended.starts_with("101 "), "{ended}");
-        assert_eq!(
-            ended,
-            std::fs::read_to_string(here.join("fails.done")).expect("its end")
-        );
-        assert!(!records.join("qemu-0123/passes").exists());
-        assert_eq!(
-            std::fs::read_to_string(here.join("passes.told")).expect("told"),
-            format!(
-                "{}\n{}\n{}\n/run/ci/1-2\nrelease\n/run/ci/measured\n",
-                here.join("passes.case").display(),
-                oracles.display(),
-                records.display()
-            )
-        );
-        // Records under a file: nothing kept, the run's end unchanged.
-        let file = here.join("a-file");
-        std::fs::write(&file, "").expect("written");
-        let unkept = Run {
-            placed: vec![(crate::run::RECORDS_VARIABLE, file.clone().into_os_string())],
-            ..run_of
-        };
-        run(&unkept, vec![named("fails")], |_| 1, &Output::kept(false).0)
-            .expect("ran all the same");
-        assert!(file.is_file());
-        assert!(
-            super::kept_in(&file.join("x"), here, "fails", "101 0 - 0\n").is_err(),
-            "a record under a file cannot be made"
-        );
-    }
-
-    /// Verifies: REQ-CI-490. Technique: fault injection. Oracle:
-    /// specification: a program that cannot be started is written as a
-    /// shell writes one, its reason said; a broker that cannot listen and
-    /// a result that cannot be written fail the run.
-    #[test]
-    fn a_program_that_cannot_start_a_broker_that_cannot_listen_and_an_unwritable_result_are_said() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        let nowhere = here.join("no-such-program");
-        let run_of = asked(here, &nowhere, None, &nowhere);
-        assert_eq!(
-            run(&run_of, vec![named("a")], |_| 1, &Output::kept(false).0).expect("ran"),
-            0
-        );
-        assert_eq!(
-            std::fs::read_to_string(here.join("a.done")).expect("written"),
-            format!("{UNSTARTED} 0 - 0\n")
-        );
-        assert!(
-            std::fs::read_to_string(here.join("a.log"))
-                .expect("said")
-                .contains("no-such-program"),
-        );
-        let unlistened = Run {
-            sockets: Some(here.join("gone")),
-            ..run_of.clone()
-        };
-        let error = run(&unlistened, vec![named("a")], |_| 1, &Output::kept(false).0)
-            .expect_err("no socket");
-        assert!(
-            matches!(error, Error::Broker { .. }),
-            "{}",
-            atomos_error::said(&error)
-        );
-        assert_eq!(error.status(), 1);
-        let unwritable = Run {
-            results: here.join("gone"),
-            ..run_of
-        };
-        let error = run(&unwritable, vec![named("a")], |_| 1, &Output::kept(false).0)
-            .expect_err("no results");
-        assert!(
-            matches!(error, Error::Unwritten(..)),
-            "{}",
-            atomos_error::said(&error)
-        );
-        assert_eq!(Error::Interrupted(15).status(), 143);
-        assert_eq!(Error::Interrupted(200).status(), u8::MAX);
-    }
-
-    /// Verifies: REQ-CI-641. Technique: state transition (a run stuck, at
-    /// one look and the next). Oracle: specification: a machine of a run
-    /// stuck at two looks on the same requests is refused, saying why; one
-    /// stuck at a single look is not.
-    #[test]
-    fn a_run_stuck_on_the_same_requests_at_two_looks_refuses_the_last_holder() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        let run_of = asked(here, here, None, here);
-        let (sender, events) = std::sync::mpsc::channel();
-        let mut ledger = Ledger::new(100);
-        ledger.admit(0, 10);
-        ledger.admit(1, 10);
-        let mut runner = Runner {
-            run: &run_of,
-            output: &Output::kept(false).0,
-            broker: Broker::listening(Some(here), sender.clone()).expect("listening"),
-            events,
-            sender,
-            ledger,
-            running: std::collections::BTreeMap::new(),
-            answers: std::collections::BTreeMap::new(),
-            stuck: None,
-            others: false,
-            looked_at: std::time::Instant::now(),
-            most: 0,
-        };
-        let mut theirs = Vec::new();
-        for (ticket, account, mebibytes) in [(1, 0, 50), (2, 1, 40), (3, 0, 30), (4, 1, 30)] {
-            let (ours, their) = UnixStream::pair().expect("a pair");
-            runner
-                .handled(Event::Asked {
-                    ticket,
-                    account,
-                    mebibytes,
-                    answer: std::sync::Arc::new(ours),
-                })
-                .expect("asked");
-            runner.settled().expect("settled");
-            theirs.push(their);
-        }
-        runner.looked(None).expect("a look");
-        assert_eq!(runner.stuck, Some(vec![3, 4]), "stuck at one look");
-        runner.looked(None).expect("the next");
-        assert_eq!(runner.stuck, None);
-        drop(runner);
-        let answers: Vec<String> = theirs
-            .iter()
-            .map(|mut their| {
-                let mut said = String::new();
-                their.read_to_string(&mut said).expect("read");
-                said
-            })
-            .collect();
-        assert_eq!(
-            answers,
-            [
-                "granted\n",
-                "granted\n",
-                "",
-                "refused every running test waits for room in 100 MiB, and no machine will end \
-                 to free it: this test's machines are refused\n",
-            ]
-        );
-    }
-
-    /// Verifies: REQ-CI-641. Technique: state transition (the host's free
-    /// memory below a request, then above it). Oracle: specification: the
-    /// host's free memory is read at each decision, and a machine it cannot
-    /// hold waits, unanswered, until it can.
-    #[test]
-    fn a_machine_waits_while_the_host_has_not_its_memory_free_and_is_granted_once_it_has() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        let mut run_of = asked(here, here, None, here);
-        run_of.host = host_with(here, 10);
-        let (sender, events) = std::sync::mpsc::channel();
-        let mut ledger = Ledger::new(100);
-        ledger.admit(0, 10);
-        let mut runner = Runner {
-            run: &run_of,
-            output: &Output::kept(false).0,
-            broker: Broker::listening(Some(here), sender.clone()).expect("listening"),
-            events,
-            sender,
-            ledger,
-            running: std::collections::BTreeMap::new(),
-            answers: std::collections::BTreeMap::new(),
-            stuck: None,
-            others: false,
-            looked_at: std::time::Instant::now(),
-            most: 0,
-        };
-        let (ours, mut theirs) = UnixStream::pair().expect("a pair");
-        runner
-            .handled(Event::Asked {
-                ticket: 1,
-                account: 0,
-                mebibytes: 50,
-                answer: std::sync::Arc::new(ours),
-            })
-            .expect("asked");
-        runner.settled().expect("settled");
-        assert_eq!(runner.ledger.waiting(), vec![1], "ten free hold no fifty");
-        runner.looked(None).expect("a look");
-        runner.looked(None).expect("the next");
-        assert_eq!(
-            runner.ledger.waiting(),
-            vec![1],
-            "never refused for the host"
-        );
-        host_with(here, 60);
-        runner.settled().expect("settled");
-        assert_eq!(runner.ledger.waiting(), Vec::<u64>::new());
-        // The grant is written as it is decided: read without waiting.
-        theirs.set_nonblocking(true).expect("not waited on");
-        let mut said = [0; 8];
-        std::io::Read::read_exact(&mut theirs, &mut said).expect("its answer, written already");
-        assert_eq!(&said, b"granted\n");
-        // A host whose memory cannot be read ends the run, saying so.
-        std::fs::remove_file(here.join("meminfo")).expect("removed");
-        let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        runner
-            .handled(Event::Asked {
-                ticket: 2,
-                account: 0,
-                mebibytes: 1,
-                answer: std::sync::Arc::new(ours),
-            })
-            .expect("asked");
-        let error = runner.settled().expect_err("unread");
-        assert!(
-            atomos_error::said(&error).starts_with(&format!(
-                "what the run's machines have room for could not be read: {} could not be read: ",
-                here.join("meminfo").display()
-            )),
-            "{}",
-            atomos_error::said(&error)
-        );
-    }
-
-    /// Verifies: REQ-CI-641. Technique: partition (what says the room: the
-    /// host's memory, the run's own group, a group above it it shares).
-    /// Oracle: specification: the room is said with where it came from, and
-    /// a run whose room cannot be read starts nothing.
-    #[test]
-    fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
-        use super::room::Said;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        assert_eq!(
-            super::said_room(2048 + 512, Said::Host),
-            "the machines' room: 2.5 GiB, the host's memory, no control group bounding the run \
-             tighter; what the host has free, and what every bounded group has left, is read at \
-             every grant"
-        );
-        let slice = here.join("groups/gate.slice");
-        assert_eq!(
-            super::said_room(100 * 1024 + 100, Said::Own(&slice)),
-            format!(
-                "the machines' room: 100.0 GiB, what the run's own control group {} has left of \
-                 its bound; what the host has free, and what every bounded group has left, is \
-                 read at every grant",
-                slice.display()
-            )
-        );
-        let user = here.join("groups/user.slice");
-        assert_eq!(
-            super::said_room(231_936, Said::Shared(&user, 453 << 29)),
-            format!(
-                "the machines' room: 226.5 GiB, the bound of {}, which the run shares with others \
-                 (226.5 GiB); what the host has free, and what every bounded group has left, is \
-                 read at every grant",
-                user.display()
-            )
-        );
-        host_with(here, 4096);
-        std::fs::create_dir_all(slice.join("run.scope")).expect("made");
-        std::fs::write(slice.join("memory.max"), format!("{}\n", 239_u64 << 30)).expect("written");
-        std::fs::write(here.join("cgroup"), "0::/gate.slice/run.scope\n").expect("written");
-        let bounded = super::room::Host::of(&kernel_in(here)).expect("of");
-        // Its group's files unread: the run starts no test.
-        let run_of = Run {
-            host: bounded,
-            ..asked(here, here, None, here)
-        };
-        let error =
-            run(&run_of, vec![named("never")], |_| 1, &Output::kept(false).0).expect_err("unread");
-        assert!(
-            matches!(error, Error::Room(_)),
-            "{}",
-            atomos_error::said(&error)
-        );
-        assert!(!here.join("never.log").exists(), "nothing started");
-    }
-
-    /// Verifies: REQ-CI-641. Technique: partition over the events. Oracle:
-    /// specification: a request of no running test and one that is no
-    /// request are refused, saying why; a signal the run noted ends it.
-    #[test]
-    fn a_request_of_no_test_and_a_line_that_is_no_request_are_refused_and_a_signal_ends_the_run() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
-        let run_of = asked(here, here, None, here);
-        let (sender, events) = std::sync::mpsc::channel();
-        let mut runner = Runner {
-            run: &run_of,
-            output: &Output::kept(false).0,
-            broker: Broker::listening(Some(here), sender.clone()).expect("listening"),
-            events,
-            sender,
-            ledger: Ledger::new(4096),
-            running: std::collections::BTreeMap::new(),
-            answers: std::collections::BTreeMap::new(),
-            stuck: None,
-            others: false,
-            looked_at: std::time::Instant::now(),
-            most: 0,
-        };
-        let answered = |event: fn(UnixStream) -> Event, runner: &mut Runner<'_>| {
-            let (ours, theirs) = UnixStream::pair().expect("a pair");
-            runner.handled(event(ours)).expect("handled");
-            let mut said = String::new();
-            drop(runner.answers.remove(&9));
-            (&theirs).read_to_string(&mut said).expect("read");
-            said
-        };
-        let refused = answered(
-            |answer| Event::Asked {
-                ticket: 9,
-                account: 4,
-                mebibytes: 1,
-                answer: std::sync::Arc::new(answer),
-            },
-            &mut runner,
-        );
-        assert_eq!(refused, "refused no test of account 4 runs\n");
-        // A machine of a running test larger than the room is refused at
-        // once, saying the room.
-        runner.ledger.admit(4, 1);
-        let larger = answered(
-            |answer| Event::Asked {
-                ticket: 9,
-                account: 4,
-                mebibytes: 4097,
-                answer: std::sync::Arc::new(answer),
-            },
-            &mut runner,
-        );
-        assert_eq!(
-            larger,
-            "refused 4097 MiB is more than the run's room of 4096 MiB: it never fits, and is \
-             not waited for\n"
-        );
-        assert_eq!(runner.ledger.waiting(), Vec::<u64>::new());
-        runner.ledger.end(4);
-        let unread = answered(
-            |answer| Event::Unread {
-                said: "release\n".to_owned(),
-                answer: std::sync::Arc::new(answer),
-            },
-            &mut runner,
-        );
-        assert_eq!(
-            unread,
-            "refused \"release\\n\" is no request: reserve <account> <mebibytes>\n"
-        );
-        runner
-            .handled(Event::Gone(9))
-            .expect("nothing to give back");
-        runner
-            .handled(Event::Ended(4, std::time::Instant::now(), None))
-            .expect("no such test");
-        runner.looked(None).expect("nothing runs");
-        let error = runner.looked(Some(15)).expect_err("a signal");
-        assert!(
-            matches!(error, Error::Interrupted(15)),
-            "{}",
-            atomos_error::said(&error)
-        );
-    }
-
-    /// Verifies: REQ-CI-6121. Technique: partition -- a version with a
-    /// pre-release and a build's metadata, one with neither; several
-    /// authors and none; every field written and none. Oracle:
-    /// specification, The Cargo Book, "Environment variables Cargo sets for
-    /// crates": the manifest's directory and file, the version's parts by the semantic version's
-    /// grammar, the authors joined by `:`, a field the manifest leaves out
-    /// told empty -- each by its name of `CARGO_TOLD`, in its order.
-    #[test]
-    fn cargo_tells_a_program_every_field_of_its_package() {
-        let members = crate::deps::metadata::read_members(
-            br#"{"packages": [
-                {"id": "a", "name": "atomos-a", "version": "1.20.3-rc.1-two+build.5",
-                 "source": null, "manifest_path": "/w/crates/atomos-a/Cargo.toml",
-                 "license": "Apache-2.0", "license_file": "LICENCE",
-                 "authors": ["First", "Second"], "description": "What it is",
-                 "homepage": "home", "repository": "repository", "rust_version": "1.101",
-                 "readme": "README.md"},
-                {"id": "b", "name": "atomos-b", "version": "0.1.0", "source": null,
-                 "manifest_path": "/w/crates/atomos-b/Cargo.toml", "license": null,
-                 "description": null, "readme": null}
-            ], "workspace_members": ["a", "b"], "workspace_root": "/w"}"#,
-        )
-        .expect("its form");
-        let told: Vec<Vec<(&str, String)>> = members
-            .members()
-            .map(|package| {
-                crate::flakes::enter::told(package)
-                    .into_iter()
-                    .map(|(name, value)| (name, value.to_string_lossy().into_owned()))
-                    .collect()
-            })
-            .collect();
-        let names: Vec<&str> = told[0].iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, crate::flakes::enter::CARGO_TOLD);
-        let values = |told: &[(&str, String)]| -> Vec<String> {
-            told.iter().map(|(_, value)| value.clone()).collect()
-        };
-        assert_eq!(
-            values(&told[0]),
-            [
-                "/w/crates/atomos-a",
-                "/w/crates/atomos-a/Cargo.toml",
-                "1.20.3-rc.1-two+build.5",
-                "1",
-                "20",
-                "3",
-                "rc.1-two",
-                "First:Second",
-                "atomos-a",
-                "What it is",
-                "home",
-                "repository",
-                "Apache-2.0",
-                "LICENCE",
-                "1.101",
-                "README.md",
-            ]
-        );
-        assert_eq!(
-            values(&told[1]),
-            [
-                "/w/crates/atomos-b",
-                "/w/crates/atomos-b/Cargo.toml",
-                "0.1.0",
-                "0",
-                "1",
-                "0",
-                "",
-                "",
-                "atomos-b",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-                "",
-            ]
-        );
-    }
-
-    /// Verifies: REQ-CI-6121. Technique: partition -- the loader's path with
-    /// a build's directories and without, a profile known and not; a
-    /// program in cargo's `deps` and one elsewhere; a build script that set
-    /// variables, one that set none, one whose message says no `env`,
-    /// another kind of message and a line that is no JSON. Oracle:
-    /// specification, cargo's own path and layout (The Cargo Book, "Dynamic library paths", "Build
-    /// cache"): the build's directories, then the profile's, then the
-    /// toolchain's; what each script set, by its package.
-    #[test]
-    fn the_loader_s_path_and_a_script_s_variables_are_cargo_s() {
-        let toolchain = Path::new("/r/lib/rustlib/x86_64-unknown-linux-gnu/lib");
-        let profile = Path::new("/t/debug");
-        assert_eq!(
-            super::library_path(
-                &[PathBuf::from("/t/debug/build/a/out")],
-                Some(profile),
-                toolchain
-            ),
-            [Path::new("/t/debug/build/a/out"), profile, toolchain]
-        );
-        assert_eq!(super::library_path(&[], None, toolchain), [toolchain]);
-        assert_eq!(
-            super::profile_of(Path::new("/t/debug/deps/window-0123")),
-            Some(profile)
-        );
-        assert_eq!(super::profile_of(Path::new("/t/debug/window")), None);
-        assert_eq!(super::profile_of(Path::new("/")), None);
-        let messages = concat!(
-            "{\"reason\":\"build-script-executed\",\"package_id\":\"a 1\",",
-            "\"env\":[[\"ONE\",\"1\"],[\"TWO\",\"two words\"],[\"BROKEN\"]]}\n",
-            "{\"reason\":\"build-script-executed\",\"package_id\":\"b 1\",\"env\":[]}\n",
-            "{\"reason\":\"build-script-executed\",\"package_id\":\"c 1\"}\n",
-            "{\"reason\":\"compiler-artifact\",\"package_id\":\"d 1\",\"env\":[[\"X\",\"x\"]]}\n",
-            "not JSON\n",
-        );
-        let scripts = super::scripts(messages);
-        assert_eq!(
-            scripts,
-            super::Scripts::from([(
-                "a 1".to_owned(),
-                vec![
-                    (OsString::from("ONE"), OsString::from("1")),
-                    (OsString::from("TWO"), OsString::from("two words"))
-                ]
-            )])
-        );
-    }
-
-    /// Verifies: REQ-CI-6121. Technique: partition -- a compiler that
-    /// answers, one that fails, one that cannot be started; a directory
-    /// that holds no workspace. Oracle: specification: the answer's line
-    /// as the directory, and each failure refused by what failed.
-    #[test]
-    fn the_toolchain_and_the_packages_are_asked_or_refused_by_what_failed() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
-        let answering = crate::process::Program::new("/bin/sh").args([
-            "-c",
-            "printf '/r/lib/rustlib/h/lib\\n'",
-            "--",
-        ]);
-        assert_eq!(
-            super::target_libdir(answering).expect("said"),
-            Path::new("/r/lib/rustlib/h/lib")
-        );
-        let failed = super::target_libdir(crate::process::Program::new("/bin/sh").args([
-            "-c",
-            "echo no >&2; exit 3",
-            "--",
-        ]))
-        .expect_err("failed");
-        assert!(
-            matches!(&failed, Unplaced::Toolchain { status: 3, said } if said == "no"),
-            "{failed:?}"
-        );
-        let unstarted =
-            super::target_libdir(crate::process::Program::new(root.path().join("none")))
-                .expect_err("not started");
-        assert!(matches!(unstarted, Unplaced::Unasked(_)), "{unstarted:?}");
-        let none = super::told(
-            root.path(),
-            &crate::process::Program::cargo(),
-            &super::Scripts::new(),
-        )
-        .expect_err("no workspace");
-        assert!(matches!(none, Unplaced::Packages(_)), "{none:?}");
-        assert_eq!(
-            atomos_error::said(&none).split(": ").next(),
-            Some("what cargo tells a program of its package")
-        );
-    }
-
-    /// A workspace of one package, `probe`, every field of whose manifest
-    /// is written, whose build script names a directory to the linker in
-    /// its output and one of the machine's and sets a variable, and whose
-    /// test program `record` writes its whole environment on its output.
-    fn probe(root: &Path) {
-        let files = [
-            (
-                "Cargo.toml",
-                "[workspace]\nmembers = [\"crates/probe\"]\nresolver = \"3\"\n",
-            ),
-            (
-                "crates/probe/Cargo.toml",
-                "[package]\nname = \"probe\"\nversion = \"1.2.3-rc.1\"\nedition = \"2024\"\n\
-                 authors = [\"First Author\", \"Second Author\"]\n\
-                 description = \"A package whose every field cargo tells its programs\"\n\
-                 homepage = \"home of the probe\"\nrepository = \"repository of the probe\"\n\
-                 license = \"Apache-2.0\"\nlicense-file = \"LICENCE\"\nrust-version = \"1.85\"\n\
-                 readme = \"README.md\"\npublish = false\n\n\
-                 [[test]]\nname = \"record\"\nharness = false\n",
-            ),
-            ("crates/probe/LICENCE", "Apache-2.0\n"),
-            ("crates/probe/README.md", "# probe\n"),
-            ("crates/probe/src/lib.rs", ""),
-            (
-                "crates/probe/build.rs",
-                "fn main() {\n    let out = std::env::var(\"OUT_DIR\").unwrap_or_default();\n    \
-                 println!(\"cargo::rustc-link-search=native={out}/libraries\");\n    \
-                 println!(\"cargo::rustc-link-search=native=/usr/lib\");\n    \
-                 println!(\"cargo::rustc-env=PROBE_SET_BY_ITS_SCRIPT=as the script set it\");\n}\n",
-            ),
-            (
-                "crates/probe/tests/record.rs",
-                "use std::io::Write as _;\nuse std::os::unix::ffi::OsStrExt as _;\n\n\
-                 fn main() {\n    let mut out = std::io::stdout().lock();\n    \
-                 for (name, value) in std::env::vars_os() {\n        \
-                 let _ = out.write_all(name.as_bytes());\n        \
-                 let _ = out.write_all(b\"=\");\n        \
-                 let _ = out.write_all(value.as_bytes());\n        \
-                 let _ = out.write_all(b\"\\0\");\n    }\n}\n",
-            ),
-            (
-                CONFIGURATION,
-                include_str!("../../../../.cargo/config.toml"),
-            ),
-        ];
-        for (path, text) in files {
-            let path = root.join(path);
-            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
-            std::fs::write(path, text).expect("written");
-        }
-    }
-
-    /// An environment as `record` wrote it: `<name>=<value>`, each ended by
-    /// a NUL.
-    fn recorded(output: &[u8]) -> BTreeMap<String, String> {
-        output
-            .split(|byte| *byte == 0)
-            .filter(|pair| !pair.is_empty())
-            .filter_map(|pair| {
-                let pair = String::from_utf8_lossy(pair);
-                pair.split_once('=')
-                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
-            })
-            .collect()
-    }
-
-    /// The variables in which a program the driver starts itself may
-    /// differ from what cargo's own test run hands it, each with why: the
-    /// test hands its cargo the probe's own target directory, which no
-    /// program of the probe's is told by the driver -- the driver's cargo
-    /// and its programs share the caller's, the one the driver builds into
-    /// (`crate::flakes::target`). Every other difference is none that is
-    /// meant.
-    const MEANT: [(&str, &str); 1] = [(
-        "CARGO_TARGET_DIR",
-        "the test's cargo builds the probe into a directory of its own; the driver's programs are \
-         handed the caller's, which the driver's own cargo builds into",
-    )];
-
-    /// Verifies: REQ-CI-6121. Technique: differential -- one real `cargo
-    /// test` of a package every field of whose manifest is written and
-    /// whose build script names a directory to the linker and sets a
-    /// variable, its test program recording the whole environment it was
-    /// started with, beside the same program started by the driver's one
-    /// starter after the flakes stage's reading of the same build.
-    /// Oracle: reference, cargo itself: every variable the same in both, but
-    /// those [`MEANT`] names, each with its reason; the package's variables, the
-    /// loader's path -- the script's directory in the build, the profile's,
-    /// the toolchain's -- and the script's variable among them.
-    #[test]
-    fn a_program_the_driver_starts_sees_what_cargo_s_own_test_run_gives_it() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
-        probe(root.path());
-        let target = root.path().join("target");
-        // The cargo that built these tests, handed none of the flags of the
-        // build that runs them -- the coverage stage's among them
-        // (`crate::release::build::UNINHERITED`).
-        let cargo = crate::release::build::UNINHERITED
-            .iter()
-            .fold(
-                crate::process::Program::cargo(),
-                crate::process::Program::env_remove,
-            )
-            .env("CARGO_TARGET_DIR", &target);
-        let within = atomos_testkit::timeout::Timeout::Build.duration();
-        let locked = cargo
-            .clone()
-            .args(["generate-lockfile", "--offline"])
-            .current_dir(root.path())
-            .output(within)
-            .expect("cargo ran");
-        assert!(
-            locked.exit.success(),
-            "{}",
-            String::from_utf8_lossy(&locked.errors)
-        );
-        // The driver's reading of the build, as the flakes stage reads it.
-        let mut said = String::new();
-        let built = crate::flakes::built(
-            &cargo,
-            (root.path(), &target),
-            &crate::flakes::Scope::Every,
-            within,
-            &mut |line| said.push_str(line),
-        );
-        let built = built.unwrap_or_else(|error| panic!("{}: {said}", atomos_error::said(&error)));
-        let unit = built
-            .units
-            .iter()
-            .find(|unit| unit.target == "test/record")
-            .expect("the probe's record");
-        // The caller's own variables of what is placed -- a run's records,
-        // its directory -- are the driver's to hand, never cargo's: none
-        // here, so that both sides are started alike.
-        let placed = placed(root.path(), &built.linked, &|_| None).expect("placed");
-        let started = super::as_cargo_runs(
-            crate::process::Program::new(&unit.program),
-            &unit.directory,
-            &placed,
-            &built.told,
-        )
-        .output(within)
-        .expect("started");
-        assert!(started.exit.success());
-        let driver = recorded(&started.output);
-        // cargo's own test run of the same program.
-        let ran = cargo
-            .args(["test", "--locked", "--offline", "--test", "record"])
-            .current_dir(root.path())
-            .output(within)
-            .expect("cargo ran");
-        assert!(
-            ran.exit.success(),
-            "{}",
-            String::from_utf8_lossy(&ran.errors)
-        );
-        let cargo = recorded(&ran.output);
-        let differing: Vec<String> = cargo
-            .keys()
-            .chain(driver.keys())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .filter(|name| cargo.get(*name) != driver.get(*name))
-            .filter(|name| MEANT.iter().all(|(meant, _)| meant != name))
-            .map(|name| {
-                format!(
-                    "{name}: cargo {:?}, the driver {:?}",
-                    cargo.get(name),
-                    driver.get(name)
-                )
-            })
-            .collect();
-        assert_eq!(differing, Vec::<String>::new(), "differences not meant");
-        // What the comparison holds is there: the package's variables, the
-        // script's, and cargo's whole loader's path.
-        for name in crate::flakes::enter::CARGO_TOLD {
-            assert!(driver.contains_key(name), "{name} told");
-        }
-        assert_eq!(driver["CARGO_PKG_VERSION_PRE"], "rc.1");
-        assert_eq!(driver["CARGO_PKG_AUTHORS"], "First Author:Second Author");
-        assert_eq!(driver["PROBE_SET_BY_ITS_SCRIPT"], "as the script set it");
-        let path: Vec<&str> = driver[LIBRARY_PATH].split(':').collect();
-        assert_eq!(path.len(), 3, "{path:?}");
-        assert!(path[0].ends_with("/out/libraries"), "{path:?}");
-        assert_eq!(Path::new(path[1]), target.join("debug"));
-        assert!(path[2].contains("/lib/rustlib/"), "{path:?}");
-    }
-
-    /// Verifies: REQ-CI-6121. Technique: partition -- an acceptance run's
-    /// crate that is the workspace's member, a directory below it that is
-    /// none; a process of the driver's that hands on what it was handed.
-    /// Oracle: specification: the member's package told, by its directory,
-    /// with the toolchain's libraries on the loader's path; a directory no
-    /// member holds refused by its name; what cargo told this test handed
-    /// on, which `crate::process` withholds otherwise.
-    #[test]
-    fn an_acceptance_run_s_crate_is_told_as_cargo_tells_it() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
-        std::fs::create_dir_all(root.path().join("src/inner")).expect("made");
-        std::fs::write(
-            root.path().join("Cargo.toml"),
-            "[package]\nname = \"atomos-probe\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
-             [workspace]\n",
-        )
-        .expect("written");
-        std::fs::write(root.path().join("src/lib.rs"), "").expect("written");
-        // A program where cargo lays one, in the probe's own directory.
-        let profile = root.path().join("built").join("debug");
-        let binary = profile.join("deps").join("probe-0123");
-        let (placed, told) = super::handed(root.path(), &binary).expect("handed");
-        let path = placed
-            .iter()
-            .find(|(name, _)| *name == LIBRARY_PATH)
-            .map(|(_, path)| path.to_string_lossy().into_owned())
-            .expect("a loader's path");
-        let parts: Vec<&str> = path.split(':').collect();
-        assert_eq!(parts.len(), 2, "{path}");
-        assert_eq!(Path::new(parts[0]), profile);
-        assert!(parts[1].contains("/lib/rustlib/"), "{path}");
-        let package = &told[root.path()];
-        assert!(
-            package.contains(&(
-                OsString::from("CARGO_PKG_NAME"),
-                OsString::from("atomos-probe")
-            )),
-            "{package:?}"
-        );
-        let inner = root.path().join("src/inner");
-        let refused = super::handed(&inner, &binary).expect_err("no member");
-        assert!(
-            matches!(&refused, Unplaced::Unpackaged { directory } if *directory == inner),
-            "{refused:?}"
-        );
-        // What cargo told this test, handed on by name.
-        let printed = |program: crate::process::Program| {
-            let said = program
-                .output(atomos_testkit::timeout::Timeout::Start.duration())
-                .expect("ran");
-            String::from_utf8_lossy(&said.output).into_owned()
-        };
-        let probe = || {
-            crate::process::Program::new("/bin/sh")
-                .args(["-c", "printf '%s' \"${CARGO_PKG_NAME-none}\""])
-        };
-        assert_eq!(printed(super::handed_on(probe())), env!("CARGO_PKG_NAME"));
-        assert_eq!(printed(probe()), "none");
-    }
-}
+mod tests;
