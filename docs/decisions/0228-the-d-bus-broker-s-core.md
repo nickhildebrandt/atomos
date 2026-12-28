@@ -531,7 +531,13 @@ builds the system bus's half on the same reader and queue.
   bus's file whose unit no person's instance can be made of and a
   directory of more names than a person's bus starts: one check, extended
   to `dbus-1/services/`, so that the launcher leaves nothing of a release
-  image's out.
+  image's out. (**Amended 2026-12-27**, servicekeyfile, [decision
+  0342](0342-one-reader-of-desktop-entries.md) as amended that day: the
+  reader reads the file through `atomos-desktop-entry`'s key file in
+  `dbus-daemon`'s dialect and keeps no line reader of its own; it reads
+  `Exec` and `User` beside `Name` and `SystemdService`, for the image's
+  checks and 07-busimages1; and a group named twice and every text the
+  daemon and GLib do not read alike are refused too.)
 - **One mapping of a name to the person's unit**
   (`atomos_peer::unit::person_instance`): `SystemdService=<name>.service`
   of a session's file starts `<name>@<uid>.service` of the system's

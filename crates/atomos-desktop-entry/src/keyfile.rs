@@ -41,16 +41,69 @@
 //! element; an escape of anything else, or a backslash that ends the
 //! value, is refused, as GLib refuses it.
 //!
+//! **A bus's service file** is read in [`Dialect::DBus`]: as `dbus-daemon`
+//! 1.16 reads it (`bus/desktop-file.c` of 1.16.0 and 1.16.2, the same
+//! file; the lines below are its), which the D-Bus Specification names
+//! the reading of. What that reads it reads to the lines GLib reads, and
+//! it refuses, at its line ([`Departure`]), every text `dbus-daemon`
+//! refuses where GLib does not, and every text the two may read to
+//! different values:
+//!
+//! - a line that begins with a blank, but a line of blanks alone: the
+//!   daemon passes no blank over before a line, so that a comment or a
+//!   group after one is read as a key, and a key without a name is
+//!   refused (:665-686, :489-499);
+//! - a group's header with anything after its `]` (:424-429), and a
+//!   group's name of other than printable ASCII (:385-411), which GLib
+//!   both takes;
+//! - a key of other than ASCII letters, digits and `-` (its `valid` table,
+//!   :77-96, read at :489-493), and a blank but a space between a key and
+//!   its `=` (:514-522), which GLib both takes;
+//! - a blank but a space before a value, which the daemon keeps as the
+//!   value's first character and GLib passes over (:533-537);
+//! - an escape no string has, `\;` among them, or a backslash that ends
+//!   the value, in any value of any group: the daemon unescapes every value
+//!   as it reads the file and refuses the file for one (:539-543,
+//!   :188-272); GLib only the value looked up. A translation's value
+//!   (`Key[locale]=`) the daemon reads not at all (:501-512), and so
+//!   refuses for nothing;
+//! - a group named a second time, which the daemon reads as a group of its
+//!   own and looks up the first of (:274-308, :698-717), where GLib
+//!   gathers both; and a key given twice in a group, of which the daemon
+//!   takes the first (:719-736) and GLib the last -- refused whatever the
+//!   second says, as the Desktop Entry Specification forbids both;
+//! - a file longer than the daemon's 128 KiB ([`DBUS_LONGEST`], :629-634).
+//!
+//! Alike, and so read: a line of spaces, tabs, carriage returns and form
+//! feeds alone, which the daemon passes over as blank (`is_blank_line`,
+//! :348-367) as GLib does; and a group's name, which the daemon takes as
+//! written, unescaping none (`parse_section_start`, :414-469, copies it
+//! whole; `unescape_string` reads values alone, :539), as GLib does.
+//! [`read_service`] hands out what the daemon looks up: the lines, and the
+//! value of every key without a locale with its escapes taken out, as the
+//! dialect took them out to read it ([`ServiceFile`]).
+//!
+//! The daemon ends a line at a carriage return too (`dbus/dbus-string.c`
+//! :1689-1740), where GLib reads one within the line: a carriage return
+//! that ends no line is refused in either dialect. Where the daemon takes
+//! what GLib refuses -- an `Encoding` other than UTF-8 in the first group,
+//! a translation's line GLib cannot read -- this refuses it still, as GLib
+//! does: a service file is held to both. A NUL both refuse, the daemon as
+//! no UTF-8 (`bus/desktop-file.c`:645-651, `dbus/dbus-string.c`:2708-2709).
+//!
 //! What is read is written back by [`KeyFile`]'s `Display`, and what is
-//! written reads back to the lines it was written from: each line as GLib
-//! writes it -- a comment as `#` and its text, a header as `[name]`, a key
-//! as `Key[locale]=` and its value as written -- a blank line empty, every
-//! line ended by a line feed. A line enters a file only through
-//! [`KeyFile::push`] or [`read`], and a value only escaped, by
+//! written reads back to the lines it was written from, in either dialect:
+//! each line as GLib writes it -- a comment as `#` and its text, a header
+//! as `[name]`, a key as `Key[locale]=` and its value as written -- a blank
+//! line empty, every line ended by a line feed. A line enters a file only
+//! through [`KeyFile::push`] or [`read`], and a value only escaped, by
 //! [`Value::from_string`] and its kin, so that no file holds a line that
-//! would read back otherwise.
+//! would read back otherwise. A value is escaped as GNU gettext's
+//! `msgfmt --desktop` escapes one ([`Value::from_string`]), or as GLib's
+//! `GKeyFile` writes one ([`Value::from_glib_string`]): the two differ only
+//! in the blanks that begin a text and read back alike.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
 
@@ -61,11 +114,69 @@ use std::str::FromStr;
 /// into memory.
 pub const LONGEST: usize = 1 << 20;
 
+/// The longest file `dbus-daemon` 1.16 reads as a service file, in bytes:
+/// 128 KiB (`bus/desktop-file.c`:629-634), the bound of [`Dialect::DBus`].
+pub const DBUS_LONGEST: usize = 128 * 1024;
+
+/// Whose reading a key file is read by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialect {
+    /// GLib's `GKeyFile`: a desktop entry, a `mimeapps.list`, a
+    /// `mimeinfo.cache`, a trash's information file, NetworkManager's
+    /// keyfile.
+    GLib,
+    /// `dbus-daemon` 1.16's (`bus/desktop-file.c`): a bus's service file,
+    /// read to the lines GLib reads, and refused wherever the daemon
+    /// refuses it or reads it to other values than GLib (the module's
+    /// list).
+    DBus,
+}
+
+impl Dialect {
+    /// The longest text it reads, in bytes.
+    #[must_use]
+    pub const fn longest(self) -> usize {
+        match self {
+            Self::GLib => LONGEST,
+            Self::DBus => DBUS_LONGEST,
+        }
+    }
+}
+
 /// A key file: its lines, in their order.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct KeyFile {
     /// Every line, each of which reads back as itself once written.
     lines: Vec<Line>,
+}
+
+/// A bus's service file, read in [`Dialect::DBus`] ([`read_service`]): its
+/// lines as GLib reads them, and the string each key without a locale gives,
+/// its escapes taken out as `dbus-daemon` takes them out
+/// (`bus/desktop-file.c`:539-543, :188-272) -- each group named and each
+/// key given once, as the dialect holds them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServiceFile {
+    /// Its lines.
+    file: KeyFile,
+    /// By group, by key, the string the key gives.
+    strings: HashMap<String, HashMap<String, String>>,
+}
+
+impl ServiceFile {
+    /// Its lines, as GLib reads them.
+    #[must_use]
+    pub const fn file(&self) -> &KeyFile {
+        &self.file
+    }
+
+    /// The string `key` (without a locale) of `group` gives, its escapes
+    /// taken out: none where the group gives no such key, or is none of the
+    /// file's.
+    #[must_use]
+    pub fn string(&self, group: &str, key: &str) -> Option<&str> {
+        self.strings.get(group)?.get(key).map(String::as_str)
+    }
 }
 
 /// One line of a key file.
@@ -116,11 +227,13 @@ pub struct Locale {
 /// refuses it (or this reader does, where it is stricter).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// Longer than [`LONGEST`].
-    #[error("the file is {length} bytes long, and a key file is read up to {LONGEST}")]
+    /// Longer than its dialect reads ([`Dialect::longest`]).
+    #[error("the file is {length} bytes long, and a key file is read up to {longest}")]
     TooLong {
         /// Its length in bytes.
         length: usize,
+        /// The longest its dialect reads.
+        longest: usize,
     },
     /// A NUL character, which no text file holds.
     #[error("line {line}: a NUL character")]
@@ -172,6 +285,62 @@ pub enum Error {
     Unreadable {
         /// The line.
         line: usize,
+    },
+    /// In [`Dialect::DBus`], a line `dbus-daemon` 1.16 refuses, or reads to
+    /// other values than GLib.
+    #[error("line {line}: dbus-daemon 1.16 does not read it as GLib does")]
+    DBus {
+        /// The line.
+        line: usize,
+        /// How the daemon reads it.
+        #[source]
+        departure: Departure,
+    },
+}
+
+/// How `dbus-daemon` 1.16 reads a line GLib reads ([`Dialect::DBus`]),
+/// each with the lines of its `bus/desktop-file.c` that read it so.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Departure {
+    /// A line of other than blanks that begins with a blank: the daemon
+    /// passes none over, and reads the line as a key, which has no name
+    /// (:665-686, :489-499).
+    #[error("it begins with a blank, and dbus-daemon passes no blank over before a line")]
+    Indented,
+    /// A group's header with anything after its `]` (:424-429).
+    #[error("something follows its group's `]`, which dbus-daemon refuses")]
+    HeaderTail,
+    /// A group's name of other than printable ASCII (:385-411).
+    #[error("its group's name is not printable ASCII alone, which dbus-daemon refuses")]
+    GroupName,
+    /// A key of other than ASCII letters, digits and `-` (:77-96,
+    /// :489-493, :518-522).
+    #[error("its key holds other than ASCII letters, digits and `-`, which dbus-daemon refuses")]
+    KeyName,
+    /// A blank but a space beside a key's `=`: the daemon refuses one
+    /// before it (:514-522), and keeps one after it as the value's first
+    /// character, where GLib passes it over (:533-537).
+    #[error(
+        "a blank but a space stands beside its `=`, which dbus-daemon refuses before it and keeps \
+         after it as the value's own"
+    )]
+    Spacing,
+    /// A value the daemon cannot unescape, which it refuses the file for
+    /// (:539-543, :188-272).
+    #[error("its value does not unescape, which dbus-daemon refuses the file for")]
+    Escape(#[source] Malformed),
+    /// A group named a second time: the daemon looks up the first group of
+    /// the name (:274-308, :698-717), GLib gathers both.
+    #[error("it names the group [{0}] a second time: dbus-daemon reads the first, GLib both")]
+    GroupTwice(String),
+    /// A key given twice in a group: the daemon takes the first
+    /// (:719-736), GLib the last.
+    #[error("[{group}] gives {key} twice: dbus-daemon reads the first, GLib the last")]
+    KeyTwice {
+        /// The group.
+        group: String,
+        /// The key.
+        key: String,
     },
 }
 
@@ -235,20 +404,56 @@ impl Error {
             | Self::GroupName { line }
             | Self::KeyName { line }
             | Self::Encoding { line, .. }
-            | Self::Unreadable { line } => Some(*line),
+            | Self::Unreadable { line }
+            | Self::DBus { line, .. } => Some(*line),
         }
     }
 }
 
-/// The key file `text`.
+/// The key file `text`, as GLib reads it: [`read_in`] in [`Dialect::GLib`].
 ///
 /// # Errors
 ///
 /// [`Error`] at the first line GLib's `GKeyFile` refuses, or this reader
 /// does where it is stricter.
 pub fn read(text: &str) -> Result<KeyFile, Error> {
-    if text.len() > LONGEST {
-        return Err(Error::TooLong { length: text.len() });
+    read_in(text, Dialect::GLib)
+}
+
+/// The key file `text`, read in `dialect`.
+///
+/// # Errors
+///
+/// [`Error`] at the first line GLib's `GKeyFile` refuses, or this reader
+/// does where it is stricter; in [`Dialect::DBus`], [`Error::DBus`] at the
+/// first line `dbus-daemon` refuses or reads otherwise, and
+/// [`Error::TooLong`] past [`DBUS_LONGEST`].
+pub fn read_in(text: &str, dialect: Dialect) -> Result<KeyFile, Error> {
+    reading(text, dialect).map(|(file, _)| file)
+}
+
+/// The bus's service file `text`, read in [`Dialect::DBus`] as
+/// [`read_in`] reads it, with the strings its keys give.
+///
+/// # Errors
+///
+/// As [`read_in`] in [`Dialect::DBus`].
+pub fn read_service(text: &str) -> Result<ServiceFile, Error> {
+    let (file, read) = reading(text, Dialect::DBus)?;
+    Ok(ServiceFile {
+        file,
+        strings: read.strings,
+    })
+}
+
+/// The key file `text`, read in `dialect`, and what a reading in the
+/// daemon's dialect met on the way: nothing in GLib's.
+fn reading(text: &str, dialect: Dialect) -> Result<(KeyFile, DBusReading), Error> {
+    if text.len() > dialect.longest() {
+        return Err(Error::TooLong {
+            length: text.len(),
+            longest: dialect.longest(),
+        });
     }
     let mut file = KeyFile::default();
     let mut pieces = text.split('\n').peekable();
@@ -257,6 +462,8 @@ pub fn read(text: &str) -> Result<KeyFile, Error> {
     // a key's line may stand, known without a second look at the lines.
     let mut first: Option<String> = None;
     let mut in_first: Option<bool> = None;
+    // What a reading in the daemon's dialect has met so far.
+    let mut seen = DBusReading::default();
     while let Some(piece) = pieces.next() {
         number += 1;
         let ended = pieces.peek().is_some();
@@ -292,9 +499,97 @@ pub fn read(text: &str) -> Result<KeyFile, Error> {
             },
             Line::Blank | Line::Comment(_) => {}
         }
+        if dialect == Dialect::DBus
+            && let Some(departure) = seen.departure(line, &read)
+        {
+            return Err(Error::DBus {
+                line: number,
+                departure,
+            });
+        }
         file.lines.push(read);
     }
-    Ok(file)
+    Ok((file, seen))
+}
+
+/// The state of a reading in [`Dialect::DBus`]: every group's name met,
+/// the group read now, and the strings each group's keys have given.
+#[derive(Default)]
+struct DBusReading {
+    /// Every group's name named so far.
+    groups: HashSet<String>,
+    /// The group read now.
+    group: String,
+    /// By group, by key without a locale, the string the key gives, its
+    /// escapes taken out.
+    strings: HashMap<String, HashMap<String, String>>,
+}
+
+impl DBusReading {
+    /// How `dbus-daemon` reads `line` otherwise than GLib, which reads it
+    /// as `read`: none where it reads it alike.
+    fn departure(&mut self, line: &str, read: &Line) -> Option<Departure> {
+        let indented = line.starts_with(blank);
+        match read {
+            Line::Blank => None,
+            Line::Comment(_) => indented.then_some(Departure::Indented),
+            Line::Group(name) => {
+                if indented {
+                    return Some(Departure::Indented);
+                }
+                if !line.ends_with(']') {
+                    return Some(Departure::HeaderTail);
+                }
+                if !name
+                    .chars()
+                    .all(|character| (' '..='~').contains(&character))
+                {
+                    return Some(Departure::GroupName);
+                }
+                if !self.groups.insert(name.clone()) {
+                    return Some(Departure::GroupTwice(name.clone()));
+                }
+                self.group.clone_from(name);
+                None
+            }
+            Line::Pair(pair) => {
+                if indented {
+                    return Some(Departure::Indented);
+                }
+                let named = pair
+                    .key
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '-');
+                if !named {
+                    return Some(Departure::KeyName);
+                }
+                if pair.locale.is_some() {
+                    // The daemon passes a translation's line over unread.
+                    return None;
+                }
+                // The line is the key, blanks, `=`, blanks and the value as
+                // written: the key is ASCII, and the value the line's end.
+                let (_, rest) = line.split_at(pair.key.len());
+                let (between, _) = rest.split_at(rest.len() - pair.value.raw.len());
+                if between.trim_matches(' ') != "=" {
+                    return Some(Departure::Spacing);
+                }
+                let string = match pair.value.string() {
+                    Ok(string) => string,
+                    Err(malformed) => return Some(Departure::Escape(malformed)),
+                };
+                let given = self.strings.entry(self.group.clone()).or_default();
+                if given.contains_key(&pair.key) {
+                    return Some(Departure::KeyTwice {
+                        group: self.group.clone(),
+                        key: pair.key.clone(),
+                    });
+                }
+                given.insert(pair.key.clone(), string);
+                None
+            }
+        }
+    }
 }
 
 /// Why a key's line may not stand where it does.
@@ -729,8 +1024,8 @@ impl Value {
     /// The string `text`, escaped as GNU gettext's `msgfmt --desktop`
     /// escapes one: a blank that begins it -- the one a reader passes over
     /// -- as `\s` or `\t`, every line feed, carriage return and backslash.
-    /// GLib's writer escapes every blank that begins a text; both read back
-    /// alike.
+    /// GLib's writer escapes every blank that begins a text
+    /// ([`Value::from_glib_string`]); both read back alike.
     ///
     /// # Errors
     ///
@@ -738,7 +1033,23 @@ impl Value {
     /// character, which no escape writes.
     pub fn from_string(text: &str) -> Result<Self, Unwritable> {
         let mut raw = String::with_capacity(text.len());
-        escape(text, Form::String, &mut raw)?;
+        escape(text, Form::String, Writer::Gettext, &mut raw)?;
+        Ok(Self { raw })
+    }
+
+    /// The string `text`, escaped as GLib's `g_key_file_set_string` escapes
+    /// one, byte for byte what a program on GLib writes -- NetworkManager's
+    /// keyfile: as [`Value::from_string`], but every space and tab before
+    /// the first other character but a line feed and a carriage return
+    /// (GLib's `g_key_file_parse_string_as_value`).
+    ///
+    /// # Errors
+    ///
+    /// As [`Value::from_string`]; GLib writes such a character as it is, a
+    /// value no reader reads back.
+    pub fn from_glib_string(text: &str) -> Result<Self, Unwritable> {
+        let mut raw = String::with_capacity(text.len());
+        escape(text, Form::String, Writer::GLib, &mut raw)?;
         Ok(Self { raw })
     }
 
@@ -749,12 +1060,19 @@ impl Value {
     ///
     /// As [`Value::from_string`].
     pub fn from_list<S: AsRef<str>>(elements: &[S]) -> Result<Self, Unwritable> {
-        let mut raw = String::new();
-        for element in elements {
-            escape(element.as_ref(), Form::Element, &mut raw)?;
-            raw.push(';');
-        }
-        Ok(Self { raw })
+        list(elements, Writer::Gettext)
+    }
+
+    /// The list of `elements`, each escaped as [`Value::from_glib_string`]
+    /// escapes and its `;` as `\;`, after which GLib's writer escapes the
+    /// blanks that follow as if they began the element, each ended by `;`:
+    /// byte for byte what `g_key_file_set_string_list` writes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Value::from_string`].
+    pub fn from_glib_list<S: AsRef<str>>(elements: &[S]) -> Result<Self, Unwritable> {
+        list(elements, Writer::GLib)
     }
 
     /// The list kept whole `text`, escaped as [`Value::from_string`]
@@ -766,9 +1084,33 @@ impl Value {
     /// As [`Value::from_string`].
     pub fn from_whole_list(text: &str) -> Result<Self, Unwritable> {
         let mut raw = String::with_capacity(text.len());
-        escape(text, Form::Whole, &mut raw)?;
+        escape(text, Form::Whole, Writer::Gettext, &mut raw)?;
         Ok(Self { raw })
     }
+}
+
+/// Whose writer a value is escaped as: their escapes differ only in the
+/// blanks that begin a text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Writer {
+    /// GNU gettext's `msgfmt --desktop` (`desktop_escape_string`): the
+    /// text's first character alone, where it is a space or a tab.
+    Gettext,
+    /// GLib's `g_key_file_parse_string_as_value`: every space and tab
+    /// before the first character other than they, a line feed and a
+    /// carriage return, and in a list again after each escaped `;`.
+    GLib,
+}
+
+/// The list of `elements`, each escaped as `writer` escapes one and ended
+/// by `;`.
+fn list<S: AsRef<str>>(elements: &[S], writer: Writer) -> Result<Value, Unwritable> {
+    let mut raw = String::new();
+    for element in elements {
+        escape(element.as_ref(), Form::Element, writer, &mut raw)?;
+        raw.push(';');
+    }
+    Ok(Value { raw })
 }
 
 /// `raw` read in `form`: one text, or for [`Form::Element`] each element
@@ -798,12 +1140,18 @@ fn decoded(raw: &str, form: Form) -> Result<Vec<String>, Malformed> {
     Ok(elements)
 }
 
-/// `text` escaped in `form` onto `raw`.
-fn escape(text: &str, form: Form, raw: &mut String) -> Result<(), Unwritable> {
-    let mut first = true;
+/// `text` escaped in `form`, as `writer` escapes it, onto `raw`.
+fn escape(text: &str, form: Form, writer: Writer, raw: &mut String) -> Result<(), Unwritable> {
+    let mut beginning = true;
     let mut characters = text.chars().peekable();
     while let Some(character) = characters.next() {
-        let leading = std::mem::replace(&mut first, false);
+        let leading = beginning;
+        beginning = writer == Writer::GLib
+            && match character {
+                ' ' | '\t' | '\n' | '\r' => leading,
+                ';' => form == Form::Element,
+                _ => false,
+            };
         match character {
             ' ' if leading => raw.push_str("\\s"),
             '\t' if leading => raw.push_str("\\t"),
@@ -883,7 +1231,10 @@ impl FromStr for Locale {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, KeyFile, Line, Locale, Malformed, Pair, Unwritable, Value, read};
+    use super::{
+        DBUS_LONGEST, Departure, Dialect, Error, KeyFile, LONGEST, Line, Locale, Malformed, Pair,
+        Unwritable, Value, read, read_in, read_service,
+    };
 
     /// Verifies: REQ-SEC-18, REQ-SEC-19. Technique: scenario. Oracle: relation.
     #[test]
@@ -997,7 +1348,8 @@ mod tests {
         assert_eq!(
             read(&"#".repeat(super::LONGEST + 1)),
             Err(Error::TooLong {
-                length: super::LONGEST + 1
+                length: super::LONGEST + 1,
+                longest: super::LONGEST
             })
         );
         assert_eq!(
@@ -1005,7 +1357,14 @@ mod tests {
             "line 2: neither a group, a key nor a comment"
         );
         assert_eq!(Error::Unreadable { line: 2 }.line(), Some(2));
-        assert_eq!(Error::TooLong { length: 1 }.line(), None);
+        assert_eq!(
+            Error::TooLong {
+                length: 1,
+                longest: 0
+            }
+            .line(),
+            None
+        );
     }
 
     /// Verifies: REQ-SEC-18. Technique: partition. Oracle: specification.
@@ -1198,5 +1557,282 @@ mod tests {
                 "{refused:?}"
             );
         }
+    }
+
+    /// The service file `text` read in the daemon's dialect.
+    fn dbus(text: &str) -> Result<KeyFile, Error> {
+        read_in(text, Dialect::DBus)
+    }
+
+    /// The departure the daemon's dialect refuses `text` for, at `line`.
+    fn departs(line: usize, departure: Departure) -> Result<KeyFile, Error> {
+        Err(Error::DBus { line, departure })
+    }
+
+    /// Verifies: REQ-SEC-249. Technique: partition. Oracle: specification.
+    /// The expected lines from dbus-daemon 1.16's `bus/desktop-file.c` and
+    /// the files systemd 257 and dconf 0.40 ship.
+    #[test]
+    fn a_service_file_the_daemon_reads_as_glib_does_is_read_to_glib_s_lines() {
+        for text in [
+            "# SPDX-License-Identifier: LGPL-2.1-or-later\n\n[D-BUS Service]\n\
+             Name=org.freedesktop.systemd1\nExec=/bin/false\nUser=root\n",
+            "[D-BUS Service]\r\nName=ca.desrt.dconf\r\nExec=/usr/libexec/dconf-service\r\n\
+             SystemdService=dconf.service\r\n",
+            // Spaces around `=`, a blank line of blanks, a translation's
+            // line, and a value's trailing blanks and escapes, all of which
+            // the daemon and GLib read alike.
+            "[D-BUS Service]\n  \t\nName  =  org.example.A \nName[de]=a\\q\nExec=/a\\sb\\\\c\n\
+             [Other-Group 1]\nName=x\n",
+            // Blank lines of a carriage return or a form feed: the daemon's
+            // `is_blank_line` (:348-367) passes over spaces, tabs, carriage
+            // returns and form feeds, as GLib does.
+            "[D-BUS Service]\r\n\r\nName=org.example.A\r\n",
+            "[D-BUS Service]\n\u{c}\n \u{c}\t\nName=org.example.A\n",
+            // A backslash in a group's name: the daemon copies the name as
+            // written (`parse_section_start`, :414-469) and unescapes values
+            // alone (:539), so that both read two groups of other names.
+            "[D-BUS\\sService]\nName=org.evil.X\n[D-BUS Service]\nName=org.example.A\n[G\\q]\n",
+        ] {
+            let file = dbus(text).expect("read in the daemon's dialect");
+            assert_eq!(Ok(&file), read(text).as_ref(), "{text:?}");
+            assert_eq!(dbus(&file.to_string()), Ok(file), "written, it reads back");
+        }
+        let escaped = read_service(
+            "[D-BUS\\sService]\nName=org.evil.X\n[D-BUS Service]\nName=org.example.A\n",
+        )
+        .expect("read");
+        assert_eq!(
+            escaped.string("D-BUS Service", "Name"),
+            Some("org.example.A")
+        );
+        assert_eq!(
+            escaped.string("D-BUS\\sService", "Name"),
+            Some("org.evil.X")
+        );
+    }
+
+    /// Verifies: REQ-SEC-249. Technique: partition. Oracle: specification.
+    /// A service file read hands out each key's string as the daemon looks
+    /// it up (`bus_desktop_file_get_string`): the expected strings from
+    /// the escapes of `bus/desktop-file.c`:188-272, of every group; a
+    /// translation's key, which the daemon passes over (:501-512), and a
+    /// key or a group the file does not give, none.
+    #[test]
+    fn a_service_file_read_gives_each_key_s_string_unescaped() {
+        let text = "[D-BUS Service]\nName  =  org.example.A \nName[de]=b\nExec=/a\\sb\\t\\\\c\n\
+                    [Other]\nKey=\\n\n";
+        let service = read_service(text).expect("read in the daemon's dialect");
+        assert_eq!(Ok(service.file()), read(text).as_ref(), "GLib's lines");
+        for (group, key, string) in [
+            ("D-BUS Service", "Name", Some("org.example.A ")),
+            ("D-BUS Service", "Exec", Some("/a b\t\\c")),
+            ("Other", "Key", Some("\n")),
+            ("D-BUS Service", "User", None),
+            ("D-BUS Service", "Name[de]", None),
+            ("Other", "Name", None),
+            ("Elsewhere", "Name", None),
+        ] {
+            assert_eq!(service.string(group, key), string, "[{group}] {key}");
+        }
+        assert_eq!(
+            read_service("[D-BUS Service]\nExec=\\q\n"),
+            Err(Error::DBus {
+                line: 2,
+                departure: Departure::Escape(Malformed::Escape('q')),
+            })
+        );
+    }
+
+    /// Verifies: REQ-SEC-249. Technique: partition. Oracle: specification.
+    /// One text of each departure, its refusal from dbus-daemon 1.16's
+    /// `bus/desktop-file.c` at the lines it names; each read by GLib's
+    /// dialect.
+    #[test]
+    fn a_service_file_the_daemon_reads_otherwise_than_glib_is_refused_at_its_line() {
+        for (text, refusal) in [
+            // :665-686, :489-499: no blank passed over before a line.
+            ("[G]\n Name=a\n", departs(2, Departure::Indented)),
+            ("[G]\n\t# a comment\n", departs(2, Departure::Indented)),
+            ("\u{c}[G]\n", departs(1, Departure::Indented)),
+            // :424-429: nothing after a group's `]`.
+            ("[G] \n", departs(1, Departure::HeaderTail)),
+            ("[G]\t\n", departs(1, Departure::HeaderTail)),
+            // :385-411: a group's name of printable ASCII alone.
+            ("[Gr\u{fc}n]\n", departs(1, Departure::GroupName)),
+            // :77-96, :489-493: a key of letters, digits and `-`.
+            ("[G]\nX_Key=a\n", departs(2, Departure::KeyName)),
+            ("[G]\nX.Key=a\n", departs(2, Departure::KeyName)),
+            ("[G]\nMy Key=a\n", departs(2, Departure::KeyName)),
+            ("[G]\nK\u{e4}y=a\n", departs(2, Departure::KeyName)),
+            ("[G]\nX_Key[de]=a\n", departs(2, Departure::KeyName)),
+            // :514-522, :533-537: spaces alone beside `=`.
+            ("[G]\nName\t=a\n", departs(2, Departure::Spacing)),
+            ("[G]\nName=\ta\n", departs(2, Departure::Spacing)),
+            ("[G]\nName= \u{c}a\n", departs(2, Departure::Spacing)),
+            // :539-543, :188-272: every value unescaped as it is read.
+            (
+                "[G]\nName=a\\;b\n",
+                departs(2, Departure::Escape(Malformed::Escape(';'))),
+            ),
+            (
+                "[D-BUS Service]\n[Desktop Entry]\nComment=a\\\n",
+                departs(3, Departure::Escape(Malformed::Trailing)),
+            ),
+            // :274-308, :698-717: the first group of a name looked up.
+            (
+                "[G]\nName=a\n[H]\n[G]\nExec=b\n",
+                departs(4, Departure::GroupTwice("G".to_owned())),
+            ),
+            // :719-736: the first key of a group looked up.
+            (
+                "[G]\nName=a\nName=b\n",
+                departs(
+                    3,
+                    Departure::KeyTwice {
+                        group: "G".to_owned(),
+                        key: "Name".to_owned(),
+                    },
+                ),
+            ),
+        ] {
+            assert_eq!(dbus(text), refusal, "{text:?}");
+            assert!(read(text).is_ok(), "GLib reads it: {text:?}");
+        }
+        // A key's translations, given more than once and with escapes the
+        // daemon would refuse, it reads not at all (:501-512); and the same
+        // key in two groups is two keys.
+        assert!(
+            dbus("[G]\nName[de]=a\\;\nName[de]=b\nName=c\n[H]\nName=c\n").is_ok(),
+            "translations passed over"
+        );
+        // What GLib refuses, the daemon's dialect refuses still.
+        assert_eq!(
+            dbus("[G]\nEncoding=Latin-1\n"),
+            Err(Error::Encoding {
+                line: 2,
+                encoding: "Latin-1".to_owned()
+            })
+        );
+        assert_eq!(dbus("Name=a\n"), Err(Error::Ungrouped { line: 1 }));
+        assert_eq!(
+            dbus("[G]\nk=a\rb\n"),
+            Err(Error::CarriageReturn { line: 2 })
+        );
+    }
+
+    /// Verifies: REQ-SEC-249. Technique: boundary. Oracle: specification.
+    /// dbus-daemon's bound of 128 KiB (`bus/desktop-file.c`:629-634) and
+    /// GLib's reader's.
+    #[test]
+    fn a_service_file_longer_than_the_daemon_reads_is_refused_before_it_is_read() {
+        assert_eq!(Dialect::DBus.longest(), DBUS_LONGEST);
+        assert_eq!(Dialect::GLib.longest(), LONGEST);
+        let longest = format!("[G]\n{}", "#".repeat(DBUS_LONGEST - 4));
+        assert_eq!(longest.len(), DBUS_LONGEST);
+        assert!(dbus(&longest).is_ok());
+        let past = format!("{longest}#");
+        assert_eq!(
+            dbus(&past),
+            Err(Error::TooLong {
+                length: DBUS_LONGEST + 1,
+                longest: DBUS_LONGEST
+            })
+        );
+        assert!(read(&past).is_ok(), "GLib's reader reads it");
+    }
+
+    /// Verifies: REQ-SEC-249. Technique: partition. Oracle: specification.
+    /// The messages as the module says them (§5d rule 22), each cause in
+    /// its source.
+    #[test]
+    fn a_departure_says_how_the_daemon_reads_the_line() {
+        let refused = Error::DBus {
+            line: 3,
+            departure: Departure::KeyTwice {
+                group: "D-BUS Service".to_owned(),
+                key: "Name".to_owned(),
+            },
+        };
+        assert_eq!(refused.line(), Some(3));
+        assert_eq!(
+            refused.to_string(),
+            "line 3: dbus-daemon 1.16 does not read it as GLib does"
+        );
+        let cause = std::error::Error::source(&refused).map(ToString::to_string);
+        assert_eq!(
+            cause.as_deref(),
+            Some("[D-BUS Service] gives Name twice: dbus-daemon reads the first, GLib the last")
+        );
+        for (departure, said) in [
+            (
+                Departure::Indented,
+                "it begins with a blank, and dbus-daemon passes no blank over before a line",
+            ),
+            (
+                Departure::HeaderTail,
+                "something follows its group's `]`, which dbus-daemon refuses",
+            ),
+            (
+                Departure::GroupName,
+                "its group's name is not printable ASCII alone, which dbus-daemon refuses",
+            ),
+            (
+                Departure::KeyName,
+                "its key holds other than ASCII letters, digits and `-`, which dbus-daemon refuses",
+            ),
+            (
+                Departure::Spacing,
+                "a blank but a space stands beside its `=`, which dbus-daemon refuses before it \
+                 and keeps after it as the value's own",
+            ),
+            (
+                Departure::GroupTwice("G".to_owned()),
+                "it names the group [G] a second time: dbus-daemon reads the first, GLib both",
+            ),
+        ] {
+            assert_eq!(departure.to_string(), said);
+        }
+        let escape = Departure::Escape(Malformed::Trailing);
+        assert_eq!(
+            escape.to_string(),
+            "its value does not unescape, which dbus-daemon refuses the file for"
+        );
+        assert_eq!(
+            std::error::Error::source(&escape).map(ToString::to_string),
+            Some("a backslash ends the value".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-SEC-19. Technique: partition, boundary. Oracle: specification.
+    /// The expected escapes from GLib 2.84's
+    /// `g_key_file_parse_string_as_value` (`glib/gkeyfile.c`:4471-4559).
+    #[test]
+    fn a_text_is_escaped_as_glib_writes_it_where_glib_s_form_is_asked() {
+        for (text, gettext, glib) in [
+            ("  two", "\\s two", "\\s\\stwo"),
+            ("\t two", "\\t two", "\\t\\stwo"),
+            (" \n x", "\\s\\n x", "\\s\\n\\sx"),
+            ("\\ a", "\\\\ a", "\\\\ a"),
+            ("a  b ", "a  b ", "a  b "),
+        ] {
+            let ours = Value::from_string(text).expect("escaped");
+            let theirs = Value::from_glib_string(text).expect("escaped");
+            assert_eq!((ours.raw(), theirs.raw()), (gettext, glib), "{text:?}");
+            assert_eq!(theirs.string().as_deref(), Ok(text));
+        }
+        // In a list, GLib escapes the blanks after a `;` of an element as
+        // if they began it.
+        let list = Value::from_glib_list(&["  a; b", "c"]).expect("escaped");
+        assert_eq!(list.raw(), "\\s\\sa\\;\\sb;c;");
+        assert_eq!(list.list(), Ok(vec!["  a; b".to_owned(), "c".to_owned()]));
+        assert_eq!(
+            Value::from_list(&["  a; b"]).map(|value| value.raw().to_owned()),
+            Ok("\\s a\\; b;".to_owned())
+        );
+        assert_eq!(
+            Value::from_glib_string("a\u{7}"),
+            Err(Unwritable::Control('\u{7}'))
+        );
     }
 }
