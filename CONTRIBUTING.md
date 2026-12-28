@@ -13576,6 +13576,41 @@ without cannot be written. **Enforcement:** review: until 05-servicehangs,
 which has the unit builder write the watchdog for every long-running
 service of atomos's own (decision 0279's class C).
 
+### A start that hangs ends
+
+**A system unit systemd waits to hear is up and starts again is tried a
+counted number of times, or says that it is started again for ever, and
+why** (the coordinator's brief sessionhang, 2026-12-26; measurement
+0477). systemd's own start limit, five starts in ten seconds, is never
+met by starts each waited for longer than two seconds: a notify, holding
+or forking unit with `Restart=always` or `on-failure` whose start hangs
+is ended after 90 seconds and started again for ever, and what its
+failure starts -- the desktop session's consoles (decision 0269) --
+never runs. Its manifest says its tries (`Patience::Tried`): each start's
+timeout, measured against the slowest start known, and how many in a
+row; the unit writer ends each at its timeout at once
+(`TimeoutStartFailureMode=kill`, as a program that hangs before its loop
+answers no `SIGTERM`) and writes the start limit's window to hold every
+try, three of the unit's stop timeouts after it -- what systemd waits
+for processes the kernel holds past their kill -- and the time before
+the next start, so that the start after them is refused. A unit whose
+starts are tried is best stopped within seconds (`Stopped::Within`, its
+own stop bounded or measured): with systemd's 90 s, each try may last
+minutes. A unit that is to be started again whatever comes says so by
+its kind of restart, whose reason is its own (`Restart::Recovering`,
+`Restart::Persisting`), or by its starts (`Starts::Unlimited`).
+**Enforcement:** the unit writer refuses such a system unit without
+either (`systemd::sayable`), tries where they count nothing, and tries
+of a start that runs a command before or after its program or a
+condition (`ExecCondition=`), as systemd times each on its own, of a
+unit that runs a command after its stop (`ExecStopPost=`), which runs
+after a try's kill under a stop timeout the window does not count, and
+of one whose time is bounded besides. The rule holds for the system
+units the unit writer writes (`systemd::install`); the person's units
+(`systemd::person`, `Type=dbus`) are not yet held to it (roadmap
+M22.710), and a unit a Debian package ships, and a simple or exec unit,
+which is up once it runs, are not its.
+
 ### The boundary
 
 Infrastructure is not sacred. An operator who **actively** writes a rule that

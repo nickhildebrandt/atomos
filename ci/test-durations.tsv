@@ -1135,3 +1135,28 @@ crates/atomos-setup/src/main.rs	Duration::from_hours(2)	a clock set before 1970,
 crates/atomos-pdf-lab/src/store.rs	Duration::from_millis(400)	the period a lay is handed, at which it says where it stands, and the bound one passes before its first note: the notes a two-second lay says, and the bound it overruns, are the subject
 crates/atomos-pdf-lab/src/store.rs	Duration::from_nanos(1)	the least period a lay's notes are reckoned at, a nanosecond: the next note reckoned at once past it is the subject
 crates/atomos-manual-build/src/pdf_lab.rs	Duration::from_millis(400)	the period the lay task is handed, at which it says where it stands: the note a two-second lay says is the subject
+crates/atomos-modules/src/desktop/tests.rs	Duration::from_secs(420)	seven minutes, which the session's tries' window -- every try, its stop waits and the time after it -- stays within (the brief sessionhang; atomos_modules::tries::TRIED)
+crates/atomos-modules/src/desktop/tests.rs	Duration::from_millis(10_200)	the compositor's own stop, 10.2 s at most, which the session's stop timeout is held longer than (measurement 0477)
+crates/atomos-modules/src/desktop/tests.rs	Duration::from_millis(23_200)	ten times the slowest start of the session's unit measured, 2.32 s, which each of its tries is held to at least (measurement 0477)
+crates/atomos-modules/src/sleep/power.rs	Duration::from_millis(12_800)	ten times the power service's slowest start measured, 1.28 s, which each of its tries is held to at least (measurement 0477)
+crates/atomos-modules/src/sleep/power.rs	Duration::from_secs(1)	ten times the power service's slowest stop measured, 0.10 s, which its stop timeout is held to at least (measurement 0477)
+crates/atomos-modules/tests/systemd_manifest.rs	Duration::from_secs(30)	a try of a start, which the unit written says as `TimeoutStartSec=30s`
+crates/atomos-modules/tests/systemd_manifest.rs	Duration::from_secs(20)	a try of a start, which the unit written says as `TimeoutStartSec=20s`
+crates/atomos-modules/tests/systemd_manifest.rs	Duration::from_secs(5)	a stop's bound, which the unit written says as `TimeoutStopSec=5s`
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_secs(5)	a stop's bound, which the unit written says as `TimeoutStopSec=5s` and a try's window counts three times
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_secs(30)	a try of a start in whole seconds, which the unit written says as `TimeoutStartSec=30s`
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_millis(1_500)	a try of a start in a part of a second, which the unit written says as `TimeoutStartSec=1500ms`
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_micros(999)	a try of a start below a millisecond, which the unit written rounds up to `TimeoutStartSec=1ms`
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_secs(10)	a try of a start, whose unit is refused or written by its kind and restart
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_millis(1)	the least stop's bound, which the unit written says as `TimeoutStopSec=1ms`
+crates/atomos-modules/tests/systemd_sessions.rs	Duration::from_secs(5)	a stop's bound, beside which the unit written says what a kiosk's program sees
+crates/atomos-modules/tests/systemd_users.rs	Duration::from_secs(30)	a try of a start, which a notify unit's tries are written with
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(30)	a try of a start, whose tries' window is worked by hand
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(90)	systemd's default stop timeout (systemd.service(5), `DefaultTimeoutStopSec=`)
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(5)	a stop's bound, whose tries' window is worked by hand
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(235)	the window of five tries of 30 s and a stop within 5 s, worked by hand
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(15)	a stop's bound, the session's, whose tries' window is worked by hand
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(385)	the window of five tries of 30 s and a stop within 15 s, worked by hand
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(1510)	the window of five tries of 30 s and systemd's default stop, worked by hand
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_millis(1)	the least try of a start, the boundary of one try
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_millis(2001)	the window of one try of a millisecond and no stop, worked by hand

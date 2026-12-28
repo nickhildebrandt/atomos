@@ -272,7 +272,9 @@ impl std::ops::Deref for Declared {
 /// How often a service may be started ([`Service::starts`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Starts {
-    /// Within systemd's limit of five starts in ten seconds.
+    /// Within systemd's limit of five starts in ten seconds -- or, for a
+    /// service whose starts are tried ([`Patience::Tried`]), within its
+    /// tries' window.
     Limited,
     /// However often it is asked (`StartLimitIntervalSec=0`): for a oneshot
     /// each of several others starts again before it runs.
@@ -288,6 +290,17 @@ pub enum Starts {
         /// The window, in seconds, at least one.
         seconds: u32,
     },
+}
+
+/// `time` as systemd reads a span (systemd.time(7)): in seconds where it is
+/// whole seconds, in whole milliseconds otherwise -- a part of one rounded
+/// up, so that no span is said shorter than it is, and none of nought.
+fn span(time: std::time::Duration) -> String {
+    if time.subsec_nanos() == 0 {
+        format!("{}s", time.as_secs())
+    } else {
+        format!("{}ms", time.as_nanos().div_ceil(1_000_000))
+    }
 }
 
 impl Service {
@@ -386,6 +399,37 @@ fn render(service: &Service) -> Unit {
     unit
 }
 
+/// The `[Unit]`'s limits of how often the service starts
+/// ([`Service::starts`], [`Restart`], [`Patience::Tried`]).
+fn start_limits(part: &mut Part, service: &Service) {
+    if service.starts == Starts::Unlimited
+        || matches!(
+            service.program.restart,
+            Restart::Recovering(_) | Restart::Persisting(_)
+        )
+    {
+        part.directive("StartLimitIntervalSec", "0");
+    }
+    if service.program.restart == Restart::OnceABoot {
+        part.directive("StartLimitIntervalSec", "infinity")
+            .directive("StartLimitBurst", "1");
+    }
+    if let Starts::AtMost { starts, seconds } = service.starts {
+        part.directive("StartLimitIntervalSec", seconds.to_string())
+            .directive("StartLimitBurst", starts.to_string());
+    }
+    if let Some(Patience::Tried(tries)) = service.program.start_patience {
+        // The window that holds every try of a start that hangs, its stop
+        // waits among it, so that the start after them is refused
+        // ([`atomos_program_manifest::Tries`]).
+        part.directive(
+            "StartLimitIntervalSec",
+            span(tries.window(service.program.stopped.bound())),
+        )
+        .directive("StartLimitBurst", tries.count.to_string());
+    }
+}
+
 /// The `[Unit]` half: what it is and what it waits for.
 fn what_it_is(service: &Service) -> Part {
     let mut part = Part::new("Unit");
@@ -408,22 +452,7 @@ fn what_it_is(service: &Service) -> Part {
     if matches!(service.program.kind, Kind::Held | Kind::Holding) {
         part.directive("StopWhenUnneeded", "yes");
     }
-    if service.starts == Starts::Unlimited
-        || matches!(
-            service.program.restart,
-            Restart::Recovering(_) | Restart::Persisting(_)
-        )
-    {
-        part.directive("StartLimitIntervalSec", "0");
-    }
-    if service.program.restart == Restart::OnceABoot {
-        part.directive("StartLimitIntervalSec", "infinity")
-            .directive("StartLimitBurst", "1");
-    }
-    if let Starts::AtMost { starts, seconds } = service.starts {
-        part.directive("StartLimitIntervalSec", seconds.to_string())
-            .directive("StartLimitBurst", starts.to_string());
-    }
+    start_limits(&mut part, service);
     if let Some(then) = &service.then_starts {
         part.directive("OnSuccess", format!("{then}.service"));
     }
@@ -915,12 +944,20 @@ fn what_it_does(service: &Service) -> Part {
     if let Some(status) = service.program.declared_status {
         part.directive("SuccessExitStatus", status.to_string());
     }
-    if let Some(patience) = service.program.start_patience {
-        let span = match patience {
-            Patience::Span(span) => span,
-            Patience::APerson | Patience::ItsReadiness => "infinity",
-        };
-        part.directive("TimeoutStartSec", span);
+    match service.program.start_patience {
+        Some(Patience::Span(span)) => {
+            part.directive("TimeoutStartSec", span);
+        }
+        Some(Patience::APerson | Patience::ItsReadiness) => {
+            part.directive("TimeoutStartSec", "infinity");
+        }
+        Some(Patience::Tried(tries)) => {
+            // Ended at once at its timeout: a start that hangs answers no
+            // `SIGTERM`, which would hold each try a stop timeout longer.
+            part.directive("TimeoutStartSec", span(tries.each))
+                .directive("TimeoutStartFailureMode", "kill");
+        }
+        None => {}
     }
 
     who(&mut part, service);
@@ -1020,8 +1057,9 @@ fn environment(part: &mut Part, service: &Service) {
 /// reads it ([`STOP_ANSWERED`]). Judged by what its program does, not by
 /// the namespace alone: one that handles `SIGTERM` -- its way of
 /// stopping says so, or its case of root's
-/// ([`atomos_program_manifest::Root::answers_its_stop`]) -- is stopped by
-/// it there too, and only one that does not by `SIGKILL`.
+/// ([`atomos_program_manifest::Root::answers_its_stop`]), whose own why
+/// comes first -- is stopped by it there too, and only one that does not
+/// by `SIGKILL`.
 ///
 /// **A stop by `SIGKILL` stands as a failure, and is never made a
 /// success** (no `SuccessExitStatus=SIGKILL`): a oneshot without a handler
@@ -1038,22 +1076,22 @@ fn environment(part: &mut Part, service: &Service) {
 /// (measurement 0358).
 fn stopping(part: &mut Part, service: &Service) {
     let first = first_of_its_own(service);
-    let answered = service
-        .program
-        .stopped
-        .answered()
-        .or_else(|| match &service.program.user {
-            User::Root(case) => case.answers_its_stop(),
-            User::Dynamic | User::Fixed(_) => None,
-        });
-    let directives: &[(&str, &str)] = match service.program.stopped {
-        Stopped::AsAnything if first && answered.is_none() => &[("KillSignal", "SIGKILL")],
-        Stopped::AsAnything | Stopped::HeldOff => &[],
-        Stopped::AsAnSshAgent => &[("SuccessExitStatus", "2")],
-        Stopped::WithinSeconds => &[("TimeoutStopSec", "5s")],
-    };
-    for (directive, value) in directives {
-        part.directive(*directive, *value);
+    let answered = match &service.program.user {
+        User::Root(case) => case.answers_its_stop(),
+        User::Dynamic | User::Fixed(_) => None,
+    }
+    .or_else(|| service.program.stopped.answered());
+    match service.program.stopped {
+        Stopped::AsAnything if first && answered.is_none() => {
+            part.directive("KillSignal", "SIGKILL");
+        }
+        Stopped::AsAnything | Stopped::HeldOff => {}
+        Stopped::AsAnSshAgent => {
+            part.directive("SuccessExitStatus", "2");
+        }
+        Stopped::Within(bound) => {
+            part.directive("TimeoutStopSec", span(bound));
+        }
     }
     if let Some(why) = answered
         && first
