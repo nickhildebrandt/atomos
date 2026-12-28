@@ -14,6 +14,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use atomos_archive::name::{Bounds, Name};
 use atomos_archive::{tar, zip};
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
@@ -22,15 +23,14 @@ use atomos_archive_manager_model::entry::EntryKind;
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{self, Replace, Request, Skip};
 use atomos_archive_manager_model::format::{Compression, Container, Format};
-use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::register::{Partial, Register};
 use atomos_archive_manager_model::sources::{self, AdditionKind};
 use atomos_archive_manager_model::time::{Civil, Modified, Utc};
 use atomos_archive_manager_model::writing;
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::replacement::{self, Existing, moved};
 
-use common::{Node, created, entry_path, lay_out, opened, said, scratch, tar_at, tree, zip_at};
+use common::{Node, created, lay_out, member_name, opened, said, scratch, tar_at, tree, zip_at};
 
 /// A ZIP archive.
 const ZIP: Format = Format {
@@ -118,7 +118,7 @@ fn a_folder_one_may_not_write_into_fails_every_kind_of_entry() {
             let archive = opened(&path);
             request.positions = archive
                 .listing
-                .contents(&[entry_path("ro/sub/a.txt")], &Control::new())
+                .contents(&[member_name("ro/sub/a.txt")], &Control::new())
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
         }
         let result = extract(&path, &out, &request);
@@ -159,7 +159,7 @@ fn a_folder_one_may_not_look_into_is_said_before_and_during_extraction() {
         let request = Request {
             positions: archive
                 .listing
-                .contents(&[entry_path("locked/a.txt")], &Control::new())
+                .contents(&[member_name("locked/a.txt")], &Control::new())
                 .unwrap_or_else(|error| panic!("{}", said(&error))),
             ..everything()
         };
@@ -205,7 +205,7 @@ fn the_destination_s_own_calls_refuse_what_they_must() {
     batch
         .add(
             destination
-                .file(&entry_path("folder"), 0o644, true, None)
+                .file(&member_name("folder"), 0o644, true, None)
                 .unwrap_or_else(|error| panic!("{}", said(&error))),
         )
         .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
@@ -213,19 +213,19 @@ fn the_destination_s_own_calls_refuse_what_they_must() {
         .publish()
         .err()
         .unwrap_or_else(|| panic!("a folder replaced"));
-    assert_eq!(refused.path, entry_path("folder"));
+    assert_eq!(refused.path, member_name("folder"));
     drop(batch);
     assert!(root.path().join("folder").is_dir());
     assert_eq!(partials(root.path()), Vec::<PathBuf>::new());
     let mut batch = destination.batch(None);
-    let linked = batch.hard_link(&entry_path("again"), &entry_path("pointer"), false);
+    let linked = batch.hard_link(&member_name("again"), &member_name("pointer"), false);
     assert_eq!(
         linked.map_err(|unpublished| unpublished.source.kind()),
         Err(std::io::ErrorKind::InvalidInput)
     );
     // A file linked over itself stays, and nothing hidden with it.
     batch
-        .hard_link(&entry_path("data"), &entry_path("data"), true)
+        .hard_link(&member_name("data"), &member_name("data"), true)
         .and_then(|()| batch.publish())
         .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
     drop(batch);
@@ -354,7 +354,7 @@ fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
     let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let staged = |name: &str, replace: bool, data: &[u8]| {
         let mut staged = destination
-            .file(&entry_path(name), 0o644, replace, Some(&register))
+            .file(&member_name(name), 0o644, replace, Some(&register))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         std::io::Write::write_all(staged.file(), data)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -413,7 +413,7 @@ fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
         .publish()
         .err()
         .unwrap_or_else(|| panic!("a file replaced"));
-    assert_eq!(stopped.path, entry_path("in/late.txt"));
+    assert_eq!(stopped.path, member_name("in/late.txt"));
     assert_eq!(stopped.source.kind(), std::io::ErrorKind::AlreadyExists);
     drop(batch);
     assert_eq!(
@@ -466,7 +466,7 @@ fn a_batch_names_its_files_the_moment_it_is_full() {
     let names: Vec<String> = (0..128).map(|index| format!("{index:03}.txt")).collect();
     for (index, name) in names.iter().enumerate() {
         let mut staged = destination
-            .file(&entry_path(name), 0o644, false, None)
+            .file(&member_name(name), 0o644, false, None)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         std::io::Write::write_all(staged.file(), name.as_bytes())
             .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -599,7 +599,7 @@ fn a_hidden_file_that_cannot_be_removed_keeps_its_mark_for_the_next_start() {
     let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let linked = |batch: &mut Batch<'_>| {
         batch
-            .link(&entry_path("in/a.txt"), b"elsewhere", true)
+            .link(&member_name("in/a.txt"), b"elsewhere", true)
             .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
     };
     // With no register, nothing is kept: the hidden link stays, unrecorded.
@@ -633,8 +633,12 @@ fn a_hidden_file_that_cannot_be_removed_keeps_its_mark_for_the_next_start() {
     let mut batch = destination.batch(Some(&register));
     linked(&mut batch);
     let away = out.join("away");
-    moved(Name::path(&folder), Name::path(&away), Existing::Refused)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    moved(
+        replacement::Name::path(&folder),
+        replacement::Name::path(&away),
+        Existing::Refused,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     drop(batch);
     assert_eq!(partials(&away), Vec::<PathBuf>::new());
     drop(register);
@@ -716,9 +720,9 @@ fn a_link_that_cannot_replace_what_is_there_leaves_nothing_hidden() {
     for linked in [true, false] {
         let mut batch = destination.batch(None);
         if linked {
-            batch.link(&entry_path("folder"), b"data", true)
+            batch.link(&member_name("folder"), b"data", true)
         } else {
-            batch.hard_link(&entry_path("folder"), &entry_path("data"), true)
+            batch.hard_link(&member_name("folder"), &member_name("data"), true)
         }
         .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
         assert_eq!(partials(root.path()).len(), 1);
@@ -726,7 +730,7 @@ fn a_link_that_cannot_replace_what_is_there_leaves_nothing_hidden() {
             .publish()
             .err()
             .unwrap_or_else(|| panic!("a folder replaced"));
-        assert_eq!(refused.path, entry_path("folder"));
+        assert_eq!(refused.path, member_name("folder"));
         drop(batch);
         assert_eq!(partials(root.path()), Vec::<PathBuf>::new());
     }
@@ -756,12 +760,15 @@ fn an_encrypted_entry_is_listed_skipped_and_copied_as_it_is_stored() {
     fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let report =
         extract(&path, &out, &everything()).unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(report.skipped, vec![(entry_path("a.txt"), Skip::Encrypted)]);
+    assert_eq!(
+        report.skipped,
+        vec![(member_name("a.txt"), Skip::Encrypted)]
+    );
     let tested = reading::test(&archive, &Control::new());
     assert!(matches!(tested, Err(Error::Encrypted { .. })), "{tested:?}");
     writing::rename(
         &archive,
-        &entry_path("a.txt"),
+        &member_name("a.txt"),
         "b.txt",
         Level::Normal,
         &Utc,
@@ -769,7 +776,7 @@ fn an_encrypted_entry_is_listed_skipped_and_copied_as_it_is_stored() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let renamed = opened(&path);
-    assert_eq!(renamed.listing.entries()[0].path, entry_path("b.txt"));
+    assert_eq!(renamed.listing.entries()[0].path, member_name("b.txt"));
     assert!(renamed.listing.entries()[0].encrypted);
 }
 
@@ -923,13 +930,13 @@ fn a_link_whose_name_is_taken_is_skipped_or_replaced() {
     lay_out(&out, &[("pointer", "mine")]);
     let kept =
         extract(&path, &out, &everything()).unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(kept.skipped, vec![(entry_path("pointer"), Skip::Exists)]);
+    assert_eq!(kept.skipped, vec![(member_name("pointer"), Skip::Exists)]);
     // The file a hard link names not made here: the link is not made.
     let kept =
         extract(&hard, &out, &everything()).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
         kept.skipped
-            .contains(&(entry_path("again"), Skip::LinkTarget))
+            .contains(&(member_name("again"), Skip::LinkTarget))
     );
     let out = root.path().join("hard");
     lay_out(&out, &[("again", "mine")]);
@@ -942,7 +949,7 @@ fn a_link_whose_name_is_taken_is_skipped_or_replaced() {
         },
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(kept.skipped, vec![(entry_path("again"), Skip::Exists)]);
+    assert_eq!(kept.skipped, vec![(member_name("again"), Skip::Exists)]);
     let replaced = extract(
         &hard,
         &out,
@@ -968,7 +975,7 @@ fn an_entry_outside_the_folder_one_is_in_keeps_its_whole_name() {
     let out = root.path().join("out");
     fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let request = Request {
-        base: entry_path("docs"),
+        base: member_name("docs"),
         ..everything()
     };
     extract(&path, &out, &request).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1077,7 +1084,7 @@ fn files_to_add_that_cannot_be_named_or_read_are_said() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let gathered = |paths: &[PathBuf], limits: &Limits| {
-        sources::gathered(paths, &EntryPath::root(), limits, &Control::new())
+        sources::gathered(paths, &Name::root(), limits, &Control::new())
             .map(|found| found.additions)
     };
     let folder = vec![root.path().join("folder")];
@@ -1118,7 +1125,10 @@ fn files_to_add_that_cannot_be_named_or_read_are_said() {
         (
             folder.clone(),
             Limits {
-                depth: 2,
+                names: Bounds {
+                    depth: 2,
+                    ..Bounds::default()
+                },
                 ..Limits::default()
             },
             "InvalidName",
@@ -1135,7 +1145,7 @@ fn files_to_add_that_cannot_be_named_or_read_are_said() {
     }
     let control = Control::new();
     control.cancel();
-    let stopped = sources::gathered(&folder, &EntryPath::root(), &Limits::default(), &control);
+    let stopped = sources::gathered(&folder, &Name::root(), &Limits::default(), &control);
     assert!(matches!(stopped, Err(Error::Cancelled)), "{stopped:?}");
 }
 
@@ -1145,7 +1155,7 @@ fn a_file_that_changed_or_went_after_it_was_chosen_is_said() {
     lay_out(root.path(), &[("data", "x"), ("gone", "y")]);
     let additions = sources::gathered(
         &[root.path().join("data"), root.path().join("gone")],
-        &EntryPath::root(),
+        &Name::root(),
         &Limits::default(),
         &Control::new(),
     )
@@ -1198,7 +1208,7 @@ fn a_file_replaced_by_another_of_its_size_is_said_as_changed() {
     lay_out(root.path(), &[("data", "x"), ("other", "y")]);
     let additions = sources::gathered(
         &[root.path().join("data")],
-        &EntryPath::root(),
+        &Name::root(),
         &Limits::default(),
         &Control::new(),
     )
@@ -1233,7 +1243,7 @@ fn a_new_archive_where_none_may_be_written_is_said() {
     chmod(&root.path().join("ro"), 0o555);
     let additions = sources::gathered(
         &[root.path().join("data")],
-        &EntryPath::root(),
+        &Name::root(),
         &Limits::default(),
         &Control::new(),
     )
@@ -1277,7 +1287,7 @@ fn two_files_of_one_name_cannot_both_be_in_a_zip_archive() {
                 root.path().join("one").join(name),
                 root.path().join("two").join(name),
             ],
-            &EntryPath::root(),
+            &Name::root(),
             &Limits::default(),
             &Control::new(),
         )
@@ -1306,7 +1316,7 @@ fn an_archive_gone_before_a_change_is_said() {
     fs::remove_file(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let additions = sources::gathered(
         &[root.path().join("in-a.tar/a")],
-        &EntryPath::root(),
+        &Name::root(),
         &Limits::default(),
         &Control::new(),
     )
@@ -1346,7 +1356,7 @@ fn hard_links_and_special_members_survive_or_leave_a_rewrite_as_they_must() {
         .collect();
     assert_eq!(
         kinds,
-        [EntryKind::File, EntryKind::HardLink(entry_path("data"))]
+        [EntryKind::File, EntryKind::HardLink(member_name("data"))]
     );
     // The file the link names deleted: the link goes with it.
     writing::delete(&opened(&path), &[0], Level::Normal, &Utc, &Control::new())
@@ -1377,7 +1387,7 @@ fn hard_links_to_a_file_replaced_link_the_new_file() {
     lay_out(root.path(), &[("in/data", "new")]);
     let additions = sources::gathered(
         &[root.path().join("in/data")],
-        &EntryPath::root(),
+        &Name::root(),
         &Limits::default(),
         &Control::new(),
     )
@@ -1401,8 +1411,8 @@ fn hard_links_to_a_file_replaced_link_the_new_file() {
         kinds,
         [
             ("data".to_owned(), EntryKind::File),
-            ("again".to_owned(), EntryKind::HardLink(entry_path("data"))),
-            ("more".to_owned(), EntryKind::HardLink(entry_path("data"))),
+            ("again".to_owned(), EntryKind::HardLink(member_name("data"))),
+            ("more".to_owned(), EntryKind::HardLink(member_name("data"))),
         ]
     );
     let out = root.path().join("out");
@@ -1564,7 +1574,7 @@ fn an_archive_replaced_by_garbage_after_it_was_opened_is_said_as_damage() {
         );
         let result = writing::rename(
             &archive,
-            &entry_path("a"),
+            &member_name("a"),
             "b",
             Level::Normal,
             &Utc,
@@ -1679,8 +1689,12 @@ fn an_archive_that_lost_an_entry_since_it_was_listed_is_said_as_damaged() {
         let archive = opened(&path);
         let shorter = archive_of(root.path(), &format!("short-{name}"), format, &[("a", "a")]);
         // The archive replaced by another, as a person's other program may.
-        moved(Name::path(&shorter), Name::path(&path), Existing::Replaced)
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        moved(
+            replacement::Name::path(&shorter),
+            replacement::Name::path(&path),
+            Existing::Replaced,
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
         let out = root.path().join(format!("out-{name}"));
         fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
         let destination =

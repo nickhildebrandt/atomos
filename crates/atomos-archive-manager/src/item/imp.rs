@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 
 use adw::subclass::prelude::*;
-use atomos_archive_manager_model::path::EntryPath;
+use atomos_archive::name::Name;
 use glib::prelude::*;
 
 /// The row's subclass.
@@ -45,7 +45,7 @@ pub struct Item {
     #[property(get, set)]
     pub(super) icon: RefCell<Option<gio::Icon>>,
     /// Its path in the archive.
-    pub(super) path: RefCell<EntryPath>,
+    pub(super) path: RefCell<Name>,
 }
 
 #[glib::object_subclass]

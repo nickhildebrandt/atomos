@@ -20,7 +20,8 @@ afl = "0.18.2"
 # requests are read from the input, against the reference store of its
 # `harness` feature (`drive_acme_server`).
 atomos-acme = { path = "../crates/atomos-acme", features = ["harness"] }
-# A ZIP entry's kind, as atomos's own formats name it (`serve_archive`).
+# A ZIP entry's kind, as atomos's own formats name it (`serve_archive`),
+# and a member's name, read by the one checked name (`read_member_name`).
 atomos-archive = { path = "../crates/atomos-archive" }
 # tar, ZIP, RAR and ar, read as everything of atomos's reads them
 # (`read_tar`, `read_zip`, `read_rar`, `read_rar_headers`, `read_rar_volumes`,
@@ -1006,6 +1007,10 @@ path = "targets/read_deb_members.rs"
 [[bin]]
 name = "pin_release_content"
 path = "targets/pin_release_content.rs"
+
+[[bin]]
+name = "read_member_name"
+path = "targets/read_member_name.rs"
 
 [[bin]]
 name = "read_control_paragraphs"
