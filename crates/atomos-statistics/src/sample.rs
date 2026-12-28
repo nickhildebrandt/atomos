@@ -28,6 +28,35 @@
 //!
 //! What a gate decides by is not the point but the order statistics that
 //! bound it ([`crate::QuantileSequence`]), each a value measured.
+//!
+//! **Two quantiles that are values of the sample** stand beside it, for a
+//! reading no gate judges that must read a value it saw and lean one way
+//! or equal another's -- never for a measurement a gate judges, which is
+//! judged by the eighth (REQ-CI-628): the lower quantile ([`Sample::lower_quantile`]), the
+//! least value at or below which at least the level's share of the values
+//! lie, which is the inverse of the empirical distribution function,
+//! Hyndman and Fan's first definition (the nearest rank); and the upper
+//! quantile ([`Sample::upper_quantile`]), the least value at or below
+//! which more than that share lie. They are the two inverses of one step
+//! function (Foellmer and Schied, *Stochastic Finance*, 4th ed., 2016,
+//! appendix A.3: the lower and the upper quantile) and differ only where
+//! the level times the count is whole: of an even count at a half, the
+//! lower and the higher of the two middle values. The compositor reads its
+//! screen's pace by the upper median, the slower of two middle frames, as
+//! a cut costs less than a fade the screen cannot show; its frames' times,
+//! which it counts without keeping them, by the lower quantile's rank
+//! ([`Level::lower_rank`]). The effect stage's parts weigh a test by the
+//! upper median of its last runs, as `ci/legacy.sh` orders the stage's
+//! tests, which the two must equal.
+//!
+//! **A quantile of values not kept in order**
+//! ([`Sample::quantile_of_unordered`])
+//! is the eighth definition's too, found by selection in time linear in
+//! the count, the values reordered on the way: a photo's tones, a quarter
+//! of a million, and its finest details, up to a million, are not sorted
+//! for a quantile or three.
+
+use std::num::NonZeroUsize;
 
 use crate::{Level, Refused};
 
@@ -116,7 +145,7 @@ impl Sample {
     /// The quantile at `level`: Hyndman and Fan's eighth definition.
     #[must_use]
     pub fn quantile(&self, level: Level) -> f64 {
-        quantile_of_sorted(&self.sorted, level.get())
+        quantile_of_sorted(&self.sorted, self.ranked(), level.get())
     }
 
     /// The median: the middle value, or the mean of the two middle values
@@ -124,6 +153,55 @@ impl Sample {
     #[must_use]
     pub fn median(&self) -> f64 {
         self.quantile(Level::MEDIAN)
+    }
+
+    /// The lower quantile at `level`: the least value at or below which at
+    /// least that share of the values lie -- Hyndman and Fan's first
+    /// definition, the nearest rank ([`Level::lower_rank`]) -- a value of
+    /// the sample. Of an even count at a half, the lower middle value.
+    #[must_use]
+    pub fn lower_quantile(&self, level: Level) -> f64 {
+        self.sorted[level.lower_rank(self.ranked()) - 1]
+    }
+
+    /// The upper quantile at `level`: the least value at or below which
+    /// more than that share of the values lie ([`Level::upper_rank`]), a
+    /// value of the sample. Of an even count at a half, the higher middle
+    /// value.
+    #[must_use]
+    pub fn upper_quantile(&self, level: Level) -> f64 {
+        self.sorted[level.upper_rank(self.ranked()) - 1]
+    }
+
+    /// The count, which is one at the least.
+    fn ranked(&self) -> NonZeroUsize {
+        NonZeroUsize::MIN.saturating_add(self.sorted.len() - 1)
+    }
+
+    /// The quantile at `level` of `values`, in any order, by Hyndman and
+    /// Fan's eighth definition, as [`Sample::quantile`] reads it: found by
+    /// selection, in time linear in the count, without a copy, and the values
+    /// reordered on the way -- for a set too large to sort for a quantile or
+    /// three, a picture's tones.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused::Empty`] where there is no value, and
+    /// [`Refused::NotFinite`] naming the first that is NaN or infinite.
+    pub fn quantile_of_unordered(values: &mut [f64], level: Level) -> Result<f64, Refused> {
+        if let Some(index) = values.iter().position(|value| !value.is_finite()) {
+            return Err(Refused::NotFinite { index });
+        }
+        let count = NonZeroUsize::new(values.len()).ok_or(Refused::Empty)?;
+        let (below, fraction) = place(count, level.get());
+        let (_, low, above) = values.select_nth_unstable_by(below, f64::total_cmp);
+        let low = *low;
+        // The next value in order is the least of those above it, asked only
+        // where the quantile lies past the first.
+        let high = (fraction > 0.0)
+            .then(|| above.iter().copied().min_by(f64::total_cmp))
+            .flatten();
+        Ok(between(low, high, fraction))
     }
 
     /// The quantile at `level` to the nearest whole unit, a half away from
@@ -138,6 +216,13 @@ impl Sample {
     #[must_use]
     pub fn median_rounded(&self) -> i64 {
         rounded(self.median())
+    }
+
+    /// The upper quantile at `level` to the nearest whole unit, likewise:
+    /// a sample of integers' own value.
+    #[must_use]
+    pub fn upper_quantile_rounded(&self, level: Level) -> i64 {
+        rounded(self.upper_quantile(level))
     }
 
     /// The least value to the nearest whole unit, likewise.
@@ -165,7 +250,7 @@ impl Sample {
             .map(|value| (value - middle).abs())
             .collect();
         deviations.sort_by(f64::total_cmp);
-        NORMAL_CONSISTENCY * quantile_of_sorted(&deviations, Level::MEDIAN.get())
+        NORMAL_CONSISTENCY * quantile_of_sorted(&deviations, self.ranked(), Level::MEDIAN.get())
     }
 }
 
@@ -184,28 +269,42 @@ pub(crate) fn rounded(value: f64) -> i64 {
 }
 
 /// The quantile at `level`, strictly between nought and one, of `sorted`,
-/// which holds a value or more: the position `h = ((3n + 1) p + 1) / 3`, Hyndman and
-/// Fan's `(n + 1/3) p + 1/3` written so that a median's position, a whole
-/// or a half, is exact.
-fn quantile_of_sorted(sorted: &[f64], level: f64) -> f64 {
+/// which holds `count` values.
+fn quantile_of_sorted(sorted: &[f64], count: NonZeroUsize, level: f64) -> f64 {
+    let (below, fraction) = place(count, level);
+    between(sorted[below], sorted.get(below + 1).copied(), fraction)
+}
+
+/// Where the quantile at `level`, strictly between nought and one, of
+/// `count` values in order lies: the index from nought of the value at or
+/// below it and the fraction of the way to the next.
+/// The position `h = ((3n + 1) p + 1) / 3` is Hyndman and Fan's
+/// `(n + 1/3) p + 1/3` written so that a median's position, a whole or a
+/// half, is exact; the least below position one and the most above `n`.
+fn place(count: NonZeroUsize, level: f64) -> (usize, f64) {
     #[expect(
         clippy::cast_precision_loss,
         reason = "a sample's count is far below 2^52, where a double holds every integer"
     )]
-    let count = sorted.len() as f64;
-    let position = ((3.0 * count + 1.0) * level + 1.0) / 3.0;
-    let position = position.clamp(1.0, count);
+    let counted = count.get() as f64;
+    let position = ((3.0 * counted + 1.0) * level + 1.0) / 3.0;
+    let position = position.clamp(1.0, counted);
     let whole = position.floor();
-    let fraction = position - whole;
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "a whole number from one to the count, which is a usize"
     )]
     let below = whole as usize - 1;
-    let low = sorted[below];
-    match sorted.get(below + 1) {
-        Some(&high) if fraction > 0.0 && high > low => {
+    (below, position - whole)
+}
+
+/// The value `fraction` of the way from `low` to `high`, the next value in
+/// order where there is one; `low` where it is none, the fraction nought
+/// or the two equal.
+fn between(low: f64, high: Option<f64>, fraction: f64) -> f64 {
+    match high {
+        Some(high) if fraction > 0.0 && high > low => {
             // Weighted so that neither term overflows, and held between
             // its neighbours where rounding would carry it past one.
             ((1.0 - fraction) * low + fraction * high).clamp(low, high)
@@ -353,8 +452,133 @@ mod tests {
         assert_eq!(ties.spread(), 0.0);
     }
 
+    /// Verifies: REQ-CI-6149. Technique: boundary (one value, two, equal
+    /// values, an even and an odd count at a half, the levels nearest
+    /// nought and one), and a breaker: the lower of the two middle values
+    /// where the upper is asked fails here. Oracle: R's `quantile(x, type
+    /// = 1)` for the lower -- of `x = 1..10`, 3 at 0.25, 5 at 0.5, 10 at
+    /// 0.95 -- and the order statistic `floor(n p) + 1` for the upper.
+    #[test]
+    fn the_lower_and_the_upper_quantile_are_values_of_the_sample() {
+        let ten = Sample::of_integers(&[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]).expect("values");
+        let lower = |level| ten.lower_quantile(level);
+        let upper = |level| ten.upper_quantile(level);
+        assert_eq!(lower(Level::percent::<25>()), 3.0);
+        assert_eq!(lower(Level::MEDIAN), 5.0);
+        assert_eq!(lower(Level::percent::<95>()), 10.0);
+        assert_eq!(upper(Level::percent::<25>()), 3.0);
+        assert_eq!(upper(Level::MEDIAN), 6.0);
+        assert_eq!(upper(Level::percent::<90>()), 10.0);
+        // The breaker: of four frames, the upper median is the slower of
+        // the two middle ones, never the faster.
+        let four = Sample::of_integers(&[40, 10, 30, 20]).expect("values");
+        assert_eq!(four.upper_quantile(Level::MEDIAN), 30.0);
+        assert_eq!(four.upper_quantile_rounded(Level::MEDIAN), 30);
+        assert_eq!(four.lower_quantile(Level::MEDIAN), 20.0);
+        let two = Sample::new(&[2.5, -1.0]).expect("values");
+        assert_eq!(two.lower_quantile(Level::MEDIAN), -1.0);
+        assert_eq!(two.upper_quantile(Level::MEDIAN), 2.5);
+        let one = Sample::new(&[7.5]).expect("a value");
+        assert_eq!(one.lower_quantile(Level::MEDIAN), 7.5);
+        assert_eq!(one.upper_quantile(Level::percent::<1>()), 7.5);
+        let equal = Sample::new(&[4.0, 4.0, 4.0]).expect("values");
+        assert_eq!(equal.upper_quantile(Level::percent::<99>()), 4.0);
+        let least = Level::new(f64::MIN_POSITIVE).expect("a level");
+        let most = Level::new(1.0 - f64::EPSILON).expect("a level");
+        assert_eq!(
+            (ten.lower_quantile(least), ten.upper_quantile(least)),
+            (1.0, 1.0)
+        );
+        assert_eq!(
+            (ten.lower_quantile(most), ten.upper_quantile(most)),
+            (10.0, 10.0)
+        );
+    }
+
+    /// Verifies: REQ-CI-628. Technique: partition (no value, a NaN, a
+    /// value, the quantile at a whole position and between two).
+    /// Oracle: the quantile of the sample in order, R's `quantile(x, type
+    /// = 8)` of `x = 1..10` at 0.25, 2.916667.
+    #[test]
+    fn a_quantile_of_unordered_values_is_the_sample_s() {
+        let level = Level::percent::<25>();
+        assert_eq!(
+            Sample::quantile_of_unordered(&mut [], level),
+            Err(Refused::Empty)
+        );
+        assert_eq!(
+            Sample::quantile_of_unordered(&mut [1.0, f64::NAN], level),
+            Err(Refused::NotFinite { index: 1 })
+        );
+        assert_eq!(Sample::quantile_of_unordered(&mut [3.5], level), Ok(3.5));
+        let mut ten = [7.0, 2.0, 10.0, 4.0, 1.0, 9.0, 3.0, 8.0, 5.0, 6.0];
+        let read = Sample::quantile_of_unordered(&mut ten, level).expect("values");
+        assert!((read - 2.916_666_666_666_667).abs() < 1e-12, "{read}");
+        assert_eq!(
+            Sample::quantile_of_unordered(&mut ten, Level::MEDIAN),
+            Ok(5.5),
+            "reordered, the same values"
+        );
+        assert_eq!(
+            Sample::quantile_of_unordered(&mut ten, Level::percent::<99>()),
+            Ok(10.0)
+        );
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-6149. Technique: property, metamorphic (the
+        /// order of the values, a positive scale). Oracle: the invariants
+        /// of the two quantiles -- each a value of the sample, between the
+        /// least and the most, the lower at most the upper, the two equal
+        /// unless the level times the count is whole, blind to order and
+        /// scaling with the values.
+        #[test]
+        fn the_lower_and_the_upper_quantile_are_order_statistics(
+            values in prop::collection::vec(floats::within(-1.0e6_f64..1.0e6), 1..60),
+            level in floats::within(f64::MIN_POSITIVE..1.0),
+            scale in floats::within(0.5_f64..4.0),
+        ) {
+            let sample = Sample::new(&values).expect("finite values");
+            let level = Level::new(level).expect("a level");
+            let (lower, upper) = (sample.lower_quantile(level), sample.upper_quantile(level));
+            prop_assert!(values.contains(&lower) && values.contains(&upper));
+            prop_assert!(sample.least() <= lower && lower <= upper && upper <= sample.most());
+            let mut reversed = values.clone();
+            reversed.reverse();
+            let reversed = Sample::new(&reversed).expect("values");
+            prop_assert!(reversed.lower_quantile(level).total_cmp(&lower).is_eq());
+            prop_assert!(reversed.upper_quantile(level).total_cmp(&upper).is_eq());
+            let scaled: Vec<f64> = values.iter().map(|value| value * scale).collect();
+            let scaled = Sample::new(&scaled).expect("values");
+            prop_assert!(scaled.lower_quantile(level).total_cmp(&(lower * scale)).is_eq());
+            prop_assert!(scaled.upper_quantile(level).total_cmp(&(upper * scale)).is_eq());
+            let ranked = std::num::NonZeroUsize::new(values.len()).expect("a count");
+            let (low, high) = (level.lower_rank(ranked), level.upper_rank(ranked));
+            prop_assert!(high == low || high == low + 1);
+        }
+
+        /// Verifies: REQ-CI-628. Technique: property, metamorphic (values
+        /// unordered, a positive scale). Oracle: the sample's own quantile
+        /// -- the same reading by selection as by sorting -- and its
+        /// scaling with the values.
+        #[test]
+        fn a_quantile_by_selection_is_the_sorted_one_and_scales(
+            values in prop::collection::vec(floats::within(-1.0e6_f64..1.0e6), 1..60),
+            level in floats::within(f64::MIN_POSITIVE..1.0),
+            scale in floats::within(0.5_f64..4.0),
+        ) {
+            let sample = Sample::new(&values).expect("finite values");
+            let level = Level::new(level).expect("a level");
+            let mut unordered = values.clone();
+            let selected = Sample::quantile_of_unordered(&mut unordered, level).expect("values");
+            prop_assert!(selected.total_cmp(&sample.quantile(level)).is_eq(), "{selected}");
+            let scaled: Vec<f64> = values.iter().map(|value| value * scale).collect();
+            let scaled = Sample::new(&scaled).expect("values").quantile(level);
+            let expected = sample.quantile(level) * scale;
+            prop_assert!((scaled - expected).abs() <= 1e-9 * (1.0 + expected.abs()), "{scaled} {expected}");
+        }
+
         /// Verifies: REQ-CI-628. Technique: property, against the
         /// definition as Hyndman and Fan write it. Oracle: the
         /// definition.
