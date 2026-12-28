@@ -921,6 +921,16 @@ fn pin(release: &str) -> String {
 /// knows, with `theirs` picked onto it: the landing's check, and what it
 /// said.
 fn landing(theirs: &[(&str, &str)]) -> Said {
+    landing_over(
+        Some(atomos_ci::snapshot::TOOLCHAIN_FORM),
+        "1.100.0 2026-11-12\n1.100.1 2026-11-27\n",
+        theirs,
+    )
+}
+
+/// [`landing`] over a toolchain snapshot whose form file says `form` with
+/// its stamp (none: no such file) and whose list of releases is `stable`.
+fn landing_over(form: Option<u32>, stable: &str, theirs: &[(&str, &str)]) -> Said {
     let fixture = Repository::new(&[("rust-toolchain.toml", &pin("1.100.1"))]);
     fixture.commit(&RECORDS, "the records");
     let rustup = fixture.directory.path().join("rustup");
@@ -931,11 +941,14 @@ fn landing(theirs: &[(&str, &str)]) -> Said {
         .output()
         .expect("date ran");
     std::fs::write(snapshot.join("atomos-refreshed"), &stamp.stdout).expect("stamped");
-    std::fs::write(
-        snapshot.join("stable"),
-        "1.100.0 2026-11-12\n1.100.1 2026-11-27\n",
-    )
-    .expect("written");
+    if let Some(form) = form {
+        std::fs::write(
+            snapshot.join("atomos-form"),
+            format!("{form} {}", String::from_utf8_lossy(&stamp.stdout)),
+        )
+        .expect("its form said");
+    }
+    std::fs::write(snapshot.join("stable"), stable).expect("written");
     let (picked, applied) = fixture.pick(&[("README.md", "the stack\n")], theirs);
     assert!(applied);
     fixture.xtask(
@@ -969,6 +982,33 @@ fn a_landing_holds_the_toolchain_s_pin() {
     assert!(
         said.all()
             .contains("the toolchain's pin is no lower than the stack's, and current"),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6146. Technique: scenario -- the landing's check over
+/// the toolchain snapshot every build VM held on 2026-12-28: a list of
+/// versions without their days, written by an installed program older
+/// than the checking tree, which says no form. Oracle: the brief
+/// schedulerenewed (found by foldtraini, the check red on every commit
+/// "holding 0 versions"): the check names the older program and the
+/// install that renews it.
+#[test]
+fn a_landing_over_an_older_program_s_toolchain_snapshot_names_that_program() {
+    let said = landing_over(
+        None,
+        "1.100.0\n1.100.1\n",
+        &[("a.txt", "a block that keeps the pin\n")],
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains(&format!(
+            "/atomos-toolchain-snapshot was written by an older program, which says no form, and \
+             this one reads form {}: run cargo xtask schedule install from a checkout of the \
+             live head -- develop, or the newest line QA has pinned -- never a lane's, then \
+             cargo xtask schedule run toolchain-snapshot",
+            atomos_ci::snapshot::TOOLCHAIN_FORM
+        )),
         "{said:?}"
     );
 }

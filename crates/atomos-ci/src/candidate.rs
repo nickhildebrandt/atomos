@@ -64,7 +64,7 @@ use crate::process::{self, Exit, Program, Waited};
 use crate::run::{Outcome, written};
 use crate::snapshot::adopted::{REFRESH_WAIT, alone};
 use crate::snapshot::toolchain::{CANDIDATES, GATED, Release, Unmatched, as_recorded};
-use crate::snapshot::{Kind, Places, STABLE, STAMP};
+use crate::snapshot::{FORM, Kind, Places, STABLE, STAMP};
 
 /// Where the candidates' toolchain homes and builds are, from the
 /// repository's root.
@@ -415,7 +415,7 @@ fn pinned(root: &Path) -> Result<atomos_toolchain_file::Pin, Error> {
 
 /// The machine's toolchain snapshot, at `snapshot`, copied into the
 /// candidate's toolchain home, `rustup_home`, where the tier's driver finds
-/// it: the stable releases and their stamp, by which the tier judges the pin
+/// it: the stable releases, their form and their stamp, by which the tier judges the pin
 /// as any run on the machine does -- the one stable release `judged`
 /// instead, the candidate's, out today, where the tree pins it already.
 ///
@@ -429,7 +429,7 @@ fn copied(snapshot: &Path, rustup_home: &Path, judged: Option<&str>) -> Result<(
         move |source| Error::Uncopied { from, into, source }
     };
     std::fs::create_dir_all(&into).map_err(uncopied(snapshot.to_owned()))?;
-    for name in [STABLE, STAMP] {
+    for name in [STABLE, FORM, STAMP] {
         std::fs::copy(snapshot.join(name), into.join(name))
             .map_err(uncopied(snapshot.join(name)))?;
     }
@@ -611,7 +611,7 @@ mod tests {
     use crate::process::{Exit, Program, Waited};
     use crate::run::Outcome;
     use crate::snapshot::toolchain::Release;
-    use crate::snapshot::{STABLE, STAMP};
+    use crate::snapshot::{FORM, STABLE, STAMP};
 
     /// rustup as the tests' own: every call noted with its home and its
     /// server, and the toolchain laid out from `ATOMOS_FIXTURE_TOOLCHAIN`
@@ -682,6 +682,10 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
             fixture.write(
                 "machine/atomos-toolchain-snapshot/stable",
                 "1.100.1 2026-12-08\n",
+            );
+            fixture.write(
+                "machine/atomos-toolchain-snapshot/atomos-form",
+                "2 2026-12-23T12:00:00Z\n",
             );
             fixture.write(
                 "machine/atomos-toolchain-snapshot/atomos-refreshed",
@@ -811,7 +815,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
             std::fs::read_to_string(&gated).expect("the pass left"),
             format!("{}\n", "d".repeat(64))
         );
-        for name in [STABLE, STAMP] {
+        for name in [STABLE, FORM, STAMP] {
             assert_eq!(
                 std::fs::read(home.join("rustup/atomos-toolchain-snapshot").join(name))
                     .expect("copied"),
