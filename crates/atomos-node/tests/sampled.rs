@@ -23,6 +23,7 @@ use atomos_node::program::{Context, Https};
 use atomos_node::sampling::{self, Sampler};
 use atomos_node::settings::METRICS;
 use atomos_testkit::received::Received;
+use atomos_testkit::timeout::Timeout;
 use atomos_vault::authority::{Issued, Root};
 
 /// The provider the test reads.
@@ -261,8 +262,14 @@ fn a_receiver_refuses_a_sampler_without_a_certificate_its_project_issued() {
         let (mut sampler, _) = project.sampler(&received, presenting, root.path(), state.path());
         assert!(sampler.sampled(&mut Vec::new(), 1, 0.0).is_some());
     }
+    // Three samplers, each of a new agent, so each a connection of its own.
+    // Each heard the receiver's alert before the receiver's thread counted
+    // the connection it refused: the count is waited for, and once the
+    // receiver, which judges one connection after another, has judged all
+    // three, it took no request.
+    let refused = received.refused_within(3, Timeout::Answer.duration());
+    assert!(refused >= 3, "{refused}");
     assert_eq!(received.bodies(METRICS), Vec::<(u16, Vec<u8>)>::new());
-    assert!(received.refused() >= 3, "{}", received.refused());
     // The machine's own: taken, the three readings kept before it first.
     let (mut sampler, _) =
         project.sampler(&received, Some(&project.machine), root.path(), state.path());
