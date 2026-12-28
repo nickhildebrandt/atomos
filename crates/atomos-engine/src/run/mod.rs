@@ -15,12 +15,13 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_composition::Resource;
 use atomos_journal::event;
 use atomos_journal::message::build::{
     PACKAGES_FETCHED, STEP_CHANGED, STEP_FOUND, STEP_FROM_THE_CACHE, STEP_RAN,
 };
 use atomos_modulekit::build::Build;
-use atomos_modulekit::download::{Download as Downloading, Downloads};
+use atomos_modulekit::download::{Download as Downloading, Downloads, Pin};
 use atomos_modulekit::effects::Places;
 use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe};
 use atomos_modulekit::module::ModuleId;
@@ -192,6 +193,53 @@ pub enum Error {
         #[source]
         source: atomos_modulekit::module::Error,
     },
+
+    /// A declared action reads a download no pin names: the build resolves
+    /// every download before a step runs, so a plan run without that is
+    /// refused before its first step, not at the action.
+    #[error(
+        "the declared action of {module} reads the download {name}, which no pin names: the build \
+         resolves every download -- as the lock list pins it, or fetched and pinned -- before \
+         a step runs"
+    )]
+    Unpinned {
+        /// The declaring module.
+        module: ModuleId,
+        /// The download, by its name.
+        name: String,
+    },
+
+    /// A declared action that carries a legacy step's work as well --
+    /// packages, downloads, a program's writes anywhere -- which no realiser
+    /// does: refused before the first step, never run in part.
+    #[error(
+        "the declared action of {module} {carries} as well, which a legacy step does and no \
+         realiser: a module's declared action is its resources alone (roadmap M15.79), and the \
+         rest of its work is a step of its own"
+    )]
+    Mixed {
+        /// The declaring module.
+        module: ModuleId,
+        /// What it carries, in words.
+        carries: &'static str,
+    },
+}
+
+/// The legacy step's work a declared action carries as well, in words:
+/// none for a legacy step, whose work it is, nor for a declared action
+/// that is its resources alone.
+fn legacy_work(step: &Step) -> Option<&'static str> {
+    if !step.is_declared() {
+        None
+    } else if !step.installs.is_empty() {
+        Some("installs packages")
+    } else if !step.downloads.is_empty() {
+        Some("downloads a file of its own")
+    } else if matches!(step.writes, Some(Places::Everything)) {
+        Some("runs a program that writes anywhere")
+    } else {
+        None
+    }
 }
 
 /// Where a package's own units live, and where nothing of ours writes.
@@ -658,6 +706,28 @@ impl Facility for Watched<'_> {
     }
 }
 
+/// The bytes of the download `name`, pinned to `pin`, as the build gives
+/// them ([`crate::download::Fetching::bytes`]) -- or, in a test's build
+/// that gives nothing, as its sandbox does, held to the pin all the same.
+fn pinned_bytes(
+    (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
+    name: &str,
+    pin: &Pin,
+) -> Result<Vec<u8>, Refusal> {
+    if let Some(fetching) = supplies.and_then(|supplies| supplies.downloads) {
+        return fetching.bytes(pin);
+    }
+    let given = sandbox
+        .downloads()
+        .ok_or_else(|| {
+            Refusal(format!(
+                "this build gives no step a download, and this one asks for {name}"
+            ))
+        })?
+        .downloaded(name)?;
+    crate::download::held(pin, given)
+}
+
 impl Watched<'_> {
     /// The pin of the step's download `name`, as the plan pinned it.
     fn pin_of(&self, name: &str) -> Result<&atomos_modulekit::download::Pin, Refusal> {
@@ -705,13 +775,7 @@ impl Downloads for Watched<'_> {
     /// build that gives nothing, from its sandbox, held to the pin.
     fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
         let pin = self.pin_of(name)?;
-        if let Some(fetching) = self.fetching() {
-            return fetching.bytes(pin);
-        }
-        // A test's build, which gives its programs nothing: the file its
-        // sandbox gives, held to the pin all the same.
-        let given = self.given(name)?.downloaded(name)?;
-        crate::download::held(pin, given)
+        pinned_bytes((self.supplied.sandbox, self.supplied.supplies), name, pin)
     }
 
     /// `entry` of the step's download `name`, an archive, as the plan pinned
@@ -1058,7 +1122,7 @@ fn ran(
     planned: &Planned,
     (position, total): (usize, usize),
     image: &mut Rootfs,
-    sources: &Sources,
+    (sources, declared): (&Sources, &[Resource]),
     (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
     written: &Written,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
@@ -1066,6 +1130,28 @@ fn ran(
     let module = *module;
     // What was read before the step is nobody's step's.
     image.take_looked_at();
+    if step.is_declared() {
+        // A declared action: its module's code declared it, the
+        // realisers do it (roadmap M15.79).
+        let bytes = |name: &str, pin: &Pin| pinned_bytes((sandbox, supplies), name, pin);
+        let given = crate::executor::Given {
+            sources,
+            pins: &|name: &str| step.pinned(name),
+            bytes: &bytes,
+            declared,
+            source_date: supplies.and_then(|supplies| supplies.epoch),
+        };
+        crate::executor::realised(module, step.realises(), image, &given).map_err(|source| {
+            Error::Step {
+                position,
+                total,
+                summary: step.summary.clone(),
+                declared: step.declared.clone().map(Box::new),
+                source,
+            }
+        })?;
+        return held_to_the_rules(step, module, image, written, false);
+    }
     // Every run of the step's programs, in the image or in an environment
     // the facility gives it, is held to the step's room (Q-308).
     let watched = Watched {
@@ -1369,6 +1455,59 @@ fn said_of_step(
     }
 }
 
+/// Every resource the machine's modules declared, in the plan's order: what
+/// an aggregate's owner composes, read by its realiser (roadmap M15.79).
+///
+/// # Errors
+///
+/// Before anything runs, a declared action that carries a legacy step's
+/// work as well, or reads a download no pin names: the action holds its
+/// bytes to the pin.
+fn declared_resources(plan: &Plan) -> Result<Vec<Resource>, Error> {
+    for planned in &plan.steps {
+        if let Some(carries) = legacy_work(&planned.step) {
+            return Err(Error::Mixed {
+                module: planned.module,
+                carries,
+            });
+        }
+        if let Some(name) = planned
+            .step
+            .downloads_read()
+            .into_iter()
+            .find(|name| planned.step.pinned(name).is_none())
+        {
+            return Err(Error::Unpinned {
+                module: planned.module,
+                name,
+            });
+        }
+    }
+    Ok(plan
+        .steps
+        .iter()
+        .flat_map(|planned| planned.step.realises().iter().cloned())
+        .collect())
+}
+
+/// What a run starts from, checked before its first step: who may write
+/// which path ([`who_writes_what`]), and the resources the plan's declared
+/// actions realise ([`declared_resources`]). What was in the image before
+/// the first step is nobody's work, so a step's changes start here.
+///
+/// # Errors
+///
+/// As [`declared_resources`]: the image is left as it was.
+fn started(
+    plan: &Plan,
+    registry: &Registry,
+    image: &mut Rootfs,
+) -> Result<(Written, Vec<Resource>), Error> {
+    let declared = declared_resources(plan)?;
+    image.take_changes();
+    Ok((who_writes_what(registry), declared))
+}
+
 /// Run every step of a plan, saying to `progress` as each begins and ends: by
 /// its place in the plan, counting from nought -- and what each cost,
 /// measured by `accounting`, which the sandbox moves the programs of the
@@ -1430,11 +1569,7 @@ pub fn stepped(
     let total = plan.len();
     let mut report = Report::default();
 
-    let mut written = who_writes_what(registry);
-
-    // What was in the image before the first step is nobody's work: a step's
-    // changes start here.
-    image.take_changes();
+    let (mut written, declared) = started(plan, registry, image)?;
 
     // What a result is kept under besides its key.
     let mut beyond = Beyond::default();
@@ -1515,7 +1650,7 @@ pub fn stepped(
             implementation,
             planned,
             (position, total),
-            (image, sources),
+            (image, (sources, &declared)),
             (sandbox, supplies),
             (cache, &written),
         ) {
@@ -1679,7 +1814,7 @@ fn ran_in_its_scope(
     implementation: &dyn atomos_modulekit::module::Module,
     planned: &Planned,
     (position, total): (usize, usize),
-    (image, sources): (&mut Rootfs, &Sources),
+    (image, given): (&mut Rootfs, (&Sources, &[Resource])),
     (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
     (cache, written): (&Cache, &Written),
 ) -> Result<Ran, Error> {
@@ -1708,7 +1843,7 @@ fn ran_in_its_scope(
         planned,
         (position, total),
         image,
-        sources,
+        given,
         (sandbox, own.as_ref()),
         written,
     )?;
