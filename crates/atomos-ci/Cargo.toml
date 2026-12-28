@@ -173,6 +173,11 @@ atomos-tsv = { workspace = true }
 # URI references (RFC 3986): a pure leaf of thiserror, so that the driver
 # still builds while the product does not.
 atomos-uri = { workspace = true }
+# A hardware run's boot id, read by the one UUID's reader that the hardware
+# harness reads it by (roadmap M3.339): pure, on the one hexadecimal codec
+# and thiserror, a row of decision 0200's table, so that the driver still
+# builds while the product does not.
+atomos-uuid = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
 # judged against the clock (decision 0200, Q3), and the times and days the
 # router's results and the tables of its finds write (`continuous`).

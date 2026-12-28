@@ -95,6 +95,10 @@ atomos-graph = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.
 atomos-hardware = { workspace = true }
+# A card's hardware address, as the settings hold it -- a socket, a bond's
+# port -- and as a run's capture names a card, read by the one reader of
+# them.
+atomos-hardware-address = { workspace = true }
 # The digest of a held finding's facts, which its acknowledgement names,
 # written in hexadecimal (`warnings::Warning::digest`).
 atomos-hexadecimal = { workspace = true }
@@ -240,6 +244,9 @@ atomos-tsv = { workspace = true }
 # An observation plan's query written by the one percent coder (decision
 # 0366), its unreserved characters bare.
 atomos-uri = { workspace = true }
+# A filesystem's UUID a mount names, read by the one reader of them, and the
+# identifiers of the test world's indicators written by its writer.
+atomos-uuid = { workspace = true }
 # The administrators' keys, signatures and days (decision 0057): the list in
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.

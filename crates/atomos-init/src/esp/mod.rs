@@ -185,26 +185,13 @@ pub fn partition_guid(variable: &[u8]) -> Option<[u8; 16]> {
 
 /// A GUID written as text, `C12A7328-F81F-11D2-BA4B-00A0C93EC93B` in either
 /// case, in the order a GPT stores it: the first three groups little-endian,
-/// the last two as written.
+/// the last two as written -- the one UUID's reader and its UEFI order
+/// (`atomos_uuid`).
 #[must_use]
 pub fn guid(text: &str) -> Option<[u8; 16]> {
-    let groups: Vec<&str> = text.trim().split('-').collect();
-    let [time_low, time_mid, time_high, sequence, node] = groups[..] else {
-        return None;
-    };
-    let lengths = [time_low, time_mid, time_high, sequence, node].map(str::len);
-    if lengths != [8, 4, 4, 4, 12] {
-        return None;
-    }
-    let mut out = [0u8; 16];
-    out[..4].copy_from_slice(&u32::from_str_radix(time_low, 16).ok()?.to_le_bytes());
-    out[4..6].copy_from_slice(&u16::from_str_radix(time_mid, 16).ok()?.to_le_bytes());
-    out[6..8].copy_from_slice(&u16::from_str_radix(time_high, 16).ok()?.to_le_bytes());
-    let tail = format!("{sequence}{node}");
-    for (index, byte) in out[8..].iter_mut().enumerate() {
-        *byte = u8::from_str_radix(tail.get(index * 2..index * 2 + 2)?, 16).ok()?;
-    }
-    Some(out)
+    atomos_uuid::Uuid::read(text.trim())
+        .ok()
+        .map(atomos_uuid::Uuid::gpt_bytes)
 }
 
 /// Where a GPT's partition entries are, as its header says.
@@ -262,27 +249,22 @@ pub fn partition_number(entries: &[u8], size: u32, wanted: [u8; 16]) -> Option<u
 
 /// A machine ID as `machine-id(5)` writes one -- 32 lowercase hexadecimal
 /// characters and a newline -- read out of what the ESP holds, or nothing for
-/// a file that is not one. All noughts is not an ID.
+/// a file that is not one. All noughts is not an ID. By the one reader
+/// (`atomos_uuid::MachineId`).
 #[must_use]
 pub fn machine_id(content: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(content).ok()?;
-    let id = text.strip_suffix('\n').unwrap_or(text);
-    let valid = id.len() == 32
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        && id.bytes().any(|byte| byte != b'0');
-    valid.then(|| id.to_owned())
+    atomos_uuid::MachineId::read(text)
+        .ok()
+        .map(|id| id.to_string())
 }
 
 /// A new machine ID out of sixteen random bytes, as systemd makes one: a
-/// version 4, variant 1 UUID, written without its dashes.
+/// version 4, variant 1 UUID, written without its dashes, in lower case
+/// (`atomos_uuid::MachineId::new`).
 #[must_use]
-pub fn fresh_machine_id(mut random: [u8; 16]) -> String {
-    random[6] = (random[6] & 0x0F) | 0x40;
-    random[8] = (random[8] & 0x3F) | 0x80;
-    // In lower case, as `machine-id(5)` writes one.
-    atomos_hexadecimal::encode(random)
+pub fn fresh_machine_id(random: [u8; 16]) -> String {
+    atomos_uuid::MachineId::new(random).to_string()
 }
 
 /// Whether a device, by its modalias, is one the ESP can be behind: what

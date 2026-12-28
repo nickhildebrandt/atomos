@@ -72,6 +72,9 @@ atomos-syscall-process = { workspace = true }
 # description of that unit, the one judgement of a unit as the image
 # installed it (decision 0216 as amended 2026-12-27; decision 0274).
 atomos-systemd-client = { workspace = true }
+# The kernel's boot ID, read by the one reader of a UUID (roadmap
+# M3.339): a leaf.
+atomos-uuid = { workspace = true }
 # The version --version says (decision 0068).
 atomos-version = { workspace = true }
 thiserror = { workspace = true }

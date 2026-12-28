@@ -164,18 +164,13 @@ fn value(field: Field, text: &str) -> Option<Value> {
     }
 }
 
-/// A hardware address of six pairs of hexadecimal digits joined by colons.
+/// A hardware address of six pairs of hexadecimal digits joined by colons,
+/// in either case, read by the one reader of a hardware address (roadmap
+/// M3.339).
 fn hardware(text: &str) -> Option<[u8; 6]> {
-    let mut address = [0; 6];
-    let mut pairs = text.split(':');
-    for byte in &mut address {
-        let pair = pairs.next()?;
-        if pair.len() != 2 || !pair.bytes().all(|digit| digit.is_ascii_hexdigit()) {
-            return None;
-        }
-        *byte = u8::from_str_radix(pair, 16).ok()?;
-    }
-    pairs.next().is_none().then_some(address)
+    atomos_hardware_address::HardwareAddress::read(text)
+        .ok()
+        .map(|address| address.0)
 }
 
 /// A port of decimal digits, with no sign and no leading nought.

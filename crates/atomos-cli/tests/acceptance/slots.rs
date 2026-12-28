@@ -206,7 +206,7 @@ impl Updated {
                 store
                     .set(
                         "LoaderEntryOneShot",
-                        LOADER_VARIABLE,
+                        atomos_qemu::variables::LOADER,
                         atomos_qemu::variables::BOOT,
                         &named,
                     )
@@ -2924,15 +2924,6 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
         "{publication}"
     );
 }
-
-/// The Boot Loader Interface's vendor: systemd-boot's variables,
-/// `LoaderEntryOneShot` among them.
-const LOADER_VARIABLE: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
-    0x4a67_b082,
-    0x0a4c,
-    0x41cf,
-    [0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f],
-);
 
 /// What a machine says as `atomos-init` starts `version`: the version its
 /// image says (decision 0078, amended 2026-12-23), said at every start.

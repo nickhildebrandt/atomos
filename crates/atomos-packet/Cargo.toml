@@ -18,6 +18,9 @@ kind = "own"
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A captured frame's hardware addresses written as tshark writes them, by
+# the one writer of a hardware address (roadmap M3.339).
+atomos-hardware-address = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
