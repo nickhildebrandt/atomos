@@ -1468,6 +1468,11 @@ never leaves the app's process.)*
   command line object exists yet. The kit's own start-up says the version
   and a schema that is not installed there, for every app, one way. It
   exits with 0 for success and 1 for an error.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6b; M12.7 | in force | compatibility.interoperability | major | test: scenario, partition |
+
 - **R13.4** *(extends §5d rule 27; decision 0256)* Every program on GTK
   makes the kit's writer of GLib's messages the first statement of its
   `main`:
@@ -1486,7 +1491,7 @@ never leaves the app's process.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §6b; M12.7 | in force | compatibility.interoperability | major | test: scenario, partition |
+  | CONTRIBUTING §5d; M12.7 | in force | maintainability.analysability | major | analysis: the lint stage's repository rule R13.4 |
 
 ## 14. D-Bus
 
@@ -3114,6 +3119,10 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   is scanned out (direct scanout, M22.70): an asynchronous flip of a
   composed frame would carry no other plane's change and refuse the
   cursor's commits while it is in flight.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.5 | in force | performance.time-behaviour | major | test: scenario, partition |
 
 ## 23. Interaction patterns
 
