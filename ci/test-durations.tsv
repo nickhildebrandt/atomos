@@ -762,6 +762,7 @@ crates/atomos-ci/src/deadline.rs	Duration::from_hours(24)	the oracle: a day, whi
 crates/atomos-ci/src/deadline.rs	Duration::from_mins(170)	the oracle: the bound of a change's flakes rounds never measured, their budget, a program's bound and the build
 crates/atomos-ci/src/run.rs	Duration::from_mins(15)	a deadline an overrun is said with: the subject of the test
 crates/atomos-ci/src/run.rs	Duration::from_secs(902)	how long an overrun job ran, which its failure says
+crates/atomos-ci/src/first_answer.rs	Duration::from_millis(1500)	how long a first answer's run took, which its verdict line says
 crates/atomos-ci/src/sweep/mod.rs	Duration::from_millis(120)	the run's wait for a sweep's hold of the run lock, which the sweep outlasts: the subject of the test
 crates/atomos-ci/src/sweep/mod.rs	Duration::from_secs(60)	the run's wait for a sweep's hold, which a signal noted ends at once: the subject of the test
 crates/atomos-ci/src/sweep/mod.rs	Duration::from_mins(12)	the wait a failure says it outlasted, said in seconds
