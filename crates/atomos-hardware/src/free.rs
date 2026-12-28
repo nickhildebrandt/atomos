@@ -61,8 +61,9 @@ const OWN_GROUPS: &str = "proc/self/cgroup";
 /// Where cgroup v2's hierarchy is mounted.
 const GROUPS: &str = "sys/fs/cgroup";
 
-/// Where the kernel counts the time every processor spent in each state.
-const STAT: &str = "proc/stat";
+/// Where the kernel counts the time every processor spent in each state,
+/// and the tasks its scheduler holds: the crate's one name of it.
+pub(crate) const STAT: &str = "proc/stat";
 
 /// Why the memory a machine has free was not read.
 #[derive(Debug, thiserror::Error)]

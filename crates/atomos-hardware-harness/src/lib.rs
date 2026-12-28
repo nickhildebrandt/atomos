@@ -43,7 +43,9 @@
 //! energy under a person's work -- typing into the text editor, scrolling
 //! Files with a touchpad's two fingers ([`claims::workload`]) -- with every
 //! power counter the machine keeps ([`power_counters`]) and a person's own
-//! input told apart ([`seat`]). Each reads the kernel's files -- and the
+//! input told apart ([`seat`]); and what the kernel's delay accounting
+//! costs its scheduler, a hand-over between two threads timed with it off
+//! and on. Each reads the kernel's files -- and the
 //! journal's -- through [`machine`], under a root a test lays out, and
 //! acts on the machine through a seam its tests replace. The claims that
 //! sleep the machine split each resume into its phases by the kernel's own
