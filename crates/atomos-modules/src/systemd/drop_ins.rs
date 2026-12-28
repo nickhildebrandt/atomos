@@ -16,7 +16,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::unit_file;
-use atomos_program_manifest::{AddressFamily, BASELINE, Capability};
+use atomos_program_manifest::{AddressFamily, Alone, BASELINE, Capability};
 
 use super::escaping::command_line;
 use super::sayable::{is_condition, not_by_its_path, sayable_value};
@@ -61,6 +61,12 @@ pub struct Daemon<'a> {
     /// when the daemon stops, as the directory it made itself would be, so
     /// that a restart finds what it left there.
     pub runtime: Option<&'a str>,
+    /// Which of its directories are its own alone to enter, as a service's
+    /// are said ([`Alone`]): the one under `/run` where it holds a secret,
+    /// as a machine's host key (`RuntimeDirectoryMode=0700`), the one it
+    /// keeps where its names are nobody else's business
+    /// (`StateDirectoryMode=0700`). None, by default.
+    pub alone: Alone,
     /// The directory under `/var/lib` systemd makes for it and gives its
     /// account, if it has one: where it keeps what outlives a restart -- and,
     /// where a pool's dataset is mounted there, a boot.
@@ -130,6 +136,14 @@ pub(super) fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
     if let Some(mode) = daemon.configuration_mode.filter(|mode| *mode > 0o7777) {
         return Some(format!("{mode:o} is not a directory's mode"));
     }
+    // A directory root's alone that is none would leave what the daemon
+    // keeps there wherever it wrote it, open to everybody.
+    if daemon.alone.runtime && daemon.runtime.is_none() {
+        return Some("root's alone, a directory under /run it names none of".to_owned());
+    }
+    if daemon.alone.state && daemon.state.is_none() {
+        return Some("its own alone, a directory it keeps it names none of".to_owned());
+    }
     None
 }
 
@@ -143,8 +157,9 @@ pub(super) fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
 ///
 /// [`Error::Unsupported`] for a unit name that is not one, a reason that is
 /// not one line, a path or a device a unit cannot list, a mode no directory
-/// has, a mask no mode has or one `UMask` also lifted, or a lift of a
-/// directive the baseline does not have; [`Error::Tree`],
+/// has, a mask no mode has or one `UMask` also lifted, a lift of a
+/// directive the baseline does not have, or a directory its own alone
+/// ([`Alone`]) where the daemon has none; [`Error::Tree`],
 /// naming the drop-in.
 pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     if let Some(problem) = unsayable_daemon(daemon) {
@@ -207,9 +222,15 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     if let Some(runtime) = daemon.runtime {
         let _ = writeln!(out, "RuntimeDirectory={runtime}");
         let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+        if daemon.alone.runtime {
+            let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+        }
     }
     if let Some(state) = daemon.state {
         let _ = writeln!(out, "StateDirectory={state}");
+        if daemon.alone.state {
+            let _ = writeln!(out, "StateDirectoryMode=0700");
+        }
     }
     if let Some(mode) = daemon.configuration_mode {
         let _ = writeln!(out, "ConfigurationDirectoryMode={mode:04o}");
@@ -540,7 +561,7 @@ pub struct Conditions<'a> {
     /// Why, written into the drop-in above the conditions, a line each.
     pub because: &'a [&'a str],
     /// Every condition the unit asks once the drop-in is read:
-    /// `("ConditionPathExists", "!/etc/ssh/ssh_host_ed25519_key")`.
+    /// `("ConditionPathExists", "!/run/atomos-ssh-host-key/ssh_host_ed25519_key")`.
     pub asked: &'a [(&'a str, &'a str)],
 }
 

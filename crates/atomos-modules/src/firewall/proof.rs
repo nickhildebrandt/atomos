@@ -28,9 +28,9 @@
 //! reading that leaves it nothing to prove: a network `ssh.reachable_from`
 //! names where no way in arrives is refused.
 
-use atomos_config::filtering::BOGONS;
+use atomos_config::filtering::{self, BOGONS};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Protocol;
+use atomos_config::schema::firewall::{CONNECTION_TABLE, Protocol};
 use atomos_config::schema::networks::{Isolation, Network, Role, parse_cidr, parse_octets};
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
@@ -83,22 +83,41 @@ fn held(config: &Config, step: &Step, text: &str) -> Result<(), Error> {
     // A member's pods' own addresses, which k3s's unit writes as the one
     // element of their set after the table (decision 0148).
     let pods = format!("{}/*.nft", atomos_node::pods::DIRECTORY);
-    let mut included = vec![
-        (
-            atomos_connection_table::HANDSHAKES,
-            Included::Declarations(handshakes),
-        ),
-        (atomos_feeds::floor::SETS, Included::Elements(countries)),
-    ];
-    if config.cluster.is_some() {
-        included.push((
-            pods.as_str(),
-            Included::Elements(vec![atomos_node::pods::SET.to_owned()]),
-        ));
+    // The SYN proxy's thresholds: the image's for the least table, and
+    // the start's, which redefine them where it wrote them -- the ruleset
+    // proved both where it wrote none and where it wrote them.
+    let limits: Vec<String> = filtering::proxied(config)
+        .into_iter()
+        .map(|opening| opening.limit)
+        .collect();
+    let sized = filtering::sized_handshake_limits(u64::from(CONNECTION_TABLE), &limits);
+    let intent = intent(config);
+    for start in ["", sized.as_str()] {
+        let mut included = vec![
+            (
+                atomos_connection_table::LEAST_HANDSHAKES,
+                Included::Declarations(handshakes),
+            ),
+            (
+                atomos_connection_table::SIZED_HANDSHAKES,
+                Included::Declarations(start),
+            ),
+            (
+                atomos_feeds::floor::SETS,
+                Included::Elements(countries.clone()),
+            ),
+        ];
+        if config.cluster.is_some() {
+            included.push((
+                pods.as_str(),
+                Included::Elements(vec![atomos_node::pods::SET.to_owned()]),
+            ));
+        }
+        proof::prove(&ruleset, &included, &intent)
+            .map(|_| ())
+            .map_err(|error| refused("the ruleset this configuration makes is refused", &error))?;
     }
-    proof::prove(&ruleset, &included, &intent(config))
-        .map(|_| ())
-        .map_err(|error| refused("the ruleset this configuration makes is refused", &error))
+    Ok(())
 }
 
 /// A network `ssh.reachable_from` names that no way in of the

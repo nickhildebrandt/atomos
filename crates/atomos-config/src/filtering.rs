@@ -177,14 +177,19 @@ pub fn proxied(config: &Config) -> Vec<Proxied> {
         .collect()
 }
 
-/// The named limit of the SYNs to `port` on `network`: `handshakes.` and
-/// both -- what `atomos-connection-table` finds in the SYN proxy's
-/// thresholds the image carries (`atomos_connection_table::HANDSHAKES`) by
-/// its `limit <name> {` line.
+/// The name of the SYNs to `port` on `network`: `handshakes.` and both --
+/// the variable a rule names its limit by (`limit name $<name>`), the
+/// limit `atomos-connection-table` writes for the table it sizes, and,
+/// with [`LEAST_LIMIT`] after it, the image's limit for the least table.
 #[must_use]
 pub fn handshake_limit(network: &str, port: u16) -> String {
     format!("handshakes.{network}.tcp{port}")
 }
+
+/// What follows a port's name ([`handshake_limit`]) in the name of the
+/// image's limit for the least table, which the variable of the port's
+/// name names until the start's file names another.
+pub const LEAST_LIMIT: &str = ".least";
 
 /// The rate of SYNs, a second, above which the SYN proxy answers those of
 /// one of `openings` proxied openings, on a table of `entries` -- and below
@@ -205,16 +210,42 @@ pub fn threshold(entries: u64, openings: usize) -> u64 {
     (entries / FLOOD_SHARE / HANDSHAKE_SECONDS / openings).max(1)
 }
 
-/// The SYN proxy's named limits (`atomos_connection_table::HANDSHAKES`),
-/// for a table of `entries`, one for each of `limits` -- the text
-/// `atomos-connection-table` writes in its stead, and the build for the
-/// least table.
+/// The text of the SYN proxy's thresholds for the least table the image
+/// carries (`atomos_connection_table::LEAST_HANDSHAKES`), for a table of
+/// `entries`: for each port's name of `limits`, a limit of that name and
+/// [`LEAST_LIMIT`] at the threshold of all of them, and the variable of the
+/// port's name, which names it.
 #[must_use]
 pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
     let rate = threshold(entries, limits.len());
     let mut out = String::new();
     for name in limits {
-        let _ = write!(out, "limit {name} {{\n\trate over {rate}/second\n}}\n");
+        let _ = write!(
+            out,
+            "limit {name}{LEAST_LIMIT} {{\n\trate over {rate}/second\n}}\n\
+             define {name} = \"{name}{LEAST_LIMIT}\"\n"
+        );
+    }
+    out
+}
+
+/// The text of the thresholds written at every start
+/// (`atomos_connection_table::HANDSHAKES`), for a table of `entries`: for
+/// each port's name of `limits`, a limit of that name at the threshold of
+/// all of them, and the variable of the port's name redefined to name it --
+/// the text
+/// `atomos-connection-table` writes for the table it sizes
+/// (`atomos_connection_table::handshakes`, which a property test holds to
+/// it).
+#[must_use]
+pub fn sized_handshake_limits(entries: u64, limits: &[String]) -> String {
+    let rate = threshold(entries, limits.len());
+    let mut out = String::new();
+    for name in limits {
+        let _ = write!(
+            out,
+            "limit {name} {{\n\trate over {rate}/second\n}}\nredefine {name} = \"{name}\"\n"
+        );
     }
     out
 }
@@ -501,7 +532,7 @@ pub const ESTABLISHED_DEFAULT_SECONDS: u32 = 432_000;
 mod tests {
     use super::{
         BOGONS, MARTIANS, RECEIVE_BUFFER, RECEIVE_BUFFER_ASKED, WINDOW_SCALE, bogons,
-        handshake_limit, handshake_limits, threshold, window_scale,
+        handshake_limit, handshake_limits, sized_handshake_limits, threshold, window_scale,
     };
 
     #[test]
@@ -548,10 +579,20 @@ mod tests {
         let limits = [handshake_limit("fibre", 22), handshake_limit("fibre", 443)];
         assert_eq!(
             handshake_limits(131_072, &limits),
-            "limit handshakes.fibre.tcp22 {\n\trate over 34/second\n}\n\
-             limit handshakes.fibre.tcp443 {\n\trate over 34/second\n}\n"
+            "limit handshakes.fibre.tcp22.least {\n\trate over 34/second\n}\n\
+             define handshakes.fibre.tcp22 = \"handshakes.fibre.tcp22.least\"\n\
+             limit handshakes.fibre.tcp443.least {\n\trate over 34/second\n}\n\
+             define handshakes.fibre.tcp443 = \"handshakes.fibre.tcp443.least\"\n"
+        );
+        assert_eq!(
+            sized_handshake_limits(4_194_304, &limits),
+            "limit handshakes.fibre.tcp22 {\n\trate over 1092/second\n}\n\
+             redefine handshakes.fibre.tcp22 = \"handshakes.fibre.tcp22\"\n\
+             limit handshakes.fibre.tcp443 {\n\trate over 1092/second\n}\n\
+             redefine handshakes.fibre.tcp443 = \"handshakes.fibre.tcp443\"\n"
         );
         assert_eq!(handshake_limits(131_072, &[]), "");
+        assert_eq!(sized_handshake_limits(131_072, &[]), "");
     }
 
     #[test]

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The program as its unit runs it: given an argument, it sizes nothing,
-//! says why at the journal's error level and exits 1 -- the machine keeps
-//! the least table the build wrote.
+//! writes nothing, says why at the journal's error level and exits 1 -- the
+//! machine keeps the least table the image holds.
 
 #[test]
 fn an_argument_sizes_nothing_and_is_said() {
