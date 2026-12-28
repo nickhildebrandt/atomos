@@ -30,7 +30,8 @@ use super::{
 
 /// The probe a Setup test's system starts as its init, once the shipped
 /// init has held the kernel's line and handed over: the kernel's line,
-/// PCR 11 and PCR 12 as the kernel reads them out of the TPM, the version
+/// that the writable layer is shown nowhere, as an image fitted for no
+/// test shows it (`layer unshown`), PCR 11 and PCR 12 as the kernel reads them out of the TPM, the version
 /// the image says in `/etc/os-release` -- its link to its own
 /// `/usr/lib/os-release`, which `atomos-init` leaves as it is -- what of
 /// the PCR policy `atomos-init` handed to systemd (each file's SHA-256, or
@@ -43,6 +44,7 @@ const TPM_PROBE: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 echo "PROBE handover $$"
 echo "PROBE cmdline $($B cat /proc/cmdline)"
+$B test -e /run/systemd/overlay-sysroot || echo "PROBE layer unshown"
 echo "PROBE pcr11 $($B cat /sys/class/tpm/tpm0/pcr-sha256/11)"
 echo "PROBE pcr12 $($B cat /sys/class/tpm/tpm0/pcr-sha256/12)"
 echo "PROBE version $($B sed -n 's/^IMAGE_VERSION=//p' /etc/os-release)"
