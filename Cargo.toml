@@ -866,7 +866,6 @@ atomos-trash = { path = "crates/atomos-trash", version = "0.1.0" }
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code
 # attribute alone.
-
 [workspace.lints.rust]
 # `unsafe_code` is deliberately not here. A workspace lint cannot be softened
 # in one crate -- Cargo inherits the whole table or none of it -- and the

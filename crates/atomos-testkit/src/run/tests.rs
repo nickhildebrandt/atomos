@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 use super::{
     Account, Accounting, Answer, Answerer, Bound, Counts, Error, Kept, NO_STATE, Overrun, Run,
     SAMPLING_PERIOD, STATE_HOME, Taken, Typing, ceiling, cleared, command, counts_of, descriptor,
-    ended, ended_with_its_group, ended_within, finished, from_words, interrupted, nonblocking,
-    orphanless, pinned, pinned_orphanless, put, reaped, reaped_by, runnable, stat_field, stopped,
-    taken, test_started, waited_for_a_processor,
+    ended, ended_with_its_group, ended_within, finished, from_words, interrupted, named_for,
+    nonblocking, orphanless, pinned, pinned_orphanless, put, reaped, reaped_by, runnable,
+    stat_field, stopped, taken, test_output, test_started, waited_for_a_processor,
 };
 use crate::bus;
 use crate::timeout::Timeout;
@@ -1141,6 +1141,64 @@ fn a_test_started_alone_is_handed_back_unwaited_with_its_variable() {
             .code(),
         Some(7)
     );
+}
+
+/// Run by itself as its own child, the test writes past libtest's
+/// capture on both streams; as itself, it reads both back, apart, with
+/// its child's status -- one test, which asserts every time it runs
+/// alone.
+#[test]
+fn a_test_s_output_is_what_it_wrote_on_each_stream_and_its_status() {
+    const NAME: &str = "run::tests::a_test_s_output_is_what_it_wrote_on_each_stream_and_its_status";
+    if std::env::var_os(CHILD).is_some() {
+        // Each stream opened anew by its name, as a program the test
+        // runs writes to it: past libtest's capture.
+        let write = |stream: &str, text: &[u8]| {
+            let mut opened = std::fs::OpenOptions::new()
+                .append(true)
+                .open(stream)
+                .expect("opened");
+            std::io::Write::write_all(&mut opened, text).expect("written");
+        };
+        write("/dev/stdout", b"onto the output\n");
+        write("/dev/stderr", b"onto the error\n");
+        return;
+    }
+    let said = test_output(NAME, CHILD, "1", Timeout::Start).expect("the child ran");
+    let printed = String::from_utf8_lossy(&said.stdout);
+    let logged = String::from_utf8_lossy(&said.stderr);
+    assert!(said.status.success(), "{printed}{logged}");
+    // Written past the capture, the child's line lands inside libtest's
+    // own, as in a CI job's log: read the summary, not the test's line.
+    assert!(printed.contains("onto the output\n"), "{printed}");
+    assert!(printed.contains("test result: ok. 1 passed"), "{printed}");
+    assert!(!printed.contains("onto the error"), "{printed}");
+    assert!(logged.contains("onto the error\n"), "{logged}");
+}
+
+/// A test binary the system names is run by that name; where it names
+/// none, the test is said not started, and why.
+#[test]
+fn a_test_binary_the_system_names_not_is_the_test_not_started() {
+    let program = std::path::PathBuf::from("/a/test-binary");
+    assert_eq!(
+        named_for("a::test", Ok(program.clone())).expect("named"),
+        program
+    );
+    let refused = named_for(
+        "a::test",
+        Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
+    );
+    assert!(
+        matches!(
+            &refused,
+            Err(Error::NotStarted { ran, source })
+                if ran == "a::test" && source.kind() == std::io::ErrorKind::NotFound
+        ),
+        "{refused:?}"
+    );
+    let said = refused.map_err(|error| atomos_error::said(&error));
+    assert!(said.is_err_and(|said| said.starts_with("`a::test` could not be started")));
 }
 
 /// Verifies: REQ-CI-647. Technique: state-transition. Oracle: specification.
