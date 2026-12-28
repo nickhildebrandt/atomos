@@ -21,7 +21,9 @@
 //!   into the open popover's search, and how well ([`search`]);
 //! - what two editing operations on whole lines do: duplicating the lines
 //!   a selection touches, and trimming the blanks lines end in
-//!   ([`editing`]).
+//!   ([`editing`]);
+//! - what the large-file policy weighs of a text read: its characters and
+//!   its longest line's, counted as it comes in ([`weight`]).
 //!
 //! The crate translates nothing and holds no message: the program says
 //! every word a person reads. The upstream files each module ports are
@@ -42,3 +44,4 @@ pub mod session;
 pub mod settings;
 pub mod statistics;
 pub mod title;
+pub mod weight;
