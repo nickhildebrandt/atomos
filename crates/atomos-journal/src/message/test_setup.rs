@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The messages of atomos-test-setup, `atomos test`'s stand-in for atomos
+//! Setup, laid in a test machine's layer alone and in no image that ships:
+//! at the machine's first start it installs the device's vault -- the
+//! device's own key made, kept on each ESP and escrowed -- and on a machine
+//! that takes updates it defines atomos's NV indices in the TPM as Setup
+//! does; a claim's breaker runs it to lower, write back, take away and put
+//! back what those indices hold. It says its entries on its standard error,
+//! as text, which journald takes from the stream its unit hands it and
+//! shows on the console as well.
+
+use super::Message;
+use super::declaration::messages;
+
+messages! {
+    /// What keeps the device's key -- the TPM's seal, or the key wrap --
+    /// was written on a place of an ESP.
+    TEST_SETUP_KEPT_WRITTEN = Message {
+        id: 0xd0a9_c9b5_d975_4fd5_8acc_5189_9905_2e26,
+        name: "test-setup-kept-written",
+        subject: "The test's stand-in for Setup kept the device's key on an ESP",
+        explanation: "At a test machine's first start, the stand-in for atomos \
+                      Setup made the device's own key and wrote what keeps it \
+                      on one of the places it was named on an ESP: the key \
+                      sealed under the TPM's moment of the next start, or \
+                      wrapped under the key the vault's passphrase gives. The \
+                      entry says which, and the place.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// What keeps the device's key could not be written on a place of an
+    /// ESP: the place is left without it.
+    TEST_SETUP_KEPT_UNWRITTEN = Message {
+        id: 0x0aa6_6cf8_6d3b_4b12_b7ad_796a_a97a_5513,
+        name: "test-setup-kept-unwritten",
+        subject: "The test's stand-in for Setup could not keep the device's key on an ESP",
+        explanation: "At a test machine's first start, the stand-in for atomos \
+                      Setup could not write what keeps the device's key on one \
+                      of the places it was named on an ESP; the entry says \
+                      which place and why. The other places hold it, and a \
+                      start from the ESP without it does not open the vault \
+                      from there.",
+        remedy: "Read the cause. A place on an ESP the test machine does not \
+                 have, or one full or read-only, is the test's: see the test \
+                 image's layer and its disks.",
+        finding: None,
+    };
+
+    /// The image carries no recovery key: the device's key is escrowed
+    /// nowhere.
+    TEST_SETUP_ESCROWED_NOWHERE = Message {
+        id: 0xcfda_4944_4e79_4239_a419_8abd_e989_1a66,
+        name: "test-setup-escrowed-nowhere",
+        subject: "The test's stand-in for Setup escrowed the device's key nowhere",
+        explanation: "The test image carries no recovery key of the project's, \
+                      so the stand-in for atomos Setup escrowed the device's \
+                      own key to nobody: it is lost with the TPM that seals it, \
+                      or the disk that holds its key wrap. The entry names \
+                      where the recovery key was looked for.",
+        remedy: "Nothing, for a test that builds its image without a recovery \
+                 key. Otherwise give the project a recovery key and build the \
+                 test image again.",
+        finding: None,
+    };
+
+    /// The device's own key was made; its fingerprint is said, never the
+    /// key.
+    TEST_SETUP_KEY_MADE = Message {
+        id: 0x51ef_cb43_6d35_483b_a813_3463_f71c_aa13,
+        name: "test-setup-key-made",
+        subject: "The test's stand-in for Setup made the device's own key",
+        explanation: "At a test machine's first start, the stand-in for atomos \
+                      Setup made the device's own key from the kernel's \
+                      generator and the TPM's, and wrapped the vault's master \
+                      key under it. The entry names the key's fingerprint, by \
+                      which a test compares two installations of one image; \
+                      the key itself is never said.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The device's vault is installed, as atomos Setup installs it: the
+    /// line after which a test lets the machine start again.
+    TEST_SETUP_INSTALLED = Message {
+        id: 0xd8f3_c774_391f_4216_a04f_b941_05e0_8ff2,
+        name: "test-setup-installed",
+        subject: "The test's stand-in for Setup installed the device's vault",
+        explanation: "The stand-in for atomos Setup installed the device's \
+                      vault at a test machine's first start, as Setup's \
+                      installation does: its key made, kept on the ESP and \
+                      escrowed to the project's recovery key where the image \
+                      carries one. The machine then starts again, and every start \
+                      after opens the vault by the seal or the key wrap; the \
+                      test waits for this entry before it lets that start \
+                      begin.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The TPM holds an index at the handle of one of atomos's: the machine
+    /// is installed already, and no index is defined again.
+    TEST_SETUP_INDICES_FOUND = Message {
+        id: 0x4e9d_7ce1_3813_4279_a2c8_bb69_5806_2fc1,
+        name: "test-setup-indices-found",
+        subject: "The test's stand-in for Setup found an NV index of atomos's defined",
+        explanation: "The stand-in for atomos Setup was to define atomos's NV \
+                      indices in the TPM, and found an index at the handle of \
+                      one of them, which the entry names: the machine is \
+                      installed already. Setup installs once, and nothing at \
+                      run time defines an index, so it defined none.",
+        remedy: "Nothing, at every start after the first. Where the test \
+                 expected the indices defined anew, clear the test machine's \
+                 TPM first.",
+        finding: None,
+    };
+
+    /// atomos's NV indices were defined as Setup defines them.
+    TEST_SETUP_INDICES_DEFINED = Message {
+        id: 0x6137_a2da_7ea0_4826_b2be_5fa4_6f09_cafa,
+        name: "test-setup-indices-defined",
+        subject: "The test's stand-in for Setup defined atomos's NV indices",
+        explanation: "On a test machine that takes updates, the stand-in for \
+                      atomos Setup defined atomos's NV indices in the TPM \
+                      through the one call Setup makes: the minimum counted to \
+                      the installed version's day, and the record of the last \
+                      version marked good written with it. The entry names \
+                      both counts, and whether it finished a definition a \
+                      restart cut off.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The record of the last version marked good is not written: nothing
+    /// was lowered.
+    TEST_SETUP_RECORD_UNWRITTEN = Message {
+        id: 0x6250_347a_78d7_48ff_8ffd_be11_2660_b714,
+        name: "test-setup-record-unwritten",
+        subject: "The test's stand-in for Setup found the last good version's record unwritten",
+        explanation: "A claim's breaker asked the stand-in for atomos Setup to \
+                      lower the record of the last version marked good, and \
+                      the record is defined but not written: nothing was kept \
+                      and nothing lowered.",
+        remedy: "Nothing: the breaker's run says what the claim answered.",
+        finding: None,
+    };
+
+    /// The record of the last version marked good was lowered by one.
+    TEST_SETUP_RECORD_LOWERED = Message {
+        id: 0x4f8b_6e7a_c491_40e0_9952_4535_50e9_a8ca,
+        name: "test-setup-record-lowered",
+        subject: "The test's stand-in for Setup lowered the record of the last good version",
+        explanation: "A claim's breaker asked the stand-in for atomos Setup to \
+                      lower the record of the last version marked good: what it \
+                      held was kept in the file the breaker named, and the \
+                      record written one lower under its write policy, as a \
+                      start of atomos's writes it. The entry names both \
+                      counts.",
+        remedy: "Nothing: the breaker writes the count back once the claim is \
+                 asked.",
+        finding: None,
+    };
+
+    /// The count a lowering kept was written back into the record.
+    TEST_SETUP_RECORD_RESTORED = Message {
+        id: 0xb82d_c23c_4fe9_4646_b05c_aff1_dc48_efd5,
+        name: "test-setup-record-restored",
+        subject: "The test's stand-in for Setup wrote the record of the last good version back",
+        explanation: "A claim's breaker asked the stand-in for atomos Setup to \
+                      write back the count it kept when it lowered the record \
+                      of the last version marked good, and it was written \
+                      under the record's write policy. The entry names the \
+                      count.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// Another program's index was defined at the handle of one of atomos's.
+    TEST_SETUP_FOREIGN_INDEX = Message {
+        id: 0xd33a_e398_0c65_4d2f_85a8_c766_f2c7_39b2,
+        name: "test-setup-foreign-index",
+        subject: "The test's stand-in for Setup set another program's index in atomos's place",
+        explanation: "A claim's breaker asked the stand-in for atomos Setup to \
+                      take one of atomos's NV indices away and define another \
+                      program's index of another shape at its handle, as a \
+                      program not of atomos's might. What atomos's held was kept \
+                      in the file the breaker named. The entry names the index \
+                      taken away.",
+        remedy: "Nothing: the breaker puts atomos's index back once the claim \
+                 is asked.",
+        finding: None,
+    };
+
+    /// The index of atomos's that another program's took the place of was
+    /// defined again.
+    TEST_SETUP_INDEX_RESTORED = Message {
+        id: 0xcfec_0cba_78b0_4163_9a93_4ed6_b757_c385,
+        name: "test-setup-index-restored",
+        subject: "The test's stand-in for Setup defined an index of atomos's again",
+        explanation: "A claim's breaker asked the stand-in for atomos Setup to \
+                      take away the other program's index it had set, found it \
+                      there as it was set, and defined atomos's index at its \
+                      handle again as Setup defines it, written with the count \
+                      it held. The entry names the index.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The stand-in did not do what it was asked, and ended with failure.
+    TEST_SETUP_FAILED = Message {
+        id: 0xe3e4_25a4_28fb_4d36_be02_3d82_60f2_3160,
+        name: "test-setup-failed",
+        subject: "The test's stand-in for Setup failed",
+        explanation: "The stand-in for atomos Setup ended with status 1 without \
+                      doing what it was asked: its words were not a way it is \
+                      run, a file it was named could not be read or written, \
+                      the image's unlock key, vault or recovery key did not \
+                      read, or the TPM refused. The entry says which, with \
+                      every cause under it. Where it was installing the \
+                      device's vault, the machine does not start again \
+                      installed.",
+        remedy: "Read the cause. Words or files that do not fit are a fault \
+                 of the test's layer, which writes the stand-in's unit; a TPM \
+                 that refuses is the test machine's: see its software TPM's \
+                 state.",
+        finding: None,
+    };
+}

@@ -41,6 +41,7 @@ use std::time::Duration;
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_image::gpt::{self, Kind};
 use atomos_image::sector::Size;
+use atomos_journal::message::test_setup::{TEST_SETUP_FAILED, TEST_SETUP_INDICES_DEFINED};
 use atomos_qemu::machine::{self, Forward, Network};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::listening::{self, Transport};
@@ -2154,12 +2155,13 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
         Timeout::Answer.duration(),
         |said| plain(said).matches(cause).count() >= 2,
     ));
-    // Setup's act -- its stand-in's own line -- refused for that cause, and
-    // nothing at run time lays what it could not (decision 0094 as amended
-    // 2026-12-26).
+    // Setup's act -- its stand-in's own line, by its message's name --
+    // refused for that cause, and nothing at run time lays what it could
+    // not (decision 0094 as amended 2026-12-26).
+    let failed = format!("[{}] ", TEST_SETUP_FAILED.name);
     assert!(
         said.lines()
-            .any(|line| line.contains("atomos-test-setup[") && line.contains(cause)),
+            .any(|line| line.contains(&failed) && line.contains(cause)),
         "the stand-in for Setup never said {cause:?}:\n{}",
         tail(&said)
     );
@@ -2229,13 +2231,20 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
     );
     // Recorded by Setup beside the counter as the last version marked
     // good, which a version is held to in the minimum's place (decision
-    // 0094): the version installed.
+    // 0094): the version installed, on its stand-in's line, by its
+    // message's name.
     let day = atomos_update::floor::day_of(&update.before).expect("a day");
     let recorded = format!(
         "the record of the last version marked good at {}",
         atomos_image::floor::count(day.number())
     );
-    assert!(said.contains(&recorded), "{recorded}:\n{}", tail(&said));
+    let defined = format!("[{}] ", TEST_SETUP_INDICES_DEFINED.name);
+    assert!(
+        said.lines()
+            .any(|line| line.contains(&defined) && line.contains(&recorded)),
+        "{recorded}:\n{}",
+        tail(&said)
+    );
     assert!(
         has_entry(&said, "update-written", &[&update.after, "tester"]),
         "{}",
@@ -2404,8 +2413,9 @@ fn recorded_by_its_installation(at: &Path, version: &str) {
     );
     let day = atomos_update::floor::day_of(version).expect("a day");
     let recorded = format!(
-        "atomos's NV indices are defined as Setup defines them: the minimum counted to {}, the \
-         record of the last version marked good at {}",
+        "[{}] atomos's NV indices are defined as Setup defines them: the minimum counted to {}, \
+         the record of the last version marked good at {}",
+        TEST_SETUP_INDICES_DEFINED.name,
         count(day.number()),
         count(day.number())
     );

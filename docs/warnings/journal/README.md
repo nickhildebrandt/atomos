@@ -629,6 +629,19 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`system-settings-speaker-test-not-played`](#system-settings-speaker-test-not-played) | `atomos-system-settings` | The speaker test's sound could not be played |
 | [`system-settings-speaker-test-played`](#system-settings-speaker-test-played) | `atomos-system-settings` | The speaker test's sound played |
 | [`system-settings-panel-unknown`](#system-settings-panel-unknown) | `atomos-system-settings` | A page of Settings was asked for that it has not |
+| [`test-setup-kept-written`](#test-setup-kept-written) | `atomos-test-setup` | The test's stand-in for Setup kept the device's key on an ESP |
+| [`test-setup-kept-unwritten`](#test-setup-kept-unwritten) | `atomos-test-setup` | The test's stand-in for Setup could not keep the device's key on an ESP |
+| [`test-setup-escrowed-nowhere`](#test-setup-escrowed-nowhere) | `atomos-test-setup` | The test's stand-in for Setup escrowed the device's key nowhere |
+| [`test-setup-key-made`](#test-setup-key-made) | `atomos-test-setup` | The test's stand-in for Setup made the device's own key |
+| [`test-setup-installed`](#test-setup-installed) | `atomos-test-setup` | The test's stand-in for Setup installed the device's vault |
+| [`test-setup-indices-found`](#test-setup-indices-found) | `atomos-test-setup` | The test's stand-in for Setup found an NV index of atomos's defined |
+| [`test-setup-indices-defined`](#test-setup-indices-defined) | `atomos-test-setup` | The test's stand-in for Setup defined atomos's NV indices |
+| [`test-setup-record-unwritten`](#test-setup-record-unwritten) | `atomos-test-setup` | The test's stand-in for Setup found the last good version's record unwritten |
+| [`test-setup-record-lowered`](#test-setup-record-lowered) | `atomos-test-setup` | The test's stand-in for Setup lowered the record of the last good version |
+| [`test-setup-record-restored`](#test-setup-record-restored) | `atomos-test-setup` | The test's stand-in for Setup wrote the record of the last good version back |
+| [`test-setup-foreign-index`](#test-setup-foreign-index) | `atomos-test-setup` | The test's stand-in for Setup set another program's index in atomos's place |
+| [`test-setup-index-restored`](#test-setup-index-restored) | `atomos-test-setup` | The test's stand-in for Setup defined an index of atomos's again |
+| [`test-setup-failed`](#test-setup-failed) | `atomos-test-setup` | The test's stand-in for Setup failed |
 | [`text-editor-document-not-read`](#text-editor-document-not-read) | `atomos-text-editor` | A document could not be read into the Text Editor |
 | [`text-editor-document-not-saved`](#text-editor-document-not-saved) | `atomos-text-editor` | A document of the Text Editor could not be saved |
 | [`text-editor-document-not-printed`](#text-editor-document-not-printed) | `atomos-text-editor` | A document of the Text Editor could not be printed |
@@ -8304,6 +8317,162 @@ The shell's search asked Settings to show a page by a name Settings has no page 
 ### What to do
 
 Nothing, where an older search result was activated. Where it repeats, the shell's and Settings' builds disagree: install the image again.
+
+## test-setup-kept-written
+
+**The test's stand-in for Setup kept the device's key on an ESP.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d0a9c9b5d9754fd58acc518999052e26`
+
+### What it says
+
+At a test machine's first start, the stand-in for atomos Setup made the device's own key and wrote what keeps it on one of the places it was named on an ESP: the key sealed under the TPM's moment of the next start, or wrapped under the key the vault's passphrase gives. The entry says which, and the place.
+
+### What to do
+
+Nothing.
+
+## test-setup-kept-unwritten
+
+**The test's stand-in for Setup could not keep the device's key on an ESP.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0aa66cf86d3b4b12b7ad796aa97a5513`
+
+### What it says
+
+At a test machine's first start, the stand-in for atomos Setup could not write what keeps the device's key on one of the places it was named on an ESP; the entry says which place and why. The other places hold it, and a start from the ESP without it does not open the vault from there.
+
+### What to do
+
+Read the cause. A place on an ESP the test machine does not have, or one full or read-only, is the test's: see the test image's layer and its disks.
+
+## test-setup-escrowed-nowhere
+
+**The test's stand-in for Setup escrowed the device's key nowhere.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cfda49444e794239a4198abde9891a66`
+
+### What it says
+
+The test image carries no recovery key of the project's, so the stand-in for atomos Setup escrowed the device's own key to nobody: it is lost with the TPM that seals it, or the disk that holds its key wrap. The entry names where the recovery key was looked for.
+
+### What to do
+
+Nothing, for a test that builds its image without a recovery key. Otherwise give the project a recovery key and build the test image again.
+
+## test-setup-key-made
+
+**The test's stand-in for Setup made the device's own key.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=51efcb436d35483ba8133463f71caa13`
+
+### What it says
+
+At a test machine's first start, the stand-in for atomos Setup made the device's own key from the kernel's generator and the TPM's, and wrapped the vault's master key under it. The entry names the key's fingerprint, by which a test compares two installations of one image; the key itself is never said.
+
+### What to do
+
+Nothing.
+
+## test-setup-installed
+
+**The test's stand-in for Setup installed the device's vault.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d8f3c774391f4216a04fb94105e08ff2`
+
+### What it says
+
+The stand-in for atomos Setup installed the device's vault at a test machine's first start, as Setup's installation does: its key made, kept on the ESP and escrowed to the project's recovery key where the image carries one. The machine then starts again, and every start after opens the vault by the seal or the key wrap; the test waits for this entry before it lets that start begin.
+
+### What to do
+
+Nothing.
+
+## test-setup-indices-found
+
+**The test's stand-in for Setup found an NV index of atomos's defined.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4e9d7ce138134279a2c8bb6958062fc1`
+
+### What it says
+
+The stand-in for atomos Setup was to define atomos's NV indices in the TPM, and found an index at the handle of one of them, which the entry names: the machine is installed already. Setup installs once, and nothing at run time defines an index, so it defined none.
+
+### What to do
+
+Nothing, at every start after the first. Where the test expected the indices defined anew, clear the test machine's TPM first.
+
+## test-setup-indices-defined
+
+**The test's stand-in for Setup defined atomos's NV indices.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6137a2da7ea04826b2be5fa46f09cafa`
+
+### What it says
+
+On a test machine that takes updates, the stand-in for atomos Setup defined atomos's NV indices in the TPM through the one call Setup makes: the minimum counted to the installed version's day, and the record of the last version marked good written with it. The entry names both counts, and whether it finished a definition a restart cut off.
+
+### What to do
+
+Nothing.
+
+## test-setup-record-unwritten
+
+**The test's stand-in for Setup found the last good version's record unwritten.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6250347a78d748ff8ffdbe112660b714`
+
+### What it says
+
+A claim's breaker asked the stand-in for atomos Setup to lower the record of the last version marked good, and the record is defined but not written: nothing was kept and nothing lowered.
+
+### What to do
+
+Nothing: the breaker's run says what the claim answered.
+
+## test-setup-record-lowered
+
+**The test's stand-in for Setup lowered the record of the last good version.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4f8b6e7ac49140e09952453550e9a8ca`
+
+### What it says
+
+A claim's breaker asked the stand-in for atomos Setup to lower the record of the last version marked good: what it held was kept in the file the breaker named, and the record written one lower under its write policy, as a start of atomos's writes it. The entry names both counts.
+
+### What to do
+
+Nothing: the breaker writes the count back once the claim is asked.
+
+## test-setup-record-restored
+
+**The test's stand-in for Setup wrote the record of the last good version back.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b82dc23c4fe94646b05caff1dc48efd5`
+
+### What it says
+
+A claim's breaker asked the stand-in for atomos Setup to write back the count it kept when it lowered the record of the last version marked good, and it was written under the record's write policy. The entry names the count.
+
+### What to do
+
+Nothing.
+
+## test-setup-foreign-index
+
+**The test's stand-in for Setup set another program's index in atomos's place.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d33ae3980c654d2f85a8c766f2c739b2`
+
+### What it says
+
+A claim's breaker asked the stand-in for atomos Setup to take one of atomos's NV indices away and define another program's index of another shape at its handle, as a program not of atomos's might. What atomos's held was kept in the file the breaker named. The entry names the index taken away.
+
+### What to do
+
+Nothing: the breaker puts atomos's index back once the claim is asked.
+
+## test-setup-index-restored
+
+**The test's stand-in for Setup defined an index of atomos's again.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cfec0cba78b041639a934ed6b757c385`
+
+### What it says
+
+A claim's breaker asked the stand-in for atomos Setup to take away the other program's index it had set, found it there as it was set, and defined atomos's index at its handle again as Setup defines it, written with the count it held. The entry names the index.
+
+### What to do
+
+Nothing.
+
+## test-setup-failed
+
+**The test's stand-in for Setup failed.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e3e425a428fb4d36be023d8260f23160`
+
+### What it says
+
+The stand-in for atomos Setup ended with status 1 without doing what it was asked: its words were not a way it is run, a file it was named could not be read or written, the image's unlock key, vault or recovery key did not read, or the TPM refused. The entry says which, with every cause under it. Where it was installing the device's vault, the machine does not start again installed.
+
+### What to do
+
+Read the cause. Words or files that do not fit are a fault of the test's layer, which writes the stand-in's unit; a TPM that refuses is the test machine's: see its software TPM's state.
 
 ## text-editor-document-not-read
 
