@@ -6,8 +6,10 @@
 //! ([`atomos_node::sampling`]), each as its unit runs it; on a member of a
 //! site's cluster, `atomos-node cluster-authorities` lays the cluster's
 //! authorities down and `atomos-node cluster-join` says how k3s joins
-//! ([`atomos_node::cluster`]), and `atomos-node cluster-pods` the addresses
-//! its pods send from ([`atomos_node::pods`]).
+//! ([`atomos_node::cluster`]), `atomos-node cluster-pods` the addresses
+//! its pods send from ([`atomos_node::pods`]), and `atomos-node
+//! cluster-tasks` each pod that reaches its bound of tasks
+//! ([`atomos_node::pod_tasks`]).
 
 #![forbid(unsafe_code)]
 
@@ -41,6 +43,13 @@ fn main() -> ExitCode {
                 _ => usage(),
             }
         }
+        [command, root, logs] if command == "cluster-tasks" => {
+            exit(atomos_node::pod_tasks::watched(
+                std::path::Path::new(root),
+                std::path::Path::new(logs),
+                &mut atomos_journal::Process,
+            ))
+        }
         [command, rest @ ..] if command == "cluster-join" => {
             match atomos_node::cluster::told(rest) {
                 Some(told) => cluster_join(&told),
@@ -59,7 +68,8 @@ fn main() -> ExitCode {
 fn usage() -> ExitCode {
     eprintln!(
         "usage: atomos-node ship-journal | ship-metrics | cluster-authorities | cluster-join \
-         founder|member <address>... | cluster-pods <range> <seconds>"
+         founder|member <address>... | cluster-pods <range> <seconds> | cluster-tasks <pods' \
+         slice> <pods' logs>"
     );
     ExitCode::from(2)
 }

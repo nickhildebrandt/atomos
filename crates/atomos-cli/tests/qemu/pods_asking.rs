@@ -11,7 +11,7 @@ use crate::acceptance::building::{PinnedDownload, pinned_in_its_project};
 use crate::acceptance::projects::{RESOLVING_MEMBER, with_its_vault};
 use crate::acceptance::vaulted::PASSPHRASE;
 
-/// Verifies: REQ-UNBOUND-17, REQ-UNBOUND-6. Technique: scenario. Oracle: observation.
+/// Verifies: REQ-UNBOUND-17, REQ-UNBOUND-6, REQ-BOOT-225. Technique: scenario. Oracle: observation.
 ///
 /// The one server of a cluster, at a fixed address on a network nobody in
 /// the project runs, its resolvers named in its `dns` block and asked over
@@ -22,8 +22,11 @@ use crate::acceptance::vaulted::PASSPHRASE;
 /// its address on the office's network, which answers there; and with its
 /// resolvers over TLS out of reach the member sends nothing to port 53
 /// beyond itself -- what a pod asks reaches no resolver but the member's,
-/// which asks as the member asks. Each claim is broken and mended: k3s
-/// started without the file, and started again with it. No pod runs yet
+/// which asks as the member asks. On this smallest member, 2 GiB, the
+/// kubelet keeps k3s's part of the workload's tasks and bounds each pod at
+/// its part of the rest (`k3s:pods_tasks`). Each claim is broken and
+/// mended: k3s started without the file, or with no bound of a pod's
+/// tasks, and started again as it was. No pod runs yet
 /// (no image is pulled until roadmap M5.9 builds the cluster's), so what
 /// a pod's own lookup does is the file the kubelet hands it and the
 /// resolver that file names.
@@ -72,6 +75,7 @@ fn a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_
         "k3s:running",
         "k3s:ready",
         "k3s:pods_resolver",
+        "k3s:pods_tasks",
         "dns:the_machine_asks_itself",
         "dns:resolves_through_itself",
         "dns:over_tls",
@@ -82,5 +86,15 @@ fn a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_
             "{claim} did not hold:\n{said}"
         );
     }
-    broken_and_mended(&said, &["k3s:pods_resolver", "dns:nothing_in_the_clear"]);
+    // The kubelet's division of the workload's tasks on the smallest
+    // member, 2 GiB (decision 0152 as amended 2026-12-28), and its breaker:
+    // a pod's bound taken away.
+    broken_and_mended(
+        &said,
+        &[
+            "k3s:pods_resolver",
+            "k3s:pods_tasks",
+            "dns:nothing_in_the_clear",
+        ],
+    );
 }

@@ -278,6 +278,15 @@ pub const TELEMETRY_EXPOSURE: u32 = 20;
 /// room a systemd update moving a weight needs, as the other ceilings do.
 pub const K3S_AUTHORITIES_EXPOSURE: u32 = 14;
 
+/// The ceiling for `atomos-pod-tasks`, which watches a member's pods' tasks
+/// and says each pod at its bound (decision 0152 as amended 2026-12-28), in
+/// tenths: a service of atomos's own, written through the unit module and
+/// so under its baseline, scoring 0.8 -- a user of the moment, local
+/// sockets alone, nothing written, no capability (QEMU, systemd 257,
+/// 2026-12-28). 1.1 leaves the room a systemd update moving a weight
+/// needs, as the other ceilings do.
+pub const POD_TASKS_EXPOSURE: u32 = 11;
+
 /// The ceiling for `atomos-node-metrics`, the shipper of the machine's
 /// metrics (roadmap M7.2), in tenths: a unit of atomos's own, written
 /// through the unit module and so under its baseline -- the journal
@@ -1708,6 +1717,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-time-serve.service"),
     unprofiled(crate::project::K3S_UNIT),
     unprofiled(crate::project::AUTHORITIES_UNIT),
+    unprofiled(crate::project::POD_TASKS_UNIT),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
     unprofiled("nm-priv-helper.service"),
@@ -2241,12 +2251,17 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             CLIPBOARD_HISTORY_EXPOSURE,
         ));
     }
-    // And the unit that lays the cluster's authorities down, on a member
-    // of a site's cluster; k3s's own is held by its grant ([`Excepted`]).
+    // And the unit that lays the cluster's authorities down, and the watch
+    // of the pods' tasks, on a member of a site's cluster; k3s's own is
+    // held by its grant ([`Excepted`]).
     if config.cluster.is_some() {
         daemons.push((
             crate::project::AUTHORITIES_UNIT.to_owned(),
             K3S_AUTHORITIES_EXPOSURE,
+        ));
+        daemons.push((
+            crate::project::POD_TASKS_UNIT.to_owned(),
+            POD_TASKS_EXPOSURE,
         ));
     }
     if !config.networks.is_empty() {

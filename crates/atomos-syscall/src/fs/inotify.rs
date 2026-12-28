@@ -69,6 +69,19 @@ pub fn add_watch(inotify: impl AsFd, path: impl Argument, flags: WatchFlags) -> 
     path.with_c_str(|path| raw::fs::inotify_add_watch(inotify.as_fd(), path, flags.bits()))
 }
 
+/// `inotify_rm_watch(2)`: the watch numbered `watch` removed. A watch of a
+/// file the kernel removed is gone already where the file was its last
+/// link, and stays until it is removed where it was not (a directory of
+/// `cgroup2`'s).
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] where no such watch is
+/// there.
+pub fn remove_watch(inotify: impl AsFd, watch: i32) -> Result<(), Errno> {
+    raw::fs::inotify_rm_watch(inotify.as_fd(), watch)
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
@@ -113,6 +126,12 @@ mod tests {
             ),
             Err(Errno::NOENT)
         );
+        // Removed, the watch tells nothing more, and is there no more.
+        super::remove_watch(&inotify, watch).expect("removed");
+        while crate::io::read(&inotify, &mut events).is_ok() {}
+        std::fs::write(directory.path().join("after"), b"").expect("made");
+        assert_eq!(crate::io::read(&inotify, &mut events), Err(Errno::AGAIN));
+        assert_eq!(super::remove_watch(&inotify, watch), Err(Errno::INVAL));
     }
 
     #[test]

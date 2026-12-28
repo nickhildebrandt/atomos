@@ -404,6 +404,10 @@ mod tests {
         // compositor's frame records' profile (decision 0256's
         // amendment of 2026-12-25, roadmap M22.401).
         "sched_getcpu",
+        // a watch of inotify's removed, `inotify_rm_watch(2)`: the watch
+        // of a cluster member's pods' tasks lets go of the groups gone
+        // (decision 0152's amendment of 2026-12-28, roadmap M5.271).
+        "inotify_rm_watch",
     ];
 
     #[test]

@@ -283,6 +283,57 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+== /etc/systemd/system/atomos-pod-tasks.service  file, 0644, 0:0
+# Written by atomos: the atomos-pod-tasks service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Say each pod of the cluster that reaches its bound of tasks
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-node cluster-tasks /sys/fs/cgroup/workload.slice/workload-kubepods.slice /var/log/containers
+Restart=on-failure
+RestartSec=5s
+RestartSteps=4
+RestartMaxDelaySec=1min
+DynamicUser=yes
+ReadOnlyPaths=-/var/log/containers
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=each pod that reaches its bound of tasks is said as it does, which nothing asks for
 == /etc/systemd/system/k3s.service  file, 0644, 0:0
 # Written by atomos: the k3s service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -330,6 +381,7 @@ X-AtomosWholeProc=a granted exception of CONTRIBUTING §15
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=a server of the site's cluster, which its members and workloads reach at any time
+== /etc/systemd/system/multi-user.target.wants/atomos-pod-tasks.service  link to ../atomos-pod-tasks.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/k3s.service  link to ../k3s.service, 0777, 0:0
 == /usr/bin/k3s  file, 0755, 0:0
 k3s, as a test's build stands it in
@@ -364,6 +416,7 @@ enable run-atomos\x2dingress-bpf.mount
 enable atomos-time-retain-journal.timer
 
 # The units the k3s module runs:
+enable atomos-pod-tasks.service
 enable k3s.service
 
 # The units the keyboard module runs:

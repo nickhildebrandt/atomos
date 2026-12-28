@@ -43,13 +43,22 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
         &["cluster-pods", "10.42.0.0", "0"],
         &["cluster-pods", "10.42.0.0/16", "soon"],
         &["cluster-pods", "10.42.0.0/16", "0", "more"],
+        &["cluster-tasks"],
+        &["cluster-tasks", "/sys/fs/cgroup"],
+        &[
+            "cluster-tasks",
+            "/sys/fs/cgroup",
+            "/var/log/containers",
+            "more",
+        ],
     ] {
         let out = run(arguments);
         assert_eq!(out.status.code(), Some(2), "{arguments:?}");
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
             "usage: atomos-node ship-journal | ship-metrics | cluster-authorities | cluster-join \
-             founder|member <address>... | cluster-pods <range> <seconds>\n"
+             founder|member <address>... | cluster-pods <range> <seconds> | cluster-tasks <pods' \
+             slice> <pods' logs>\n"
         );
     }
 }
@@ -90,5 +99,24 @@ fn the_cluster_s_commands_outside_a_member_do_nothing_and_say_why() {
         String::from_utf8_lossy(&out.stderr),
         "<3>atomos-node: /run/flannel/subnet.env was not written within 0 s: k3s's flannel \
          gives it once the member's node has a subnet\n"
+    );
+}
+
+/// Verifies: REQ-BOOT-226. Technique: fault-injection. Oracle: specification.
+#[test]
+fn the_watch_of_the_pods_tasks_that_cannot_go_on_ends_and_says_why() {
+    // A file is no slice to watch the pods' groups below.
+    let file = tempfile::NamedTempFile::new().expect("a file");
+    let root = file.path().join("workload-kubepods.slice");
+    let out = run(&[
+        "cluster-tasks",
+        root.to_str().expect("a path that is text"),
+        "/var/log/containers",
+    ]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.starts_with("<3>the pods' tasks are watched no more, as watching "),
+        "{said}"
     );
 }

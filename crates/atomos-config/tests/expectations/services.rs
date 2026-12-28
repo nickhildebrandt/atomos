@@ -492,13 +492,15 @@ fn a_cluster_member() -> atomos_config::schema::Config {
 /// unit, whose baseline the owner's grant under Q-550 lifts whole, is let
 /// through by the grant and not by a score, only as atomos wrote it -- its
 /// file under `/etc/systemd/system`, nothing laid beside it -- and the
-/// unit that lays the cluster's authorities down is held under its own
-/// ceiling. Technique: partition -- the unit as written, with a drop-in
+/// unit that lays the cluster's authorities down and the watch of the pods'
+/// tasks are held under their own ceilings. Technique: partition -- the unit as written, with a drop-in
 /// beside it, and from a file of another's. Oracle: the grant's scope as
 /// CONTRIBUTING §15.17 states it.
 #[test]
 fn k3s_s_unit_is_held_by_its_grant_only_as_atomos_wrote_it() {
-    use atomos_config::expectations::{Excepted, K3S_AUTHORITIES_EXPOSURE, UnitHolding, holding};
+    use atomos_config::expectations::{
+        Excepted, K3S_AUTHORITIES_EXPOSURE, POD_TASKS_EXPOSURE, UnitHolding, holding,
+    };
     let member = a_cluster_member();
     assert_eq!(
         holding(&member, "k3s.service"),
@@ -508,6 +510,10 @@ fn k3s_s_unit_is_held_by_its_grant_only_as_atomos_wrote_it() {
     assert_eq!(
         holding(&member, "atomos-k3s-authorities.service"),
         UnitHolding::Ceiling(K3S_AUTHORITIES_EXPOSURE)
+    );
+    assert_eq!(
+        holding(&member, "atomos-pod-tasks.service"),
+        UnitHolding::Ceiling(POD_TASKS_EXPOSURE)
     );
     // No grant where no cluster runs: k3s there is held by nothing.
     let home = super::common::projects::on(HOME, COHERENT).expect("accepted");

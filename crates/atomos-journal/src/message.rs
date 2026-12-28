@@ -270,6 +270,33 @@ pub static FRAMES_ATTRIBUTED: Message = Message {
              nobody sees.",
 };
 
+/// A pod of a member of a site's cluster reached its bound of tasks
+/// (decision 0152 as amended 2026-12-28; `atomos_node::pod_tasks`).
+pub static POD_TASKS_BOUNDED: Message = Message {
+    id: 0x0df9_82d5_03c3_4f99_911f_780a_f2af_6792,
+    name: "pod-tasks-bounded",
+    subject: "A pod reached its bound of tasks",
+    explanation: "A pod of the cluster asked the kernel for a further process \
+                  or thread beyond the most its member's kubelet lets one pod \
+                  hold, and was refused: the program in it that asked saw \
+                  fork(2) or clone(2) fail with EAGAIN. Every pod is bounded at \
+                  a quarter of what the pods' slice holds, so that two pods at \
+                  their bounds leave the others half of it, and k3s keeps its \
+                  own. ATOMOS_POD_NAMESPACE and \
+                  ATOMOS_POD_NAME name the pod, ATOMOS_POD_UID is its \
+                  identifier, ATOMOS_POD_TASKS_MAX its bound and \
+                  ATOMOS_POD_TASKS_REFUSED how often it was refused so far. \
+                  The entry is said for each pod the first time the watch \
+                  finds it refused, and once more with its name where the \
+                  first named it by its identifier alone; a watch started \
+                  again says again each pod refused before.",
+    remedy: "Read the pod's own logs: a program that starts processes or \
+             threads without end -- a fork bomb, a connection pool without a \
+             bound, a worker per request -- is held there and goes on \
+             failing. Bound it in the application, or give the workload \
+             fewer of them; a member with more memory holds more tasks.",
+};
+
 /// Every message of the catalogue, in the order of their names.
 pub static MESSAGES: &[&Message] = &[
     &ACCESS_DECISION,
@@ -280,6 +307,7 @@ pub static MESSAGES: &[&Message] = &[
     &HARDWARE_CLAIM,
     &HARDWARE_STEP,
     &KEYRING_PERIODS,
+    &POD_TASKS_BOUNDED,
     &UNIT_MEMORY_PEAK,
 ];
 

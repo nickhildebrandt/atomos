@@ -71,9 +71,10 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
 use atomos_config::project::{
     CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SETTINGS, K3S_SHA256, K3S_SIZE, K3S_VERSION,
-    POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
+    POD_RANGE, PODS_RESOLVER, PODS_ROOT, PODS_SLICE, SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
 use atomos_config::schema::networks::Role;
@@ -187,6 +188,16 @@ pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities";
 /// k3s's unit.
 pub const UNIT: &str = "k3s";
 
+/// The unit that says each pod that reaches its bound of tasks
+/// (`atomos-node cluster-tasks`, [`atomos_node::pod_tasks`]).
+pub const TASKS_UNIT: &str = "atomos-pod-tasks";
+
+/// Where the kubelet links each container's log, named by its pod's name
+/// and namespace and the container's identifier: what the pods are named
+/// by, and readable by all, where each pod's own directory of logs under
+/// `/var/log/pods` is root's alone (measurement 0488).
+pub const CONTAINER_LOGS: &str = "/var/log/containers";
+
 /// How k3s and the authorities' unit are started again after they failed:
 /// soon, as a member that could not join yet waits for one that answers and
 /// the authorities wait for the keyring, and never given up.
@@ -288,7 +299,7 @@ impl Legacy for K3s {
             step = step.writes(Place::path(path));
         }
         step = step.writes(Place::path(table()));
-        for service in [authorities(), server(true, &[])] {
+        for service in [authorities(), server(true, &[]), tasks()] {
             for place in systemd::written_by(&service) {
                 step = step.writes(place);
             }
@@ -372,6 +383,7 @@ impl Legacy for K3s {
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
         systemd::install(build.image, ID, &authorities())?;
+        systemd::install(build.image, ID, &tasks())?;
         systemd::install(build.image, ID, &server(founder, &others))
     }
 }
@@ -459,6 +471,41 @@ fn authorities() -> systemd::Service {
     service
 }
 
+/// The unit that watches the pods' slice and says each pod that reaches
+/// its bound of tasks by name (decision 0152 as amended 2026-12-28): a user
+/// of the moment reaching local sockets alone, reading the pods' groups and the names
+/// of their containers' logs, in the agent's layer of the base, so that
+/// a workload that holds every task it may still has its pods said.
+fn tasks() -> systemd::Service {
+    systemd::Service::declared(ProgramManifest {
+        own: Some(&atomos_programs::NODE),
+        start: vec![
+            "cluster-tasks".to_owned(),
+            format!("/sys/fs/cgroup/{PODS_SLICE}"),
+            CONTAINER_LOGS.to_owned(),
+        ],
+        kind: Kind::Exec,
+        restart: Restart::Recovering(RECOVERY),
+        user: User::Dynamic,
+        // Made by the kubelet at the first pod's start, after this one.
+        readable: vec![format!("-{CONTAINER_LOGS}")],
+        ..ProgramManifest::new(
+            TASKS_UNIT,
+            "Say each pod of the cluster that reaches its bound of tasks",
+        )
+        // journald's own socket alone: with no address family at all, an
+        // entry reaches the journal as the text of its standard error,
+        // without its catalogue's identifier and the pod's fields
+        // (measurement 0488).
+        .reaching(Network::Unix)
+    })
+    .in_layer(Layer::Agent)
+    .at_boot(
+        Stage::MultiUser,
+        "each pod that reaches its bound of tasks is said as it does, which nothing asks for",
+    )
+}
+
 /// k3s's unit: a server of the cluster, after the authorities are laid
 /// down, stopped and started again with them, asking at every start how it
 /// joins -- as the `founder`, or not, the other members at `others`. It
@@ -536,7 +583,8 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          # joins is a drop-in of its start's own, in config.yaml.d.\n",
     );
     // k3s's own memory, its measured share, kept from the pods (decision
-    // 0148, measurement 0136).
+    // 0148, measurement 0136); `atomos-node` adds its tasks to it at every
+    // start, a share of the workload's bound (decision 0152).
     let kube_reserved = K3S.share(1);
     let _ = write!(
         out,

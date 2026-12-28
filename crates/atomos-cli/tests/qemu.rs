@@ -158,6 +158,10 @@ mod cut_off;
 // resolver alone (roadmap M5.245).
 #[path = "qemu/pods_asking.rs"]
 mod pods_asking;
+// A fork bomb in a pod of the smallest member, held at its own bound while
+// the other pods and k3s answer (decision 0152 as amended 2026-12-28).
+#[path = "qemu/pods_bombed.rs"]
+mod pods_bombed;
 // A unit a claim's breaker stops, held stopped while the claim is asked
 // (Q-230, measurement 0392).
 #[path = "qemu/held.rs"]
@@ -2590,6 +2594,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         "k3s:workload_objects",
         "k3s:pod_sources",
         "k3s:pods_resolver",
+        "k3s:pods_tasks",
         "storage:owned/var/lib/rancher/k3s",
     ];
     for claim in claims {
@@ -2600,10 +2605,10 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     }
     // Each claim of the running cluster broken -- k3s stopped, the labels'
     // or the workload objects' policy bound to warn alone, the pods' set
-    // emptied, or the kubelet started without atomos's resolver file --
-    // asked failing, and mended: k3s started again, from etcd's data, the
-    // policy bound to refuse, the set loaded again, or the configuration
-    // put back.
+    // emptied, the kubelet started without atomos's resolver file or with
+    // no bound of a pod's tasks -- asked failing, and mended: k3s started
+    // again, from etcd's data, the policy bound to refuse, the set loaded
+    // again, or the configuration put back.
     broken_and_mended(
         &said,
         &[
@@ -2619,6 +2624,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:workload_objects",
             "k3s:pod_sources",
             "k3s:pods_resolver",
+            "k3s:pods_tasks",
         ],
     );
     // And rebooted: the member that joined starts again from etcd's data,
