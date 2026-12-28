@@ -7,13 +7,12 @@
 //! - **Above everything.** While a question is shown, every frame ends with
 //!   the prompt's layer ([`Desktop::placed_prompt`]): every output dimmed,
 //!   the top bar's region drawn whole above any window -- a full-screen one
-//!   included -- with the prompt's badge in it, and the question centred
-//!   on the primary output. It comes after the windows, the shell's parts,
-//!   the notifications, the input method's popups and the lock screen, and
-//!   only a window of the Prompt role is ever placed in it, where the
-//!   compositor puts it (`ShellSurface::Prompt`, `ShellSurface::Badge`):
-//!   no client draws over it but the pointer, and the pointer is then the
-//!   compositor's own.
+//!   included -- with the prompt's badge in it, and the question centred on
+//!   the primary output. It comes after the windows, the shell's parts, the
+//!   notifications and the lock screen, and only a window of the Prompt
+//!   role is ever placed in it, where the compositor puts it
+//!   (`ShellSurface::Prompt`, `ShellSurface::Badge`): no client draws over
+//!   it but the pointer, and the pointer is then the compositor's own.
 //! - **The pointer is the compositor's own** while a question is shown or
 //!   the session is locked ([`Desktop::guards_pointer`]): every client is
 //!   told the pointer left as the question shows, a drag ends, and from
@@ -27,11 +26,9 @@
 //!   heard by nobody, its release neither
 //!   (`SeatState::set_keyboard_focus_afresh`): what was typed before the
 //!   question could be seen never answers it (the study's lab, a key left
-//!   over answering a later question). The input method is never active
-//!   for a field of the Prompt role, so neither it nor a virtual keyboard
-//!   types into one (decision 0222's withholding, extended to the role),
-//!   and the compositor's own keys are suspended but for the switch to a
-//!   virtual terminal, which ends the question (`input`).
+//!   over answering a later question). The compositor's own keys are
+//!   suspended but for the switch to a virtual terminal, which ends the
+//!   question (`input`).
 //! - **Ended at a lock and a switch.** The session asks the login daemon's
 //!   connection to end every question when the session locks
 //!   ([`Desktop::cancel_prompts`], from the lock) or leaves the front of
