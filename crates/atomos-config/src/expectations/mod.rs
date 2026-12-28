@@ -70,7 +70,7 @@ pub mod world;
 
 use atomos_test_world::answer::Takes;
 
-use self::unit_files::{AddedUnit, DropIn, Section};
+use self::unit_files::{AddedUnit, CopiedUnit, DropIn, Section};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 
