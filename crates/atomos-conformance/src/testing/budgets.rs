@@ -393,7 +393,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 /// The table's head, as the cases write it.
 const HEADER: &str = "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-                      instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n";
+                      instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\t[inputs:]\twhy\n";
 
 /// The rule's id (decision 0279), beside §5d rule 45 in CONTRIBUTING.
 const ID: &str = "C-BUDGETS-3";
@@ -439,7 +439,7 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     LIST,
                     "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-                     instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
+                     instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\t[inputs:]\twhy\n\
                      speed\twork\tprocessor-seconds\t\
                      test:atomos-a/test/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
                      alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
@@ -469,7 +469,7 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     LIST,
                     "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-                     instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
+                     instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\t[inputs:]\twhy\n\
                      crate\twork\tprocessor-seconds\t\
                      test:atomos-b/test/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
                      alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\
@@ -527,7 +527,7 @@ pub(crate) const RULE: Rule = Rule {
             (
                 LIST,
                 "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-                 instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n\
+                 instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\t[inputs:]\twhy\n\
                  speed\twork\tprocessor-seconds\t\
                  test:atomos-a/test/speed/the_work_keeps_its_budget\tcpu-gate\t<= 0.01\t\
                  alone\tcrates/atomos-testkit/src/budget/mod.rs::judged_where\t0427\t\

@@ -13,9 +13,9 @@
 //! a change is gives it ([`crate::repository::changed`]), and reads its
 //! answer. The affected stage's shell (`ci/legacy.sh`) asks the same
 //! helper until 01-cirust6b ports the stage and the rule into the driver
-//! (roadmap M0.87): the port replaces [`selected`]'s body, and its callers
-//! -- the first answer ([`crate::first_answer`]) among them -- stay as
-//! they are. Until then the two hand it a rename otherwise: the driver's
+//! (roadmap M0.87): the port replaces [`reached`]'s body, and its callers
+//! -- the first answer ([`crate::first_answer`]) through [`selected`] and
+//! the counts stage ([`crate::counts`]) among them -- stay as they are. Until then the two hand it a rename otherwise: the driver's
 //! reading at its old path as at its new (`git diff --no-renames`), the
 //! shell's at its new path alone (docs/ci.md, the first answer).
 
@@ -102,6 +102,18 @@ fn selection(text: &str) -> Result<Selection, Error> {
 /// failed or refused.
 pub fn selected(root: &Path, base: &str) -> Result<(Selection, Vec<String>), Error> {
     let changed = crate::repository::changed(root, base)?;
+    Ok((reached(root, &changed)?, changed))
+}
+
+/// What the paths `changed` of the repository at `root` affect, judged by
+/// the helper: the selection of a change its caller has read already --
+/// the counts stage's, which reads it for its own words too
+/// ([`crate::counts`]).
+///
+/// # Errors
+///
+/// The helper could not be asked, failed or refused.
+pub fn reached(root: &Path, changed: &[String]) -> Result<Selection, Error> {
     let said = Program::new("python3")
         .arg("-I")
         .arg(root.join(HELPER))
@@ -115,7 +127,7 @@ pub fn selected(root: &Path, base: &str) -> Result<(Selection, Vec<String>), Err
             said: String::from_utf8_lossy(&said.errors).trim().to_owned(),
         });
     }
-    Ok((selection(&String::from_utf8_lossy(&said.output))?, changed))
+    selection(&String::from_utf8_lossy(&said.output))
 }
 
 #[cfg(test)]
