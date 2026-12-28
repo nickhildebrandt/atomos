@@ -1,8 +1,12 @@
-the toolchain (critical path 2)
+the toolchain (critical path 5)
+gmp (critical path 4), after the toolchain
+mpfr (critical path 3), after the toolchain, gmp
+gsl (critical path 2), after the toolchain
+mpfi (critical path 2), after the toolchain, gmp, mpfr
 brotli (critical path 1), after the toolchain
 curl (critical path 1), after the toolchain
 expat (critical path 1), after the toolchain
-gmp (critical path 1), after the toolchain
+giac (critical path 1), after the toolchain, gmp, gsl, mpfi, mpfr
 jemalloc (critical path 1), after the toolchain
 kbd (critical path 1), after the toolchain
 libbz2-rs (critical path 1), after the toolchain
@@ -16,7 +20,6 @@ libtirpc (critical path 1), after the toolchain
 libxcrypt (critical path 1), after the toolchain
 linux (critical path 1), after the toolchain
 lz4 (critical path 1), after the toolchain
-mpfr (critical path 1), after the toolchain
 ncurses (critical path 1), after the toolchain
 openssl (critical path 1), after the toolchain
 pcre2 (critical path 1), after the toolchain
