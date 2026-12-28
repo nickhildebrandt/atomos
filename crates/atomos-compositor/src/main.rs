@@ -52,11 +52,13 @@
 //! asks is asked at the start by the first words of its command line, which
 //! a test image's drop-in gives and the shipped unit never does --
 //! `--check-every-frame` checks every frame drawn by its damage against it
-//! drawn whole (`atomos_compositor::compose`), and `--frame-records` says
-//! each frame's record (`atomos_compositor::frame_record`), the
-//! diagnosis of clients' ends and of each frame, and the attribution of its
-//! frames to whom they are for (`atomos_compositor::attribution`) until
-//! `DEBUG_INVOCATION` takes its place (roadmap M7.73). It serves its
+//! drawn whole (`atomos_compositor::compose`). Where its detail is debug as
+//! it starts -- systemd's `DEBUG_INVOCATION`, which the image's
+//! `diagnostics` block tells its unit, read by atomos-journal's one gate
+//! (decision 0352) -- it says each frame's record
+//! (`atomos_compositor::frame_record`), the diagnosis of clients' ends and
+//! of each frame, and the attribution of its frames to whom they are for
+//! (`atomos_compositor::attribution`). It serves its
 //! privileged interfaces on the session's bus `--bus ADDRESS` names, where
 //! it names one (`interfaces`), which comes after the screen; and once it serves and its
 //! first frame is on every monitor, as its session's display server, a
@@ -104,7 +106,8 @@ use atomos_compositor::starting;
 use atomos_display_scale::Scale;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::Entry;
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_BUILT_TO_ABORT, COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CLIENT_CHARGING,
@@ -160,19 +163,12 @@ struct Asked {
 /// What a test asks of the compositor at its start, by the first words of
 /// its command line, never by a signal while it runs (the coordinator's
 /// ruling of 2026-12-27, D-20261224-1421). A test image's drop-in of the
-/// unit gives them; the shipped unit gives neither.
+/// unit gives them; the shipped unit gives none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Tested {
     /// `--check-every-frame`: each frame drawn by its damage is checked
     /// against it drawn whole (`atomos_compositor::compose`).
     check: bool,
-    /// `--frame-records`: each frame's record, the diagnosis of clients'
-    /// ends and the attribution of frames to whom they are for are said at
-    /// debug priority (`atomos_compositor::frame_record`,
-    /// `atomos_compositor::attribution`). Until the one level gate of
-    /// `atomos-journal` reads systemd's `DEBUG_INVOCATION` (roadmap M7.73,
-    /// diagnosticdetail), which then takes this argument's place.
-    records: bool,
 }
 
 /// Why the compositor did not start or stopped.
@@ -180,9 +176,9 @@ struct Tested {
 enum Error {
     /// An argument it does not know.
     #[error(
-        "unknown argument {0:?}; known: --check-every-frame, --frame-records, --headless, \
-         --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
-         --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH"
+        "unknown argument {0:?}; known: --check-every-frame, --headless, --device PATH, \
+         --bus ADDRESS, --session-target UNIT, --state DIRECTORY, --administrator-key CHORD, \
+         --blank-after SECONDS, --kiosk, --greeter, --drawing PATH"
     )]
     Unknown(String),
     /// `--device` without the path after it.
@@ -569,7 +565,9 @@ fn serve<S: session::Screen + 'static>(
     if tested.check {
         session.set_checking(true);
     }
-    if tested.records {
+    // Each frame's record, the diagnosis and the attribution where the
+    // compositor's detail is debug as it starts (decision 0352).
+    if atomos_journal::detail::process() == atomos_journal::detail::Detail::Debug {
         session.set_debug_detail(true);
     }
     // Before any client is served and any frame drawn: a desktop that comes
@@ -619,9 +617,9 @@ fn serve<S: session::Screen + 'static>(
     let machine = session.machine();
     let steal = machine.steal_from().map(|path| path.display().to_string());
     let stalls = machine.stalls_from().map(|path| path.display().to_string());
-    let charging: Vec<(FieldName, &str)> = [(STEAL_FROM, &steal), (STALLS_FROM, &stalls)]
+    let charging: Vec<Field> = [(STEAL_FROM, &steal), (STALLS_FROM, &stalls)]
         .into_iter()
-        .filter_map(|(name, path)| Some((name, path.as_deref()?)))
+        .filter_map(|(name, path)| Some(Field::new(name, &Technical(path.as_deref()?))))
         .collect();
     record(
         &Entry::new(Priority::Info, &COMPOSITOR_CLIENT_CHARGING, &machine.said()).with(&charging),
@@ -664,14 +662,15 @@ fn serve<S: session::Screen + 'static>(
 /// where it has one, and each monitor of `outputs` -- its name and its size
 /// -- in fields of their own, which a reader picks the entry by.
 fn say_serving(serving: &str, socket: Option<&str>, outputs: &[(String, String)]) {
-    let fields: Vec<(FieldName, &str)> = socket
-        .map(|name| (SOCKET, name))
+    let fields: Vec<Field> = socket
+        .map(|name| Field::new(SOCKET, &Technical(name)))
         .into_iter()
-        .chain(
-            outputs
-                .iter()
-                .flat_map(|(name, size)| [(OUTPUT, name.as_str()), (OUTPUT_SIZE, size.as_str())]),
-        )
+        .chain(outputs.iter().flat_map(|(name, size)| {
+            [
+                Field::new(OUTPUT, &Technical(name)),
+                Field::new(OUTPUT_SIZE, &Technical(size)),
+            ]
+        }))
         .collect();
     record(&Entry::new(Priority::Info, &COMPOSITOR_SERVING, serving).with(&fields));
 }
@@ -938,13 +937,10 @@ fn asked(
     runtime: Option<OsString>,
 ) -> Result<Asked, Error> {
     let mut arguments = arguments.peekable();
-    // A test's asks first, each once and in this order.
+    // A test's ask first, once.
     let tested = Tested {
         check: arguments
             .next_if(|argument| argument == "--check-every-frame")
-            .is_some(),
-        records: arguments
-            .next_if(|argument| argument == "--frame-records")
             .is_some(),
     };
     let screen = if arguments
@@ -1049,7 +1045,6 @@ fn runtime_directory(runtime: Option<OsString>) -> Result<PathBuf, Error> {
 fn unread(argument: &str) -> Error {
     let known = [
         "--check-every-frame",
-        "--frame-records",
         "--headless",
         "--device",
         "--bus",
@@ -1105,26 +1100,15 @@ mod tests {
 
     /// Verifies: the coordinator's ruling of 2026-12-27 (no signal turns
     /// work on). Technique: decision table. Oracle: the ruling -- a test's
-    /// asks come first, each once and in their order, and only there.
+    /// ask comes first, once, and only there.
     #[test]
-    fn a_test_asks_the_check_and_the_records_by_the_first_words_alone() {
+    fn a_test_asks_the_check_by_the_first_word_alone() {
         let tested = |arguments: &[&str]| read(arguments).ok().map(|asked| asked.tested);
         assert_eq!(tested(&["--headless"]), Some(Tested::default()));
         assert_eq!(
-            tested(&["--check-every-frame", "--frame-records", "--headless"]),
-            Some(Tested {
-                check: true,
-                records: true
-            })
+            tested(&["--check-every-frame", "--headless"]),
+            Some(Tested { check: true })
         );
-        assert_eq!(
-            tested(&["--frame-records", "--headless"]),
-            Some(Tested {
-                check: false,
-                records: true
-            })
-        );
-        assert!(read(&["--frame-records", "--check-every-frame"]).is_err());
         assert!(read(&["--headless", "--check-every-frame"]).is_err());
         assert!(read(&["--check-every-frame", "--check-every-frame"]).is_err());
     }
@@ -1307,10 +1291,10 @@ mod tests {
             (&["--headless", "word"][..], "unexpected argument \"word\""),
             (
                 &["--window"][..],
-                "unknown argument \"--window\"; known: --check-every-frame, --frame-records, \
-                 --headless, --device PATH, --bus ADDRESS, --session-target UNIT, \
-                 --state DIRECTORY, --administrator-key CHORD, --blank-after SECONDS, \
-                 --kiosk, --greeter, --drawing PATH",
+                "unknown argument \"--window\"; known: --check-every-frame, --headless, \
+                 --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
+                 --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, \
+                 --drawing PATH",
             ),
         ] {
             assert_eq!(refused(arguments), said, "{arguments:?}");

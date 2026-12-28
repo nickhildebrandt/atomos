@@ -39,8 +39,8 @@ use atomos_compositor::time::now_us;
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_FRAME_RECORDS, COMPOSITOR_MONITORS_LAID_OUT, COMPOSITOR_SCREEN_FAILURE,
-    COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
+    COMPOSITOR_MONITORS_LAID_OUT, COMPOSITOR_SCREEN_FAILURE, COMPOSITOR_SCREEN_ON,
+    COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
 };
 use atomos_monotonic::Monotonic;
 use atomos_testkit::timeout::Timeout;
@@ -1161,14 +1161,9 @@ fn a_frame_on_its_way_as_its_monitor_goes_is_never_taken_for_a_frame_of_the_moni
     world.session.set_debug_detail(false);
     let records: Vec<atomos_compositor_interface::frame_record::Record> = world
         .session
-        .take_said()
+        .take_frame_records()
         .into_iter()
-        .filter(|(priority, message, _)| {
-            *priority == Priority::Debug && message.name == COMPOSITOR_FRAME_RECORDS.name
-        })
-        .flat_map(|(_, _, line)| {
-            atomos_compositor_interface::frame_record::read(&line).expect("records")
-        })
+        .flat_map(|lines| atomos_compositor_interface::frame_record::read(&lines).expect("records"))
         .filter(|record| record.output == 1 && record.submit_us.is_some())
         .collect();
     let (before, after): (Vec<_>, Vec<_>) = records

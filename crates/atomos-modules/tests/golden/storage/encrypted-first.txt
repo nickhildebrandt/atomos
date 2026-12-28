@@ -1468,8 +1468,9 @@ RuntimeDirectoryPreserve=yes
 X-AtomosExposure=2.0
 == /etc/systemd/system/zfs.target.wants/zfs-zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
 == /etc/tmpfiles.d/atomos-state.conf  file, 0644, 0:0
-# Written by atomos: each place a service keeps state in its owner's, though the service has not started (decision 0094).
+# Written by atomos: each place a service keeps state in its owner's, though the service has not started (decision 0094); the diagnostic record's directory in the journal's, where a pool is (decision 0352).
 # Changes here are replaced on the next build; change the configuration instead.
+R /var/log/journal/%m.atomos-record
 d /var/lib/systemd/timers 0755 root root -
 d /var/lib/systemd/timesync 0755 atomos-time atomos-time -
 == /srv  directory, 0755, 0:0

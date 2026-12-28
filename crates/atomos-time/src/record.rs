@@ -17,6 +17,7 @@
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{CLOCK_STATUS_SET, CLOCK_STEPPED};
 
@@ -136,7 +137,7 @@ impl Record {
             Self::Now(leap) => (STATUS, format!("the clock is now {}", Request::Leap(leap))),
         };
         let value = self.value();
-        let fields = [(field, value.as_str())];
+        let fields = [Field::new(field, &Technical(&value))];
         journal.record(&Entry::new(self.priority(), self.message(), &text).with(&fields));
     }
 

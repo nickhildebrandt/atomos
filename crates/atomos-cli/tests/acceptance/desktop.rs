@@ -186,27 +186,46 @@ pub(crate) fn a_desktop_machine_on(
 /// by its damage against it drawn whole (`atomos_compositor`'s `Tested`).
 pub(crate) const CHECK_EVERY_FRAME: &str = "--check-every-frame";
 
-/// The compositor's word of a test that asks it to say each frame's record,
-/// each client's end and whom its frames are for at debug priority, until
-/// systemd's `DEBUG_INVOCATION` takes its place (roadmap M7.73).
-pub(crate) const FRAME_RECORDS: &str = "--frame-records";
+/// The words `journalctl` reads the diagnostic record by: journald's
+/// namespace the debug entries of a machine whose image raises their
+/// detail go to (decision 0352), the compositor's frames' records and its
+/// attribution of frames among them.
+pub(crate) const DIAGNOSTIC_RECORD: &str = "--namespace=atomos-record";
 
-/// [`a_desktop_machine`], its session's compositor asked `asked` -- of
-/// [`CHECK_EVERY_FRAME`] and [`FRAME_RECORDS`] -- at every start, by a
-/// drop-in its test image lays ([`asked_of_the_compositor`]): never by a
-/// signal while it runs, and never by the shipped unit (the coordinator's
-/// ruling of 2026-12-27, D-20261224-1421).
-pub(crate) fn a_desktop_machine_asking(at: &Path, asked: &[&str]) -> PoweredOn<DesktopMachine> {
-    a_desktop_machine_showing_asking(at, machine::Display::Vga, asked)
+/// The image's `diagnostics` block that raises the desktop's detail until a
+/// month on (decision 0352): its compositor says each frame's record, each
+/// client's end and whom its frames are for at debug priority, from every
+/// start -- asked by the image, never by a word of the compositor's own.
+fn the_desktop_raised() -> String {
+    format!(
+        "diagnostics:\n  debug: [desktop]\n  expires: {}\n",
+        atomos_vault::administrator::Day::of(std::time::SystemTime::now()).days_later(30)
+    )
 }
 
-/// [`a_desktop_machine_asking`], its screen on `display`.
-pub(crate) fn a_desktop_machine_showing_asking(
+/// [`a_desktop_machine`], its session's compositor asked `asked` -- of
+/// [`CHECK_EVERY_FRAME`] -- at every start, by a drop-in its test image
+/// lays ([`asked_of_the_compositor`]): never by a signal while it runs, and
+/// never by the shipped unit (the coordinator's ruling of 2026-12-27,
+/// D-20261224-1421).
+pub(crate) fn a_desktop_machine_asking(at: &Path, asked: &[&str]) -> PoweredOn<DesktopMachine> {
+    let key = a_desktop_built_laying(at, ("", ""), &[asked_of_the_compositor(asked)]);
+    a_desktop_started_showing(
+        at,
+        at,
+        (machine::Display::Vga, Vec::new()),
+        None,
+        (key, PROCESSORS),
+    )
+}
+
+/// [`a_desktop_machine`], the desktop's detail raised by its image
+/// ([`the_desktop_raised`]), its screen on `display`.
+pub(crate) fn a_desktop_machine_raised(
     at: &Path,
     display: machine::Display,
-    asked: &[&str],
 ) -> PoweredOn<DesktopMachine> {
-    let key = a_desktop_built_laying(at, "", &[asked_of_the_compositor(asked)]);
+    let key = a_desktop_built_laying(at, ("", &the_desktop_raised()), &[]);
     a_desktop_started_showing(at, at, (display, Vec::new()), None, (key, PROCESSORS))
 }
 
@@ -245,19 +264,24 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
 /// applications beside its person: `"  applications: [calculator]\n"`, or
 /// nothing for every application.
 pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
-    a_desktop_built_of(at, choice, &["socat"], BOUNDED_LOCALE, &[])
+    a_desktop_built_of(at, (choice, ""), &["socat"], BOUNDED_LOCALE, &[])
 }
 
-/// [`a_desktop_built_choosing`], its test image laying `laid` over its root
-/// at boot where there is anything to lay ([`laying`]).
-pub(crate) fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
-    a_desktop_built_of(at, choice, &["socat"], BOUNDED_LOCALE, laid)
+/// [`a_desktop_built_choosing`], its machine's file given the blocks
+/// `beside`, its test image laying `laid` over its root at boot where there
+/// is anything to lay ([`laying`]).
+pub(crate) fn a_desktop_built_laying(
+    at: &Path,
+    (choice, beside): (&str, &str),
+    laid: &[Laid],
+) -> PathBuf {
+    a_desktop_built_of(at, (choice, beside), &["socat"], BOUNDED_LOCALE, laid)
 }
 
 /// [`a_desktop_built`], with `packages` installed: the configuration's
 /// own list, `socat` among them for the tests' hostile clients.
 pub(crate) fn a_desktop_built_with(at: &Path, packages: &[&str]) -> PathBuf {
-    a_desktop_built_of(at, "", packages, BOUNDED_LOCALE, &[])
+    a_desktop_built_of(at, ("", ""), packages, BOUNDED_LOCALE, &[])
 }
 
 /// The locale the bounded fixture writes.
@@ -266,16 +290,17 @@ const BOUNDED_LOCALE: &str = "C.UTF-8";
 /// [`a_desktop_built`], its locale `locale` in place of the bounded
 /// fixture's: the language its person's session speaks.
 pub(crate) fn a_desktop_built_in(at: &Path, locale: &str) -> PathBuf {
-    a_desktop_built_of(at, "", &["socat"], locale, &[])
+    a_desktop_built_of(at, ("", ""), &["socat"], locale, &[])
 }
 
 /// [`a_desktop_built`], its desktop block saying `choice` of its
-/// applications, with `packages` installed, its locale `locale`, and its
-/// test image laying `laid` over its root at boot where there is anything
-/// to lay ([`laying`]).
+/// applications, its machine's file given the blocks `beside`, with
+/// `packages` installed, its locale `locale`, and its test image laying
+/// `laid` over its root at boot where there is anything to lay
+/// ([`laying`]).
 fn a_desktop_built_of(
     at: &Path,
-    choice: &str,
+    (choice, beside): (&str, &str),
     packages: &[&str],
     locale: &str,
     laid: &[Laid],
@@ -288,7 +313,7 @@ fn a_desktop_built_of(
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = a_desktop_project_with(at, &public, choice, packages, locale);
+    let configuration = a_desktop_project_with(at, &public, (choice, beside), packages, locale);
     signing_keys(&at.join("keys"));
     build_from(at, &configuration.display().to_string());
     its_raw_disk(at);
@@ -302,15 +327,16 @@ fn a_desktop_built_of(
 /// by the key `public`, its desktop block saying `choice` of its
 /// applications, looked up by nobody: the machine's file to build.
 pub(crate) fn a_desktop_project(at: &Path, public: &str, choice: &str) -> PathBuf {
-    a_desktop_project_with(at, public, choice, &["socat"], BOUNDED_LOCALE)
+    a_desktop_project_with(at, public, (choice, ""), &["socat"], BOUNDED_LOCALE)
 }
 
-/// [`a_desktop_project`], with `packages` installed and its locale
-/// `locale` in place of the bounded fixture's.
+/// [`a_desktop_project`], the blocks `beside` after the rest, with
+/// `packages` installed and its locale `locale` in place of the bounded
+/// fixture's.
 fn a_desktop_project_with(
     at: &Path,
     public: &str,
-    choice: &str,
+    (choice, beside): (&str, &str),
     packages: &[&str],
     locale: &str,
 ) -> PathBuf {
@@ -324,7 +350,7 @@ fn a_desktop_project_with(
         // reads the fixture's own text alone.
         let localised = fixture.replace(&written, &format!("locale: {locale}"));
         format!(
-            "{}\ndesktop:\n  users: [ada]\n{choice}packages: [{}]\n{SLEEPS}",
+            "{}\ndesktop:\n  users: [ada]\n{choice}packages: [{}]\n{SLEEPS}{beside}",
             edited(&localised, EXAMPLE_KEY, public.trim()),
             packages.join(", ")
         )

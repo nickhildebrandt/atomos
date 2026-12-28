@@ -675,11 +675,15 @@ pub(crate) fn say(priority: Priority, message: &str) {
             .write(true)
             .open("/dev/kmsg")
             // One write is one record; the number before it its priority.
-            .and_then(|mut log| log.write_all(priority.kernel_log_record(line).as_bytes()))
+            .and_then(|mut log| {
+                log.write_all(
+                    atomos_journal::entry::Entry::kernel_record(priority, line).as_bytes(),
+                )
+            })
             .is_ok();
     if logged
         && boot::echoed(
-            priority.level(),
+            priority,
             &std::fs::read_to_string("/proc/sys/kernel/printk").unwrap_or_default(),
         )
     {
@@ -1467,15 +1471,13 @@ mod tests {
         spoken(super::as_a_program(arguments, framebuffer, sealing)).0
     }
 
-    /// `answer` as status, priority and text, and the name of its message:
-    /// an entry that says nothing as `Debug` and no name.
+    /// `answer` as status, priority and text, and the name of its message,
+    /// where it says something.
     fn spoken(
         (status, said): (i32, Option<(Priority, &'static Message, String)>),
     ) -> ((i32, Priority, String), &'static str) {
-        match said {
-            Some((priority, message, text)) => ((status, priority, text), message.name),
-            None => ((status, Priority::Debug, String::new()), ""),
-        }
+        let (priority, message, text) = said.expect("an answer that says something");
+        ((status, priority, text), message.name)
     }
 
     #[test]
@@ -1805,10 +1807,8 @@ mod tests {
         // The key in place: nothing said -- the unit stops only as the
         // machine does.
         std::fs::write(at("ssh_host_ed25519_key"), "key").expect("written");
-        assert_eq!(
-            spoken(super::as_a_program(&opened, fb, &places)),
-            ((0, Priority::Debug, String::new()), "")
-        );
+        let (status, said) = super::as_a_program(&opened, fb, &places);
+        assert_eq!((status, said.is_none()), (0, true), "nothing said");
     }
 
     #[test]

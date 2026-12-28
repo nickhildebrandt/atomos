@@ -337,7 +337,7 @@ impl<'t> AskedAgain<'t> {
             let why = atomos_error::said(why);
             let line = format!("{why}; asked again after {step:?}");
             self.told.say(
-                atomos_journal::Priority::Debug,
+                atomos_journal::Priority::Info,
                 &atomos_journal::message::pools::POOL_ASKED_AGAIN,
                 line,
             );
@@ -520,7 +520,7 @@ mod tests {
         assert_eq!(
             told.lines(),
             [(
-                atomos_journal::Priority::Debug,
+                atomos_journal::Priority::Info,
                 &atomos_journal::message::pools::POOL_ASKED_AGAIN,
                 "letting go of the pool data: pool is busy; asked again after 10ms".to_owned()
             )]

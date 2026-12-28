@@ -15,7 +15,8 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use atomos_journal::{Recorded, Recording, Sending};
+use atomos_journal::detail::Detail;
+use atomos_journal::{Detailed, Recorded, Recording, Sending};
 use atomos_json::Value;
 use atomos_login::caller::Caller;
 use atomos_login::protocol;
@@ -124,6 +125,9 @@ pub(crate) struct Made {
     pub(crate) silent_within: Duration,
     pub(crate) refuse: bool,
     pub(crate) attempts_in_missing_directory: bool,
+    /// How much the daemon says: normal, as a machine's, or debug, as one
+    /// whose image raises its detail (decision 0352).
+    pub(crate) detail: Detail,
 }
 
 impl Default for Made {
@@ -135,6 +139,7 @@ impl Default for Made {
             silent_within: Timeout::Answer.duration(),
             refuse: false,
             attempts_in_missing_directory: false,
+            detail: Detail::Normal,
         }
     }
 }
@@ -216,7 +221,10 @@ impl Bed {
             }),
             served: AtomicUsize::new(0),
             running: Arc::default(),
-            journal: Mutex::new(Box::new(Sending(sender))),
+            journal: Mutex::new(Box::new(Detailed {
+                journal: Sending(sender),
+                detail: made.detail,
+            })),
         });
         let listener = UnixListener::bind(&socket).expect("bound");
         listener.set_nonblocking(true).expect("made not to wait");

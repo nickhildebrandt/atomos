@@ -662,6 +662,22 @@ entries! {
     /// escrow on its disk.
     UNBUILT_KEY_ESCROW = "unbuilt-key-escrow", Unbuilt, Operational, Configuration, None,
         "A backup opens with the key of the installation that made it alone";
+    /// A machine whose image raises the detail of its components (decision
+    /// 0352): their programs say what whoever looks for a fault needs, more
+    /// of what the machine's people do among it, until the day it expires.
+    DIAGNOSTIC_DETAIL_RAISED = "diagnostic-detail-raised", Security, Operational, Configuration, None,
+        "The machine says its components' detail at debug";
+    /// A machine whose image's raised detail has expired (decision 0352):
+    /// the machine says its programs' detail at normal again by itself,
+    /// and a build of the file is refused until the block goes or moves on.
+    DIAGNOSTIC_DETAIL_PAST_ITS_DATE = "diagnostic-detail-past-its-date", Security, Operational, Configuration, None,
+        "The image's raised detail is past the day it expires";
+    /// A machine whose image raises `system`'s detail, whose main journal's
+    /// largest room no longer holds the security evidence's days beside
+    /// the service manager's and the kernel's debug (decision 0352,
+    /// measurement 0351 §4).
+    DIAGNOSTIC_DETAIL_CROWDS_THE_JOURNAL = "diagnostic-detail-crowds-the-journal", Security, Operational, Configuration, None,
+        "Raised detail leaves the journal fewer days than the security evidence's";
     /// A machine of a project that names a telemetry receiver, which does
     /// not ship its journal to it: no vault opened at boot to give the
     /// shipper its certificate, or a class's device (roadmap M7.5), until
@@ -1604,6 +1620,12 @@ pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
             )
             .chain(crate::coverage::findings(config))
             .chain(crate::observation::of_services(config))
+            .chain(crate::schema::diagnostics::raised(config))
+            .chain(crate::schema::diagnostics::crowds_the_journal(config))
+            .chain(crate::schema::diagnostics::past_its_date(
+                config,
+                atomos_vault::administrator::Day::of(std::time::SystemTime::now()),
+            ))
             .collect(),
     )
 }

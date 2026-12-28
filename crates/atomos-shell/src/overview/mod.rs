@@ -33,7 +33,9 @@ mod imp;
 
 use atomos_gettext::filled;
 use atomos_journal::Priority;
-use atomos_journal::message::shell::{SHELL_APP_NOT_STARTED, SHELL_OVERVIEW_SEARCH_ENTERED};
+use atomos_journal::entry::FieldName;
+use atomos_journal::field::Field;
+use atomos_journal::message::shell::SHELL_APP_NOT_STARTED;
 use atomos_shell_model::desktop::Area;
 use atomos_shell_model::overview;
 use glib::subclass::prelude::*;
@@ -52,6 +54,16 @@ use crate::state::State;
 /// The space between the dash and a launch that failed, said above it, in
 /// logical pixels.
 pub const LAUNCH_FAILURE_SPACING: i32 = 12;
+
+/// The debug line of Return pressed in the overview's search, a line of no
+/// catalogue's message (decision 0352): how many characters the search held
+/// then is its field ([`SEARCH_CHARACTERS`]), never which. A typist's
+/// letters lost as the overview opened show as fewer characters than were
+/// typed (the hardware harness's typed-at-once reads it).
+pub const SEARCH_ENTERED: &str = "Return pressed in the overview's search";
+
+/// How many characters the overview's search held as Return was pressed.
+pub const SEARCH_CHARACTERS: FieldName = FieldName::new("ATOMOS_SEARCH_CHARACTERS");
 
 glib::wrapper! {
     /// The overview's window.
@@ -217,14 +229,10 @@ impl Overview {
     pub fn enter(&self) {
         // How much arrived of what was typed, a number and never the text
         // (the hardware harness's typed-at-once reads it).
-        atomos_journal::say(
-            Priority::Debug,
-            &SHELL_OVERVIEW_SEARCH_ENTERED,
-            format!(
-                "Return pressed in the overview's search, which held {} character(s)",
-                self.search().text().chars().count()
-            ),
-        );
+        let held = self.search().text().chars().count();
+        atomos_journal::debug(SEARCH_ENTERED, || {
+            vec![Field::new(SEARCH_CHARACTERS, &held)]
+        });
         let state = self.state();
         if state.results().n_items() == 0 && state.provided().answering() {
             self.imp()
