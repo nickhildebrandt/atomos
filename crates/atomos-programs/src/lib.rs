@@ -842,16 +842,23 @@ mod tests {
     }
 
     /// Requirement: every image carries the init, the time service
-    /// (decision 0207), atomos Setup's install program (roadmap M8.29) and
-    /// the power service (roadmap M12.104), whatever its configuration,
-    /// each a program of the crate's own list that an image carries.
-    /// Technique: one case a program. Oracle: the four programs, by name.
+    /// (decision 0207), atomos Setup's install program (roadmap M8.29), the
+    /// power service (roadmap M12.104) and the health watch (roadmap
+    /// M7.16), whatever its configuration, each a program of the crate's own
+    /// list that an image carries. Technique: one case a program. Oracle:
+    /// the five programs, by name.
     #[test]
-    fn every_image_carries_the_init_time_setup_and_power_of_the_list() {
+    fn every_image_carries_the_init_time_setup_power_and_health_of_the_list() {
         let every = every_image();
         assert_eq!(
             every.map(|carried| carried.name),
-            ["atomos-init", "atomos-time", "atomos-setup", "atomos-power"]
+            [
+                "atomos-init",
+                "atomos-time",
+                "atomos-setup",
+                "atomos-power",
+                "atomos-node-health"
+            ]
         );
         for carried in every {
             assert_eq!(program(carried.name), Some(carried), "{carried:?}");
