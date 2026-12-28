@@ -2,7 +2,7 @@
 
 //! The processes of a coverage run that ended inside a call, each evaluated
 //! alone and set apart (CONTRIBUTING.md §7, measurement 0180), as
-//! `cargo xtask conservation`, which the coverage stage starts.
+//! `cargo xtask __conservation`, which the coverage stage starts.
 //!
 //! A program built with `-C instrument-coverage` counts a function's regions
 //! with as few counters as flow conservation allows: rustc places a counter

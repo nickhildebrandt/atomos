@@ -129,11 +129,12 @@ impl Project {
         String::from_utf8_lossy(&said.stdout).trim().to_owned()
     }
 
-    /// `cargo xtask release <arguments>` in the repository, with
-    /// `environment` beside the test's.
-    fn release(&self, arguments: &[&OsStr], environment: &[(&str, &OsStr)]) -> Answered {
+    /// `cargo xtask <arguments>` in the repository -- `release build`,
+    /// `release verify`, or the units' `__release request` and `__release
+    /// sign` -- with `environment` beside the test's.
+    fn xtask(&self, arguments: &[&OsStr], environment: &[(&str, &OsStr)]) -> Answered {
         let mut run = Run::new(PROGRAM)
-            .args(std::iter::once(OsStr::new("release")).chain(arguments.iter().copied()))
+            .args(arguments)
             .current_dir(self.root())
             .timeout(Timeout::Build);
         for (name, value) in environment {
@@ -157,15 +158,16 @@ impl Project {
             &[]
         };
         let words: Vec<&OsStr> = [
+            OsStr::new("release"),
             OsStr::new("build"),
             OsStr::new("--environment"),
             OsStr::new(environment),
         ]
         .into_iter()
         .chain(tested.iter().copied())
-        .chain([OsStr::new("main"), builds.as_os_str()])
+        .chain([OsStr::new("--into"), builds.as_os_str(), OsStr::new("main")])
         .collect();
-        self.release(
+        self.xtask(
             &words,
             &[
                 ("RUSTFLAGS", OsStr::new("--cfg=inherited")),
@@ -337,9 +339,10 @@ fn the_changed_surroundings_reach_the_build_each_of_them_and_its_difference_is_n
         "{surroundings:?}"
     );
     readable_as_released(&changed.join(&commit));
-    let said = fixture.release(
+    let said = fixture.xtask(
         &[
-            OsStr::new("compare"),
+            OsStr::new("release"),
+            OsStr::new("verify"),
             reference.join(&commit).as_os_str(),
             changed.join(&commit).as_os_str(),
         ],
@@ -369,8 +372,13 @@ fn two_builds_of_the_same_bytes_agree_wherever_they_ran() {
     let (first, second) = (first.join(&commit), second.join(&commit));
     assert_eq!(statement(&first).builder(), statement(&second).builder());
     for (one, other) in [(&first, &second), (&second, &first)] {
-        let said = fixture.release(
-            &[OsStr::new("compare"), one.as_os_str(), other.as_os_str()],
+        let said = fixture.xtask(
+            &[
+                OsStr::new("release"),
+                OsStr::new("verify"),
+                one.as_os_str(),
+                other.as_os_str(),
+            ],
             &[],
         );
         assert_eq!(said.status, Some(0), "{}", said.errors);
@@ -413,13 +421,15 @@ fn a_build_that_fails_or_leaves_no_artefact_s_name_leaves_no_release() {
     let fixture = Project::new("same");
     let said = fixture.build("reference", &fixture.path("builds")).status;
     assert_eq!(said, Some(0));
-    let said = fixture.release(
+    let said = fixture.xtask(
         &[
+            OsStr::new("release"),
             OsStr::new("build"),
             OsStr::new("--tested-by"),
             OsStr::new(RUN),
-            OsStr::new("no-such-revision"),
+            OsStr::new("--into"),
             fixture.path("builds").as_os_str(),
+            OsStr::new("no-such-revision"),
         ],
         &[],
     );
@@ -435,6 +445,7 @@ fn a_build_that_fails_or_leaves_no_artefact_s_name_leaves_no_release() {
     let earlier = |environment: &str| {
         let builds = fixture.path(environment);
         let mut words = vec![
+            OsStr::new("release"),
             OsStr::new("build"),
             OsStr::new("--environment"),
             OsStr::new(environment),
@@ -442,8 +453,12 @@ fn a_build_that_fails_or_leaves_no_artefact_s_name_leaves_no_release() {
         if environment == "reference" {
             words.extend([OsStr::new("--tested-by"), OsStr::new(RUN)]);
         }
-        words.extend([OsStr::new(tested.as_str()), builds.as_os_str()]);
-        fixture.release(&words, &[])
+        words.extend([
+            OsStr::new("--into"),
+            builds.as_os_str(),
+            OsStr::new(tested.as_str()),
+        ]);
+        fixture.xtask(&words, &[])
     };
     let said = earlier("reference");
     assert_eq!(said.status, Some(1));
@@ -481,9 +496,10 @@ fn diffoscope_s_report_on_the_first_difference_is_kept_or_its_absence_said() {
     fs::create_dir_all(&tools).expect("made");
     let evidence = fixture.path("evidence");
     let compare = |path: &Path| {
-        fixture.release(
+        fixture.xtask(
             &[
-                OsStr::new("compare"),
+                OsStr::new("release"),
+                OsStr::new("verify"),
                 OsStr::new("--evidence"),
                 evidence.as_os_str(),
                 first.as_os_str(),
@@ -551,9 +567,10 @@ fn diffoscope_s_report_on_the_first_difference_is_kept_or_its_absence_said() {
             .starts_with("surroundings.txt differs: "),
     );
     // Where the evidence cannot be kept, the refusal says so and stands.
-    let said = fixture.release(
+    let said = fixture.xtask(
         &[
-            OsStr::new("compare"),
+            OsStr::new("release"),
+            OsStr::new("verify"),
             OsStr::new("--evidence"),
             first.join("SHA256SUMS").join("evidence").as_os_str(),
             first.as_os_str(),
@@ -594,9 +611,10 @@ fn an_artefact_one_build_alone_made_is_refused_and_no_diffoscope_is_asked() {
     fs::write(&sums, kept).expect("written");
     fs::remove_file(second.join("surroundings.txt")).expect("removed");
     let evidence = fixture.path("evidence");
-    let said = fixture.release(
+    let said = fixture.xtask(
         &[
-            OsStr::new("compare"),
+            OsStr::new("release"),
+            OsStr::new("verify"),
             OsStr::new("--evidence"),
             evidence.as_os_str(),
             first.as_os_str(),
@@ -637,8 +655,9 @@ fn a_lane_that_cannot_sum_the_statement_writes_no_checks_and_hands_nothing_over(
         std::os::unix::fs::symlink(found, tools.join(program)).expect("linked");
     }
     let exchange = fixture.path("exchange");
-    let said = fixture.release(
+    let said = fixture.xtask(
         &[
+            OsStr::new("__release"),
             OsStr::new("request"),
             OsStr::new("main"),
             build.as_os_str(),
@@ -665,8 +684,9 @@ fn an_attested_release_build_is_held_while_its_release_set_is_no_root() {
     let fixture = Project::new("same");
     let commit = fixture.git(&["rev-parse", "HEAD"]);
     let build = release_build(&fixture);
-    let said = fixture.release(
+    let said = fixture.xtask(
         &[
+            OsStr::new("__release"),
             OsStr::new("request"),
             OsStr::new("--keys"),
             fixture.path("keys").as_os_str(),
@@ -684,8 +704,9 @@ fn an_attested_release_build_is_held_while_its_release_set_is_no_root() {
         "{}",
         said.errors
     );
-    let said = fixture.release(
+    let said = fixture.xtask(
         &[
+            OsStr::new("__release"),
             OsStr::new("request"),
             OsStr::new("main"),
             fixture.path("nowhere").as_os_str(),
@@ -707,11 +728,18 @@ fn the_signer_runs_only_as_its_unit_and_signs_nothing_without_a_request() {
     let exchange = fixture.path("exchange");
     fs::create_dir_all(&exchange).expect("made");
     let sign = |environment: &[(&str, &OsStr)]| {
-        fixture.release(&[OsStr::new("sign"), exchange.as_os_str()], environment)
+        fixture.xtask(
+            &[
+                OsStr::new("__release"),
+                OsStr::new("sign"),
+                exchange.as_os_str(),
+            ],
+            environment,
+        )
     };
     let unopened = Run::new(PROGRAM)
         .args([
-            OsStr::new("release"),
+            OsStr::new("__release"),
             OsStr::new("sign"),
             exchange.as_os_str(),
         ])
@@ -734,13 +762,33 @@ fn the_signer_runs_only_as_its_unit_and_signs_nothing_without_a_request() {
         "{}",
         said.errors
     );
-    let said = fixture.release(&[OsStr::new("publish")], &[]);
-    assert_eq!(said.status, Some(3));
-    assert!(
-        said.errors
-            .contains("release takes build, compare, request or sign, not publish")
+    // A command of no such name, and a former one: refused at the usage
+    // status, nothing on standard output, the help pointed to; the former
+    // as any unknown word (decision 0082).
+    for (words, said_too) in [
+        (["release", "publish"], "Try 'cargo xtask release --help'"),
+        (["release", "sign"], "Try 'cargo xtask release --help'"),
+        (["release", "compare"], "unknown command 'compare'"),
+    ] {
+        let said = fixture.xtask(&words.map(OsStr::new), &[]);
+        assert_eq!(said.status, Some(3), "{words:?}: {}", said.errors);
+        assert!(said.errors.contains(said_too), "{words:?}: {}", said.errors);
+        assert_eq!(said.output, "");
+    }
+    // The release VM's build names the run that tested it: said by the
+    // command, at the usage status.
+    let said = fixture.xtask(
+        &["release", "build", "--into", "builds", "main"].map(OsStr::new),
+        &[],
     );
-    assert_eq!(said.output, "");
+    assert_eq!(said.status, Some(3), "{}", said.errors);
+    assert!(
+        said.errors.contains(
+            "cargo xtask release build: the release VM's build names the stage-3 run that tested it"
+        ),
+        "{}",
+        said.errors
+    );
 }
 
 /// A hybrid key of the test's own, made with openssl: its private halves in
@@ -881,7 +929,7 @@ fn an_attested_release_build_is_signed_by_the_signer_and_verified_by_the_lane() 
     let lane = started(
         &fixture,
         &[
-            OsStr::new("release"),
+            OsStr::new("__release"),
             OsStr::new("request"),
             OsStr::new("--keys"),
             keys.as_os_str(),
@@ -891,8 +939,12 @@ fn an_attested_release_build_is_signed_by_the_signer_and_verified_by_the_lane() 
         ],
     );
     awaited(&exchange.join("request"));
-    let said = fixture.release(
-        &[OsStr::new("sign"), exchange.as_os_str()],
+    let said = fixture.xtask(
+        &[
+            OsStr::new("__release"),
+            OsStr::new("sign"),
+            exchange.as_os_str(),
+        ],
         &[("CREDENTIALS_DIRECTORY", credentials.as_os_str())],
     );
     assert_eq!(said.status, Some(0), "{}", said.errors);
@@ -928,8 +980,12 @@ fn a_signer_that_cannot_start_openssl_refuses_and_says_so() {
     }
     let nothing = fixture.path("nothing");
     fs::create_dir_all(&nothing).expect("made");
-    let said = fixture.release(
-        &[OsStr::new("sign"), exchange.as_os_str()],
+    let said = fixture.xtask(
+        &[
+            OsStr::new("__release"),
+            OsStr::new("sign"),
+            exchange.as_os_str(),
+        ],
         &[
             ("CREDENTIALS_DIRECTORY", credentials.as_os_str()),
             ("PATH", nothing.as_os_str()),
@@ -957,11 +1013,19 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     let elsewhere = fixture.path("elsewhere");
     fs::create_dir_all(&elsewhere).expect("made");
     for arguments in [
-        vec!["build", "--tested-by", RUN, "main", "builds"],
-        vec!["request", "main", "build", "exchange"],
+        vec![
+            "release",
+            "build",
+            "--tested-by",
+            RUN,
+            "--into",
+            "builds",
+            "main",
+        ],
+        vec!["__release", "request", "main", "build", "exchange"],
     ] {
         let said = Run::new(PROGRAM)
-            .args(std::iter::once("release").chain(arguments.iter().copied()))
+            .args(&arguments)
             .current_dir(&elsewhere)
             .timeout(Timeout::Answer)
             .output()
@@ -987,8 +1051,9 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
 
     rooted(&fixture);
     let build = release_build(&fixture);
-    let said = fixture.release(
+    let said = fixture.xtask(
         &[
+            OsStr::new("__release"),
             OsStr::new("request"),
             OsStr::new("main"),
             build.as_os_str(),
@@ -1011,8 +1076,12 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
         fs::set_permissions(&exchange, permissions).expect("its mode set");
     };
     mode(0o555);
-    let said = fixture.release(
-        &[OsStr::new("sign"), exchange.as_os_str()],
+    let said = fixture.xtask(
+        &[
+            OsStr::new("__release"),
+            OsStr::new("sign"),
+            exchange.as_os_str(),
+        ],
         &[("CREDENTIALS_DIRECTORY", fixture.path("nothing").as_os_str())],
     );
     mode(0o755);
@@ -1037,12 +1106,19 @@ fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
         "{}",
         said.errors
     );
+}
 
-    // A build's directory that is not there is refused as unread.
+#[test]
+fn a_build_s_directory_that_is_not_there_is_refused_as_unread() {
+    // The comparison's own failure: one of the two builds' directories
+    // holds no list to read.
+    let fixture = Project::new("same");
+    let build = release_build(&fixture);
     let missing = fixture.path("no-such-build");
-    let said = fixture.release(
+    let said = fixture.xtask(
         &[
-            OsStr::new("compare"),
+            OsStr::new("release"),
+            OsStr::new("verify"),
             missing.as_os_str(),
             build.as_os_str(),
         ],
@@ -1073,8 +1149,9 @@ fn a_build_asked_to_end_ends_its_own_build_with_it() {
             OsStr::new("build"),
             OsStr::new("--tested-by"),
             OsStr::new(RUN),
-            OsStr::new("main"),
+            OsStr::new("--into"),
             builds.as_os_str(),
+            OsStr::new("main"),
         ],
     );
     let pids = builds.join(format!("{commit}.work/pids"));

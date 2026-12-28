@@ -128,13 +128,13 @@ pub(crate) fn build(
 }
 
 /// What Vale reads of the terminology of the manual in `source`, each file
-/// by its path in the manual, as `cargo xtask generate vocabulary` writes
+/// by its path in the manual, as `cargo xtask file regenerate vocabulary` writes
 /// it where the manual's `.vale.ini` looks for it.
 pub(crate) fn vocabulary(source: &Path) -> Result<Vec<(String, String)>, Error> {
     Ok(terminology::vale(&terms(source)?))
 }
 
-/// `cargo xtask manual check`: every rule of the manual in `source` that
+/// `cargo xtask manual verify`: every rule of the manual in `source` that
 /// a build can hold, as stage 2 runs it, its two builds made in `scratch`:
 /// the second from a copy of the sources at another path, so that nothing
 /// of where they are reaches what is built. `scratch` is within `target`,
@@ -232,7 +232,7 @@ pub(crate) fn check(
     Ok(())
 }
 
-/// `cargo xtask manual links`: every link and anchor of a manual built
+/// `cargo xtask manual verify --pages`: every link and anchor of a manual built
 /// elsewhere, in `directory`, followed as [`check`] follows its own build's
 /// -- every file a page loads or links to there, every fragment to an id on
 /// its page, and nothing loaded from another site: what a copy of the manual

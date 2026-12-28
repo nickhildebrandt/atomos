@@ -42,7 +42,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 /// ([`Fixture::told`]).
 const LEGACY: &str = r#"#!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
-if [ -z "$ATOMOS_CI_DRIVER" ]; then echo "legacy: run through cargo xtask ci" >&2; exit 3; fi
+if [ -z "$ATOMOS_CI_DRIVER" ]; then echo "legacy: run through cargo xtask validate, test or publish" >&2; exit 3; fi
 # What the test asks of its stages, in a file of the repository's: a job
 # is handed none of the caller's ATOMOS_* variables but the run's inputs.
 told="$(dirname "${BASH_SOURCE[0]}")/told"
@@ -534,7 +534,7 @@ fn a_job_reaches_no_bus_and_no_journal_of_the_machine_or_the_person() {
     let (session, session_address) = listening("session");
     fixture.told(&[("BUS", "clippy")]);
     let said = fixture.xtask(
-        &["ci", "clippy"],
+        &["test", "clippy"],
         &[
             ("DBUS_SYSTEM_BUS_ADDRESS", &system_address),
             ("DBUS_SESSION_BUS_ADDRESS", &session_address),
@@ -584,14 +584,14 @@ fn a_job_reaches_no_bus_and_no_journal_of_the_machine_or_the_person() {
 fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     let fixture = Fixture::new(TOOLS);
     fixture.audited();
-    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
+    let said = fixture.xtask(&["test", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     let all = said.all();
     assert!(all.contains("every job ran and passed"), "{all}");
     // Nothing the driver started is left to the reaper.
     assert!(!said.errors.contains("process(es)"), "{said:?}");
     assert!(
-        all.contains("== clippy tier=commit kept=feature strict=0 revision=0123abc"),
+        all.contains("== clippy tier=feature kept=feature strict=0 revision=0123abc"),
         "the stage is handed the run's tier and revision: {all}"
     );
     assert!(all.contains("a line not ended yet, and ended"), "{all}");
@@ -644,7 +644,7 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
 fn a_job_keeps_what_it_leaves_in_its_run_s_directory() {
     let fixture = Fixture::new(TOOLS);
     fixture.told(&[("RUN", "clippy")]);
-    let said = fixture.xtask(&["ci", "clippy"], &[]);
+    let said = fixture.xtask(&["test", "clippy"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     let runs: Vec<PathBuf> = std::fs::read_dir(fixture.directory.path().join("target/ci"))
         .expect("the runs' directory")
@@ -667,7 +667,7 @@ fn on_a_fresh_home_the_times_are_kept_in_the_ci_s_own_state_directory_and_never_
     fixture.told(&[("KEEPS", "clippy")]);
     let said = Said::from(
         fixture
-            .command(&["ci", "clippy"])
+            .command(&["test", "clippy"])
             .current_dir(fixture.root())
             .env_remove("ATOMOS_CI_HISTORY")
             .env_remove("XDG_STATE_HOME")
@@ -727,7 +727,7 @@ fn a_run_s_times_name_the_commit_it_ran_on() {
         "-m",
         "a fixture",
     ]);
-    assert_eq!(fixture.xtask(&["ci", "clippy"], &[]).code, Some(0));
+    assert_eq!(fixture.xtask(&["test", "clippy"], &[]).code, Some(0));
     let stages = std::fs::read_to_string(fixture.history().join("stages.tsv")).expect("kept");
     let commit = stages.split('\t').nth(2).expect("a commit");
     assert!(
@@ -793,7 +793,7 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
     };
     let opening = |said: &common::Said| events(said).swap_remove(0);
     let closing = |said: &common::Said| events(said).pop().expect("a last line");
-    let said = fixture.xtask(&["ci", "--part", "2/3", "effect"], &[]);
+    let said = fixture.xtask(&["publish", "--part", "2/3", "effect"], &[]);
     assert!(said.all().contains("part=2/3 division="), "{said:?}");
     assert_eq!(
         opening(&said),
@@ -804,7 +804,7 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
             "revision": "0123abc-dirty",
             "index": index,
             "staged": true,
-            "tier": "commit",
+            "tier": "release",
             "strict": false,
             "jobs": ["effect/legacy"],
         })
@@ -817,7 +817,7 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
     // A stage that stages anew beneath the part: the run's close names the
     // new index, which the verdict holds to the opening's.
     let said = fixture.xtask(
-        &["ci", "--part", "2/3", "effect"],
+        &["publish", "--part", "2/3", "effect"],
         &[("FIXTURE_RESTAGE", "1")],
     );
     let (opened, closed) = (opening(&said), closing(&said));
@@ -828,20 +828,20 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
     std::fs::remove_file(fixture.root().join("restaged.rs")).expect("removed");
     // Strict, as asked; and a whole run never a part, whatever the caller's
     // environment holds.
-    let said = fixture.xtask(&["ci", "--strict", "--part", "2/3", "effect"], &[]);
+    let said = fixture.xtask(&["publish", "--strict", "--part", "2/3", "effect"], &[]);
     assert_eq!(opening(&said)["strict"], true);
-    let said = fixture.xtask(&["ci", "effect"], &[("ATOMOS_CI_PART", "1/2")]);
+    let said = fixture.xtask(&["publish", "effect"], &[("ATOMOS_CI_PART", "1/2")]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(!said.all().contains("part="), "{said:?}");
     fixture.write("untracked.rs", "fn main() {}\n");
-    let said = fixture.xtask(&["ci", "--part", "1/3", "effect"], &[]);
+    let said = fixture.xtask(&["publish", "--part", "1/3", "effect"], &[]);
     assert_eq!(opening(&said)["staged"], false);
     // A run whose revision is not stated has nothing to name its tree by.
     fixture.write(
         "ci/revision.py",
         "print('ATOMOS_COMMIT_DATE=2026-12-24')\nprint('X=1')\n",
     );
-    let said = fixture.xtask(&["ci", "--part", "1/3", "effect"], &[]);
+    let said = fixture.xtask(&["publish", "--part", "1/3", "effect"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -854,10 +854,10 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
 fn a_stage_of_stage_2_named_alone_is_kept_under_stage_2() {
     let fixture = Fixture::new(TOOLS);
     fixture.audited();
-    let said = fixture.xtask(&["ci", "contract"], &[]);
+    let said = fixture.xtask(&["test", "contract"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
-        said.all().contains("== contract tier=commit kept=feature"),
+        said.all().contains("== contract tier=feature kept=feature"),
         "{said:?}"
     );
     assert_eq!(fixture.kept(), [row("feature", "ok", "contract")]);
@@ -870,7 +870,7 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
     // A build directory for the sweep to say.
     std::fs::create_dir_all(fixture.root().join("target")).expect("made");
     let said = fixture.xtask(
-        &["ci"],
+        &["validate"],
         &[("PATH", path.as_str()), ("CARGO_HOME", cargo_home.as_str())],
     );
     assert_eq!(said.code, Some(0), "{said:?}");
@@ -952,7 +952,7 @@ fn a_whole_commit_tier_above_its_bound_fails_and_one_without_a_bound_never_start
         "# kind: data\n# columns:\tbound\tstep\twhy\n0\tM0.213\tone any run is above\n",
     );
     fixture.git(&["add", "."]);
-    let said = fixture.xtask(&["ci"], &environment);
+    let said = fixture.xtask(&["validate"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
@@ -966,7 +966,7 @@ fn a_whole_commit_tier_above_its_bound_fails_and_one_without_a_bound_never_start
     );
     // No bound in the index: refused before any job runs.
     fixture.git(&["rm", "-q", "--cached", "ci/stage-one.tsv"]);
-    let said = fixture.xtask(&["ci"], &environment);
+    let said = fixture.xtask(&["validate"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
@@ -1025,7 +1025,7 @@ fn the_replay_is_a_program_of_the_driver_s_own_that_another_job_s_failure_ends()
         ("CARGO_ENCODED_RUSTFLAGS", ""),
         ("FIXTURE_WAITING", waiting_said.as_str()),
     ];
-    let said = fixture.xtask(&["ci", "replay"], &environment);
+    let said = fixture.xtask(&["test", "replay"], &environment);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.all()
@@ -1037,7 +1037,9 @@ fn the_replay_is_a_program_of_the_driver_s_own_that_another_job_s_failure_ends()
     fixture.write("fuzz/corpus/waits/forever", "wait");
     fixture.git(&["add", "."]);
     fixture.told(&[("FAIL_AFTER", waiting_said.as_str())]);
-    let said = fixture.xtask(&["ci", "clippy", "replay"], &environment);
+    // The release tier's run, which stops at a failure: the feature tier
+    // keeps going whether asked or not.
+    let said = fixture.xtask(&["publish", "clippy", "replay"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
@@ -1075,7 +1077,7 @@ fn a_replay_asked_to_end_ends_its_deaf_target_at_once_and_ends_with_the_signal()
     atomos_testkit::told::pipe(&waiting);
     let replay = signalled(
         &fixture,
-        &["job", "replay/corpus"],
+        &["__job", "replay/corpus"],
         &[
             ("ATOMOS_CI_TIER", "feature".as_ref()),
             ("ATOMOS_CI_STRICT", "0".as_ref()),
@@ -1123,7 +1125,7 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
         "pub const ID: ModuleId = ModuleId::new(\"ssh\");\n",
     );
     fixture.git(&["add", "."]);
-    let said = fixture.xtask(&["ci", "lint"], &[]);
+    let said = fixture.xtask(&["validate", "lint"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
@@ -1143,7 +1145,7 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     // Nothing under a rule's places: no pass, though the others read the
     // files left.
     fixture.git(&["rm", "-q", "--cached", "-r", "crates", "fuzz"]);
-    let said = fixture.xtask(&["ci", "lint"], &[]);
+    let said = fixture.xtask(&["validate", "lint"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(
@@ -1200,7 +1202,7 @@ fn the_unicode_task_takes_in_the_files_published_and_refuses_another() {
     }
     fixture.write(&format!("{directory}sources.tsv"), &record);
     let fetched_path = fetched.to_str().expect("a UTF-8 path");
-    let said = fixture.xtask(&["unicode", fetched_path], &[]);
+    let said = fixture.xtask(&["unicode", "regenerate", "--files", fetched_path], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.all()
@@ -1218,25 +1220,28 @@ fn the_unicode_task_takes_in_the_files_published_and_refuses_another() {
         "# EastAsianWidth-17.0.0.txt\n",
     )
     .expect("written");
-    let said = fixture.xtask(&["unicode", fetched_path], &[]);
+    let said = fixture.xtask(&["unicode", "regenerate", "--files", fetched_path], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
             .contains("EastAsianWidth.txt is not the file Unicode published"),
         "{said:?}"
     );
-    let said = fixture.xtask(&["unicode"], &[]);
+    let said = fixture.xtask(&["unicode", "regenerate"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
     assert!(
-        said.all()
-            .contains("usage: cargo xtask unicode <directory>"),
+        said.errors
+            .starts_with("cargo xtask: missing option '--files'\n")
+            && said
+                .errors
+                .contains("Try 'cargo xtask unicode regenerate --help' for more information."),
         "{said:?}"
     );
 }
 
 /// Verifies: REQ-CI-28. Technique: state-transition, fault-injection. Oracle:
 /// specification.
-/// §5d rules 24 and 25: `ci --fix` puts the working tree's Rust in order and
+/// §5d rules 24 and 25: `format` puts the working tree's Rust in order and
 /// then runs rustfmt over it; what it cannot mend, a rustfmt that fails or is
 /// not there, and a file it cannot read each end in one (§10's exit codes).
 #[test]
@@ -1249,7 +1254,7 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
         "#![forbid(unsafe_code)]\n\n#[derive(Clone, Debug)]\nstruct A;\n\nfn main() {}\n",
     );
     let environment = [("PATH", path.as_str())];
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
+    let said = fixture.xtask(&["format"], &environment);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.all().contains(&format!("fixed {main}")), "{said:?}");
     assert!(
@@ -1262,13 +1267,13 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
     // A file no rule can read, which rustfmt does not reach: said, and one.
     let broken = "crates/atomos-xtask/src/broken.rs";
     fixture.write(broken, "fn (\n");
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
+    let said = fixture.xtask(&["format"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains(&format!("{broken}:0:0: ")), "{said:?}");
     assert!(said.all().contains("move it by hand"), "{said:?}");
     // One rustfmt reaches, and refuses.
     fixture.write(main, "fn main( {\n");
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
+    let said = fixture.xtask(&["format"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("cargo fmt failed: "), "{said:?}");
     std::fs::remove_file(fixture.root().join(broken)).expect("removed");
@@ -1281,10 +1286,7 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
         .find(|candidate| candidate.is_file())
         .expect("git on the PATH");
     std::os::unix::fs::symlink(git, only_git.join("git")).expect("linked");
-    let said = fixture.xtask(
-        &["ci", "--fix"],
-        &[("PATH", &only_git.display().to_string())],
-    );
+    let said = fixture.xtask(&["format"], &[("PATH", &only_git.display().to_string())]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("cargo"), "{said:?}");
     // A Rust file that is no text the fix can read.
@@ -1293,7 +1295,7 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
         b"// caf\xe9\n",
     )
     .expect("written");
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
+    let said = fixture.xtask(&["format"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("latin1.rs"), "{said:?}");
 }
@@ -1303,13 +1305,13 @@ fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
     let fixture = Fixture::new(TOOLS);
     fixture.audited();
     fixture.told(&[("SKIP", "contract")]);
-    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
+    let said = fixture.xtask(&["test", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(2), "{said:?}");
     let all = said.all();
     assert!(all.contains("1 check(s) did not run"), "{all}");
     assert!(all.contains("contract: no tool for contract"), "{all}");
     assert!(all.contains("rerun with --strict"), "{all}");
-    let said = fixture.xtask(&["ci", "--strict", "clippy", "contract"], &[]);
+    let said = fixture.xtask(&["test", "--strict", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("strict=1"), "{said:?}");
     assert!(
@@ -1334,7 +1336,7 @@ fn a_writer_mode_of_the_caller_s_reaches_no_job_and_a_planted_difference_still_f
         let fixture = Fixture::new(TOOLS);
         fixture.write("ci/golden.txt", "kept\n");
         fixture.told(&[("JUDGES", "clippy")]);
-        let said = fixture.xtask(&["ci", "clippy"], &[(name, value)]);
+        let said = fixture.xtask(&["test", "clippy"], &[(name, value)]);
         assert_eq!(said.code, Some(1), "{name}={value:?}: {said:?}");
         let all = said.all();
         assert!(all.contains("FAIL  clippy: the golden differs"), "{all}");
@@ -1361,7 +1363,7 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
     let fixture = Fixture::new(TOOLS);
     fixture.told(&[("LISTS", "clippy")]);
     let said = fixture.xtask(
-        &["ci", "clippy"],
+        &["test", "clippy"],
         &[
             ("ATOMOS_PROPTEST_CASES", "16"),
             ("ATOMOS_CACHE_SIZE", "80GB"),
@@ -1422,32 +1424,30 @@ fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_by_no_gate(
     let fixture = Fixture::new(TOOLS);
     fixture.write("ci/golden.txt", "kept\n");
     fixture.told(&[("JUDGES", "coverage")]);
-    let plan = fixture.xtask(&["ci", "--plan", "coverage", "--write-gaps"], &[]);
+    let plan = fixture.xtask(&["coverage", "regenerate", "-n"], &[]);
     assert_eq!(plan.code, Some(0), "{plan:?}");
     assert!(
         plan.output
             .contains("ATOMOS_COVERAGE_GAPS=write bash ci/legacy.sh coverage"),
         "{plan:?}"
     );
-    let said = fixture.xtask(&["ci", "coverage", "--write-gaps"], &[]);
+    let said = fixture.xtask(&["coverage", "regenerate"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(
         std::fs::read_to_string(fixture.root().join("ci/golden.txt")).expect("read"),
         "made\n"
     );
+    // The coverage stage's list is written by its own command alone, which
+    // takes no stage and no tier: anything else is refused by the reader.
     for refused in [
-        &["ci", "--write-gaps", "--tier", "feature"][..],
-        &["ci", "--write-gaps", "--tier", "feature", "coverage"],
-        &["ci", "--write-gaps", "coverage", "deps"],
-        &["ci", "--write-gaps"],
-        &["ci", "commit", "message", "--write-gaps"],
+        &["coverage", "regenerate", "--tier", "feature"][..],
+        &["coverage", "regenerate", "deps"],
+        &["validate", "--message", "message", "commit", "--write-gaps"],
     ] {
         let said = fixture.xtask(refused, &[]);
         assert_eq!(said.code, Some(3), "{refused:?}: {said:?}");
         assert!(
-            said.errors.contains(
-                "--write-gaps writes the list of gaps from the coverage stage named alone"
-            ),
+            said.errors.contains("--help' for more information."),
             "{said:?}"
         );
     }
@@ -1458,7 +1458,7 @@ fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
     let fixture = Fixture::new(TOOLS);
     fixture.audited();
     fixture.told(&[("FAIL", "clippy")]);
-    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
+    let said = fixture.xtask(&["test", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(all.contains("FAIL  clippy: as the test asked"), "{all}");
@@ -1467,7 +1467,7 @@ fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
         "{all}"
     );
     assert!(
-        all.contains("rerun it alone with: cargo xtask ci clippy"),
+        all.contains("rerun it alone with: cargo xtask test clippy"),
         "{all}"
     );
     assert!(fixture.kept().contains(&row("feature", "failed", "clippy")));
@@ -1482,10 +1482,10 @@ fn the_commit_hook_s_message_is_the_commit_stage_s_and_no_revision_is_stated() {
     let fixture = Fixture::new(TOOLS);
     fixture.told(&[("NO_REVISION", "1")]);
     fixture.write("message", "feat(ci): a message in form\n\nWhy it is.\n");
-    let said = fixture.xtask(&["ci", "commit", "message"], &[]);
+    let said = fixture.xtask(&["validate", "--message", "message", "commit"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     fixture.write("message", "Added a thing\n");
-    let said = fixture.xtask(&["ci", "commit", "message"], &[]);
+    let said = fixture.xtask(&["validate", "--message", "message", "commit"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
@@ -1510,14 +1510,14 @@ fn the_base_a_run_is_given_reaches_the_jobs_that_judge_a_block() {
     // Two commits, the history both jobs read.
     fixture.conformant();
     let nowhere = [(atomos_ci::repository::BASE, "nowhere")];
-    let said = fixture.xtask(&["ci", "commit"], &nowhere);
+    let said = fixture.xtask(&["validate", "commit"], &nowhere);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
             .contains("the commits of nowhere..HEAD could not be listed"),
         "{said:?}"
     );
-    let said = fixture.xtask(&["ci", "secrets"], &nowhere);
+    let said = fixture.xtask(&["validate", "secrets"], &nowhere);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains("secrets: nowhere names no commit"),
@@ -1525,35 +1525,63 @@ fn the_base_a_run_is_given_reaches_the_jobs_that_judge_a_block() {
     );
 }
 
+/// Verifies: M3.221, a command line the tree refuses ends in the usage
+/// status, said in GNU's words with the pointer to the help of the command
+/// reached, before anything is done. Technique: partition over the
+/// refusal's kinds and the commands. Oracle: specification (the exit
+/// table; glibc's and coreutils' texts).
 #[test]
 fn a_misused_command_line_ends_in_three() {
     let fixture = Fixture::new(TOOLS);
-    for arguments in [
-        &["ci", "lnt"][..],
-        &["ci", "--fast"],
-        &["ci", "format", "secrts"],
-        &["ci", "--tier"],
-        &[],
-        &["deploy"],
-        &["judge"],
-        &["conservation", "run", "lcov"],
-        &["shares", "shares"],
-        &["setup", "--now"],
-        &["job"],
-        &["job", "lint/legacy"],
-        &["job", "lint"],
+    for (arguments, pointer) in [
+        (&["validate", "lnt"][..], "cargo xtask validate --help"),
+        (&["--fast"], "cargo xtask --help"),
+        (
+            &["validate", "format", "secrts"],
+            "cargo xtask validate --help",
+        ),
+        (&["test", "--part"], "cargo xtask test --help"),
+        (&[], "cargo xtask --help"),
+        (&["deploy"], "cargo xtask --help"),
+        (&["__judge"], "cargo xtask __judge --help"),
+        (
+            &["__conservation", "run", "lcov"],
+            "cargo xtask __conservation --help",
+        ),
+        (&["__shares", "shares"], "cargo xtask __shares --help"),
+        (&["setup", "--now"], "cargo xtask setup --help"),
+        (&["__job"], "cargo xtask __job --help"),
     ] {
         let said = fixture.xtask(arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
         assert!(
-            said.errors.contains("usage: cargo xtask <task>"),
-            "{said:?}"
+            said.errors.starts_with("cargo xtask: ")
+                && said
+                    .errors
+                    .contains(&format!("Try '{pointer}' for more information.\n")),
+            "{arguments:?}: {said:?}"
         );
     }
-    let said = fixture.xtask(&["help"], &[]);
+    // A job no run plans is refused by the job itself, in the same status.
+    for arguments in [&["__job", "lint/legacy"][..], &["__job", "lint"]] {
+        let said = fixture.xtask(arguments, &[]);
+        assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
+    }
+    // A former spelling is refused as any unknown word, nothing warned of
+    // as former (decision 0082).
+    let said = fixture.xtask(&["ci", "--tier", "commit"], &[]);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.errors
+            .starts_with("cargo xtask: unknown command 'ci'\n")
+            && !said.errors.contains("decision 0082"),
+        "{said:?}"
+    );
+    let said = fixture.xtask(&["validate", "--help"], &[]);
     assert_eq!(said.code, Some(0));
     assert!(
-        said.output.contains("exit: 0 all ran and passed"),
+        said.output
+            .contains("Exit status:\n   0  if what was asked was done and holds\n"),
         "{said:?}"
     );
 }
@@ -1561,7 +1589,7 @@ fn a_misused_command_line_ends_in_three() {
 #[test]
 fn the_list_says_each_stage_and_its_tiers() {
     let fixture = Fixture::new(TOOLS);
-    let said = fixture.xtask(&["ci", "--list"], &[]);
+    let said = fixture.xtask(&["stage", "list"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.output
@@ -1581,10 +1609,7 @@ fn the_list_says_each_stage_and_its_tiers() {
 #[test]
 fn the_plan_is_said_and_nothing_started() {
     let fixture = Fixture::new(TOOLS);
-    let said = fixture.xtask(
-        &["ci", "--plan", "--strict", "--tier", "feature"],
-        &[("ATOMOS_CI_CORES", "8")],
-    );
+    let said = fixture.xtask(&["test", "-n", "--strict"], &[("ATOMOS_CI_CORES", "8")]);
     assert_eq!(said.code, Some(0), "{said:?}");
     // The memory is the machine's that runs the test: said, and left out
     // of the golden file, in the first line and in a job that takes the
@@ -1620,7 +1645,7 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     let fixture = Fixture::new(&format!(
         "{TOOLS}cargo\tatomos-no-such-tool\t1.0.0\tcontract\tnothing\n"
     ));
-    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
+    let said = fixture.xtask(&["test", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
@@ -1634,13 +1659,13 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     assert!(all.contains("cargo xtask setup"), "{all}");
     assert!(!all.contains("== "), "no stage ran: {all}");
     // A stage that needs nothing of it runs.
-    assert_eq!(fixture.xtask(&["ci", "clippy"], &[]).code, Some(0));
+    assert_eq!(fixture.xtask(&["test", "clippy"], &[]).code, Some(0));
     // The setup says the same, and with --check installs nothing.
-    let said = fixture.xtask(&["setup", "--check"], &[]);
+    let said = fixture.xtask(&["doctor"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("atomos-no-such-tool"), "{said:?}");
     let ready = Fixture::new(TOOLS);
-    for arguments in [&["setup", "--check"][..], &["setup"]] {
+    for arguments in [&["doctor"][..], &["setup"]] {
         let said = ready.xtask(arguments, &[]);
         assert_eq!(said.code, Some(0), "{said:?}");
         assert!(
@@ -1682,17 +1707,17 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     ];
     for (told, environment, why) in cases {
         fixture.told(told);
-        let said = fixture.xtask(&["ci", "clippy"], environment);
+        let said = fixture.xtask(&["test", "clippy"], environment);
         assert_eq!(said.code, Some(1), "{environment:?}: {said:?}");
         assert!(said.errors.contains(why), "{environment:?}: {said:?}");
         assert!(!said.all().contains("== "), "no stage ran: {said:?}");
     }
-    let said = fixture.xtask(&["ci", "--plan"], &[("ATOMOS_CI_CORES", "x")]);
+    let said = fixture.xtask(&["validate", "-n"], &[("ATOMOS_CI_CORES", "x")]);
     assert_eq!(said.code, Some(1), "{said:?}");
     // No history named, and no home to keep it in.
     let said = Said::from(
         fixture
-            .command(&["ci", "clippy"])
+            .command(&["test", "clippy"])
             .current_dir(fixture.root())
             .env_remove("ATOMOS_CI_HISTORY")
             .env_remove("XDG_STATE_HOME")
@@ -1706,7 +1731,7 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     std::fs::write(&file, "").expect("written");
     let said = Said::from(
         fixture
-            .command(&["ci", "clippy"])
+            .command(&["test", "clippy"])
             .current_dir(fixture.root())
             .env("CARGO_TARGET_DIR", &file)
             .output()
@@ -1719,7 +1744,7 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     let lock = fixture.root().join("target/.atomos-run-lock");
     std::fs::remove_file(&lock).expect("a run made it");
     std::fs::create_dir(&lock).expect("made");
-    let said = fixture.xtask(&["ci", "clippy"], &[]);
+    let said = fixture.xtask(&["test", "clippy"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains(
@@ -1730,7 +1755,7 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     std::fs::remove_dir(&lock).expect("removed");
     // A list of tools out of its form.
     fixture.write("ci/tools.tsv", "package\tgit\n");
-    let said = fixture.xtask(&["ci", "clippy"], &[]);
+    let said = fixture.xtask(&["test", "clippy"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("ci/tools.tsv, line 1"), "{said:?}");
 }
@@ -1754,7 +1779,7 @@ fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
     let job = |stable: &str| {
         std::fs::write(snapshot.join(atomos_ci::snapshot::STABLE), stable).expect("written");
         fixture.xtask(
-            &["job", "contract/toolchain"],
+            &["__job", "contract/toolchain"],
             &[
                 ("ATOMOS_CI_TIER", "release"),
                 ("ATOMOS_CI_STRICT", "1"),
@@ -1786,13 +1811,13 @@ fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
 fn outside_a_repository_nothing_is_planned() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     for arguments in [
-        &["ci", "clippy"][..],
-        &["ci", "--plan"],
-        &["ci", "--fix"],
-        &["setup", "--check"],
-        &["job", "lint/rules"],
-        &["job", "replay/corpus"],
-        &["job", "mechanism/password-lists"],
+        &["test", "clippy"][..],
+        &["validate", "-n"],
+        &["format"],
+        &["doctor"],
+        &["__job", "lint/rules"],
+        &["__job", "replay/corpus"],
+        &["__job", "mechanism/password-lists"],
     ] {
         let said = Said::from(
             Run::new(PROGRAM)
@@ -1815,6 +1840,11 @@ fn outside_a_repository_nothing_is_planned() {
     }
 }
 
+/// The words of `owned`, borrowed.
+fn borrowed(owned: &[String]) -> Vec<&str> {
+    owned.iter().map(String::as_str).collect()
+}
+
 // Requirement: decision 0144's point 4 held by one rule (decision 0200):
 // the shell script's test steps and acceptance tests ask the driver for
 // their deadlines, a line a name, as `deadlines_of` printed them.
@@ -1834,7 +1864,7 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
     let path = history.display().to_string();
     let answered = |arguments: &[&str], names: &[u8]| {
         fixture
-            .command(&[&["deadlines"], arguments].concat())
+            .command(&[&["__deadlines"], arguments].concat())
             .current_dir(fixture.root())
             .stdin(names)
             .output()
@@ -1842,35 +1872,70 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
     };
     let asked = |arguments: &[&str], names: &[u8]| Said::from(answered(arguments, names));
     let said = asked(
-        &[&path, "feature", "300", "1800", "ok hung"],
+        &[
+            "--history",
+            &path,
+            "--tier",
+            "feature",
+            "--floor",
+            "300",
+            "--unmeasured",
+            "1800",
+            "--counted",
+            "ok hung",
+        ],
         b"t\nnever measured\n",
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(said.output, "600\tt\n1800\tnever measured\n");
+    let whole = |history: &str, floor: &str| -> Vec<String> {
+        [
+            "--history",
+            history,
+            "--tier",
+            "feature",
+            "--floor",
+            floor,
+            "--unmeasured",
+            "1800",
+            "--counted",
+            "ok",
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    };
     for misused in [
-        &[path.as_str(), "feature", "300"][..],
-        &[path.as_str(), "feature", "five minutes", "1800", "ok"][..],
+        &[
+            "--history",
+            path.as_str(),
+            "--tier",
+            "feature",
+            "--floor",
+            "300",
+        ][..],
+        &borrowed(&whole(&path, "five minutes")),
     ] {
         let said = asked(misused, b"t\n");
         assert_eq!(said.code, Some(3), "{misused:?}: {said:?}");
         assert!(said.output.is_empty(), "{said:?}");
     }
     let directory = fixture.directory.path().display().to_string();
-    let said = asked(&[&directory, "feature", "300", "1800", "ok"], b"t\n");
+    let said = asked(&borrowed(&whole(&directory, "300")), b"t\n");
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("could not be read"), "{said:?}");
     // A name that is no UTF-8 is matched and answered by its bytes, as
     // awk matched and printed it: two such names stay two, each drawn
     // from its own runs and said as it was asked.
-    let raw = answered(
-        &[&path, "feature", "300", "1800", "ok"],
-        b"\xff\n\xfe\n\xfd\n",
-    );
+    let raw = answered(&borrowed(&whole(&path, "300")), b"\xff\n\xfe\n\xfd\n");
     assert_eq!(raw.status.code(), Some(0), "{raw:?}");
     assert_eq!(raw.stdout, b"300\t\xff\n1200\t\xfe\n1800\t\xfd\n");
     // Names that cannot be read: a directory for standard input.
     let unread = atomos_testkit::run::command(PROGRAM)
-        .args(["deadlines", &path, "feature", "300", "1800", "ok"])
+        .args(
+            ["__deadlines"]
+                .into_iter()
+                .chain(borrowed(&whole(&path, "300"))),
+        )
         .current_dir(fixture.root())
         .stdin(std::fs::File::open(fixture.directory.path()).expect("opened"))
         .stdout(std::process::Stdio::piped())
@@ -1904,7 +1969,7 @@ fn a_stage_history_is_replayed_against_the_jobs_deadlines() {
     std::fs::write(&healthy, &fast).expect("written");
     std::fs::write(&slowed, format!("{fast}2\tcommit\tc2\t400.0\tok\tlint\n")).expect("written");
     let (healthy, slowed) = (healthy.display().to_string(), slowed.display().to_string());
-    let said = fixture.xtask(&["deadlines", "--replay", &healthy], &[]);
+    let said = fixture.xtask(&["deadline", "verify", &healthy], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(
         said.output,
@@ -1913,7 +1978,7 @@ fn a_stage_history_is_replayed_against_the_jobs_deadlines() {
              room\tlint\t30.00\n"
         )
     );
-    let said = fixture.xtask(&["deadlines", "--replay", &healthy, &slowed], &[]);
+    let said = fixture.xtask(&["deadline", "verify", &healthy, &slowed], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.output
@@ -1925,10 +1990,10 @@ fn a_stage_history_is_replayed_against_the_jobs_deadlines() {
             .contains("would have ended 1 run(s) that passed"),
         "{said:?}"
     );
-    let said = fixture.xtask(&["deadlines", "--replay"], &[]);
+    let said = fixture.xtask(&["deadline", "verify"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
     let directory = fixture.directory.path().display().to_string();
-    let said = fixture.xtask(&["deadlines", "--replay", &directory], &[]);
+    let said = fixture.xtask(&["deadline", "verify", &directory], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("could not be read"), "{said:?}");
 }
@@ -1944,17 +2009,21 @@ fn the_control_groups_of_a_run_are_the_driver_s_task() {
         std::fs::write(scope.join(group).join("cgroup.events"), "populated 0\n").expect("written");
     }
     let place = scope.display().to_string();
-    let said = fixture.xtask(&["control-groups", "end", &place, "a_test"], &[]);
+    let said = fixture.xtask(&["__control-groups", "end", &place, "a_test"], &[]);
     assert_eq!((said.code, said.output.as_str()), (Some(0), ""), "{said:?}");
     let killed = std::fs::read_to_string(scope.join("tests/a_test/cgroup.kill")).expect("written");
     assert_eq!(killed, "1");
-    let said = fixture.xtask(&["control-groups", "end", &place, "another_test"], &[]);
+    let said = fixture.xtask(&["__control-groups", "end", &place, "another_test"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("could not be written"), "{said:?}");
-    let said = fixture.xtask(&["control-groups", "lay"], &[]);
+    let said = fixture.xtask(&["__control-groups", "lay"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
     assert!(
-        said.errors.contains("control-groups takes lay <shell>"),
+        said.errors
+            .starts_with("cargo xtask: missing shell operand\n")
+            && said
+                .errors
+                .contains("Try 'cargo xtask __control-groups lay --help' for more information."),
         "{said:?}"
     );
 }
@@ -1968,7 +2037,7 @@ fn the_conservation_task_says_what_it_set_apart_or_why_it_could_not() {
     std::fs::create_dir_all(run.join("debug")).expect("made");
     let out = fixture.directory.path().join("lcov.info.apart");
     let (run, out) = (run.display().to_string(), out.display().to_string());
-    let said = fixture.xtask(&["conservation", &run, &out, "/nonexistent/tools"], &[]);
+    let said = fixture.xtask(&["__conservation", &run, &out, "/nonexistent/tools"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(
         said.output,
@@ -1976,7 +2045,10 @@ fn the_conservation_task_says_what_it_set_apart_or_why_it_could_not() {
     );
     assert_eq!(std::fs::read_to_string(&out).expect("written"), "");
     let missing = format!("{run}-none");
-    let said = fixture.xtask(&["conservation", &missing, &out, "/nonexistent/tools"], &[]);
+    let said = fixture.xtask(
+        &["__conservation", &missing, &out, "/nonexistent/tools"],
+        &[],
+    );
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains("could not be read, made or moved"),
@@ -1992,14 +2064,14 @@ fn the_shares_task_says_how_many_records_it_read_or_why_it_could_not() {
     let run = fixture.directory.path().join("measured");
     std::fs::create_dir_all(&shares).expect("made");
     let (listed, run) = (shares.display().to_string(), run.display().to_string());
-    let said = fixture.xtask(&["shares", &listed, &run], &[]);
+    let said = fixture.xtask(&["__shares", &listed, &run], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(said.output, "0 record(s) read off the machines' shares\n");
     // Shares that are a file, not a directory.
     let file = fixture.directory.path().join("a-file");
     std::fs::write(&file, "").expect("written");
     let file = file.display().to_string();
-    let said = fixture.xtask(&["shares", &file, &run], &[]);
+    let said = fixture.xtask(&["__shares", &file, &run], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -2013,14 +2085,18 @@ fn the_manual_s_tasks_are_handed_to_their_own_program() {
     let fixture = Fixture::new(TOOLS);
     // Outside the workspace cargo finds no such package: its status is the
     // task's.
-    let said = fixture.xtask(&["manual", "check"], &[]);
+    let said = fixture.xtask(&["manual", "verify"], &[]);
     assert_eq!(said.code, Some(101), "{said:?}");
-    for task in ["oracles", "wayland", "pdf-lab"] {
-        let said = fixture.xtask(&[task], &[("CARGO", "/nonexistent/cargo")]);
-        assert_eq!(said.code, Some(1), "{task}: {said:?}");
+    for task in [
+        &["oracle", "build"][..],
+        &["protocol", "update"],
+        &["seed", "build"],
+    ] {
+        let said = fixture.xtask(task, &[("CARGO", "/nonexistent/cargo")]);
+        assert_eq!(said.code, Some(1), "{task:?}: {said:?}");
         assert!(
             said.errors.contains("/nonexistent/cargo"),
-            "{task}: {said:?}"
+            "{task:?}: {said:?}"
         );
     }
 }
@@ -2105,7 +2181,7 @@ fn sleeping(
         environment.push(("LLVM_PROFILE_FILE", unmeasured.as_os_str()));
     }
     atomos_testkit::told::pipe(&pids);
-    let driver = signalled(fixture, &["ci", "clippy", "contract"], &environment, said);
+    let driver = signalled(fixture, &["test", "clippy", "contract"], &environment, said);
     let read = atomos_testkit::told::told("the stage sleeps", &pids, Timeout::Start);
     // The stage's jobs of the driver's own beside it ended, each log
     // written whole as its job ends: a stage is kept only once each of its
@@ -2253,7 +2329,7 @@ fn what_a_passing_run_left_is_ended_and_said() {
     let pids = fixture.directory.path().join("pids");
     let pids_said = pids.display().to_string();
     fixture.told(&[("LEAK", "clippy"), ("PIDS", &pids_said)]);
-    let said = fixture.xtask(&["ci", "clippy"], &[]);
+    let said = fixture.xtask(&["test", "clippy"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.errors
@@ -2355,8 +2431,13 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
             })
         });
         let mut command = atomos_testkit::run::command(PROGRAM);
+        // Stage 1 whole, or clippy, which compiles, under test.
         command
-            .arg("ci")
+            .arg(if stages.is_empty() {
+                "validate"
+            } else {
+                "test"
+            })
             .args(stages)
             .current_dir(fixture.root())
             .env("ATOMOS_CI_HISTORY", fixture.history())
@@ -2424,7 +2505,7 @@ fn a_signal_to_the_driver_ends_every_job_s_group_and_its_status_says_it() {
 fn a_driver_not_beneath_the_reaper_it_is_told_of_does_not_run() {
     let fixture = Fixture::new(TOOLS);
     // The init process is no driver's reaper.
-    let said = fixture.xtask(&["ci", "clippy"], &[("ATOMOS_CI_REAPER", "1")]);
+    let said = fixture.xtask(&["test", "clippy"], &[("ATOMOS_CI_REAPER", "1")]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -2446,7 +2527,7 @@ fn a_reaper_that_cannot_find_its_own_program_says_so() {
             "--mount",
             "sh",
             "-c",
-            "mount -t tmpfs none /proc && exec \"$0\" ci clippy",
+            "mount -t tmpfs none /proc && exec \"$0\" test clippy",
             PROGRAM,
         ])
         .current_dir(fixture.root())
@@ -2474,7 +2555,7 @@ fn a_run_whose_directory_cannot_be_made_starts_no_job() {
     // none to be made in it.
     std::os::unix::fs::symlink(fixture.directory.path().join("nowhere"), target.join("ci"))
         .expect("linked");
-    let said = fixture.xtask(&["ci", "clippy"], &[]);
+    let said = fixture.xtask(&["test", "clippy"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("could not be made"), "{said:?}");
     assert!(!said.output.contains("== clippy"), "no job ran: {said:?}");
@@ -2555,7 +2636,7 @@ fn a_test_is_ordered_by_the_runs_of_every_case_it_ran() {
     assert_eq!(said.output, "200\tt\n900\tu\n1000000000\tw\n");
 }
 
-/// `cargo xtask continuous` end to end (decision 0059, archreview r6): a
+/// `cargo xtask __continuous` end to end (decision 0059, archreview r6): a
 /// campaign recorded in a results directory, the results imported into a
 /// checkout by its targets built with the `cargo` the environment names --
 /// a find said by status 4, and nothing found the second time -- and a
@@ -2594,7 +2675,7 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
 
     let said = fixture.xtask(
         &[
-            "continuous",
+            "__continuous",
             "record",
             results,
             "edit",
@@ -2611,7 +2692,7 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
         "{record}"
     );
 
-    let said = fixture.xtask(&["continuous", "import", results], &[("CARGO", cargo)]);
+    let said = fixture.xtask(&["__continuous", "import", results], &[("CARGO", cargo)]);
     assert_eq!(said.code, Some(4), "{said:?}");
     assert!(said.errors.contains("crashes/edit/c1, at "), "{said:?}");
     let crashes =
@@ -2620,19 +2701,26 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     let jobs =
         std::fs::read_to_string(fixture.root().join("ci/continuous-jobs.tsv")).expect("written");
     assert!(jobs.contains("edit: ran its campaign"), "{jobs}");
-    let said = fixture.xtask(&["continuous", "import", results], &[("CARGO", cargo)]);
+    let said = fixture.xtask(&["__continuous", "import", results], &[("CARGO", cargo)]);
     assert_eq!(said.code, Some(0), "{said:?}");
 
     for arguments in [
-        &["continuous"][..],
-        &["continuous", "record", results, "edit", "HEAD", "completed"],
+        &["__continuous"][..],
+        &[
+            "__continuous",
+            "record",
+            results,
+            "edit",
+            "HEAD",
+            "completed",
+        ],
     ] {
         let said = fixture.xtask(arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
     }
     let said = fixture.xtask(
         &[
-            "continuous",
+            "__continuous",
             "record",
             "/nonexistent/results",
             "edit",
@@ -2650,7 +2738,7 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
 }
 
 /// Verifies: REQ-CI-652, C-CONTINUOUS-1. Technique: scenario through the program, end to
-/// end -- `cargo xtask continuous watch` at a commit whose table holds a
+/// end -- `cargo xtask campaign verify` at a commit whose table holds a
 /// fresh good run of fuzzing and mutation's last good run of eleven days
 /// before; then at a revision of no commit, and with command lines out of
 /// its form, without a revision among them. Oracle: rule C-CONTINUOUS-1
@@ -2702,7 +2790,7 @@ fn the_long_running_jobs_are_watched_at_a_commit() {
     ]);
     let root = fixture.root();
     let root = root.to_str().expect("a path in UTF-8");
-    let said = fixture.xtask(&["continuous", "watch", root, "HEAD"], &[]);
+    let said = fixture.xtask(&["campaign", "verify", "--repository", root, "HEAD"], &[]);
     assert_eq!(said.code, Some(4), "{said:?}");
     let lines: Vec<&str> = said.output.lines().collect();
     assert_eq!(lines.len(), 2, "{said:?}");
@@ -2716,7 +2804,16 @@ fn the_long_running_jobs_are_watched_at_a_commit() {
         ) && lines[1].ends_with(" (C-CONTINUOUS-1)"),
         "{said:?}"
     );
-    let said = fixture.xtask(&["continuous", "watch", root, "no-such-revision"], &[]);
+    let said = fixture.xtask(
+        &[
+            "campaign",
+            "verify",
+            "--repository",
+            root,
+            "no-such-revision",
+        ],
+        &[],
+    );
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -2724,9 +2821,9 @@ fn the_long_running_jobs_are_watched_at_a_commit() {
         "{said:?}"
     );
     for arguments in [
-        &["continuous", "watch"][..],
-        &["continuous", "watch", root],
-        &["continuous", "watch", root, "--all"],
+        &["campaign", "verify"][..],
+        &["campaign", "verify", "--repository", root],
+        &["campaign", "verify", "--repository", root, "HEAD", "--all"],
     ] {
         let said = fixture.xtask(arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");

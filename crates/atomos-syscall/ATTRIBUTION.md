@@ -12,7 +12,7 @@ atomos calls, taken in, restructured and trimmed, on its libc backend alone,
 as the owner's decision A-2 of 2026-12-18 and decision 0125 record. rustix
 is named here as the origin only; the code is atomos's own, held to atomos's
 whole standard, and compatible with nothing upstream. Upstream is watched:
-the CI driver (`cargo xtask adopted`) fails the `deps` stage where an
+the CI driver (`cargo xtask __adopted`) fails the `deps` stage where an
 advisory names the version followed, and a newer rustix release that
 changes a file named below is a dated work item. The code follows rustix
 1.1.7, read on 2026-12-22 (see [Releases read](#releases-read)). The

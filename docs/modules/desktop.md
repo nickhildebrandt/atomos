@@ -261,7 +261,7 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   It reaches the image as the desktop's programs do: from beside `atomos` --
   `/usr/lib/atomos/manual` in the Debian package -- or from where `--manual`
   says. A working copy builds it with `ci/manual-diagrams.sh` and
-  `cargo xtask manual build --into <directory>`.
+  `cargo xtask manual build --into DIRECTORY`.
 - **The browser**: Chromium, Debian's package, installed as the
   [kiosk](kiosk.md) installs it (`atomos_modules::browser`): without its
   recommendations, always with its other languages, `chromium-l10n` (the

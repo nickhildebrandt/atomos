@@ -1040,7 +1040,7 @@ fn a_resolution_the_file_does_not_hold_is_one_finding_of_the_features_job() {
     assert_eq!(
         absent.failed,
         [format!(
-            "{FILE} is not there; `cargo xtask features regenerate` writes it"
+            "{FILE} is not there; `cargo xtask feature regenerate` writes it"
         )]
     );
     assert!(

@@ -10,7 +10,7 @@
 //! The one generator of them: `atomos __manual <directory>` writes them,
 //! dated by the day of the commit the program was built from, so that the
 //! pages of one build are the same bytes on any machine, on any day (§13);
-//! `cargo xtask manual check` holds them to the grammar.
+//! `cargo xtask manual verify` holds them to the grammar.
 
 use std::collections::BTreeMap;
 

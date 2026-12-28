@@ -1,115 +1,66 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `cargo xtask`: the workspace's own tasks, as a person types them
-//! (decision 0200).
+//! (decision 0200), read by atomos's one reader of command lines in the
+//! command-line standard's grammar (decision 0285; roadmap M3.221): the
+//! tree is [`grammar`], its help and its surface are written from it, and a
+//! word it does not take is refused in GNU's words with GNU's pointer to
+//! `--help`, before anything is done.
 //!
-//! - `cargo xtask ci [--strict] [--tier commit|feature|release] [--plan]
-//!   [--list] [stage ...]` -- the pipeline, as `ci/run-all.sh` always took
-//!   it, with the same stages, tiers and exit codes: 0 everything ran and
-//!   passed, 2 every job passed but something was skipped, 1 a job failed,
-//!   3 a usage error; `ci --part <index>/<count> effect`, one part of the
-//!   effect stage ([`crate::partition`]);
-//! - `cargo xtask parts select|verdict|times ...` -- a part's tests of a
-//!   target, the one verdict over the parts' runs, and the tests' times
-//!   written from a machine's history ([`crate::partition`]);
-//! - `cargo xtask judge <history> <tier> [<records> <phases>]` and `judge
-//!   --replay <history> <tier>` -- the judge of times ([`crate::judge`]),
-//!   on the clock, with a run's records of its QEMU tests the phase that
-//!   grew named and each test's phases kept in the history `phases`;
-//! - `cargo xtask job <stage>/<name> [<argument>...]` -- the driver's own
-//!   work of a job of a run's plan ([`crate::plan::own`]), which the run
-//!   starts as a program of its own: a stage's set of the repository's
-//!   rules, the commit messages, the secrets scan, the manual's style, the
-//!   fuzz targets' corpora replayed, a job of the deps stage, the binding;
-//! - `cargo xtask gating [--ignored [--module <module>]] <ignored>` -- the
-//!   tests a stage runs of a test program, from its listing on standard
-//!   input and its `--ignored` listing in the file `ignored`: those not
-//!   ignored, or with `--ignored` the ignored alone, and with `--module`
-//!   those of the module named alone ([`crate::listing`]);
-//! - `cargo xtask suites list` and `suites network|effect|measurements
-//!   [<crate>...]` -- every test of the workspace in its suite and the
-//!   stages that run it, and the targets of a suite, of the crates named or
-//!   of all, as the shell script's stages run them ([`crate::suites`]);
-//! - `cargo xtask programs record|stale|again|run|enter ...` -- a test
-//!   step's programs recorded as cargo starts them and run side by side,
-//!   each in a network of its own, as the shell script's test steps run
-//!   them ([`crate::programs`]);
-//! - `cargo xtask deadlines <history> <tier> <floor> <unmeasured>
-//!   <counted>` -- the CI's one deadline rule ([`crate::deadline`]) for
-//!   each name on standard input, as the shell script's test steps and
-//!   acceptance tests ask it; `deadlines --replay <history>...` -- stage
-//!   histories replayed against the deadlines of the driver's jobs;
-//! - `cargo xtask control-groups lay|enter|end ...` -- the control groups
-//!   of a run of acceptance tests, its guests weighed above its builds
-//!   ([`crate::control_groups`]);
-//! - `cargo xtask adopted lock <root>`, `adopted unjudged <root>
-//!   [<index>]` and `adopted advisories <root> <report.json>` -- adopted
-//!   code's lock, what the advisory snapshot cannot judge and the
-//!   advisories against it, as the `deps` stage asks them ([`crate::adopted`]), with that module's
-//!   exit codes; `adopted compare <root> <upstream> <release.sha256>` -- the
-//!   files adopted code follows held to an upstream release's, as whoever
-//!   reads a release asks it;
-//! - `cargo xtask conservation <run> <lcov> <tools>` -- a coverage run's
-//!   processes that ended inside a call, set apart ([`crate::conservation`]),
-//!   which the coverage stage starts;
-//! - `cargo xtask shares <shares> <run>` -- the measured machines' records
-//!   read off their shares into a coverage run, each whole
-//!   ([`crate::shares`]), which the coverage stage's machines start;
-//! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
-//!   tools, from `ci/tools.tsv`, of the stages named or of every stage
-//!   ([`crate::tools`]);
-//! - `cargo xtask fold rows|locks|numbers <path>...` and `fold check
-//!   --onto <stack> <commit>` -- a batch folded ([`crate::fold`]);
-//! - `cargo xtask restructure plan|apply|compare|paths|carry ...` -- the
-//!   repository's move into its domain folders, and a branch begun before
-//!   it carried over it ([`crate::restructure`]), until the day its program
-//!   is removed;
-//! - `cargo xtask bless <package> <test> [<filter>...]` and `bless --verify
-//!   <list>` -- golden files written by a test's own run, and listed
-//!   ([`crate::bless`]);
-//! - `cargo xtask release build|compare|request|sign ...` -- a release
-//!   built once and signed as that build, and two builds compared byte for
-//!   byte ([`crate::release`], decision 0115);
-//! - `cargo xtask unicode <directory>` -- the Unicode Character
-//!   Database's files the width table is made from, fetched by hand,
-//!   checked against their published SHA-256 and taken in
-//!   ([`crate::unicode`]);
-//! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
-//!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
-//! - `cargo xtask continuous import <results>` and `continuous record
-//!   ...` -- the router's finds brought back ([`crate::continuous`]), with
-//!   its own exit codes;
-//! - `cargo xtask bench --before <checkout> --candidate <checkout> --into
-//!   <directory> ...` -- atomos's builds and tests measured, two versions
-//!   in turn ([`crate::bench`]), with the CI's exit codes;
-//! - `cargo xtask frametrace <command> ...` -- the desktop's fluidity
-//!   harness ([`crate::frametrace`]), with the harness's own exit codes;
-//! - `cargo xtask hardware <command> ...` -- the hardware test harness on
-//!   a machine under test ([`crate::hardware`]), with its own exit codes;
-//! - `cargo xtask features regenerate|check` -- what cargo resolves, the
-//!   features each build root turns on, written down for the cache epochs
-//!   ([`crate::features`]);
-//! - `cargo xtask generate [--check] [<name>...]` -- every generated file
-//!   written again by the command `ci/generated.tsv` names for it
-//!   ([`crate::generate`]);
-//! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-//!   `wayland ...` and `pdf-lab ...` -- handed to `atomos-manual-build`,
-//!   which links the product the driver does not.
+//! - `cargo xtask validate`, `test` and `publish` -- the pipeline, the verb
+//!   its tier: stage 1, the commit tier; stage 2, the feature tier; stage 3,
+//!   the release tier; or the stages named, as that tier runs them. `-n`
+//!   says the plan and runs nothing. Each exits 0 where everything ran and
+//!   passed, 2 where every job passed but something was skipped, 1 where a
+//!   job failed, 3 for a usage error (decision 0200's codes, which
+//!   26-clicontract turns into the standard's table); `test --record <run>
+//!   --only <test>` runs a test of a run's record again as its stage ran it
+//!   ([`crate::verdict::rerun`]);
+//! - `cargo xtask doctor` and `setup` -- the host's tools, from
+//!   `ci/tools.tsv`, of the stages named or of every stage ([`crate::tools`]);
+//! - `cargo xtask format` -- the lint stage's order mended in the working
+//!   tree, then rustfmt;
+//! - `cargo xtask stage list`, `suite list`, `coverage regenerate`, `history
+//!   verify` and `deadline verify` -- the stages and their tiers, the tests
+//!   in their suites, the list of coverage gaps written from what was
+//!   measured, a history judged again ([`crate::judge`]) and the histories
+//!   replayed against the jobs' deadlines ([`crate::deadline`]);
+//! - the nouns of the repository's other tasks, each a module's: `part` and
+//!   `run` ([`crate::partition`]), `fold` ([`crate::fold`]), `golden`
+//!   ([`crate::bless`]), `file` ([`crate::generate`]), `binding`
+//!   ([`crate::binding`]), `unicode` ([`crate::unicode`]), `feature`
+//!   ([`crate::features`]), `component` ([`crate::adopted`]), `schedule`
+//!   ([`crate::schedule`]), `release` ([`crate::release`]), `campaign`
+//!   ([`crate::continuous`]), `trace`, `animation`, `latency` and `frame`
+//!   ([`crate::frametrace`]), `machine` ([`crate::hardware`]), `measure`
+//!   and `scenario` ([`crate::bench`]) and `layout`
+//!   ([`crate::restructure`]);
+//! - `manual`, `desktop`, `site`, `oracle`, `protocol`, `corpus` and `seed`
+//!   -- handed to `atomos-manual-build`, which links the product the driver
+//!   does not, and reads the same words by the same tree ([`manual`]);
+//! - the commands no person types, each named `__` and hidden: a job of the
+//!   driver's own as a run starts it (`__job`), and the steps the shell
+//!   script's stages, cargo and the CI's machines ask of the driver.
 
-use std::ffi::OsString;
+pub mod grammar;
+pub mod manual;
+pub mod standard;
+
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::{Duration, SystemTime};
 
+use atomos_arguments::{Asked as Read, Environment, FromArgument, Invocation, Unreadable};
 use atomos_output::{Output, Summary};
 use atomos_syscall_process::file::{At, OpenHow};
 
+use crate::commits::Messages;
 use crate::deadline;
 use crate::history::{self, Places};
 use crate::inputs::{self, Inputs};
-use crate::judging::{deadlines, judge};
 use crate::machine::{self, Machine, Told};
 use crate::model::{Stage, Tier, kept_word};
 use crate::plan::{self, Asked, Plan};
@@ -119,8 +70,502 @@ use crate::snapshot::{self, Snapshots};
 use crate::times::{self, STAGES};
 use crate::tools;
 
-/// A usage error's status.
-pub const USAGE: u8 = 3;
+/// A usage error's status: the tree's ([`grammar::USAGE`]).
+pub const USAGE: u8 = grammar::USAGE.status;
+
+/// The command line `arguments` -- the program's name first, as the kernel
+/// hands it -- read by the tree and run: what the process exits with.
+pub fn main(arguments: Vec<OsString>) -> ExitCode {
+    let words: Vec<OsString> = arguments.into_iter().skip(1).collect();
+    let environment = Environment::of_process(&grammar::PROGRAM);
+    match atomos_arguments::read(&grammar::PROGRAM, &words, &environment) {
+        Ok(Read::Run(invocation)) => run_command(&invocation, &words),
+        Ok(Read::Help(path)) => {
+            atomos_output::answer(&atomos_arguments::help(&grammar::PROGRAM, &path));
+            ExitCode::SUCCESS
+        }
+        Ok(Read::Version) => {
+            atomos_output::answer(&format!(
+                "{} {}\n",
+                grammar::NAME,
+                env!("CARGO_PKG_VERSION")
+            ));
+            ExitCode::SUCCESS
+        }
+        Err(error) => refused(&error),
+    }
+}
+
+/// A command line the tree refuses, said as GNU's programs say it -- the
+/// refusal, then the pointer to the help of the command reached: the usage
+/// status. A former spelling is refused as any unknown word: before 1.0
+/// nothing is read or warned of as former (decision 0082).
+/// `atomos-manual-build` says its own refusals so, as it reads the same
+/// tree.
+pub fn refused(error: &atomos_arguments::Error) -> ExitCode {
+    Output::new(false).relayed(error.report(OsStr::new(grammar::NAME)));
+    ExitCode::from(error.status)
+}
+
+/// Why a command could not read what its tree declares for it: a fault of
+/// the program, never of its command line, which the reader checked by the
+/// same reading.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Misread {
+    /// An argument the reader took that the command's own reading refuses:
+    /// the tree and the command read it as different types.
+    #[error("{of} is declared as one type and read as another ({why}): a fault of cargo xtask")]
+    Unreadable {
+        /// The flag or operand.
+        of: String,
+        /// What the reading said.
+        why: String,
+    },
+    /// A flag the tree requires, absent.
+    #[error("{0} is required by the tree, and absent: a fault of cargo xtask")]
+    Absent(String),
+}
+
+impl Misread {
+    /// The misreading of `of`, for `error`.
+    fn of(of: String) -> impl FnOnce(Unreadable) -> Self {
+        move |error| Self::Unreadable {
+            of,
+            why: error.to_string(),
+        }
+    }
+}
+
+/// The argument of the last `flag` given, else its default, as `T`.
+///
+/// # Errors
+///
+/// [`Misread::Unreadable`]: the tree declares another type for it.
+pub fn optional<T: FromArgument>(
+    invocation: &Invocation,
+    flag: &atomos_arguments::Flag,
+) -> Result<Option<T>, Misread> {
+    invocation.value(flag).map_err(Misread::of(flag.spelled()))
+}
+
+/// The argument of `flag`, which the tree requires (a relation of the
+/// command's), as `T`.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree declares another type for it, or does not require
+/// it.
+pub fn required<T: FromArgument>(
+    invocation: &Invocation,
+    flag: &atomos_arguments::Flag,
+) -> Result<T, Misread> {
+    optional(invocation, flag)?.ok_or_else(|| Misread::Absent(flag.spelled()))
+}
+
+/// Every argument given to `flag`, in order, as `T`.
+///
+/// # Errors
+///
+/// [`Misread::Unreadable`]: the tree declares another type for it.
+pub fn every<T: FromArgument>(
+    invocation: &Invocation,
+    flag: &atomos_arguments::Flag,
+) -> Result<Vec<T>, Misread> {
+    invocation.values(flag).map_err(Misread::of(flag.spelled()))
+}
+
+/// The words the command's declared operand at `place` took, as `T`.
+///
+/// # Errors
+///
+/// [`Misread::Unreadable`]: the tree declares another type for it.
+pub fn operands<T: FromArgument>(invocation: &Invocation, place: usize) -> Result<Vec<T>, Misread> {
+    let name = invocation
+        .command()
+        .operands
+        .get(place)
+        .map_or("an operand", |operand| operand.argument.name);
+    invocation
+        .operand(place)
+        .map_err(Misread::of(name.to_owned()))
+}
+
+/// The one word the command's declared operand at `place` took, as `T`.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree declares another type for it, or the operand took
+/// no word.
+pub fn operand<T: FromArgument>(invocation: &Invocation, place: usize) -> Result<T, Misread> {
+    let name = invocation
+        .command()
+        .operands
+        .get(place)
+        .map_or("an operand", |operand| operand.argument.name);
+    operands(invocation, place)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| Misread::Absent(name.to_owned()))
+}
+
+/// The display of the command `invocation` reads: with everything every
+/// step logs where `-v` was given (§6b).
+#[must_use]
+pub fn output(invocation: &Invocation) -> Output {
+    Output::new(invocation.flag(&grammar::VERBOSE))
+}
+
+/// The commands whose answer `--json` writes as one document of the one
+/// envelope (CLI-041); every other fails before it starts -- the command
+/// line is right, the answer it asks is not there yet (M3.19), so the
+/// status is the failure's, not the usage error's.
+static ANSWERS_JSON: &[&atomos_arguments::Command] = &[&grammar::STAGE_LIST, &grammar::DOCTOR];
+
+/// The command `invocation` names, run; `words` its whole command line,
+/// which a run of the pipeline hands its reaper.
+fn run_command(invocation: &Invocation, words: &[OsString]) -> ExitCode {
+    let command = invocation.command();
+    if invocation.flag(&grammar::JSON)
+        && !ANSWERS_JSON
+            .iter()
+            .any(|answering| std::ptr::eq(*answering, command))
+    {
+        let output = output(invocation);
+        output.error(&format!(
+            "{} answers no JSON document yet: run it without --json (CLI-041; its answer joins \
+             the envelope with the findings model, roadmap M3.19)",
+            path_of(invocation)
+        ));
+        return ExitCode::from(grammar::FAILED.status);
+    }
+    dispatched(invocation, words).unwrap_or_else(|error| misread(&output(invocation), &error))
+}
+
+/// The command `invocation` names, run -- or the misreading of its words
+/// that stopped it, which [`run_command`] says, the one place for every
+/// command.
+fn dispatched(invocation: &Invocation, words: &[OsString]) -> Result<ExitCode, Misread> {
+    let path: Vec<&str> = invocation
+        .path
+        .iter()
+        .skip(1)
+        .map(|command| command.name)
+        .collect();
+    match path.as_slice() {
+        ["validate"] => tiered(invocation, Tier::Commit, words),
+        ["test"] => tiered(invocation, Tier::Feature, words),
+        ["publish"] => tiered(invocation, Tier::Release, words),
+        ["doctor"] => setup(invocation, true),
+        ["setup"] => setup(invocation, invocation.flag(&grammar::DRY_RUN)),
+        ["format"] => Ok(formatted(invocation)),
+        ["stage", "list"] => Ok(stages(invocation)),
+        ["coverage", "regenerate"] => Ok(gaps_written(invocation, words)),
+        ["suite", "list"] => Ok(suites(invocation, None)),
+        ["__suites"] => listed_suite(invocation),
+        ["history", "verify"] => crate::judging::replay(invocation),
+        ["deadline", "verify"] => crate::judging::replayed(invocation),
+        ["__judge"] => crate::judging::judge(invocation),
+        ["__deadlines"] => crate::judging::deadlines(invocation),
+        ["__job"] => job(invocation),
+        ["__gating"] => gating(invocation),
+        ["__conservation"] => conservation(invocation),
+        ["__shares"] => shares(invocation),
+        ["part" | "run" | "__parts", ..] => crate::partition::run(invocation),
+        ["__verdict"] => crate::verdict::program::run(invocation),
+        ["__recipes", ..] => crate::recipes::run(invocation),
+        ["__programs", ..] => crate::programs::run(invocation),
+        ["__control-groups", ..] => crate::control_groups::run(invocation),
+        ["__flakes", ..] => crate::flakes::enter::run(invocation),
+        ["component" | "__adopted", ..] => crate::adopted::run(invocation),
+        ["fold", ..] => crate::fold::run(invocation),
+        ["golden", ..] => crate::bless::run(invocation),
+        ["file", ..] => crate::generate::run(invocation),
+        ["binding", ..] => crate::binding::run(invocation),
+        ["unicode", ..] => crate::unicode::run(invocation),
+        ["feature", ..] => crate::features::run(invocation),
+        ["schedule", ..] => crate::schedule::run(invocation),
+        ["release" | "__release", ..] => crate::release::run(invocation),
+        ["campaign" | "__continuous", ..] => crate::continuous::run(invocation),
+        ["trace" | "animation" | "latency" | "frame", ..] => crate::frametrace::run(invocation),
+        ["machine" | "trend", ..] => crate::hardware::run(invocation),
+        ["measure" | "scenario", ..] => crate::bench::run(invocation),
+        ["layout", ..] => crate::restructure::run(invocation),
+        _ => Ok(manual::handed(words)),
+    }
+}
+
+/// The words of the command `invocation` names, from the program's name:
+/// `cargo xtask fold merge`.
+#[must_use]
+pub fn path_of(invocation: &Invocation) -> String {
+    let mut words = vec![grammar::NAME];
+    words.extend(invocation.path.iter().skip(1).map(|command| command.name));
+    words.join(" ")
+}
+
+/// A command whose tree and reading disagree, said: a fault of the
+/// program's, which fails.
+pub fn misread(output: &Output, error: &Misread) -> ExitCode {
+    failed(output, &atomos_error::said(error))
+}
+
+/// A usage error of a tier's verb the tree cannot say: what its flags and
+/// its stages say of each other.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Misused {
+    /// `--part` beside another stage than the effect stage, or none.
+    #[error("--part runs a part of the effect stage, named alone: --part 1/2 effect")]
+    Parted,
+    /// `--message` or `--commits` without the commit stage named first.
+    #[error(
+        "--message and --commits are the commit stage's, named first: validate --message <FILE> commit"
+    )]
+    Uncommitted,
+    /// `--message` and `--commits` both.
+    #[error("the commit stage checks a message or a range of commits, not both")]
+    Both,
+    /// A stage named under a verb whose meaning does not hold it:
+    /// `validate` builds nothing, so a stage that compiles or tests is
+    /// `test`'s or `publish`'s.
+    #[error("{stage} is no stage of {asked}: it runs under {verb}, as cargo xtask {verb} {stage}")]
+    Uncovered {
+        /// The stage named.
+        stage: Stage,
+        /// The verb it was named under.
+        asked: &'static str,
+        /// The cheapest verb that holds it.
+        verb: &'static str,
+    },
+    /// `--record` beside a stage: a test run again is no run of stages.
+    #[error(
+        "--record runs one test of a run again, never a stage: test --record <RUN> --only <TEST>"
+    )]
+    Recorded,
+}
+
+/// What a tier's verb asks, as `invocation` reads it: the verb's `tier`,
+/// the stages named in the order named, the commit stage's message or range
+/// where it is named first, a part of the effect stage.
+///
+/// # Errors
+///
+/// [`Misused`], what the flags and stages say of each other; [`Misread`],
+/// a fault of the tree.
+pub fn asked_of(invocation: &Invocation, tier: Tier) -> Result<Result<Asked, Misused>, Misread> {
+    let stages: Vec<Stage> = operands(invocation, 0)?;
+    if let Some(stage) = stages.iter().find(|stage| !stage.covered_by(tier)) {
+        return Ok(Err(Misused::Uncovered {
+            stage: *stage,
+            asked: tier.verb(),
+            verb: stage.covering().verb(),
+        }));
+    }
+    let message: Option<PathBuf> = optional(invocation, &grammar::MESSAGE)?;
+    let commits: Option<String> = optional(invocation, &grammar::COMMITS)?;
+    let part: Option<crate::partition::Part> = optional(invocation, &grammar::PART)?;
+    let messages = match (message, commits) {
+        (Some(_), Some(_)) => return Ok(Err(Misused::Both)),
+        (Some(message), None) => Messages::File(message),
+        (None, Some(commits)) => Messages::Range(commits),
+        (None, None) => Messages::Block,
+    };
+    if messages != Messages::Block && stages.first() != Some(&Stage::Commit) {
+        return Ok(Err(Misused::Uncommitted));
+    }
+    if part.is_some() && stages != [Stage::Effect] {
+        return Ok(Err(Misused::Parted));
+    }
+    Ok(Ok(Asked {
+        strict: invocation.flag(&grammar::STRICT),
+        // A run of the feature tier, stage 2, keeps going: its verdict is
+        // every job's, a lane's run as a landing's (archreview-r48 R48-5).
+        keep_going: invocation.flag(&grammar::KEEP_GOING) || tier == Tier::Feature,
+        tier: Some(tier),
+        stages,
+        messages,
+        part,
+    }))
+}
+
+/// `cargo xtask validate`, `test` and `publish`: the run of `tier`, or of
+/// its stages named, or its plan said; or with `--record` a test of a run
+/// run again. `words` is the whole command line, which a run hands its
+/// reaper.
+fn tiered(invocation: &Invocation, tier: Tier, words: &[OsString]) -> Result<ExitCode, Misread> {
+    process::fixed_mask();
+    let output = output(invocation);
+    if invocation.flag(&grammar::RECORD) {
+        return Ok(match rerun_of(invocation)? {
+            Ok(asked) => crate::verdict::rerun::run(&asked, &output),
+            Err(misused) => {
+                output.error(&format!(
+                    "{}: {}",
+                    path_of(invocation),
+                    atomos_error::said(&misused)
+                ));
+                ExitCode::from(USAGE)
+            }
+        });
+    }
+    let asked = match asked_of(invocation, tier)? {
+        Ok(asked) => asked,
+        Err(misused) => {
+            output.error(&format!(
+                "{}: {}",
+                path_of(invocation),
+                atomos_error::said(&misused)
+            ));
+            return Ok(ExitCode::from(USAGE));
+        }
+    };
+    if invocation.flag(&grammar::DRY_RUN) {
+        return Ok(said_plan(&output, |machine, inputs| {
+            plan::plan(&asked, machine, inputs)
+        }));
+    }
+    let hook = asked.stages == [Stage::Commit] && asked.messages != Messages::Block;
+    Ok(run(
+        words,
+        &output,
+        |machine, inputs| plan::plan(&asked, machine, inputs),
+        hook,
+    ))
+}
+
+/// What `test --record` asks: the run, the test, its program where named,
+/// and how often -- or [`Misused::Recorded`] where a stage is named beside
+/// it, which the tree cannot refuse as it refuses a run's flags.
+fn rerun_of(
+    invocation: &Invocation,
+) -> Result<Result<crate::verdict::rerun::Asked, Misused>, Misread> {
+    if !invocation.operands.is_empty() {
+        return Ok(Err(Misused::Recorded));
+    }
+    let times: std::num::NonZeroU32 = required(invocation, &grammar::TIMES)?;
+    Ok(Ok(crate::verdict::rerun::Asked {
+        run: required(invocation, &grammar::RECORD)?,
+        test: required(invocation, &grammar::ONLY)?,
+        program: optional(invocation, &grammar::PROGRAM_FLAG)?,
+        times: times.get(),
+    }))
+}
+
+/// `cargo xtask coverage regenerate`: the coverage stage alone, in no tier,
+/// writing the list of gaps it judges by ([`plan::gaps_written`]) -- run,
+/// or planned with `-n`.
+fn gaps_written(invocation: &Invocation, words: &[OsString]) -> ExitCode {
+    process::fixed_mask();
+    let output = output(invocation);
+    let strict = invocation.flag(&grammar::STRICT);
+    if invocation.flag(&grammar::DRY_RUN) {
+        return said_plan(&output, |machine, inputs| {
+            plan::gaps_written(strict, machine, inputs)
+        });
+    }
+    run(
+        words,
+        &output,
+        |machine, inputs| plan::gaps_written(strict, machine, inputs),
+        false,
+    )
+}
+
+/// The stages and the tiers that run each, as one row each of `--json`'s
+/// answer.
+#[derive(Debug, serde::Serialize)]
+struct Staged {
+    /// The stage's word.
+    stage: &'static str,
+    /// The words of the tiers that run it, the cheapest first.
+    tiers: Vec<&'static str>,
+}
+
+/// `cargo xtask stage list`: the stages, in the order a run starts them,
+/// and the tiers that run each -- with `--json`, one document.
+fn stages(invocation: &Invocation) -> ExitCode {
+    if !invocation.flag(&grammar::JSON) {
+        atomos_output::answer(&plan::listed());
+        return ExitCode::SUCCESS;
+    }
+    let staged: Vec<Staged> = Stage::ALL
+        .into_iter()
+        .map(|stage| Staged {
+            stage: stage.word(),
+            tiers: stage.tiers().iter().map(|tier| tier.word()).collect(),
+        })
+        .collect();
+    json_answered(&output(invocation), &staged, ExitCode::SUCCESS)
+}
+
+/// `result` answered as `--json` writes it, the command exiting with
+/// `status`; or, where it does not serialise, said, and the command failed
+/// rather than answering nothing as if it had answered.
+fn json_answered<R: serde::Serialize>(output: &Output, result: &R, status: ExitCode) -> ExitCode {
+    match atomos_output::envelope::written(result, &[]) {
+        Ok(written) => {
+            atomos_output::answer(&written);
+            status
+        }
+        Err(error) => failed(output, &atomos_error::said(&error)),
+    }
+}
+
+/// `cargo xtask format`: the lint stage's order mended in the repository
+/// the working directory is in, then rustfmt.
+fn formatted(invocation: &Invocation) -> ExitCode {
+    let output = output(invocation);
+    match std::env::current_dir()
+        .map_err(Error::Unplaced)
+        .and_then(|here| Ok(crate::repository::root(&here)?))
+    {
+        Ok(root) => fix(&root, &output),
+        Err(error) => failed(&output, &atomos_error::said(&error)),
+    }
+}
+
+/// `cargo xtask doctor`, and `setup` -- which with `-n` only looks, as
+/// `doctor` does (`check`): the tools of the stages `--for` names, or of
+/// every stage.
+fn setup(invocation: &Invocation, check: bool) -> Result<ExitCode, Misread> {
+    let stages = optional::<tools::Scope>(invocation, &grammar::FOR)?
+        .map_or_else(|| Stage::ALL.to_vec(), |scope| scope.0);
+    Ok(set_up(invocation, check, &stages, &tools::Host::this))
+}
+
+/// `setup`'s work, its words read: the tools of `stages` set up, or with
+/// `check` looked at, on the host `look` finds.
+fn set_up(
+    invocation: &Invocation,
+    check: bool,
+    stages: &[Stage],
+    look: &dyn Fn() -> tools::Host,
+) -> ExitCode {
+    let output = output(invocation);
+    let json = invocation.flag(&grammar::JSON);
+    let here = std::env::current_dir().unwrap_or_default();
+    let result = crate::repository::root(&here)
+        .map_err(Error::from)
+        .and_then(|root| {
+            if json {
+                Ok(Some(tools::state(&root, stages, look)?))
+            } else {
+                tools::setup(&root, check, stages, &output, look)
+                    .map(|done| done.then_some(Vec::new()))
+                    .map_err(Error::from)
+            }
+        });
+    match result {
+        // 0 where nothing is lacking, 1 where something is.
+        Ok(Some(missing)) if json => json_answered(
+            &output,
+            &missing,
+            ExitCode::from(u8::from(!missing.is_empty())),
+        ),
+        Ok(Some(_)) => ExitCode::SUCCESS,
+        Ok(None) => ExitCode::FAILURE,
+        Err(error) => failed(&output, &atomos_error::said(&error)),
+    }
+}
 
 /// CONTRIBUTING §7: no test reaches the services of the machine it runs on.
 /// Every program a job runs -- cargo, each test's own process, what a test
@@ -141,7 +586,7 @@ pub const USAGE: u8 = 3;
 /// private`), not the session bus, and so bounds them still: the stages
 /// that use it hold that it does. Set once, in the environment every job
 /// is started with: each job a program -- a stage of `ci/legacy.sh`, which
-/// runs only as one, a cargo, or the driver's own (`cargo xtask job`) --
+/// runs only as one, a cargo, or the driver's own (`cargo xtask __job`) --
 /// and everything it starts inherits it.
 pub const NO_BUS: &str = "unix:path=/dev/null/atomos-tests-are-given-no-bus";
 
@@ -153,223 +598,9 @@ pub const NO_BUS: &str = "unix:path=/dev/null/atomos-tests-are-given-no-bus";
 /// the machine's journald by its socket.
 pub const NO_JOURNAL_STREAM: &str = "";
 
-/// The task that runs a job of the driver's own work as a program of its
+/// The command that runs a job of the driver's own as a program of its
 /// own ([`crate::plan::Work::is_own`]).
-pub const JOB: &str = "job";
-
-/// The task `arguments` name, run: what the process exits with.
-pub fn main(arguments: Vec<OsString>) -> ExitCode {
-    let arguments: Vec<String> = arguments
-        .into_iter()
-        .skip(1)
-        .map(|argument| argument.to_string_lossy().into_owned())
-        .collect();
-    let Some((task, rest)) = arguments.split_first() else {
-        usage_error("no task named");
-        return ExitCode::from(USAGE);
-    };
-    match task.as_str() {
-        "ci" => ci(rest),
-        "judge" => judge(rest),
-        "rerun" => crate::verdict::rerun::main(rest),
-        crate::verdict::program::TASK => crate::verdict::program::main(rest),
-        "recipes" => crate::recipes::main(rest),
-        JOB => job(rest),
-        "gating" => gating(rest),
-        "deadlines" => deadlines(rest),
-        "suites" => suites(rest),
-        "programs" => crate::programs::main(rest),
-        "control-groups" => crate::control_groups::main(rest),
-        "adopted" => crate::adopted::main(rest),
-        "conservation" => conservation(rest),
-        "shares" => shares(rest),
-        "setup" => setup(rest),
-        "fold" => crate::fold::task(rest),
-        "bless" => crate::bless::task(rest),
-        "schedule" => crate::schedule::main(rest),
-        "continuous" => crate::continuous::main(rest),
-        "frametrace" => crate::frametrace::main(rest),
-        "hardware" => crate::hardware::main(rest),
-        "release" => crate::release::main(rest),
-        "unicode" => crate::unicode::main(rest),
-        "features" => crate::features::main(rest),
-        "flakes" => crate::flakes::main(rest),
-        "bench" => crate::bench::main(rest),
-        "generate" => crate::generate::task(rest),
-        "restructure" => crate::restructure::main(rest),
-        "parts" => crate::partition::main(rest),
-        "binding" => crate::binding::task(rest),
-        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" => manual(&arguments),
-        "help" | "--help" | "-h" => {
-            atomos_output::answer(&usage());
-            ExitCode::SUCCESS
-        }
-        other => {
-            usage_error(&format!("unknown task: {other}"));
-            ExitCode::from(USAGE)
-        }
-    }
-}
-
-/// The tasks `cargo xtask help` names, each with what it does.
-const TASKS: &str = "usage: cargo xtask <task>\n\n\
-    tasks:\n\
-    \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
-    \x20                    the pipeline (CONTRIBUTING.md \u{a7}10); with --part <index>/<count>\n\
-    \x20                    effect, one part of the effect stage, by ci/effect-times.tsv\n\
-    \x20 parts select <index>/<count> <crate>/<target> <times>, parts verdict <run>...,\n\
-    \x20 parts times <history> <tier> <crate>/<target>...\n\
-    \x20                    a part's tests of a target, read from standard input; the one\n\
-    \x20                    verdict over the parts' runs (0, 2 with skips, 1); the times'\n\
-    \x20                    file written from a machine's history of the effect stage\n\
-    \x20 ci --fix [lint]    the lint stage's derive order and import groups mended, and the\n\
-    \x20                    width table generated from the Unicode Character Database, in\n\
-    \x20                    the working tree, then cargo fmt\n\
-    \x20 ci coverage --write-gaps\n\
-    \x20                    the coverage stage, writing ci/coverage-gaps.tsv from what it\n\
-    \x20                    measured, then holding the coverage to it: a person's command\n\
-    \x20 judge <history> <tier> [<records> <phases>], judge --replay <history> <tier>\n\
-    \x20                    a run's times judged against a machine's history, and with\n\
-    \x20                    its QEMU tests' records the phase that grew named\n\
-    \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
-    \x20                    the acceptance tests' recipes built before them, and held after\n\
-    \x20 job <stage>/<name> [<argument>...]\n\
-    \x20                    a job of the driver's own work, as a run starts it: the rules,\n\
-    \x20                    the commit messages, the secrets, the style, the replay, deps,\n\
-    \x20                    the binding\n\
-    \x20 verdict <job> <root> <run> <share>\n\
-    \x20                    a test job's tests judged as a run starts it when the job's\n\
-    \x20                    program ended: failed tests run again, the verdict written\n\
-    \x20 rerun <run> <test> [--program <kind>/<name>] [--times <n>]\n\
-    \x20                    a test of a run's record run again as its stage ran it\n\
-    \x20 gating [--ignored [--module <module>]] <ignored>\n\
-    \x20                    the tests a stage runs of a test program: its listing, read\n\
-    \x20                    from standard input, less the --ignored listing in <ignored>;\n\
-    \x20                    with --ignored, those of the --ignored listing alone, and\n\
-    \x20                    with --module, those of the module <module> alone, none refused\n\
-    \x20 suites list, suites network|effect|measurements [<crate>...]\n\
-    \x20                    every test in its suite and the stages that run it; the targets\n\
-    \x20                    of a suite, of the crates named or of all, a crate or a target a line\n\
-    \x20 programs record|stale|again|run|enter ...\n\
-    \x20                    a test step's programs: recorded as cargo starts them, and run side\n\
-    \x20                    by side, each in a network of its own (decision 0144)\n\
-    \x20 deadlines <history> <tier> <floor> <unmeasured> <counted>\n\
-    \x20                    the deadline of each name on standard input, by its runs\n\
-    \x20 deadlines --replay <history>...\n\
-    \x20                    stage histories replayed against the deadlines of the jobs\n\
-    \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
-    \x20                    the control groups of a run of acceptance tests: its guests\n\
-    \x20                    weighed above its builds, each test's killed when it ends\n\
-    \x20 adopted lock <root>, adopted unjudged <root> [<index>],\n\
-    \x20 adopted advisories <root> <report.json>\n\
-    \x20                    adopted code's lock, what the advisory snapshot cannot judge,\n\
-    \x20                    and the advisories against it (the deps stage)\n\
-    \x20 adopted compare <root> <upstream> <release.sha256>\n\
-    \x20                    the files adopted code follows, held to an upstream release's\n\
-    \x20                    as sha256sum writes them\n\
-    \x20 conservation <run> <lcov> <tools>\n\
-    \x20                    a coverage run's processes that ended inside a call, each evaluated\n\
-    \x20                    alone and set apart, their lines written to <lcov> (LLVM's tools in <tools>)\n\
-    \x20 shares <shares> <run>\n\
-    \x20                    the measured machines' records read off their shares into a coverage\n\
-    \x20                    run, each whole, an empty one too, and each share removed\n\
-    \x20 setup [--check] [--for <stage>[,...]]\n\
-    \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
-    \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
-    \x20 fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>\n\
-    \x20                    a batch folded: a conflicted index, lock or file of counts merged\n\
-    \x20                    three ways, and the stack checked after a block's commit is picked\n\
-    \x20 restructure plan|apply|compare|paths|carry ...\n\
-    \x20                    the repository's move into its domain folders, checked against its\n\
-    \x20                    inverse, and a branch begun before it carried over it (until 2027-01-16)\n\
-    \x20 bless [--ignored] <package> <test> [<filter>...], bless --verify <list>\n\
-    \x20                    golden files written by a test's own run, each listed with its\n\
-    \x20                    object; and a list's files checked against it where they arrived\n\
-    \x20 release build|compare|request|sign ...\n\
-    \x20                    a release built once and signed as that build, and two builds\n\
-    \x20                    compared byte for byte (decision 0115)\n\
-    \x20 unicode <directory>\n\
-    \x20                    the Unicode Character Database's files, fetched by hand into\n\
-    \x20                    <directory>, checked against their published SHA-256 and taken\n\
-    \x20                    in as the tree holds them; the width table written again\n\
-    \x20 schedule [list | run <job> | check <job> | install]\n\
-    \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
-    \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
-    \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\
-    \x20                    and a campaign recorded (0 nothing new, 4 something found)\n\
-    \x20 continuous watch <repository> <revision>\n\
-    \x20                    each of the router's jobs' last good run from the table at the\n\
-    \x20                    commit, one older than a day warned of (0 none warned of, 4 one or more)\n\
-    \x20 bench --before <checkout> --candidate <checkout> --into <directory> ...\n\
-    \x20                    builds and tests measured, the version before and the candidate\n\
-    \x20                    in turn (cargo xtask bench help; its exit codes are the CI's)\n\
-    \x20 frametrace <command> ...\n\
-    \x20                    the desktop's fluidity harness: a trace recorded and judged\n\
-    \x20                    (cargo xtask frametrace help; its exit codes are its own)\n\
-    \x20 hardware <command> ...\n\
-    \x20                    the hardware test harness: a claim asked of a machine under test\n\
-    \x20                    over SSH (cargo xtask hardware help; its exit codes are its own)\n\
-    \x20 flakes enter [--group <group>] [--umask <mask>] [--network <low>-<high>] [--zone <zone>]\n\
-    \x20   -- <program> [<argument>...]\n\
-    \x20                    a test program started under a round's conditions, as the flakes\n\
-    \x20                    stage starts each\n\
-    \x20 features regenerate|check [--workspace <directory>]\n\
-    \x20                    what cargo resolves, the features each build root turns on,\n\
-    \x20                    written down for the cache epochs, or held to the file\n\
-    \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...\n\
-    \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-    \x20                    packages, the Wayland protocols' code and the PDF corpus\n\
-    \x20                    (atomos-manual-build)\n\
-    \x20 generate [--check] [<name>...]\n\
-    \x20                    every file ci/generated.tsv names written again by its command,\n\
-    \x20                    or the generators named alone; --check writes nothing and fails\n\
-    \x20                    where a file differs\n\
-    \x20 binding [<crate>...]\n\
-    \x20                    the generated bindings to C libraries written again from their\n\
-    \x20                    headers, those of the crates named or every one (decision 0261)\n\n";
-
-/// What `cargo xtask help` says.
-fn usage() -> String {
-    format!(
-        "{TASKS}{}\n\
-         the variables of the caller's a run takes, a job handed no other ATOMOS_*:\n\
-         {}\n\
-         exit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n",
-        plan::listed(),
-        crate::inputs::listed()
-    )
-}
-
-/// A usage error said, and the usage after it.
-pub(crate) fn usage_error(why: &str) {
-    let output = Output::new(false);
-    output.error(why);
-    output.relayed(usage());
-}
-
-/// A command line of `ci` read: what was asked, or what `--list` and
-/// `--plan` ask instead.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
-    /// A run.
-    Run(Asked),
-    /// The plan, said and not run.
-    Plan(Asked),
-    /// The stages and their tiers.
-    List,
-    /// The lint stage's order rules mended in the working tree, then
-    /// rustfmt run over it: `--fix`, alone or with the lint stage.
-    Fix,
-    /// The coverage stage alone, in no tier, writing the list of gaps it
-    /// judges by ([`plan::gaps_written`]): `coverage --write-gaps`, a
-    /// person's command and no gate's -- run, or planned with `--plan`.
-    WriteGaps {
-        /// `--strict`: a skip is a failure.
-        strict: bool,
-        /// `--plan`: said and not run.
-        planned: bool,
-    },
-}
+pub const JOB: &str = "__job";
 
 /// Why a run could not start, or not go on.
 #[derive(Debug, thiserror::Error)]
@@ -488,208 +719,6 @@ impl Error {
     }
 }
 
-/// A usage error of `ci`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// A tier that is none.
-    #[error(transparent)]
-    Tier(#[from] crate::model::Untiered),
-    /// `--tier` with nothing after it.
-    #[error("--tier names no tier (expected commit, feature or release)")]
-    NoTier,
-    /// `--part` with nothing after it.
-    #[error("--part names no part (expected <index>/<count>, as 1/2)")]
-    NoPart,
-    /// A part that is none.
-    #[error(transparent)]
-    Part(#[from] crate::partition::Unparted),
-    /// `--part` beside another stage than the effect stage, or none.
-    #[error("--part runs a part of the effect stage, named alone: ci --part 1/2 effect")]
-    Parted,
-    /// An option that is none.
-    #[error("unknown option: {0}")]
-    Option(String),
-    /// A stage that is none.
-    #[error(transparent)]
-    Stage(#[from] crate::model::Unstaged),
-    /// `setup --for` with nothing after it.
-    #[error("--for names no stage (a stage, or all, compile, workspace or tests)")]
-    NoScope,
-    /// A word `setup` does not take, or takes once.
-    #[error("setup takes [--check] [--for <stage>[,...]], not {0}")]
-    Setup(String),
-    /// `--write-gaps` with another stage than the coverage stage, or a
-    /// tier: a gate never writes what it judges.
-    #[error(
-        "--write-gaps writes the list of gaps from the coverage stage named alone, and takes no \
-         other stage and no tier: a gate never writes what it judges"
-    )]
-    WriteGaps,
-    /// `--fix` with what it does not take.
-    #[error(
-        "--fix mends the lint stage's order in the working tree, and takes no other stage, tier, --plan or --strict"
-    )]
-    Fix,
-}
-
-/// `ci`'s command line read, as `ci/run-all.sh` read it: the options, then
-/// the stages; the commit stage named first and followed by a word that is
-/// no stage takes the rest as its arguments (`commit <file>`).
-///
-/// # Errors
-///
-/// A usage error, named.
-pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
-    // `--fix` stands before the stage or after it: `--fix`, `--fix lint`,
-    // `lint --fix`.
-    if arguments.iter().any(|word| word == "--fix") {
-        let others: Vec<&str> = arguments
-            .iter()
-            .map(String::as_str)
-            .filter(|word| *word != "--fix")
-            .collect();
-        return match others.as_slice() {
-            [] | ["lint"] => Ok(Command::Fix),
-            _ => Err(Misused::Fix),
-        };
-    }
-    // `--write-gaps` stands before the stage or after it too, and asks a
-    // run or a plan of the coverage stage alone, in no tier: `coverage
-    // --write-gaps`.
-    if arguments.iter().any(|word| word == "--write-gaps") {
-        let others: Vec<String> = arguments
-            .iter()
-            .filter(|word| *word != "--write-gaps")
-            .cloned()
-            .collect();
-        return match read_command(&others)? {
-            Command::Run(asked) if writes_gaps(&asked) => Ok(Command::WriteGaps {
-                strict: asked.strict,
-                planned: false,
-            }),
-            Command::Plan(asked) if writes_gaps(&asked) => Ok(Command::WriteGaps {
-                strict: asked.strict,
-                planned: true,
-            }),
-            _ => Err(Misused::WriteGaps),
-        };
-    }
-    let mut asked = Asked::default();
-    let mut planned = false;
-    let mut words = arguments.iter().peekable();
-    while let Some(word) = words.peek() {
-        match word.as_str() {
-            "--strict" => asked.strict = true,
-            "--keep-going" => asked.keep_going = true,
-            "--plan" => planned = true,
-            "--tier" => {
-                words.next();
-                asked.tier = Some(words.peek().ok_or(Misused::NoTier)?.parse::<Tier>()?);
-            }
-            "--part" => {
-                words.next();
-                asked.part = Some(words.peek().ok_or(Misused::NoPart)?.parse()?);
-            }
-            "--list" | "-l" | "--help" | "-h" => return Ok(Command::List),
-            option if option.starts_with("--") => return Err(Misused::Option(option.to_owned())),
-            _ => break,
-        }
-        words.next();
-    }
-    // A run of the feature tier, stage 2, keeps going: its verdict is every
-    // job's, a lane's run as a landing's (archreview-r48 R48-5).
-    asked.keep_going |= asked.tier == Some(Tier::Feature);
-    let rest: Vec<&String> = words.collect();
-    if let [first, second, ..] = rest.as_slice() {
-        // Only the commit stage takes arguments, a message's file or a
-        // range: a typo in a second stage's name is a usage error, never an
-        // argument that runs a shorter pipeline.
-        if first.as_str() == Stage::Commit.word() && second.parse::<Stage>().is_err() {
-            if asked.part.is_some() {
-                return Err(Misused::Parted);
-            }
-            asked.stages = vec![Stage::Commit];
-            asked.arguments = rest[1..].iter().map(|word| (*word).clone()).collect();
-            return Ok(if planned {
-                Command::Plan(asked)
-            } else {
-                Command::Run(asked)
-            });
-        }
-    }
-    for word in rest {
-        asked.stages.push(word.parse::<Stage>()?);
-    }
-    // A part is the effect stage's alone: its tests are what is divided.
-    if asked.part.is_some() && asked.stages != [Stage::Effect] {
-        return Err(Misused::Parted);
-    }
-    Ok(if planned {
-        Command::Plan(asked)
-    } else {
-        Command::Run(asked)
-    })
-}
-
-/// Whether `asked` may write the list of gaps: the coverage stage named
-/// alone, in no tier -- no gate.
-fn writes_gaps(asked: &Asked) -> bool {
-    asked.stages == [Stage::Coverage] && asked.tier.is_none() && asked.arguments.is_empty()
-}
-
-/// `cargo xtask ci`.
-fn ci(arguments: &[String]) -> ExitCode {
-    process::fixed_mask();
-    let command = match read_command(arguments) {
-        Ok(command) => command,
-        Err(error) => {
-            usage_error(&atomos_error::said(&error));
-            return ExitCode::from(USAGE);
-        }
-    };
-    let output = Output::new(false);
-    match command {
-        Command::List => {
-            atomos_output::answer(&plan::listed());
-            ExitCode::SUCCESS
-        }
-        Command::Fix => match std::env::current_dir()
-            .map_err(Error::Unplaced)
-            .and_then(|here| Ok(crate::repository::root(&here)?))
-        {
-            Ok(root) => fix(&root, &output),
-            Err(error) => failed(&output, &atomos_error::said(&error)),
-        },
-        Command::Plan(asked) => said_plan(&output, |machine, inputs| {
-            plan::plan(&asked, machine, inputs)
-        }),
-        Command::WriteGaps {
-            strict,
-            planned: true,
-        } => said_plan(&output, |machine, inputs| {
-            plan::gaps_written(strict, machine, inputs)
-        }),
-        Command::Run(asked) => {
-            let hook = asked.stages == [Stage::Commit] && !asked.arguments.is_empty();
-            run(
-                arguments,
-                &output,
-                |machine, inputs| plan::plan(&asked, machine, inputs),
-                hook,
-            )
-        }
-        Command::WriteGaps {
-            strict,
-            planned: false,
-        } => run(
-            arguments,
-            &output,
-            |machine, inputs| plan::gaps_written(strict, machine, inputs),
-            false,
-        ),
-    }
-}
-
 /// The plan `planning` makes on this machine, said and not run.
 fn said_plan(output: &Output, planning: impl FnOnce(&Machine, Inputs) -> Plan) -> ExitCode {
     match planned(planning) {
@@ -701,11 +730,12 @@ fn said_plan(output: &Output, planning: impl FnOnce(&Machine, Inputs) -> Plan) -
     }
 }
 
-/// A run of the plan `planning` makes, `arguments` its command line --
-/// the commit hook's where `hook`: the reaper's, which starts the driver
-/// beneath it ([`crate::reaper`]); the driver is the one it started.
+/// A run of the plan `planning` makes, `arguments` its whole command line
+/// -- the commit hook's where `hook`: the reaper's, which starts the driver
+/// beneath it with the same words ([`crate::reaper`]); the driver is the
+/// one it started.
 fn run(
-    arguments: &[String],
+    arguments: &[OsString],
     output: &Output,
     planning: impl FnOnce(&Machine, Inputs) -> Plan,
     hook: bool,
@@ -731,7 +761,7 @@ fn run(
     }
 }
 
-/// `--fix`: every Rust file of the working tree Git lists put in the order
+/// `format`: every Rust file of the working tree Git lists put in the order
 /// of §5d rules 24 and 25 (`atomos_conformance::order`), each file written
 /// again said, then `cargo fmt --all`, which sorts within the groups; a
 /// departure the fix cannot mend is said, and fails. Where a symbolic link
@@ -1396,9 +1426,10 @@ fn failures_of(plan: &Plan, done: &[Done], directory: &Path) -> Vec<String> {
             done.outcome.failure().map(|why| {
                 format!(
                     "the pipeline failed at {}: {why}; its log is above, and in {}; rerun it alone \
-                     with: cargo xtask ci {}",
+                     with: cargo xtask {} {}",
                     job.id(),
                     directory.display(),
+                    plan.tier.verb(),
                     job.stage
                 )
             })
@@ -1530,26 +1561,34 @@ fn placing(directory: &Path) -> [(String, String); 2] {
 /// the run's records named after the test (atomos-testkit's evidence).
 pub(crate) const RECORDED: &str = "timeline.json";
 
-/// `cargo xtask job <stage>/<name> [<argument>...]`: the driver's own work
-/// of the job a run's plan names so ([`crate::plan::own`]), handed what its
-/// stage was handed, in the repository the working directory is in, what
-/// it did written to standard output -- the job as the run starts it, a
-/// program of its own, so that it can be ended and what it spends of the
+/// `cargo xtask __job <stage>/<name> [<argument>...]`: the driver's own
+/// work of the job a run's plan names so ([`crate::plan::own`]), handed what
+/// its stage was handed, in the repository the working directory is in,
+/// what it did written to standard output -- the job as the run starts it,
+/// a program of its own, so that it can be ended and what it spends of the
 /// processor is its own ([`crate::run`]). What the run is -- its tier,
 /// whether it is strict, its directory -- is the run's environment's
 /// ([`Within`]). A signal that asks it to end ends what it runs, and it
 /// ends with 128 and the signal's number; 0 where it passed, 2 where it
-/// passed and skipped what it wrote to `ATOMOS_CI_SKIPS`, 1 otherwise.
-fn job(arguments: &[String]) -> ExitCode {
-    let Some((id, handed)) = arguments.split_first() else {
-        usage_error("job takes the id of a job of the driver's own: job <stage>/<name>");
-        return ExitCode::from(USAGE);
-    };
+/// passed and skipped what it wrote to `ATOMOS_CI_SKIPS`, 1 otherwise; a
+/// job of none is a usage error.
+fn job(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let id = operand::<String>(invocation, 0)?;
+    let handed = operands::<String>(invocation, 1)?;
+    Ok(the_job(invocation, &id, &handed))
+}
+
+/// `__job`'s work, its words read: the job `id` of the driver's own, run
+/// with the words `handed` it.
+fn the_job(invocation: &Invocation, id: &str, handed: &[String]) -> ExitCode {
+    let output = output(invocation);
     let Some(work) = plan::own(id, handed) else {
-        usage_error(&format!("{id} names no job of the driver's own"));
+        output.error(&format!(
+            "{}: {id} names no job of the driver's own",
+            path_of(invocation)
+        ));
         return ExitCode::from(USAGE);
     };
-    let output = Output::new(false);
     // Noted, so that a wait for a program it runs ends at once and ends
     // that program's group, which the run's signal to this one's does not
     // reach (crate::process::Waited::Interrupted).
@@ -1651,7 +1690,7 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
             &snapshots().advisories,
         ),
         // The generator writes into a path of the run's own, removed after.
-        Work::Binding => crate::binding::run(root, &within.run.join("binding"), log),
+        Work::Binding => crate::binding::job(root, &within.run.join("binding"), log),
         Work::Cryptography => crate::cryptography::run(root, log, &unset()),
         // The pin against the snapshot found as the run finds it.
         Work::Toolchain => {
@@ -1814,36 +1853,27 @@ fn outcome_said(output: &Output, outcome: &Outcome, skips: Option<&Path>) -> Exi
     }
 }
 
-/// `cargo xtask gating [--ignored [--module <module>]] <ignored>`: the
+/// `cargo xtask __gating [--ignored [--module <module>]] <ignored>`: the
 /// names of the tests a stage runs, a line each, from a test program's
 /// `--list --format terse` on standard input and its `--list --ignored
 /// --format terse` in the file `ignored` -- those not ignored, or with
 /// `--ignored` the ignored alone, and with `--module` those of the module
 /// alone, a module of none refused (the measurements stage's, §5d rule 33).
-fn gating(arguments: &[String]) -> ExitCode {
+fn gating(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let module = optional::<String>(invocation, &grammar::MODULE)?;
+    let ignored = operand::<PathBuf>(invocation, 0)?;
+    Ok(gated(invocation, module.as_deref(), &ignored))
+}
+
+/// `__gating`'s work, its words read: the tests of the module `module`,
+/// where named, with those ignored in the file `ignored`.
+fn gated(invocation: &Invocation, module: Option<&str>, ignored: &Path) -> ExitCode {
     use crate::listing::Asked;
-    let output = Output::new(false);
-    let (asked, module, ignored) = match arguments {
-        // A file, never a flag: `gating --ignored` names none.
-        [ignored] if !ignored.starts_with('-') => (Asked::Gating, None, ignored),
-        [flag, ignored] if flag == "--ignored" && !ignored.starts_with('-') => {
-            (Asked::Ignored, None, ignored)
-        }
-        [flag, named, module, ignored]
-            if flag == "--ignored"
-                && named == "--module"
-                && !module.starts_with('-')
-                && !ignored.starts_with('-') =>
-        {
-            (Asked::Ignored, Some(module), ignored)
-        }
-        _ => {
-            usage_error(
-                "gating takes the file of a program's ignored tests: \
-                 gating [--ignored [--module <module>]] <ignored>",
-            );
-            return ExitCode::from(USAGE);
-        }
+    let output = output(invocation);
+    let asked = if invocation.flag(&grammar::IGNORED) {
+        Asked::Ignored
+    } else {
+        Asked::Gating
     };
     let ignored = match std::fs::read_to_string(ignored) {
         Ok(ignored) => ignored,
@@ -1851,7 +1881,8 @@ fn gating(arguments: &[String]) -> ExitCode {
             return failed(
                 &output,
                 &format!(
-                    "the ignored tests could not be read from {ignored}: {}",
+                    "the ignored tests could not be read from {}: {}",
+                    ignored.display(),
                     atomos_error::said(&error)
                 ),
             );
@@ -1886,36 +1917,24 @@ fn gating(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// `cargo xtask suites list`: every test of the workspace, a line each --
+/// `cargo xtask __suites <suite> [<crate>...]`: the targets of the suite,
+/// of the crates named or of every crate, as the stages of the shell script
+/// read them.
+fn listed_suite(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let suite = operand::<crate::suites::Suite>(invocation, 0)?;
+    let crates = operands::<String>(invocation, 1)?;
+    Ok(suites(invocation, Some((suite, &crates))))
+}
+
+/// `cargo xtask suite list`: every test of the workspace, a line each --
 /// its crate, what it is, its name, its gates, its suite and the stages that
-/// run it; `cargo xtask suites <suite> [<crate>...]`: the targets of the
-/// suite of the crates named, or of every crate, as the stages of the shell
-/// script read them ([`crate::suites::Inventory::listed`]). A test in no
-/// suite fails both, each said: a stage runs every target of its suite or
-/// none, never fewer than the tree has.
-fn suites(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
-    let suite = match arguments {
-        [list] if list == "list" => None,
-        [word, ..] => {
-            if let Some(suite) = crate::suites::LISTED
-                .into_iter()
-                .find(|suite| suite.word() == word)
-            {
-                Some(suite)
-            } else {
-                usage_error(&format!(
-                    "suites takes list, or a suite -- network, effect, measurements or \
-                     feature-gated -- and crates: not {word}"
-                ));
-                return ExitCode::from(USAGE);
-            }
-        }
-        [] => {
-            usage_error("suites takes list, or a suite and crates: suites network [<crate>...]");
-            return ExitCode::from(USAGE);
-        }
-    };
+/// run it; with `asked`, the targets of the suite of the crates named, or
+/// of every crate, as the stages of the shell script read them
+/// ([`crate::suites::Inventory::listed`]). A test in no suite fails both,
+/// each said: a stage runs every target of its suite or none, never fewer
+/// than the tree has.
+fn suites(invocation: &Invocation, asked: Option<(crate::suites::Suite, &[String])>) -> ExitCode {
+    let output = output(invocation);
     let root = match std::env::current_dir()
         .map_err(Error::Unplaced)
         .and_then(|here| crate::repository::root(&here).map_err(Error::from))
@@ -1942,9 +1961,9 @@ fn suites(arguments: &[String]) -> ExitCode {
              tree has",
         );
     }
-    let lines = match suite {
+    let lines = match asked {
         None => inventory.table(),
-        Some(suite) => inventory.listed(suite, &arguments[1..]),
+        Some((suite, crates)) => inventory.listed(suite, crates),
     };
     atomos_output::answer(&lines.iter().fold(String::new(), |mut said, line| {
         said.push_str(line);
@@ -1954,113 +1973,43 @@ fn suites(arguments: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// `cargo xtask conservation`: what it found, a line each, or why it could
-/// not evaluate the run.
-fn conservation(arguments: &[String]) -> ExitCode {
-    let [run, out, tools] = arguments else {
-        usage_error(
-            "conservation takes a run's directory, the export to write and LLVM's tools' directory",
-        );
-        return ExitCode::from(USAGE);
-    };
-    let tools = crate::conservation::Tools::in_directory(Path::new(tools));
+/// `cargo xtask __conservation <run> <lcov> <tools>`: what it found, a line
+/// each, or why it could not evaluate the run.
+fn conservation(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let output = output(invocation);
+    let run = operand::<PathBuf>(invocation, 0)?;
+    let out = operand::<PathBuf>(invocation, 1)?;
+    let tools = operand::<PathBuf>(invocation, 2)?;
+    let tools = crate::conservation::Tools::in_directory(&tools);
     // Its one stop, set by its own first failure; the coverage job's end
     // reaches it as a signal, noted, which ends each tool it runs too.
     let stop = Arc::new(AtomicBool::new(false));
     let apart = crate::conservation::noted()
-        .and_then(|()| crate::conservation::apart(Path::new(run), Path::new(out), &tools, &stop));
-    match apart {
+        .and_then(|()| crate::conservation::apart(&run, &out, &tools, &stop));
+    Ok(match apart {
         Ok(apart) => {
             atomos_output::answer(&apart.said());
             ExitCode::SUCCESS
         }
-        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
-    }
-}
-
-/// `cargo xtask shares`: how many records it read, or why it could not.
-fn shares(arguments: &[String]) -> ExitCode {
-    let [shares, run] = arguments else {
-        usage_error("shares takes the directory of the machines' shares and the run's directory");
-        return ExitCode::from(USAGE);
-    };
-    match crate::shares::read(
-        Path::new(shares),
-        Path::new(run),
-        Path::new(crate::shares::DEBUGFS),
-    ) {
-        Ok(read) => {
-            atomos_output::answer(&format!("{read} record(s) read off the machines' shares\n"));
-            ExitCode::SUCCESS
-        }
-        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
-    }
-}
-
-/// `setup`'s command line read: whether only to look, and the stages to
-/// set up for -- every stage where `--for` names none.
-///
-/// # Errors
-///
-/// What is wrong with it, said.
-pub fn read_setup(arguments: &[String]) -> Result<(bool, Vec<Stage>), Misused> {
-    let mut check = false;
-    let mut stages: Option<Vec<Stage>> = None;
-    let mut words = arguments.iter();
-    while let Some(word) = words.next() {
-        match word.as_str() {
-            "--check" if !check => check = true,
-            "--for" if stages.is_none() => {
-                let named = words.next().ok_or(Misused::NoScope)?;
-                stages = Some(tools::scope(named)?);
-            }
-            other => return Err(Misused::Setup(other.to_owned())),
-        }
-    }
-    Ok((check, stages.unwrap_or_else(|| Stage::ALL.to_vec())))
-}
-
-/// `cargo xtask setup`.
-fn setup(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
-    let (check, stages) = match read_setup(arguments) {
-        Ok(read) => read,
-        Err(error) => {
-            usage_error(&atomos_error::said(&error));
-            return ExitCode::from(USAGE);
-        }
-    };
-    let here = std::env::current_dir().unwrap_or_default();
-    let result = crate::repository::root(&here)
-        .map_err(Error::from)
-        .and_then(|root| {
-            Ok(tools::setup(
-                &root,
-                check,
-                &stages,
-                &output,
-                &tools::Host::this,
-            )?)
-        });
-    match result {
-        Ok(true) => ExitCode::SUCCESS,
-        Ok(false) => ExitCode::FAILURE,
         Err(error) => failed(&output, &atomos_error::said(&error)),
-    }
+    })
 }
 
-/// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-/// `wayland ...` and `pdf-lab ...`, handed to their program in the product's own debug
-/// profile, beside the crates it links.
-fn manual(arguments: &[String]) -> ExitCode {
-    let ran = Program::cargo()
-        .args(["run", "--quiet", "--package", "atomos-manual-build", "--"])
-        .args(arguments)
-        .run_in_place();
-    match ran {
-        Ok(exit) => ExitCode::from(u8::try_from(exit.status()).unwrap_or(1)),
-        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
-    }
+/// `cargo xtask __shares <shares> <run>`: how many records it read, or why
+/// it could not.
+fn shares(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let output = output(invocation);
+    let shares = operand::<PathBuf>(invocation, 0)?;
+    let run = operand::<PathBuf>(invocation, 1)?;
+    Ok(
+        match crate::shares::read(&shares, &run, Path::new(crate::shares::DEBUGFS)) {
+            Ok(read) => {
+                atomos_output::answer(&format!("{read} record(s) read off the machines' shares\n"));
+                ExitCode::SUCCESS
+            }
+            Err(error) => failed(&output, &atomos_error::said(&error)),
+        },
+    )
 }
 
 #[cfg(test)]

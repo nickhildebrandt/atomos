@@ -85,7 +85,7 @@ fn the_kernel_s_simulated_radios_are_read_as_iw_reads_them() {
             || {
                 panic!(
                     "iw is pinned (ci/oracles/packages): lay the environment out with \
-                     `cargo xtask oracles lay` and name its directory in {ENVIRONMENT}"
+                     `cargo xtask oracle build` and name its directory in {ENVIRONMENT}"
                 )
             },
             PathBuf::from,

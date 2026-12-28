@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask bench`: the performance of atomos measured -- its builds
+//! `cargo xtask measure`: the performance of atomos measured -- its builds
 //! and `atomos test`, whole and by phase -- as a comparison of two
 //! versions on the same machine, the release before and the candidate,
 //! their runs taken in turn (roadmap M15.49, research performance-2026-12
 //! §10; decision 0059's stage 3: "the release before and the candidate,
 //! alternating within the same run, repeated, and reported only where the
 //! difference is significant; every measurement names the load of the
-//! machine it ran on").
+//! machine it ran on"). `cargo xtask scenario list` says the scenarios it
+//! runs. Both are declared here in the tree of `cargo xtask`
+//! ([`crate::task::grammar`]).
 //!
 //! It is the instrument every block that makes atomos faster measures
 //! itself with, before and after, and the stage-3 gate that holds what they
@@ -78,39 +80,134 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::{Argument, Command, Flag, Invocation, Kind, Relation};
 use atomos_output::{Output, Summary};
 use atomos_statistics::{Level, Sample, Verdict, compared};
 
 use crate::process::{self, Program};
+use crate::task::grammar::{BEFORE, CANDIDATE, DONE, INTO, PARTLY_EXITS, USAGE};
+use crate::task::{self, Misread};
 use scenario::{Lock, Rounds, Scenario, Start};
 
-/// What `cargo xtask bench help` says.
-pub const USAGE: &str = "\
-usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <directory>
-                         [--rounds <n>] [--warm-rounds <n>] [--scenario <name>]...
-                         [--accepted <file> --base <commit>] [--seed-room <GiB>]
-       cargo xtask bench --list
+/// `--rounds`: the runs a version of each scenario of minutes.
+static ROUNDS_FLAG: Flag = Flag::long(
+    "rounds",
+    "runs a version of each scenario of minutes, an even count from 6 to 50, so that each \
+     version goes first as often",
+)
+.takes(Argument::new("COUNT", Kind::Number).read_as::<usize>())
+.default("6");
 
-  --before <checkout>     the version compared with: a checkout whose target/release holds
-                          the programs a release ships, built as a release builds them
-  --candidate <checkout>  the version measured, likewise; the same as --before measures
-                          the bench's own noise
-  --into <directory>      where the runs, their logs, timelines and caches go: a directory
-                          not there yet, or empty
-  --rounds <n>            runs a version of each scenario of minutes, an even count from 6
-                          to 50, so that each version goes first as often (default 6)
-  --warm-rounds <n>       runs a version of each scenario of seconds, likewise (default 12)
-  --scenario <name>       this scenario alone; named again, these alone (default: all)
-  --accepted <file>       the slowdowns accepted, ci/bench-accepted.tsv's lines, for the
-                          release before whose commit --base names in full
-  --seed-room <GiB>       the room a seed is counted as, a project's cache with everything
-                          fetched and its images: the bench refuses a directory whose file
-                          system cannot hold each seed and a run's copy (default 6)
-  --list                  the scenarios, what each measures, and what any waits for
+/// `--warm-rounds`: the runs a version of each scenario of seconds --
+/// twice the least, as a run of seconds is noisier and cheap.
+static WARM_ROUNDS: Flag = Flag::long(
+    "warm-rounds",
+    "runs a version of each scenario of seconds, an even count from 6 to 50",
+)
+.takes(Argument::new("COUNT", Kind::Number).read_as::<usize>())
+.default("12");
 
-exit: 0 none slower, 1 slower in processor time twice or a candidate's run failed,
-2 none slower and a scenario not compared (left-out.tsv says why), 3 usage
-";
+/// The scenarios' names, in the order [`scenario::ALL`] holds them: the
+/// one list of them, which `--scenario`'s choice is written from.
+const SCENARIO_NAMES: [&str; scenario::ALL.len()] = {
+    let mut names = [""; scenario::ALL.len()];
+    let mut index = 0;
+    while index < names.len() {
+        names[index] = scenario::ALL[index].name;
+        index += 1;
+    }
+    names
+};
+
+/// `--scenario`'s choice: a scenario by its name, so that a new one needs no
+/// line of the grammar's.
+static SCENARIOS: [&[&str]; scenario::ALL.len()] = crate::task::grammar::choices(&SCENARIO_NAMES);
+
+/// `--scenario`: a scenario measured alone.
+static SCENARIO_FLAG: Flag = Flag::long(
+    "scenario",
+    "this scenario alone; named again, these alone; every scenario where none is named",
+)
+.takes(Argument::new("NAME", Kind::Choice(&SCENARIOS)).read_as::<String>())
+.repeated();
+
+/// `--accepted`: the slowdowns accepted for the release before.
+static ACCEPTED: Flag = Flag::long(
+    "accepted",
+    "the slowdowns accepted, ci/bench-accepted.tsv's lines, for the release before --base names",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// `--base`: the release before the accepted slowdowns are read for.
+static BASE: Flag = Flag::long(
+    "base",
+    "the commit of the release before, in full, whose accepted slowdowns are read",
+)
+.takes(Argument::new("COMMIT", Kind::Text).read_as::<String>());
+
+/// `--seed-room`: the room one seed is counted as, a project's cache with
+/// everything fetched and its images, and so a run's copy of it: 13 GB
+/// held four seeds -- the studio and the office, each version's -- on
+/// atomos-build5 on 2026-12-23, when they filled a system disk of 32 GB.
+/// Six gibibytes by default, with room to spare for a project that grows.
+static SEED_ROOM: Flag = Flag::long(
+    "seed-room",
+    "the room a seed is counted as, in GiB from 0 to 1024: the bench refuses a directory whose \
+     file system cannot hold each seed and a run's copy",
+)
+.takes(Argument::new("GIB", Kind::Number))
+.default("6");
+
+/// `measure`: two versions' builds and tests measured in turn.
+pub static MEASURE: Command = Command {
+    description: "Each version is a checkout whose target/release holds the programs a release \
+                  ships, built as a release builds them. Everything -- the runs, their logs, \
+                  timelines and caches -- goes into the directory --into names, which is not \
+                  there yet or is empty: a directory on the machine's large disk. A scenario \
+                  slower in processor time is measured again and fails only where it is slower \
+                  twice; one not compared is written to left-out.tsv with why. The candidate is \
+                  a checkout built as --before's is; the same checkout as --before measures the \
+                  bench's own noise.",
+    flags: &[
+        &BEFORE,
+        &CANDIDATE,
+        &INTO,
+        &ROUNDS_FLAG,
+        &WARM_ROUNDS,
+        &SCENARIO_FLAG,
+        &ACCEPTED,
+        &BASE,
+        &SEED_ROOM,
+    ],
+    relations: &[
+        Relation::AtLeastOne(&[&BEFORE]),
+        Relation::AtLeastOne(&[&CANDIDATE]),
+        Relation::AtLeastOne(&[&INTO]),
+        Relation::Requires(&ACCEPTED, &BASE),
+        Relation::Requires(&BASE, &ACCEPTED),
+    ],
+    exits: PARTLY_EXITS,
+    ..Command::named(
+        "measure",
+        "Measure the builds and tests of two versions in turn",
+    )
+};
+
+/// `scenario list`: the scenarios, what each measures and what any waits
+/// for.
+pub static SCENARIO_LIST: Command = Command {
+    exits: &[&DONE, &USAGE],
+    ..Command::named(
+        "list",
+        "List the scenarios, what each measures and what any waits for",
+    )
+};
+
+/// The noun `scenario`.
+pub static SCENARIO: Command = Command {
+    commands: &[&SCENARIO_LIST],
+    ..Command::named("scenario", "The scenarios measure runs")
+};
 
 /// The confidence of every interval.
 pub const CONFIDENCE: Level = Level::percent::<99>();
@@ -128,31 +225,12 @@ const DEADLINE: Duration = Duration::from_secs(3600);
 /// computes in a moment.
 const ROUNDS: std::ops::RangeInclusive<usize> = 6..=50;
 
-/// The runs a version of a scenario of minutes, where the command line
-/// names none: the fewest [`ROUNDS`] allows.
-const DEFAULT_ROUNDS: usize = 6;
-
-/// The runs a version of a scenario of seconds, where the command line
-/// names none: twice as many, as a run of seconds is noisier and cheap.
-const DEFAULT_WARM_ROUNDS: usize = 2 * DEFAULT_ROUNDS;
-
-/// A usage error's status.
-const USAGE_STATUS: u8 = 3;
+/// The most gibibytes `--seed-room` takes: a tebibyte.
+const MOST_SEED_ROOM: u64 = 1024;
 
 /// The status of a comparison in which nothing was slower and something was
 /// not compared: the CI's for a run with skips.
 const LEFT_OUT_STATUS: u8 = 2;
-
-/// A command line of the bench, read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
-    /// The usage.
-    Help,
-    /// The scenarios.
-    List,
-    /// A comparison.
-    Run(Asked),
-}
 
 /// What a comparison was asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -178,152 +256,103 @@ pub struct Asked {
     pub seed_room: u64,
 }
 
-/// A usage error of the bench.
+/// Why a command line the tree took is refused all the same: what the
+/// bench's counts and room say, which the tree cannot.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
-    /// An option without its value.
-    #[error("{0} names nothing")]
-    Unvalued(String),
-    /// A word that is no option.
-    #[error("unknown option: {0}")]
-    Option(String),
-    /// A count that is none, odd, or outside 6 to 50.
+    /// A count that is odd, or outside 6 to 50.
     #[error("{option} takes an even count from 6 to 50, not {value}")]
     Count {
         /// The option.
         option: String,
         /// What it was given.
-        value: String,
+        value: usize,
     },
-    /// A scenario that is none.
-    #[error("no scenario is named {0} (cargo xtask bench --list)")]
-    Scenario(String),
-    /// A version not named.
-    #[error("--before, --candidate and --into are each to be named")]
-    Unnamed,
-    /// An accepted list without the release before it is for, or that
-    /// release without its list.
-    #[error("--accepted and --base are named together, or neither")]
-    Unpaired,
-    /// A room that is no whole number of gibibytes up to a tebibyte.
+    /// A room above a tebibyte.
     #[error("--seed-room takes a whole number of gibibytes from 0 to 1024, not {0}")]
-    Room(String),
+    Room(u64),
+    /// The tree and the reading disagree: a fault of the program.
+    #[error(transparent)]
+    Misread(#[from] Misread),
 }
 
-/// The bench's command line read.
+/// A count of [`ROUNDS`], even, as `flag` was given it.
 ///
 /// # Errors
 ///
-/// A usage error, named.
-pub fn read(arguments: &[String]) -> Result<Command, Misused> {
-    let (mut before, mut candidate, mut into) = (None, None, None);
-    let (mut accepted, mut base) = (None, None);
-    let (mut rounds, mut warm_rounds) = (DEFAULT_ROUNDS, DEFAULT_WARM_ROUNDS);
-    let mut scenarios = Vec::new();
-    let mut seed_room = SEED_ROOM;
-    let mut words = arguments.iter();
-    while let Some(word) = words.next() {
-        let mut value = || {
-            words
-                .next()
-                .cloned()
-                .ok_or_else(|| Misused::Unvalued(word.clone()))
-        };
-        match word.as_str() {
-            "help" | "--help" | "-h" => return Ok(Command::Help),
-            "--list" => return Ok(Command::List),
-            "--before" => before = Some(PathBuf::from(value()?)),
-            "--candidate" => candidate = Some(PathBuf::from(value()?)),
-            "--into" => into = Some(PathBuf::from(value()?)),
-            "--rounds" => rounds = count(word, &value()?)?,
-            "--warm-rounds" => warm_rounds = count(word, &value()?)?,
-            "--accepted" => accepted = Some(PathBuf::from(value()?)),
-            "--base" => base = Some(value()?),
-            "--seed-room" => {
-                let given = value()?;
-                seed_room = given
-                    .parse::<u64>()
-                    .ok()
-                    .filter(|gibibytes| *gibibytes <= 1024)
-                    .ok_or(Misused::Room(given))?
-                    * GIB;
-            }
-            "--scenario" => {
-                let name = value()?;
-                if scenario::named(&name).is_none() {
-                    return Err(Misused::Scenario(name));
-                }
-                scenarios.push(name);
-            }
-            other => return Err(Misused::Option(other.to_owned())),
-        }
-    }
-    let (Some(before), Some(candidate), Some(into)) = (before, candidate, into) else {
-        return Err(Misused::Unnamed);
-    };
-    let accepted = match (accepted, base) {
-        (Some(accepted), Some(base)) => Some((accepted, base)),
-        (None, None) => None,
-        _ => return Err(Misused::Unpaired),
-    };
-    Ok(Command::Run(Asked {
-        before,
-        candidate,
-        into,
-        deadline: DEADLINE,
-        rounds,
-        warm_rounds,
-        scenarios,
-        accepted,
-        seed_room,
-    }))
-}
-
-/// A count of [`ROUNDS`], even.
-fn count(option: &str, value: &str) -> Result<usize, Misused> {
-    value
-        .parse::<usize>()
-        .ok()
-        .filter(|count| ROUNDS.contains(count) && count % 2 == 0)
-        .ok_or_else(|| Misused::Count {
-            option: option.to_owned(),
-            value: value.to_owned(),
+/// [`Misused::Count`], [`Misused::Misread`].
+fn count(invocation: &Invocation, flag: &'static Flag) -> Result<usize, Misused> {
+    let value: usize = task::required(invocation, flag)?;
+    if ROUNDS.contains(&value) && value % 2 == 0 {
+        Ok(value)
+    } else {
+        Err(Misused::Count {
+            option: flag.spelled(),
+            value,
         })
+    }
 }
 
-/// `cargo xtask bench`: its status.
-pub fn main(arguments: &[String]) -> ExitCode {
+/// The comparison `invocation` asks for.
+///
+/// # Errors
+///
+/// [`Misused`]: a count or a room the bench does not take, or a fault of
+/// the tree.
+pub fn asked_of(invocation: &Invocation) -> Result<Asked, Misused> {
+    let gibibytes: u64 = task::required(invocation, &SEED_ROOM)?;
+    if gibibytes > MOST_SEED_ROOM {
+        return Err(Misused::Room(gibibytes));
+    }
+    let accepted = match task::optional::<PathBuf>(invocation, &ACCEPTED)? {
+        Some(list) => Some((list, task::required(invocation, &BASE)?)),
+        None => None,
+    };
+    Ok(Asked {
+        before: task::required(invocation, &BEFORE)?,
+        candidate: task::required(invocation, &CANDIDATE)?,
+        into: task::required(invocation, &INTO)?,
+        deadline: DEADLINE,
+        rounds: count(invocation, &ROUNDS_FLAG)?,
+        warm_rounds: count(invocation, &WARM_ROUNDS)?,
+        scenarios: task::every(invocation, &SCENARIO_FLAG)?,
+        accepted,
+        seed_room: gibibytes * GIB,
+    })
+}
+
+/// `cargo xtask measure` and `scenario list`, as the tree read them: the
+/// status.
+pub(crate) fn run(invocation: &Invocation) -> Result<ExitCode, Misread> {
     process::fixed_mask();
-    let output = Output::new(false);
-    match read(arguments) {
+    let output = task::output(invocation);
+    if std::ptr::eq(invocation.command(), &raw const SCENARIO_LIST) {
+        atomos_output::answer(&listed());
+        return Ok(ExitCode::SUCCESS);
+    }
+    let asked = match asked_of(invocation) {
+        Ok(asked) => asked,
+        Err(Misused::Misread(error)) => return Err(error),
+        Err(error) => {
+            output.error(&format!(
+                "{}: {}",
+                task::path_of(invocation),
+                atomos_error::said(&error)
+            ));
+            return Ok(ExitCode::from(task::USAGE));
+        }
+    };
+    // Noted, as the driver notes them, so that a run asked to end ends its
+    // runs' groups first; where the kernel would not take the handlers, a
+    // signal ends the bench as it ends any program (task.rs, `noted`).
+    let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
+    Ok(match compare(&asked, &output) {
+        Ok(code) => code,
         Err(error) => {
             output.error(&atomos_error::said(&error));
-            output.relayed(USAGE);
-            ExitCode::from(USAGE_STATUS)
+            ExitCode::FAILURE
         }
-        Ok(Command::Help) => {
-            atomos_output::answer(USAGE);
-            ExitCode::SUCCESS
-        }
-        Ok(Command::List) => {
-            atomos_output::answer(&listed());
-            ExitCode::SUCCESS
-        }
-        Ok(Command::Run(asked)) => {
-            // Noted, as the driver notes them, so that a run asked to end
-            // ends its runs' groups first; where the kernel would not take
-            // the handlers, a signal ends the bench as it ends any program
-            // (task.rs, `noted`).
-            let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
-            match compare(&asked, &output) {
-                Ok(code) => code,
-                Err(error) => {
-                    output.error(&atomos_error::said(&error));
-                    ExitCode::FAILURE
-                }
-            }
-        }
-    }
+    })
 }
 
 /// The scenarios, a line each: name, project, what it starts from, what
@@ -750,14 +779,6 @@ fn confirmed(
 
 /// A gibibyte, in bytes.
 const GIB: u64 = 1 << 30;
-
-/// The room one seed is counted as unless `--seed-room` says otherwise, a
-/// project's cache with everything fetched and its images, and so a run's
-/// copy of it: 13 GB held four seeds -- the studio and the office, each
-/// version's -- on atomos-build5 on 2026-12-23, when they filled a system
-/// disk of 32 GB. Six gibibytes, with room to spare for a project that
-/// grows.
-const SEED_ROOM: u64 = 6 * GIB;
 
 /// The seeds `scenarios` are measured from, in one version: each project's
 /// build, and its tested build where a scenario tests.
@@ -1668,10 +1689,82 @@ mod tests {
     //! as long as it is told: the comparison's verdicts, its files and its
     //! exit status held to the bench's definitions (roadmap M15.49).
 
+    use std::ffi::OsString;
     use std::path::{Path, PathBuf};
+    use std::process::ExitCode;
     use std::time::Duration;
 
-    use super::{Asked, Command, Misused, read};
+    use atomos_arguments::{Asked as Read, Environment, Refusal, Why};
+
+    use super::{Asked, Misused, asked_of};
+    use crate::task::grammar::PROGRAM;
+
+    /// Verifies: M3.221 (review of 2026-12-27, finding 1). Technique: error
+    /// guessing -- a directory that is no path, handed past the reader.
+    /// Oracle: specification (a misreading is the program's fault, handed
+    /// to the one dispatch that says it).
+    #[test]
+    fn a_misread_word_of_the_bench_goes_to_the_one_dispatch() {
+        let words: Vec<OsString> = [
+            "measure",
+            "--before",
+            "/b",
+            "--candidate",
+            "/c",
+            "--into",
+            "/i",
+        ]
+        .iter()
+        .map(OsString::from)
+        .collect();
+        let Ok(Read::Run(mut invocation)) =
+            atomos_arguments::read(&PROGRAM, &words, &Environment::default())
+        else {
+            panic!("{words:?} is a run");
+        };
+        let into = invocation
+            .given
+            .iter_mut()
+            .find(|given| given.flag.long == Some("into"))
+            .expect("--into given");
+        // A path is never empty: the reader refuses one.
+        into.argument = Some(OsString::new());
+        assert!(
+            matches!(
+                super::run(&invocation),
+                Err(crate::task::Misread::Unreadable { .. })
+            ),
+            "{:?}",
+            super::run(&invocation)
+        );
+    }
+
+    /// `words` after `cargo xtask`, as its tree reads them and the bench
+    /// runs them: the status, the usage status for a refusal.
+    fn ran(words: &[String]) -> ExitCode {
+        let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+        match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
+            Ok(Read::Run(invocation)) => super::run(&invocation)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            Ok(Read::Help(_) | Read::Version) => ExitCode::SUCCESS,
+            Err(error) => ExitCode::from(error.status),
+        }
+    }
+
+    /// What `measure` with `line`'s words after it comes to: the
+    /// comparison asked, the bench's own refusal, or the tree's.
+    fn measured(line: &str) -> Result<Result<Asked, Misused>, Refusal> {
+        let mut words = vec![OsString::from("measure")];
+        words.extend(line.split_whitespace().map(OsString::from));
+        match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
+            Ok(Read::Run(invocation)) => Ok(asked_of(&invocation)),
+            Ok(other) => panic!("{line}: {other:?}"),
+            Err(error) => {
+                assert_eq!(error.status, 3, "{line}");
+                Err(error.refusal)
+            }
+        }
+    }
 
     /// A planted `atomos`'s timeline: one step of the fetch phase.
     const TIMED: &str = r#"printf '[\n{"name":"Read package indexes","cat":"fetch","ph":"X","ts":0,"dur":%s,"pid":1,"tid":1,"args":{"route":"Build kiosk01","outcome":"ran"}}' 1000 > "$ATOMOS_TIMINGS""#;
@@ -1774,6 +1867,7 @@ mod tests {
             ]
         });
         let arguments: Vec<String> = [
+            "measure",
             "--before",
             &asked.before.display().to_string(),
             "--candidate",
@@ -1798,7 +1892,7 @@ mod tests {
         .chain(accepted)
         .collect();
         let into = asked.into.clone();
-        (status(super::main(&arguments)), move |name: &str| {
+        (status(ran(&arguments)), move |name: &str| {
             std::fs::read_to_string(into.join(name)).unwrap_or_default()
         })
     }
@@ -2478,32 +2572,35 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-ARG-6, the tree of `cargo xtask measure` (decision
+    /// 0285). Technique: equivalence classes of the grammar (every flag
+    /// given, each left to its default), and boundary values of the room.
+    /// Oracle: specification -- the room in whole gibibytes from 0 to
+    /// 1024, the accepted list with its base, the defaults its help says.
     #[test]
-    fn the_command_line_reads_as_its_usage_says() {
-        // Technique: equivalence classes of the grammar, and boundary
-        // values of the counts, odd and even. Oracle: USAGE -- an even
-        // count from 6 to 50, the accepted list with its base -- and its
-        // statuses: 0 for help and the list, 3 for a usage error.
-        let words =
-            |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
-        assert_eq!(read(&words("--list")), Ok(Command::List));
-        assert_eq!(read(&words("help")), Ok(Command::Help));
-        let Ok(Command::Run(asked)) = read(&words(
-            "--before /b --candidate /c --into /i --rounds 50 --warm-rounds 6 --scenario office-cold \
-             --accepted /l --base abc",
+    fn the_command_line_reads_as_its_help_says() {
+        let named = "--before /b --candidate /c --into /i";
+        let Ok(Ok(asked)) = measured(&format!(
+            "{named} --rounds 50 --warm-rounds 6 --scenario office-cold --scenario lobby-t \
+             --accepted /l --base abc"
         )) else {
             panic!("a run");
         };
         assert_eq!((asked.rounds, asked.warm_rounds), (50, 6));
-        assert_eq!(asked.scenarios, ["office-cold"]);
+        assert_eq!(
+            asked.scenarios,
+            ["office-cold", "lobby-test"],
+            "a prefix of one name is that name"
+        );
         assert_eq!(asked.before, Path::new("/b"));
+        assert_eq!(asked.candidate, Path::new("/c"));
+        assert_eq!(asked.into, Path::new("/i"));
         assert_eq!(asked.deadline, super::DEADLINE);
         assert_eq!(
             asked.accepted,
             Some((PathBuf::from("/l"), "abc".to_owned()))
         );
-        let Ok(Command::Run(defaults)) = read(&words("--before /b --candidate /c --into /i"))
-        else {
+        let Ok(Ok(defaults)) = measured(named) else {
             panic!("a run");
         };
         assert_eq!(
@@ -2511,6 +2608,7 @@ mod tests {
             (6, 12, None),
             "even counts, each version first as often"
         );
+        assert!(defaults.scenarios.is_empty(), "every scenario");
         assert_eq!(
             defaults.seed_room,
             6 << 30,
@@ -2518,51 +2616,88 @@ mod tests {
         );
         // The room a seed is counted as: whole gibibytes, 0 to 1024.
         for (given, room) in [("0", 0), ("1024", 1024_u64 << 30)] {
-            let Ok(Command::Run(asked)) = read(&words(&format!(
-                "--before /b --candidate /c --into /i --seed-room {given}"
-            ))) else {
+            let Ok(Ok(asked)) = measured(&format!("{named} --seed-room {given}")) else {
                 panic!("a run");
             };
             assert_eq!(asked.seed_room, room, "{given}");
         }
-        for given in ["1025", "-1", "1.5", "six"] {
-            assert_eq!(
-                read(&words(&format!("--seed-room {given}"))),
-                Err(Misused::Room(given.to_owned())),
+        assert_eq!(
+            measured(&format!("{named} --seed-room 1025")),
+            Ok(Err(Misused::Room(1025)))
+        );
+        for given in ["-1", "1.5", "six"] {
+            assert!(
+                matches!(
+                    measured(&format!("{named} --seed-room {given}")),
+                    Err(Refusal::InvalidArgument { ref of, .. }) if of == "--seed-room"
+                ),
                 "{given}"
             );
         }
-        for unpaired in ["--accepted /l", "--base abc"] {
+    }
+
+    /// Verifies: REQ-ARG-6, the relations and checks of `cargo xtask
+    /// measure`'s tree (decision 0285). Technique: partition (a refusal of
+    /// each kind, the tree's and the bench's), boundary values of the
+    /// counts, odd and even. Oracle: specification -- the flags required,
+    /// the accepted list with its base, an even count from 6 to 50 -- and
+    /// the statuses: 0 for the list and the help, 3 for a usage error.
+    #[test]
+    fn a_command_line_the_bench_does_not_take_is_refused() {
+        let named = "--before /b --candidate /c --into /i";
+        for (unpaired, needing, needed) in [
+            ("--accepted /l", "--accepted", "--base"),
+            ("--base abc", "--base", "--accepted"),
+        ] {
             assert_eq!(
-                read(&words(&format!(
-                    "--before /b --candidate /c --into /i {unpaired}"
-                ))),
-                Err(Misused::Unpaired),
+                measured(&format!("{named} {unpaired}")),
+                Err(Refusal::Requires(needing.to_owned(), needed.to_owned())),
                 "{unpaired}"
             );
         }
-        assert_eq!(read(&words("--before /b")), Err(Misused::Unnamed));
-        assert_eq!(
-            read(&words("--before")),
-            Err(Misused::Unvalued("--before".to_owned()))
-        );
-        assert_eq!(
-            read(&words("--fast")),
-            Err(Misused::Option("--fast".to_owned()))
-        );
-        for count in ["4", "5", "7", "49", "51", "52", "0", "five"] {
-            assert!(
-                matches!(
-                    read(&words(&format!("--rounds {count}"))),
-                    Err(Misused::Count { .. })
-                ),
+        for (line, missing) in [
+            ("--candidate /c --into /i", "--before"),
+            ("--before /b --into /i", "--candidate"),
+            ("--before /b --candidate /c", "--into"),
+        ] {
+            assert_eq!(
+                measured(line),
+                Err(Refusal::Missing(vec![missing.to_owned()])),
+                "{line}"
+            );
+        }
+        assert!(matches!(measured("--before"), Err(Refusal::Scan(_))));
+        assert!(matches!(measured("--fast"), Err(Refusal::Scan(_))));
+        assert!(matches!(
+            measured(&format!("{named} extra")),
+            Err(Refusal::ExtraOperand(_))
+        ));
+        for count in [4, 5, 7, 49, 51, 52, 0] {
+            assert_eq!(
+                measured(&format!("{named} --rounds {count}")),
+                Ok(Err(Misused::Count {
+                    option: "--rounds".to_owned(),
+                    value: count
+                })),
                 "{count}"
             );
         }
-        assert_eq!(
-            read(&words("--scenario nowhere")),
-            Err(Misused::Scenario("nowhere".to_owned()))
-        );
+        assert!(matches!(
+            measured(&format!("{named} --warm-rounds five")),
+            Err(Refusal::InvalidArgument { .. })
+        ));
+        for scenario in ["nowhere", "office"] {
+            assert!(
+                matches!(
+                    measured(&format!("{named} --scenario {scenario}")),
+                    Err(Refusal::InvalidArgument {
+                        why: Why::Choices { .. },
+                        ..
+                    })
+                ),
+                "{scenario}: none, or more than one by a prefix"
+            );
+        }
         let listed = super::listed();
         assert_eq!(
             listed.lines().filter(|line| !line.starts_with(' ')).count(),
@@ -2573,9 +2708,38 @@ mod tests {
             "{listed}"
         );
         assert!(listed.contains(" --locked "), "{listed}");
-        assert_eq!(status(super::main(&words("help"))), 0);
-        assert_eq!(status(super::main(&words("--list"))), 0);
-        assert_eq!(status(super::main(&words("--fast"))), 3);
+        let words =
+            |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
+        assert_eq!(status(ran(&words("scenario list"))), 0);
+        assert_eq!(status(ran(&words("measure --help"))), 0);
+        assert_eq!(status(ran(&words("measure --fast"))), 3);
+        assert_eq!(
+            status(ran(&words(
+                "measure --before /b --candidate /c --into /i --rounds 7"
+            ))),
+            3
+        );
+    }
+
+    /// Verifies: REQ-ARG-4 (the choice of `--scenario` is the bench's
+    /// scenarios). Technique: exhaustive. Oracle: specification (the
+    /// names [`super::scenario::ALL`] holds, each read through the
+    /// command).
+    #[test]
+    fn the_scenarios_named_are_the_benchs() {
+        for scenario in super::scenario::ALL {
+            let Ok(Ok(asked)) = measured(&format!(
+                "--before a --candidate b --into c --scenario {}",
+                scenario.name
+            )) else {
+                panic!("{}: a run", scenario.name);
+            };
+            assert_eq!(asked.scenarios, [scenario.name], "{}", scenario.name);
+        }
+        assert!(matches!(
+            measured("--before a --candidate b --into c --scenario kiosk-cold"),
+            Err(Refusal::InvalidArgument { ref of, .. }) if of == "--scenario"
+        ));
     }
 
     /// A planted `atomos` that a project needs an operator for: its

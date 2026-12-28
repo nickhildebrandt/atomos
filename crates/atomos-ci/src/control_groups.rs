@@ -75,7 +75,7 @@
 //! turned the processor controller on among the user's units.
 //!
 //! The shell asks for the scope and lays the tree through
-//! `cargo xtask control-groups lay` ([`lay`]). Nothing is written outside
+//! `cargo xtask __control-groups lay` ([`lay`], [`CONTROL_GROUPS`]). Nothing is written outside
 //! the scope the run was delegated: the tree is laid only in a scope named
 //! for a run ([`SCOPE_PREFIX`]) that holds the shell that asked.
 //!
@@ -93,7 +93,87 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{Argument, Arity, Command, Invocation, Kind, Operand};
 use atomos_output::Output;
+
+use crate::task::grammar::TASK_EXITS;
+use crate::task::{self, Misread};
+
+/// The scope a run is laid in, as `lay` answers it.
+const SCOPE: Operand = Operand::new(
+    Argument::new("SCOPE", Kind::Path),
+    Arity::One,
+    "the run's scope, as lay answered it",
+);
+
+/// A test, by its name.
+const TEST: Operand = Operand::new(
+    Argument::new("TEST", Kind::Text).read_as::<String>(),
+    Arity::One,
+    "the test, by its name, which names its groups",
+);
+
+/// `__control-groups lay`: the run's tree laid in its scope.
+pub static LAY: Command = Command {
+    description: "The tree laid in the scope the driver runs in, which must hold SHELL, the \
+                  stage's shell that asks: both moved into its runner/ group, the weights and \
+                  the builds' ceiling of a machine of PROCESSORS written. The scope's path is \
+                  answered.",
+    operands: &[
+        Operand::new(
+            Argument::new("SHELL", Kind::Number).read_as::<u32>(),
+            Arity::One,
+            "the process ID of the stage's shell that asks",
+        ),
+        Operand::new(
+            Argument::new("PROCESSORS", Kind::Number).read_as::<NonZeroUsize>(),
+            Arity::One,
+            "the processors the run is given, at least one",
+        ),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named("lay", "Lay a run's control groups in its scope")
+};
+
+/// `__control-groups enter`: a test's groups made, its shell in the first.
+pub static ENTER: Command = Command {
+    description: "The test's groups under tests/ and builds/ made, SHELL -- the test's shell, \
+                  whose every process after it is born there -- moved into the first; the \
+                  builds' group answered.",
+    operands: &[
+        SCOPE,
+        TEST,
+        Operand::new(
+            Argument::new("SHELL", Kind::Number).read_as::<u32>(),
+            Arity::One,
+            "the process ID of the test's shell",
+        ),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "enter",
+        "Make a test's control groups, and move its shell in",
+    )
+};
+
+/// `__control-groups end`: what a test left in its groups killed.
+pub static END: Command = Command {
+    description: "Whatever is left in the test's two groups killed, and waited for until they \
+                  are empty, within a minute.",
+    operands: &[SCOPE, TEST],
+    exits: TASK_EXITS,
+    ..Command::named("end", "Kill what a test left in its control groups")
+};
+
+/// `__control-groups`: the control groups of a run of acceptance tests.
+pub static CONTROL_GROUPS: Command = Command {
+    shown: false,
+    commands: &[&LAY, &ENTER, &END],
+    ..Command::named(
+        "__control-groups",
+        "Lay and end the control groups of a run of acceptance tests",
+    )
+};
 
 /// How every scope a run is laid in is named, by the stage's shell: its
 /// unit is `atomos-acceptance-<shell>-<n>.scope`, the shell's process ID
@@ -206,18 +286,6 @@ pub enum Error {
         /// Why.
         #[source]
         source: std::io::Error,
-    },
-    /// A word that names no process.
-    #[error("{word:?} is no process's ID")]
-    Unparsed {
-        /// The word.
-        word: String,
-    },
-    /// A word that names no count of processors.
-    #[error("{word:?} is no count of processors")]
-    Uncounted {
-        /// The word.
-        word: String,
     },
     /// A process is in no group of the unified hierarchy.
     #[error("process {pid} is in no group of the unified hierarchy (cgroup v2)")]
@@ -458,28 +526,59 @@ pub fn end(scope: &Path, test: &str, patience: Duration) -> Result<(), Error> {
     Ok(())
 }
 
-/// `cargo xtask control-groups <lay|enter|end> ...`: the stage's shell's
-/// three steps, each said in what it answers or why it failed.
-pub fn main(arguments: &[String]) -> ExitCode {
-    answered(&Hierarchy::system(), std::process::id(), arguments)
+/// A command of `__control-groups`, as the tree read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Task {
+    /// `lay SHELL PROCESSORS`.
+    Lay(u32, NonZeroUsize),
+    /// `enter SCOPE TEST SHELL`.
+    Enter(PathBuf, String, u32),
+    /// `end SCOPE TEST`.
+    End(PathBuf, String),
 }
 
-/// [`main`] in `hierarchy`, the driver's own process `own`.
-fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
-    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    let done = match words.as_slice() {
-        ["lay", runner, processors] => pid(runner)
-            .and_then(|runner| lay(hierarchy, (runner, own), counted(processors)?))
-            .map(|scope| Some(scope.display().to_string())),
-        ["enter", scope, test, shell] => pid(shell)
-            .and_then(|shell| enter(Path::new(scope), test, shell))
-            .map(|builds| Some(builds.display().to_string())),
-        ["end", scope, test] => end(Path::new(scope), test, EMPTIED_WITHIN).map(|()| None),
-        _ => {
-            output.error(USAGE);
-            return ExitCode::from(crate::task::USAGE);
+/// The command `invocation` names, read.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+fn asked(invocation: &Invocation) -> Result<Task, Misread> {
+    let command = invocation.command();
+    Ok(if std::ptr::eq(command, &raw const LAY) {
+        Task::Lay(task::operand(invocation, 0)?, task::operand(invocation, 1)?)
+    } else if std::ptr::eq(command, &raw const ENTER) {
+        Task::Enter(
+            task::operand(invocation, 0)?,
+            task::operand(invocation, 1)?,
+            task::operand(invocation, 2)?,
+        )
+    } else {
+        Task::End(task::operand(invocation, 0)?, task::operand(invocation, 1)?)
+    })
+}
+
+/// `cargo xtask __control-groups lay|enter|end ...`: the stage's shell's
+/// three steps, each said in what it answers or why it failed.
+pub(crate) fn run(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let output = task::output(invocation);
+    Ok(answered(
+        &Hierarchy::system(),
+        std::process::id(),
+        asked(invocation)?,
+        &output,
+    ))
+}
+
+/// `asked` done in `hierarchy`, the driver's own process `own`.
+fn answered(hierarchy: &Hierarchy, own: u32, asked: Task, output: &Output) -> ExitCode {
+    let done = match asked {
+        Task::Lay(runner, processors) => {
+            lay(hierarchy, (runner, own), processors).map(|scope| Some(scope.display().to_string()))
         }
+        Task::Enter(scope, test, shell) => {
+            enter(&scope, &test, shell).map(|builds| Some(builds.display().to_string()))
+        }
+        Task::End(scope, test) => end(&scope, &test, EMPTIED_WITHIN).map(|()| None),
     };
     match done {
         Ok(answer) => {
@@ -493,23 +592,6 @@ fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-/// What a misused `control-groups` says.
-pub const USAGE: &str = "control-groups takes lay <shell> <processors>, enter <scope> <test> <shell> or end <scope> <test>: the control groups of a run of acceptance tests";
-
-/// A process's ID as a command line names it.
-fn pid(word: &str) -> Result<u32, Error> {
-    word.parse().map_err(|_| Error::Unparsed {
-        word: word.to_owned(),
-    })
-}
-
-/// A count of processors as a command line names it.
-fn counted(word: &str) -> Result<NonZeroUsize, Error> {
-    word.parse().map_err(|_| Error::Uncounted {
-        word: word.to_owned(),
-    })
 }
 
 /// `test` as a group's name: one step of a path, `.` and `..` aside, of up
@@ -579,17 +661,39 @@ fn moved(group: &Path, pid: u32) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::num::NonZeroUsize;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
     use std::time::Duration;
 
+    use atomos_arguments::{Asked, Environment, Refusal, Why};
     use atomos_error::said;
+    use atomos_output::Output;
 
     use super::{
         BUILDS, BUILDS_WEIGHT, Error, Hierarchy, LOOKED_EVERY, RUNNER, Setting, TESTS,
-        TESTS_WEIGHT, answered, end, enter, lay, main, moved, settings,
+        TESTS_WEIGHT, Task, answered, asked, end, enter, lay, moved, settings,
     };
+    use crate::task::grammar::PROGRAM;
+
+    /// `words`, after the program's name, read by the tree of `cargo
+    /// xtask`: the command this module's handler reads of them, or the
+    /// refusal.
+    fn read_words(words: &[&str]) -> Result<Task, Refusal> {
+        let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+        match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
+            Ok(Asked::Run(invocation)) => {
+                Ok(asked(&invocation)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))
+            }
+            Ok(other) => panic!("{words:?} asked {other:?}"),
+            Err(error) => {
+                assert_eq!(error.status, PROGRAM.usage, "{words:?}");
+                Err(error.refusal)
+            }
+        }
+    }
 
     /// The scope a run is laid in, under the mount, as the user's service
     /// manager names it.
@@ -854,20 +958,83 @@ mod tests {
         assert!(matches!(error, Error::Read { .. }), "{}", said(&error));
     }
 
+    /// Verifies: CLI-006. Technique: syntax, partition of each command's
+    /// operands -- all, too few, too many, a number that is none, the
+    /// boundary of the processors at nought -- and the former spelling.
+    /// Oracle: specification (the tree: `lay SHELL PROCESSORS`, `enter
+    /// SCOPE TEST SHELL`, `end SCOPE TEST`, a process's ID a `u32`, the
+    /// processors at least one).
+    #[test]
+    fn each_command_reads_its_operands_by_the_tree() {
+        assert_eq!(
+            read_words(&["__control-groups", "lay", "4100", "64"]),
+            Ok(Task::Lay(SHELL, PROCESSORS))
+        );
+        assert_eq!(
+            read_words(&["__control-groups", "lay", "4100", "1"]),
+            Ok(Task::Lay(SHELL, NonZeroUsize::MIN))
+        );
+        assert_eq!(
+            read_words(&["__control-groups", "enter", "/s", "a_test", "4200"]),
+            Ok(Task::Enter(PathBuf::from("/s"), "a_test".to_owned(), 4200))
+        );
+        assert_eq!(
+            read_words(&["__control-groups", "end", "/s", "a_test"]),
+            Ok(Task::End(PathBuf::from("/s"), "a_test".to_owned()))
+        );
+        for (words, of) in [
+            (&["__control-groups", "lay", "nought", "64"][..], "SHELL"),
+            (&["__control-groups", "lay", "1", "none"][..], "PROCESSORS"),
+            (&["__control-groups", "lay", "1", "0"][..], "PROCESSORS"),
+            (&["__control-groups", "lay", "4294967296", "1"][..], "SHELL"),
+            (
+                &["__control-groups", "enter", "/s", "a_test", "nought"][..],
+                "SHELL",
+            ),
+        ] {
+            assert!(
+                matches!(
+                    read_words(words),
+                    Err(Refusal::InvalidArgument { of: ref named, why: Why::Unreadable(_), .. })
+                        if named == of
+                ),
+                "{words:?}"
+            );
+        }
+        assert_eq!(
+            read_words(&["__control-groups", "lay"]),
+            Err(Refusal::MissingOperand("SHELL"))
+        );
+        assert_eq!(
+            read_words(&["__control-groups", "end", "/s", "a_test", "more"]),
+            Err(Refusal::ExtraOperand(OsString::from("more")))
+        );
+        assert_eq!(
+            read_words(&["__control-groups"]),
+            Err(Refusal::MissingCommand)
+        );
+        assert!(matches!(
+            read_words(&["control-groups", "lay", "1", "1"]),
+            Err(Refusal::UnknownCommand { .. })
+        ));
+    }
+
+    /// Verifies: CLI-006. Technique: scenario through each command, in a
+    /// stand-in of the hierarchy, and through the driver's one entry.
+    /// Oracle: specification (each step answers what it made, or fails
+    /// saying why; a command line the tree refuses ends with its usage
+    /// status).
     #[test]
     fn the_command_line_answers_each_step_or_says_why_it_failed() {
         let stand = Stand::new();
-        let words = |words: &[&str]| {
-            words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>()
-        };
+        let output = Output::new(false);
+        let task = |words: &[&str]| read_words(words).expect("read");
         assert_eq!(
             answered(
                 &stand.hierarchy(),
                 DRIVER,
-                &words(&["lay", &SHELL.to_string(), "64"])
+                task(&["__control-groups", "lay", &SHELL.to_string(), "64"]),
+                &output
             ),
             ExitCode::SUCCESS
         );
@@ -878,8 +1045,17 @@ mod tests {
         );
         assert_eq!(read(&scope.join(BUILDS).join("cpu.max")), "4800000 100000");
         let place = scope.display().to_string();
+        let driven = |words: &[&str]| {
+            crate::task::main(
+                ["xtask", "__control-groups"]
+                    .iter()
+                    .chain(words)
+                    .map(Into::into)
+                    .collect(),
+            )
+        };
         assert_eq!(
-            main(&words(&["enter", &place, "a_test", "4200"])),
+            driven(&["enter", &place, "a_test", "4200"]),
             ExitCode::SUCCESS
         );
         for group in [TESTS, BUILDS] {
@@ -889,16 +1065,18 @@ mod tests {
             )
             .expect("written");
         }
-        assert_eq!(main(&words(&["end", &place, "a_test"])), ExitCode::SUCCESS);
+        assert_eq!(driven(&["end", &place, "a_test"]), ExitCode::SUCCESS);
         assert_eq!(
-            main(&words(&["enter", &place, "a_test", "nought"])),
-            ExitCode::FAILURE
+            driven(&["end", &place, "another_test"]),
+            ExitCode::FAILURE,
+            "a test never entered"
         );
-        assert_eq!(main(&words(&["lay", "nought", "64"])), ExitCode::FAILURE);
-        assert_eq!(main(&words(&["lay", "1", "none"])), ExitCode::FAILURE);
-        assert_eq!(main(&words(&["lay", "1", "0"])), ExitCode::FAILURE);
-        assert_eq!(main(&words(&["lay"])), ExitCode::from(crate::task::USAGE));
-        assert_eq!(main(&[]), ExitCode::from(crate::task::USAGE));
+        assert_eq!(
+            driven(&["enter", &place, "a_test", "nought"]),
+            ExitCode::from(crate::task::USAGE)
+        );
+        assert_eq!(driven(&["lay"]), ExitCode::from(crate::task::USAGE));
+        assert_eq!(driven(&[]), ExitCode::from(crate::task::USAGE));
     }
 
     #[test]

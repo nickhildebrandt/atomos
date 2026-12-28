@@ -13,7 +13,7 @@
 //!   D-20261224-0010), and what is signed is then what stage 3 tested;
 //! - **a rebuild** ([`Environment::Changed`]) compiles the release anew
 //!   from the commit alone, in a checkout and a target directory of its
-//!   own (`--compile`), to show with `release compare` that builds are
+//!   own (`--compile`), to show with `release verify` that builds are
 //!   repeatable; no job runs it.
 //!
 //! **The surroundings changed on purpose** (Q-328, roadmap M2.8). Two
@@ -45,7 +45,7 @@
 //! - `<commit>.work/`: the build's log, and a rebuild's checkout, kept as
 //!   evidence while the build is kept, a rebuild's target directory removed
 //!   as the next build starts;
-//! - `<commit>.evidence/`: where `release compare --evidence` keeps a
+//! - `<commit>.evidence/`: where `release verify --evidence` keeps a
 //!   refusal of the build and `diffoscope`'s report on it
 //!   ([`crate::release::evidence`]);
 //!   a refused build whose report is not made yet is kept out of the
@@ -107,22 +107,12 @@ pub enum Environment {
     Changed,
 }
 
-/// A word that names no surroundings.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown environment: {0} (expected reference or changed)")]
-pub struct Unknown(pub String);
-
-impl std::str::FromStr for Environment {
-    type Err = Unknown;
-
-    fn from_str(word: &str) -> Result<Self, Self::Err> {
-        match word {
-            "reference" => Ok(Self::Reference),
-            "changed" => Ok(Self::Changed),
-            other => Err(Unknown(other.to_owned())),
-        }
-    }
-}
+// The surroundings named on the command line, by their words
+// ([`Environment::word`]): `release build --environment changed`.
+atomos_arguments::choice!(Environment {
+    ["reference"] => Reference,
+    ["changed"] => Changed,
+});
 
 /// The target directory a rebuild compiles into, under its `work`.
 #[must_use]
@@ -1087,12 +1077,14 @@ mod tests {
                 .said()
                 .contains(&"CARGO_BUILD_JOBS=1".to_owned())
         );
-        assert_eq!("changed".parse(), Ok(Environment::Changed));
-        assert_eq!("reference".parse(), Ok(Environment::Reference));
-        assert_eq!(
-            atomos_error::said(&"other".parse::<Environment>().expect_err("refused")),
-            "unknown environment: other (expected reference or changed)"
-        );
+        // The command line's words are the words it is written with, in
+        // the order of its values.
+        let named: Vec<&[&str]> = <Environment as atomos_arguments::Choice>::NAMES.to_vec();
+        let written: Vec<[&str; 1]> = <Environment as atomos_arguments::Choice>::VALUES
+            .iter()
+            .map(|environment| [environment.word()])
+            .collect();
+        assert_eq!(named, written);
         assert_eq!(Environment::Changed.word(), "changed");
         // The paths a build takes in differ too.
         assert_eq!(

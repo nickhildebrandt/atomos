@@ -3,13 +3,11 @@
 //! `cargo xtask fold`: the tools a batch of blocks is folded with, each a
 //! cherry-pick onto the batch's stack (decision 0252).
 //!
-//! - `fold rows <path>...` -- an index whose rows both sides changed,
-//!   merged row by row ([`rows`]);
-//! - `fold locks <path>...` -- a Cargo lock, merged package by package
-//!   ([`locks`]);
-//! - `fold numbers <path>...` -- a file of counts, merged number by number
-//!   ([`numbers`]);
-//! - `fold check --onto <stack> <commit>` -- the stack with a block's
+//! - `fold merge --kind rows|locks|numbers <PATH>...` -- conflicted files
+//!   merged three ways as their kind is: an index whose rows both sides
+//!   changed, row by row ([`rows`]); a Cargo lock, package by package
+//!   ([`locks`]); a file of counts, number by number ([`numbers`]);
+//! - `fold verify --onto <COMMIT> <COMMIT>` -- the stack with a block's
 //!   commit picked onto it, checked before it goes on ([`check`]).
 //!
 //! The three merges are one way: three-way, from the base, ours and
@@ -31,10 +29,74 @@ pub mod rows;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_arguments::{
+    Argument, Arity, Command, Example, Flag, Invocation, Kind, Operand, Relation,
+};
 use atomos_output::{Outcome, Output};
 
 use crate::repository;
+use crate::task::grammar::{ONTO, TASK_EXITS};
+use crate::task::{Misread, operand, operands, required};
 use merge::{Lines, Piece};
+
+/// `--kind`: how the files named are merged, as their kind is.
+pub static KIND: Flag = Flag::long("kind", "merge the files as KIND is merged")
+    .takes(Argument::choice::<Merge>("KIND"));
+
+/// `fold merge`: conflicted files merged three ways, as their kind is.
+pub static MERGE: Command = Command {
+    description: "Merges each file a pick left in conflict three ways, from the base, ours and \
+                  theirs as Git's index holds them: an index's rows row by row, a Cargo lock \
+                  package by package, a file of counts number by number. A file merged whole \
+                  is written and staged; one with a conflict left is written with Git's markers \
+                  and not staged, and a lock that does not merge is left as it was.",
+    flags: &[&KIND],
+    operands: &[Operand::new(
+        Argument::new("PATH", Kind::Path).read_as::<String>(),
+        Arity::Some,
+        "a conflicted file",
+    )],
+    relations: &[Relation::AtLeastOne(&[&KIND])],
+    examples: &[Example {
+        line: "cargo xtask fold merge --kind rows docs/QUESTIONS.md",
+        says: "the index's rows both sides changed, merged row by row",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "merge",
+        "Merge conflicted files three ways, as their kind is merged",
+    )
+};
+
+/// `fold verify`: the stack held to its checks with a block's commit
+/// picked onto it.
+pub static VERIFY: Command = Command {
+    description: "Checks the index after a block's commit was picked onto the stack named by \
+                  --onto, whether Git stopped or not: what the pick lost or kept twice, the \
+                  repository's rules over the result and the stack before it, and the compile.",
+    flags: &[&ONTO],
+    operands: &[Operand::new(
+        Argument::new("COMMIT", Kind::Text).read_as::<String>(),
+        Arity::One,
+        "the block's commit, as it was made",
+    )],
+    relations: &[Relation::AtLeastOne(&[&ONTO])],
+    examples: &[Example {
+        line: "cargo xtask fold verify --onto HEAD~1 block",
+        says: "the commit at the tip of the branch block, picked onto the stack HEAD~1, checked",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "verify",
+        "Hold the stack to its checks after a block's commit is picked",
+    )
+};
+
+/// The noun `fold`.
+pub static FOLD: Command = Command {
+    commands: &[&MERGE, &VERIFY],
+    ..Command::named("fold", "A batch of blocks folded onto a line")
+};
 
 /// How a file is merged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +108,12 @@ pub enum Merge {
     /// Number by number ([`numbers`]).
     Numbers,
 }
+
+atomos_arguments::choice!(Merge {
+    ["rows"] => Rows,
+    ["locks"] => Locks,
+    ["numbers"] => Numbers,
+});
 
 impl Merge {
     /// The word the command line writes it with.
@@ -59,13 +127,13 @@ impl Merge {
     }
 }
 
-/// A command line of `fold`, read.
+/// What a command of `fold` asks, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
+pub enum Asked {
     /// Merge these paths so.
     Merge(Merge, Vec<String>),
     /// Check the index: `commit` picked onto `onto`.
-    Check {
+    Verify {
         /// The stack before the pick.
         onto: String,
         /// The block's commit, as it was made.
@@ -73,56 +141,23 @@ pub enum Command {
     },
 }
 
-/// What is wrong with a command line of `fold`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// No tool named.
-    #[error("fold names no tool: rows, locks, numbers or check")]
-    Untooled,
-    /// A tool no one knows.
-    #[error("fold has no tool {0}: rows, locks, numbers or check")]
-    Unknown(String),
-    /// A merge given no path.
-    #[error("fold {0} names no path to merge")]
-    Unpathed(&'static str),
-    /// A check without what it checks.
-    #[error("fold check takes --onto <stack> and the block's commit")]
-    Unchecked,
-}
-
-/// A command line of `fold`, read: `rows|locks|numbers <path>...` or
-/// `check --onto <stack> <commit>`.
+/// What the command of `fold` that `invocation` names asks.
 ///
 /// # Errors
 ///
-/// What is wrong with it.
-pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
-    let Some((tool, rest)) = arguments.split_first() else {
-        return Err(Misused::Untooled);
-    };
-    let merge = match tool.as_str() {
-        "rows" => Merge::Rows,
-        "locks" => Merge::Locks,
-        "numbers" => Merge::Numbers,
-        "check" => {
-            return match rest {
-                [flag, onto, commit] if flag == "--onto" => Ok(Command::Check {
-                    onto: onto.clone(),
-                    commit: commit.clone(),
-                }),
-                [commit, flag, onto] if flag == "--onto" => Ok(Command::Check {
-                    onto: onto.clone(),
-                    commit: commit.clone(),
-                }),
-                _ => Err(Misused::Unchecked),
-            };
-        }
-        other => return Err(Misused::Unknown(other.to_owned())),
-    };
-    if rest.is_empty() {
-        return Err(Misused::Unpathed(merge.word()));
+/// [`Misread`]: the tree and this reading of it disagree.
+pub fn asked(invocation: &Invocation) -> Result<Asked, Misread> {
+    if std::ptr::eq(invocation.command(), &raw const VERIFY) {
+        Ok(Asked::Verify {
+            onto: required(invocation, &ONTO)?,
+            commit: operand(invocation, 0)?,
+        })
+    } else {
+        Ok(Asked::Merge(
+            required(invocation, &KIND)?,
+            operands(invocation, 0)?,
+        ))
     }
-    Ok(Command::Merge(merge, rest.to_vec()))
 }
 
 /// Why a fold could not be made or checked.
@@ -405,27 +440,23 @@ pub fn resolve(root: &Path, merge: Merge, path: &str) -> Result<Merged, Error> {
     Ok(merged)
 }
 
-/// `cargo xtask fold ...`.
-pub fn task(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
-    let command = match read_command(arguments) {
-        Ok(command) => command,
-        Err(error) => {
-            output.error(&atomos_error::said(&error));
-            return ExitCode::from(crate::task::USAGE);
-        }
-    };
+/// `cargo xtask fold merge` and `fold verify`, run in the repository the
+/// working directory is in: 0 where every path was merged and staged or
+/// the stack holds, 1 otherwise.
+pub(crate) fn run(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let output = crate::task::output(invocation);
+    let asked = asked(invocation)?;
     let here = std::env::current_dir().unwrap_or_default();
     let root = match repository::root(&here) {
         Ok(root) => root,
         Err(error) => {
             output.error(&atomos_error::said(&error));
-            return ExitCode::FAILURE;
+            return Ok(ExitCode::FAILURE);
         }
     };
-    let held = match command {
-        Command::Merge(merge, paths) => resolved(&root, merge, &paths, &output),
-        Command::Check { onto, commit } => match check::check(&root, &onto, &commit, &output) {
+    let held = match asked {
+        Asked::Merge(merge, paths) => resolved(&root, merge, &paths, &output),
+        Asked::Verify { onto, commit } => match check::check(&root, &onto, &commit, &output) {
             Ok(findings) => findings == 0,
             Err(error) => {
                 output.error(&atomos_error::said(&error));
@@ -433,11 +464,11 @@ pub fn task(arguments: &[String]) -> ExitCode {
             }
         },
     };
-    if held {
+    Ok(if held {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
-    }
+    })
 }
 
 /// Each of `paths` merged and said: whether every one is resolved.
@@ -479,52 +510,113 @@ fn resolved(root: &Path, merge: Merge, paths: &[String], output: &Output) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, Merge, Misused, counted, merged, read_command};
+    use std::ffi::OsString;
+
+    use atomos_arguments::{Asked as Read, Choice, Environment, Refusal};
+
+    use super::{Asked, Merge, asked, counted, merged};
     use crate::fold::merge::Piece;
 
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(str::to_owned).collect()
+    /// The words of `line`, read by the driver's tree: what `fold`'s
+    /// handler reads of them, or the reader's refusal.
+    fn read(line: &str) -> Result<Asked, atomos_arguments::Error> {
+        let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        )? {
+            Read::Run(invocation) => {
+                Ok(asked(&invocation).expect("the tree and the reading agree"))
+            }
+            other => panic!("{line}: {other:?}"),
+        }
     }
 
+    /// The refusal of `line`, with the usage status.
+    fn refused(line: &str) -> Refusal {
+        let error = read(line).expect_err(line);
+        assert_eq!(error.status, crate::task::USAGE, "{line}");
+        error.refusal
+    }
+
+    /// Verifies: REQ-CI-507, REQ-CI-508, CLI-020, CLI-021, CLI-027.
+    /// Technique: partition (each command; each kind; one path and
+    /// several; the flag before and after the operands, and by a prefix)
+    /// and a refusal per kind (no kind, a kind of none, no path, no
+    /// stack, no commit, a word too many, a former spelling). Oracle:
+    /// specification (the grammar of `fold` as the module declares it,
+    /// decision 0285).
     #[test]
-    fn the_command_line_names_a_tool_and_what_it_works_on() {
+    fn a_command_line_of_fold_names_a_merge_s_kind_and_paths_or_a_stack_and_a_commit() {
         assert_eq!(
-            read_command(&words("rows docs/QUESTIONS.md ci/a.tsv")),
-            Ok(Command::Merge(
+            read("fold merge --kind rows docs/QUESTIONS.md ci/a.tsv").expect("read"),
+            Asked::Merge(
                 Merge::Rows,
                 vec!["docs/QUESTIONS.md".to_owned(), "ci/a.tsv".to_owned()]
-            ))
+            )
         );
         assert_eq!(
-            read_command(&words("locks Cargo.lock")),
-            Ok(Command::Merge(Merge::Locks, vec!["Cargo.lock".to_owned()]))
+            read("fold merge Cargo.lock --kind=locks").expect("read"),
+            Asked::Merge(Merge::Locks, vec!["Cargo.lock".to_owned()])
         );
         assert_eq!(
-            read_command(&words("numbers a")),
-            Ok(Command::Merge(Merge::Numbers, vec!["a".to_owned()]))
+            read("fold merge --kind num a").expect("read"),
+            Asked::Merge(Merge::Numbers, vec!["a".to_owned()])
         );
-        let check = Ok(Command::Check {
+        let verify = Asked::Verify {
             onto: "HEAD~1".to_owned(),
             commit: "abc".to_owned(),
-        });
-        assert_eq!(read_command(&words("check --onto HEAD~1 abc")), check);
-        assert_eq!(read_command(&words("check abc --onto HEAD~1")), check);
-        assert_eq!(read_command(&[]), Err(Misused::Untooled));
+        };
+        assert_eq!(read("fold verify --onto HEAD~1 abc").expect("read"), verify);
+        assert_eq!(read("fold verify abc --onto HEAD~1").expect("read"), verify);
         assert_eq!(
-            read_command(&words("glue a")),
-            Err(Misused::Unknown("glue".to_owned()))
+            refused("fold merge a.tsv"),
+            Refusal::Missing(vec!["--kind".to_owned()])
         );
-        assert_eq!(read_command(&words("rows")), Err(Misused::Unpathed("rows")));
+        assert!(
+            matches!(
+                refused("fold merge --kind glue a"),
+                Refusal::InvalidArgument { of, .. } if of == "--kind"
+            ),
+            "a kind of none"
+        );
         assert_eq!(
-            read_command(&words("locks")),
-            Err(Misused::Unpathed("locks"))
+            refused("fold merge --kind rows"),
+            Refusal::MissingOperand("PATH")
         );
-        assert_eq!(read_command(&words("check abc")), Err(Misused::Unchecked));
         assert_eq!(
-            read_command(&words("check --onto a b c")),
-            Err(Misused::Unchecked)
+            refused("fold verify abc"),
+            Refusal::Missing(vec!["--onto".to_owned()])
         );
-        assert_eq!(Merge::Numbers.word(), "numbers");
+        assert_eq!(
+            refused("fold verify --onto HEAD~1"),
+            Refusal::MissingOperand("COMMIT")
+        );
+        assert_eq!(
+            refused("fold verify --onto a b c"),
+            Refusal::ExtraOperand(OsString::from("c"))
+        );
+        for former in ["fold rows a", "fold check --onto a b", "fold"] {
+            assert!(
+                matches!(
+                    refused(former),
+                    Refusal::UnknownCommand { .. } | Refusal::MissingCommand
+                ),
+                "{former}"
+            );
+        }
+    }
+
+    /// Verifies: CLI-027. Technique: exhaustive (every kind). Oracle:
+    /// specification (the choice's words are the words the module
+    /// writes each kind with, in order).
+    #[test]
+    fn every_kind_is_chosen_by_the_word_it_is_written_with() {
+        let words: Vec<&str> = Merge::NAMES.iter().map(|group| group[0]).collect();
+        let written: Vec<&str> = Merge::VALUES.iter().map(|merge| merge.word()).collect();
+        assert_eq!(words, written);
+        assert_eq!(words, ["rows", "locks", "numbers"]);
     }
 
     #[test]

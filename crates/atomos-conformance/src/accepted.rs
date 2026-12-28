@@ -96,7 +96,7 @@ pub fn lines<'a>(text: &'a str, known: &dyn Fn(&str) -> bool) -> Vec<Result<Line
             let wrong = |why: String| Wrong { number, why };
             if !known(scenario) {
                 return Err(wrong(format!(
-                    "{scenario} is no scenario (cargo xtask bench --list)"
+                    "{scenario} is no scenario (cargo xtask scenario list)"
                 )));
             }
             let Some(factor) = factor
@@ -417,7 +417,7 @@ mod tests {
         for (line, fault) in [
             (
                 with(0, "nowhere"),
-                "nowhere is no scenario (cargo xtask bench --list)",
+                "nowhere is no scenario (cargo xtask scenario list)",
             ),
             (with(1, "1"), "1 is no factor above 1"),
             (with(1, "fast"), "fast is no factor above 1"),

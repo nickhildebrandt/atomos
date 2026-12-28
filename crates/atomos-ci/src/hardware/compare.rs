@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask hardware compare`: one desktop's records held against
+//! `cargo xtask trend verify`: one desktop's records held against
 //! another's -- atomos against GNOME's frozen ones (roadmap M22.353,
 //! measurement 0337) -- figure by figure, by the rule measurement 0337
 //! fixed before the first run.
@@ -43,11 +43,13 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atomos_arguments::{Argument, Command, Example, Exit, Flag, Invocation, Kind, Relation};
 use atomos_output::Output;
 use atomos_statistics::{Level, differed};
 
 use super::record::{Row, Verdict};
-use super::{Error, Options};
+use crate::task::grammar::{CANDIDATE, DONE, FAILED, USAGE};
+use crate::task::{self, Misread};
 
 /// The confidence of every interval: 99 %, since some hundred figures are
 /// compared at once and 95 % would call some five of them by chance.
@@ -457,45 +459,74 @@ pub struct Comparison {
     pub again: Option<PathBuf>,
 }
 
-/// `compare`'s words read.
+/// `--reference`: the reference's trend.
+static REFERENCE: Flag = Flag::long(
+    "reference",
+    "the reference's trend: the desktop held against, GNOME's frozen records",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// `--again`: a second trend of the candidate's image.
+static AGAIN: Flag = Flag::long(
+    "again",
+    "a second trend of the candidate's image, whose distance from the first is the day's noise",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// A trend that mixes images, or a second trend of another image.
+pub static MIXED_EXIT: Exit = Exit {
+    status: MIXED,
+    meaning: "if a trend mixes images, or the second trend is of another image than the candidate's",
+};
+
+/// A trend that could not be read.
+pub static UNREAD_EXIT: Exit = Exit {
+    status: UNREAD,
+    meaning: "if a trend could not be read",
+};
+
+/// `trend verify`: two trends held against each other.
+pub static VERIFY: Command = Command {
+    description: "Each figure both trends hold for a claim is compared by the Hodges-Lehmann \
+                  estimate and its exact 99 % interval against the figure's least change, \
+                  raised to the candidate's own noise where --again names a second trend of its \
+                  image: better, equal within noise, worse or undecided; a figure one trend \
+                  lacks is said not comparable.",
+    flags: &[&REFERENCE, &CANDIDATE, &AGAIN],
+    relations: &[
+        Relation::AtLeastOne(&[&REFERENCE]),
+        Relation::AtLeastOne(&[&CANDIDATE]),
+    ],
+    examples: &[Example {
+        line: "cargo xtask trend verify --reference gnome.jsonl --candidate atomos.jsonl",
+        says: "atomos's records held against GNOME's, figure by figure",
+    }],
+    exits: &[&DONE, &FAILED, &USAGE, &MIXED_EXIT, &UNREAD_EXIT],
+    ..Command::named(
+        "verify",
+        "Hold one desktop's trend against another's, figure by figure",
+    )
+};
+
+/// The noun `trend`.
+pub static TREND: Command = Command {
+    commands: &[&VERIFY],
+    ..Command::named(
+        "trend",
+        "A machine's records of its claims, held against another desktop's",
+    )
+};
+
+/// The comparison the command `invocation` names asks.
 ///
 /// # Errors
 ///
-/// A usage error, named.
-pub fn read(rest: &[String]) -> Result<Comparison, Error> {
-    let mut options = Options {
-        command: "compare",
-        words: rest.iter(),
-    };
-    let (mut reference, mut candidate, mut again) = (None, None, None);
-    while let Some(word) = options.words.next() {
-        let slot = match word.as_str() {
-            "--reference" => &mut reference,
-            "--candidate" => &mut candidate,
-            "--again" => &mut again,
-            other => {
-                return Err(Error::Word {
-                    command: "compare",
-                    word: other.to_owned(),
-                });
-            }
-        };
-        let value = options.value(word)?;
-        if value.is_empty() {
-            return Err(Error::NoValue(word.clone()));
-        }
-        options.once(word, slot, PathBuf::from(value))?;
-    }
+/// [`Misread`]: the tree and this reading of it disagree.
+pub fn asked(invocation: &Invocation) -> Result<Comparison, Misread> {
     Ok(Comparison {
-        reference: reference.ok_or(Error::Missing {
-            command: "compare",
-            what: "--reference, the reference's trend",
-        })?,
-        candidate: candidate.ok_or(Error::Missing {
-            command: "compare",
-            what: "--candidate, the candidate's trend",
-        })?,
-        again,
+        reference: task::required(invocation, &REFERENCE)?,
+        candidate: task::required(invocation, &CANDIDATE)?,
+        again: task::optional(invocation, &AGAIN)?,
     })
 }
 
@@ -641,14 +672,16 @@ pub fn made(comparison: &Comparison, output: &Output) -> u8 {
 mod tests {
     use std::path::PathBuf;
 
+    use atomos_arguments::Refusal;
     use proptest::prelude::*;
 
     use super::super::record::{Measure, Record, Row, Unit, Verdict};
     use super::{
         Apart, Comparison, Drift, FIGURES, Judgement, MOST_RUNS, Scale, compared, figures, judged,
-        read, rows,
+        rows,
     };
-    use crate::hardware::Error;
+    use crate::hardware::Task;
+    use crate::hardware::tests::Read;
 
     fn row(claim: &str, verdict: Verdict, measures: &[(&str, i64)]) -> Row {
         Row {
@@ -937,44 +970,50 @@ mod tests {
         }
     }
 
+    /// Verifies: CLI-024 -- both trends named by their flags, the second
+    /// of the candidate's optional. Technique: partition. Oracle:
+    /// specification (the tree's relations, and GNU's rule that the last of
+    /// a flag given twice counts).
     #[test]
-    fn the_command_line_names_both_trends_once_each() {
-        let words = |line: &str| {
-            line.split_whitespace()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
+    fn the_command_line_names_both_trends() {
+        let read = |rest: &[&str]| {
+            let mut words = vec!["trend", "verify"];
+            words.extend(rest);
+            crate::hardware::tests::read(&words)
         };
         assert_eq!(
-            read(&words(
-                "--reference g.jsonl --candidate a.jsonl --again b.jsonl"
-            )),
-            Ok(Comparison {
+            read(&[
+                "--reference",
+                "g.jsonl",
+                "--candidate",
+                "a.jsonl",
+                "--again",
+                "b.jsonl"
+            ]),
+            Read::Task(Task::Compare(Comparison {
                 reference: PathBuf::from("g.jsonl"),
                 candidate: PathBuf::from("a.jsonl"),
                 again: Some(PathBuf::from("b.jsonl")),
-            })
+            }))
         );
         assert!(matches!(
-            read(&words("--candidate a")),
-            Err(Error::Missing { .. })
+            read(&["--reference", "g", "--reference", "h", "--candidate", "a"]),
+            Read::Task(Task::Compare(Comparison { reference, .. })) if reference.as_path() == std::path::Path::new("h")
+        ));
+        for missing in [&["--candidate", "a"][..], &["--reference", "g"][..]] {
+            assert!(
+                matches!(read(missing), Read::Refused(Refusal::Missing(_))),
+                "{missing:?}"
+            );
+        }
+        assert!(matches!(
+            read(&["--reference"]),
+            Read::Refused(Refusal::Scan(_))
         ));
         assert!(matches!(
-            read(&words("--reference g")),
-            Err(Error::Missing { .. })
+            read(&["--reference", "g", "--candidate", "a", "idle-lit"]),
+            Read::Refused(Refusal::ExtraOperand(_))
         ));
-        assert!(matches!(
-            read(&words("--reference g --reference h --candidate a")),
-            Err(Error::Word { .. })
-        ));
-        assert!(matches!(
-            read(&words("--reference")),
-            Err(Error::NoValue(_))
-        ));
-        assert_eq!(
-            read(&["--reference".to_owned(), String::new()]),
-            Err(Error::NoValue("--reference".to_owned()))
-        );
-        assert!(matches!(read(&words("idle-lit")), Err(Error::Word { .. })));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a machine under test says to `cargo xtask hardware` (decision
+//! What a machine under test says to `cargo xtask machine` (decision
 //! 0263), as the CI's driver reads it: the harness's output, whose last line
 //! that is not blank is a claim's record or refused, and the machine's boot
 //! and command line, a boot of the kernel's UUID form with the image's root

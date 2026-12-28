@@ -1,7 +1,8 @@
 # What a machine needs to develop and test atomos, beyond Debian 13's
 # defaults, in one list (decision 0200; the owner, 2026-12-20). Every run of
-# `cargo xtask ci` looks first at the rows its stages need and starts no job
-# on a machine that lacks one; `cargo xtask setup` installs what it lacks --
+# a tier (`cargo xtask validate`, `test` or `publish`) looks first at the
+# rows its stages need and starts no job on a machine that lacks one;
+# `cargo xtask doctor` says what it lacks and `cargo xtask setup` installs it --
 # the packages, Vale, the devices' access and the settings by ci/host-setup.sh
 # as root, the programs cargo installs as the person -- and docs/host-tools.md
 # is written from it.
@@ -98,7 +99,7 @@ package	tshark	-	tests	the packets the network oracles dissect
 package	nghttp2-client	-	tests	nghttp, the HTTP/2 client of the ingress oracles
 package	hyperfine	-	tests	the start-up times the desktop's measurements compare
 package	linux-perf	-	tests	perf, which the measurements profile with
-package	openssh-client	-	effect	ssh: the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077)
+package	openssh-client	-	effect	ssh: the acceptance tests' connection to a machine under test, and cargo xtask machine, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077)
 package	ssh-audit	-	tests	the oracle the test daemon's SSH auditor is held to: every algorithm it fails or warns about, the auditor finds too (roadmap M4.182)
 package	bind9-utils	-	tests	dig and delv, the resolver's oracles
 package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
@@ -129,7 +130,7 @@ package	iproute2	-	tests,contract	ip, by which the runner of the test steps' pro
 package	dpkg-dev	-	package	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
 package	mmdebstrap	-	package	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)
 package	xz-utils	-	package	xz, which ci/package-check.sh reads the package's members with (decision 0069)
-package	diffoscope-minimal	-	package	diffoscope, whose report on the first artefact two builds of one commit made differently `cargo xtask release compare --evidence` keeps, never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115)
+package	diffoscope-minimal	-	package	diffoscope, whose report on the first artefact two builds of one commit made differently `cargo xtask release verify --evidence DIRECTORY` keeps, never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115)
 cargo	cargo-deny	0.20.2	deps,tests	licences, bans, duplicates and advisories (CONTRIBUTING section 4); the deps stage's tests judge its constructions by it
 cargo	cargo-audit	0.22.2	deps	known vulnerabilities (CONTRIBUTING section 4)
 cargo	cargo-machete	0.9.2	deps	unused dependencies (CONTRIBUTING section 4)

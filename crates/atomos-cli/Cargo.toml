@@ -296,6 +296,10 @@ atomos-bluetooth = { workspace = true }
 atomos-cargo = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
+# The command lines a page, the help or a new project's AGENTS.md shows,
+# read as a shell reads them by the one reader of every program's
+# documented commands, which the tests hold to the grammar (CLI-071).
+atomos-conformance = { workspace = true }
 # Every bill of materials an acceptance test's build writes held to
 # CycloneDX's own JSON Schema, as published and pinned by its hashes
 # (decisions 0046 and 0119).

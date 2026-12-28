@@ -11,7 +11,7 @@ crates.io's `calloop-0.14.5.crate`, SHA-256
 compositor, atomos-wayland and atomos-reactor use, taken in, restructured and cut down, as
 decision 0149 records. calloop is named here as the origin only; the code is
 atomos's own, held to atomos's whole standard, and compatible with nothing
-upstream. Upstream is watched: the CI driver (`cargo xtask adopted`) fails
+upstream. Upstream is watched: the CI driver (`cargo xtask __adopted`) fails
 the `deps` stage where an advisory names the version followed, and a newer
 calloop release that changes a file named below is a dated work item. The
 crate's origin is declared in its manifest's

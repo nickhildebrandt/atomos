@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask fold`, `cargo xtask bless` and `cargo xtask generate` end
-//! to end (decision 0252, roadmap M0.172):
+//! `cargo xtask fold`, `cargo xtask golden` and `cargo xtask file` end to
+//! end (decision 0252, roadmap M0.172):
 //! each fold a real cherry-pick in a repository of the test's own, which
 //! stops on the conflict the test laid or applies without one, and the
 //! program run on what Git left -- the base, ours and theirs in the
@@ -183,13 +183,13 @@ fn table(rows: &[(&str, &str)]) -> String {
     text
 }
 
-/// The table `README.md` holds after `fold rows` resolved the pick of
+/// The table `README.md` holds after `fold merge --kind rows` resolved the pick of
 /// `theirs` onto `ours`, both made on `base`, and what the program said.
 fn rows_folded(base: &str, ours: &str, theirs: &str) -> (Repository, Said) {
     let fixture = Repository::new(&[("README.md", base)]);
     let (_, applied) = fixture.pick(&[("README.md", ours)], &[("README.md", theirs)]);
     assert!(!applied, "the case must stop on a conflict");
-    let said = fixture.xtask(&["fold", "rows", "README.md"], &[]);
+    let said = fixture.xtask(&["fold", "merge", "--kind", "rows", "README.md"], &[]);
     (fixture, said)
 }
 
@@ -261,7 +261,7 @@ fn a_row_deleted_on_one_side_and_changed_on_the_other_is_unresolved() {
 #[test]
 fn a_path_whose_two_sides_cannot_be_read_is_refused() {
     let fixture = Repository::new(&[("README.md", &table(&[("1", "a")])), ("other.md", "x\n")]);
-    let said = fixture.xtask(&["fold", "rows", "README.md"], &[]);
+    let said = fixture.xtask(&["fold", "merge", "--kind", "rows", "README.md"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
@@ -282,14 +282,14 @@ fn a_path_whose_two_sides_cannot_be_read_is_refused() {
             .status
             .success()
     );
-    let said = fixture.xtask(&["fold", "rows", "other.md"], &[]);
+    let said = fixture.xtask(&["fold", "merge", "--kind", "rows", "other.md"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
             .contains("other.md: both sides cannot be read from the index (base, theirs)"),
         "{said:?}"
     );
-    let said = fixture.xtask(&["fold", "rows"], &[]);
+    let said = fixture.xtask(&["fold", "merge", "--kind", "rows"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
 }
 
@@ -348,7 +348,7 @@ fn a_lock_is_merged_package_by_package_and_keeps_every_version_of_a_name() {
         )],
     );
     assert!(!applied);
-    let said = fixture.xtask(&["fold", "locks", "Cargo.lock"], &[]);
+    let said = fixture.xtask(&["fold", "merge", "--kind", "locks", "Cargo.lock"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(
         fixture.read("Cargo.lock"),
@@ -394,7 +394,7 @@ fn a_merged_lock_cargo_refuses_fails_the_fold_and_is_not_staged() {
     );
     assert!(!applied);
     let said = fixture.xtask(
-        &["fold", "locks", "fuzz/Cargo.lock"],
+        &["fold", "merge", "--kind", "locks", "fuzz/Cargo.lock"],
         &[("FIXTURE_STALE", "1")],
     );
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -447,7 +447,7 @@ fn a_version_one_side_moved_stands_where_the_other_left_the_base_s() {
     );
     assert!(!applied);
     assert_eq!(fixture.unmerged(), "Cargo.lock\n");
-    let said = fixture.xtask(&["fold", "locks", "Cargo.lock"], &[]);
+    let said = fixture.xtask(&["fold", "merge", "--kind", "locks", "Cargo.lock"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     let merged = lock(&[
         ("a", "1.0.0", &["zeroize"]),
@@ -514,7 +514,7 @@ fn a_lock_git_merged_clean_is_refused_and_left_as_git_merged_it() {
         ("z", "1.0.0", &["n"]),
     ]);
     assert_eq!(fixture.read("Cargo.lock"), merged);
-    let said = fixture.xtask(&["fold", "locks", "Cargo.lock"], &[]);
+    let said = fixture.xtask(&["fold", "merge", "--kind", "locks", "Cargo.lock"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
@@ -551,7 +551,7 @@ fn a_lock_that_does_not_merge_is_left_as_it_was() {
     );
     assert!(!applied);
     let before = fixture.read("Cargo.lock");
-    let said = fixture.xtask(&["fold", "locks", "Cargo.lock"], &[]);
+    let said = fixture.xtask(&["fold", "merge", "--kind", "locks", "Cargo.lock"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
@@ -570,7 +570,10 @@ fn counts_both_sides_raised_are_raised_by_both_and_said() {
         &[("docs/counts.md", "The 122 crates.\n\nExpectations 8\n")],
     );
     assert!(!applied);
-    let said = fixture.xtask(&["fold", "numbers", "docs/counts.md"], &[]);
+    let said = fixture.xtask(
+        &["fold", "merge", "--kind", "numbers", "docs/counts.md"],
+        &[],
+    );
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(
         fixture.read("docs/counts.md"),
@@ -622,7 +625,7 @@ fn silently_kept() -> (Repository, String) {
 #[test]
 fn a_deletion_git_applied_nowhere_is_found_after_the_pick() {
     let (fixture, picked) = silently_kept();
-    let said = fixture.xtask(&["fold", "check", "--onto", "HEAD~1", &picked], &[]);
+    let said = fixture.xtask(&["fold", "verify", "--onto", "HEAD~1", &picked], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(
@@ -671,7 +674,7 @@ fn a_line_the_block_moved_to_another_file_and_git_kept_as_well_is_found() {
             && fixture.read("crates/y/Cargo.toml").contains("atomos-wake"),
         "and keeps the line in x as it adds it in y"
     );
-    let said = fixture.xtask(&["fold", "check", "--onto", "HEAD~1", &picked], &[]);
+    let said = fixture.xtask(&["fold", "verify", "--onto", "HEAD~1", &picked], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(
@@ -702,14 +705,14 @@ fn a_pick_that_applied_both_sides_passes_and_what_breaks_is_named() {
         &[("README.md", &table(&[("1", "a"), ("2", "b")]))],
     );
     assert!(applied);
-    let said = fixture.xtask(&["fold", "check", &picked, "--onto", "HEAD~1"], &[]);
+    let said = fixture.xtask(&["fold", "verify", &picked, "--onto", "HEAD~1"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.all().contains("the fuzz targets' lock is current"),
         "{said:?}"
     );
     let said = fixture.xtask(
-        &["fold", "check", "--onto", "HEAD~1", &picked],
+        &["fold", "verify", "--onto", "HEAD~1", &picked],
         &[("FIXTURE_BROKEN", "1"), ("FIXTURE_STALE", "1")],
     );
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -723,7 +726,7 @@ fn a_pick_that_applied_both_sides_passes_and_what_breaks_is_named() {
     // A failure that names no error is said by its last lines; a cargo
     // that cannot be started, by why.
     let said = fixture.xtask(
-        &["fold", "check", "--onto", "HEAD~1", &picked],
+        &["fold", "verify", "--onto", "HEAD~1", &picked],
         &[("FIXTURE_SILENT", "1")],
     );
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -733,7 +736,7 @@ fn a_pick_that_applied_both_sides_passes_and_what_breaks_is_named() {
     );
     let nowhere = fixture.root().join("no-cargo-here");
     let said = fixture.xtask(
-        &["fold", "check", "--onto", "HEAD~1", &picked],
+        &["fold", "verify", "--onto", "HEAD~1", &picked],
         &[("CARGO", nowhere.to_str().expect("a path in UTF-8"))],
     );
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -768,7 +771,7 @@ fn landing(theirs: &[(&str, &str)]) -> Said {
     let (picked, applied) = fixture.pick(&[("README.md", "the stack\n")], theirs);
     assert!(applied);
     fixture.xtask(
-        &["fold", "check", "--onto", "HEAD~1", &picked],
+        &["fold", "verify", "--onto", "HEAD~1", &picked],
         &[("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))],
     )
 }
@@ -818,12 +821,12 @@ fn a_path_is_a_file_s_name_and_a_file_both_sides_added_has_no_base() {
     assert!(!applied);
     // Neither a directory nor a pattern names the files in it.
     for named in ["docs", "docs/*.md"] {
-        let said = fixture.xtask(&["fold", "rows", named], &[]);
+        let said = fixture.xtask(&["fold", "merge", "--kind", "rows", named], &[]);
         assert_eq!(said.code, Some(1), "{said:?}");
         assert!(said.all().contains("no stage"), "{named}: {said:?}");
     }
     assert_eq!(fixture.unmerged(), "docs/new.md\ndocs/table.md\n");
-    let said = fixture.xtask(&["fold", "rows", "docs/new.md"], &[]);
+    let said = fixture.xtask(&["fold", "merge", "--kind", "rows", "docs/new.md"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(fixture.read("docs/new.md"), "| 1 | a |\n| 2 | b |\n");
     assert_eq!(fixture.unmerged(), "docs/table.md\n");
@@ -837,9 +840,16 @@ fn outside_a_repository_neither_task_starts() {
     let inside = directory.path().join("inside");
     std::fs::create_dir_all(&inside).expect("made");
     for arguments in [
-        &["fold", "rows", "a.md"][..],
-        &["bless", "atomos-alpha", "lib"],
-        &["generate"],
+        &["fold", "merge", "--kind", "rows", "a.md"][..],
+        &[
+            "golden",
+            "regenerate",
+            "--package",
+            "atomos-alpha",
+            "--test",
+            "lib",
+        ],
+        &["file", "regenerate"],
     ] {
         let said = Said::from(
             Run::new(PROGRAM)
@@ -879,7 +889,7 @@ fn a_line_both_sides_added_and_a_conflict_s_marker_are_found() {
     assert!(applied);
     fixture.write("notes.md", "<<<<<<< ours\n");
     fixture.git(&["add", "notes.md"]);
-    let said = fixture.xtask(&["fold", "check", "--onto", "HEAD~1", &picked], &[]);
+    let said = fixture.xtask(&["fold", "verify", "--onto", "HEAD~1", &picked], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(
@@ -898,7 +908,7 @@ fn a_line_both_sides_added_and_a_conflict_s_marker_are_found() {
 fn a_check_refuses_a_work_tree_that_is_not_the_index_and_a_commit_that_is_no_pick() {
     let (fixture, picked) = silently_kept();
     fixture.write("scratch.txt", "x\n");
-    let said = fixture.xtask(&["fold", "check", "--onto", "HEAD~1", &picked], &[]);
+    let said = fixture.xtask(&["fold", "verify", "--onto", "HEAD~1", &picked], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
@@ -910,10 +920,10 @@ fn a_check_refuses_a_work_tree_that_is_not_the_index_and_a_commit_that_is_no_pic
         .git(&["rev-list", "--max-parents=0", "HEAD"])
         .trim()
         .to_owned();
-    let said = fixture.xtask(&["fold", "check", "--onto", "HEAD~1", &root], &[]);
+    let said = fixture.xtask(&["fold", "verify", "--onto", "HEAD~1", &root], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("has 0 parent(s)"), "{said:?}");
-    let said = fixture.xtask(&["fold", "check", "--onto", "nothing", &picked], &[]);
+    let said = fixture.xtask(&["fold", "verify", "--onto", "nothing", &picked], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("git rev-parse --verify"), "{said:?}");
 }
@@ -927,7 +937,18 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
     ]);
     // A change of the person's own, made before the run, is not the run's.
     fixture.write("mine.txt", "changed by me\n");
-    let said = fixture.xtask(&["bless", "atomos-alpha", "answers", "golden"], &[]);
+    let said = fixture.xtask(
+        &[
+            "golden",
+            "regenerate",
+            "--package",
+            "atomos-alpha",
+            "--test",
+            "answers",
+            "golden",
+        ],
+        &[],
+    );
     assert_eq!(said.code, Some(0), "{said:?}");
     let asked = std::fs::read_to_string(fixture.cargo_log()).expect("cargo was asked");
     assert_eq!(
@@ -944,11 +965,17 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
         format!("{object}\ttests/golden/answer.txt\ndeleted\ttests/golden/stale.txt\n")
     );
     assert!(said.all().contains(&list), "{said:?}");
-    let said = fixture.xtask(&["bless", "--verify", "target/bless/written.tsv"], &[]);
+    let said = fixture.xtask(
+        &["golden", "verify", "--list", "target/bless/written.tsv"],
+        &[],
+    );
     assert_eq!(said.code, Some(0), "{said:?}");
     fixture.write("tests/golden/answer.txt", "not what was blessed\n");
     fixture.write("tests/golden/stale.txt", "back\n");
-    let said = fixture.xtask(&["bless", "--verify", "target/bless/written.tsv"], &[]);
+    let said = fixture.xtask(
+        &["golden", "verify", "--list", "target/bless/written.tsv"],
+        &[],
+    );
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains("tests/golden/answer.txt holds ")
@@ -960,7 +987,14 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
     // A failing test says so, its list written all the same; unit tests
     // are `lib`.
     let said = fixture.xtask(
-        &["bless", "atomos-alpha", "lib"],
+        &[
+            "golden",
+            "regenerate",
+            "--package",
+            "atomos-alpha",
+            "--test",
+            "lib",
+        ],
         &[("FIXTURE_FAILING", "1")],
     );
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -970,29 +1004,30 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
             .expect("asked")
             .ends_with("test --locked --package atomos-alpha --all-features --lib\n")
     );
-    let said = fixture.xtask(&["bless", "atomos-alpha"], &[]);
+    let said = fixture.xtask(&["golden", "regenerate", "--package", "atomos-alpha"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
-    let missing = fixture.xtask(&["bless", "--verify", "nowhere.tsv"], &[]);
+    let missing = fixture.xtask(&["golden", "verify", "--list", "nowhere.tsv"], &[]);
     assert_eq!(missing.code, Some(1), "{missing:?}");
 }
 
 /// A registry of generated files: the driver's two pages, a generator of
 /// the product's, a test's two files, and a file from outside the tree.
 const REGISTRY: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
-    docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
-    docs/dependencies.md\tcargo xtask generate dependencies\tCargo.lock\tthe tables\n\
-    docs/requirements.md\tcargo xtask generate requirements\tsrc/\tpart: tail\tthe table\n\
-    tests/golden/answer.txt\tcargo xtask bless atomos-alpha answers\ttests/\tthe answer\n\
-    tests/golden/stale.txt\tcargo xtask bless atomos-alpha answers\ttests/\tthe other\n\
+    docs/host-tools.md\tcargo xtask file regenerate host-tools\tci/tools.tsv\tthe page\n\
+    docs/dependencies.md\tcargo xtask file regenerate dependencies\tCargo.lock\tthe tables\n\
+    docs/requirements.md\tcargo xtask file regenerate requirements\tsrc/\tpart: tail\tthe table\n\
+    tests/golden/answer.txt\tcargo xtask golden regenerate --package atomos-alpha --test answers\ttests/\tthe answer\n\
+    tests/golden/stale.txt\tcargo xtask golden regenerate --package atomos-alpha --test answers\ttests/\tthe other\n\
     Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n";
 
-/// State transition of `cargo xtask generate` over a registry: checked
+/// State transition of `cargo xtask file` over a registry: verified
 /// with the pages missing -- held to nothing written, the product told
-/// `--check` and the driver's names, the test run once without blessing --
+/// `verify` and the driver's names, the test run once without blessing --
 /// then written, the test blessed, every file changed listed once, the row
 /// from outside named and not run; checked again, held; one generator
 /// named alone, the driver's own, running nothing else; a failing test
-/// failing the run; and a command line it does not take.
+/// failing the run; a generator no row names; and a command line it does
+/// not take.
 #[test]
 fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once() {
     let fixture = Repository::new(&[
@@ -1008,31 +1043,31 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
         ("Cargo.lock", "version = 4\n"),
     ]);
     let asked = || std::fs::read_to_string(fixture.cargo_log()).unwrap_or_default();
-    let said = fixture.xtask(&["generate", "--check"], &[]);
+    let said = fixture.xtask(&["file", "verify"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(!fixture.root().join("docs/host-tools.md").exists());
     assert!(!fixture.root().join("docs/dependencies.md").exists());
     assert_eq!(
         asked(),
         "metadata --format-version 1 --all-features --locked --offline\n\
-         run --quiet --package atomos-manual-build -- generate --check --driver host-tools \
-         --driver dependencies\n\
+         run --quiet --package atomos-manual-build -- __generate verify --driver \
+         host-tools --driver dependencies\n\
          test --locked --package atomos-alpha --all-features --test answers\n"
     );
     assert_eq!(fixture.read("tests/golden/answer.txt"), "old\n");
 
-    let said = fixture.xtask(&["generate"], &[]);
+    let said = fixture.xtask(&["file", "regenerate"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         fixture
             .read("docs/host-tools.md")
-            .starts_with("<!-- @generated by `cargo xtask generate host-tools`"),
+            .starts_with("<!-- @generated by `cargo xtask file regenerate host-tools`"),
         "{said:?}"
     );
     assert!(
         fixture
             .read("docs/dependencies.md")
-            .starts_with("<!-- @generated by `cargo xtask generate dependencies`"),
+            .starts_with("<!-- @generated by `cargo xtask file regenerate dependencies`"),
         "{said:?}"
     );
     assert_eq!(fixture.read("tests/golden/answer.txt"), "blessed\n");
@@ -1054,8 +1089,8 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
     assert!(
         asked().ends_with(
             "metadata --format-version 1 --all-features --locked --offline\n\
-             run --quiet --package atomos-manual-build -- generate --driver host-tools \
-             --driver dependencies\n\
+             run --quiet --package atomos-manual-build -- __generate regenerate --driver \
+             host-tools --driver dependencies\n\
              test --locked --package atomos-alpha --all-features --test answers\n"
         ),
         "{}",
@@ -1067,23 +1102,25 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
         "{said:?}"
     );
 
-    let said = fixture.xtask(&["generate", "--check"], &[]);
+    let said = fixture.xtask(&["file", "verify"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     let before = asked();
-    let said = fixture.xtask(&["generate", "--check", "host-tools"], &[]);
+    let said = fixture.xtask(&["file", "verify", "host-tools"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(asked(), before, "nothing but the driver's own ran");
 
-    let said = fixture.xtask(&["generate", "--check"], &[("FIXTURE_FAILING", "1")]);
+    let said = fixture.xtask(&["file", "verify"], &[("FIXTURE_FAILING", "1")]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("the test failed"), "{said:?}");
-    let said = fixture.xtask(&["generate", "--checked"], &[]);
+    let said = fixture.xtask(&["file", "verify", "--checked"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
-    let said = fixture.xtask(&["generate", "tools"], &[]);
+    let said = fixture.xtask(&["file", "regenerate", "wayland"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
-        said.all()
-            .contains("`tools` is no generator a row of ci/generated.tsv names"),
+        said.all().contains(
+            "`wayland` is no generator a row of ci/generated.tsv names: host-tools, \
+             dependencies, requirements"
+        ),
         "{said:?}"
     );
 }
@@ -1095,7 +1132,17 @@ fn a_bless_lists_a_file_it_gave_back_and_refuses_what_it_cannot_list() {
         ("tests/golden/restored.txt", "committed\n"),
     ]);
     // From a clean tree.
-    let said = fixture.xtask(&["bless", "atomos-alpha", "lib"], &[]);
+    let said = fixture.xtask(
+        &[
+            "golden",
+            "regenerate",
+            "--package",
+            "atomos-alpha",
+            "--test",
+            "lib",
+        ],
+        &[],
+    );
     assert_eq!(said.code, Some(0), "{said:?}");
     let answer = fixture
         .git(&["hash-object", "tests/golden/answer.txt"])
@@ -1108,7 +1155,17 @@ fn a_bless_lists_a_file_it_gave_back_and_refuses_what_it_cannot_list() {
     // A file changed before the run that the run gave back holds the
     // index's object.
     fixture.write("tests/golden/restored.txt", "changed\n");
-    let said = fixture.xtask(&["bless", "atomos-alpha", "lib"], &[]);
+    let said = fixture.xtask(
+        &[
+            "golden",
+            "regenerate",
+            "--package",
+            "atomos-alpha",
+            "--test",
+            "lib",
+        ],
+        &[],
+    );
     assert_eq!(said.code, Some(0), "{said:?}");
     let restored = fixture
         .git(&["rev-parse", ":tests/golden/restored.txt"])
@@ -1118,19 +1175,22 @@ fn a_bless_lists_a_file_it_gave_back_and_refuses_what_it_cannot_list() {
         fixture.read("target/bless/written.tsv"),
         format!("{restored}\ttests/golden/restored.txt\n")
     );
-    let said = fixture.xtask(&["bless", "--verify", "target/bless/written.tsv"], &[]);
+    let said = fixture.xtask(
+        &["golden", "verify", "--list", "target/bless/written.tsv"],
+        &[],
+    );
     assert_eq!(said.code, Some(0), "{said:?}");
     // A list of what is gone, and what is gone, holds; a path listed that
     // is not there, and a list that is none, do not.
     fixture.write("gone.tsv", "deleted\tnever.txt\n");
-    let said = fixture.xtask(&["bless", "--verify", "gone.tsv"], &[]);
+    let said = fixture.xtask(&["golden", "verify", "--list", "gone.tsv"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     fixture.write("missing.tsv", &format!("{answer}\tnever.txt\n"));
-    let said = fixture.xtask(&["bless", "--verify", "missing.tsv"], &[]);
+    let said = fixture.xtask(&["golden", "verify", "--list", "missing.tsv"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("never.txt is not there"), "{said:?}");
     fixture.write("none.tsv", "no tab\n");
-    let said = fixture.xtask(&["bless", "--verify", "none.tsv"], &[]);
+    let said = fixture.xtask(&["golden", "verify", "--list", "none.tsv"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
@@ -1139,14 +1199,34 @@ fn a_bless_lists_a_file_it_gave_back_and_refuses_what_it_cannot_list() {
     );
     // A path Git cannot be handed a line at a time is refused.
     fixture.write("two\nlines.txt", "x\n");
-    let said = fixture.xtask(&["bless", "atomos-alpha", "lib"], &[]);
+    let said = fixture.xtask(
+        &[
+            "golden",
+            "regenerate",
+            "--package",
+            "atomos-alpha",
+            "--test",
+            "lib",
+        ],
+        &[],
+    );
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("holds a line's end"), "{said:?}");
     std::fs::remove_file(fixture.root().join("two\nlines.txt")).expect("removed");
     // A list with nowhere to be kept is said.
     std::fs::remove_dir_all(fixture.root().join("target/bless")).expect("removed");
     fixture.write("target/bless", "a file where the directory goes\n");
-    let said = fixture.xtask(&["bless", "atomos-alpha", "lib"], &[]);
+    let said = fixture.xtask(
+        &[
+            "golden",
+            "regenerate",
+            "--package",
+            "atomos-alpha",
+            "--test",
+            "lib",
+        ],
+        &[],
+    );
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
@@ -1155,20 +1235,62 @@ fn a_bless_lists_a_file_it_gave_back_and_refuses_what_it_cannot_list() {
     );
 }
 
+/// Verifies: CLI-001, CLI-021. Technique: partition (each noun of the
+/// three, its help). Oracle: specification (the help written from the
+/// tree lists each noun's verbs, and each verb's usage line its operands
+/// as the standard's model writes them).
 #[test]
-fn the_tasks_are_named_in_the_usage() {
-    let said = Run::new(PROGRAM)
-        .args(["help"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .timeout(Timeout::Start)
-        .output()
-        .expect("ran");
-    let usage = String::from_utf8_lossy(&said.stdout);
-    assert!(
-        usage.contains("fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>")
-            && usage.contains(
-                "bless [--ignored] <package> <test> [<filter>...], bless --verify <list>"
-            ),
-        "{usage}"
-    );
+fn the_tasks_are_named_in_their_help() {
+    let help = |words: &[&str]| {
+        let said = Said::from(
+            Run::new(PROGRAM)
+                .args(words)
+                .args(["--help"])
+                .current_dir(env!("CARGO_MANIFEST_DIR"))
+                .timeout(Timeout::Start)
+                .output()
+                .expect("ran"),
+        );
+        assert_eq!(said.code, Some(0), "{words:?}: {said:?}");
+        said.all()
+    };
+    for (noun, verbs) in [
+        ("fold", ["merge", "verify"]),
+        ("golden", ["regenerate", "verify"]),
+        ("file", ["regenerate", "verify"]),
+    ] {
+        let said = help(&[noun]);
+        for verb in verbs {
+            assert!(
+                said.lines()
+                    .any(|line| line.starts_with(&format!("  {verb} "))),
+                "{noun} lists {verb}: {said}"
+            );
+        }
+    }
+    for (words, usage) in [
+        (
+            &["fold", "merge"][..],
+            "Usage: cargo xtask fold merge [OPTION]... PATH...",
+        ),
+        (
+            &["fold", "verify"],
+            "Usage: cargo xtask fold verify [OPTION]... COMMIT",
+        ),
+        (
+            &["golden", "regenerate"],
+            "Usage: cargo xtask golden regenerate [OPTION]... [FILTER]...",
+        ),
+        (
+            &["golden", "verify"],
+            "Usage: cargo xtask golden verify [OPTION]...",
+        ),
+        (
+            &["file", "regenerate"],
+            "Usage: cargo xtask file regenerate [OPTION]... [GENERATOR]...",
+        ),
+    ] {
+        let said = help(words);
+        assert!(said.starts_with(usage), "{words:?}: {said}");
+    }
 }

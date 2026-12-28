@@ -32,7 +32,7 @@ both the version taken from and the version followed. The commit is newer
 than both releases, so the next release's watch flags every file named
 below that upstream changed since 0.10.0 and 0.2.0 -- the commits this
 crate already took among them -- and each is read against what is here:
-the CI driver (`cargo xtask adopted`) fails the `deps` stage where an
+the CI driver (`cargo xtask __adopted`) fails the `deps` stage where an
 advisory names the version followed, a newer release that changes a file
 listed below is a dated work item, and the files followed are hashed in
 `ci/adopted/hayro-syntax.sha256` and `ci/adopted/hayro-postscript.sha256`,

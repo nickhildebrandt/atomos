@@ -112,30 +112,31 @@ fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignor
     }
 }
 
-/// The driver's `gating` read as it is misused, and a listing it cannot
+/// The driver's `__gating` read as it is misused, and a listing it cannot
 /// read refused: no list of tests from what is no program's listing.
 #[test]
 fn the_driver_s_gating_refuses_what_is_no_listing() {
     let fixture = Fixture::new(TOOLS);
+    // Read as GNU's getopt_long reads it: `--module --x` names the module
+    // `--x`, so only what the reader refuses is here.
     for arguments in [
-        &["gating"][..],
-        &["gating", "--ignored"],
-        &["gating", "-x", "y", "z"],
-        &["gating", "--ignored", "--module"],
-        &["gating", "--ignored", "--module", "real_world"],
-        &["gating", "--module", "real_world", "ignored"],
-        &["gating", "--ignored", "--module", "--x", "ignored"],
-        &["gating", "--ignored", "--module", "real_world", "--x"],
+        &["__gating"][..],
+        &["__gating", "--ignored"],
+        &["__gating", "-x", "y", "z"],
+        &["__gating", "--ignored", "--module"],
+        &["__gating", "--ignored", "--module", "real_world"],
+        &["__gating", "--module", "real_world", "ignored"],
+        &["__gating", "--ignored", "--module", "real_world", "--x"],
     ] {
         let said = fixture.xtask(arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
         assert!(
             said.errors
-                .contains("gating [--ignored [--module <module>]] <ignored>"),
+                .contains("Try 'cargo xtask __gating --help' for more information."),
             "{said:?}"
         );
     }
-    let said = fixture.xtask(&["gating", "/nonexistent/atomos-ignored"], &[]);
+    let said = fixture.xtask(&["__gating", "/nonexistent/atomos-ignored"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains("the ignored tests could not be read"),
@@ -144,7 +145,7 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
     let ignored = fixture.directory.path().join("ignored");
     std::fs::write(&ignored, "running 2 tests\n").expect("written");
     let path = ignored.display().to_string();
-    let said = fixture.xtask(&["gating", &path], &[]);
+    let said = fixture.xtask(&["__gating", &path], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -162,13 +163,13 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
                 .expect("ran"),
         )
     };
-    let said = gated(&["gating", &path], b"a: test\nb: test\n");
+    let said = gated(&["__gating", &path], b"a: test\nb: test\n");
     assert_eq!(
         (said.code, said.output.as_str()),
         (Some(0), "a\n"),
         "{said:?}"
     );
-    let said = gated(&["gating", "--ignored", &path], b"a: test\nb: test\n");
+    let said = gated(&["__gating", "--ignored", &path], b"a: test\nb: test\n");
     assert_eq!(
         (said.code, said.output.as_str()),
         (Some(0), "b\n"),
@@ -178,7 +179,7 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
     // naming it.
     std::fs::write(&ignored, "m::b: test\nc: test\n").expect("written");
     let said = gated(
-        &["gating", "--ignored", "--module", "m", &path],
+        &["__gating", "--ignored", "--module", "m", &path],
         b"a: test\nm::b: test\nc: test\n",
     );
     assert_eq!(
@@ -187,7 +188,7 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
         "{said:?}"
     );
     let said = gated(
-        &["gating", "--ignored", "--module", "gone", &path],
+        &["__gating", "--ignored", "--module", "gone", &path],
         b"a: test\nm::b: test\nc: test\n",
     );
     assert_eq!((said.code, said.output.as_str()), (Some(1), ""), "{said:?}");
@@ -198,9 +199,9 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
     );
     std::fs::write(&ignored, "b: test\n").expect("written");
     // A program whose every test is ignored has none a stage runs by name.
-    let said = gated(&["gating", &path], b"b: test\n");
+    let said = gated(&["__gating", &path], b"b: test\n");
     assert_eq!((said.code, said.output.as_str()), (Some(0), ""), "{said:?}");
-    let said = gated(&["gating", &path], b"a: test\n\xff: test\n");
+    let said = gated(&["__gating", &path], b"a: test\n\xff: test\n");
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors

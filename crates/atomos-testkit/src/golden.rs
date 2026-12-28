@@ -30,8 +30,9 @@ use std::path::{Path, PathBuf};
 pub const VARIABLE: &str = "ATOMOS_BLESS";
 
 /// What a failure says to do where a change is meant.
-pub const REMEDY: &str = "if the change is meant, ATOMOS_BLESS=1 writes it -- cargo xtask bless \
-     [--ignored] <package> <test> [<filter>] -- for its diff to be read before it is committed";
+pub const REMEDY: &str = "if the change is meant, ATOMOS_BLESS=1 writes it -- cargo xtask golden \
+     regenerate [--ignored] --package <package> --test <test> [<filter>] -- for its diff to be \
+     read before it is committed";
 
 /// How many lines of a difference are shown; the rest are counted.
 const SHOWN: usize = 400;
@@ -166,7 +167,7 @@ pub enum Error {
 
 /// `made` held to the golden file at `path` byte for byte, in the mode the
 /// run was asked for ([`Mode::asked`]); what it found, said in the
-/// test's log where it was written (`cargo xtask bless` lists the files).
+/// test's log where it was written (`cargo xtask golden regenerate` lists the files).
 ///
 /// # Panics
 ///

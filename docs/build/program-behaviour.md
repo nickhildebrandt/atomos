@@ -85,7 +85,7 @@ trixie-updates or trixie-security that Debian signed again since the pin is
 dated anew and indexes the same, and its date is no part of the state.
 
 ```console
-$ cargo xtask oracles pin
+$ cargo xtask oracle update
 $ python3 -I crates/atomos-config/data/program-behaviour.py generate \
       --work /srv/work/<scratch>
 ```

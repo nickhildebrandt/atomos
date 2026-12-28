@@ -38,7 +38,7 @@ pub enum Error {
     #[error(
         "the job runs in {}, no scope its processor's controller was handed to; the driver \
          starts it in one (systemd-run --user --scope -p Delegate=yes): run it through cargo \
-         xtask ci flakes",
+         xtask test flakes",
         group.display()
     )]
     Undelegated {
@@ -245,7 +245,7 @@ mod tests {
         let refused = Starving::laid(&hierarchy, 41).expect_err("no scope");
         let said = atomos_error::said(&refused);
         assert!(said.contains("gate.service, no scope"), "{said}");
-        assert!(said.contains("cargo xtask ci flakes"), "{said}");
+        assert!(said.contains("cargo xtask test flakes"), "{said}");
         let other = tempfile::tempdir().expect("a directory");
         let hierarchy = stand_in(other.path(), SCOPE, "memory pids\n");
         assert!(matches!(

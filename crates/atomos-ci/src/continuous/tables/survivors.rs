@@ -28,7 +28,7 @@ pub const HEADER: &str = "\
 # test\"), a row per file and mutation: the file; the mutation, as
 # cargo-mutants names it; how many of it survived; where they stood, each
 # <line>:<column>, at the revision of the run that found them; the day the
-# first was seen; and that revision. Written by `cargo xtask continuous
+# first was seen; and that revision. Written by `cargo xtask __continuous
 # import` alone, from each part's newest run whose baseline passed: a
 # mutant no newer run tested keeps its row. Each row is a task of its
 # crate (roadmap M0.10): a test that tells the mutant from the code, or an

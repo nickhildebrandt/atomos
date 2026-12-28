@@ -13,7 +13,7 @@
 //! released, is the release VM's package of the programs a stage-3 run
 //! tested and names that run, and names as its subjects exactly the
 //! artefacts of its list, with their sums ([`released`]). Two builds of one
-//! commit compared, as `release compare` does, each attest the list both
+//! commit compared, as `release verify` does, each attest the list both
 //! wrote and name the same version and lock list ([`attested`]).
 
 use std::fmt;
@@ -545,7 +545,7 @@ pub fn released(sums: Sums, statement: Statement, commit: &str) -> Result<Releas
 }
 
 /// Two builds' statements checked against the commit they built and the
-/// list both wrote, as `release compare` checks them: each attests the
+/// list both wrote, as `release verify` checks them: each attests the
 /// list, and both name the same version and lock list.
 ///
 /// # Errors

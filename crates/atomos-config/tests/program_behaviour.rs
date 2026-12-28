@@ -182,7 +182,7 @@ fn pinned() -> PathBuf {
     root.filter(|root| root.join("usr/bin").is_dir())
         .unwrap_or_else(|| {
             panic!(
-                "{} names no root laid out: run `cargo xtask oracles lay` and name what it answers",
+                "{} names no root laid out: run `cargo xtask oracle build` and name what it answers",
                 atomos_testkit::oracle::ENVIRONMENT
             )
         })
@@ -1052,7 +1052,7 @@ fn answered(arguments: &[&OsStr], input: &str) -> Said {
 const MEASURING: (&str, &str, &str) = (
     "1",
     "3.13",
-    "0f43d7d618e2e9ff1280a75818aa45f6f42accbfc54e3d7e01018bdb3b71fc24",
+    "486c0e80f7ec4c5762a05e60f69884a16956097588e0b1c62c582c3c4c258e9a",
 );
 
 /// The generator's measurement, its Python and the digest of its code, as

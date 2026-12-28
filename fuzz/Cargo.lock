@@ -356,6 +356,7 @@ dependencies = [
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cargo",
  "atomos-conformance",
  "atomos-debian",
@@ -514,6 +515,7 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cargo",
  "atomos-error",
  "atomos-tsv",

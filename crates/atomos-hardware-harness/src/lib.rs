@@ -11,7 +11,7 @@
 //!
 //! ## How it reaches the machine
 //!
-//! `cargo xtask hardware` (`atomos-ci`) copies the program over SSH into
+//! `cargo xtask machine` (`atomos-ci`) copies the program over SSH into
 //! the machine's `/run/atomos-hardware-harness/`, a memory file system
 //! that a reboot empties, starts it as a transient unit of root's, reads
 //! its record and keeps it in the machine's trend file. Nothing of it is in

@@ -4,10 +4,10 @@
 //! the tests' own protocol of every construct (`tests/golden/every-construct/`,
 //! which `tests/every_construct.rs` compiles) are what their generators
 //! write from the XML, byte for byte, is stage 2's comparison of every
-//! generated file (`cargo xtask generate --check`, `atomos-manual-build`'s
-//! test of it), and `cargo xtask generate wayland every-construct` writes
-//! them anew; here the pins are written as `cargo xtask wayland update`
-//! writes them.
+//! generated file (`cargo xtask file verify`, `atomos-manual-build`'s
+//! test of it), and `cargo xtask file regenerate wayland every-construct`
+//! writes them anew; here the pins are written as `cargo xtask protocol
+//! update` writes them.
 
 use std::path::Path;
 

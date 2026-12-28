@@ -1,52 +1,80 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The tasks over a machine's history of times: `cargo xtask judge`, a
+//! The tasks over a machine's history of times: `cargo xtask __judge`, a
 //! run's times judged against it ([`crate::judge`]), and `cargo xtask
-//! deadlines`, the deadline of each job named and the histories replayed
-//! against the deadlines ([`crate::deadline`]).
+//! history verify`, a history judged again as each of its runs was;
+//! `cargo xtask __deadlines`, the deadline of each job named, and `cargo
+//! xtask deadline verify`, the histories replayed against the deadlines
+//! ([`crate::deadline`]).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use atomos_output::Output;
+use atomos_arguments::Invocation;
 
 use crate::deadline::{self, Bounds};
 use crate::history;
-use crate::task::{RECORDED, USAGE, failed, usage_error};
+use crate::model::Kept;
+use crate::task::grammar::{COUNTED, FLOOR, HISTORY, TIER, UNMEASURED};
+use crate::task::{Misread, RECORDED, USAGE, failed, operands, output, path_of, required};
 
-/// `cargo xtask judge`.
-pub(crate) fn judge(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
-    let (replay, rest) = match arguments.split_first() {
-        Some((first, rest)) if first == "--replay" => (true, rest),
-        _ => (false, arguments),
-    };
-    let (path, tier, recorded) = match rest {
-        [path, tier] => (path, tier, None),
-        [path, tier, records, phases] if !replay => {
-            (path, tier, Some((Path::new(records), Path::new(phases))))
+/// `cargo xtask history verify --tier <TIER> <HISTORY>`: the history
+/// judged again as each of its runs was, on the clock.
+pub(crate) fn replay(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let output = output(invocation);
+    let tier = required::<Kept>(invocation, &TIER)?;
+    let path = crate::task::operand::<PathBuf>(invocation, 0)?;
+    Ok(match history::read_file(&path) {
+        Ok(history) => {
+            atomos_output::answer(&crate::judge::replay(
+                &history,
+                tier.word(),
+                crate::judge::Time::Wall,
+            ));
+            ExitCode::SUCCESS
         }
+        Err(error) => failed(&output, &atomos_error::said(&error)),
+    })
+}
+
+/// `cargo xtask __judge --history <FILE> --tier <TIER> [<RECORDS>
+/// <PHASES>]`: the run's results on standard input judged against the
+/// history, and with the run's records of its QEMU tests the phase that
+/// grew named, each test's phases added to the history `PHASES`.
+pub(crate) fn judge(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let path = required::<PathBuf>(invocation, &HISTORY)?;
+    let tier = required::<Kept>(invocation, &TIER)?;
+    let records = operands::<PathBuf>(invocation, 0)?;
+    let phases = operands::<PathBuf>(invocation, 1)?;
+    Ok(judged(invocation, &path, tier, (&records, &phases)))
+}
+
+/// `__judge`'s work, its words read: the history at `path`, the `tier`,
+/// and the run's records with the history of their phases, where given.
+fn judged(
+    invocation: &Invocation,
+    path: &Path,
+    tier: Kept,
+    (records, phases): (&[PathBuf], &[PathBuf]),
+) -> ExitCode {
+    let output = output(invocation);
+    let recorded = match (records.first(), phases.first()) {
+        (Some(records), Some(phases)) => Some((records.as_path(), phases.as_path())),
+        (None, None) => None,
         _ => {
-            usage_error(
-                "judge takes a history and a tier, and a run's records of its tests with the \
-                 history of their phases: judge [--replay] <history> <tier> [<records> <phases>]",
-            );
+            output.error(&format!(
+                "{}: a run's records go with the history of their phases: RECORDS PHASES",
+                path_of(invocation)
+            ));
             return ExitCode::from(USAGE);
         }
     };
-    let history = match history::read_file(Path::new(path)) {
+    let tier = tier.word();
+    let history = match history::read_file(path) {
         Ok(history) => history,
         Err(error) => return failed(&output, &atomos_error::said(&error)),
     };
-    if replay {
-        atomos_output::answer(&crate::judge::replay(
-            &history,
-            tier,
-            crate::judge::Time::Wall,
-        ));
-        return ExitCode::SUCCESS;
-    }
     let mut results = String::new();
     if let Err(error) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut results) {
         return failed(
@@ -131,92 +159,77 @@ fn recorded_phases(
     Ok(crate::judge::Phases { history, of })
 }
 
-/// `cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>`:
-/// the deadline of each name on standard input, a line each -- its whole
-/// seconds, a tab, the name -- by the CI's one rule over its runs in the
-/// history kept under the tier whose result is one of the words of
-/// `counted`, `floor` seconds at the least and `unmeasured` where none
-/// counts, which is the ceiling of a run that hung too. The shell script's
-/// test steps and acceptance tests are held to it, rather than to a rule
-/// of the script's own.
-pub(crate) fn deadlines(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
-    if let Some((first, histories)) = arguments.split_first()
-        && first == "--replay"
-    {
-        return replayed(&output, histories);
-    }
-    let [path, tier, floor, unmeasured, counted] = arguments else {
-        usage_error(
-            "deadlines takes a history, a tier, a floor, a bound and the results counted: \
-             deadlines <history> <tier> <floor> <unmeasured> <counted>",
-        );
-        return ExitCode::from(USAGE);
-    };
-    let (Ok(floor), Ok(unmeasured)) = (floor.parse::<u64>(), unmeasured.parse::<u64>()) else {
-        usage_error("deadlines takes its floor and its bound in whole seconds");
-        return ExitCode::from(USAGE);
-    };
-    let history = match history::read(Path::new(path)) {
+/// `cargo xtask __deadlines --history <FILE> --tier <TIER> --floor
+/// <SECONDS> --unmeasured <SECONDS> --counted '<RESULT>...'`: the deadline
+/// of each name on standard input, a line each -- its whole seconds, a tab,
+/// the name -- by the CI's one rule over its runs in the history kept under
+/// the tier whose result is one of the words of `--counted`, `--floor`
+/// seconds at the least and `--unmeasured` where none counts, which is the
+/// ceiling of a run that hung too. The shell script's test steps and
+/// acceptance tests are held to it, rather than to a rule of the script's
+/// own.
+pub(crate) fn deadlines(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let output = output(invocation);
+    let path = required::<PathBuf>(invocation, &HISTORY)?;
+    let tier = required::<Kept>(invocation, &TIER)?;
+    let floor = required::<u64>(invocation, &FLOOR)?;
+    let unmeasured = required::<u64>(invocation, &UNMEASURED)?;
+    let counted = required::<String>(invocation, &COUNTED)?;
+    let history = match history::read(&path) {
         Ok(history) => history,
-        Err(error) => return failed(&output, &atomos_error::said(&error)),
+        Err(error) => return Ok(failed(&output, &atomos_error::said(&error))),
     };
     // Read, matched and answered as the script's awk did, by their bytes,
     // whatever they are: a name is answered as it was asked, never refused.
     let mut names = Vec::new();
     if let Err(error) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut names) {
-        return failed(
+        return Ok(failed(
             &output,
             &format!(
                 "the names could not be read: {}",
                 atomos_error::said(&error)
             ),
-        );
+        ));
     }
     atomos_output::answer_bytes(&deadline::said(
         &history::fields(&history),
-        tier,
-        counted,
+        tier.word(),
+        &counted,
         &names,
         Bounds::new(Duration::from_secs(floor), Duration::from_secs(unmeasured)),
     ));
-    ExitCode::SUCCESS
+    Ok(ExitCode::SUCCESS)
 }
 
-/// `cargo xtask deadlines --replay <history>...`: each machine's stage
-/// history replayed against the deadlines the driver holds its jobs to
-/// ([`deadline::replay`], measurement 0194), what each would have ended
-/// and the least room each stage's passing runs had said: 0 where no run
-/// that passed would have been ended, 1 where one would, or where a
-/// history could not be read.
-fn replayed(output: &Output, histories: &[String]) -> ExitCode {
-    if histories.is_empty() {
-        usage_error(
-            "deadlines --replay takes the stage histories to replay: \
-             deadlines --replay <history>...",
-        );
-        return ExitCode::from(USAGE);
-    }
+/// `cargo xtask deadline verify <HISTORY>...`: each machine's stage history
+/// replayed against the deadlines the driver holds its jobs to
+/// ([`deadline::replay`], measurement 0194), what each would have ended and
+/// the least room each stage's passing runs had said: 0 where no run that
+/// passed would have been ended, 1 where one would, or where a history
+/// could not be read.
+pub(crate) fn replayed(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let output = output(invocation);
+    let histories = operands::<PathBuf>(invocation, 0)?;
     let mut passed_ended = 0;
-    for path in histories {
-        let history = match history::read_file(Path::new(path)) {
+    for path in &histories {
+        let history = match history::read_file(path) {
             Ok(history) => history,
-            Err(error) => return failed(output, &atomos_error::said(&error)),
+            Err(error) => return Ok(failed(&output, &atomos_error::said(&error))),
         };
         let replay = deadline::replay(&history);
         passed_ended += replay.passed_ended();
-        atomos_output::answer(&format!("{path}\n{replay}"));
+        atomos_output::answer(&format!("{}\n{replay}", path.display()));
     }
     if passed_ended == 0 {
-        return ExitCode::SUCCESS;
+        return Ok(ExitCode::SUCCESS);
     }
-    failed(
-        output,
+    Ok(failed(
+        &output,
         &format!(
             "the deadlines would have ended {passed_ended} run(s) that passed: \
              raise their stages' bounds (atomos_ci::deadline::bounds_of, measurement 0194)"
         ),
-    )
+    ))
 }
 
 /// The record at `path` unread, for `error`: said beside its test, which

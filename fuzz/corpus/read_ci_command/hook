@@ -1,6 +1,5 @@
-ci
+validate
 --strict
---tier
-feature
-commit
+--message
 .git/COMMIT_EDITMSG
+commit

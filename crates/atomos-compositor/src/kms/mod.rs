@@ -1902,7 +1902,7 @@ fn on_the_card(card: &File) -> Result<Renderer, Error> {
 
 /// What every line naming the renderer the frames are drawn with begins
 /// with: said once as the screen is opened, whichever node the renderer is
-/// on. The hardware harness's driver (`cargo xtask hardware`) reads the last
+/// on. The hardware harness's driver (`cargo xtask machine`) reads the last
 /// such line of the session's unit into every trend row, so that a figure
 /// measured on a machine says what drew its frames.
 const DRAWS_WITH: &str = "draws with ";

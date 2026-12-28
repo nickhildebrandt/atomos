@@ -1,0 +1,598 @@
+cargo xtask  exits 0 1 2 3 4 65 74 75 125 126 129 130 143
+    -v, --verbose  global
+    --json  global
+
+cargo xtask validate  exits 0 1 2 3 129 130 143
+    [STAGE]... (commit|format|lint|unsafe|deps|secrets|docs|contract|clippy|docbuild|replay|affected|mechanism|coverage|flakes|fuzz|effect|package|readme|bench|outstanding|measurements|budgets|mutation)
+    -n, --dry-run
+    --strict
+    --keep-going
+    --part=INDEX/COUNT
+    --message=FILE (path)
+    --commits=RANGE
+
+cargo xtask test  exits 0 1 2 3 129 130 143
+    [STAGE]... (commit|format|lint|unsafe|deps|secrets|docs|contract|clippy|docbuild|replay|affected|mechanism|coverage|flakes|fuzz|effect|package|readme|bench|outstanding|measurements|budgets|mutation)
+    -n, --dry-run
+    --strict
+    --keep-going
+    --part=INDEX/COUNT
+    --message=FILE (path)
+    --commits=RANGE
+    --record=RUN
+    --only=TEST
+    --program=KIND/NAME
+    --times=COUNT (number)  default 1
+    --record requires --only
+    --only requires --record
+    --program requires --record
+    --times requires --record
+    --record conflicts with --dry-run
+    --record conflicts with --strict
+    --record conflicts with --keep-going
+    --record conflicts with --part
+    --record conflicts with --message
+    --record conflicts with --commits
+
+cargo xtask publish  exits 0 1 2 3 129 130 143
+    [STAGE]... (commit|format|lint|unsafe|deps|secrets|docs|contract|clippy|docbuild|replay|affected|mechanism|coverage|flakes|fuzz|effect|package|readme|bench|outstanding|measurements|budgets|mutation)
+    -n, --dry-run
+    --strict
+    --keep-going
+    --part=INDEX/COUNT
+    --message=FILE (path)
+    --commits=RANGE
+
+cargo xtask doctor  exits 0 1 3
+    --for=STAGE[,STAGE]...
+
+cargo xtask setup  exits 0 1 3
+    -n, --dry-run
+    --for=STAGE[,STAGE]...
+
+cargo xtask format  exits 0 1 3
+
+cargo xtask measure  exits 0 1 2 3
+    --before=DIRECTORY (path)
+    --candidate=PATH (path)
+    --into=DIRECTORY (path)
+    --rounds=COUNT (number)  default 6
+    --warm-rounds=COUNT (number)  default 12
+    --scenario=NAME (office-cold|office-kernel-update|office-archive-move|office-warm|office-test|laptop-cold|laptop-warm|lobby-cold|lobby-warm|lobby-test|studio-cold|studio-warm)...
+    --accepted=FILE (path)
+    --base=COMMIT
+    --seed-room=GIB (number)  default 6
+    one of --before
+    one of --candidate
+    one of --into
+    --accepted requires --base
+    --base requires --accepted
+
+cargo xtask animation
+
+cargo xtask animation verify  exits 0 1 2 3 75
+    TRACE... (path)
+    --duration-ms=COUNT (number)
+    --refresh-millihertz=COUNT (number)
+    --slack-baseline-us=COUNT (number)
+    --recorded
+    one of --duration-ms
+
+cargo xtask binding
+
+cargo xtask binding regenerate  exits 0 1 3
+    [CRATE]... (atomos-openssl|atomos-pam)
+
+cargo xtask campaign
+
+cargo xtask campaign verify  exits 0 1 3 4
+    COMMIT
+    --repository=DIRECTORY (path)
+    one of --repository
+
+cargo xtask component
+
+cargo xtask component verify  exits 0 1 2 3
+    --upstream=NAME
+    --checksums=FILE (path)
+    one of --upstream
+    one of --checksums
+
+cargo xtask corpus
+
+cargo xtask corpus regenerate  exits 0 1 3
+    -o, --output=PATH (path)
+
+cargo xtask corpus build  exits 0 1 3
+    --into=DIRECTORY (path)
+
+cargo xtask coverage
+
+cargo xtask coverage regenerate  exits 0 1 2 3 129 130 143
+    -n, --dry-run
+    --strict
+
+cargo xtask deadline
+
+cargo xtask deadline verify  exits 0 1 3
+    HISTORY... (path)
+
+cargo xtask desktop
+
+cargo xtask desktop build  exits 0 1 3
+    --into=DIRECTORY (path)
+
+cargo xtask feature
+
+cargo xtask feature regenerate  exits 0 1 3
+    --workspace=DIRECTORY (path)
+
+cargo xtask feature verify  exits 0 1 3
+    --workspace=DIRECTORY (path)
+
+cargo xtask file
+
+cargo xtask file regenerate  exits 0 1 3
+    [GENERATOR]... (generator)
+
+cargo xtask file verify  exits 0 1 3
+    [GENERATOR]... (generator)
+
+cargo xtask fold
+
+cargo xtask fold merge  exits 0 1 3
+    PATH... (path)
+    --kind=KIND (rows|locks|numbers)
+    one of --kind
+
+cargo xtask fold verify  exits 0 1 3
+    COMMIT
+    --onto=COMMIT
+    one of --onto
+
+cargo xtask frame
+
+cargo xtask frame verify  exits 0 1 2 3 75
+    TRACE (path)
+    --records=FILE (path)
+    one of --records
+
+cargo xtask golden
+
+cargo xtask golden regenerate  exits 0 1 3
+    [FILTER]...
+    --ignored
+    --package=CRATE
+    --test=TEST
+    one of --package
+    one of --test
+
+cargo xtask golden verify  exits 0 1 3
+    --list=FILE (path)
+    one of --list
+
+cargo xtask history
+
+cargo xtask history verify  exits 0 1 3
+    HISTORY (path)
+    --tier=TIER (commit|feature|release|none)
+    one of --tier
+
+cargo xtask latency
+
+cargo xtask latency verify  exits 0 1 2 3 75
+    TRACE... (path)
+    --input=KIND (key|motion)
+    one of --input
+
+cargo xtask layout
+
+cargo xtask layout show  exits 0 1 3
+    --structure
+    --tests
+
+cargo xtask layout build  exits 0 1 3
+    --structure
+    --tests
+    --into=DIRECTORY (path)
+
+cargo xtask layout verify  exits 0 1 3
+    [CHECK]... (V5|V6|V11)
+    --before=DIRECTORY (path)
+    --after=DIRECTORY (path)
+    one of --before
+    one of --after
+
+cargo xtask layout why  exits 0 1 3
+    PATH... (path)
+
+cargo xtask layout regenerate  exits 0 1 3
+    --branch=NAME
+    --onto=COMMIT
+    --structure
+    --tests
+    one of --branch
+    one of --onto
+
+cargo xtask machine
+
+cargo xtask machine verify  exits 0 1 2 3 75
+    CLAIM (suspend|power|thermal|gpu|renderer|cursor-plane|pointer-latency|touchpad-latency|overview|window-switcher|lid|camera|sound|wifi|rollback|idle-lit|idle-blanked|attack-surface|app-memory)
+    -m, --machine=NAME
+    --harness=FILE (path)
+    --known-hosts=FILE (path)
+    --trend=FILE (path)
+    --within=SECONDS (number)
+    --cycles=COUNT (number)
+    --seconds=COUNT (number)
+    --samples=COUNT (number)
+    one of --machine
+    one of --harness
+
+cargo xtask machine restart  exits 0 1 2 3 75
+    -m, --machine=NAME
+    --reason=TEXT
+    --known-hosts=FILE (path)
+    --trend=FILE (path)
+    --within=SECONDS (number)
+    --restore=PATH (path)...
+    --rollback
+    --harness=FILE (path)
+    one of --machine
+    one of --reason
+    --rollback requires --harness
+    --harness requires --rollback
+
+cargo xtask machine show  exits 0 1 2 3 75
+    TOPIC (firmware|display|frames|input|power|kms|suspend|gestures|tpm|variables|sound|camera|wifi|bluetooth|devices|kdf)
+    -m, --machine=NAME
+    --harness=FILE (path)
+    --known-hosts=FILE (path)
+    --trend=FILE (path)
+    --archive=DIRECTORY (path)
+    --within=SECONDS (number)
+    --samples=COUNT (number)
+    --cycles=COUNT (number)
+    --seconds=COUNT (number)
+    one of --machine
+    one of --harness
+
+cargo xtask manual
+
+cargo xtask manual build  exits 0 1 3
+    --into=DIRECTORY (path)
+
+cargo xtask manual verify  exits 0 1 3
+    --pages=DIRECTORY (path)
+
+cargo xtask oracle
+
+cargo xtask oracle update  exits 0 1 3
+
+cargo xtask oracle build  exits 0 1 3
+    --lock=FILE (path)
+    --into=DIRECTORY (path)
+
+cargo xtask part
+
+cargo xtask part regenerate  exits 0 1 3
+    TARGET...
+    --history=FILE (path)
+    --tier=TIER (commit|feature|release|none)
+    one of --history
+    one of --tier
+
+cargo xtask protocol
+
+cargo xtask protocol update  exits 0 1 3
+
+cargo xtask release
+
+cargo xtask release build  exits 0 1 3 129 130 143
+    COMMIT
+    --environment=ENVIRONMENT (reference|changed)  default reference
+    --tested-by=RUN
+    --into=DIRECTORY (path)
+    one of --into
+
+cargo xtask release verify  exits 0 1 3
+    FIRST (path)
+    SECOND (path)
+    --evidence=DIRECTORY (path)
+
+cargo xtask run
+
+cargo xtask run verify  exits 0 1 2 3
+    RUN...
+
+cargo xtask scenario
+
+cargo xtask scenario list  exits 0 3
+
+cargo xtask schedule
+
+cargo xtask schedule list  exits 0 1 3
+
+cargo xtask schedule show  exits 0 1 3
+
+cargo xtask schedule run  exits 0 1 3
+    JOB (fuzzing|mutation|advisory-snapshot|toolchain-snapshot|technology-choices|upstream-watch|release-build|release-signature)
+    --checkout=DIRECTORY (path)
+
+cargo xtask schedule verify  exits 0 1 3
+    [JOB] (fuzzing|mutation|advisory-snapshot|toolchain-snapshot|technology-choices|upstream-watch|release-build|release-signature)
+    --checkout=DIRECTORY (path)
+
+cargo xtask schedule install  exits 0 1 3
+
+cargo xtask seed
+
+cargo xtask seed build  exits 0 1 3
+    --store=DIRECTORY (path)
+
+cargo xtask site
+
+cargo xtask site build  exits 0 1 3
+    --into=DIRECTORY (path)
+    --manual=DIRECTORY (path)
+    --release=DIRECTORY (path)
+    --url=URL  default https://atomos.invalid/
+    --date=DATE
+    --impressum=FILE (path)
+    --draft
+
+cargo xtask site update  exits 0 1 3
+
+cargo xtask stage
+
+cargo xtask stage list  exits 0 1 3
+
+cargo xtask suite
+
+cargo xtask suite list  exits 0 1 3
+
+cargo xtask trace
+
+cargo xtask trace create  exits 0 2 3
+    --tracefs=DIRECTORY (path)  default /sys/kernel/tracing
+    --buffer-kib=COUNT (number)  default 65536
+
+cargo xtask trace add  exits 0 2 3
+    --tracefs=DIRECTORY (path)  default /sys/kernel/tracing
+    --trigger=NAME
+    --input=KIND (key|motion)
+    --trigger conflicts with --input
+    one of --trigger --input
+
+cargo xtask trace write  exits 0 2 3
+    --tracefs=DIRECTORY (path)  default /sys/kernel/tracing
+    -o, --output=PATH (path)
+    one of --output
+
+cargo xtask trace verify  exits 0 1 2 3 75
+    TRACE (path)
+
+cargo xtask trend
+
+cargo xtask trend verify  exits 0 1 3 65 74
+    --reference=FILE (path)
+    --candidate=PATH (path)
+    --again=FILE (path)
+    one of --reference
+    one of --candidate
+
+cargo xtask unicode
+
+cargo xtask unicode regenerate  exits 0 1 3
+    --files=DIRECTORY (path)
+    one of --files
+
+cargo xtask __adopted  hidden
+
+cargo xtask __adopted lock  exits 0 1 2 3
+    ROOT (path)
+
+cargo xtask __adopted unjudged  exits 0 1 2 3
+    ROOT (path)
+    [INDEX] (path)
+
+cargo xtask __adopted advisories  exits 0 1 2 3
+    ROOT (path)
+    REPORT (path)
+
+cargo xtask __conservation  hidden  exits 0 1 3
+    RUN (path)
+    LCOV (path)
+    TOOLS (path)
+
+cargo xtask __continuous  hidden
+
+cargo xtask __continuous import  exits 0 1 3 4
+    RESULTS (path)
+
+cargo xtask __continuous record  exits 0 1 3
+    RESULTS (path)
+    TARGET
+    REVISION
+    OUTCOME (completed|failed)
+
+cargo xtask __control-groups  hidden
+
+cargo xtask __control-groups lay  exits 0 1 3
+    SHELL (number)
+    PROCESSORS (number)
+
+cargo xtask __control-groups enter  exits 0 1 3
+    SCOPE (path)
+    TEST
+    SHELL (number)
+
+cargo xtask __control-groups end  exits 0 1 3
+    SCOPE (path)
+    TEST
+
+cargo xtask __deadlines  hidden  exits 0 1 3
+    --history=FILE (path)
+    --tier=TIER (commit|feature|release|none)
+    --floor=SECONDS (number)
+    --unmeasured=SECONDS (number)
+    --counted=RESULTS
+    one of --history
+    one of --tier
+    one of --floor
+    one of --unmeasured
+    one of --counted
+
+cargo xtask __flakes  hidden
+
+cargo xtask __flakes enter  posix-order  exits 0 1 3 126
+    PROGRAM (path)
+    [ARGUMENT]...
+    --group=DIRECTORY (path)
+    --umask=MASK
+    --network=NETWORK (own|machine)
+    --ports=LOW-HIGH
+    --zone=ZONE
+    --ports requires --network
+
+cargo xtask __gating  hidden  exits 0 1 3
+    IGNORED (path)
+    --ignored
+    --module=MODULE
+    --module requires --ignored
+
+cargo xtask __generate  hidden
+
+cargo xtask __generate regenerate  exits 0 1 3
+    [GENERATOR]... (generator)
+    --driver=NAME...
+
+cargo xtask __generate verify  exits 0 1 3
+    [GENERATOR]... (generator)
+    --driver=NAME...
+
+cargo xtask __job  hidden  posix-order  exits 0 1 2 3 129 130 143
+    STAGE/NAME
+    [ARGUMENT]...
+
+cargo xtask __judge  hidden  exits 0 1 3
+    [RECORDS] (path)
+    [PHASES] (path)
+    --history=FILE (path)
+    --tier=TIER (commit|feature|release|none)
+    one of --history
+    one of --tier
+
+cargo xtask __parts  hidden
+
+cargo xtask __parts select  exits 0 1 3
+    INDEX/COUNT
+    TARGET
+    TIMES (path)
+
+cargo xtask __parts ran  exits 0 1 3
+    TARGET
+
+cargo xtask __programs  hidden
+
+cargo xtask __programs record  posix-order  exits 0 1 3
+    FILE (path)
+    PROGRAM
+    [ARGUMENT]...
+
+cargo xtask __programs targets  exits 0 1 3
+    RECORDED (path)
+    MESSAGES (path)
+
+cargo xtask __programs stale  exits 0 1 3
+    RECORDED... (path)
+
+cargo xtask __programs again  exits 0 1 3
+    RECORDED (path)
+    HANDED (path)
+    TO (path)
+    HANDING (path)
+
+cargo xtask __programs run  exits 0 1 3 129 130 143
+    --jobs=COUNT (number)
+    --floor=SECONDS (number)
+    --ceiling=SECONDS (number)
+    --history=FILE (path)
+    --timings=FILE (path)
+    --tier=TIER (commit|feature|release|none)
+    --commit=COMMIT
+    --results=DIRECTORY (path)
+    --machine-bound=FILE (path)
+    one of --jobs
+    one of --floor
+    one of --ceiling
+    one of --history
+    one of --timings
+    one of --tier
+    one of --commit
+    one of --results
+    one of --machine-bound
+
+cargo xtask __programs enter  posix-order  exits 0 1 3 125 126
+    PROGRAM (path)
+    [ARGUMENT]...
+    --runner=ID (number)
+    --network=NETWORK (own|machine)
+    --ports=LOW-HIGH
+    one of --network
+
+cargo xtask __programs bond  posix-order  exits 0 1 3 126
+    STAGE (number)
+    COMMAND...
+
+cargo xtask __recipes  hidden
+
+cargo xtask __recipes warm  exits 0 1 3
+    ATOMOS (path)
+    EXAMPLES (path)
+    SHARED (path)
+    HISTORY (path)
+    TIER
+
+cargo xtask __recipes held  exits 0 1 3
+    SHARED (path)
+
+cargo xtask __release  hidden
+
+cargo xtask __release request  exits 0 1 2 3
+    REVISION
+    BUILD (path)
+    EXCHANGE (path)
+    --keys=DIRECTORY (path)
+
+cargo xtask __release sign  exits 0 1 3
+    EXCHANGE (path)
+
+cargo xtask __shares  hidden  exits 0 1 3
+    SHARES (path)
+    RUN (path)
+
+cargo xtask __suites  hidden  exits 0 1 3
+    SUITE (network|effect|measurements|feature-gated)
+    [CRATE]...
+
+cargo xtask __verdict  hidden  exits 0 1 3
+    JOB
+    ROOT (path)
+    RUN (path)
+    SHARE
+
+exit statuses (usage 3)
+    0  if what was asked was done and holds
+    1  if it failed, or what was asked does not hold
+    2  if it passed in part: something was skipped, held, unmet or unreadable
+    3  if the command line is wrong; nothing was done
+    4  if something was found that a person must look at
+    65  if a trend mixes images, or the second trend is of another image than the candidate's
+    74  if a trend could not be read
+    75  if no verdict was reached: the machine unreachable, the measure too noisy
+    125  if the program passed but left a process running, which was ended and said
+    126  if the program was not started; why is said
+    129  if it was ended by SIGHUP, every job ended with it
+    130  if it was interrupted (SIGINT), every job ended with it
+    143  if it was ended by SIGTERM, every job ended with it

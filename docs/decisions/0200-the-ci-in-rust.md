@@ -711,3 +711,46 @@ order is the coordinator's (ruling on the review of block directories,
 2026-12-27, finding 2 (b)): the block widened past its brief to take
 `xdg`'s callers once block sharedleaves had landed it. The driver's
 captures and trend stay in its own `atomos-ci/`, as before.
+## Amendment of 2026-12-27: the command spelled by the command-line standard (M3.221, block toolsgrammar)
+
+The CI stays this program; its command is spelled as
+[the command-line standard](../cli/standard.md) spells a program's
+commands ([decision 0285](0285-the-command-line-standard.md); the owner's
+decision of 2026-12-23, D-20261223-0659-4: one reader of command lines in
+all of atomos, GNU's). `cargo xtask` is read by `atomos-arguments` from a
+tree declared as data (`atomos_ci::task::grammar`), from which its help
+and its surface are written, and a word it does not take is refused in
+GNU's words before anything is done. Wherever this record writes
+`cargo xtask ci`, read the verb of the tier:
+
+- **The tier is the verb.** `cargo xtask validate` is stage 1, the commit
+  tier; `cargo xtask test` stage 2, the feature tier; `cargo xtask
+  publish` stage 3, the release tier; each with the stages named, as that
+  tier runs them, in place of `ci --tier <tier> [<stage>...]`. A run's
+  times are kept under the verb's tier where it runs every stage named,
+  otherwise as stages named alone were (D10 above): `test fuzz` under
+  none, as no tier runs the fuzz stage.
+- **`-n/--dry-run` says the plan** and runs nothing, in place of
+  `--plan`; `cargo xtask stage list` lists the stages and their tiers, in
+  place of `--list`; `cargo xtask format` mends the lint stage's order
+  and formats, in place of `--fix`; `cargo xtask coverage regenerate` writes
+  the list of gaps, in place of `coverage --write-gaps`.
+- **The commit stage is handed its input by name:** `validate --message
+  <FILE> commit`, which the commit hook runs, or `validate --commits
+  <RANGE> commit`, in place of a positional told apart by its content
+  (CLI-024).
+- **A test of a run's record runs again** as `cargo xtask test --record
+  <RUN> --only <TEST>`, in place of `cargo xtask rerun`.
+- **The host's tools:** `cargo xtask doctor` says what the host lacks, in
+  place of `setup --check` (Q-318), and `cargo xtask setup` installs it.
+- **A job of the driver's own** starts as `cargo xtask __job <id>`, a
+  command no person types, hidden, as are the steps the shell script's
+  stages ask of the driver (`__judge`, `__deadlines`, `__suites`,
+  `__gating`, ...).
+
+The stages, the tiers and the exit codes stay: 0 passed, 1 failed, 2 all
+that ran passed but something was skipped, 3 the command line is wrong
+(the reverse of the standard's 2 and 3, which 26-clicontract's exit enum
+turns, with every reader of the codes named in roadmap M3.221's row). No
+former spelling is kept (decision 0082): a former word is refused as any
+word the tree does not know, and nothing is warned of as former.

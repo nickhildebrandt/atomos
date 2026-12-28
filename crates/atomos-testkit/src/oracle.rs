@@ -4,7 +4,7 @@
 //! laid over the machine's own ([decision 0077]).
 //!
 //! The packages are pinned in `ci/oracles/packages.lock` and laid out by
-//! `cargo xtask oracles lay`; the mechanism stage lays them out and names
+//! `cargo xtask oracle build`; the mechanism stage lays them out and names
 //! the directory to the tests in [`ENVIRONMENT`]. A test lays that
 //! directory's `usr` and `etc` over the machine's, as the first thing a
 //! script does as root of a user and mount namespace of its own
@@ -42,7 +42,7 @@ pub const ENVIRONMENT: &str = "ATOMOS_ORACLES";
 /// Where [`ENVIRONMENT`] names no directory, or one whose path an overlay's
 /// options cannot say: an oracle test is run by the mechanism stage, which
 /// lays the environment out and names it, or by hand after
-/// `cargo xtask oracles lay`, whose answer is the directory to name.
+/// `cargo xtask oracle build`, whose answer is the directory to name.
 #[must_use]
 pub fn laid_over() -> String {
     laid_over_with(&[])
@@ -172,7 +172,7 @@ fn held(named: Option<&OsStr>, path: &str) -> std::path::PathBuf {
     assert!(
         path.starts_with('/') && laid.exists(),
         "{path} is not in the environment {ENVIRONMENT} names: name its package in \
-         ci/oracles/packages, and run `cargo xtask oracles pin`"
+         ci/oracles/packages, and run `cargo xtask oracle update`"
     );
     laid
 }
@@ -205,7 +205,7 @@ fn held_program(root: &str, program: &str) -> String {
         .unwrap_or_else(|| {
             panic!(
                 "{program} is not in the environment {ENVIRONMENT} names, {root}: name its \
-                 package in ci/oracles/packages, and run `cargo xtask oracles pin`"
+                 package in ci/oracles/packages, and run `cargo xtask oracle update`"
             )
         })
 }
@@ -219,8 +219,8 @@ fn environment(named: Option<&OsStr>) -> &str {
         .unwrap_or_else(|| {
             panic!(
                 "{ENVIRONMENT} names no environment laid out: an oracle test runs Debian's \
-                 programs as `cargo xtask oracles lay` lays them out, and is run by \
-                 `cargo xtask ci mechanism`, or with {ENVIRONMENT} set to the directory that \
+                 programs as `cargo xtask oracle build` lays them out, and is run by \
+                 `cargo xtask test mechanism`, or with {ENVIRONMENT} set to the directory that \
                  command answers"
             )
         });

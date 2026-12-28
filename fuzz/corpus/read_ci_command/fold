@@ -1,4 +1,5 @@
-check
+fold
+verify
 --onto
 HEAD~1
 abc

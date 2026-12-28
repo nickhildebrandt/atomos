@@ -2,7 +2,7 @@
 
 //! The oracles' pinned environment (decision 0077): Debian's packages the
 //! oracle tests ask, named in `ci/oracles/packages`, pinned in
-//! `ci/oracles/packages.lock` by `cargo xtask oracles pin`, laid out by the
+//! `ci/oracles/packages.lock` by `cargo xtask oracle update`, laid out by the
 //! mechanism stage for the oracle groups of `ci/oracles.tsv` whose programs
 //! say `pinned`, and named to their tests in `ATOMOS_ORACLES`. Three files
 //! and the tests' code say one thing, and two rules hold them to one

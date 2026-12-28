@@ -2,7 +2,7 @@
 # M22.193), each pinned at a commit, a release or a date, in the order a
 # file two of them give is kept under the first: read by
 # atomos_pdf_lab::manifest; the survey writes corpus.tsv from them
-# (`cargo xtask pdf-lab survey`). Ghent Output Suite is not here: it is
+# (`cargo xtask corpus regenerate`). Ghent Output Suite is not here: it is
 # given out only to those who register.
 # kind: data
 # columns:	source	terms	version	home	listing	gates	about

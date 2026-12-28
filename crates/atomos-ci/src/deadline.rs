@@ -19,7 +19,7 @@
 //! from -- and [`deadline`] over a history of six fields
 //! ([`crate::history`]): each job the driver starts, by its stage's
 //! history and its stage's own bounds ([`of_job`]); and, through `cargo
-//! xtask deadlines`, the shell script's test steps and acceptance tests,
+//! xtask __deadlines`, the shell script's test steps and acceptance tests,
 //! whose `deadlines_of` asks the driver rather than keep a rule of its own.
 //! A row whose seconds are no finite, non-negative number says nothing of
 //! how long anything takes and is passed over, as [`crate::history::rows`]
@@ -515,8 +515,8 @@ impl fmt::Display for Replay {
 /// ran, judged against the deadline [`of_job`] draws from the runs before
 /// it, as the driver would have held it, for the default's work. A row
 /// that is no stage's -- a whole tier's, a stage no longer run -- or whose
-/// seconds are no time is passed over. What `cargo xtask deadlines
-/// --replay` says, and what the bounds are checked against again as more
+/// seconds are no time is passed over. What `cargo xtask deadline verify`
+/// says, and what the bounds are checked against again as more
 /// runs are kept.
 #[must_use]
 pub fn replay(history: &[Row]) -> Replay {
@@ -554,7 +554,7 @@ pub fn replay(history: &[Row]) -> Replay {
     replay
 }
 
-/// What `cargo xtask deadlines` answers: a line for each name of `names`
+/// What `cargo xtask __deadlines` answers: a line for each name of `names`
 /// -- its deadline in whole seconds, a tab, the name -- as the shell
 /// script's `deadlines_of` printed them, by `history` kept under `tier`,
 /// the runs counted those whose result is one of the words of `counted`.
@@ -1240,7 +1240,7 @@ mod tests {
         assert_eq!(replay.to_string().lines().count(), 3, "{replay}");
     }
 
-    // Requirement: `cargo xtask deadlines` answers as `deadlines_of` did:
+    // Requirement: `cargo xtask __deadlines` answers as `deadlines_of` did:
     // a line a name, in order, an empty name included, each name the
     // bytes it was asked with and matched by them, as awk matched them.
     // Technique: partition (names that are UTF-8, two that are not and

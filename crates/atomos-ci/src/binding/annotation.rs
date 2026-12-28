@@ -607,12 +607,12 @@ pub fn header(binding: &Binding, version: &str, made: &Made) -> String {
         "// from the headers this package installs:".to_owned(),
         format!("// {} {version}, {}", binding.package, binding.headers),
         "//".to_owned(),
+        "// Do not edit: change bindings.list or bindings.h and run".to_owned(),
         format!(
-            "// Do not edit: change bindings.list or bindings.h and run `cargo xtask binding {}`",
+            "// `cargo xtask binding regenerate {}` (atomos-ci's binding), which does",
             binding.name()
         ),
-        "// (atomos-ci's binding), which does all that follows. In this crate's".to_owned(),
-        "// directory, it runs".to_owned(),
+        "// all that follows. In this crate's directory, it runs".to_owned(),
         "//".to_owned(),
         "//   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \\".to_owned(),
     ];
@@ -1186,7 +1186,9 @@ mod tests {
             "{pam}"
         );
         assert!(
-            pam.contains("run `cargo xtask binding atomos-pam`"),
+            lines.contains(
+                &"// `cargo xtask binding regenerate atomos-pam` (atomos-ci's binding), which does"
+            ),
             "{pam}"
         );
         assert!(

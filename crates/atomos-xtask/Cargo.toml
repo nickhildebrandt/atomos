@@ -34,7 +34,7 @@ atomos-base-line = { workspace = true }
 atomos-conformance = { workspace = true }
 # A test's failure said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The fluidity harness's scenes, the traces `cargo xtask frametrace` is
+# The fluidity harness's scenes, the traces `cargo xtask trace` is
 # given, written as the kernel writes them, and the compositor's records
 # (decision 0225).
 atomos-frametrace = { workspace = true }
@@ -52,7 +52,7 @@ atomos-testkit = { workspace = true }
 # the job that starts the rounds holds it: the test program it becomes is to
 # inherit none of it.
 jobserver = { workspace = true }
-# The trend's rows `cargo xtask hardware` keeps, read as JSON (decision
+# The trend's rows `cargo xtask machine` keeps, read as JSON (decision
 # 0263).
 serde_json = { workspace = true }
 # A test's repository, removed when the test ends (§5d rule 31, decision

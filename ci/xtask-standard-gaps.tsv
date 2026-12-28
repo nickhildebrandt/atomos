@@ -1,0 +1,54 @@
+# Exceptions: where `cargo xtask`'s command line departs from the standard,
+# docs/cli/standard.md, today -- each row a debt roadmap row M3.301 mends
+# (decision 0279, draft, §5: id, the departure, the decision or question,
+# the day it is mended by, the roadmap row that mends it, why).
+# The departure is the rule's identifier and where: a command's words, a
+# flag across the tree, or a command's operand. The tree test
+# (atomos_ci::task::standard) holds the tree of atomos_ci::task::grammar to
+# atomos_conformance::command_line's checks and fails a departure this list
+# does not name and a row no departure needs any longer, so the list only
+# shrinks: a mended row goes, and no row is added but by a review that reads
+# it as a new debt.
+# The lists' rules hold each row whole (C-LISTS-1) and the list's growth
+# against the base (C-LISTS-2): each row a debt, its last day and the
+# roadmap row that mends it before its why.
+# kind: exceptions
+# columns:	id	departure	decision	why
+xtask-gap-001	CLI-004 --buffer-kib	decision 0285	until: 2027-03-27	row: M3.301	a unit in a name (CLI-004 forbids units in names): the size is `--buffer SIZE` with its unit in the value, or the flag named for what it bounds
+xtask-gap-002	CLI-004 --duration-ms	decision 0285	until: 2027-03-27	row: M3.301	a unit in a name: the duration is `--duration DURATION` with its unit in the value
+xtask-gap-003	CLI-004 --refresh-millihertz	decision 0285	until: 2027-03-27	row: M3.301	a unit in a name: the refresh rate is `--refresh RATE` with its unit in the value
+xtask-gap-004	CLI-004 --slack-baseline-us	decision 0285	until: 2027-03-27	row: M3.301	a unit in a name: the slack is `--slack-baseline DURATION` with its unit in the value
+xtask-gap-005	CLI-020 cargo xtask fold merge <PATH>	decision 0285	until: 2027-03-27	row: M3.301	the operand is named PATH, no kind of the objects: what it names -- a file of the index, a path of the tree -- becomes its name
+xtask-gap-006	CLI-020 cargo xtask golden regenerate <FILTER>	decision 0285	until: 2027-03-27	row: M3.301	a test's filter is no object of `update`: the goldens' tests are the object, the filter a flag (`--only`)
+xtask-gap-007	CLI-020 cargo xtask layout why <PATH>	decision 0285	until: 2027-03-27	row: M3.301	the operand is named PATH, no kind of the objects: what it names -- a file of the index, a path of the tree -- becomes its name
+xtask-gap-008	CLI-020 cargo xtask release verify <FIRST>	decision 0285	until: 2027-03-27	row: M3.301	the two releases compared are a pair no list names: `FROM` and `TO`, the book's one pair, or a flag each
+xtask-gap-009	CLI-020 cargo xtask release verify <SECOND>	decision 0285	until: 2027-03-27	row: M3.301	the two releases compared are a pair no list names: `FROM` and `TO`, the book's one pair, or a flag each
+xtask-gap-010	CLI-021 cargo xtask release verify	decision 0285	until: 2027-03-27	row: M3.301	two operands, `FIRST SECOND`, a pair the list does not name: `FROM TO`, or flags
+xtask-gap-011	CLI-036 -m --machine	decision 0285	until: 2027-03-27	row: M3.301	the machine noun's `--machine` names an SSH destination, not the common table's machine of a project: one of the two renamed (`--host`), or the table's row taken as it is
+xtask-gap-012	CLI-060 cargo xtask binding regenerate	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-013	CLI-060 cargo xtask corpus build	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-014	CLI-060 cargo xtask corpus regenerate	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-015	CLI-060 cargo xtask desktop build	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-016	CLI-060 cargo xtask feature regenerate	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-017	CLI-060 cargo xtask file regenerate	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-018	CLI-060 cargo xtask fold merge	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-019	CLI-060 cargo xtask format	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-020	CLI-060 cargo xtask golden regenerate	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-021	CLI-060 cargo xtask layout build	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-022	CLI-060 cargo xtask layout regenerate	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-023	CLI-060 cargo xtask machine restart	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-024	CLI-060 cargo xtask manual build	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-025	CLI-060 cargo xtask oracle build	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-026	CLI-060 cargo xtask oracle update	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-027	CLI-060 cargo xtask part regenerate	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-028	CLI-060 cargo xtask protocol update	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-029	CLI-060 cargo xtask release build	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-030	CLI-060 cargo xtask schedule install	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-031	CLI-060 cargo xtask schedule run	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-032	CLI-060 cargo xtask seed build	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-033	CLI-060 cargo xtask site build	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-034	CLI-060 cargo xtask site update	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-035	CLI-060 cargo xtask trace add	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-036	CLI-060 cargo xtask trace create	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-037	CLI-060 cargo xtask trace write	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing
+xtask-gap-038	CLI-060 cargo xtask unicode regenerate	decision 0285	until: 2027-03-27	row: M3.301	a command that changes state and takes no `-n/--dry-run`: a rehearsal that says what it would write or start, and writes nothing

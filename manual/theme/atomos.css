@@ -7,9 +7,9 @@
      documentation says to change a theme, but two, each an override of a
      rule of mdBook's that CONTRIBUTING 8a names: the system's font, as no
      font is loaded, and the underline of a link in the text (WCAG 2.2,
-     1.4.1). `cargo xtask manual check` fails any other override, and
+     1.4.1). `cargo xtask manual verify` fails any other override, and
      either of the two gone.
-   - `cargo xtask manual check` holds each correction to what it corrects:
+   - `cargo xtask manual verify` holds each correction to what it corrects:
      the variable is one mdBook sets in that theme, mdBook's own value of it
      is below the ratio it needs, and this one is at or above it. A
      correction mdBook no longer needs, or one that no longer applies, fails
@@ -61,7 +61,7 @@ html {
 
 /* The corrections, each a variable of mdBook's in the theme mdBook sets
    it in, measured 2026-12-21 against mdBook 0.5.4 (ci/manual-layout.py
-   and `cargo xtask manual check`). Each value keeps mdBook's hue and saturation
+   and `cargo xtask manual verify`). Each value keeps mdBook's hue and saturation
    and moves its lightness the least that sets the pair at 4.6:1 or more;
    the links and the sidebar's open entry of navy, coal and rust are the
    values Q-503 recorded. Light needs none. */

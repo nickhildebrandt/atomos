@@ -6,7 +6,7 @@
 //! and the packages `ci/host-setup.sh` reads from the list rather than
 //! from a list of its own (decision 0200).
 //!
-//! `cargo xtask generate host-tools` writes the page again.
+//! `cargo xtask file regenerate host-tools` writes the page again.
 
 use std::path::Path;
 
@@ -111,7 +111,7 @@ fn checkout_root() -> &'static Path {
     root
 }
 
-/// The page is what the list writes, as `cargo xtask generate --check
+/// The page is what the list writes, as `cargo xtask file verify
 /// host-tools` compares it: the stage-2 holder of the row of
 /// ci/generated.tsv (class P, its oracle the writer run now on the list).
 ///
@@ -122,7 +122,7 @@ fn the_page_is_what_the_list_writes() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         held,
-        "{} is not what {} writes; write it again with cargo xtask generate host-tools",
+        "{} is not what {} writes; write it again with cargo xtask file regenerate host-tools",
         tools::PAGE,
         tools::LIST
     );
@@ -280,7 +280,7 @@ fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
         calls[4]
     );
     for step in [
-        "cargo xtask schedule run advisory-snapshot .",
+        "cargo xtask schedule run --checkout . advisory-snapshot",
         "cargo xtask schedule run toolchain-snapshot",
         "cargo xtask schedule install",
     ] {

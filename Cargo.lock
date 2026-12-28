@@ -556,6 +556,7 @@ dependencies = [
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cargo",
  "atomos-conformance",
  "atomos-crc",
@@ -598,6 +599,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-code-coverage",
  "atomos-config",
+ "atomos-conformance",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-directories",
@@ -915,6 +917,7 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cargo",
  "atomos-error",
  "atomos-journal",
@@ -2181,6 +2184,8 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
+ "atomos-arguments",
+ "atomos-ci",
  "atomos-cli",
  "atomos-config",
  "atomos-cryptography",

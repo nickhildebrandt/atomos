@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask features` end to end: the driver's program run on a
+//! `cargo xtask feature` end to end: the driver's program run on a
 //! workspace of the test's own, where cargo resolves the features the cache
 //! epochs take in (decision 0159's amendment of 2026-12-22). What it writes
 //! is held to cargo's unification -- the features a root turns on in a
@@ -171,12 +171,12 @@ impl Workspace {
         cargo.display().to_string()
     }
 
-    /// `features <command> --workspace <the fixture>`.
+    /// `feature <command> --workspace <the fixture>`.
     fn features(&self, command: &str, environment: &[(&str, &str)]) -> Said {
         let root = self.root().display().to_string();
         xtask(
             self.root(),
-            &["features", command, "--workspace", &root],
+            &["feature", command, "--workspace", &root],
             environment,
         )
     }
@@ -201,16 +201,16 @@ fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() 
     // oracle: cargo's feature unification per build root, and the file
     // compared byte for byte.
     let workspace = Workspace::new();
-    let said = workspace.features("check", &[]);
+    let said = workspace.features("verify", &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(&format!(
-            "{FILE} is not there; `cargo xtask features regenerate` writes it"
+            "{FILE} is not there; `cargo xtask feature regenerate` writes it"
         )),
         "{said:?}"
     );
     // Asked where the repository is, from inside it.
-    let said = xtask(workspace.root(), &["features", "regenerate"], &[]);
+    let said = xtask(workspace.root(), &["feature", "regenerate"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.all().contains("written anew"), "{said:?}");
     let (inputs, rows) = workspace.written();
@@ -219,7 +219,7 @@ fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() 
         inputs.starts_with("inputs\t") && inputs.len() == 23,
         "{inputs}"
     );
-    let said = workspace.features("check", &[]);
+    let said = workspace.features("verify", &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.all().contains("byte for byte"), "{said:?}");
     let said = workspace.features("regenerate", &[]);
@@ -235,7 +235,7 @@ fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() 
             "default-features = false, features = [\"preserve_order\"]",
         ),
     );
-    let said = workspace.features("check", &[]);
+    let said = workspace.features("verify", &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     // A row's tabs as the display shows every text: escaped (§6b).
     for line in [
@@ -279,16 +279,18 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
     // the cause named.
     let workspace = Workspace::new();
     for arguments in [
-        &["features"][..],
-        &["features", "write"],
-        &["features", "check", "--workspace"],
-        &["features", "check", "--all"],
+        &["feature"][..],
+        &["feature", "write"],
+        &["feature", "verify", "--workspace"],
+        &["feature", "verify", "--all"],
+        &["feature", "verify", "elsewhere"],
+        &["features", "check"],
     ] {
         let said = xtask(workspace.root(), arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
     }
     let outside = tempfile::tempdir().expect("a directory of the test's own");
-    let said = xtask(outside.path(), &["features", "check"], &[]);
+    let said = xtask(outside.path(), &["feature", "verify"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains("git rev-parse --show-toplevel failed"),
@@ -348,7 +350,7 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
             "failed: no registry",
         ),
     ] {
-        let said = workspace.features("check", &environment);
+        let said = workspace.features("verify", &environment);
         assert_eq!(said.code, Some(1), "{cause}: {said:?}");
         assert!(said.all().contains(cause), "{cause}: {said:?}");
     }
@@ -357,7 +359,7 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
     // it cannot be written.
     let path = workspace.root().join(FILE);
     std::fs::create_dir(&path).expect("made");
-    let said = workspace.features("check", &[]);
+    let said = workspace.features("verify", &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors

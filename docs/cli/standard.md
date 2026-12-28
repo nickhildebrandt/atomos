@@ -334,6 +334,95 @@ The identifier CLI-095 is new: the review of 2026-12-16 gave the surface
 the number CLI-090, which the standard of 2026-12-13 had given to the
 language rule above, and an identifier names one rule.
 
+## `cargo xtask`, the workspace's own tasks
+
+`cargo xtask` -- the CI's driver and every task of the repository, decision
+0200 -- follows this standard too (roadmap M3.221): its tree is declared as
+data in `atomos_ci::task::grammar`, read by `atomos-arguments`, and held by
+the same checks, `atomos_conformance::command_line::CHECKS`, which every
+program hands its tree and its own closed lists (`atomos_ci::task::standard`).
+The repository is its project: the object every top-level verb works on.
+Its departures are `ci/xtask-standard-gaps.tsv`, a list that only shrinks
+(roadmap M3.301). The tree is held in stage 2 (`affected`, whenever atomos-ci
+changes); every `cargo xtask` line of `docs/` but its records, of
+`CONTRIBUTING.md`, the README, `fuzz/README.md` and of every command's
+examples is one the tree takes (the tests of `atomos_ci::task`, CLI-071).
+
+| Top-level verb | Changes state | Meaning |
+| --- | --- | --- |
+| `validate` | no | Stage 1, the commit tier: the tree read and held to its rules, nothing compiled |
+| `test` | no | Stage 2, the feature tier: compiled, and the tests of what changed; `--record RUN --only TEST` runs a test of a run's record again |
+| `publish` | yes | Stage 3, the release tier: everything over the whole tree, the images booted |
+| `doctor` | no | Say every tool of `ci/tools.tsv` this host lacks (Q-318) |
+| `setup` | yes | Install what this host lacks |
+| `format` | yes | Put the working tree's Rust in the lint stage's order, then rustfmt it |
+| `measure` | no | Measure atomos's builds and tests, the version before and the candidate in turn |
+
+Each of `validate`, `test` and `publish` takes the stages it runs as its
+operands, as its tier runs them, and `-n` says the plan and runs nothing.
+
+| Noun | What it names |
+| --- | --- |
+| `stage` | A stage of the pipeline, and the tiers that run it |
+| `suite` | The tests a set of stages runs alike |
+| `coverage` | The list of the lines the tests do not reach |
+| `history` | A machine's history of the stages' times |
+| `deadline` | The deadline a job is held to |
+| `part`, `run` | A part of the effect stage, and the runs of its parts |
+| `fold` | A fold of a line of blocks: its merges and its checks |
+| `golden` | A test's golden files |
+| `file` | A generated file of the repository |
+| `binding` | A generated binding to a C library |
+| `unicode` | The tables of Unicode's character database |
+| `feature` | The features cargo resolves in each build root |
+| `component` | Adopted code and the upstream releases it follows |
+| `schedule` | The jobs a build machine's timers run |
+| `release` | A release built once, and two builds compared |
+| `campaign` | The router's long-running fuzzing and mutation jobs |
+| `trace`, `animation`, `latency`, `frame` | The desktop's fluidity harness: a trace, and what it is judged by |
+| `machine` | A machine under test and its hardware's claims |
+| `trend` | A machine's records of its claims, held against another desktop's |
+| `scenario` | A scenario of `measure` |
+| `layout` | The repository's layout and its move |
+| `manual`, `desktop`, `site`, `oracle`, `protocol`, `corpus`, `seed` | The tasks that link the product, handed to `atomos-manual-build`: the manual, the desktop's release, the website, the oracles' packages, the Wayland protocols, the PDF engine's corpus and its seeds |
+
+Beside the book's verbs, `cargo xtask` has six of its own, each a row of
+its own list:
+
+| Verb | Changes state | Meaning |
+| --- | --- | --- |
+| `build` | yes | Make a thing from the tree: a release, the manual, a layout |
+| `run` | yes | Start a job now, as its timer would |
+| `install` | yes | Put a definition in place on this host: the schedule's units |
+| `merge` | yes | Merge the two sides of a fold's file |
+| `restart` | yes | Restart a machine under test |
+| `regenerate` | yes | Write again from the tree what a program of the tree writes: goldens, generated files, bindings, tables, the coverage gaps, the parts' times, a branch over the layout's move. The book's `update` keeps its one meaning, moving what is pinned to the newest upstream allows (`oracle update`, `protocol update`, `site update`) |
+
+An operand names one of the kinds `STAGE`, `HISTORY`, `TRACE`, `CRATE`,
+`GENERATOR`, `CLAIM`, `TOPIC`, `TARGET`, `RUN`, `JOB`, `COMMIT` and
+`CHECK`; the commands no person types begin with `__` and are hidden
+(CLI-006): they keep the operands of the scripts that call them, but
+where a script handed words by their place that are no object of the
+command, each is now an option by its name: `__deadlines`'s five
+(`--history`, `--tier`, `--floor`, `--unmeasured`, `--counted`), and of
+`__judge`'s its history and its tier (`--history`, `--tier`), its two
+files -- the run's records and the phases' history, `RECORDS PHASES` --
+staying its operands. The common
+flags it has are `-v/--verbose`, `--json` -- answered by `stage list` and
+`doctor`, refused by every other command until M3.19 -- `-n/--dry-run` and
+`-o/--output`; `--yes`, `--project` and `--machine` are `atomos`'s, for a
+project and its machines the repository is not. CLI-082 is held for it by
+construction: the model has no alias, and the reader takes a command word
+only whole. Its exit codes stay decision 0200's -- 3 for a usage error, 2
+for a run that passed with something skipped -- until 26-clicontract's
+exit enum turns them to the table above (roadmap M3.221 names their
+readers). A former spelling is refused as any word the tree does not
+know: before 1.0 nothing is read or warned of as former (decision 0082).
+
+| Kind | Words of `cargo xtask`'s names beside the vocabulary above |
+| --- | --- |
+| word | `accepted`, `adopted`, `advisories`, `after`, `again`, `animation`, `archive`, `base`, `baseline`, `before`, `binding`, `bond`, `bound`, `branch`, `buffer`, `by`, `campaign`, `candidate`, `ceiling`, `checkout`, `checksums`, `commit`, `component`, `conservation`, `continuous`, `control`, `corpus`, `counted`, `cycles`, `date`, `deadline`, `deadlines`, `draft`, `driver`, `duration`, `end`, `enter`, `environment`, `evidence`, `feature`, `files`, `flakes`, `floor`, `fold`, `format`, `frame`, `gating`, `going`, `golden`, `group`, `groups`, `harness`, `held`, `history`, `hosts`, `ignored`, `import`, `impressum`, `input`, `into`, `job`, `jobs`, `judge`, `kind`, `known`, `latency`, `lay`, `layout`, `measure`, `merge`, `message`, `network`, `onto`, `oracle`, `package`, `pages`, `part`, `parts`, `ports`, `programs`, `protocol`, `ran`, `reason`, `recorded`, `records`, `reference`, `refresh`, `release`, `repository`, `request`, `restart`, `results`, `rollback`, `room`, `rounds`, `runner`, `samples`, `scenario`, `schedule`, `seconds`, `seed`, `select`, `setup`, `shares`, `site`, `slack`, `stage`, `stale`, `store`, `strict`, `structure`, `suite`, `suites`, `targets`, `tested`, `tests`, `tier`, `times`, `timings`, `trace`, `tracefs`, `trend`, `trigger`, `umask`, `unicode`, `unjudged`, `unmeasured`, `upstream`, `url`, `verdict`, `warm`, `within`, `workspace`, `zone` |
+
 ## What the tree cannot see, and who holds it
 
 Four rules are properties of a run, not of the grammar, and are held by

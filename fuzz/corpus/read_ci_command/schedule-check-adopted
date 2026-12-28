@@ -1,3 +1,5 @@
-check
-advisory-snapshot
+schedule
+verify
+--checkout
 checked-out
+advisory-snapshot

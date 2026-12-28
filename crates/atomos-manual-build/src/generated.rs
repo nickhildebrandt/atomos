@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The product's part of `cargo xtask generate` (STD-STRUCT-15, STD-UNI-05):
-//! the files generated from the tree by what links the product, written
-//! again, or with `--check` compared and nothing written. The driver
-//! (`atomos_ci::generate`) runs the rest -- its own generator, and every
-//! test that writes its files -- and hands this program the names of its
+//! The product's part of `cargo xtask file regenerate` and `file verify`
+//! (STD-STRUCT-15, STD-UNI-05): the files generated from the tree by what
+//! links the product, written again, or compared and nothing written. The
+//! driver (`atomos_ci::generate`) runs the rest -- its own generator, and
+//! every test that writes its files -- and hands this program the same
+//! request as `__generate regenerate` or `__generate verify`, the names of its
 //! own generators with `--driver`. Generators named run alone: `cargo
-//! xtask generate vocabulary`.
+//! xtask file regenerate vocabulary`.
 //!
 //! The files are the rows of `ci/generated.tsv` whose generator is
-//! `cargo xtask generate <name>`; each name is a generator here or the
-//! driver's, and each generator writes exactly the files its rows name -- the one held to the
+//! [`COMMAND`] and its name; each name is a generator here or the driver's,
+//! and each generator writes exactly the files its rows name -- the one held to the
 //! other in both directions before anything is written or compared, so
 //! that a file is never written by a generator the registry does not name,
 //! nor named by a row no generator writes. Each file opens with the mark
 //! `@generated` its generator writes, which the conformance rule
 //! C-GENERATED-1 holds to the registry in stage 1; `atomos-manual-build`'s
-//! test of this module runs `--check` on the repository in stage 2.
+//! test of this module compares them on the repository in stage 2.
 //!
 //! - `requirements`: `docs/requirements.md` from its mark to its end, from
 //!   `atomos_config::requirements::CONTRIBUTORS`;
@@ -38,8 +39,10 @@ use std::path::{Path, PathBuf};
 pub(crate) const REGISTRY: &str = "ci/generated.tsv";
 
 /// The command a row of the registry names for a generator of this
-/// module, before the generator's name.
-const COMMAND: &str = "cargo xtask generate ";
+/// module, before the generator's name: the registry's own column, which
+/// the driver reads by the same words (`atomos_ci::generate`), and moves
+/// with it.
+const COMMAND: &str = "cargo xtask file regenerate ";
 
 /// Why the generated files were not written or compared.
 #[derive(Debug, thiserror::Error)]
@@ -48,17 +51,17 @@ pub(crate) enum Error {
     #[error("{REGISTRY} could not be read")]
     Unread(#[source] std::io::Error),
     /// The registry and the generators disagree.
-    #[error("{REGISTRY} and the generators of `cargo xtask generate` disagree: {}", .0.join("; "))]
+    #[error("{REGISTRY} and the generators of `cargo xtask file regenerate` disagree: {}", .0.join("; "))]
     Registry(Vec<String>),
     /// Files are not what their generators write.
     #[error(
-        "{} file(s) are not what their generators write: {}; run `cargo xtask generate`",
+        "{} file(s) are not what their generators write: {}; run `cargo xtask file regenerate`",
         .0.len(),
         .0.join(", ")
     )]
     Differs(Vec<String>),
     /// A generator named that is none.
-    #[error("`{0}` is no generator of `cargo xtask generate`: {known}", known = names())]
+    #[error("`{0}` is no generator of `cargo xtask file regenerate`: {known}", known = names())]
     Unknown(String),
     /// The manual's terminology.
     #[error(transparent)]
@@ -119,7 +122,7 @@ pub(crate) struct Asked<'a> {
 
 /// A generator.
 struct Generator {
-    /// Its name, as `cargo xtask generate <name>` names it.
+    /// Its name, as `cargo xtask file regenerate <name>` names it.
     name: &'static str,
     /// What it writes.
     writes: Writes,
@@ -357,7 +360,7 @@ fn is_written(path: &Path, bytes: &[u8]) -> bool {
         && std::fs::read(path).ok().as_deref() == Some(bytes)
 }
 
-/// `cargo xtask generate --check`: every file the generators `named` --
+/// `cargo xtask file verify`: every file the generators `named` --
 /// every one where none is -- write in the workspace at `root` as its
 /// generator writes it, nothing written. How many generators were asked.
 ///
@@ -375,7 +378,7 @@ pub(crate) fn check(root: &Path, asked: Asked<'_>) -> Result<usize, Error> {
     }
 }
 
-/// `cargo xtask generate`: every file the generators `named` -- every one
+/// `cargo xtask file regenerate`: every file the generators `named` -- every one
 /// where none is -- write in the workspace at `root` written again where it
 /// is not what its generator writes, each in place of what was there -- a
 /// link replaced, never written through. The files written, by their
@@ -488,7 +491,7 @@ pub(crate) mod tests {
         )
     }
 
-    /// The driver's own generators, as `cargo xtask generate` names them
+    /// The driver's own generators, as `cargo xtask file` names them
     /// to this program: its pages of the host's tools and of the
     /// dependency tables.
     static DRIVER: std::sync::LazyLock<Vec<String>> =
@@ -513,18 +516,18 @@ pub(crate) mod tests {
     /// The registry's rows for every generator, as a workspace of a test's
     /// own writes them.
     const ROWS: &str = "# kind: data\n\
-        docs/requirements.md\tcargo xtask generate requirements\tcrates/atomos-config/src/requirements.rs\tpart: tail\tthe table\n\
-        docs/building.md\tcargo xtask generate build-host\tcrates/atomos-engine/src/host.rs\tpart: tail\tthe machine's requirements\n\
-        manual/styles/config/vocabularies/atomos/accept.txt\tcargo xtask generate vocabulary\tmanual/terminology.yaml\tthe vocabulary\n\
-        manual/styles/atomos/Terminology.yml\tcargo xtask generate vocabulary\tmanual/terminology.yaml\tthe substitutions\n\
-        crates/atomos-wayland-protocols/src/generated/\tcargo xtask generate wayland\tcrates/atomos-wayland-protocols/protocols/\tthe code\n\
-        crates/atomos-wayland-protocols/tests/golden/every-construct/\tcargo xtask generate every-construct\tcrates/atomos-wayland-protocols/tests/fixtures/\tthe tests' code\n\
-        crates/atomos-s3/src/operation/bindings.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe bindings\n\
-        crates/atomos-s3/src/operation/catalogue.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe catalogue\n\
-        crates/atomos-s3/src/operation/codes.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe codes\n\
-        crates/atomos-s3/src/operation/enumerations.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe enumerations\n\
-        docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
-        crates/a/po/a.pot\tcargo xtask bless a translations\tcrates/a/\tthe template\n";
+        docs/requirements.md\tcargo xtask file regenerate requirements\tcrates/atomos-config/src/requirements.rs\tpart: tail\tthe table\n\
+        docs/building.md\tcargo xtask file regenerate build-host\tcrates/atomos-engine/src/host.rs\tpart: tail\tthe machine's requirements\n\
+        manual/styles/config/vocabularies/atomos/accept.txt\tcargo xtask file regenerate vocabulary\tmanual/terminology.yaml\tthe vocabulary\n\
+        manual/styles/atomos/Terminology.yml\tcargo xtask file regenerate vocabulary\tmanual/terminology.yaml\tthe substitutions\n\
+        crates/atomos-wayland-protocols/src/generated/\tcargo xtask file regenerate wayland\tcrates/atomos-wayland-protocols/protocols/\tthe code\n\
+        crates/atomos-wayland-protocols/tests/golden/every-construct/\tcargo xtask file regenerate every-construct\tcrates/atomos-wayland-protocols/tests/fixtures/\tthe tests' code\n\
+        crates/atomos-s3/src/operation/bindings.rs\tcargo xtask file regenerate s3\tcrates/atomos-s3/model/\tthe bindings\n\
+        crates/atomos-s3/src/operation/catalogue.rs\tcargo xtask file regenerate s3\tcrates/atomos-s3/model/\tthe catalogue\n\
+        crates/atomos-s3/src/operation/codes.rs\tcargo xtask file regenerate s3\tcrates/atomos-s3/model/\tthe codes\n\
+        crates/atomos-s3/src/operation/enumerations.rs\tcargo xtask file regenerate s3\tcrates/atomos-s3/model/\tthe enumerations\n\
+        docs/host-tools.md\tcargo xtask file regenerate host-tools\tci/tools.tsv\tthe page\n\
+        crates/a/po/a.pot\tcargo xtask golden regenerate --package a --test translations\tcrates/a/\tthe template\n";
 
     /// A workspace of a test's own at `root`: every generator's inputs,
     /// and its registry.
@@ -551,7 +554,7 @@ pub(crate) mod tests {
 
     /// The repository's own generated files are what their generators
     /// write: the stage-2 comparison of every row of ci/generated.tsv a
-    /// generator of `cargo xtask generate` writes (class P, its oracle the
+    /// generator of `cargo xtask file regenerate` writes (class P, its oracle the
     /// generator run now on the inputs the tree holds).
     ///
     /// Verifies: STD-STRUCT-15, STD-UNI-05.
@@ -649,7 +652,7 @@ pub(crate) mod tests {
         let refused = generate(root, alone(&["tools".to_owned()])).expect_err("refused");
         assert_eq!(
             refused.to_string(),
-            "`tools` is no generator of `cargo xtask generate`: requirements, build-host, \
+            "`tools` is no generator of `cargo xtask file regenerate`: requirements, build-host, \
              vocabulary, wayland, every-construct, s3"
         );
     }
@@ -664,22 +667,22 @@ pub(crate) mod tests {
         workspace(root);
         let rows = super::tests::ROWS
             .replace(
-                "cargo xtask generate requirements",
-                "cargo xtask generate needs",
+                "cargo xtask file regenerate requirements",
+                "cargo xtask file regenerate needs",
             )
             .replace(
-                "manual/styles/atomos/Terminology.yml\tcargo xtask generate vocabulary",
-                "manual/styles/atomos/Other.yml\tcargo xtask generate vocabulary",
+                "manual/styles/atomos/Terminology.yml\tcargo xtask file regenerate vocabulary",
+                "manual/styles/atomos/Other.yml\tcargo xtask file regenerate vocabulary",
             );
         std::fs::write(root.join(REGISTRY), rows).expect("written");
         let refused = generate(root, every()).expect_err("refused");
         assert_eq!(
             refused.to_string(),
-            "ci/generated.tsv and the generators of `cargo xtask generate` disagree: \
-             docs/requirements.md names `cargo xtask generate needs`, which is no generator; \
+            "ci/generated.tsv and the generators of `cargo xtask file regenerate` disagree: \
+             docs/requirements.md names `cargo xtask file regenerate needs`, which is no generator; \
              the generator `requirements` has no row; \
-             manual/styles/atomos/Other.yml: `cargo xtask generate vocabulary` does not write it; \
-             `cargo xtask generate vocabulary` writes manual/styles/atomos/Terminology.yml, which \
+             manual/styles/atomos/Other.yml: `cargo xtask file regenerate vocabulary` does not write it; \
+             `cargo xtask file regenerate vocabulary` writes manual/styles/atomos/Terminology.yml, which \
              no row names"
         );
         assert!(!root.join("manual/styles").exists(), "nothing written");

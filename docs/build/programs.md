@@ -165,7 +165,7 @@ The sandbox's inside is the calling binary under a hidden argument, as for
 every build. Nothing calls the entry point yet: the release is a Debian
 package made of the programs the effect stage built
 ([decision 0069](../decisions/0069-a-debian-package-for-debian-13.md),
-which superseded `cargo xtask dist`, M2.3); which caller takes these
+which superseded the task `dist` of `cargo xtask`, M2.3); which caller takes these
 programs into it, and where the environment's lock list is kept and when it
 is raised, are open.
 

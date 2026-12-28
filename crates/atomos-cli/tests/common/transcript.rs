@@ -11,9 +11,8 @@
 //! it prints -- standard output and standard error together, as a terminal
 //! shows them.
 
+use atomos_conformance::command_line::shown::commands_of;
 use atomos_testkit::transcript::holds;
-
-use super::command_lines::commands_of;
 
 /// One command of a transcript and what the page says it does.
 #[derive(Debug, Clone, PartialEq, Eq)]

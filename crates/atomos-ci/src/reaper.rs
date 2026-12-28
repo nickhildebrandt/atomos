@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The reaper of a run: the process `cargo xtask ci` is, which starts the
+//! The reaper of a run: the process `cargo xtask` is, which starts the
 //! driver as its child and outlives it, so that no job outlives the run
 //! however the driver ends (decision 0200).
 //!
@@ -83,16 +83,15 @@ pub enum Error {
     Gone(u32),
 }
 
-/// `cargo xtask ci` with `arguments`, run as the driver's reaper: its
-/// status, the driver's.
-pub fn reaped(arguments: &[String]) -> ExitCode {
+/// `cargo xtask` with `arguments`, its whole command line -- a run of the
+/// pipeline -- run as the driver's reaper: its status, the driver's.
+pub fn reaped(arguments: &[std::ffi::OsString]) -> ExitCode {
     let output = Output::new(false);
     let driver = std::env::current_exe()
         .map_err(Error::Program)
         .map(|program| {
             Program::new(program)
                 .with_the_caller_s_variables()
-                .arg("ci")
                 .args(arguments)
         });
     match driver.and_then(|driver| reaping(&driver, &output)) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What cargo resolves: the features each build root turns on in each crate
-//! it builds, as the file `cargo xtask features regenerate` writes it and
+//! it builds, as the file `cargo xtask feature regenerate` writes it and
 //! `atomos-epoch` reads it (decision 0159's amendment of 2026-12-22, §13):
 //! the one writer and the one reader of its form, and the hash of what it
 //! was read from.
@@ -12,7 +12,7 @@
 //! changed. Which features a crate gets is cargo's resolution, per build
 //! root and not monotone in the roots, and a build script may run no
 //! program to ask it (§3). So the resolution is read where running cargo is
-//! the job -- the CI's driver, `cargo xtask features` -- and checked in,
+//! the job -- the CI's driver, `cargo xtask feature regenerate` -- and checked in,
 //! here: one row a crate and feature set per build root, and the hash of
 //! the lock and of every member's manifest it was read from. The `deps`
 //! stage reads it again and fails a commit whose file differs, byte for
@@ -37,7 +37,7 @@ use crate::Unread;
 pub const PATH: &str = "crates/atomos-epoch/data/resolved-features.tsv";
 
 /// The command that writes it.
-pub const REGENERATE: &str = "cargo xtask features regenerate";
+pub const REGENERATE: &str = "cargo xtask feature regenerate";
 
 /// What a crate's row says when the build turns none of its features on.
 pub const NONE: &str = "-";
@@ -46,7 +46,7 @@ pub const NONE: &str = "-";
 pub const HEAD: &str = "\
 # What cargo resolves: the features each build root turns on in each crate
 # it builds, which cargo unifies across the root (decision 0159,
-# CONTRIBUTING.md section 13). Written by `cargo xtask features regenerate`
+# CONTRIBUTING.md section 13). Written by `cargo xtask feature regenerate`
 # from the workspace's manifest, Cargo.lock and every member's manifest,
 # whose hash is the inputs line; never by hand. The deps stage writes it
 # again and fails a commit where it differs. The roots: the workspace, the

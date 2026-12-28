@@ -1420,7 +1420,7 @@ pub(crate) fn build(
     Ok(())
 }
 
-/// `cargo xtask site pin`: every decision the claims of the site in
+/// `cargo xtask site update`: every decision the claims of the site in
 /// `workspace` were written from, recorded with its SHA-256 in
 /// `site/claims.lock`, once the claims' words are read against them.
 pub(crate) fn pin(workspace: &Path, output: &Output) -> Result<(), Error> {
@@ -1806,7 +1806,7 @@ pub(crate) mod tests {
             outcome.notes,
             [
                 "the claim built was written from the decision 0001-a, which is not pinned: run \
-                 `cargo xtask site pin` once its words are read against it",
+                 `cargo xtask site update` once its words are read against it",
                 "the claim planned describes atomos as 1.0 is planned: M1.2 (0 %) not done yet",
             ]
         );

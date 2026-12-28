@@ -4,7 +4,7 @@
 //! M0.256), end to end over a repository of the test's own -- two crates,
 //! each kind of gate §5d rule 33 gives a test target, and the fuzz targets'
 //! project -- whose targets the real `cargo metadata` says: the contract
-//! stage's job reading the files the index holds, and `cargo xtask suites`
+//! stage's job reading the files the index holds, and `cargo xtask suite list`
 //! listing what the stages of the shell script run. Technique: scenario
 //! tests over the requirement, one cause each; the oracle is the
 //! specification -- each target's suite as rule 33 gives it, and the
@@ -145,11 +145,22 @@ impl Planted {
         (outcome, std::fs::read_to_string(&log).expect("its log"))
     }
 
-    /// `cargo xtask suites` with `arguments`, in the repository.
+    /// `cargo xtask` with `arguments` after `__suites` -- or `suite list`
+    /// for `["list"]` -- in the repository.
     fn suites(&self, arguments: &[&str]) -> Said {
+        let command: &[&str] = if arguments == ["list"] {
+            &["suite", "list"]
+        } else {
+            &["__suites"]
+        };
+        let arguments: &[&str] = if arguments == ["list"] {
+            &[]
+        } else {
+            arguments
+        };
         Said::from(
             Run::new(PROGRAM)
-                .args(["suites"])
+                .args(command)
                 .args(arguments)
                 .current_dir(self.root())
                 .env("CARGO_TARGET_DIR", self.directory.path().join("target"))
@@ -283,8 +294,11 @@ fn the_stages_are_told_the_targets_of_their_suite_from_cargo_s_metadata() {
 fn the_task_refuses_what_is_no_suite_and_a_tree_with_a_test_in_none() {
     let planted = Planted::new();
     for (arguments, said) in [
-        (&[][..], "suites takes list, or a suite and crates"),
-        (&["ordinary"][..], "not ordinary"),
+        (&[][..], "cargo xtask: missing suite operand"),
+        (
+            &["ordinary"][..],
+            "cargo xtask: invalid argument 'ordinary' for 'SUITE'",
+        ),
     ] {
         let refused = planted.suites(arguments);
         assert_eq!(refused.code, Some(3), "{}", refused.all());
@@ -332,7 +346,7 @@ fn the_task_refuses_what_is_no_suite_and_a_tree_with_a_test_in_none() {
     let unversioned = tempfile::tempdir().expect("a directory of the test's own");
     let outside = Said::from(
         Run::new(PROGRAM)
-            .args(["suites", "list"])
+            .args(["suite", "list"])
             .current_dir(unversioned.path())
             .timeout(Timeout::Start)
             .output()

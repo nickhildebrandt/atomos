@@ -44,7 +44,7 @@ use tracing_subscriber::layer::{Context, Layer};
 
 /// The environment variable that names the file a command writes its
 /// timeline into (docs/cli.md, "Its timeline"): read by `atomos`, set by
-/// whatever asks it for one -- `cargo xtask bench`, the test harness.
+/// whatever asks it for one -- `cargo xtask measure`, the test harness.
 pub const VARIABLE: &str = "ATOMOS_TIMINGS";
 
 /// What a step is, for the timeline: the phase of a command's work it

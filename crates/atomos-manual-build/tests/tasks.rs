@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The manual's and the oracles' program as `cargo xtask` runs it: the program, its exit status and what
-//! it says.
+//! The manual's and the oracles' program as `cargo xtask` runs it: the
+//! program, its exit status and what it says -- its command line read by
+//! the tree of `cargo xtask`, which declares its commands beside the
+//! driver's own.
 
 use std::path::Path;
 
@@ -192,8 +194,8 @@ fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
     let lay = |lock: &Path| {
         Run::new(PROGRAM)
             .args([
-                "oracles".as_ref(),
-                "lay".as_ref(),
+                "oracle".as_ref(),
+                "build".as_ref(),
                 "--lock".as_ref(),
                 lock.as_os_str(),
             ])
@@ -224,4 +226,67 @@ fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
         said.contains("greeting 2.0-1, at ") && said.contains("snapshot.debian.org"),
         "{said}"
     );
+}
+
+/// Verifies: CLI-001, CLI-006. Technique: partition, the help of the
+/// root, of a noun and of a verb, and the version. Oracle: specification
+/// (decision 0285: the help written from the one tree, on standard output,
+/// exit 0).
+#[test]
+fn the_help_and_the_version_are_the_tree_s_of_cargo_xtask() {
+    let said = |words: &[&str]| {
+        let ran = Run::new(PROGRAM)
+            .args(words)
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(ran.status.code(), Some(0), "{words:?}");
+        String::from_utf8_lossy(&ran.stdout).into_owned()
+    };
+    let root = said(&["--help"]);
+    assert!(root.contains("cargo xtask"), "{root}");
+    assert!(root.contains("manual"), "{root}");
+    let verify = said(&["manual", "verify", "--help"]);
+    assert!(verify.contains("--pages"), "{verify}");
+    let site = said(&["site", "--help"]);
+    assert!(site.contains("update"), "{site}");
+    let version = said(&["--version"]);
+    assert!(
+        version.starts_with(&format!("cargo xtask {}", env!("CARGO_PKG_VERSION"))),
+        "{version}"
+    );
+}
+
+/// Verifies: CLI-001, CLI-041, decision 0082. Technique: partition, a
+/// former spelling, a flag of no command, a command of the driver's own and
+/// `--json`. Oracle: specification (a refusal exits with the usage status 3,
+/// a former spelling refused as any unknown word and nothing warned of as
+/// former; the driver's own command is refused, exit 1, said; `--json`,
+/// which no task answers yet, fails with 1, as cargo xtask's commands do).
+#[test]
+fn a_command_line_this_program_does_not_run_is_refused_and_said() {
+    let ran = |words: &[&str]| {
+        Run::new(PROGRAM)
+            .args(words)
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let former = ran(&["manual", "check"]);
+    assert_eq!(former.status.code(), Some(3));
+    let said = String::from_utf8_lossy(&former.stderr);
+    assert!(
+        said.starts_with("cargo xtask: unknown command 'check'"),
+        "{said}"
+    );
+    assert!(!said.contains("decision 0082"), "{said}");
+    let unknown = ran(&["manual", "build", "--nowhere"]);
+    assert_eq!(unknown.status.code(), Some(3));
+    let own = ran(&["stage", "list"]);
+    assert_eq!(own.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&own.stderr);
+    assert!(
+        said.contains("cargo xtask stage list is a command of the CI's driver"),
+        "{said}"
+    );
+    let json = ran(&["--json", "manual", "build"]);
+    assert_eq!(json.status.code(), Some(1));
 }

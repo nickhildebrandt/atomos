@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask unicode <directory>`: the files of the Unicode Character
-//! Database the width table is made from (archreview R26-9, REQ-OUT-4),
-//! taken into the tree from where they were fetched by hand from
-//! www.unicode.org.
+//! `cargo xtask unicode regenerate --files <DIRECTORY>`: the files of the
+//! Unicode Character Database the width table is made from (archreview
+//! R26-9, REQ-OUT-4), taken into the tree from where they were fetched by
+//! hand from www.unicode.org.
 //!
 //! `sources.tsv`, beside the files in
 //! `atomos_conformance::character_database::DIRECTORY`, names each file,
@@ -20,10 +20,48 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::{Argument, Command, Example, Flag, Invocation, Kind, Relation};
 use atomos_conformance::character_database::{DIRECTORY, held};
-use atomos_output::Output;
 
 use crate::process::Program;
+use crate::task::grammar::TASK_EXITS;
+use crate::task::{Misread, required};
+
+/// `--files`: the directory the database's files were fetched into.
+pub static FILES: Flag = Flag::long(
+    "files",
+    "the directory the database's files were fetched into, as sources.tsv names them",
+)
+.takes(Argument::new("DIRECTORY", Kind::Path));
+
+/// `unicode regenerate`: the database's files taken in, and the width table
+/// written from them.
+pub static REGENERATE: Command = Command {
+    description: "Checks each file sources.tsv names, fetched by hand from www.unicode.org into \
+                  the directory named, against its SHA-256 as published; only where every one \
+                  agrees writes each as the tree holds it, records each held SHA-256, and \
+                  writes the width table again from them.",
+    flags: &[&FILES],
+    relations: &[Relation::AtLeastOne(&[&FILES])],
+    examples: &[Example {
+        line: "cargo xtask unicode regenerate --files ~/ucd-18.0.0",
+        says: "Unicode 18.0.0's files taken in from where they were fetched",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "regenerate",
+        "Take in the database's files, checked, and write the width table",
+    )
+};
+
+/// The noun `unicode`.
+pub static UNICODE: Command = Command {
+    commands: &[&REGENERATE],
+    ..Command::named(
+        "unicode",
+        "The Unicode Character Database the width table is made from",
+    )
+};
 
 /// The record of the files, in [`DIRECTORY`].
 pub const SOURCES: &str = "sources.tsv";
@@ -117,20 +155,16 @@ struct Row {
     held: String,
 }
 
-/// The task: `cargo xtask unicode <directory>`, run in the repository.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
-    let [directory] = arguments else {
-        output.error(
-            "usage: cargo xtask unicode <directory>: the Unicode Character Database's files, as \
-             fetched from where sources.tsv names them",
-        );
-        return ExitCode::from(crate::task::USAGE);
-    };
+/// `cargo xtask unicode regenerate --files <DIRECTORY>`, run in the
+/// repository the working directory is in: 0 where every file was taken
+/// in, 1 otherwise.
+pub(crate) fn run(invocation: &Invocation) -> Result<ExitCode, Misread> {
+    let output = crate::task::output(invocation);
+    let fetched: PathBuf = required(invocation, &FILES)?;
     let root = std::env::current_dir()
         .map_err(Error::Unplaced)
         .and_then(|here| Ok(crate::repository::root(&here)?));
-    match root.and_then(|root| taken(&root, Path::new(directory))) {
+    Ok(match root.and_then(|root| taken(&root, &fetched)) {
         Ok(written) => {
             for path in &written {
                 output.relayed(format!("written {path}\n"));
@@ -141,7 +175,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             output.error(&atomos_error::said(&error));
             ExitCode::FAILURE
         }
-    }
+    })
 }
 
 /// The files fetched into `fetched` taken into the repository at `root`:
@@ -299,9 +333,11 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::fmt::Write as _;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
+    use atomos_arguments::{Asked as Read, Environment, Refusal};
     use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
 
     use super::{Error, SOURCES, digests_by, recorded, rows, taken};
@@ -325,6 +361,58 @@ mod tests {
         assert!(matches!(
             recorded(text, &read, &["11".to_owned(), String::new()]),
             Err(Error::Unrecorded(atomos_tsv::Unwritable::Empty("held")))
+        ));
+    }
+
+    /// What `line`, read by the driver's tree, names as the directory of
+    /// the files fetched, or the reader's refusal.
+    fn fetched(line: &str) -> Result<PathBuf, atomos_arguments::Error> {
+        let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        )? {
+            Read::Run(invocation) => Ok(crate::task::required(&invocation, &super::FILES)
+                .expect("the tree and the reading agree")),
+            other => panic!("{line}: {other:?}"),
+        }
+    }
+
+    /// Verifies: REQ-OUT-4, CLI-020, CLI-024. Technique: partition (the
+    /// directory in the flag's word or the next) and a refusal per kind
+    /// (no directory, an empty one, an operand, a former spelling).
+    /// Oracle: specification (the grammar of `unicode` as the module
+    /// declares it, decision 0285).
+    #[test]
+    fn a_command_line_of_unicode_names_the_directory_fetched_into() {
+        for line in [
+            "unicode regenerate --files /tmp/ucd",
+            "unicode regenerate --files=/tmp/ucd",
+            "unicode regenerate --fi /tmp/ucd",
+        ] {
+            assert_eq!(fetched(line).expect(line), PathBuf::from("/tmp/ucd"));
+        }
+        let refusal = |line: &str| {
+            let error = fetched(line).expect_err(line);
+            assert_eq!(error.status, crate::task::USAGE, "{line}");
+            error.refusal
+        };
+        assert_eq!(
+            refusal("unicode regenerate"),
+            Refusal::Missing(vec!["--files".to_owned()])
+        );
+        assert!(matches!(
+            refusal("unicode regenerate --files="),
+            Refusal::InvalidArgument { of, .. } if of == "--files"
+        ));
+        assert_eq!(
+            refusal("unicode regenerate --files /a /b"),
+            Refusal::ExtraOperand(OsString::from("/b"))
+        );
+        assert!(matches!(
+            refusal("unicode /tmp/ucd"),
+            Refusal::UnknownCommand { .. }
         ));
     }
 

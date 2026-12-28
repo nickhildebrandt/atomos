@@ -16,7 +16,7 @@ the table, and every reader's prediction for a packaged configuration is held
 to what was observed here.
 
 Run it on a build VM, never on a workstation, right after the archive state
-the repository pins is raised (`cargo xtask oracles pin`), from the
+the repository pins is raised (`cargo xtask oracle update`), from the
 repository's root:
 
     python3 -I crates/atomos-config/data/program-behaviour.py generate \\
@@ -2336,7 +2336,7 @@ def command_generate(arguments):
     locked = lock_state(arguments.lock)
     if state[0] != [line for line in locked if line.startswith("archive ")][0]:
         raise Refused(f"the archive is at {state[0].split(' ', 1)[1]} now, and {arguments.lock} names "
-                      f"{locked[0].split(' ', 1)[1]}: raise the lock (cargo xtask oracles pin) and "
+                      f"{locked[0].split(' ', 1)[1]}: raise the lock (cargo xtask oracle update) and "
                       "generate at once after it")
     # The same state, said in the lock's own lines: a release file of a
     # suite but trixie re-signed since the pin is dated anew, and indexes

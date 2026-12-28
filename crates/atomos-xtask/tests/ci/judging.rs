@@ -20,7 +20,7 @@ fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
     }) + "6\trelease\tc6\t400.0\tok\tt\n";
     std::fs::write(&history, rows).expect("written");
     let path = history.display().to_string();
-    let said = fixture.xtask(&["judge", "--replay", &path, "release"], &[]);
+    let said = fixture.xtask(&["history", "verify", "--tier", "release", &path], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.output.contains("slow\tc6\tt\t400 s"), "{said:?}");
     assert!(
@@ -30,7 +30,7 @@ fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
     let judged = |input: &[u8]| {
         Said::from(
             fixture
-                .command(&["judge", &path, "release"])
+                .command(&["__judge", "--history", &path, "--tier", "release"])
                 .current_dir(fixture.root())
                 .stdin(input)
                 .output()
@@ -53,7 +53,7 @@ fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
     );
     // A history that cannot be read.
     let directory = fixture.directory.path().display().to_string();
-    let said = fixture.xtask(&["judge", "--replay", &directory, "release"], &[]);
+    let said = fixture.xtask(&["history", "verify", "--tier", "release", &directory], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("could not be read"), "{said:?}");
 }
@@ -123,7 +123,15 @@ fn the_judge_names_the_phase_that_grew_and_keeps_every_test_s_phases() {
     let fixture = Fixture::new(TOOLS);
     let (path, phases, records) = judged_run(&fixture);
     let phases_file = phases.display().to_string();
-    let asked = ["judge", &path, "release", &records, &phases_file];
+    let asked = [
+        "__judge",
+        "--history",
+        &path,
+        "--tier",
+        "release",
+        &records,
+        &phases_file,
+    ];
     let commit = Some("0123456789abcdef0123456789abcdef01234567");
     // The test took 5 s more than its record holds: its phases add up to
     // its time with the rest kept as its own phase.
@@ -177,7 +185,15 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
     let fixture = Fixture::new(TOOLS);
     let (path, phases, records) = judged_run(&fixture);
     let phases_file = phases.display().to_string();
-    let asked = ["judge", &path, "release", &records, &phases_file];
+    let asked = [
+        "__judge",
+        "--history",
+        &path,
+        "--tier",
+        "release",
+        &records,
+        &phases_file,
+    ];
     let said = judged_by(&fixture, &asked, b"unread 100 ok\n", None);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
@@ -204,7 +220,7 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
     // Records without the history of their phases is no command line.
     let said = judged_by(
         &fixture,
-        &["judge", &path, "release", &records],
+        &["__judge", "--history", &path, "--tier", "release", &records],
         b"t 100 ok\n",
         None,
     );
@@ -212,7 +228,15 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
     // A history of phases that cannot be read: a directory.
     let said = judged_by(
         &fixture,
-        &["judge", &path, "release", &records, &records],
+        &[
+            "__judge",
+            "--history",
+            &path,
+            "--tier",
+            "release",
+            &records,
+            &records,
+        ],
         b"t 100 ok\n",
         None,
     );
