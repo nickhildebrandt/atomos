@@ -674,12 +674,20 @@ fn a_shell_s_end_is_said_though_a_job_it_left_holds_its_terminal_open() {
             // disowned does: in a group of its own there, here deaf to the
             // hangup the shell's end sends its group -- ignored before the
             // job is started, which inherits it, so that no hangup comes
-            // first.
-            strings(&["/bin/sh", "-c", "trap '' HUP; sleep 5 & echo left; exit 3"]),
+            // first. The job says its ID, for the test ends it.
+            strings(&[
+                "/bin/sh",
+                "-c",
+                "trap '' HUP; sleep 5 & echo left $!; exit 3",
+            ]),
         )])
         .expect("opened");
     let (mut terminal, unit) = Terminal::of(&mut answer);
-    terminal.showing("left");
+    let job: i32 = terminal.until("the job's ID", |seen| {
+        let said = &seen[position(seen, b"left ")? + b"left ".len()..];
+        let end = said.iter().position(|byte| !byte.is_ascii_digit())?;
+        std::str::from_utf8(&said[..end]).ok()?.parse().ok()
+    });
     assert_eq!(
         world.exited(PATIENCE),
         Some((unit.clone(), interface::EXITED, 3)),
@@ -692,6 +700,19 @@ fn a_shell_s_end_is_said_though_a_job_it_left_holds_its_terminal_open() {
             Err(mpsc::RecvTimeoutError::Disconnected)
         ),
         "the terminal is still open"
+    );
+    // The job, the shell's orphan now, is no child of the test's: the test
+    // ends it by the ID it said, and waits until it has ended, so that its
+    // program leaves nothing running as it ends.
+    atomos_syscall_process::process::kill_process(
+        atomos_syscall_process::process::Pid::from_raw(job).expect("a process ID"),
+        atomos_syscall_process::process::Signal::KILL,
+    )
+    .expect("the job ended");
+    assert!(
+        atomos_testkit::processes::ended_within(job.unsigned_abs(), Timeout::Answer.duration())
+            .expect("the wait for the job"),
+        "the job has ended"
     );
     // Said in the journal too, with its code and status, once the
     // service is done.

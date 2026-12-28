@@ -49,12 +49,9 @@ pub fn needs(units: &[Unit], text: &str, tier: &str, share: f64) -> Vec<Pending>
                 .map_or(
                     Pending {
                         need: share,
-                        measured: false,
+                        known: false,
                     },
-                    |need| Pending {
-                        need,
-                        measured: true,
-                    },
+                    |need| Pending { need, known: true },
                 )
         })
         .collect()
@@ -196,14 +193,8 @@ mod tests {
             tests: None,
         };
         let units = [program("alpha"), program("beta"), program("gamma")];
-        let measured = |need: f64| Pending {
-            need,
-            measured: true,
-        };
-        let never = |need: f64| Pending {
-            need,
-            measured: false,
-        };
+        let measured = |need: f64| Pending { need, known: true };
+        let never = |need: f64| Pending { need, known: false };
         assert_eq!(
             needs(&units, &history, "feature", 4.0),
             [measured(3.5), never(4.0), never(4.0)]
@@ -231,10 +222,7 @@ mod tests {
     /// busy together.
     #[test]
     fn the_rounds_say_how_their_programs_are_admitted() {
-        let need = |need: f64| Pending {
-            need,
-            measured: true,
-        };
+        let need = |need: f64| Pending { need, known: true };
         let drawing = rounds::Admission {
             drawing: Some(crate::programs::pool::Admission::new(None)),
             needs: vec![need(1.5), need(2.0)],
