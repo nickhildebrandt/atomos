@@ -28,10 +28,9 @@ pub const PRINTD_UNIT: &str = "atomos-printd.service";
 pub const PRINTD_ACCOUNT: &str = "atomos-printd";
 
 /// Where the print service's socket listens, the one place a program of the
-/// machine prints through: `atomos_printd_interface::SOCKET`, written
-/// here again because the configuration depends on no program of the
-/// machine's, and held equal to it by the printing module's test.
-pub const PRINTD_SOCKET: &str = "/run/atomos-printd/ipp";
+/// machine prints through: the print service's interface's, written once
+/// there (C-DEPS-3).
+pub const PRINTD_SOCKET: &str = atomos_printd_interface::SOCKET;
 
 /// What brings the print service to the machine, with its place in the
 /// file, if anything does: the desktop session.

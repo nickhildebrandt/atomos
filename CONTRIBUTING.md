@@ -3618,9 +3618,10 @@ inherited from the workspace, each by the crate it is:
   targets of what a caller sends and of the directory it is handed
   ([decision
   0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
-- `atomos-printd-interface` depends on nothing: what the print service
-  and `atomos-modules`, which lays its unit and its socket, share of it
-  -- root's directory it is handed its printers and rights in, the socket
+- `atomos-printd-interface` depends on nothing: what the print service,
+  `atomos-modules`, which lays its unit and its socket, and
+  `atomos-config`, which names the socket for the image's expectations,
+  share of it -- root's directory it is handed its printers and rights in, the socket
   it serves at, and the most threads it runs, counted of its connections
   and its printers -- so that the module links no program's library
   (§5d rule 4, C-DEPS-3).

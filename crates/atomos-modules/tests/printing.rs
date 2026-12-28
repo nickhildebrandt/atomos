@@ -126,11 +126,9 @@ fn the_print_service_s_unit_is_its_account_s_on_its_socket_and_the_local_network
 /// Requirement: the program, its socket and its unit are where the
 /// configuration claims them and the build lays the program (decision
 /// 0249). Technique: the one value each, from each side. Oracle: the
-/// print service's interface (`atomos_printd_interface::SOCKET`) and the
 /// table of programs.
 #[test]
 fn the_print_service_is_where_the_configuration_claims_it() {
-    assert_eq!(PRINTD_SOCKET, atomos_printd_interface::SOCKET);
     assert_eq!(PRINTD_UNIT, format!("{PRINTD_ACCOUNT}.service"));
     assert_eq!(PRINTD_ACCOUNT, atomos_modules::printing::ACCOUNT);
     let service = atomos_modules::printing::service();

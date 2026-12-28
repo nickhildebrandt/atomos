@@ -926,6 +926,7 @@ dependencies = [
  "atomos-oci",
  "atomos-password-policy",
  "atomos-pki",
+ "atomos-printd-interface",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",

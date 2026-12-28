@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the print service and the module that lays its unit share of it
-//! (decision 0249): one crate of the facts both name, so that the module
-//! links no program's library (§5d rule 4, C-DEPS-3: a socket's place is
+//! (decision 0249): one crate of the facts both name, and the configuration
+//! with them, so that neither the module nor the configuration links a
+//! program's library (§5d rule 4, C-DEPS-3: a socket's place is
 //! the interface crate's, never a program's).
 //!
 //! - [`DIRECTORY`]: root's directory the service is handed its printers
