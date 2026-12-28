@@ -1276,8 +1276,9 @@ fn the_kernel_decides_what_the_machine_sends_where_the_evaluation_says() {
         let text = &texts[*index];
         let packet = &packets[*number];
         let ruleset = rules::read(text).expect("the family reads");
-        let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
-            .expect("the family is modelled");
+        let evaluation =
+            Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
+                .expect("the family is modelled");
         let outcomes = evaluation.sending(&evaluation.space().everything(), Load::Within);
         let kernel = kernel_sent(text, before, after);
         let found = evaluated_sent(&evaluation, &outcomes, packet, SENDING_WORLDS[*world]);
