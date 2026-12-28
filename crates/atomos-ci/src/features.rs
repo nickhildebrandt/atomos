@@ -224,7 +224,7 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<Generated, Error> {
             tree(&["--workspace", "--edges", "normal,build"])?,
         ),
         (
-            "workspace-tests".to_owned(),
+            resolved::TESTS.to_owned(),
             tree(&["--workspace", "--edges", "normal,build,dev"])?,
         ),
         (RELEASE.to_owned(), tree(&asked)?),
