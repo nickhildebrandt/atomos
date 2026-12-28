@@ -53,6 +53,9 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         }
         Claim::Gestures => gestures::run(machine, settings),
         Claim::Overview => animation::run(animation::Animation::Overview, machine, settings),
+        Claim::OverviewPointer => {
+            animation::run(animation::Animation::OverviewPointer, machine, settings)
+        }
         Claim::WindowSwitcher => {
             animation::run(animation::Animation::WindowSwitcher, machine, settings)
         }
@@ -93,6 +96,7 @@ mod tests {
             (Claim::TouchpadLatency, include_str!("latency.rs")),
             (Claim::Gestures, include_str!("gestures.rs")),
             (Claim::Overview, include_str!("animation.rs")),
+            (Claim::OverviewPointer, include_str!("animation.rs")),
             (Claim::WindowSwitcher, include_str!("animation.rs")),
             (Claim::FilesResize, include_str!("resize.rs")),
             (Claim::FilesResizeReference, include_str!("resize.rs")),

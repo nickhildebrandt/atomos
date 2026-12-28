@@ -164,6 +164,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `pointer-latency`, `touchpad-latency` | uinput motions at random phases, each marked in the kernel's trace before it is written; input to latch judged by the fluidity harness (decision 0225) against a refresh and a millisecond at the 95th percentile | FL-8, R22.28, M22.102, R-112 |
 | `gestures` | the virtual touchpad of up to four fingers (four multitouch slots, the `BTN_TOOL_*` key of each count of fingers) played through libinput: two fingers moved together (scrolling), a pinch of two drawn apart, a hold of two kept still past libinput's hold timeout, a swipe of three and of four fingers, a frame every 10 ms and 700 ms between gestures; recorded, its client's side judged by the test that asks it -- the QEMU tests that put the program on a machine's `/run` over SSH: the desktop machine's, where a GTK program under the pointer hears the scroll, the pinch and the hold and no swipe of the desktop's, a kiosk's GTK window, which hears every swipe too, and a kiosk's page, which Chromium zooms by the pinch (added 2026-12-25, touchgestures) | M22.425, M22.33 |
 | `overview`, `window-switcher` | the shell's two keyboard animations on the machine's own panel, keys typed through a uinput keyboard: Super let go opens the overview (250 ms), the switcher's popup fades out on Alt's release (100 ms); each run marked as the fluidity harness's trigger, judged per run and as a batch with dropped frames gated (decision 0225), while each of the overview's frames still redraws the whole output (D-36); the recorder starts before the keys, and a run that fails half-way is finished -- its held keys let go -- and closed as a whole run is, never escaped (Escape alone reaches the focused window, Alt+Escape cycles the windows). Asked of the coordinator's shellpolish decision of 2026-12-22: it holds before M22 is "Feature done" | R22.53, FL-3, FL-20 to FL-22, D-36, M22.33 |
+| `overview-pointer` | the overview's run with a virtual pointer attached beside the keyboard and moved every millisecond, a mouse of 1000 Hz, from Super's release through the passage and its tail, so that the cursor plane's commits fall in every refresh of the passage; judged as the overview is, so that a move that cost the passage a refresh is a frame dropped (amendment of 2026-12-28) | R22.53, FL-3, FL-20 to FL-22, D-36, M22.33, decision 0289, M22.721 |
 | `files-resize`, `files-resize-reference` | Files' grid over a folder of 10,000 files the claim lays out in the person's home, its window resized from its left edge a logical pixel at each refresh -- the placing pointer's steps timed a quarter of a refresh after the panel's blanks -- from the middle of the screen to its left edge and back, judged per run and as a batch with dropped frames gated (decision 0225) and each step shown by the next refresh; the folder opened by the overview's search, the window placed by the compositor's tiling and its drag, the 5,000th item focused and five selected by the grid's keys; GNOME Files, opened by its operator, recorded beside it (amendment of 2026-12-25 below) | M22.398, M22.394, R22.53, FL-3, FL-20 to FL-22 |
 | `camera` | a capture node bound to its driver | R22.22, M22.33 |
 | `sound` | a card with playback and capture | M22.33 |
@@ -1115,3 +1116,36 @@ waiting on one source before the other; both are bounded by the same 10 s,
 and a session where neither says the device taken within it is the error
 that says so: no compositor said it took the node within the bound, the
 claim unmet.
+
+## Amended 2026-12-28: the overview with the pointer moving
+
+Block cursorcarry (roadmap M22.721) found, in a model of the screen on
+the frame records, that a frame the frame clock dispatched by its
+estimate lost its refresh to the cursor plane's commit of a pointer's
+move alone: the plane was told the frame would be ready at its
+presentation, after the latch, and committed the move 2 ms before it, so
+that the screen was busy when the frame was drawn (decision 0289,
+amended 2026-12-28). The overview's passage, whose frames are asked
+ahead and dispatched at the flip, lost no refresh in the model; the
+laptop's display is where that is known.
+
+So the harness asks **`overview-pointer`**: the overview's run as above,
+its keys, trigger, recording, judging and closing the same, with a
+virtual pointer attached after the keyboard (`injection::Pointing`, the
+latency claims' device) and moved a millisecond after each move before
+it (`MOTION_GAP`) from Super's release through the passage's duration
+and the tail -- 300 moves a run, back and forth about where it began, a
+mouse of about 1000 Hz; the sleeps' overshoot makes the moves a little
+slower and their span a little longer than the 300 ms, which the
+recording then covers -- in place of the overview's wait. A pointer no compositor takes leaves
+the claim unmet, one with no node invalid, and the keyboard is taken
+away with it either way; a move refused ends the run as a key refused
+after Super's release does: the recording stopped, the overview left by
+the closing keys, the claim invalid. The record traces to decision 0289
+and M22.721 besides the overview's requirements. Its headline is the
+overview's, `dropped`. The `frames` capture keeps its four claims. In
+the model the passage lost no refresh to the pointer before the mend
+either, so the claim shows no change of it: it guards the laptop's own
+timing, which the model does not have. The claim is prepared and not
+yet asked of the test laptop, which runs a person's session.
+

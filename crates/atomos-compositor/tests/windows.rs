@@ -8,6 +8,8 @@
 //! components are told -- each read back as the client is configured, as the
 //! desktop holds it, and as the screen shows it, against golden pictures.
 
+#[path = "windows/carried.rs"]
+mod carried;
 mod common;
 #[path = "windows/costly.rs"]
 mod costly;

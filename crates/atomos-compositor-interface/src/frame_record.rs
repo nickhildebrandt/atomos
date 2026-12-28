@@ -35,6 +35,7 @@
 //! | `planes` | the KMS planes it was shown on, by object id, or `null` |
 //! | `rejected` | why each element was refused a plane of its own and composited, or `null` |
 //! | `profile` | how a frame drawn was drawn, or `null` where it was not |
+//! | `pointer_alone_us` | the pointer's moves committed alone on the output's cursor plane since its record before, after they were left to a frame that did not take them -- one that drew nothing, or came too late --, each by its lead to the latch it was committed for; `null` where there were none (decision 0289, amended 2026-12-28) |
 //!
 //! and `presented` holds `sequence`, the blank it latched at as the flip's
 //! event said it, `time_us`, the blank's time (`Presentation::time_us`),
@@ -104,6 +105,11 @@ pub struct Record {
     /// How it was drawn, where it was.
     #[serde(deserialize_with = "Option::deserialize")]
     pub profile: Option<Profile>,
+    /// The leads to their latches of the pointer's moves committed alone
+    /// on the output since its record before, after they were left to a
+    /// frame, in microseconds: none where there were none.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub pointer_alone_us: Option<Vec<i64>>,
 }
 
 /// How a frame drawn was drawn.
@@ -197,7 +203,7 @@ mod tests {
 
     /// The fields desktop-quality FL-15 decides for a record, and those of
     /// its `presented`, in the table's order (decision 0225).
-    const FIELDS: [&str; 16] = [
+    const FIELDS: [&str; 17] = [
         "output",
         "frame",
         "target_sequence",
@@ -214,6 +220,7 @@ mod tests {
         "planes",
         "rejected",
         "profile",
+        "pointer_alone_us",
     ];
 
     /// The fields of a page flip's report.
@@ -252,6 +259,7 @@ mod tests {
                 cpu_khz: Some(1_800_000),
                 gpu_mhz: Some(900),
             }),
+            pointer_alone_us: Some(vec![1_210]),
         }
     }
 
@@ -289,6 +297,7 @@ mod tests {
             planes: None,
             rejected: None,
             profile: None,
+            pointer_alone_us: None,
             ..shown()
         };
         let written: Value = atomos_json::from_str(&unshown.json()).expect("JSON");
@@ -339,6 +348,7 @@ mod tests {
             planes in option::of(proptest::collection::vec(any::<u32>(), 0..4)),
             rejected in option::of(proptest::collection::vec(".{0,12}", 0..3)),
             profile in option::of(any::<(Option<u32>, Option<i64>, i64, Option<u32>, Option<u32>)>()),
+            pointer_alone_us in option::of(proptest::collection::vec(any::<i64>(), 0..3)),
         ) {
             let record = Record {
                 output,
@@ -368,6 +378,7 @@ mod tests {
                     cpu_khz,
                     gpu_mhz,
                 }),
+                pointer_alone_us,
             };
             assert_eq!(read(&(record.json() + "\n")).expect("reads"), [record]);
         }

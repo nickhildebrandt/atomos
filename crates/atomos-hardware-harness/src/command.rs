@@ -77,6 +77,8 @@ pub enum Claim {
     Gestures,
     /// The overview opens at the display rate.
     Overview,
+    /// The overview opens at the display rate while the pointer moves.
+    OverviewPointer,
     /// The window switcher's popup fades out at the display rate.
     WindowSwitcher,
     /// Files' grid over 10,000 files keeps the display rate while its
@@ -111,7 +113,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -122,6 +124,7 @@ impl Claim {
         Self::TouchpadLatency,
         Self::Gestures,
         Self::Overview,
+        Self::OverviewPointer,
         Self::WindowSwitcher,
         Self::FilesResize,
         Self::FilesResizeReference,
@@ -151,6 +154,7 @@ impl Claim {
             Self::TouchpadLatency => "touchpad-latency",
             Self::Gestures => "gestures",
             Self::Overview => "overview",
+            Self::OverviewPointer => "overview-pointer",
             Self::WindowSwitcher => "window-switcher",
             Self::FilesResize => "files-resize",
             Self::FilesResizeReference => "files-resize-reference",
@@ -185,6 +189,7 @@ impl Claim {
             Self::PointerLatency | Self::TouchpadLatency => &["latency-p95"],
             Self::Gestures => &["gestures-played"],
             Self::Overview
+            | Self::OverviewPointer
             | Self::WindowSwitcher
             | Self::FilesResize
             | Self::FilesResizeReference => &["dropped"],

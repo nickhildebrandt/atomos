@@ -440,7 +440,8 @@ struct Carrying {
 /// A head's cursor plane between its commits: where the pointer is to be,
 /// what the last commit showed, the image each buffer holds, the commit of
 /// the plane alone that waits for its flip, the point its next commit is
-/// due, and the move to be measured from its input to the screen.
+/// due, the move to be measured from its input to the screen, and whether
+/// the move waiting was left to a frame ([`Step::Carried`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct State {
     wanted: Option<(i32, i32)>,
@@ -450,6 +451,7 @@ pub struct State {
     due_us: Option<i64>,
     input_us: Option<i64>,
     carrying: Option<Carrying>,
+    left: bool,
 }
 
 impl Default for State {
@@ -470,6 +472,7 @@ impl State {
             due_us: None,
             input_us: None,
             carrying: None,
+            left: false,
         }
     }
 
@@ -540,6 +543,7 @@ impl State {
     pub fn commit(&mut self, shown: Shown, number: u64, now_us: i64) {
         self.committed = shown;
         self.due_us = None;
+        self.left = false;
         if let Some(input_us) = self.input_us.take() {
             self.carrying = Some(Carrying {
                 number,
@@ -612,6 +616,7 @@ impl State {
         if !self.is_pending(image) {
             self.due_us = None;
             self.input_us = None;
+            self.left = false;
             return Step::Idle;
         }
         let due = self.due_us.or_else(point);
@@ -623,6 +628,7 @@ impl State {
             .saturating_add(EVASION_US);
         if frame_us.is_some_and(|frame| frame <= latch) {
             self.due_us = None;
+            self.left = true;
             return Step::Carried;
         }
         match due {
@@ -634,12 +640,22 @@ impl State {
         }
     }
 
+    /// Whether the move waiting was left to a frame ([`Step::Carried`])
+    /// that has not committed it: a commit of the plane alone now is one
+    /// after a carry, whose lead to its latch is counted (decision 0289,
+    /// amended 2026-12-28). A commit, or nothing left pending, ends it.
+    #[must_use]
+    pub const fn is_left_to_a_frame(&self) -> bool {
+        self.left
+    }
+
     /// The plane given up: the pointer is no longer to be on it, nothing
     /// waits for a point, and no move is measured.
     pub const fn give_up(&mut self) {
         self.wanted = None;
         self.due_us = None;
         self.input_us = None;
+        self.left = false;
     }
 
     /// A mode set turned the plane off: nothing of it waits for a flip.
@@ -648,6 +664,7 @@ impl State {
         self.flipping = None;
         self.due_us = None;
         self.carrying = None;
+        self.left = false;
     }
 
     /// The plane given buffers of another size while it still shows one of
@@ -724,6 +741,30 @@ pub fn latch_after(now_us: i64, blank_us: i64, interval_us: i64, vblank_us: i64)
     first.saturating_add((behind / interval_us + 1).saturating_mul(interval_us))
 }
 
+/// When the head's next frame is to be ready, as the plane's
+/// [`State::step`] is told it at `now_us` on a head refreshing every
+/// `interval_us`: a frame held for its blank whose latch, `held`'s
+/// `(latch, point)` first, is the next goes before it, drawn already, so
+/// now ([`crate::kms::plan::goes_next`]); one held for a later blank goes
+/// at its point, after the next latch; with none held, the session's
+/// `hint`, the dispatch of the frame its clock asks next and the estimate
+/// of its drawing's duration.
+#[must_use]
+pub const fn frame_time(
+    held: Option<(i64, i64)>,
+    now_us: i64,
+    interval_us: i64,
+    hint: Option<i64>,
+) -> Option<i64> {
+    match held {
+        Some((latch_us, _)) if crate::kms::plan::goes_next(latch_us, now_us, interval_us) => {
+            Some(now_us)
+        }
+        Some((_, point_us)) => Some(point_us),
+        None => hint,
+    }
+}
+
 /// When a commit of the cursor plane alone is made for the latch after
 /// `now_us` ([`latch_after`]): [`EVASION_US`] before it; none where that
 /// point has passed, and the commit is made at once.
@@ -750,8 +791,8 @@ mod tests {
 
     use super::{
         Carried, EVASION_US, Image, SHRINK_AFTER_US, Shown, Shrink, State, Step, argb_of_rgba,
-        assignments, buffer_for, commit_carrying, deadline, fits, latch_after, pending, placed,
-        reframed, resized, size_for, size_hints, sizes_of,
+        assignments, buffer_for, commit_carrying, deadline, fits, frame_time, latch_after, pending,
+        placed, reframed, resized, size_for, size_hints, sizes_of,
     };
     use crate::kms::plan::{Assignment, Object, Value};
 
@@ -1481,6 +1522,85 @@ mod tests {
         assert_eq!(
             state.step(9_000, Some(ARROW), false, Some(9_000 + EVASION_US), || None),
             Step::Carried
+        );
+    }
+
+    /// Verifies: M22.721. Technique: state transition -- a move left to
+    /// a frame, then committed alone, by a frame, or undone. Oracle:
+    /// decision 0289's amendment of 2026-12-28: a move committed alone
+    /// after it was left to a frame is told apart, so that its lead is
+    /// counted; one the frame took, or one never left, is not.
+    #[test]
+    fn a_move_left_to_a_frame_is_told_apart_until_a_commit_takes_it() {
+        let shown = Shown::On {
+            buffer: 0,
+            x: 1,
+            y: 1,
+        };
+        let mut state = State::new();
+        state.hold(0, ARROW);
+        state.place(Some((1, 1)), Some(0));
+        assert!(!state.is_left_to_a_frame());
+        assert_eq!(
+            state.step(4_000, Some(ARROW), false, Some(5_000), || Some(5_000)),
+            Step::Carried
+        );
+        assert!(state.is_left_to_a_frame(), "left to the frame");
+        // The frame drew nothing: the move goes alone, its point passed.
+        assert_eq!(
+            state.step(6_000, Some(ARROW), false, None, || None),
+            Step::Commit
+        );
+        assert!(state.is_left_to_a_frame(), "committed alone after a carry");
+        state.commit(shown, 1, 6_000);
+        assert!(!state.is_left_to_a_frame(), "a commit ends it");
+        // Committed at its own point, never left: not after a carry.
+        state.place(Some((2, 2)), Some(7_000));
+        assert_eq!(
+            state.step(7_100, Some(ARROW), false, None, || Some(9_000)),
+            Step::Wait(9_000)
+        );
+        assert!(!state.is_left_to_a_frame());
+        // Left, then undone before any commit: nothing is pending, and
+        // nothing is left.
+        assert_eq!(
+            state.step(8_000, Some(ARROW), false, Some(9_000), asked_once),
+            Step::Carried
+        );
+        state.place(Some((1, 1)), Some(8_100));
+        assert_eq!(
+            state.step(8_200, Some(ARROW), false, None, asked_once),
+            Step::Idle
+        );
+        assert!(!state.is_left_to_a_frame());
+        state.place(Some((3, 3)), Some(8_300));
+        assert_eq!(
+            state.step(8_400, Some(ARROW), false, Some(9_000), || Some(9_000)),
+            Step::Carried
+        );
+        state.give_up();
+        assert!(!state.is_left_to_a_frame(), "a plane given up");
+    }
+
+    /// Verifies: M22.721. Technique: decision-table -- no frame held, one
+    /// held for the next latch, one held for a later one. Oracle: the KMS
+    /// screen's rule: a frame held for the next latch goes now, one for a
+    /// later latch at its point, and with none held the session's hint.
+    #[test]
+    fn a_frame_s_time_is_now_its_point_or_the_session_s_hint() {
+        let interval = 16_667;
+        assert_eq!(frame_time(None, 1_000, interval, Some(9_000)), Some(9_000));
+        assert_eq!(frame_time(None, 1_000, interval, None), None);
+        // Held for the latch at 10,000: from the latch before it on, it
+        // goes next.
+        assert_eq!(
+            frame_time(Some((10_000, 1_667)), 1_000, interval, Some(9_000)),
+            Some(1_000)
+        );
+        // Held for the latch after that: at its point.
+        assert_eq!(
+            frame_time(Some((30_000, 21_667)), 1_000, interval, Some(9_000)),
+            Some(21_667)
         );
     }
 

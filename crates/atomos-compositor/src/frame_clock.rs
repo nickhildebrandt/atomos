@@ -299,6 +299,24 @@ impl FrameClock {
         self.estimate_max_update_time_us()
     }
 
+    /// The estimate of an update's longest duration alone, in microseconds:
+    /// from its dispatch to its commit made and its drawing finished on the
+    /// GPU, as measured -- the frame's own part of
+    /// [`FrameClock::max_update_time_estimate_us`], without the blank, the
+    /// evasion and the margin. A frame dispatched at
+    /// [`FrameClock::ready_time`] is to be ready this long after it, before
+    /// its latch. Unclamped, unlike the whole estimate: a frame measured past
+    /// the clamp is ready after its latch, and no cursor move is left to it
+    /// (decision 0289). `None` before the first measurement.
+    #[must_use]
+    pub const fn max_update_duration_us(&self) -> Option<i64> {
+        if self.ever_got_measurements {
+            Some(self.max_update_duration_us)
+        } else {
+            None
+        }
+    }
+
     /// How much earlier than the estimate a frame is to be dispatched, in
     /// microseconds: a margin an owner adds for work it knows is coming.
     pub fn set_deadline_evasion(&mut self, deadline_evasion_us: i64) {
@@ -1888,6 +1906,41 @@ mod tests {
         assert!(
             after_one < raised && after_one > raised - 200,
             "{raised} -> {after_one}"
+        );
+    }
+
+    /// Verifies: M22.721. Technique: a clock that never measured, then
+    /// frames of one steady duration on a head with a blank. Oracle:
+    /// Clutter's estimate, whose
+    /// parts are the frames' own duration, the blank and the margin: the
+    /// duration alone is what was measured, and a frame dispatched by the
+    /// estimate is ready that long after its dispatch, a margin before the
+    /// latch of the blank it is for -- the time the cursor plane leaves a
+    /// move to it by (decision 0289, block cursorcarry) --, where its
+    /// dispatch and the whole estimate come to the presentation itself,
+    /// after the latch.
+    #[test]
+    fn a_frame_dispatched_by_the_estimate_is_ready_by_its_duration_before_its_latch() {
+        let vblank = 500;
+        let mut clock = FrameClock::new(SIXTY, vblank);
+        assert_eq!(clock.max_update_duration_us(), None, "nothing measured");
+        clock.schedule_update(0);
+        for _ in 0..30 {
+            let shown = run_frame(&mut clock, 0, 800).1;
+            clock.schedule_update(shown);
+        }
+        assert_eq!(clock.max_update_duration_us(), Some(800));
+        let ready = clock.ready_time().expect("a frame scheduled");
+        let estimate = clock.max_update_time_estimate_us().expect("measured");
+        let presentation = clock
+            .dispatch(ready)
+            .and_then(|target| target.presentation_time_us)
+            .expect("a frame for a blank");
+        assert_eq!(ready + estimate, presentation, "the whole estimate");
+        assert_eq!(
+            ready + 800,
+            presentation - vblank - MARGIN_CONSTANT_US,
+            "its duration alone: a margin before the latch"
         );
     }
 
