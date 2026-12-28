@@ -107,3 +107,90 @@ fn a_constructor_frames_only_where_the_registry_holds_its_base_module_s_framing(
         )
     );
 }
+
+/// A module that declares one system file at its path.
+struct Placing(&'static str);
+
+impl Module for Placing {
+    fn id(&self) -> ModuleId {
+        CALLER
+    }
+
+    fn declare(&self, _: &Input<'_>, out: &mut Declarations<'_>) -> Result<(), Error> {
+        system_file(out, path(self.0), Content::Lines(Vec::new())).map(|_| ())
+    }
+}
+
+/// Verifies: REQ-RESOURCE-55. Technique: partition. Oracle: specification.
+///
+/// The places systemd reads units, links and drop-ins from -- a unit's
+/// file, its drop-in, its enabling link, a package's unit, a daemon's
+/// drop-in, a udev link file's -- and places beside them (Q-099; the
+/// primitivesplan study §2.10: a plain file in `*.service.d/` is refused,
+/// the kind owns it; systemd.unit(5), systemd-system.conf(5),
+/// systemd.link(5)).
+#[test]
+fn a_system_file_is_refused_where_systemd_reads_units_and_drop_ins() {
+    let declared = |at: &'static str| {
+        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let registry = Registry::new(
+            vec![Box::new(Placing(at)), Box::new(SystemFileModule)],
+            |_| Derived::new([1; 32], false),
+        )
+        .and_then(|registry| registry.with_bases(vec![atomos_modules::systemfile::base()]))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let instances = registry.instances(|id| id == CALLER);
+        compose(&registry, &instances, &config, &Facts::default())
+            .map(|_| ())
+            .map_err(|error| atomos_error::said(&error))
+    };
+    for at in [
+        "/etc/systemd/system/x.service",
+        "/etc/systemd/system/x.service.d/a.conf",
+        "/etc/systemd/system/multi-user.target.wants/x.service",
+        "/usr/lib/systemd/system/x.service",
+        "/etc/systemd/logind.conf.d/a.conf",
+        "/etc/systemd/network/99-default.link.d/a.conf",
+    ] {
+        let refused = declared(at);
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|said| said.contains(at) && said.contains("declare a unit")),
+            "{at}: {refused:?}"
+        );
+    }
+    for at in [
+        "/etc/systemd/logind.conf",
+        "/etc/systemd/network/10-a.network",
+    ] {
+        assert_eq!(declared(at), Ok(()), "{at}");
+    }
+}
+
+/// Verifies: REQ-RESOURCE-62. Technique: exhaustive -- every kind. Oracle:
+/// specification (decision 0275, amended 2026-12-26: what a base module
+/// decides stays in the base module; Q-099).
+///
+/// The registry every build asks gives each kind of the tree's plain
+/// entries to the system files' base module and each of systemd's units to
+/// the unit module's, whose constructors alone declare them, and no other
+/// kind to a base module.
+#[test]
+fn the_registry_gives_the_unit_and_tree_kinds_to_their_base_modules_alone() {
+    let registry =
+        atomos_modules::registry().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for kind in atomos_composition::ResourceKind::EVERY {
+        let owner = match kind {
+            atomos_composition::ResourceKind::File
+            | atomos_composition::ResourceKind::Directory
+            | atomos_composition::ResourceKind::Link => Some(atomos_modules::systemfile::ID),
+            atomos_composition::ResourceKind::Unit
+            | atomos_composition::ResourceKind::DropIn
+            | atomos_composition::ResourceKind::Enablement => Some(atomos_modules::systemd::ID),
+            _ => None,
+        };
+        assert_eq!(registry.owner(kind), owner, "{}", kind.word());
+    }
+}
