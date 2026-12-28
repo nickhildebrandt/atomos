@@ -6,7 +6,8 @@ D-20261224-0010, -0014, -0016, -0025, -0027, -0130, -0200, -0205, -0207)
 and the coordinator's rulings within them (02:25, 06:15), each dated where
 it stands; amended 2026-12-25 by the owner (D-20261225-0413-5, -0414-9;
 points 7 and 12); amended 2026-12-27 by the owner (D-20261227-1045-3;
-point 4: util-linux's programs come from util-linux); accepted
+point 4: util-linux's programs come from util-linux); amended 2026-12-28
+by the owner (2026-12-27 09:45, D-20261227-0946; point 2, the runtime); accepted
 2026-12-23 -- decided by the owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
 03:53, 03:55, 04:01, 04:09, 04:13, 04:17, 04:22, 04:26, 04:39, 06:52; his direction of ~04:12: the
 exit starts now, second after CI in Rust); the plan's details
@@ -156,6 +157,32 @@ commands (0299) are estimated in their own record.
      built is atomos's to optimise (02:07). GCC and glibc are built in it
      (M24.5); it takes the place of the full-source bootstrap that M24.5
      weighed.
+   **Amended 2026-12-28 (the owner, 2026-12-27 09:45, D-20261227-0946,
+   and his answer (A) on D-20261224-0010; the study debianbuild; block
+   llvmruntimes, roadmap M24.89):** **the runtime that GCC used to bring
+   comes from the LLVM release the line already pins.** The C++ library is
+   LLVM's libc++, libc++abi folded into its one shared file, and
+   `libgcc_s.so.1` -- which glibc loads for `pthread_cancel` and
+   `backtrace`, and which every program of the official Rust names with
+   GCC's symbol versions -- is LLVM's llvm-libgcc (libunwind and
+   compiler-rt's builtins with GCC's symbol versions). Both are built by
+   the official Clang from that release's source, against the line's root,
+   with compiler-rt's own start files and the line's profile; the official
+   archive's copies of these libraries are not used as they are (measured
+   without BIND_NOW), and its compiler is never rebuilt. So no GCC runtime
+   library ships: libstdc++, `libatomic` and GCC's `libgcc_s` are no part
+   of an image, and GCC's pass that built them leaves the toolchain
+   ([measurement 0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md);
+   [the toolchain](../build/toolchain.md#the-runtime)). What GCC compiles
+   carries its code as every GCC build does -- its start objects and
+   `libgcc.a`'s helpers in glibc. What this replaces in this point: "GCC
+   is built from its release, once per version, started with Clang, for
+   glibc and what belongs to glibc's runtime -- GCC's `libgcc_s` (and
+   `libstdc++` ...)" now reads **GCC is built from its release for glibc;
+   the runtime is LLVM's**; "today glibc and what belongs to its runtime"
+   now reads **today glibc**. The rest of the study's amendment -- GCC and
+   binutils taken as Debian stable's packages -- is the block
+   01-toolchaindebian's.
 3. **Old and insecure features are left out.** **(owner, 02:06, 02:29)**
    Removed: GTK 2 and 3, CUPS, libsoup, glib-networking and libproxy where
    possible, GnuTLS and nettle (OpenSSL alone), Kerberos, LDAP, NTLM,

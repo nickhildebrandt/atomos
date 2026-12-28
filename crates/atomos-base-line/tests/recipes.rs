@@ -1663,10 +1663,10 @@ struct Forms {
     /// A makefile build rather than an autotools one.
     makefile: bool,
     /// The directory the makefile build runs in; and whether the autotools
-    /// build's script is an older autoconf's (no `--runstatedir`), is
-    /// built apart from its source, and builds libraries for its target.
+    /// build's script is an older autoconf's (no `--runstatedir`) and is
+    /// built apart from its source.
     directory: Option<String>,
-    older: [bool; 3],
+    older: [bool; 2],
     /// The targets that build (makefile) and that install (both).
     targets: Option<String>,
     install: Option<String>,
@@ -1758,7 +1758,7 @@ impl Forms {
                     "    bootstrap:\n      verified_in: [autogen.sh:4]\n      empty: [{empty}]\n"
                 );
             }
-            let [older, apart, for_target] = self.older;
+            let [older, apart] = self.older;
             if older {
                 text.push_str(
                     "    autoconf:\n      version: \"2.69\"\n      verified_in: [configure:1]\n",
@@ -1766,9 +1766,6 @@ impl Forms {
             }
             if apart {
                 text.push_str("    apart:\n      verified_in: [INSTALL:1]\n");
-            }
-            if for_target {
-                text.push_str("    for_target:\n      verified_in: [Makefile.tpl:1]\n");
             }
             if let Some(install) = &self.install {
                 targets(&mut text, "install", install);
@@ -1825,11 +1822,10 @@ impl Forms {
             4 if self.makefile => {
                 other.directory = Some(format!("{}x", self.directory.as_deref().unwrap_or("lib")));
             }
-            4 => other.older[0] = !self.older[0],
             5 if self.makefile => {
                 other.targets = Some(format!("{}x", self.targets.as_deref().unwrap_or("all")));
             }
-            5 => other.older[2] = !self.older[2],
+            4 | 5 => other.older[0] = !self.older[0],
             6 if self.makefile => {
                 other.check = Some(format!("{}x", self.check.as_deref().unwrap_or("test")));
             }
@@ -1862,7 +1858,7 @@ fn forms() -> impl Strategy<Value = Forms> {
     (
         any::<bool>(),
         proptest::option::of("[a-z]{1,6}"),
-        any::<[bool; 3]>(),
+        any::<[bool; 2]>(),
         proptest::option::of("[a-z]{1,8}"),
         proptest::option::of("[a-z]{1,8}"),
         proptest::option::of("[a-z]{1,8}"),
@@ -1926,8 +1922,8 @@ proptest! {
 
     /// A recipe written with the new forms -- a makefile's directory, its
     /// directory variables absolute or relative, targets and variables;
-    /// configure's older autoconf, its build apart, its libraries for the
-    /// target and its install targets; the values a define, an inverse
+    /// configure's older autoconf, its build apart and its install
+    /// targets; the values a define, an inverse
     /// define, an output variable and a check's result record; a makefile's
     /// test targets and their directory; a script by Dickey's autoconf,
     /// configured in place, bootstrapped -- is planned to the same key each time it is read,

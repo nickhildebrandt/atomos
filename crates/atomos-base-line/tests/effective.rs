@@ -734,7 +734,8 @@ fn a_meson_record_holds_the_switches_and_no_auto_feature_is_the_host_s() {
 }
 
 /// Requirement: a `CMake` build's cache holds every switch with its value,
-/// a variable the project never declared is no option of it, and an option
+/// a variable the project never declared is no option of it -- held only
+/// as a `variable`, as given --, and an option
 /// the project hid because its dependency is unmet is not taken (brief
 /// recipeeffective, item 2). Technique: integration over a fixture project
 /// configured on a build VM with `--warn-uninitialized`
@@ -785,7 +786,17 @@ fn a_cmake_cache_holds_the_switches_the_project_declares() {
     ));
     assert_eq!(
         differences(line_held(&undeclared, &record("CMakeCache.txt"))),
-        ["-DEFFECTIVE_UNDECLARED=ON: requested ON, effective absent from CMake's CMakeCache.txt"]
+        ["-DEFFECTIVE_UNDECLARED=ON: requested ON, effective ON, given and never declared"]
+    );
+    // A variable the project reads without declaring it -- llvm-libgcc's
+    // opt-in -- is asked as one, and held to the entry CMake keeps of it.
+    let variable = build(&format!(
+        "cmake:\n  switches:\n    - variable: EFFECTIVE_UNDECLARED\n      value: \"ON\"\n{reason}"
+    ));
+    let held = line_held(&variable, &record("CMakeCache.txt")).expect("held as given");
+    assert_eq!(
+        held.entries.get("EFFECTIVE_UNDECLARED").map(String::as_str),
+        Some("ON, given and never declared")
     );
     let dependent = build(&format!(
         "cmake:\n  switches:\n    - enable: EFFECTIVE_DEPENDENT\n{reason}"
