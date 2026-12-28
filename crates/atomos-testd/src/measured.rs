@@ -202,7 +202,7 @@ pub(crate) fn moment(places: &Places) -> Result<Moment, String> {
 ///
 /// Why there is none: the clock could not be read, or says a time before
 /// its start or past what a count of nanoseconds holds.
-fn nanoseconds(now: Result<Timespec, Errno>) -> Result<u64, String> {
+pub(crate) fn nanoseconds(now: Result<Timespec, Errno>) -> Result<u64, String> {
     let now =
         now.map_err(|error| format!("the monotonic clock could not be read: {}", said(&error)))?;
     u64::try_from(now.tv_sec)

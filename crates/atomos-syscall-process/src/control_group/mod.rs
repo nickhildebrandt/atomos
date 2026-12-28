@@ -5,10 +5,10 @@
 //! is in, a group made beneath another and removed, a process moved into
 //! one, the controllers one hands down, and what the kernel accounts to
 //! one -- the one reader of `cpu.stat` ([`cpu_stat`]), `memory.peak`
-//! ([`memory_peak`]), `memory.stat` ([`memory_stat`]) and the pressure
-//! files ([`pressure`]) in atomos, and of
-//! what a group has left of its bound ([`Group::memory_left`], [`bounded`])
-//! (the coordinator's rulings of 2026-12-23 and 2026-12-27 and
+//! ([`memory_peak`]), `memory.stat` ([`memory_stat`]), `memory.events`
+//! ([`memory_events`]) and the pressure files ([`pressure`]) in atomos,
+//! and of what a group has left of its bound ([`Group::memory_left`],
+//! [`bounded`]) (the coordinator's rulings of 2026-12-23 and 2026-12-27 and
 //! cioneworld's of 2026-12-24: every crate that reads them reads them
 //! here, the CI's driver among them, which links no atomos-syscall). The
 //! pressure files are still read beside this by atomos-testkit's
@@ -25,6 +25,7 @@
 //! call of its own, and none is `unsafe`.
 
 pub mod cpu_stat;
+pub mod memory_events;
 pub mod memory_peak;
 pub mod memory_stat;
 pub mod pressure;
@@ -369,10 +370,11 @@ impl Group {
         cpu_stat::read(&read(&path)?).map_err(|source| Error::ProcessorTimeUnread { path, source })
     }
 
-    /// The time the tasks of this group and of those beneath it waited for
-    /// `resource` since it was made ([`pressure::read`] of its pressure
-    /// file), which the kernel keeps for every group, whatever its
-    /// controllers, where it keeps pressure stall information at all.
+    /// How much of the time the tasks of this group and of those beneath it
+    /// waited for `resource`, lately and since it was made
+    /// ([`pressure::read`] of its pressure file), which the kernel keeps for
+    /// every group, whatever its controllers, where it keeps pressure stall
+    /// information at all.
     ///
     /// # Errors
     ///
@@ -472,6 +474,27 @@ impl Group {
     }
 }
 
+/// The count a flat-keyed file's `text` gives `key` -- the first line
+/// `<key> <count>`, one space between, the count an unsigned 64-bit
+/// integer as the kernel writes it -- or none: the form of a group's
+/// `memory.stat`, `memory.events`, `pids.events` and `cgroup.events`
+/// (cgroup-v2.rst, "Format"), and of the machine's `/proc/vmstat`, which
+/// atomos-hardware reads by it.
+#[must_use]
+pub fn counted(text: &str, key: &str) -> Option<u64> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix(' '))
+        .and_then(digits)
+}
+
+/// `text` as the kernel writes an unsigned count: decimal digits alone --
+/// never the leading `+` that `str::parse` takes too --, within 64 bits.
+fn digits(text: &str) -> Option<u64> {
+    (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
+}
+
 /// The file at `path`, whole.
 fn read(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).map_err(|source| Error::Io {
@@ -503,7 +526,25 @@ mod tests {
     //! The group's own files held on a stand-in directory, laid as the
     //! kernel lays them; the kernel's own are `tests/own.rs`'s claims.
 
-    use super::{Error, Group, Hierarchy, bounded, listed_group};
+    use super::{Error, Group, Hierarchy, bounded, counted, listed_group};
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition, boundary. Oracle:
+    /// specification (cgroup-v2.rst, "Format": a flat-keyed file's first
+    /// line of a key; a key only beginning as another is not it; a count
+    /// past 64 bits, signed or set off by two spaces is none).
+    #[test]
+    fn a_flat_keyed_count_is_its_key_s_first_line() {
+        let text = "populated 1\nfrozen 0\npopulated 0\nmax_x 9\nmax 3\n";
+        assert_eq!(counted(text, "populated"), Some(1));
+        assert_eq!(counted(text, "max"), Some(3));
+        assert_eq!(counted(text, "absent"), None);
+        assert_eq!(counted("max -1\n", "max"), None);
+        assert_eq!(counted("max +1\n", "max"), None);
+        assert_eq!(counted("max \n", "max"), None);
+        assert_eq!(counted("max 18446744073709551616\n", "max"), None);
+        assert_eq!(counted("max  1\n", "max"), None);
+        assert_eq!(counted(&format!("max {}", u64::MAX), "max"), Some(u64::MAX));
+    }
 
     /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification
     /// (cgroups(7): the unified hierarchy's line of a process's list).
@@ -566,7 +607,7 @@ mod tests {
     /// file).
     #[test]
     fn a_group_s_pressure_is_read_from_the_resource_s_file() {
-        use super::pressure::{Pressure, Resource};
+        use super::pressure::Resource;
 
         let (_root, hierarchy) = stand_in("0::/own\n");
         let own = Group::at(hierarchy.mount.join("own"));
@@ -576,19 +617,25 @@ mod tests {
              full avg10=0.00 avg60=0.00 avg300=0.00 total=4\n",
         )
         .expect("laid");
+        let totals = own.pressure(Resource::Disk).map(|pressure| {
+            (
+                pressure.some.map(|some| some.total),
+                pressure.full.map(|full| full.total),
+            )
+        });
         assert_eq!(
-            own.pressure(Resource::Disk).expect("read"),
-            Pressure {
-                some: std::time::Duration::from_micros(9),
-                full: Some(std::time::Duration::from_micros(4)),
-            }
+            totals.expect("read"),
+            (
+                Some(std::time::Duration::from_micros(9)),
+                Some(std::time::Duration::from_micros(4))
+            )
         );
         assert!(matches!(
             own.pressure(Resource::Processor),
             Err(Error::Io { path, what: "read", .. }) if path == own.path().join("cpu.pressure")
         ));
         std::fs::write(own.path().join("memory.pressure"), "full total=1\n").expect("laid");
-        let refused = own.pressure(Resource::Memory).expect_err("no some line");
+        let refused = own.pressure(Resource::Memory).expect_err("no shares");
         assert_eq!(
             refused.to_string(),
             format!(
@@ -854,7 +901,7 @@ mod tests {
         let group = Group::at(at.path().join("g"));
         memory(group.path(), "64", 8, "anon 1\nfile 2\n");
         let stat = group.path().join("memory.stat");
-        let unread = "it says no `active_file` as one count of bytes";
+        let unread = "it says no `active_file` as one count";
         assert!(matches!(
             group.memory_left(),
             Err(Error::MemoryStatUnread { path, source })
