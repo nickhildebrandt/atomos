@@ -21,6 +21,7 @@ parser boundary):
 | `decode_bzip2` | A stream of bzip2 streams, as `decode_deflate` reads its | A file the Archive Manager opens |
 | `read_rar` | A RAR archive, RAR 4's or RAR 5's: every header held to its CRC, then every entry's data decoded -- stored, LZSS, PPMd, filters, solid streams -- forwards and backwards | A file the Archive Manager opens |
 | `read_rar_headers` | A RAR archive's headers alone, also after an executable stub and from the middle of a larger stream | A file the Archive Manager opens |
+| `read_rar_volumes` | A RAR archive of several volumes, the input cut before each signature: every header held to its CRC, as it is and sealed again, and every entry's data across the volumes decoded forwards and backwards | A set of files the Archive Manager opens |
 | `decode_rar4` | RAR 4's decoder alone on a raw compressed stream: LZSS and its Huffman tables, PPMd blocks, the standard filters | An entry of a RAR archive |
 | `decode_rar5` | RAR 5's decoder alone on a raw compressed stream, a solid stream's further entries from the same bytes | An entry of a RAR archive |
 | `decode_ppmd` | PPMd variant H with RAR's range decoder, alone | An entry of a RAR 4 archive |

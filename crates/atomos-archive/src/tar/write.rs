@@ -145,13 +145,15 @@ impl<W: Write> Writer<W> {
     }
 
     /// Writes `header`'s member, and for a regular or a contiguous file
-    /// exactly its size of `data`.
+    /// exactly its size of `data`; its link's target for a link alone, and
+    /// its major and minor numbers for a device alone.
     ///
     /// # Errors
     ///
     /// [`Error::Unholdable`] for a member ustar cannot hold in
-    /// [`Format::Ustar`], or a device number no format holds;
-    /// [`Error::Unwritable`] for a kind no writer writes; [`Error::Data`]
+    /// [`Format::Ustar`], or a device's number no format holds;
+    /// [`Error::Unwritable`] for a kind no writer writes; [`Error::Slashed`]
+    /// for a file whose name ends in a slash; [`Error::Data`]
     /// and [`Error::Short`] where `data` fails or ends early;
     /// [`Error::Write`] where `out` fails.
     pub fn put(&mut self, header: &Header<'_>, data: &mut dyn Read) -> Result<(), Error> {
@@ -159,14 +161,33 @@ impl<W: Write> Writer<W> {
         let Some(flag) = header.kind.flag() else {
             return Err(Error::Unwritable { name: named() });
         };
+        if header.kind.has_data() && header.name.ends_with(b"/") {
+            return Err(Error::Slashed { name: named() });
+        }
         // A contiguous file is a regular one to every reader but a few old
-        // UNIX ones (POSIX), and has its data as one does.
-        let size = if matches!(header.kind, Kind::Regular | Kind::Contiguous) {
+        // UNIX ones (POSIX), and has its data as one does; the kinds a
+        // writer writes besides have none.
+        let size = if header.kind.has_data() {
             header.size
         } else {
             0
         };
-        let planned = self.planned(header, flag, size)?;
+        // A link's target is a link's alone, and a device's numbers a
+        // device's: another kind's say nothing a reader reads.
+        let linked = Header {
+            link: if header.kind.is_link() {
+                header.link
+            } else {
+                b""
+            },
+            device: if header.kind.is_device() {
+                header.device
+            } else {
+                (0, 0)
+            },
+            ..*header
+        };
+        let planned = self.planned(&linked, flag, size)?;
         if !planned.records.is_empty() {
             self.pax_header(header, &planned)?;
         }
@@ -453,7 +474,7 @@ mod tests {
     }
 
     #[test]
-    fn a_device_number_past_seven_digits_and_a_kind_no_writer_writes_are_refused() {
+    fn a_device_number_past_seven_digits_a_kind_no_writer_writes_and_a_slashed_file_are_refused() {
         for format in [Format::Ustar, Format::Pax] {
             let mut writer = Writer::new(Vec::new(), format);
             let device = Header {
@@ -478,6 +499,23 @@ mod tests {
                     Err(Error::Unwritable { .. })
                 ));
             }
+            // A file whose name ends in a slash, which readers part ways
+            // over; a directory's does.
+            for kind in [Kind::Regular, Kind::Contiguous] {
+                let header = Header {
+                    kind,
+                    ..Header::file(b"d/", 0)
+                };
+                assert!(matches!(
+                    writer.put(&header, &mut std::io::empty()),
+                    Err(Error::Slashed { name }) if name == "d/"
+                ));
+            }
+            assert!(
+                writer
+                    .put(&Header::directory(b"d/"), &mut std::io::empty())
+                    .is_ok()
+            );
         }
     }
 }

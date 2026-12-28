@@ -39,9 +39,9 @@
 //! sticky, which GNU tar extracting as root keeps, and a file's execute bits
 //! for the group or others only beside its owner's, as git writes `0666` or
 //! `0777` after a umask -- a file only others may run is a plain file to
-//! git and executable to an extractor; a directory or a link
-//! carries no data, as POSIX stores none for them -- GNU tar reads what
-//! follows a directory as the headers after it.
+//! git and executable to an extractor. A directory or a link carries no
+//! data, as POSIX stores none for them: the tar reader reads none after
+//! one, or refuses a size the readers part ways over (REQ-SIGN-220).
 //! Anything else -- a hard link, a device, a sparse member, a member
 //! outside the top directory or named twice, a path with `.` or `..` -- is
 //! no archive of a commit, and refused. What the content leaves out --
@@ -141,12 +141,6 @@ pub enum Error {
     /// A member stored sparse.
     #[error("{0}: stored sparse, as git archive never writes a member")]
     Sparse(String),
-    /// Data on a member that is no file.
-    #[error(
-        "{0}: {1} bytes of data on a member that is no file, which git archive never writes and \
-         POSIX stores none of"
-    )]
-    Sized(String, u64),
     /// A member's path that is not one below the archive's top directory.
     #[error("{0}: not a path below the archive's one top directory")]
     Outside(String),
@@ -300,8 +294,7 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
 /// any other changes the members after it for whoever applies it -- a
 /// member's pax record but a name, a link or a size, a set-id or sticky
 /// bit, a file's execute bit for the group or others without its owner's,
-/// data on a member that is no file, a member stored sparse. None for what
-/// it writes.
+/// a member stored sparse. None for what it writes.
 fn unwritten(header: &tar::Member, shown: &str) -> Option<Error> {
     if header.kind == Kind::GlobalHeader {
         return header
@@ -323,12 +316,6 @@ fn unwritten(header: &tar::Member, shown: &str) -> Option<Error> {
     let others_only = header.mode & OWNER_EXECUTE == 0 && header.mode & OTHERS_EXECUTE != 0;
     if header.mode & UNWRITTEN_MODE != 0 || (file && others_only) {
         return Some(Error::Mode(shown.to_owned(), header.mode));
-    }
-    // Data after a directory or a link, which POSIX stores none of: GNU
-    // tar reads a directory's as the headers after it, where this reader
-    // skips it.
-    if !matches!(header.kind, Kind::Regular | Kind::Contiguous) && header.size != 0 {
-        return Some(Error::Sized(shown.to_owned(), header.size));
     }
     header.sparse.then(|| Error::Sparse(shown.to_owned()))
 }
@@ -759,9 +746,10 @@ mod tests {
     ///
     /// What `git archive` never writes of a member's storage is refused
     /// naming it: a mode with a set-user-ID, set-group-ID or sticky bit, a
-    /// file the group or others may run but its owner not, data on a member
-    /// that is no file, a member stored sparse; git's own
-    /// permission bits, any umask's, are taken (block contentstrict).
+    /// file the group or others may run but its owner not, a member stored
+    /// sparse; git's own permission bits, any umask's, are taken (block
+    /// contentstrict). A size on a member that is no file is the tar
+    /// reader's: none read after a directory, refused on a link.
     #[test]
     fn a_mode_data_or_storage_git_archive_never_writes_is_refused() {
         let archive = written(&release("top"));
@@ -808,28 +796,44 @@ mod tests {
         umask[2].1.mode = 0o711;
         umask[3].1.mode = 0o700;
         assert_eq!(read(&written(&umask)).expect("another umask"), held);
-        // Data on a directory, here a block a header would read as a file
-        // of its own, and on a link.
-        for (header, data, name, size) in [
-            (
-                block(b"top/d/", b'5', 512),
-                block(b"top/evil", b'0', 0),
-                "top/d/",
-                512,
-            ),
-            (block(b"top/l", b'2', 1), [b'x'; 512], "top/l", 1),
-        ] {
+        // A size on a directory, which every reader takes for no data: the
+        // block after it is the member it heads, as GNU tar reads it too
+        // (`tests/release.rs`'s oracle); on a link, which readers part ways
+        // over: the tar reader's refusal (REQ-SIGN-220).
+        let at_end = |member: &[u8], data: &[u8]| {
             let mut sized = archive.clone();
             sized.truncate(sized.len() - 1024);
-            sized.extend_from_slice(&header);
-            sized.extend_from_slice(&data);
+            sized.extend_from_slice(member);
+            sized.extend_from_slice(data);
             sized.extend_from_slice(&[0; 1024]);
-            assert!(
-                matches!(read(&sized), Err(Error::Sized(named, found)) if named == name && found == size),
-                "{:?}",
-                read(&sized)
-            );
-        }
+            sized
+        };
+        let directory = at_end(&block(b"top/d/", b'5', 512), &block(b"top/evil", b'0', 0));
+        let mut members = release("top");
+        members.push(("top/d/".to_owned(), Header::directory(b""), b"".as_slice()));
+        members.push((
+            "top/evil".to_owned(),
+            Header {
+                mode: 0o666,
+                ..Header::file(b"", 0)
+            },
+            b"".as_slice(),
+        ));
+        assert_eq!(
+            read(&directory).expect("a directory's size is no data"),
+            read(&written(&members)).expect("the same members, written")
+        );
+        let link = at_end(&block(b"top/l", b'2', 1), &[b'x'; 512]);
+        assert!(
+            matches!(
+                read(&link),
+                Err(Error::Tar(
+                    atomos_archive_read::tar::Error::SizedWithoutData { name, kind, size: 1 }
+                )) if name == "top/l" && kind == atomos_archive::tar::Kind::Symlink
+            ),
+            "{:?}",
+            read(&link)
+        );
         // A member stored sparse, in GNU's form, which no pax record says.
         let mut sparse = archive.clone();
         sparse.truncate(sparse.len() - 1024);
