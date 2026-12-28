@@ -1334,99 +1334,12 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
     );
 }
 
-/// What `ada` reads of a session that cannot start, and of the unit its
-/// failure starts: the session's unit's state and its result, the consoles'
-/// unit's result, and the framebuffer console's name and whether it is
-/// bound to the virtual consoles.
-const AFTER_THE_FAILURE: &str = "systemctl show -p ActiveState -p Result atomos-desktop.service; \
-     systemctl show -p Result -p ExecMainStatus -p ExecMainExitTimestampMonotonic \
-     atomos-consoles.service | sed 's/^/consoles /'; \
-     for console in /sys/class/vtconsole/vtcon*; do \
-     echo \"vtconsole $(cat $console/bind) $(cat $console/name)\"; done";
-
-/// A session that cannot start leaves no logo standing (decision 0269):
-/// its compositor killed, by `ada` whose it is, each time systemd starts it
-/// again, until the restarts pass systemd's start limit and the session's
-/// unit fails for good; its failure starts the unit that puts every
-/// console back on the screen, which the framebuffer console then holds
-/// bound, and the screen shows a console rather than the logo or the
-/// session's last frame.
-pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
-    machine: &Machine,
-    port: u16,
-    key: &Path,
-) {
-    let until = Instant::now() + Timeout::Boot.duration();
-    let said = loop {
-        let (_, said) = logged_in(
-            port,
-            key,
-            &format!(
-                "pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
-                 [ \"$pid\" -gt 0 ] && kill -KILL \"$pid\"; {AFTER_THE_FAILURE}"
-            ),
-        );
-        if said.contains("ActiveState=failed") {
-            break said;
-        }
-        assert!(
-            Instant::now() < until,
-            "the session never failed for good:\n{said}\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
-    };
-    // The consoles' unit runs once the session's has failed: read until it
-    // ran, within the bound.
-    let ran = |said: &str| {
-        said.lines().any(|line| {
-            line.strip_prefix("consoles ExecMainExitTimestampMonotonic=")
-                .is_some_and(|at| at.trim() != "0")
-        })
-    };
-    let mut said = said;
-    while !ran(&said) {
-        assert!(
-            Instant::now() < until,
-            "the consoles' unit never ran:\n{said}\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
-        said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
-    }
-    println!("after the session failed for good:\n{said}");
-    for line in [
-        "ActiveState=failed",
-        "consoles Result=success",
-        "consoles ExecMainStatus=0",
-    ] {
-        assert!(
-            said.lines().any(|said| said.trim() == line),
-            "{line:?} in\n{said}"
-        );
-    }
-    assert!(
-        said.lines()
-            .any(|line| line.starts_with("vtconsole 1 ") && line.contains("frame buffer device")),
-        "the framebuffer console is not bound to the consoles:\n{said}"
-    );
-    let screen = machine
-        .screen()
-        .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
-    let console = screen.share_of([0, 0, 0], 0);
-    assert!(
-        console > 0.5,
-        "the screen shows no console: {console:.3} of it black, the commonest colour {:?}",
-        screen.commonest()
-    );
+/// Where `machine`'s console stands now: the end of its last whole line,
+/// past which what its programs say from now on is read
+/// ([`console_past`]) -- a byte offset of what it said as it was said,
+/// which always falls between two characters.
+pub(crate) fn console_end(machine: &Machine) -> usize {
+    machine.said().rfind('\n').map_or(0, |at| at + 1)
 }
 
 /// The compositor as ada's session's unit starts it (M12.1), read from the

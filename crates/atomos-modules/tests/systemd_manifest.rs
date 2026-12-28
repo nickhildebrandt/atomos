@@ -16,7 +16,7 @@ use atomos_modules::systemd::Service;
 use atomos_program_manifest::{
     BASELINE, Capability, ClockAccess, Device, Directories, Exception, Failing, GroupAccess,
     Helpers, Kind, Limits, Mounting, Network, Patience, ProgramManifest, Restart, Root, Stopped,
-    SystemCalls, User,
+    SystemCalls, Tries, User,
 };
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
@@ -53,6 +53,10 @@ fn programs() -> Vec<ProgramManifest> {
         ProgramManifest {
             start: vec!["/usr/lib/atomos/shipper".to_owned(), "ship".to_owned()],
             kind: Kind::Notify,
+            start_patience: Some(Patience::Tried(Tries {
+                each: std::time::Duration::from_secs(30),
+                count: 5,
+            })),
             watchdog: Some("3min".to_owned()),
             user: User::Fixed("atomos-shipper".to_owned()),
             groups: vec!["systemd-journal".to_owned()],
@@ -104,8 +108,12 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
         start: vec!["/usr/lib/atomos/thing".to_owned(), "run".to_owned()],
         kind: Kind::Notify,
         restart: Restart::Always,
+        start_patience: Some(Patience::Tried(Tries {
+            each: std::time::Duration::from_secs(20),
+            count: 4,
+        })),
         watchdog: Some("1min".to_owned()),
-        stopped: Stopped::WithinSeconds,
+        stopped: Stopped::Within(std::time::Duration::from_secs(5)),
         user: User::Fixed("atomos-thing".to_owned()),
         groups: vec!["other".to_owned()],
         writable: vec!["/srv/thing".to_owned()],
@@ -124,6 +132,10 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
         "ExecStart=/usr/lib/atomos/thing run",
         "Type=notify",
         "Restart=always",
+        "TimeoutStartSec=20s",
+        "TimeoutStartFailureMode=kill",
+        "StartLimitIntervalSec=148s",
+        "StartLimitBurst=4",
         "WatchdogSec=1min",
         "TimeoutStopSec=5s",
         "User=atomos-thing",

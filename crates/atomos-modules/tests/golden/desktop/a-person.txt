@@ -259,6 +259,8 @@ X-AtomosExposure=0.9
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The atomos Desktop, ada's session
+StartLimitIntervalSec=385s
+StartLimitBurst=5
 Requires=atomos-drawing.service
 Wants=atomos-session-places-ada.service
 Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service atomos-shell-close-dialog.service atomos-clipboard-history.service
@@ -278,6 +280,9 @@ RestartMode=direct
 WatchdogSec=10s
 FileDescriptorStoreMax=1
 NotifyAccess=main
+TimeoutStopSec=15s
+TimeoutStartSec=30s
+TimeoutStartFailureMode=kill
 User=ada
 Group=ada
 OOMScoreAdjust=0
@@ -456,6 +461,8 @@ X-AtomosExposure=0.9
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The atomos Desktop's login screen, its compositor in a session of its own
+StartLimitIntervalSec=385s
+StartLimitBurst=5
 Requires=atomos-drawing.service
 BindsTo=atomos-greeter.service
 Wants=atomos-greeter.service
@@ -471,6 +478,9 @@ Slice=workload.slice
 ExecStart=/usr/lib/atomos/atomos-compositor --greeter
 Restart=on-failure
 RestartMode=direct
+TimeoutStopSec=15s
+TimeoutStartSec=30s
+TimeoutStartFailureMode=kill
 User=atomos-greeter
 Group=atomos-greeter
 OOMScoreAdjust=0
@@ -707,6 +717,8 @@ X-AtomosExposure=1.4
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=ada's session manager: the apps' inhibitions held, the session's end asked
+StartLimitIntervalSec=235s
+StartLimitBurst=5
 BindsTo=user-runtime-dir@36398.service
 Wants=user@36398.service
 After=user-runtime-dir@36398.service user@36398.service
@@ -718,6 +730,9 @@ Slice=user-36398.slice
 ExecStart=/usr/lib/atomos/atomos-session-manager
 Restart=on-failure
 WatchdogSec=120s
+TimeoutStopSec=5s
+TimeoutStartSec=30s
+TimeoutStartFailureMode=kill
 User=ada
 Group=ada
 OOMPolicy=kill
