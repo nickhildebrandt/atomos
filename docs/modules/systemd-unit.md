@@ -319,6 +319,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-pool-import-data.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is imported before its datasets are mounted |
 | `atomos-pool-import-system.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is imported before its datasets are mounted |
 | `atomos-pool-key-system.service` | the machine's | storage | when another unit or a program asks for it |  |
+| `atomos-pool-lost-data.service` | the machine's | storage | at every boot, `multi-user.target` | what the pool lost is said at every start |
+| `atomos-pool-lost-system.service` | the machine's | storage | at every boot, `multi-user.target` | what the pool lost is said at every start |
 | `atomos-pool-reserve-data.service` | the machine's | storage | at every boot, `local-fs.target` | each kept dataset's room is set once its pool is imported |
 | `atomos-pool-reserve-system.service` | the machine's | storage | at every boot, `local-fs.target` | each kept dataset's room is set once its pool is imported |
 | `atomos-pool-room-data.service` | the machine's | storage | by its timer |  |

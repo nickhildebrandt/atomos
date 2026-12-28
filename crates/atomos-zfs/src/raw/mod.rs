@@ -37,8 +37,8 @@
 //!   `nvlist_free` when dropped, and never handed to a call that takes it
 //!   over -- none of the calls declared here does.
 //! - **ZF-5** A list the library answers is packed into bytes before the
-//!   next call on its handle: one it keeps (`zpool_get_config`) is
-//!   borrowed and never freed; one it hands over
+//!   next call on its handle: one it keeps (`zpool_get_config`,
+//!   `zfs_get_user_props`) is borrowed and never freed; one it hands over
 //!   (`zpool_search_import`, `zpool_get_history`) is
 //!   freed once, by `nvlist_free`, after it is packed.
 //! - **ZF-6** A buffer the library writes or reads is passed with its
@@ -688,6 +688,14 @@ impl<'a> DatasetHandle<'a> {
             )
         };
         (error == 0).then(|| copied(text.as_ptr()))
+    }
+
+    /// The dataset's user properties, `zfs_get_user_props()`, packed.
+    pub(crate) fn user_properties(&self) -> Result<Vec<u8>, c_int> {
+        // SAFETY: ZF-1, ZF-2: a live dataset; the answer is the handle's
+        // own (ZF-5).
+        let list = unsafe { ffi::zfs_get_user_props(self.as_ptr()) };
+        NonNull::new(list).map_or(Err(-1), |list| packed(list.as_ptr()))
     }
 }
 

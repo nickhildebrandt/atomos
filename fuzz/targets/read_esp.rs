@@ -8,7 +8,9 @@
 //! entries, a partition's name, the labels at the start of a member, whose
 //! pool their configuration says they are of, the signatures of other
 //! formats, the arguments its units give it, the GUIDs it keeps on the ESP,
-//! and the list of members there.
+//! the list of members there, the record of a pool's datasets its root
+//! carries, and the fact of a dataset whose mount is held, as the pool's
+//! unit that says what it lost reads it (roadmap M19.68).
 //! Whatever a firmware, a disk or a person put there, each reading ends in an
 //! answer or in nothing -- never in a panic, which in PID 1 is a machine that
 //! stops before it can say why.
@@ -161,6 +163,19 @@ fn exercise(data: &[u8]) {
         let _ = pools::record::read(text);
         // The partitions it may create them on, as listed there.
         let _ = pools::members::read(text);
+        // The record of a pool's datasets, as its root carries it: read,
+        // and written as it was read.
+        if let Ok(record) = pools::datasets::Record::read("data", text) {
+            assert_eq!(record.written(), text, "a record read is written as it was");
+        }
+        // The fact of a dataset held, its file's name the first line: read,
+        // and named and written as it was read.
+        if let Some((file, fact)) = text.split_once('\n')
+            && let Ok((dataset, held)) = pools::datasets::held::Held::read("data", file, fact)
+        {
+            assert_eq!(pools::datasets::held::file_name(&dataset), file);
+            assert_eq!(held.written(), fact, "a fact read is written as it was");
+        }
     }
 }
 

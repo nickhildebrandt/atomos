@@ -12,7 +12,8 @@
 //! lists among them -- which is written, read back as itself, and then
 //! written with one byte the input chooses changed, which reads or is
 //! refused and never panics. Each list read is handed to the readers of a
-//! pool's state and its history, which take what ZFS answers.
+//! pool's state, its history and a dataset's user properties, which take
+//! what ZFS answers.
 //!
 //! Checksums: none: a list packed in XDR holds no checksum.
 
@@ -132,6 +133,7 @@ fn rewritten(stream: &[u8], list: &NvList) {
 fn answered(list: &NvList) {
     let _ = atomos_zfs_model::state::read(list);
     let _ = atomos_zfs_model::history::records(list);
+    let _ = atomos_zfs_model::answer::user_properties(list);
 }
 
 /// One run.

@@ -7,10 +7,12 @@
 //! `/dev`, told by inotify, never by looking again and again; never forced
 //! -- one another host holds is refused, as `zpool import` without `-f`
 //! refuses it --, nothing of it mounted,
-//! and no cache file, which a root in memory would not keep. Then what a
-//! creation a crash cut short may have left undone, and what a
-//! configuration added since: the root dataset's properties set again, and
-//! each dataset without a key of its own made where it is not there.
+//! and no cache file, which a root in memory would not keep. Then the root
+//! dataset's properties set again, and each dataset without a key of its
+//! own given to the pool as its record says ([`super::datasets`]): made
+//! where the record never had it or a start cut short its creation, and
+//! said where the pool lost it -- never made again, empty (the owner's
+//! D-20261225-0413-3).
 
 use std::os::fd::OwnedFd;
 use std::time::Instant;
@@ -40,7 +42,7 @@ const EVENTS: usize = 4096;
 
 /// The pool `pool` imported, `external` whether its members may be on a
 /// disk anybody can take out, its root dataset given `root`'s properties
-/// and each of `plain` made where it is not there.
+/// and each of `plain` given to it as its record says.
 ///
 /// # Errors
 ///
@@ -74,16 +76,7 @@ pub(super) fn imported(
     for (name, value) in root {
         dataset.set(name, value).map_err(|why| said(&why))?;
     }
-    for one in plain {
-        if !zfs.exists(one).map_err(|why| said(&why))? {
-            zfs.make(one, None).map_err(|why| {
-                format!(
-                    "{one} is not made: nothing is mounted from it ({})",
-                    said(&why)
-                )
-            })?;
-        }
-    }
+    super::datasets::given(zfs, (pool, None), plain, told);
     Ok(())
 }
 
