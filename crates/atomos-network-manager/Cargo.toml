@@ -100,10 +100,6 @@ atomos-varlink = { workspace = true }
 atomos-version = { workspace = true }
 # A person's profile's SSID and file name, in hexadecimal (roadmap M21.31).
 hex = { workspace = true }
-# The route netlink family's messages, the reconciler's writes built in
-# them (decision 0121); the socket is atomos-syscall's.
-netlink-packet-core = { workspace = true }
-netlink-packet-route = { workspace = true }
 # The model's objects, as the interface carries them and the
 # file-descriptor store keeps them (decision 0136).
 serde = { features = ["derive"], workspace = true }

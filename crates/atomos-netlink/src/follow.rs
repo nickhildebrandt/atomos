@@ -11,9 +11,8 @@
 //! messages.
 
 use atomos_ip_address::Family;
-use netlink_packet_route::RouteNetlinkMessage;
 
-use crate::route::{KernelRoute, Observed, address, link, route, rule};
+use crate::route::{KernelRoute, Observed, RouteNetlinkMessage, address, link, route, rule};
 
 impl Observed {
     /// `message` -- an announcement of the kernel's, or a message of a dump
@@ -53,8 +52,8 @@ impl Observed {
                     self.links.push(said);
                 }
             }
-            RouteNetlinkMessage::DelLink(said) => {
-                let index = said.header.index;
+            RouteNetlinkMessage::DeleteLink(said) => {
+                let index = said.index;
                 self.links.retain(|held| held.index != index);
                 self.addresses.retain(|held| held.link != index);
                 self.routes.retain(|held| held.link != Some(index));
@@ -66,7 +65,7 @@ impl Observed {
                     self.addresses.push(said);
                 }
             }
-            RouteNetlinkMessage::DelAddress(said) => {
+            RouteNetlinkMessage::DeleteAddress(said) => {
                 if let Some(said) = address(said) {
                     self.addresses
                         .retain(|held| (held.link, held.local) != (said.link, said.local));
@@ -78,7 +77,7 @@ impl Observed {
                     self.routes.push(said);
                 }
             }
-            RouteNetlinkMessage::DelRoute(said) => {
+            RouteNetlinkMessage::DeleteRoute(said) => {
                 if let Some(said) = route(said) {
                     self.routes.retain(|held| !one(held, &said));
                 }
@@ -89,7 +88,7 @@ impl Observed {
                     self.rules.push(said);
                 }
             }
-            RouteNetlinkMessage::DelRule(said) => {
+            RouteNetlinkMessage::DeleteRule(said) => {
                 if let Some(said) = rule(said) {
                     self.rules.retain(|held| *held != said);
                 }
@@ -114,43 +113,64 @@ mod tests {
     use std::net::IpAddr;
 
     use atomos_ip_address::Family;
-    use netlink_packet_route::address::{AddressAttribute, AddressMessage};
-    use netlink_packet_route::link::{LinkAttribute, LinkFlags, LinkMessage};
-    use netlink_packet_route::neighbour::NeighbourMessage;
-    use netlink_packet_route::route::RouteMessage;
-    use netlink_packet_route::rule::RuleMessage;
-    use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
+    use crate::attributes::Writer;
+    use crate::family;
     use crate::route::{
-        KernelRoute, KernelRule, Observed, ObservedRule, UNICAST, observed, route_message,
-        rule_message,
+        AddressMessage, KernelRoute, KernelRule, LinkMessage, NeighbourMessage, Observed,
+        ObservedRule, RouteMessage, RouteNetlinkMessage, RuleMessage, UNICAST, address_attribute,
+        link_attribute, link_flags, observed,
     };
+
+    /// `AF_MPLS` (`linux/socket.h`): a family that is no IP family.
+    const MPLS: u8 = 28;
+
+    /// The attributes `write` writes.
+    fn written(write: impl FnOnce(&mut Writer)) -> Vec<u8> {
+        let mut writer = Writer::new();
+        write(&mut writer);
+        writer.bytes().expect("written").into_vec()
+    }
+
+    /// `route`'s message, as the one writer writes it.
+    fn route_message(route: &KernelRoute) -> RouteMessage {
+        crate::route::route_message(route).expect("written")
+    }
+
+    /// `rule`'s message, as the one writer writes it.
+    fn rule_message(rule: &KernelRule) -> RuleMessage {
+        crate::route::rule_message(rule).expect("written")
+    }
 
     /// The link of `index`, named, up or down.
     fn link(index: u32, name: &str, up: bool) -> LinkMessage {
-        let mut message = LinkMessage::default();
-        message.header.index = index;
-        if up {
-            message.header.flags = LinkFlags::Up;
+        LinkMessage {
+            index,
+            flags: if up { link_flags::UP } else { 0 },
+            attributes: written(|writer| {
+                writer.string(link_attribute::NAME, name);
+            }),
+            ..LinkMessage::default()
         }
-        message.attributes = vec![LinkAttribute::IfName(name.to_owned())];
-        message
     }
 
     /// The address `text` (with its prefix's length) on the link `index`.
     fn address(index: u32, text: &str) -> AddressMessage {
         let (address, length) = text.split_once('/').expect("an address and a length");
         let address: IpAddr = address.parse().expect("an address");
-        let mut message = AddressMessage::default();
-        message.header.family = if address.is_ipv4() {
-            AddressFamily::Inet
-        } else {
-            AddressFamily::Inet6
-        };
-        message.header.prefix_len = length.parse().expect("a length");
-        message.header.index = index;
-        message.attributes = vec![AddressAttribute::Address(address)];
-        message
+        AddressMessage {
+            family: if address.is_ipv4() {
+                family::INET
+            } else {
+                family::INET6
+            },
+            prefix_length: length.parse().expect("a length"),
+            index,
+            attributes: written(|writer| {
+                writer.address(address_attribute::ADDRESS, address);
+            }),
+            ..AddressMessage::default()
+        }
     }
 
     /// A unicast route of the main table to `destination`, out of `link`,
@@ -272,7 +292,7 @@ mod tests {
             "back, with what the kernel made again"
         );
         assert_eq!(kernel.links.len(), 2, "one link of each index");
-        kernel.follow(&RouteNetlinkMessage::DelLink(link(2, "eth0", true)));
+        kernel.follow(&RouteNetlinkMessage::DeleteLink(link(2, "eth0", true)));
         assert_eq!(routes(&kernel), kept(&[("198.51.100.0/24", 3)]));
         assert_eq!(
             kernel
@@ -327,7 +347,7 @@ mod tests {
             vec![(Some(2), 600), (Some(3), 100)],
             "replaced, and beside"
         );
-        kernel.follow(&RouteNetlinkMessage::DelRoute(route_message(&to(
+        kernel.follow(&RouteNetlinkMessage::DeleteRoute(route_message(&to(
             "fe80::/64",
             3,
             None,
@@ -355,29 +375,35 @@ mod tests {
         again = followed(
             again,
             &[
-                RouteNetlinkMessage::DelAddress(address(3, "2001:db8:3::20/64")),
-                RouteNetlinkMessage::DelRule(rule_message(&asking(100))),
+                RouteNetlinkMessage::DeleteAddress(address(3, "2001:db8:3::20/64")),
+                RouteNetlinkMessage::DeleteRule(rule_message(&asking(100))),
             ],
         );
         assert_eq!(again.addresses.len(), 2);
         assert_eq!(again.rules, Vec::<ObservedRule>::new());
         // Of no IP family, unnamed, or of a neighbour: nothing changes.
-        let mut foreign_route = RouteMessage::default();
-        foreign_route.header.address_family = AddressFamily::Mpls;
-        let mut foreign_address = AddressMessage::default();
-        foreign_address.header.family = AddressFamily::Mpls;
-        let mut foreign_rule = RuleMessage::default();
-        foreign_rule.header.family = AddressFamily::Mpls;
+        let foreign_route = RouteMessage {
+            family: MPLS,
+            ..RouteMessage::default()
+        };
+        let foreign_address = AddressMessage {
+            family: MPLS,
+            ..AddressMessage::default()
+        };
+        let foreign_rule = RuleMessage {
+            family: MPLS,
+            ..RuleMessage::default()
+        };
         let unchanged = followed(
             before.clone(),
             &[
                 RouteNetlinkMessage::NewLink(LinkMessage::default()),
                 RouteNetlinkMessage::NewAddress(foreign_address.clone()),
-                RouteNetlinkMessage::DelAddress(foreign_address),
+                RouteNetlinkMessage::DeleteAddress(foreign_address),
                 RouteNetlinkMessage::NewRoute(foreign_route.clone()),
-                RouteNetlinkMessage::DelRoute(foreign_route),
+                RouteNetlinkMessage::DeleteRoute(foreign_route),
                 RouteNetlinkMessage::NewRule(foreign_rule.clone()),
-                RouteNetlinkMessage::DelRule(foreign_rule),
+                RouteNetlinkMessage::DeleteRule(foreign_rule),
                 RouteNetlinkMessage::NewNeighbour(NeighbourMessage::default()),
             ],
         );
