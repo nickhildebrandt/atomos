@@ -73,17 +73,11 @@ impl Statement {
     }
 }
 
-/// The character a line's verdict is marked with: ASCII, read without
-/// colour.
+/// The character a line's verdict is marked with, read without colour:
+/// its row's of the verdicts' one table, and `-` for an item with no
+/// verdict, which is not this machine's to know.
 fn mark(verdict: Option<Verdict>) -> char {
-    match verdict {
-        None => '-',
-        Some(Verdict::Fine) => ' ',
-        Some(Verdict::Notice) => 'i',
-        Some(Verdict::Warning) => '!',
-        Some(Verdict::Unknown) => '?',
-        Some(Verdict::Fault) => 'x',
-    }
+    verdict.map_or('-', |verdict| verdict.presentation().mark)
 }
 
 /// A category's heading.
@@ -166,7 +160,9 @@ fn statement(item: &Item, tier: Tier, lead: bool) -> Statement {
     let parts = if item.seen_by(tier) {
         match item.judged().assessment() {
             Assessment::Judged { facts, .. } => facts.iter().map(Fact::text).collect(),
-            Assessment::Unknown(cause) => vec!["unknown".to_owned(), cause_text(cause)],
+            Assessment::Unknown(cause) => {
+                vec![Verdict::Unknown.word().to_owned(), cause_text(cause)]
+            }
             Assessment::Absent(absence) => vec![
                 "not known here".to_owned(),
                 absence.because.to_owned(),
@@ -174,13 +170,7 @@ fn statement(item: &Item, tier: Tier, lead: bool) -> Statement {
             ],
         }
     } else {
-        let said = match item.verdict() {
-            None => "not known here",
-            Some(Verdict::Fine | Verdict::Notice) => "well",
-            Some(Verdict::Warning) => "a warning",
-            Some(Verdict::Unknown) => "unknown",
-            Some(Verdict::Fault) => "a fault",
-        };
+        let said = item.verdict().map_or("not known here", Verdict::word);
         vec![format!("{said}; details for {}", item.tier().word())]
     };
     Statement { lead, parts }
@@ -248,18 +238,14 @@ fn summary_words(summary: Summary) -> String {
     if summary.all_well() {
         return "All well.".to_owned();
     }
-    let counted = |count: usize, one: &str, many: &str| match count {
-        0 => None,
-        1 => Some(format!("1 {one}")),
-        _ => Some(format!("{count} {many}")),
-    };
     let parts: Vec<String> = [
-        counted(summary.faults, "fault", "faults"),
-        counted(summary.warnings, "warning", "warnings"),
-        counted(summary.unknown, "item unknown", "items unknown"),
+        (Verdict::Fault, summary.faults),
+        (Verdict::Warning, summary.warnings),
+        (Verdict::Unknown, summary.unknown),
     ]
     .into_iter()
-    .flatten()
+    .filter(|(_, count)| *count > 0)
+    .map(|(verdict, count)| verdict.counted(count))
     .collect();
     if parts.is_empty() {
         "No verdict without atomos-node.".to_owned()

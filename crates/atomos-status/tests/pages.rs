@@ -619,6 +619,46 @@ fn a_subject_above_the_caller_s_tier_is_answered_the_same_whether_it_exists() {
     );
 }
 
+/// Verifies: REQ-STATUS-22. Technique: exhaustive. Oracle: the scale's one
+/// table (`Verdict::presentation`).
+///
+/// Every verdict is said on a page and in the JSON as its row of the one
+/// table says it: its mark and its word where the caller may not read the
+/// value, its count in the summary where it is a problem, and its word in
+/// the JSON.
+#[test]
+fn every_verdict_is_said_on_the_pages_by_its_row_of_the_one_table() {
+    for verdict in Verdict::ALL {
+        let mut status = laptop(Tier::Anyone);
+        status.items = vec![item(
+            &SECURITY_CERTIFICATES,
+            "mail.example.org",
+            &read(vec![word("state", "as told")]),
+            verdict,
+        )];
+        let page = category_page(&status, Category::Security, 80);
+        assert!(
+            page.lines().any(|line| line
+                == format!(
+                    "{} Certificate: {}; details for root",
+                    verdict.presentation().mark,
+                    verdict.word()
+                )),
+            "{page}"
+        );
+        let summary = page.lines().nth(1).expect("the summary");
+        let said = if verdict.is_problem() {
+            verdict.counted(1)
+        } else {
+            "All well.".to_owned()
+        };
+        assert!(summary.starts_with(&format!("{said} ")), "{page}");
+        let answer: atomos_json::Value =
+            atomos_json::from_str(&json(&status).expect("the JSON")).expect("JSON");
+        assert_eq!(answer["result"]["items"][0]["verdict"], verdict.word());
+    }
+}
+
 /// Verifies: REQ-STATUS-11, REQ-STATUS-12. Technique: partition. Oracle: specification.
 ///
 /// A build finding's kind is said in decision 0154's words, in the pages

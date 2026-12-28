@@ -13,16 +13,39 @@
 //! (decision 0302's word, `atomos status <category>`); the crate's root
 //! [`Category`](crate::Category) is what a finding is about (decision
 //! 0154): the module's path keeps the two apart.
+//!
+//! How each verdict is said and shown is one table, [`Verdict::presentation`]: its
+//! word, its heading, its count, its [`Colour`] and its mark, which every surface that
+//! shows a verdict -- `atomos status`, the generated Grafana dashboards,
+//! Settings, the seat's notifications, the plane's messages -- reads, and
+//! none writes as a literal of its own (CONTRIBUTING §6b, "One scale of how
+//! something stands"). One column is still missing: the priority a finding
+//! of each verdict is said at in the journal. The priority's type,
+//! `atomos_journal::Priority`, is in a crate that links `atomos-syscall`,
+//! which this leaf beneath `atomos-output` may not reach (decision 0200),
+//! and no crate re-exports another workspace crate's item (§5d rule 11);
+//! the column comes with the block that moves the type into `atomos-error`
+//! (roadmap M7.106; the coordinator, 2026-12-28).
 
 use std::fmt;
 use std::str::FromStr;
 
+use atomos_gettext::Message;
+
+/// The context of every message of the scale's table: "warning" the
+/// verdict, never "warning" a build's finding (decision 0154), to a
+/// translator.
+const CONTEXT: &str = "verdict";
+
 /// How a subject stands, judged: one scale for `atomos status`, the fleet's
 /// Grafana and the Management Plane's mail, numbered as the metric
 /// `atomos_check_state` says it (the research of the dashboards, §3.3:
-/// ok 0, hint 1, warning 2, unknown 3, critical 4), so that the worst of
+/// 0 to 4, unknown 3 and the worst step 4), so that the worst of
 /// several is their `max()`. `Unknown` ranks above `Warning`: what cannot be
-/// confirmed fine is never shown so.
+/// confirmed fine is never shown so. Its words are the coordinator's ruling
+/// C9-b of 2026-12-27 (decision 0302, amended): the research's state 4,
+/// "critical", is [`Verdict::Fault`], so that "critical" is a step of the
+/// [`Severity`](crate::Severity) alone and no word belongs to two scales.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Verdict {
     /// As wanted: within every expectation.
@@ -51,15 +74,65 @@ impl Verdict {
         Self::Fault,
     ];
 
-    /// The word the command line, the JSON and `lshardware` say it with.
+    /// How it is said and shown: the scale's one table, a row a step.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn presentation(self) -> Presentation {
         match self {
-            Self::Fine => "fine",
-            Self::Notice => "notice",
-            Self::Warning => "warning",
-            Self::Unknown => "unknown",
-            Self::Fault => "fault",
+            Self::Fine => Presentation {
+                word: Message::in_context(CONTEXT, "fine"),
+                heading: Message::in_context(CONTEXT, "Normal operation"),
+                counted: Message {
+                    context: Some(CONTEXT),
+                    identifier: "%d fine",
+                    plural: Some("%d fine"),
+                },
+                colour: Colour::Green,
+                mark: ' ',
+            },
+            Self::Notice => Presentation {
+                word: Message::in_context(CONTEXT, "notice"),
+                heading: Message::in_context(CONTEXT, "Recommendations"),
+                counted: Message {
+                    context: Some(CONTEXT),
+                    identifier: "%d notice",
+                    plural: Some("%d notices"),
+                },
+                colour: Colour::Blue,
+                mark: 'i',
+            },
+            Self::Warning => Presentation {
+                word: Message::in_context(CONTEXT, "warning"),
+                heading: Message::in_context(CONTEXT, "Attention required"),
+                counted: Message {
+                    context: Some(CONTEXT),
+                    identifier: "%d warning",
+                    plural: Some("%d warnings"),
+                },
+                colour: Colour::Amber,
+                mark: '!',
+            },
+            Self::Unknown => Presentation {
+                word: Message::in_context(CONTEXT, "unknown"),
+                heading: Message::in_context(CONTEXT, "Not assessable"),
+                counted: Message {
+                    context: Some(CONTEXT),
+                    identifier: "%d unknown",
+                    plural: Some("%d unknown"),
+                },
+                colour: Colour::Grey,
+                mark: '?',
+            },
+            Self::Fault => Presentation {
+                word: Message::in_context(CONTEXT, "fault"),
+                heading: Message::in_context(CONTEXT, "Fault: act now"),
+                counted: Message {
+                    context: Some(CONTEXT),
+                    identifier: "%d fault",
+                    plural: Some("%d faults"),
+                },
+                colour: Colour::Red,
+                mark: 'x',
+            },
         }
     }
 
@@ -89,6 +162,24 @@ impl Verdict {
         }
     }
 
+    /// The word the command line, the JSON and `lshardware` say it with:
+    /// its table's word, in English, which is its message's identifier.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        self.presentation().word.identifier
+    }
+
+    /// `count` of it, in English, as the command line counts it: "1 fault",
+    /// "2 warnings" -- its table's count, its plural chosen by `count`.
+    #[must_use]
+    pub fn counted(self, count: usize) -> String {
+        let form = self
+            .presentation()
+            .counted
+            .english(Some(u64::try_from(count).unwrap_or(u64::MAX)));
+        atomos_gettext::filled(form, &[count.to_string()])
+    }
+
     /// Its value of the metric `atomos_check_state`, 0 to 4.
     #[must_use]
     pub fn state(self) -> u8 {
@@ -107,6 +198,55 @@ impl Verdict {
     pub fn is_problem(self) -> bool {
         matches!(self, Self::Warning | Self::Unknown | Self::Fault)
     }
+}
+
+/// How one verdict is said and shown: a row of the scale's one table
+/// ([`Verdict::presentation`]). Each text is a message of the catalogue's
+/// (`msgctxt` "verdict"), said in English where atomos speaks English -- the
+/// command line, services, the journal, the plane's messages
+/// (D-20261227-1936-3) -- and translated where the desktop, Settings and
+/// the seat, speaks the person's language (decision 0302).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Presentation {
+    /// Its word: the step's name, wherever a verdict is said -- on every
+    /// panel and in every row, a line, a cell or a label.
+    pub word: Message,
+    /// Its heading, a page's headline alone -- a finding's page, Settings'
+    /// top line, the home page -- never a panel or a row (the coordinator,
+    /// 2026-12-27 21:05): the plan's words for the step (the research of
+    /// the dashboards, §3.3, adopted under Q-476), so that a person sees at
+    /// once whether all is well, there are only hints, or something is to
+    /// be done.
+    pub heading: Message,
+    /// How many of a whole are of it: `%d` their count, the plural chosen
+    /// by it.
+    pub counted: Message,
+    /// Its colour, never the only carrier: its word or heading is always
+    /// beside it.
+    pub colour: Colour,
+    /// Its mark: the one ASCII character a line of text begins with, so
+    /// that a verdict is read where no colour is shown -- a space for fine,
+    /// which asks nothing.
+    pub mark: char,
+}
+
+/// The colour a verdict is shown in: one name a step, after the research of
+/// the dashboards (§3.3), which each surface draws in its own palette --
+/// Grafana's named colours, the terminal's, the desktop's. Colour never
+/// carries a verdict alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Colour {
+    /// [`Verdict::Fine`]'s.
+    Green,
+    /// [`Verdict::Notice`]'s.
+    Blue,
+    /// [`Verdict::Warning`]'s.
+    Amber,
+    /// [`Verdict::Unknown`]'s: never green, since what cannot be confirmed
+    /// fine is never shown so.
+    Grey,
+    /// [`Verdict::Fault`]'s.
+    Red,
 }
 
 /// A group of a machine's status, in the order the first page of
@@ -229,7 +369,74 @@ impl FromStr for Category {
 
 #[cfg(test)]
 mod tests {
-    use super::{Category, Unlisted, Verdict};
+    use super::{Category, Colour, Unlisted, Verdict};
+
+    /// Verifies: REQ-STATUS-22. Technique: exhaustive. Oracle: specification
+    /// (the coordinator's ruling C9-b of 2026-12-27; the research of the
+    /// dashboards, §3.3, its headings and colours).
+    ///
+    /// The scale's one table, row for row: each step's word, heading and
+    /// colour, every message in the context "verdict"; the word the command
+    /// line says is the word's message; and no two steps share a word, a
+    /// heading or a colour.
+    #[test]
+    fn each_verdict_is_said_by_its_row_of_the_one_table() {
+        assert_eq!(
+            Verdict::ALL.map(|verdict| {
+                let row = verdict.presentation();
+                (
+                    row.word.identifier,
+                    row.heading.identifier,
+                    row.colour,
+                    row.mark,
+                )
+            }),
+            [
+                ("fine", "Normal operation", Colour::Green, ' '),
+                ("notice", "Recommendations", Colour::Blue, 'i'),
+                ("warning", "Attention required", Colour::Amber, '!'),
+                ("unknown", "Not assessable", Colour::Grey, '?'),
+                ("fault", "Fault: act now", Colour::Red, 'x')
+            ]
+        );
+        for verdict in Verdict::ALL {
+            let row = verdict.presentation();
+            assert_eq!(verdict.word(), row.word.identifier);
+            for message in [row.word, row.heading, row.counted] {
+                assert_eq!(message.context, Some("verdict"));
+            }
+            assert_eq!(row.word.plural, None);
+            assert_eq!(row.heading.plural, None);
+            assert!(row.mark.is_ascii());
+            for other in Verdict::ALL.into_iter().filter(|other| *other != verdict) {
+                let theirs = other.presentation();
+                assert_ne!(theirs.word, row.word);
+                assert_ne!(theirs.heading, row.heading);
+                assert_ne!(theirs.colour, row.colour);
+                assert_ne!(theirs.mark, row.mark);
+            }
+        }
+    }
+
+    /// Verifies: REQ-STATUS-22. Technique: exhaustive, boundary. Oracle:
+    /// specification (English's two forms, `ngettext`'s choice).
+    ///
+    /// A count of each step in English: the singular for one alone, its
+    /// count written in its place.
+    #[test]
+    fn a_verdict_is_counted_in_its_table_s_words() {
+        assert_eq!(
+            Verdict::ALL.map(|verdict| [0, 1, 2].map(|count| verdict.counted(count))),
+            [
+                ["0 fine", "1 fine", "2 fine"],
+                ["0 notices", "1 notice", "2 notices"],
+                ["0 warnings", "1 warning", "2 warnings"],
+                ["0 unknown", "1 unknown", "2 unknown"],
+                ["0 faults", "1 fault", "2 faults"]
+            ]
+        );
+        assert_eq!(Verdict::Fault.counted(1_000_000), "1000000 faults");
+    }
 
     /// Verifies: REQ-STATUS-1. Technique: exhaustive. Oracle: specification.
     ///

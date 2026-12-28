@@ -6,13 +6,20 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts and categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of"
+description = "The shape of the catalogue of findings and of runtime checks, the one severity, and the verdicts, the one table each is said and shown by, and the categories a machine's status is said in (§6a, decisions 0154 and 0302): the leaf beneath atomos-output every diagnostic is said as an entry of"
 
 [package.metadata.atomos]
 domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"
+
+[dependencies]
+# The one message type (CONTRIBUTING §5d rule 28) each verdict's word,
+# heading and count are named by, translated where Settings and the seat
+# speak the person's language, and its printf filler, which writes a count
+# in English: a leaf, beneath atomos-output as this crate is.
+atomos-gettext = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

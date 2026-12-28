@@ -1,12 +1,12 @@
 store, by its report to workstation                                                                atomos 20261216t0200z
-4 faults, 2 warnings, 1 item unknown                                                 read 2026-12-26 14:02 UTC as anyone
+4 faults, 2 warnings, 1 unknown                                                      read 2026-12-26 14:02 UTC as anyone
 
 x Health       failed units 1 (+1 more)                                                             atomos status health
 x Storage      Pool tank: state degraded, used 83 %, disks faulted 1                     atomos status storage.pool.tank
-x Backup       Backup: a fault; details for root                                               run0 atomos status backup
+x Backup       Backup: fault; details for root                                                 run0 atomos status backup
 ? Hardware     unknown                                                                            atomos status hardware
 ! Update       offered 20261223t0130z, taken no                                                     atomos status update
-! Security     Certificate: a warning; details for root                                      run0 atomos status security
+! Security     Certificate: warning; details for root                                        run0 atomos status security
 
   Machine      role file and database server
   Image        version 20261216t0200z, secure boot on

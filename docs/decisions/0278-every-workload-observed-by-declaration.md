@@ -216,7 +216,13 @@ The dashboard follows the page skeleton every atomos page has
 judged, the history, the detail, the links. Each section is present only
 where its producer exists (Q-461) and never empty: a query without data
 shows "not assessable since ..." with its producer named, and is never
-hidden (grafana-dashboards §4.3).
+hidden (grafana-dashboards §4.3). **Amended 2026-12-27** (block
+verdictwords; the coordinator's ruling C9-b and his ruling of 21:05 the
+same day): it says the verdict's word, "unknown", as `atomos status` does,
+and the verdict section shows each verdict by its word in its colour --
+one word for a state on every panel and row -- both from the verdicts' one table
+([decision 0302](0302-what-a-machine-says-of-itself.md), amended the same
+day).
 
 | Section | Source, labelled `workload` by | Present when |
 | --- | --- | --- |
