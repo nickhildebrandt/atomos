@@ -25,6 +25,10 @@ mod consoles;
 // M5.244): a seam of its own.
 #[path = "audit/taken_by_name.rs"]
 mod taken_by_name;
+// The rule of the firmware (roadmap M24.15): a seam of its own, its tree
+// merged as Debian's is.
+#[path = "audit/firmware.rs"]
+mod firmware;
 
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
@@ -1740,6 +1744,39 @@ fn what_is_laid_after_the_audit_answers_the_rules_a_path_answers_by_itself() {
     // asked it of the whole tree.
     let unlaid = accounted("etc/ld.so.cache", Entry::file("cache", 0o666));
     assert!(audit::laid_after_fits(&unlaid, &laid(&["etc/.updated"])).is_ok());
+}
+
+/// An empty tree whose `/lib` is `/usr/lib`, as every merged Debian's is:
+/// laid as the base's packages lay it, past the tree's checked writers,
+/// which leave a link above systemd's directories to the package manager.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn merged_usr() -> Rootfs {
+    let mut tree = Rootfs::new();
+    tree.undergo(&[], vec![("lib".to_owned(), Entry::symlink("usr/lib"))])
+        .expect("/lib");
+    tree
+}
+
+/// The link `link` to `target` laid in `tree` as the package manager, or
+/// the presets it runs, lays one in systemd's directories: past the
+/// tree's checked writers, which leave those directories to the unit
+/// builder.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn unit_link(tree: &mut Rootfs, link: &str, target: &str) {
+    tree.undergo(
+        &[],
+        vec![(
+            link.trim_start_matches('/').to_owned(),
+            Entry::symlink(target),
+        )],
+    )
+    .expect("linked as a package's presets link");
 }
 
 /// A tree of these unit files and drop-ins, each at its path under the

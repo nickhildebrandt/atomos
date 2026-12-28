@@ -1137,12 +1137,13 @@ mod tests {
 
     use super::{Line, Loaded, Manager, Section, workload_tasking};
 
-    /// Lay `entry` at `path` of `image` as a package lays its units.
+    /// Lay `entry` at `path` of `image` as a package lays its units: for
+    /// the tests of the units' readers beside these too.
     #[expect(
         clippy::disallowed_methods,
         reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
     )]
-    fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
+    pub(super) fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
         image
             .undergo(&[], vec![(path.trim_start_matches('/').to_owned(), entry)])
             .expect("a unit's path");
