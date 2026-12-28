@@ -52,7 +52,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use atomos_cargo::manifest::{self, Fact};
+use atomos_cargo_workspace::manifest::{self, Fact};
 use atomos_conformance::Tree;
 use atomos_conformance::manifests::toml_of;
 
@@ -251,7 +251,7 @@ impl Built {
 
 /// Every program the manifests of `tree` build, and the tools the release
 /// is made with: each manifest read by the workspace's one reader of
-/// Cargo's files (`atomos_cargo::manifest`), the one the table of programs
+/// Cargo's files (`atomos_cargo_workspace::manifest`), the one the table of programs
 /// is derived with, so that the two cannot read a package's name, its
 /// programs or its `host` apart.
 fn built(tree: &Tree) -> Result<Built, Unread> {

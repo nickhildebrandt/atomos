@@ -399,7 +399,7 @@ pub struct PinChange<'a> {
     pub manifests: &'a [(String, String)],
     /// Each package the locks pin otherwise after it than before --
     /// `Cargo.lock: -name version` for one no longer pinned, `+name
-    /// version` for one pinned anew, as `atomos-cargo` reads a lock -- or
+    /// version` for one pinned anew, as `atomos-cargo-workspace` reads a lock -- or
     /// the lock's path and why it could not be read.
     pub repinned: &'a [String],
 }
