@@ -375,6 +375,8 @@ fn a_call_made_of_the_compositor_is_let_go_and_what_follows_is_read() {
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
+    // Let through by the bus's policy, which names its interface: a call
+    // it denied would be dropped unsaid, and the pause read all the same.
     stand_in.say(Say::Call);
     // Behind it on the same connection, so read after it: once this is
     // read, the call was taken.

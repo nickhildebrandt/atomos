@@ -34,20 +34,27 @@ use super::devices::FakeDevices;
 pub(crate) use atomos_testkit::bus::Bus;
 
 /// The system bus logind is on, of the test's own: logind's name its
-/// policy's alone, as on a machine -- and calls of `org.example`, of no
-/// interface the compositor serves, let through to it, for the test that
-/// sends it one to see it let go.
+/// policy's alone, as on a machine -- and calls of [`UNSERVED`] let through
+/// to the compositor, for the test that sends it one to see it let go. A
+/// system bus drops a call its policy denies where no reply is waited for,
+/// without a word to anybody: the rule names the very interface the call
+/// is made of, or the call never comes.
 pub(crate) fn system_bus() -> Bus {
     Bus::configured(
         "compositor-logind",
         atomos_testkit::bus::Configuration::system()
             .owning(logind::LOGIND)
-            .policy(
+            .policy(&format!(
                 "<busconfig><policy context=\"default\">\
-                 <allow send_interface=\"org.example\"/></policy></busconfig>",
-            ),
+                 <allow send_interface=\"{}\"/></policy></busconfig>",
+                UNSERVED.word()
+            )),
     )
 }
+
+/// The interface of the call the test's logind makes of the compositor
+/// ([`Say::Call`]): one of no method the compositor serves.
+const UNSERVED: ReverseDomainName = atomos_namespace::name!("Test");
 
 /// [`system_bus`] with room for a flood of more than the compositor's
 /// connection keeps while a call waits: eight times
@@ -338,7 +345,7 @@ impl LogindStandIn {
                     .expect("a signal"),
             ),
             Say::Call => Message::method_call(SESSION, "Hello")
-                .and_then(|call| call.with_interface(atomos_namespace::name!("Test")))
+                .and_then(|call| call.with_interface(UNSERVED))
                 .and_then(|call| call.with_destination(to))
                 .map(|call| call.with_flags(atomos_dbus::message::Flags::NO_REPLY_EXPECTED))
                 .expect("a call"),
