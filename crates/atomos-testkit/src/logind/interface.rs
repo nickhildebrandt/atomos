@@ -162,6 +162,12 @@ pub const INTERFACE: &[Member] = &[
     },
     Member::Method {
         interface: SESSION.word(),
+        name: "ReleaseControl",
+        input: "",
+        output: "",
+    },
+    Member::Method {
+        interface: SESSION.word(),
         name: "TakeDevice",
         input: "uu",
         output: "hb",
