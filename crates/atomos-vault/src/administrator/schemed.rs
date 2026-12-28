@@ -8,11 +8,35 @@
 //! whom, is its own to say, and a scheme added -- a second signature beside
 //! the first, as the signature standard's phase 2 adds one -- is a variant
 //! more here, read as the others are.
+//!
+//! A signed statement can be held apart from its signatures before any
+//! line of it is read ([`Schemed::separated`]): its signatures begin at the
+//! first line that begins as a signature's does, [`MARK`], which no line of
+//! a statement atomos writes begins with, and they are bounded by a length
+//! of their own. What is checked is then the statement's raw bytes, and a
+//! reader of its lines is given only bytes a signature held over -- the
+//! order verify, then parse, in which an update's manifest is read
+//! (REQ-SIGN-215). A statement altered to hold such a line earlier is split
+//! there, and the signature then holds over nothing that was signed.
 
 use super::{Error, Signature};
 
 /// The line a signature's armour ends with.
 const ARMOUR_ENDS: &str = "-----END SSH SIGNATURE-----\n";
+
+/// What the line that begins a signature begins with, its scheme after it:
+/// the mark a statement's signatures are split off by.
+pub const MARK: &str = "signature ";
+
+/// A signed statement's bytes and the signatures after them, held apart by
+/// [`Schemed::separated`]: the statement as raw bytes, no line of it read.
+#[derive(Debug, Clone)]
+pub struct Separated<'a> {
+    /// Everything before the first signature: what the signatures are over.
+    pub statement: &'a [u8],
+    /// The signatures, in the order written: none where nothing begins one.
+    pub signatures: Vec<Schemed>,
+}
 
 /// One signature of a statement, of its scheme.
 #[derive(Debug, Clone)]
@@ -44,7 +68,7 @@ impl Schemed {
         while !text.is_empty() {
             let refused = || Malformed::Line { line: number };
             let (heading, rest) = text.split_once('\n').ok_or_else(refused)?;
-            let scheme = heading.strip_prefix("signature ").ok_or_else(refused)?;
+            let scheme = heading.strip_prefix(MARK).ok_or_else(refused)?;
             let ends = rest
                 .find(ARMOUR_ENDS)
                 .map(|at| at + ARMOUR_ENDS.len())
@@ -61,13 +85,52 @@ impl Schemed {
         }
         Ok(signatures)
     }
+
+    /// The statement `bytes` hold apart from the signatures after it, which
+    /// begin at the first line that begins with [`MARK`] and are at most
+    /// `largest` bytes: a split by that mark alone, which reads no line of
+    /// the statement, so that its signatures are checked over its raw bytes
+    /// before anything parses them. Bytes in which no line begins a
+    /// signature are a statement with none.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Long`] for signatures longer than `largest`,
+    /// [`Malformed::Text`] for ones that are not text, and what [`read`]
+    /// refuses of them.
+    ///
+    /// [`read`]: Self::read
+    pub fn separated(bytes: &[u8], largest: usize) -> Result<Separated<'_>, Malformed> {
+        let mark = MARK.as_bytes();
+        let begins = if bytes.starts_with(mark) {
+            0
+        } else {
+            bytes
+                .windows(mark.len() + 1)
+                .position(|window| window.first() == Some(&b'\n') && window.ends_with(mark))
+                .map_or(bytes.len(), |at| at + 1)
+        };
+        let (statement, signatures) = bytes.split_at(begins);
+        if signatures.len() > largest {
+            return Err(Malformed::Long {
+                bytes: signatures.len(),
+                largest,
+            });
+        }
+        let first = statement.split(|byte| *byte == b'\n').count();
+        let text = std::str::from_utf8(signatures).map_err(|_| Malformed::Text { line: first })?;
+        Ok(Separated {
+            statement,
+            signatures: Self::read(text, first)?,
+        })
+    }
 }
 
 impl std::fmt::Display for Schemed {
     /// Its line, then its armour.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Ed25519(signature) => writeln!(formatter, "signature ed25519\n{signature}"),
+            Self::Ed25519(signature) => writeln!(formatter, "{MARK}ed25519\n{signature}"),
         }
     }
 }
@@ -89,6 +152,20 @@ pub enum Malformed {
     #[error("line {line} names a scheme of signing atomos does not know")]
     Scheme {
         /// Its number, from one.
+        line: usize,
+    },
+    /// Signatures longer than their bound, which nothing reads.
+    #[error("the signatures are {bytes} bytes, and are read only up to {largest}")]
+    Long {
+        /// How long they are.
+        bytes: usize,
+        /// Their bound.
+        largest: usize,
+    },
+    /// Signatures that are not text.
+    #[error("the signatures from line {line} on are not text")]
+    Text {
+        /// The line they begin on, from one.
         line: usize,
     },
 }
@@ -116,6 +193,62 @@ mod tests {
             panic!("two signatures");
         };
         first.verify("atomos-test", b"one").expect("over its text");
+    }
+
+    /// Verifies: REQ-SIGN-215. Technique: partition, boundary. Oracle: specification.
+    /// A statement is held apart from its signatures by the first line that
+    /// begins one, none of its own lines read -- bytes of any kind -- and the
+    /// signatures within their bound alone are read.
+    #[test]
+    fn a_statement_is_held_apart_from_its_signatures_by_the_mark_alone() {
+        let statement: &[u8] = b"lines\n\xffof any bytes\n";
+        let one = signed("one");
+        let bytes = [statement, one.as_bytes()].concat();
+        let separated = Schemed::separated(&bytes, one.len()).expect("held apart");
+        assert_eq!(separated.statement, statement);
+        assert_eq!(separated.signatures.len(), 1);
+        // A byte past the bound: refused, none of them read.
+        match Schemed::separated(&bytes, one.len() - 1) {
+            Err(Malformed::Long { bytes, largest }) => {
+                assert_eq!((bytes, largest), (one.len(), one.len() - 1));
+            }
+            other => panic!("read as {other:?}"),
+        }
+        // No line that begins a signature: a statement of every byte, and
+        // none; a mark within a line begins none.
+        for unsigned in [statement, b"a signature ed25519\n".as_slice()] {
+            let separated = Schemed::separated(unsigned, 0).expect("none");
+            assert_eq!(separated.statement, unsigned);
+            assert!(separated.signatures.is_empty());
+        }
+        // The first line that begins one, the very first too.
+        let first = Schemed::separated(one.as_bytes(), one.len()).expect("held apart");
+        assert_eq!(first.statement, b"");
+        assert_eq!(first.signatures.len(), 1);
+        // Signatures that are not text, refused at the line they begin on.
+        let broken = [bytes.as_slice(), b"\xff"].concat();
+        match Schemed::separated(&broken, broken.len()) {
+            Err(error @ Malformed::Text { line: 3 }) => {
+                let said = atomos_error::said(&error);
+                assert!(said.contains("line 3"), "{said}");
+            }
+            other => panic!("read as {other:?}"),
+        }
+        // What follows them is read as they are: refused at its line.
+        let after = format!("{one}something else\n");
+        let lines = one.lines().count();
+        assert!(matches!(
+            Schemed::separated(after.as_bytes(), after.len()),
+            Err(Malformed::Line { line }) if line == lines + 1
+        ));
+        let said = atomos_error::said(&Malformed::Long {
+            bytes: 9,
+            largest: 8,
+        });
+        assert_eq!(
+            said,
+            "the signatures are 9 bytes, and are read only up to 8"
+        );
     }
 
     #[test]
