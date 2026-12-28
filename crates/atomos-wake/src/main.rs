@@ -31,14 +31,16 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    loop {
-        if let Err(error) = broker.serve_once(journal) {
+    let mut systemd = atomos_journal::notify::Systemd::of_the_process();
+    // It serves until its socket fails, which is said, and is a failure.
+    broker
+        .serve(&mut systemd, journal, None)
+        .unwrap_or_else(|error| {
             say(
                 journal,
                 Priority::Error,
                 format_args!("the broker could not wait for its socket: {}", said(&error)),
             );
-            return std::process::ExitCode::FAILURE;
-        }
-    }
+        });
+    std::process::ExitCode::FAILURE
 }
