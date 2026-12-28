@@ -68,13 +68,77 @@ pub const UNENTERED: &str = "could not be started under the round's conditions";
 /// is never given (the module's documentation says why).
 pub const JOBSERVER: [&str; 3] = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"];
 
-/// The variables cargo sets for a test program it runs that a test reads:
-/// its crate's directory and name. Beside them, it gives the variables of
-/// its configuration and the loader's path of its build's scripts, which
-/// the runner hands on as cargo gives them, with what the stage and the
-/// driver placed for every test ([`crate::admission::placed`]), each by a
-/// name of [`crate::admission::placed_names`].
-pub const CARGO_TOLD: [&str; 2] = ["CARGO_MANIFEST_DIR", "CARGO_PKG_NAME"];
+/// The variables cargo sets for every program it runs of its package
+/// (The Cargo Book, "Environment variables", "Environment variables Cargo
+/// sets for crates"): its manifest's directory and file, and each field of
+/// its package ([`told`]). Beside them, it gives the variables of its
+/// configuration, the loader's path of its build and what the package's
+/// build script set (`cargo::rustc-env`), which the runner hands on as
+/// cargo gives them, with what the stage and the driver placed for every
+/// test ([`crate::admission::as_cargo_runs`]), and a process of the
+/// driver's on the way hands on by name ([`crate::admission::handed_on`]).
+pub const CARGO_TOLD: [&str; 16] = [
+    "CARGO_MANIFEST_DIR",
+    "CARGO_MANIFEST_PATH",
+    "CARGO_PKG_VERSION",
+    "CARGO_PKG_VERSION_MAJOR",
+    "CARGO_PKG_VERSION_MINOR",
+    "CARGO_PKG_VERSION_PATCH",
+    "CARGO_PKG_VERSION_PRE",
+    "CARGO_PKG_AUTHORS",
+    "CARGO_PKG_NAME",
+    "CARGO_PKG_DESCRIPTION",
+    "CARGO_PKG_HOMEPAGE",
+    "CARGO_PKG_REPOSITORY",
+    "CARGO_PKG_LICENSE",
+    "CARGO_PKG_LICENSE_FILE",
+    "CARGO_PKG_RUST_VERSION",
+    "CARGO_PKG_README",
+];
+
+/// What cargo tells a program it runs of `package`, as `cargo metadata`
+/// says the package, each by its name in [`CARGO_TOLD`]: the manifest's
+/// directory and file; the version whole and in its parts -- the
+/// pre-release after the first `-` of what comes before a `+`, the build's
+/// metadata in none of them, as the semantic version's grammar parts them;
+/// the authors joined by `:`; and each other field as written, empty where
+/// the manifest gives none, as cargo gives it empty.
+#[must_use]
+pub fn told(package: &crate::deps::metadata::Package) -> [(&'static str, OsString); 16] {
+    let manifest = std::path::Path::new(&package.manifest_path);
+    let directory = manifest
+        .parent()
+        .map_or_else(OsString::new, |directory| directory.as_os_str().to_owned());
+    let core = package
+        .version
+        .split_once('+')
+        .map_or(package.version.as_str(), |(core, _)| core);
+    let (numbers, pre) = core.split_once('-').unwrap_or((core, ""));
+    let mut parts = numbers.splitn(3, '.');
+    let [major, minor, patch] = [parts.next(), parts.next(), parts.next()]
+        .map(|part| OsString::from(part.unwrap_or_default()));
+    let field = |value: &Option<String>| OsString::from(value.as_deref().unwrap_or_default());
+    let values = [
+        directory,
+        manifest.as_os_str().to_owned(),
+        OsString::from(&package.version),
+        major,
+        minor,
+        patch,
+        OsString::from(pre),
+        OsString::from(package.authors.join(":")),
+        OsString::from(&package.name),
+        field(&package.description),
+        field(&package.homepage),
+        field(&package.repository),
+        field(&package.license),
+        field(&package.license_file),
+        field(&package.rust_version),
+        field(&package.readme),
+    ];
+    let mut names = CARGO_TOLD.into_iter();
+    values.map(|value| (names.next().unwrap_or_default(), value))
+}
 
 /// Why a program could not be started under its round's conditions.
 #[derive(Debug, thiserror::Error)]
@@ -272,14 +336,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     // loader's path and the project's own -- what was placed, the
     // sysroot's among them -- off what the driver's own program was started
     // with.
-    for name in CARGO_TOLD
-        .into_iter()
-        .chain(crate::admission::placed_names())
-    {
-        if let Some(value) = std::env::var_os(name) {
-            becoming = becoming.env(name, value);
-        }
-    }
+    becoming = crate::admission::handed_on(becoming);
     // The kernel's refusal names no file: the line names the program.
     let refused = becoming.replace_this_process();
     output.error(&format!(
