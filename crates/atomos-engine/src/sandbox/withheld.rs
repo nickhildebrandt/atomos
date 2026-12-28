@@ -20,8 +20,15 @@ pub(super) const USER_NAMESPACES: &str = "/proc/sys/user/max_user_namespaces";
 /// sandbox's own mounts and namespaces (`CAP_SYS_ADMIN`), its empty network,
 /// the kernel's modules, raw devices, the clock, a reboot, BPF and
 /// performance counters, a security module's policy -- the set the `AppArmor`
-/// profile `atomos-sandboxed` denies too -- and `CAP_SYS_RESOURCE`, which
-/// would raise the limit [`USER_NAMESPACES`] sets.
+/// profile `atomos-sandboxed` denies too -- `CAP_SYS_RESOURCE`, which
+/// would raise the limit [`USER_NAMESPACES`] sets, and `CAP_SYS_PTRACE`,
+/// without which no program opens the memory, the descriptors or the root
+/// of the process that starts them through proc(5) -- it is not dumpable
+/// -- which in a recipe's build answers for the machine with the build's
+/// descriptors and a thread outside the programs' Landlock domain
+/// (sandbox-security.md, R20); `ptrace` itself no program has (the deny
+/// filter). Its own reads and writes of the programs need none: they are
+/// its user's, dumpable, and hold no capability it lacks.
 const WITHHELD: atomos_syscall::thread::CapabilitySet =
     atomos_syscall::thread::CapabilitySet::SYS_ADMIN
         .union(atomos_syscall::thread::CapabilitySet::NET_ADMIN)
@@ -34,7 +41,8 @@ const WITHHELD: atomos_syscall::thread::CapabilitySet =
         .union(atomos_syscall::thread::CapabilitySet::PERFMON)
         .union(atomos_syscall::thread::CapabilitySet::MAC_ADMIN)
         .union(atomos_syscall::thread::CapabilitySet::MAC_OVERRIDE)
-        .union(atomos_syscall::thread::CapabilitySet::SYS_RESOURCE);
+        .union(atomos_syscall::thread::CapabilitySet::SYS_RESOURCE)
+        .union(atomos_syscall::thread::CapabilitySet::SYS_PTRACE);
 
 /// What the namespace's root could do and the programs may not, taken away
 /// for good before the first of them starts (sandbox-security.md, R6), each

@@ -70,13 +70,13 @@ build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-fa
    pin), and kept with the downloads; then one recipe built in the
    recipe's sandbox ([sandbox](../build/sandbox.md), roadmap M24.6),
    through the build facility's door and under its grant: the environment
-   its read-only root, the tarball its one source in `/build`, fixed
+   its read-only root, the tarball its one source in `/source`, fixed
    commands and no shell -- unpack, `configure` (its run state in `zed`'s
-   runtime directory, below), `make`, `make install-strip DESTDIR=/out`,
+   runtime directory, below), `make`, `make install-strip DESTDIR=/destination`,
    `strip --strip-debug` of the two modules taken from the build tree into
-   `/out/modules` -- never through `modules_install`, whose signing with a
-   key that is not there fails and goes on. Only `/out` leaves the sandbox,
-   and the build directory goes with it. The results are kept under the
+   `/destination/modules` -- never through `modules_install`, whose signing with a
+   key that is not there fails and goes on. Only `/destination` leaves the
+   sandbox, and the source directory goes with it. The results are kept under the
    key.
 5. **Outside the sandbox**: each module signed with the db key, in the
    kernel's own format (PKCS #7, the module's SHA-256, RSA), the step's
