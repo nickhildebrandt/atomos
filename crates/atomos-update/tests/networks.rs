@@ -270,7 +270,7 @@ fn a_network_brought_up_or_coming_up_is_no_fault() {
     assert_eq!(code, 0, "{journal}");
     assert!(
         journal.contains(
-            "<6>[update-network-up] NetworkManager is bringing up uplink's profile on its card \
+            "<6>[update-network-coming-up] NetworkManager is bringing up uplink's profile on its card \
              (state 70)"
         ),
         "{journal}"

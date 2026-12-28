@@ -678,6 +678,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`admitted-by-its-moment`](#admitted-by-its-moment) | `atomos-update` | The version that runs passes by its own moment |
 | [`marked-good-record-unread`](#marked-good-record-unread) | `atomos-update` | The record of the last version marked good could not be read |
 | [`marked-good-recorded`](#marked-good-recorded) | `atomos-update` | The version that runs is recorded as the last marked good |
+| [`marked-good-asked`](#marked-good-asked) | `atomos-update` | The version that runs is to be recorded as the last marked good |
 | [`marked-good-not-recorded`](#marked-good-not-recorded) | `atomos-update` | The version that runs is not recorded as the last marked good |
 | [`brake-unread`](#brake-unread) | `atomos-update` | What the velocity brake counts could not be read |
 | [`brake-ledger-put-aside`](#brake-ledger-put-aside) | `atomos-update` | The velocity brake's ledger was put aside |
@@ -734,7 +735,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`update-brake-ledger-not-kept`](#update-brake-ledger-not-kept) | `atomos-update` | The velocity brake's ledger could not be kept |
 | [`update-networks-misasked`](#update-networks-misasked) | `atomos-update` | The boot's check of the version's networks was asked wrongly |
 | [`update-networks-unasked`](#update-networks-unasked) | `atomos-update` | NetworkManager could not be asked for the version's networks, and the boot's check fails |
-| [`update-network-up`](#update-network-up) | `atomos-update` | A network of the version is brought up, or being brought up, on its card |
+| [`update-network-up`](#update-network-up) | `atomos-update` | A network of the version is brought up on its card |
+| [`update-network-coming-up`](#update-network-coming-up) | `atomos-update` | A network of the version is being brought up on its card |
 | [`update-network-faulted`](#update-network-faulted) | `atomos-update` | A network of the version is not brought up, a fault of the version or its configuration |
 | [`update-network-absent`](#update-network-absent) | `atomos-update` | A network the machine is administered or updated on has no card here |
 | [`update-network-unreached`](#update-network-unreached) | `atomos-update` | A network of the version is not up for a reason of the network's |
@@ -8835,6 +8837,18 @@ The version that runs, marked good, is recorded in the TPM beside the minimum as
 
 Nothing.
 
+## marked-good-asked
+
+**The version that runs is to be recorded as the last marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a4ff3e6d45684ae88dcdf3247c102108`
+
+### What it says
+
+The version that runs, marked good, is asked to be recorded in the TPM beside the minimum as the last version this machine marked good: the record is written after this entry, and an entry of marked-good-recorded says it once it is read back. The entry names the version.
+
+### What to do
+
+Nothing.
+
 ## marked-good-not-recorded
 
 **The version that runs is not recorded as the last marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b6d76b4b42af4208b7074c4d2b28cb92`
@@ -9509,11 +9523,23 @@ Read NetworkManager's entries and the bus's just before this one: a NetworkManag
 
 ## update-network-up
 
-**A network of the version is brought up, or being brought up, on its card.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ef90bfbd72ba4b078b11219746a8c752`
+**A network of the version is brought up on its card.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ef90bfbd72ba4b078b11219746a8c752`
 
 ### What it says
 
-The boot's check of the version's own networks found NetworkManager bringing up the network's profile on its card, or finished: the entry says which, and the state NetworkManager says where it has not finished within the check's patience -- waiting for an answer on the network, no fault of the version's.
+The boot's check of the version's own networks found NetworkManager finished bringing up the network's profile on its card.
+
+### What to do
+
+Nothing.
+
+## update-network-coming-up
+
+**A network of the version is being brought up on its card.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=82be67159fb64d3a82f6d2d393bb9e75`
+
+### What it says
+
+The boot's check of the version's own networks found NetworkManager bringing up the network's profile on its card, not finished within the check's patience -- the entry says the state NetworkManager says --: waiting for an answer on the network, no fault of the version's.
 
 ### What to do
 

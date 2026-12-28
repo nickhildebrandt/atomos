@@ -5483,6 +5483,14 @@ The version that runs, marked good, is recorded in the TPM beside the minimum as
 
 What to do: Nothing.
 
+-- a4ff3e6d45684ae88dcdf3247c102108
+Subject: The version that runs is to be recorded as the last marked good
+Defined-By: atomos
+
+The version that runs, marked good, is asked to be recorded in the TPM beside the minimum as the last version this machine marked good: the record is written after this entry, and an entry of marked-good-recorded says it once it is read back. The entry names the version.
+
+What to do: Nothing.
+
 -- b6d76b4b42af4208b7074c4d2b28cb92
 Subject: The version that runs is not recorded as the last marked good
 Defined-By: atomos
@@ -5932,10 +5940,18 @@ The boot's check of the version's own networks asks NetworkManager on the system
 What to do: Read NetworkManager's entries and the bus's just before this one: a NetworkManager that did not start is the version's fault, as the check judges it.
 
 -- ef90bfbd72ba4b078b11219746a8c752
-Subject: A network of the version is brought up, or being brought up, on its card
+Subject: A network of the version is brought up on its card
 Defined-By: atomos
 
-The boot's check of the version's own networks found NetworkManager bringing up the network's profile on its card, or finished: the entry says which, and the state NetworkManager says where it has not finished within the check's patience -- waiting for an answer on the network, no fault of the version's.
+The boot's check of the version's own networks found NetworkManager finished bringing up the network's profile on its card.
+
+What to do: Nothing.
+
+-- 82be67159fb64d3a82f6d2d393bb9e75
+Subject: A network of the version is being brought up on its card
+Defined-By: atomos
+
+The boot's check of the version's own networks found NetworkManager bringing up the network's profile on its card, not finished within the check's patience -- the entry says the state NetworkManager says --: waiting for an answer on the network, no fault of the version's.
 
 What to do: Nothing.
 

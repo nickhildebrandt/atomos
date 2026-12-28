@@ -64,8 +64,9 @@ use atomos_dbus::specified::BUS;
 use atomos_dbus::value::Value;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::update::{
-    UPDATE_NETWORK_ABSENT, UPDATE_NETWORK_FAULTED, UPDATE_NETWORK_UNREACHED, UPDATE_NETWORK_UP,
-    UPDATE_NETWORKS_CHECK_FAILED, UPDATE_NETWORKS_MISASKED, UPDATE_NETWORKS_UNASKED,
+    UPDATE_NETWORK_ABSENT, UPDATE_NETWORK_COMING_UP, UPDATE_NETWORK_FAULTED,
+    UPDATE_NETWORK_UNREACHED, UPDATE_NETWORK_UP, UPDATE_NETWORKS_CHECK_FAILED,
+    UPDATE_NETWORKS_MISASKED, UPDATE_NETWORKS_UNASKED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -690,7 +691,7 @@ fn said(
         ),
         Found::Activating(state) => (
             Priority::Info,
-            &UPDATE_NETWORK_UP,
+            &UPDATE_NETWORK_COMING_UP,
             format!(
                 "NetworkManager is bringing up {network}'s profile on its card (state \
                  {state}) and has not finished within {within} s -- waiting for an answer on \

@@ -1506,7 +1506,7 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
     match machine.record_next(built, recorded) {
         Ok(true) => say(
             Priority::Info,
-            &update::MARKED_GOOD_RECORDED,
+            &update::MARKED_GOOD_ASKED,
             format_args!(
                 "{running} is to be written into this machine's TPM as the last version marked \
                  good"

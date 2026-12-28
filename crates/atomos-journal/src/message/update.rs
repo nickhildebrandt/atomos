@@ -418,6 +418,21 @@ messages! {
         finding: None,
     };
 
+    /// The version that runs, marked good, is to be recorded as the last
+    /// version marked good.
+    MARKED_GOOD_ASKED = Message {
+        id: 0xa4ff_3e6d_4568_4ae8_8dcd_f324_7c10_2108,
+        name: "marked-good-asked",
+        subject: "The version that runs is to be recorded as the last marked good",
+        explanation: "The version that runs, marked good, is asked to be recorded in the \
+                      TPM beside the minimum as the last version this machine marked good: \
+                      the record is written after this entry, and an entry of \
+                      marked-good-recorded says it once it is read back. The entry names \
+                      the version.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// The version that runs is not recorded as the last version marked good.
     MARKED_GOOD_NOT_RECORDED = Message {
         id: 0xb6d7_6b4b_42af_4208_b707_4c4d_2b28_cb92,
@@ -1214,17 +1229,27 @@ messages! {
         finding: None,
     };
 
-    /// A network of the version is brought up, or being brought up, on its card.
+    /// A network of the version is brought up on its card.
     UPDATE_NETWORK_UP = Message {
         id: 0xef90_bfbd_72ba_4b07_8b11_2197_46a8_c752,
         name: "update-network-up",
-        subject: "A network of the version is brought up, or being brought up, on its card",
-        explanation: "The boot's check of the version's own networks found \
-                      NetworkManager bringing up the network's profile on \
-                      its card, or finished: the entry says which, and the \
-                      state NetworkManager says where it has not finished \
-                      within the check's patience -- waiting for an answer \
-                      on the network, no fault of the version's.",
+        subject: "A network of the version is brought up on its card",
+        explanation: "The boot's check of the version's own networks found NetworkManager \
+                      finished bringing up the network's profile on its card.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A network of the version is being brought up on its card, not
+    /// finished within the check's patience.
+    UPDATE_NETWORK_COMING_UP = Message {
+        id: 0x82be_6715_9fb6_4d3a_82f6_d2d3_93bb_9e75,
+        name: "update-network-coming-up",
+        subject: "A network of the version is being brought up on its card",
+        explanation: "The boot's check of the version's own networks found NetworkManager \
+                      bringing up the network's profile on its card, not finished within the \
+                      check's patience -- the entry says the state NetworkManager says --: \
+                      waiting for an answer on the network, no fault of the version's.",
         remedy: "Nothing.",
         finding: None,
     };
