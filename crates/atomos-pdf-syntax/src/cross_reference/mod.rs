@@ -703,6 +703,16 @@ impl CrossReference {
         self.rebuilt
     }
 
+    /// The offset the file's last `startxref` names, as the file says it:
+    /// the head of the chain of sections every reader walks, which an
+    /// incremental update's `/Prev` names (section 7.5.6). In a linearised
+    /// file it is the first-page section (Annex F), which no revision of
+    /// [`revisions`](Self::revisions) is counted for.
+    #[must_use]
+    pub fn startxref(&self) -> Option<usize> {
+        last_startxref(self.data())
+    }
+
     /// How many objects the table in force holds.
     #[must_use]
     pub fn len(&self) -> usize {
