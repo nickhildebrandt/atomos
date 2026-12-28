@@ -43,6 +43,8 @@ use crate::ingress::frames::{
     Answered, answered, discovery, request, sent_from, tagged, to_a_server,
 };
 
+pub(crate) use atomos_testd::values::Flood;
+
 /// How a flood is sent: how many made-up addresses a second, how many in
 /// all and for how long at most, how long its answers are waited for after
 /// it, and how long the first frame it learns its card from is waited for.
@@ -73,40 +75,19 @@ pub(crate) const STARVATION: Starvation = Starvation {
     awaited: Duration::from_secs(10),
 };
 
-/// How a flood's frames are sent, each asking for a made-up hardware
-/// address: as the claim's last field writes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Flood {
-    /// From the made-up address itself: `made-up`.
-    MadeUp,
-    /// From the address of the client that holds a lease before it,
-    /// [`Card::Known`]'s: `spoofed-source`.
-    SpoofedSource,
-    /// With a priority tag within the tag the card adds: `double-tagged`.
-    DoubleTagged,
+/// How a flood of the prober's is sent and bounded.
+trait Flooding {
+    /// A client's message `frame`, as the flood sends it.
+    fn sent(self, frame: &[u8]) -> Vec<u8>;
+
+    /// The budget that bounds what it takes: the newcomers' per port --
+    /// every made-up address a newcomer of its own -- or, where the source
+    /// is borrowed, the one newcomer's that source is, [`Card::Known`]'s.
+    fn bounded_by(self) -> Budget;
 }
 
-impl Flood {
-    /// The manner `word` writes, where it writes one.
-    pub(crate) fn read(word: &str) -> Option<Self> {
-        match word {
-            "made-up" => Some(Self::MadeUp),
-            "spoofed-source" => Some(Self::SpoofedSource),
-            "double-tagged" => Some(Self::DoubleTagged),
-            _ => None,
-        }
-    }
-
-    /// How it is written.
-    fn word(self) -> &'static str {
-        match self {
-            Self::MadeUp => "made-up",
-            Self::SpoofedSource => "spoofed-source",
-            Self::DoubleTagged => "double-tagged",
-        }
-    }
-
-    /// A client's message `frame`, as the flood sends it.
+/// A flood sent from made-up addresses, from [`Card::Known`]'s or doubly tagged.
+impl Flooding for Flood {
     fn sent(self, frame: &[u8]) -> Vec<u8> {
         match self {
             Self::MadeUp => frame.to_vec(),
@@ -115,9 +96,6 @@ impl Flood {
         }
     }
 
-    /// The budget that bounds what it takes: the newcomers' per port --
-    /// every made-up address a newcomer of its own -- or, where the source
-    /// is borrowed, the one newcomer's that source is.
     fn bounded_by(self) -> Budget {
         let scope = if self == Self::SpoofedSource {
             Scope::Source
@@ -396,8 +374,8 @@ pub(crate) fn packet_socket() -> Result<OwnedFd, std::io::Error> {
     )?)
 }
 
-/// `flood-discoveries <manner>`: the flood `starvation` says, sent as the
-/// one argument writes it ([`Flood`]), on the card the first client's
+/// `flood-discoveries MANNER`: the flood `starvation` says, sent as
+/// `flood` says, on the card the first client's
 /// message to a server was seen on, on the socket `open` gives --
 /// [`packet_socket`]'s -- timed by `now`, the world's clock. Said as how
 /// many discoveries were sent, how many offers and leases answered them,
@@ -408,21 +386,10 @@ pub(crate) fn packet_socket() -> Result<OwnedFd, std::io::Error> {
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn flood_discoveries(
-    arguments: &[String],
+    flood: Flood,
     open: impl FnOnce() -> Result<OwnedFd, std::io::Error>,
     (starvation, now): (&Starvation, fn() -> Result<u128, String>),
 ) -> ExitCode {
-    let [manner] = arguments else {
-        eprintln!("flood-discoveries takes one argument: made-up, spoofed-source or double-tagged");
-        return ExitCode::FAILURE;
-    };
-    let Some(flood) = Flood::read(manner) else {
-        eprintln!(
-            "flood-discoveries: {manner:?} is no manner of flood: made-up, spoofed-source or \
-             double-tagged"
-        );
-        return ExitCode::FAILURE;
-    };
     let came = open().and_then(|socket| {
         flooded(
             &socket,
@@ -596,7 +563,7 @@ mod tests {
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
     use super::{
-        Flood, INTO_THE_FLOOD, MARK, STARVATION, Seen, Starvation, Starved, bound,
+        Flood, Flooding as _, INTO_THE_FLOOD, MARK, STARVATION, Seen, Starvation, Starved, bound,
         card_of_a_client, flood_discoveries, flooded, flooded_by, heard, new_client, offered,
         packet_socket, starved, withstood,
     };
@@ -677,6 +644,16 @@ mod tests {
                 .any(|line| line.starts_with("ip netns exec probe0 ")
                     && line.ends_with(" flood-discoveries made-up")),
             "{asked:?}"
+        );
+        let program = super::super::itself().expect("the test's own program");
+        let flood = asked
+            .iter()
+            .find(|line| line.ends_with(" flood-discoveries made-up"))
+            .expect("the flood");
+        let words: Vec<&str> = flood.split(' ').collect();
+        assert_eq!(
+            crate::program::tests::reached(&words, &program),
+            ["flood-discoveries"]
         );
         assert!(
             asked
@@ -1073,23 +1050,17 @@ mod tests {
         assert_eq!(flooded_by(&another_run, [9, 9]), Some(3));
     }
 
+    /// Verifies: M4.55. Technique: error guessing -- its socket refused.
+    /// Oracle: specification (§6: the failure says why).
     #[test]
-    fn the_flood_takes_its_manner_and_says_why_it_could_not_send() {
+    fn the_flood_says_why_it_could_not_send() {
         let refused = || -> std::io::Result<OwnedFd> {
             Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
         };
-        for arguments in [
-            &[][..],
-            &["lan".to_owned()][..],
-            &["made-up".to_owned(), "lan".to_owned()][..],
-            &["made-up".to_owned()][..],
-        ] {
-            assert_eq!(
-                flood_discoveries(arguments, refused, (&STARVATION, twelve_seconds)),
-                ExitCode::FAILURE,
-                "{arguments:?}"
-            );
-        }
+        assert_eq!(
+            flood_discoveries(Flood::MadeUp, refused, (&STARVATION, twelve_seconds)),
+            ExitCode::FAILURE
+        );
     }
 
     #[test]
@@ -1449,7 +1420,7 @@ mod tests {
         let answering = client_answering(&socket, frames(&SHORT));
         assert_eq!(
             flood_discoveries(
-                &["made-up".to_owned()],
+                Flood::MadeUp,
                 || socket.try_clone(),
                 (&SHORT, twelve_seconds)
             ),
@@ -1464,7 +1435,7 @@ mod tests {
         };
         assert_eq!(
             flood_discoveries(
-                &["made-up".to_owned()],
+                Flood::MadeUp,
                 || Ok(OwnedFd::from(silent)),
                 (&unseen, twelve_seconds)
             ),
