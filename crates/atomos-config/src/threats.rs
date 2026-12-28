@@ -23,7 +23,9 @@
 //!   feed's own host, the service the project's desktops look their
 //!   position up with, every host a program of atomos's own code asks over
 //!   HTTPS -- the register of its policies, `atomos_http_agent::policy::ALL`:
-//!   the scanner's sources, MET's forecasts, the central bank's rates;
+//!   the scanner's sources, MET's forecasts, the central bank's rates, but
+//!   not a policy's whose hosts are passed only where its program's unit
+//!   runs (`atomos_http_agent::policy::Passed`), which its module passes there;
 //!   every base the build's own code fetches below,
 //!   `atomos_oci::bases::ALL`: Debian's archive and its history, and
 //!   crates.io's crates -- and the hosts the build and
@@ -705,7 +707,9 @@ fn joined(
 /// another, in the order its registers give them: the downloads a recipe
 /// pins and the certificates' checks ([`REACHED`]), every base the build's
 /// own code fetches below, and every host a program's own code asks over
-/// HTTPS, as the register of its policies names it. An index of constants,
+/// HTTPS, as the register of its policies names it -- but a policy's whose
+/// hosts are passed only where its program's unit runs, which its module
+/// passes there. An index of constants,
 /// not a cache: narrowed from those registers, which are compiled into
 /// atomos, once per process, the first time it is asked, and never stale, as
 /// the registers cannot change while the process runs; a check of a
@@ -721,7 +725,12 @@ fn reached_by_atomos() -> &'static [(atomos_feeds::name::Name, String)] {
             atomos_http_agent::Address::read(base)
                 .map(|address| (address.host().to_owned(), (*what).to_owned()))
         }));
-        for policy in atomos_http_agent::policy::ALL {
+        // But a policy's whose hosts are passed only where its program's
+        // unit runs, which its module passes there.
+        for policy in atomos_http_agent::policy::ALL
+            .iter()
+            .filter(|policy| policy.passed() == atomos_http_agent::policy::Passed::Everywhere)
+        {
             if let atomos_http_agent::policy::Reach::Named(hosts) = policy.reach() {
                 wanted.extend(hosts.iter().map(|host| {
                     (
