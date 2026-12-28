@@ -239,6 +239,39 @@ pub trait Downloads: Sync {
     /// pinned, one that could not be fetched, or bytes that are not the file
     /// pinned.
     fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal>;
+
+    /// The bytes of `entry`, one file of the step's download `name`, an
+    /// archive its publisher releases the file in: the archive read from
+    /// where the build keeps it, held to the pin's SHA-256 and size before
+    /// any entry of it is read, the entry found by its whole name -- never
+    /// used as a path -- and streamed out held to its size, then to its own
+    /// SHA-256 ([`Entry`]). A build that keeps no archive gives none.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`]: what [`Downloads::downloaded`] refuses, an archive that
+    /// does not read, holds no entry of that name, or one that is not the
+    /// file pinned.
+    fn entry(&self, name: &str, entry: &Entry) -> Result<Vec<u8>, Refusal> {
+        Err(Refusal(format!(
+            "this build reads no archive, and the step asks for {} of its download {name}",
+            entry.name
+        )))
+    }
+}
+
+/// One file of a download that is an archive -- a release's ZIP, of which a
+/// module wants a single file -- as its module pins it: the file is
+/// reviewed, not the archive around it (decision 0148).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Entry {
+    /// Its name in the archive, as the archive spells it: compared whole
+    /// with each entry's, never taken as a path.
+    pub name: &'static str,
+    /// Its size, in bytes: what its entry must say, and what is read of it.
+    pub size: u64,
+    /// Its SHA-256, in lower-case hexadecimal.
+    pub sha256: &'static str,
 }
 
 #[cfg(test)]

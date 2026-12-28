@@ -146,7 +146,8 @@ pub const APPROVED: &[Approved] = &[
         need: Need::Build,
         allows: Allowance::ClassicalKeyAgreement,
         fetched: "the release archives and signatures of most of the base line's sources, \
-                  OpenZFS's release and its signed digests, and k3s's program -- each a \
+                  OpenZFS's release and its signed digests, k3s's program, and the release \
+                  archives of Noto's projects a desktop's faces are taken from -- each a \
                   redirect onward to release-assets.githubusercontent.com, which agrees \
                   X25519MLKEM768",
         held: PINNED,

@@ -262,7 +262,7 @@ const STARTS: u32 = 20;
 /// application identifiers: one that lists files with their icons, one that
 /// lays out text, and a small one -- each opened by its name on the session
 /// bus, as a launcher opens it, the bus starting its unit.
-const MEASURED_APPS: [&str; 3] = [
+pub(crate) const MEASURED_APPS: [&str; 3] = [
     "de.ts13.atomos.Files",
     "de.ts13.atomos.TextEditor",
     "de.ts13.atomos.Calculator",

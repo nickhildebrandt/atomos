@@ -4,12 +4,15 @@
 //! (§7: every parser boundary): its end, ZIP64's, its central directory and
 //! each local header held to it, then every entry's data -- stored or
 //! inflated, held to its size and CRC-32 -- as far as it goes: the reader
-//! answers or refuses, never panics, and stops.
+//! answers or refuses, never panics, and stops. And as a build takes one
+//! file of a release's archive (`atomos_engine::download::entry_of`): each
+//! entry found again by its whole name, the one it is, and its data
+//! streamed out no further than its size and one byte.
 //!
 //! Checksums: the CRC32 and the size of every entry's data, and the CRC32 of
 //! a Unicode Path field's name.
 
-use std::io::Cursor;
+use std::io::{Cursor, Read as _};
 
 use atomos_archive_read::limits::Limits;
 use atomos_archive_read::zip;
@@ -26,6 +29,16 @@ fn exercise(data: &[u8]) {
     if let Ok(read) = zip::read(&mut archive, &limits) {
         for entry in &read.entries {
             let _ = entry.contents(&mut archive);
+        }
+        for entry in &read.entries {
+            let found = read.named(&entry.name);
+            assert_eq!(found, Some(entry), "one entry of each name, found by it");
+            if let Ok(streamed) = entry.data(&mut archive) {
+                let _ = std::io::copy(
+                    &mut streamed.take(entry.size.saturating_add(1)),
+                    &mut std::io::sink(),
+                );
+            }
         }
     }
 }

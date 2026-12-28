@@ -862,6 +862,45 @@ impl Cache {
     pub fn keep_blob(&self, digest: &Digest, bytes: &[u8]) -> Result<(), Error> {
         self.keep_file(Retention::Collected, digest, bytes)
     }
+
+    /// The download the blob store holds under `digest`, as a reader of it
+    /// that reads no more than it is asked for, if it is there: an archive
+    /// a step takes one file of, read from the file and never whole
+    /// ([`crate::download::Fetching::entry`]). Held to nothing here -- its
+    /// reader holds it to its pin before it reads an entry of it -- but
+    /// marked used, as every read of the store's is.
+    #[must_use]
+    pub fn blob_reader(&self, digest: &Digest) -> Option<atomos_cache::Payload> {
+        self.blobs.as_ref()?.reader(&hex(digest)).ok().flatten()
+    }
+
+    /// Keep what `read` yields, the download `digest` names, in the blob
+    /// store, streamed into its entry: an archive too large to be read
+    /// whole, arrived from where it is published.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave, for the build report: one that cannot be
+    /// written, or read from `read`.
+    pub fn keep_blob_from(
+        &self,
+        digest: &Digest,
+        read: &mut dyn std::io::Read,
+    ) -> Result<(), Error> {
+        let Some(store) = &self.blobs else {
+            return Ok(());
+        };
+        let mut writing = store.writing().map_err(|why| Error::Unkept { why })?;
+        std::io::copy(read, &mut writing).map_err(|source| Error::Unkept {
+            why: atomos_cache::Error::Unusable {
+                path: store.path().display().to_string(),
+                source,
+            },
+        })?;
+        writing
+            .keep(&hex(digest))
+            .map_err(|why| Error::Unkept { why })
+    }
 }
 
 /// A compressor that remembers what it compressed (Q-028).

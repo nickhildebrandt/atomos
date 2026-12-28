@@ -658,11 +658,9 @@ impl Facility for Watched<'_> {
     }
 }
 
-impl Downloads for Watched<'_> {
-    /// The step's download `name`, as the plan pinned it, from what the
-    /// build gives ([`crate::download::Fetching::bytes`]) -- or, in a test's
-    /// build that gives nothing, from its sandbox, held to the pin.
-    fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
+impl Watched<'_> {
+    /// The pin of the step's download `name`, as the plan pinned it.
+    fn pin_of(&self, name: &str) -> Result<&atomos_modulekit::download::Pin, Refusal> {
         let download = self
             .downloads
             .iter()
@@ -680,26 +678,56 @@ impl Downloads for Watched<'_> {
                 download.wanted.unresolved()
             ))
         })?;
-        if let Some(fetching) = self
-            .supplied
+        Ok(pin)
+    }
+
+    /// The sandbox of a test's build, which gives its programs nothing:
+    /// the downloads it gives.
+    fn given(&self, name: &str) -> Result<&dyn Downloads, Refusal> {
+        self.supplied.sandbox.downloads().ok_or_else(|| {
+            Refusal(format!(
+                "this build gives no step a download, and this one asks for {name}"
+            ))
+        })
+    }
+
+    /// What the build gives the step its downloads by, where it gives any.
+    fn fetching(&self) -> Option<&crate::download::Fetching<'_>> {
+        self.supplied
             .supplies
             .and_then(|supplies| supplies.downloads)
-        {
+    }
+}
+
+impl Downloads for Watched<'_> {
+    /// The step's download `name`, as the plan pinned it, from what the
+    /// build gives ([`crate::download::Fetching::bytes`]) -- or, in a test's
+    /// build that gives nothing, from its sandbox, held to the pin.
+    fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
+        let pin = self.pin_of(name)?;
+        if let Some(fetching) = self.fetching() {
             return fetching.bytes(pin);
         }
         // A test's build, which gives its programs nothing: the file its
         // sandbox gives, held to the pin all the same.
-        let given = self
-            .supplied
-            .sandbox
-            .downloads()
-            .ok_or_else(|| {
-                Refusal(format!(
-                    "this build gives no step a download, and this one asks for {name}"
-                ))
-            })?
-            .downloaded(name)?;
+        let given = self.given(name)?.downloaded(name)?;
         crate::download::held(pin, given)
+    }
+
+    /// `entry` of the step's download `name`, an archive, as the plan pinned
+    /// it, read from what the build keeps ([`crate::download::Fetching::entry`])
+    /// -- or, in a test's build that gives nothing, the file its sandbox
+    /// gives for it, which stands in for the archive's reading.
+    fn entry(
+        &self,
+        name: &str,
+        entry: &atomos_modulekit::download::Entry,
+    ) -> Result<Vec<u8>, Refusal> {
+        let pin = self.pin_of(name)?;
+        if let Some(fetching) = self.fetching() {
+            return fetching.entry(pin, entry);
+        }
+        self.given(name)?.entry(name, entry)
     }
 }
 

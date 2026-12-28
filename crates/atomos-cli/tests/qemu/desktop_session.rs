@@ -44,7 +44,11 @@
 //! out of a password field (decision 0303, item 7).
 //! And the Archive Manager extracting beneath a folder of the person's
 //! under its own unit, which leaves `RestrictSUIDSGID=` out for the
-//! `openat2(2)` it extracts with (decision 0114, roadmap M0.512).
+//! `openat2(2)` it extracts with (decision 0114, roadmap M0.512). And every
+//! catalogue and every script drawn with the image's faces, Han in each
+//! region's forms, by GTK's fontconfig, by Chromium and by the Text Editor,
+//! Han there on a machine of each region's locale (the owner, 2026-12-26
+//! 17:02; the fonts library).
 
 use std::path::Path;
 use std::time::Duration;
@@ -65,7 +69,7 @@ use crate::acceptance::desktop::{
     a_desktop_built_in, a_desktop_machine, a_desktop_machine_asking, a_desktop_machine_attacked,
     a_desktop_machine_on, a_desktop_machine_showing, a_desktop_machine_showing_asking,
     a_desktop_started, a_session_that_cannot_start_gives_the_screen_to_the_consoles,
-    a_stopped_session_leaves_its_handover_frame, as_ada, every_app_draws, from_power_on,
+    a_stopped_session_leaves_its_handover_frame, every_app_draws, from_power_on,
     handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, spread,
     the_compositor_s_cost, until_logged_in,
 };
@@ -628,6 +632,116 @@ fn what_wakes_and_draws_with_every_app_open_measured() {
         .say("every app open, settling");
     acceptance::desktop_wakeups::rested(port, &root, Duration::from_secs(120))
         .say("every app open");
+}
+
+#[test]
+fn a_desktop_draws_every_catalogue_and_every_script_with_its_faces() {
+    // The owner, 2026-12-26 17:02: every face our languages and the web
+    // need, and colour emoji, are part of the desktop's image (the fonts
+    // library). Every catalogue's characters had by a face of the image's
+    // fontconfig, a breaker without its faces of Thai first; Han in each
+    // region's forms for every tag of its languages, the interface's and the
+    // monospace face first for what they hold, Urdu, Pashto and Sindhi each
+    // in one face, a breaker without the image's order first; and a page of
+    // every script the image could not draw before, right to left and emoji
+    // among them, drawn by Chromium and by the Text Editor in her session
+    // without the faces and with them, the pictures kept.
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine(&at).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::building::say_what_was_built(&at);
+    acceptance::desktop_apps::every_app_opened(&machine, port, &key);
+    let undrawn =
+        acceptance::scripts::every_catalogue_is_drawn_without_a_missing_glyph(port, &root);
+    acceptance::scripts::each_language_takes_its_faces_in_its_order(port, &root);
+    // The faces in the image's font caches, built at the build's end: no
+    // part's start and no first start of hers builds one (D-20261224-1356).
+    acceptance::caches::the_image_s_caches_name_its_tree(port, &root);
+    acceptance::caches::the_parts_draw_with_the_image_s_font_cache_alone(port, &root);
+    acceptance::caches::a_first_start_builds_no_font_cache(port, &key);
+    her_settings_for_the_pictures(&machine, port, &key);
+    let (before, after) = acceptance::scripts::a_page_of_every_script_is_drawn_by_chromium(
+        &machine,
+        port,
+        (&key, &root),
+        &undrawn,
+    );
+    println!(
+        "the page of every script in Chromium, without the faces: {}; with them: {}",
+        before.display(),
+        after.display()
+    );
+    let (before, after) = acceptance::scripts::a_page_of_every_script_is_drawn_by_the_text_editor(
+        &machine,
+        port,
+        (&key, &root),
+    );
+    println!(
+        "the page of every script in the Text Editor, without the faces: {}; with them: {}",
+        before.display(),
+        after.display()
+    );
+}
+
+#[test]
+fn a_session_draws_han_in_the_forms_of_its_locale_s_region() {
+    // The owner, 2026-12-26 17:02, and the fonts library's order: a person's
+    // apps draw Han in her region's forms. A text file names no language,
+    // and GTK's Pango asks fontconfig for the one of its locale, the
+    // machine's; so a machine of each region's locale is built, Han shown
+    // in its Text Editor, and no two regions' forms that differ drawn alike.
+    // Each machine in a directory named by its place in the list, short
+    // enough for its sockets' paths.
+    let at = workspace();
+    let drawn: Vec<_> = acceptance::scripts::HAN_LOCALES
+        .iter()
+        .enumerate()
+        .map(|(n, locale)| {
+            let here = at.join(n.to_string());
+            let DesktopMachine {
+                machine, port, key, ..
+            } = acceptance::scripts::a_desktop_machine_speaking(&here, locale).session();
+            acceptance::desktop_apps::every_app_opened(&machine, port, &key);
+            her_settings_for_the_pictures(&machine, port, &key);
+            acceptance::scripts::han_drawn_by_the_text_editor(&machine, port, &key, locale)
+        })
+        .collect();
+    acceptance::scripts::han_is_drawn_in_each_region_s_forms(&drawn);
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when what the faces cost a start is in question (the fonts library)"]
+fn the_starts_with_the_faces_and_without_measured() {
+    // What the faces cost the start of each of the shell's parts and of
+    // three apps, and fontconfig's start alone, each started twenty times
+    // each way in turn on a machine of each measured locale: with the
+    // faces, and with fontconfig's configuration as the image had it before
+    // them; and the memory of each, with what it maps of the faces' files
+    // and holds. Every machine is measured before a start above the bound
+    // fails the test.
+    let at = workspace();
+    let mut above = Vec::new();
+    for (n, locale) in acceptance::scripts::MEASURED_LOCALES.iter().enumerate() {
+        let here = at.join(n.to_string());
+        let DesktopMachine {
+            machine, port, key, ..
+        } = acceptance::scripts::a_desktop_machine_speaking(&here, locale).session();
+        acceptance::building::say_what_was_built(&here);
+        acceptance::desktop_apps::every_app_opened(&machine, port, &key);
+        above.extend(
+            acceptance::scripts::the_starts_with_the_faces_and_without_measured(
+                port,
+                (&key, &here.join("keys/ssh-root")),
+                locale,
+            ),
+        );
+    }
+    assert!(
+        above.is_empty(),
+        "starts the faces make slower by more than 20 ms: {above:?}"
+    );
 }
 
 #[test]
@@ -2014,56 +2128,21 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
     what_anybody_sends_the_feed_ends_each_of_its_instances_successfully(&desktop);
 }
 
-/// What `ada` measures of the faces the session draws with, a line each:
-/// first the interface's font as GTK reads it where no Settings portal
-/// runs -- `org.gnome.desktop.interface`'s `font-name` through GSettings,
-/// else the schema's default, else GTK's own -- and where from; then for
-/// each generic family and the interface's family, the face
-/// fontconfig answers as the image is, with the Noto faces rejected --
-/// what it answered before the image carried them -- and without the
-/// image's order of the families (`atomos_modules::desktop::FONT_ORDER`),
-/// each after a tab.
-const FACES_MEASURED: &str = r#"set -eu
-schema=/usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml
-if command -v gsettings > /dev/null; then
-    font=$(gsettings get org.gnome.desktop.interface font-name); from=gsettings
-elif [ -r "$schema" ]; then
-    font=$(sed -n '/name="font-name"/{n;p}' "$schema"); from=schema
-else
-    font="'Sans 10'"; from=gtk
-fi
-font=${font#*\'}; font=${font%\'*}
-printf 'interface\t%s\t%s\n' "$font" "$from"
-dir=$(mktemp -d)
-printf '<fontconfig><include>/etc/fonts/fonts.conf</include><selectfont><rejectfont><glob>/usr/share/fonts/truetype/noto/*</glob><glob>/usr/share/fonts/opentype/noto/*</glob></rejectfont></selectfont></fontconfig>\n' \
-    > "$dir/rejected.conf"
-mkdir "$dir/conf.d"
-for rule in /etc/fonts/conf.d/*.conf; do
-    [ "${rule##*/}" = 59-atomos-desktop.conf ] || ln -s "$rule" "$dir/conf.d/"
-done
-sed "s#>conf.d<#>$dir/conf.d<#" /etc/fonts/fonts.conf > "$dir/unordered.conf"
-for family in sans-serif serif monospace "${font% *}"; do
-    printf '%s\t%s\t%s\t%s\n' "$family" \
-        "$(fc-match --format='%{family[0]}' "$family")" \
-        "$(FONTCONFIG_FILE="$dir/rejected.conf" fc-match --format='%{family[0]}' "$family")" \
-        "$(FONTCONFIG_FILE="$dir/unordered.conf" fc-match --format='%{family[0]}' "$family")"
-done
-rm -r "$dir""#;
-
 /// Verifies: REQ-PDF-42. Technique: scenario. Oracle: specification
 /// (decision 0254 section 5, Q10: every script the engine draws has a
-/// face) and observation (the faces fontconfig answered before the image
-/// carried the Noto faces).
+/// face; `atomos_pdf_font::substitute::DRAWN`, which face) and observation
+/// (the faces fontconfig answers without the documents' faces).
 #[test]
 fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_they_were() {
-    // The Noto faces the desktop image carries for the PDF engine give every
-    // script it draws a face, each Han script one of its region, as the
-    // machine claims (`desktop:fonts/scripts`); and they change no face the
-    // session draws with: each generic family, and the interface's font as
-    // GTK reads it, is answered by the face fontconfig
-    // answers with the Noto faces rejected -- the face of the image before
-    // it carried them. What the faces would be without the image's order of
-    // the families is said beside, for the record.
+    // The engine's substitutes find, for every script and letterform it
+    // draws, the face `DRAWN` names among the image's faces, each Han
+    // script's of its region, as the machine claims
+    // (`desktop:fonts/scripts`); and the faces the image carries for
+    // documents alone change no face the session draws with: each generic
+    // family, and the interface's font as GTK reads it, is answered by the
+    // face fontconfig answers with the documents' faces rejected. What the
+    // faces would be without the image's order of the faces is said
+    // beside, for the record.
     let at = workspace();
     let DesktopMachine {
         mut machine,
@@ -2078,21 +2157,7 @@ fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_
         .find(|line| line.starts_with(claim))
         .unwrap_or_else(|| panic!("the machine's fonts were not claimed:\n{}", tail(said)));
     println!("{scripts}");
-    let measured = as_ada(port, &key, FACES_MEASURED, "the session's faces, measured");
-    println!("{measured}");
-    let rows: Vec<Vec<&str>> = measured
-        .lines()
-        .map(|line| line.split('\t').collect())
-        .filter(|fields: &Vec<&str>| fields.len() == 4)
-        .collect();
-    assert_eq!(rows.len(), 4, "a face of each family:\n{measured}");
-    for row in &rows {
-        assert_eq!(
-            row[1], row[2],
-            "{}'s face is the image's without the Noto faces:\n{measured}",
-            row[0]
-        );
-    }
+    acceptance::scripts::no_face_of_the_pdf_engine_is_one_of_the_session_s(port, &key);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

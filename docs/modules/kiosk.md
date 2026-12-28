@@ -664,6 +664,30 @@ compositor's line that it reveals the session, off the console, as the
 kiosk's first frame is read. The desktop column above is of the session
 that still started every app, and is to be measured again in that form.
 
+**With the faces** (2026-12-27, block fontfaces). Since [the faces of every
+script](../desktop/faces.md), every kiosk on a graphical display carries the faces of
+every script and colour emoji. A page or a program may show any language,
+so the faces are not only the desktop's. The documents' faces, the serif faces the
+PDF engine draws a document's text in where it embeds none, are the
+desktop's alone: a kiosk opens no document of the engine's. The same test's kiosk of one
+program was built from the tree before the faces (develop at `fbcd013c92`)
+and from the tree with them, each on an Azure build VM (atomos-build20,
+atomos-build3):
+
+| Kiosk of one program (`foot`) | Before the faces | With the faces | Difference |
+| --- | ---: | ---: | ---: |
+| Packages installed (the image's record) | 262 | 262 | 0 |
+| Root file system, `image.root.raw` | 303,362,048 bytes (289.3 MiB) | 328,916,992 bytes (313.7 MiB) | +25,554,944 bytes, +8.4 % |
+| Its verity tree | 4,825,088 bytes | 5,222,400 bytes | +397,312 bytes |
+
+The faces were files beside the image's other faces, with no package, the
+emoji among them when this was measured; since 2026-12-30 the emoji are
+Debian's package of them (the [faces](../desktop/faces.md)). For
+the desktop's root, the same 24 MB are 3.8 %
+([0438](../measurements/0438-the-starts-and-the-image-with-the-faces-and-without.md)).
+The two runs' first frames were timed on different VMs, so they are not
+compared.
+
 ## Pitfalls
 
 **The first console is the kiosk's.** No console has a login prompt; a
@@ -771,5 +795,6 @@ installed machine that keeps nothing, in German, on a German keyboard.
 
 - [`systemd-unit`](systemd-unit.md) — the session and the browser's case
 - [`drivers`](drivers.md) — the graphics stack
+- [The faces of every script](../desktop/faces.md) — a page's, laid by this module's step of the fonts library on a machine with no desktop, and colour emoji, Debian's package of them, which it installs on a graphical display
 - [`users`](users.md) — the account
 - [`hardening`](hardening.md) — what runs as shipped beside it

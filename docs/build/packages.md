@@ -287,6 +287,26 @@ store holds them no more, and either way are held to the pinned size and
 SHA-256 before the module sees a byte: a publisher that posted a different
 file under the same address fails the build, never changes the image.
 
+**A file of a release's archive.** Where a publisher releases the file a
+module wants only inside an archive -- Noto's faces, each in its project's
+release ZIP ([faces](../desktop/faces.md)) -- the download is the archive,
+pinned as above, and the module names the file in it, `Entry { name, size,
+sha256 }`, and takes it by `Build::entry(download, &entry)`. The archive is
+read from the blob store's file, fetched into the store first where it is
+not there -- streamed and kept, never read whole into memory: its size and
+SHA-256 are held to the pin before any entry of it is read; its central
+directory is read by atomos's own reader of ZIP (decision 0135); the one
+entry whose name is the file's, compared whole and never used as a path,
+is taken; its size, as the directory says it, is held to the size pinned
+before its data is read, and its data is streamed out no further than that,
+then held to the file's own SHA-256. The step's input `entry.<download>`
+holds the file's name, size and SHA-256, so that its key covers them as it
+covers the archive's pin. An archive is a build's cost alone, fetched once
+for each version pinned and kept in the build's store; what reaches the
+image is the file. Pinning an archive anew -- a build that keeps the lock
+list and finds no pin of it, `atomos lock update` -- fetches it as every
+download is fetched there, whole, before it is kept.
+
 ## 3. Fetched ahead, by one scheduler
 
 Every package a build installs is fetched by the invocation's one fetch

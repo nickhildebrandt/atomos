@@ -8,10 +8,13 @@
 //! hayro-font substitutes only the standard 14 and leaves every other face
 //! to its embedder's resolver.
 //!
-//! The desktop image carries Noto's faces for the scripts beyond Latin
-//! (Q10): Greek and Cyrillic in Noto Sans and Noto Serif, Hebrew, Arabic,
-//! Devanagari and Thai in their own families, and the regional forms of
-//! the Han script in Noto Sans and Serif CJK. [`SystemFonts`] reads their
+//! The desktop image carries faces for every script the engine draws (Q10):
+//! Latin, Greek and Cyrillic in Cantarell and `DejaVu`, Hebrew, Arabic,
+//! Devanagari and Thai in their Noto families, and the regional forms of
+//! the Han script in Noto Sans and Serif CJK, each face of Noto's the
+//! fonts library's of `atomos-modules`, from its project's release;
+//! [`DRAWN`] names the face of each script and letterform. [`SystemFonts`]
+//! reads their
 //! facts, [`SystemFonts::find`] chooses one for a [`Request`], and
 //! [`Synthesis`] says what the display list adds where the face lacks the
 //! weight or the slant asked for. The font layer fits each glyph to the
@@ -44,6 +47,7 @@
 //! where the budget refuses them, the font is drawn from the standard 14
 //! (decision 0254 section 1).
 
+mod drawn;
 mod script;
 mod sfnt;
 mod synthesis;
@@ -51,6 +55,7 @@ mod system;
 
 use std::path::PathBuf;
 
+pub use drawn::{DRAWN, Drawn, Letterforms};
 pub use script::Script;
 pub use synthesis::{EMBOLDENING_PER_300, OBLIQUE_SHEAR, Synthesis};
 pub use system::SystemFonts;

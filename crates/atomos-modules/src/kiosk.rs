@@ -255,6 +255,19 @@ impl Module for Kiosk {
     }
 }
 
+/// The step that lays the faces of every script and colour emoji (the
+/// fonts library), for a kiosk on its graphical display on a machine with no
+/// desktop, whose session lays them: a page or a program shows any
+/// language, declared by the block at `declared`. None for a kiosk on the
+/// console, or beside a desktop.
+fn faces_step(config: &Config, declared: atomos_config::error::Location) -> Option<Step> {
+    matches!(
+        atomos_config::schema::desktop::carried(config),
+        Some(atomos_config::schema::desktop::Carried::Compositor)
+    )
+    .then(|| crate::fonts::faces_step(ID, "kiosk", declared, crate::fonts::Shown::Screen))
+}
+
 impl Legacy for Kiosk {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(block) = &config.kiosk else {
@@ -378,12 +391,18 @@ impl Legacy for Kiosk {
             SeatSession::Kiosk(block),
             Shares::of(config),
         );
-        Ok(vec![step, held])
+        // The account's bound last, as the desktop's: it waits for the
+        // account, which waits for the install.
+        let steps = [Some(step), faces_step(config, at(block)), Some(held)];
+        Ok(steps.into_iter().flatten().collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if crate::memory::holds(step) {
             return crate::memory::held(build, ID, step);
+        }
+        if crate::fonts::lays(step) {
+            return crate::fonts::laid(build, step);
         }
         let input = |name: &str| {
             step.inputs.get(name).ok_or_else(|| Error::Unsupported {
@@ -550,7 +569,9 @@ fn written(shown: &Shown<'_>) -> Vec<Place> {
 
 /// What a kiosk installs: on a graphical display what the atomos Desktop's
 /// compositor runs on -- the compositor itself is laid by the build, from
-/// the desktop's bundle -- and for a page the browser, as every module
+/// the desktop's bundle -- and the colour emoji its text shows, Debian's
+/// package of them, the one face the fonts library does not lay
+/// ([`crate::fonts::EMOJI`]); and for a page the browser, as every module
 /// installs it ([`crate::browser`]).
 fn installed(display: Display, page: bool) -> Vec<&'static str> {
     // What opens its session in logind, `libpam-systemd`, is every image's:
@@ -558,6 +579,7 @@ fn installed(display: Display, page: bool) -> Vec<&'static str> {
     let mut packages = Vec::new();
     if display == Display::Graphical {
         packages.extend(crate::desktop::COMPOSITOR_PACKAGES);
+        packages.push(crate::fonts::EMOJI.package);
     }
     if page {
         packages.extend(crate::browser::PACKAGES);

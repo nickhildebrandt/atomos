@@ -678,6 +678,60 @@ fn two_entries_of_one_name_are_refused() {
     assert!(matches!(refusal(&renamed), Error::Repeated(name) if name == "a"));
 }
 
+#[test]
+fn an_entry_is_found_by_its_whole_name_alone_and_a_climbing_name_is_only_a_name() {
+    let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+    for (name, data) in [
+        ("Face/unhinted/Face.ttf", &b"face"[..]),
+        ("Face/unhinted/Face.ttf.sig", b"sig"),
+        ("zz/OFL.txt", b"licence"),
+    ] {
+        writer
+            .put(&Header::file(name), &mut &data[..], data.len() as u64)
+            .expect("written");
+    }
+    let bytes = writer.finish().expect("finished").into_inner();
+    // `zz/OFL.txt` renamed `../OFL.txt`, as Noto's releases name a file,
+    // in its local header and its record alike.
+    let mut climbing = bytes.clone();
+    for (signature, name_at) in [(b"PK\x03\x04", 30), (b"PK\x01\x02", 46)] {
+        let third = bytes
+            .windows(4)
+            .enumerate()
+            .filter(|(_, window)| window == signature)
+            .nth(2)
+            .expect("the third")
+            .0;
+        climbing[third + name_at..third + name_at + 2].copy_from_slice(b"..");
+    }
+    let archive = listed(&climbing);
+    let found = archive.named("Face/unhinted/Face.ttf").expect("found");
+    assert_eq!(
+        found
+            .contents(&mut Cursor::new(&climbing))
+            .expect("its data"),
+        b"face"
+    );
+    for other in [
+        "Face/unhinted/face.ttf",
+        "Face/unhinted/Face",
+        "unhinted/Face.ttf",
+        "/Face/unhinted/Face.ttf",
+        "Face/unhinted/./Face.ttf",
+        "Face//unhinted/Face.ttf",
+        "",
+    ] {
+        assert!(archive.named(other).is_none(), "{other}");
+    }
+    let licence = archive.named("../OFL.txt").expect("a name like another");
+    assert_eq!(
+        licence
+            .contents(&mut Cursor::new(&climbing))
+            .expect("its data"),
+        b"licence"
+    );
+}
+
 /// Info-ZIP's Unicode Path field (0x7075) for the header name `raw`,
 /// version 1, holding `name`.
 fn unicode_path(raw: &[u8], name: &str) -> Vec<u8> {

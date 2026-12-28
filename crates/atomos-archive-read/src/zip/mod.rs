@@ -279,6 +279,18 @@ pub struct Archive {
     pub comment: Vec<u8>,
 }
 
+impl Archive {
+    /// The entry whose name is `name`, compared whole as the reader read it
+    /// -- never taken apart, never used as a path: what a reader that wants
+    /// one pinned entry of a publisher's archive asks, so that no name the
+    /// archive holds, `../OFL.txt` among them, places anything. An archive
+    /// names an entry once at most: [`read`] refuses two of one name.
+    #[must_use]
+    pub fn named(&self, name: &str) -> Option<&Entry> {
+        self.entries.iter().find(|entry| entry.name == name)
+    }
+}
+
 /// A cursor over a little-endian structure.
 struct Cursor<'a> {
     /// The structure.

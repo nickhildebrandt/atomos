@@ -678,6 +678,7 @@ and the commit that a file carries.
 - `hayro-cmap:hayro-cmap/src/bcmap/huffman.rs` -> `src/cmap/binary/huffman.rs` -- the commit's canonical decoder in place of the release's tree, with a checked index: upstream replaced the tree after 0.1.2, and an index never passes a table's end
 - `hayro-cmap:hayro-cmap/src/bcmap/reader.rs` -> `src/cmap/binary/reader.rs` -- every integer read through one checked read of a fixed number of bytes, positions that never pass the data's end and never wrap, the bit-boundary debug assertions dropped: a position grown by a length read in the data must not overflow on any target
 - `hayro-cmap:hayro-cmap/src/bcmap/embedded.rs` -> `src/cmap/binary/predefined.rs` -- the decoded set an `Option` behind accessors in place of a `Bundle` built with `unwrap`, an entry found by the index of its name and its end checked, decoded by the Brotli decoder the `BrotliDecode` filter takes, its entries held to the predefined names by a test: data that does not decode is no panic, and the crate has one Brotli decoder (decision 0254 section 5)
+- own -> `src/substitute/drawn.rs` -- the face of each script and letterform on the desktop image
 - own -> `src/substitute/mod.rs` -- a font a document does not embed drawn from the machine's faces
 - own -> `src/substitute/script.rs`
 - own -> `src/substitute/sfnt.rs`
