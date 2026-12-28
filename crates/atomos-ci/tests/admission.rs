@@ -157,6 +157,31 @@ fn a_machine_the_host_never_has_free() {
     a_machine_held("a_machine_the_host_never_has_free", 4096, &[]);
 }
 
+/// A test whose machine ends before the kernel kills in the run's group.
+#[test]
+fn a_test_ended_before_the_kill() {
+    a_machine_held("a_test_ended_before_the_kill", 1, &[]);
+}
+
+/// A test that runs on while the kernel kills in the run's group, and
+/// passes.
+#[test]
+fn a_test_that_sees_the_kill() {
+    a_machine_held("a_test_that_sees_the_kill", 2, &[]);
+}
+
+/// A test that runs on while the kernel kills in the run's group, and
+/// fails, as a test whose machine was killed does: run by itself, with no
+/// broker named, it passes.
+#[test]
+fn a_test_killed_in_the_shared_window() {
+    a_machine_held("a_test_killed_in_the_shared_window", 3, &[]);
+    assert!(
+        std::env::var_os(BROKER.0).is_none(),
+        "its machine stopped answering"
+    );
+}
+
 /// How a test of a run came out.
 #[derive(Debug)]
 struct Came {
@@ -203,6 +228,19 @@ fn run_admitted(
     )
     .expect("written");
     std::fs::write(&kernel.cgroup, "0::/run.scope\n").expect("written");
+    // The machine's root, which hands its groups the memory controller and
+    // has no bound of its own, and the run's group, unbounded, the kernel
+    // having killed none of its processes.
+    let group = kernel.groups.join("run.scope");
+    std::fs::create_dir_all(&group).expect("made");
+    std::fs::write(
+        kernel.groups.join("cgroup.controllers"),
+        "cpu memory pids\n",
+    )
+    .expect("written");
+    std::fs::write(group.join("cgroup.controllers"), "cpu memory pids\n").expect("written");
+    std::fs::write(group.join("memory.max"), "max\n").expect("written");
+    std::fs::write(group.join("memory.events"), "oom 0\noom_kill 0\n").expect("written");
     let asked = Run {
         jobs: 3,
         host: Host::of(&kernel).expect("the run's group read"),
@@ -498,4 +536,97 @@ fn a_wait_only_for_what_other_runs_hold_counts_against_the_deadline() {
         "never granted"
     );
     assert!(came[0].seconds(3) > 0.0, "its wait said: {came:?}");
+}
+
+/// Verifies: REQ-CI-641, REQ-CI-642. Technique: scenario (a run in no
+/// groups of its own; the kernel kills in the run's own group while two of
+/// its tests run, after a third ended). Oracle: specification: each test
+/// that ran while the run's own group's count of kills grew keeps no peak
+/// as its need, and the one that failed has the words "no verdict" beside
+/// its red; the one that ended before keeps what it reserved.
+#[test]
+fn a_kill_in_a_window_two_tests_share_keeps_neither_s_peak() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    let deadline = Timeout::Start.duration();
+    let (came, _) = run_admitted(
+        here,
+        (4096, 4096),
+        &[
+            ("a_test_ended_before_the_kill", deadline),
+            ("a_test_that_sees_the_kill", deadline),
+            ("a_test_killed_in_the_shared_window", deadline),
+        ],
+        || {
+            for test in [
+                "a_test_ended_before_the_kill",
+                "a_test_that_sees_the_kill",
+                "a_test_killed_in_the_shared_window",
+            ] {
+                assert!(made(&here.join(format!("{test}.held")), PATIENCE));
+            }
+            std::fs::write(here.join("a_test_ended_before_the_kill.release"), "")
+                .expect("released");
+            assert!(made(
+                &here.join("a_test_ended_before_the_kill.done"),
+                PATIENCE
+            ));
+            // The kernel kills a process of the run's group.
+            placed(
+                &here.join("groups/run.scope/memory.events"),
+                "oom 1\noom_kill 1\n",
+            );
+            for test in [
+                "a_test_that_sees_the_kill",
+                "a_test_killed_in_the_shared_window",
+            ] {
+                std::fs::write(here.join(format!("{test}.release")), "").expect("released");
+            }
+        },
+    );
+    let said: Vec<(&str, &str, &str)> = came
+        .iter()
+        .map(|came| {
+            (
+                came.name.as_str(),
+                came.done[0].as_str(),
+                came.done[2].as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("a_test_ended_before_the_kill", "0", "1"),
+            ("a_test_killed_in_the_shared_window", "101", "-"),
+            ("a_test_that_sees_the_kill", "0", "-"),
+        ],
+        "{came:?}"
+    );
+    // The last line a test's log says: the runner's after the test's own.
+    let last = |test: &str| {
+        std::fs::read_to_string(here.join(format!("{test}.log")))
+            .expect("said")
+            .lines()
+            .rfind(|line| !line.is_empty())
+            .map(str::to_owned)
+    };
+    let window = "the kernel killed 1 of the processes in the run's own group for want of \
+                  memory within the host's memory while this test ran (oom_kill of its \
+                  memory.events, 0 as it started and 1 as it ended): a machine of the test's \
+                  that ended without a word may have been killed so, rather than hang; the most \
+                  it held is not kept as its need";
+    assert_eq!(
+        last("a_test_killed_in_the_shared_window"),
+        Some(format!(
+            "no verdict: its machine was killed for memory -- {window}"
+        ))
+    );
+    assert_eq!(last("a_test_that_sees_the_kill"), Some(window.to_owned()));
+    assert!(
+        last("a_test_ended_before_the_kill")
+            .is_some_and(|line| line.starts_with("test result: ok. 1 passed")),
+        "its own result is the last it says: {:?}",
+        last("a_test_ended_before_the_kill")
+    );
 }
