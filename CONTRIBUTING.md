@@ -2149,7 +2149,7 @@ can test.
 | `atomos-metadata` | A picture's metadata, the one reader and writer of it: the EXIF of a JPEG, a PNG or a TIFF read bounded through its allow-list, the orientation the picture is shown in, and a fresh EXIF block written into a JPEG or a PNG |
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
-| `atomos-colour` | ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface |
+| `atomos-colour` | ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; Y'CbCr converted by ITU-T H.273's code points; no type of the engine in its interface |
 | `atomos-archive` | The archive formats atomos writes itself, tar as ustar with pax where it must and ZIP with ZIP64, byte for byte the same from the same entries; and what a reader and a writer of either share |
 | `atomos-archive-read` | The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input; and the common `ar` format a Debian package is, read alone |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
@@ -4157,7 +4157,13 @@ inherited from the workspace, each by the crate it is:
   type of the engine is in its interface. It lays no confinement: a
   profile's bytes are untrusted, and each caller reads them inside its
   own -- the decode helper's (decision 0247), the PDF helper's (decision
-  0254).
+  0254). It is also the one place Y'CbCr is converted by ITU-T H.273's
+  code points (roadmap M22.637): the matrices and offsets of a code
+  point, range and depth that every renderer's programs take and are
+  held equal to by their tests, and the processor's conversion of a
+  frame's planes, chroma upsampled by its location, which the converter
+  on a machine without a graphics card is made by and the tests of the
+  card's conversion take as their oracle.
 - `atomos-graph` depends on nothing of this project. It decides and does
   nothing -- no process, no file, no clock -- and holds no vocabulary of
   any one side's nodes: the registry orders the modules with it,
