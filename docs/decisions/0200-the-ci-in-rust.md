@@ -71,7 +71,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive-decoder`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-intake`, `atomos-json`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`; `hex`, `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive-decoder`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-intake`, `atomos-json`, `atomos-output`, `atomos-programs`, `atomos-release-record`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`; `hex`, `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to: the gzip of a kept run's consoles, which `cargo xtask claims` reads; one decoder for the whole tree, for which the driver pays its C libraries' build, about six seconds cold (amendment of 2026-12-28) | `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest and the lock moved to `atomos-cargo-workspace` (amendment of 2026-12-28) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest, the lock and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28) | `atomos-cargo`; `thiserror`, `toml` |
@@ -89,6 +89,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror`, `tracing`, `tracing-subscriber` |
 | `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table | `atomos-namespace` |
+| `atomos-release-record` | what a release's one build attests and what its signature covers -- the list of sums, the in-toto statement, `CHECKS.txt`, the request and the answer the owner carries to his signing computer -- one definition the driver and the release signer share, its SHA-256 `atomos-cryptography`'s (decision 0115 as amended 2026-12-28; roadmap M2.14; amendment of 2026-12-30) | `atomos-cryptography`, `atomos-dns`, `atomos-json`; `hex`, `jiff`, `serde`, `thiserror` |
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run | `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans | `atomos-checksum` |
@@ -1070,9 +1071,9 @@ verifier the timers run beside the copy (`atomos-manual-build`), which
 holds its checkout's path too, so that `schedule check toolchain-snapshot`
 run by another tree than the one that installed it fails at the verifier
 even where the record of the code matches. Nothing records what the
-release signer (`atomos-xtask release sign`, installed under
-`/usr/local/libexec/atomos` where releases are signed) was built from,
-so that it may drift from `release request`'s form unsaid; and the
+release signer (`atomos-release-signer`, on the owner's signing computer
+since decision 0115's amendment of 2026-12-28) was built from, so that
+it may drift from the form of the lane's request unsaid; and the
 release lane's loop hands its own checkout, not the live head, to
 `host-snapshots.sh`, which renews that host's copy only where it is
 missing (roadmap M0.582).
@@ -1134,3 +1135,14 @@ breaks `atomos-syscall`, `atomos-journal` and `atomos-engine`). The digests'
 text is `hex`'s until `atomos-hexadecimal` replaces it. `atomos-crc` is
 `atomos-checksum` from this amendment on ([decision 0234](0234-one-crc-32.md),
 its amendment of 2026-12-29).
+
+## Amendment of 2026-12-30: the release's records take the driver's SHA-256 (M2.14, block releasedeploy2)
+
+`atomos-release-record`, which the driver and the release signer share,
+was to be a leaf linking no C library, because the driver linked none.
+Since the amendment of 2026-12-29 the driver links `atomos-cryptography`,
+and so the records take their SHA-256 there too: a list's artefact read
+a piece at a time, a value's own bytes, both written as a list writes
+them. The signer hands no sum of its own to `CHECKS.txt`'s writer, and
+the lane holds the laid-out copies to their list by the same digest, in
+its own process; neither starts `sha256sum`.
