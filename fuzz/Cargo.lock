@@ -349,6 +349,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-cddl"
+version = "0.1.0"
+dependencies = [
+ "atomos-checksum",
+ "atomos-secret-patterns",
+ "atomos-text-location",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-checksum"
 version = "0.1.0"
 
@@ -575,8 +585,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-cargo-workspace",
+ "atomos-cddl",
  "atomos-error",
  "atomos-roadmap",
+ "atomos-secret-patterns",
  "atomos-tsv",
  "atomos-unit-file",
  "atomos-xml",
@@ -1112,6 +1124,7 @@ dependencies = [
  "atomos-cargo-workspace",
  "atomos-cbor",
  "atomos-ccitt",
+ "atomos-cddl",
  "atomos-checksum",
  "atomos-ci",
  "atomos-clocks-model",
@@ -1313,6 +1326,7 @@ dependencies = [
  "atomos-wayland-scanner",
  "atomos-wayland-server",
  "atomos-weather-model",
+ "atomos-web-protocol",
  "atomos-xml",
  "atomos-yaml",
  "atomos-yaml-edit",
@@ -3459,6 +3473,7 @@ name = "atomos-wayland-scanner"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-secret-patterns",
  "atomos-text-location",
  "atomos-xml",
  "atomos-yaml",
@@ -3491,6 +3506,15 @@ dependencies = [
  "atomos-matching",
  "atomos-places",
  "jiff",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-web-protocol"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-confinement",
  "thiserror",
 ]
 

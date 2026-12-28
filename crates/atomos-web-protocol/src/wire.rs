@@ -1,0 +1,700 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The encoding every generated type is written and read by: one value of
+//! CBOR (RFC 8949) through `atomos-cbor`, written in the deterministic form
+//! and read in it alone, every bound of the schema checked both ways.
+//!
+//! The generated code calls a function here for each member: an integer in
+//! its range, a string of its length, a list of its count, a descriptor in
+//! its turn. A value that breaks a bound is refused before it is written
+//! ([`Unwritable`]); bytes that are no value of the type are refused with
+//! the place in the schema they broke ([`Malformed`]), never with a panic,
+//! whatever they hold: the surface reads every message of the engine host
+//! through [`decode`].
+
+use atomos_cbor::{Admission, Form, Value};
+
+/// A sealed memory file named by a message: its index among the
+/// descriptors that travel beside the message. The descriptors a message
+/// names are its indices from 0, in the order they come in it, whatever
+/// their kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SealedFile(pub u8);
+
+/// A socket named by a message -- the engine's Wayland connection --: its
+/// index among the descriptors that travel beside the message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Socket(pub u8);
+
+/// What a descriptor beside a message is, as the schema types it: the
+/// receiver holds each one it takes to its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    /// A memory file sealed against writing, growing and shrinking
+    /// (`atomos_confinement::sealed`).
+    SealedFile,
+    /// A socket.
+    Socket,
+}
+
+/// A descriptor member's type: its kind, and its index.
+pub trait Descriptor: Copy {
+    /// The kind of descriptor it names.
+    const KIND: Kind;
+
+    /// Its index among the message's descriptors.
+    fn index(self) -> u8;
+
+    /// The one of index `index`.
+    fn at(index: u8) -> Self;
+}
+
+impl Descriptor for SealedFile {
+    const KIND: Kind = Kind::SealedFile;
+
+    fn index(self) -> u8 {
+        self.0
+    }
+
+    fn at(index: u8) -> Self {
+        Self(index)
+    }
+}
+
+impl Descriptor for Socket {
+    const KIND: Kind = Kind::Socket;
+
+    fn index(self) -> u8 {
+        self.0
+    }
+
+    fn at(index: u8) -> Self {
+        Self(index)
+    }
+}
+
+/// A type of the protocol, written and read as one value of CBOR.
+pub trait Item: Sized {
+    /// The most bytes a value of it takes, encoded, by the schema's
+    /// bounds.
+    const MOST: usize;
+    /// The most arrays nested in a value of it, its own counted.
+    const DEPTH: u8;
+
+    /// Its value of CBOR.
+    ///
+    /// # Errors
+    ///
+    /// A member that breaks a bound of the schema, or a descriptor out of
+    /// its turn.
+    fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable>;
+
+    /// It, read from `value`.
+    ///
+    /// # Errors
+    ///
+    /// A value that is none of the type's.
+    fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed>;
+}
+
+/// A value that cannot be written: the member, and what it breaks.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{at}: {what}")]
+pub struct Unwritable {
+    /// The member, as the schema names it: `rule.member`.
+    pub at: &'static str,
+    /// What it breaks.
+    pub what: Breach,
+}
+
+/// Bytes that are no message of the protocol, and why.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Malformed {
+    /// No CBOR item `atomos-cbor` admits: too long, nested too deep, not
+    /// in the deterministic form, a float or a tag, or no CBOR at all.
+    #[error("the bytes are no CBOR the protocol admits")]
+    Cbor(#[source] atomos_cbor::Error),
+    /// A value that breaks the schema at a member.
+    #[error("{at}: {what}")]
+    Shape {
+        /// The member or the rule, as the schema names it.
+        at: &'static str,
+        /// What it breaks.
+        what: Breach,
+    },
+}
+
+impl Malformed {
+    /// A message of a kind the choice `rule` has no record of.
+    #[must_use]
+    pub const fn kind(rule: &'static str, kind: u64) -> Self {
+        Self::Shape {
+            at: rule,
+            what: Breach::Kind(kind),
+        }
+    }
+
+    /// A number the enumeration `rule` names no value by.
+    #[must_use]
+    pub const fn value(rule: &'static str, number: u64) -> Self {
+        Self::Shape {
+            at: rule,
+            what: Breach::Value(number),
+        }
+    }
+
+    /// `what`, at `at`.
+    const fn shape(at: &'static str, what: Breach) -> Self {
+        Self::Shape { at, what }
+    }
+}
+
+/// What a value breaks of the schema.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Breach {
+    /// Another type of CBOR value than the member's.
+    #[error("a value of another type")]
+    Type,
+    /// An array of another count of members than the record's.
+    #[error("{found} members where the record has {count}")]
+    Members {
+        /// The record's.
+        count: usize,
+        /// The array's.
+        found: usize,
+    },
+    /// A kind its choice has no record of, or another than the record's.
+    #[error("the kind {0}, which is no record's here")]
+    Kind(u64),
+    /// A number its enumeration names no value by.
+    #[error("the number {0}, which names no value")]
+    Value(u64),
+    /// An integer outside its range.
+    #[error("an integer outside its range")]
+    Range,
+    /// A string or a list of a length outside its bounds.
+    #[error("a length outside its bounds")]
+    Length,
+    /// A descriptor's index other than the next one of the message.
+    #[error("a descriptor out of its turn")]
+    Descriptor,
+}
+
+/// The descriptors of a message being written, each one's kind in the
+/// order of their indices.
+#[derive(Debug, Default)]
+pub struct Writing {
+    /// The kinds named so far.
+    kinds: Vec<Kind>,
+}
+
+impl Writing {
+    /// `descriptor`'s value, where it is the next of the message.
+    ///
+    /// # Errors
+    ///
+    /// [`Breach::Descriptor`] where it is not.
+    pub fn descriptor<D: Descriptor>(
+        &mut self,
+        descriptor: D,
+        at: &'static str,
+    ) -> Result<Value, Unwritable> {
+        if usize::from(descriptor.index()) != self.kinds.len() {
+            return Err(Unwritable {
+                at,
+                what: Breach::Descriptor,
+            });
+        }
+        self.kinds.push(D::KIND);
+        Ok(Value::from(u64::from(descriptor.index())))
+    }
+}
+
+/// The descriptors of a message being read, each one's kind in the order
+/// of their indices.
+#[derive(Debug, Default)]
+pub struct Reading {
+    /// The kinds named so far.
+    kinds: Vec<Kind>,
+}
+
+impl Reading {
+    /// The descriptor `value` names, where it is the next of the message.
+    ///
+    /// # Errors
+    ///
+    /// No integer, or one other than the next index.
+    pub fn descriptor<D: Descriptor>(
+        &mut self,
+        value: &Value,
+        at: &'static str,
+    ) -> Result<D, Malformed> {
+        let index = number(value, at)?;
+        if usize::try_from(index).ok() != Some(self.kinds.len()) {
+            return Err(Malformed::shape(at, Breach::Descriptor));
+        }
+        // The schema bounds a message's descriptors to 253, indices 0 to
+        // 252 (the generator's `MOST_DESCRIPTORS`): the index is a byte.
+        let index = u8::try_from(index).map_err(|_| Malformed::shape(at, Breach::Descriptor))?;
+        self.kinds.push(D::KIND);
+        Ok(D::at(index))
+    }
+}
+
+/// A value written: its bytes, and the descriptors it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Encoded {
+    /// The bytes, in the deterministic form.
+    pub bytes: Vec<u8>,
+    /// The kinds of the descriptors it names, which travel beside it in
+    /// their order.
+    pub descriptors: Vec<Kind>,
+}
+
+/// A value read, and the descriptors it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decoded<T> {
+    /// The value.
+    pub value: T,
+    /// The kinds of the descriptors it names, in their order.
+    pub descriptors: Vec<Kind>,
+}
+
+/// `item` written in the deterministic form.
+///
+/// # Errors
+///
+/// A member that breaks a bound of the schema.
+pub fn encode<T: Item>(item: &T) -> Result<Encoded, Unwritable> {
+    let mut writing = Writing::default();
+    let value = item.write(&mut writing)?;
+    // `atomos-cbor` writes every value in the deterministic form: the
+    // error is the one of the other form, which no message is written in.
+    let bytes = atomos_cbor::write(&value, Form::Deterministic).map_err(unwritten)?;
+    Ok(Encoded {
+        bytes,
+        descriptors: writing.kinds,
+    })
+}
+
+/// What `atomos-cbor`'s refusal to write a value says of the message.
+pub(crate) const fn unwritten(_refused: atomos_cbor::Error) -> Unwritable {
+    Unwritable {
+        at: "the message",
+        what: Breach::Type,
+    }
+}
+
+/// `bytes` read as one whole value of `T`, in the deterministic form, no
+/// longer and no deeper than `T`'s bounds.
+///
+/// # Errors
+///
+/// Bytes that are no CBOR the protocol admits, or no value of `T`.
+pub fn decode<T: Item>(bytes: &[u8]) -> Result<Decoded<T>, Malformed> {
+    let admission = Admission {
+        depth: T::DEPTH,
+        length: T::MOST,
+        tags: &[],
+        floats: false,
+        form: Some(Form::Deterministic),
+    };
+    let decoded = atomos_cbor::read(bytes, &admission).map_err(Malformed::Cbor)?;
+    let mut reading = Reading::default();
+    let value = T::read(&decoded.value, &mut reading)?;
+    Ok(Decoded {
+        value,
+        descriptors: reading.kinds,
+    })
+}
+
+/// The members of `value`, an array of `N` that begins with `kind` where
+/// the record has one; `rule` names it in an error.
+///
+/// # Errors
+///
+/// No array, another count, or another kind.
+pub fn record<'a, const N: usize>(
+    value: &'a Value,
+    kind: Option<u64>,
+    rule: &'static str,
+) -> Result<&'a [Value; N], Malformed> {
+    let items = value
+        .as_array()
+        .ok_or(Malformed::shape(rule, Breach::Type))?;
+    let members: &[Value; N] = items.try_into().map_err(|_| {
+        Malformed::shape(
+            rule,
+            Breach::Members {
+                count: N,
+                found: items.len(),
+            },
+        )
+    })?;
+    if let Some(kind) = kind {
+        let found = self::kind(value, rule)?;
+        if found != kind {
+            return Err(Malformed::kind(rule, found));
+        }
+    }
+    Ok(members)
+}
+
+/// The kind `value` begins with: a message of the choice `rule`.
+///
+/// # Errors
+///
+/// No array, or one that begins with no unsigned integer.
+pub fn kind(value: &Value, rule: &'static str) -> Result<u64, Malformed> {
+    let first = value
+        .as_array()
+        .and_then(<[Value]>::first)
+        .ok_or(Malformed::shape(rule, Breach::Type))?;
+    number(first, rule)
+}
+
+/// The unsigned integer `value` is.
+///
+/// # Errors
+///
+/// Another value.
+pub fn number(value: &Value, at: &'static str) -> Result<u64, Malformed> {
+    value
+        .as_integer()
+        .and_then(|integer| u64::try_from(integer).ok())
+        .ok_or(Malformed::shape(at, Breach::Type))
+}
+
+/// The value of `integer`, where it is in `low..=high`.
+///
+/// # Errors
+///
+/// An integer outside the range.
+pub fn write_integer(
+    integer: i128,
+    low: i128,
+    high: i128,
+    at: &'static str,
+) -> Result<Value, Unwritable> {
+    if !(low..=high).contains(&integer) {
+        return Err(Unwritable {
+            at,
+            what: Breach::Range,
+        });
+    }
+    // The schema's ranges are inside -2^63..2^63-1 (atomos-cddl's model),
+    // which `i64` holds.
+    i64::try_from(integer)
+        .map(Value::from)
+        .map_err(|_| Unwritable {
+            at,
+            what: Breach::Range,
+        })
+}
+
+/// The integer `value` is, where it is in `low..=high`, as `T`.
+///
+/// # Errors
+///
+/// No integer, or one outside the range or `T`.
+pub fn read_integer<T: TryFrom<i128>>(
+    value: &Value,
+    low: i128,
+    high: i128,
+    at: &'static str,
+) -> Result<T, Malformed> {
+    let integer = value
+        .as_integer()
+        .ok_or(Malformed::shape(at, Breach::Type))?
+        .value();
+    if !(low..=high).contains(&integer) {
+        return Err(Malformed::shape(at, Breach::Range));
+    }
+    T::try_from(integer).map_err(|_| Malformed::shape(at, Breach::Range))
+}
+
+/// The boolean `value` is.
+///
+/// # Errors
+///
+/// Another value.
+pub fn read_bool(value: &Value, at: &'static str) -> Result<bool, Malformed> {
+    value.as_bool().ok_or(Malformed::shape(at, Breach::Type))
+}
+
+/// Whether `length` is in `least..=most`.
+const fn within(length: usize, least: usize, most: usize) -> bool {
+    length >= least && length <= most
+}
+
+/// The value of `text`, where its length in bytes is in `least..=most`.
+///
+/// # Errors
+///
+/// A length outside the bounds.
+pub fn write_text(
+    text: &str,
+    least: usize,
+    most: usize,
+    at: &'static str,
+) -> Result<Value, Unwritable> {
+    if !within(text.len(), least, most) {
+        return Err(Unwritable {
+            at,
+            what: Breach::Length,
+        });
+    }
+    Ok(Value::from(text))
+}
+
+/// The text `value` is, where its length in bytes is in `least..=most`.
+///
+/// # Errors
+///
+/// No text, or one of a length outside the bounds.
+pub fn read_text(
+    value: &Value,
+    least: usize,
+    most: usize,
+    at: &'static str,
+) -> Result<String, Malformed> {
+    let text = value.as_text().ok_or(Malformed::shape(at, Breach::Type))?;
+    if !within(text.len(), least, most) {
+        return Err(Malformed::shape(at, Breach::Length));
+    }
+    Ok(text.to_owned())
+}
+
+/// The value of `bytes`, where their length is in `least..=most`.
+///
+/// # Errors
+///
+/// A length outside the bounds.
+pub fn write_bytes(
+    bytes: &[u8],
+    least: usize,
+    most: usize,
+    at: &'static str,
+) -> Result<Value, Unwritable> {
+    if !within(bytes.len(), least, most) {
+        return Err(Unwritable {
+            at,
+            what: Breach::Length,
+        });
+    }
+    Ok(Value::from(bytes))
+}
+
+/// The bytes `value` is, where their length is in `least..=most`.
+///
+/// # Errors
+///
+/// No byte string, or one of a length outside the bounds.
+pub fn read_bytes(
+    value: &Value,
+    least: usize,
+    most: usize,
+    at: &'static str,
+) -> Result<Vec<u8>, Malformed> {
+    let bytes = value.as_bytes().ok_or(Malformed::shape(at, Breach::Type))?;
+    if !within(bytes.len(), least, most) {
+        return Err(Malformed::shape(at, Breach::Length));
+    }
+    Ok(bytes.to_vec())
+}
+
+/// The value of `items`, where their count is in `least..=most`, each
+/// written by `write`.
+///
+/// # Errors
+///
+/// A count outside the bounds, or an item that cannot be written.
+pub fn write_list<T>(
+    items: &[T],
+    least: usize,
+    most: usize,
+    at: &'static str,
+    write: impl FnMut(&T) -> Result<Value, Unwritable>,
+) -> Result<Value, Unwritable> {
+    if !within(items.len(), least, most) {
+        return Err(Unwritable {
+            at,
+            what: Breach::Length,
+        });
+    }
+    items
+        .iter()
+        .map(write)
+        .collect::<Result<Vec<_>, _>>()
+        .map(Value::Array)
+}
+
+/// The items of `value`, an array of a count in `least..=most`, each read
+/// by `read`.
+///
+/// # Errors
+///
+/// No array, one of a count outside the bounds, or an item that is no
+/// value of its type.
+pub fn read_list<T>(
+    value: &Value,
+    least: usize,
+    most: usize,
+    at: &'static str,
+    read: impl FnMut(&Value) -> Result<T, Malformed>,
+) -> Result<Vec<T>, Malformed> {
+    let items = value.as_array().ok_or(Malformed::shape(at, Breach::Type))?;
+    if !within(items.len(), least, most) {
+        return Err(Malformed::shape(at, Breach::Length));
+    }
+    items.iter().map(read).collect()
+}
+
+/// The value of `item`, written by `write`, or `null` where there is none.
+///
+/// # Errors
+///
+/// What `write` refuses.
+pub fn write_optional<T>(
+    item: Option<&T>,
+    write: impl FnOnce(&T) -> Result<Value, Unwritable>,
+) -> Result<Value, Unwritable> {
+    item.map_or(Ok(Value::Null), write)
+}
+
+/// The value `value` holds, read by `read`, or none where it is `null`.
+///
+/// # Errors
+///
+/// What `read` refuses.
+pub fn read_optional<T>(
+    value: &Value,
+    read: impl FnOnce(&Value) -> Result<T, Malformed>,
+) -> Result<Option<T>, Malformed> {
+    if *value == Value::Null {
+        return Ok(None);
+    }
+    read(value).map(Some)
+}
+
+/// A source of numbers that values are drawn from within their bounds:
+/// `SplitMix64` (Steele, Lea and Flood, "Fast splittable pseudorandom number
+/// generators", OOPSLA 2014), seeded by the test, so that a property's
+/// failing case is its seed.
+#[cfg(test)]
+#[derive(Debug)]
+pub(crate) struct Source {
+    /// The generator's state.
+    state: u64,
+    /// The next descriptor's index of the message being drawn.
+    descriptors: u8,
+    /// How long a string or a list is drawn: short, at its most, or
+    /// anywhere between its bounds.
+    reach: Reach,
+}
+
+/// How long the strings and lists of a value are drawn.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// At most a few, as most messages are.
+    Short,
+    /// Each at its most: the longest value the schema allows.
+    Longest,
+}
+
+#[cfg(test)]
+impl Source {
+    /// A source seeded with `seed`, its strings and lists as `reach` says.
+    pub(crate) const fn new(seed: u64, reach: Reach) -> Self {
+        Self {
+            state: seed,
+            descriptors: 0,
+            reach,
+        }
+    }
+
+    /// The next 64 bits.
+    pub(crate) const fn next(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut mixed = self.state;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        mixed ^ (mixed >> 31)
+    }
+
+    /// A number below `bound`, a `bound` of 0 taken as 1.
+    pub(crate) fn below(&mut self, bound: usize) -> usize {
+        let bound = u64::try_from(bound.max(1)).unwrap_or(u64::MAX);
+        usize::try_from(self.next() % bound).unwrap_or(0)
+    }
+
+    /// An integer in `low..=high`: either end half as often as any other.
+    pub(crate) fn integer<T: TryFrom<i128>>(&mut self, low: i128, high: i128) -> T
+    where
+        <T as TryFrom<i128>>::Error: std::fmt::Debug,
+    {
+        let span = u128::try_from(high - low).unwrap_or(0) + 1;
+        let drawn = match self.next() % 4 {
+            0 => low,
+            1 => high,
+            _ => low + i128::try_from(u128::from(self.next()) % span).unwrap_or(0),
+        };
+        T::try_from(drawn).expect("the schema's range holds in its type")
+    }
+
+    /// A length in `least..=most`, as the source's reach says.
+    fn length(&mut self, least: usize, most: usize) -> usize {
+        match self.reach {
+            Reach::Longest => most,
+            Reach::Short => least + self.below(most.min(least + 8) - least + 1),
+        }
+    }
+
+    /// A text of `least..=most` bytes of UTF-8: ASCII, and characters of
+    /// two, three and four bytes.
+    pub(crate) fn text(&mut self, least: usize, most: usize) -> String {
+        const CHARACTERS: [char; 6] = ['a', 'Z', '7', '\u{e9}', '\u{20ac}', '\u{1f310}'];
+        let length = self.length(least, most);
+        let mut text = String::with_capacity(length);
+        while text.len() < length {
+            let character = CHARACTERS[self.below(CHARACTERS.len())];
+            let room = length - text.len();
+            text.push(if character.len_utf8() <= room {
+                character
+            } else {
+                'a'
+            });
+        }
+        text
+    }
+
+    /// `least..=most` bytes.
+    pub(crate) fn bytes(&mut self, least: usize, most: usize) -> Vec<u8> {
+        let length = self.length(least, most);
+        (0..length).map(|_| self.next().to_le_bytes()[0]).collect()
+    }
+
+    /// The message's next descriptor.
+    pub(crate) fn descriptor<D: Descriptor>(&mut self) -> D {
+        let descriptor = D::at(self.descriptors);
+        self.descriptors += 1;
+        descriptor
+    }
+
+    /// `least..=most` items, each drawn by `draw`.
+    pub(crate) fn list<T>(
+        &mut self,
+        least: usize,
+        most: usize,
+        mut draw: impl FnMut(&mut Self) -> T,
+    ) -> Vec<T> {
+        let count = self.length(least, most);
+        (0..count).map(|_| draw(self)).collect()
+    }
+
+    /// The next message's descriptors counted from 0 again.
+    pub(crate) const fn begin_message(&mut self) {
+        self.descriptors = 0;
+    }
+}
