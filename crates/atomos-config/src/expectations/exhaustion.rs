@@ -335,6 +335,26 @@ const MET: &str = "met() { echo $(( $(cat $(find $work -name pids.events) 2>/dev
                    memory_held() { echo $(( $(counted $work/memory.events high) + $(stood) )); }; \
                    memory_met() { [ \"$(memory_held)\" -gt \"$memory_at\" ]; }; ";
 
+/// The machine's memory as the kernel accounts it, `accounted`: each
+/// top-level slice's -- what it holds, what it swapped, and of the first
+/// its anonymous, file, shared and kernel memory -- the compressed swap's
+/// own account (`mm_stat`: what it was given, what that compressed to, and
+/// what it holds of the memory, which no slice is charged), and the
+/// kernel's free, available and unreclaimable slab memory beside its
+/// watermark. A line of its own, as the claims note it, so that whatever
+/// cuts a claim's failure short keeps the sums whole (decision 0152 §5,
+/// amended 2026-12-27).
+const ACCOUNTED: &str = "accounted() { local slice group out=; for slice in base.slice \
+                         workload.slice system.slice user.slice init.scope; do \
+                         group=/sys/fs/cgroup/$slice; [ -d $group ] || continue; out+=\"$slice \
+                         $(cat $group/memory.current) swap $(cat $group/memory.swap.current \
+                         2>/dev/null) $(awk '$1 ~ /^(anon|file|shmem|kernel)$/ { printf \"%s \
+                         %s \", $1, $2 }' $group/memory.stat); \"; done; echo \"${out}zram \
+                         $(awk '{ print $1, $2, $3 }' /sys/block/zram0/mm_stat 2>/dev/null); \
+                         $(awk '$1 ~ /^(MemFree|MemAvailable|SUnreclaim):$/ { printf \"%s %s kB, \
+                         \", $1, $2 }' /proc/meminfo)min_free $(cat \
+                         /proc/sys/vm/min_free_kbytes) kB\"; }; ";
+
 /// What a claim records of the sizes its attack met, `sized`: the
 /// machine's memory, the workload's throttle and bound, and the most the
 /// workload held -- so that a bound not met says how far the attacker came
@@ -391,7 +411,7 @@ fn none_killed_outside(what: &str) -> String {
     none_killed(
         what,
         "before the workload met its bound",
-        "; $(reached) ($(sized))",
+        "; $(reached) ($(sized)); $(accounted)",
     )
 }
 
@@ -440,7 +460,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
         breaker,
     } = attack;
     let script = format!(
-        "{MET}{MEASURED}{SIZED}{sized_for}bounds=$(met); stood_at=$(stood); \
+        "{MET}{MEASURED}{SIZED}{ACCOUNTED}{sized_for}noted \"before: $(accounted)\"; bounds=$(met); stood_at=$(stood); \
          memory_at=$(memory_held); full_before=no; swap_full && full_before=yes; \
          tasks=$(counted $work/pids.events max); \
          since=$(date +%s); PROPERTIES={properties}; {SCHEDULED}{ADVANCING}\
@@ -450,6 +470,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
          began, at \
          $(counted $work/pids.events max) tasks refused to the workload's slice and $(met) \
          bounds met in all against $bounds before; $(reached); $(sized)\"; \
+         noted \"at the bound: $(accounted)\"; \
          spawns || fail \"the base could not start a process while {what}\"; \
          {judged}{noted}{still}cleanup",
         sized_for = sized_for(),
@@ -457,7 +478,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
         script = quoted(script),
         wait = advancing(waited, unmet, what, &none_killed_outside(what)),
         judged = judged(what),
-        still = none_killed(what, "once the base was judged", ""),
+        still = none_killed(what, "once the base was judged", "; $(accounted)"),
     );
     Expectation {
         breaker,
@@ -635,7 +656,8 @@ const FILE_COST: u32 = 128;
 fn file_descriptors(takes: Takes) -> Expectation {
     let what = "files were opened without end above it";
     let script = format!(
-        "{MET}{MEASURED}{SIZED}kernel=$(counted $work/memory.stat kernel); since=$(date +%s); \
+        "{MET}{MEASURED}{SIZED}{ACCOUNTED}kernel=$(counted $work/memory.stat kernel); \
+         since=$(date +%s); \
          stood_at=$(stood); memory_at=$(memory_held); PROPERTIES=; \
          most=$(systemctl show -P DefaultLimitNOFILE); outer={outer}; needed=$outer; \
          {SCHEDULED}{ADVANCING}\
