@@ -1,0 +1,198 @@
+dirty before: Dirty: 826608 kB Writeback: 4964 kB
+debian mesa: 25.0.7-2+deb13u1
+== debian-egl
+21977 22333 22556 22833 112012 (load us, 5 runs)
+private_dirty_total_kb 8512
+rss_total_kb 53384
+private_dirty_kb 5524 /usr/lib/x86_64-linux-gnu/libLLVM.so.19.1
+private_dirty_kb 1028 /usr/lib/x86_64-linux-gnu/libgallium-25.0.7-2+deb13u1.so
+private_dirty_kb 620 [anon]
+private_dirty_kb 456 [anon]
+private_dirty_kb 204 /usr/lib/x86_64-linux-gnu/libz3.so.4
+private_dirty_kb 64 /usr/lib/x86_64-linux-gnu/libgallium-25.0.7-2+deb13u1.so
+private_dirty_kb 52 /usr/lib/x86_64-linux-gnu/libEGL_mesa.so.0.0.0
+private_dirty_kb 44 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+private_dirty_kb 40 /usr/lib/x86_64-linux-gnu/libLLVM.so.19.1
+private_dirty_kb 36 /usr/lib/x86_64-linux-gnu/libxml2.so.2.9.14
+private_dirty_kb 28 [anon]
+private_dirty_kb 20 [anon]
+                   number of relocations: 97
+        number of relocations from cache: 7
+          number of relative relocations: 3
+             final number of relocations: 18116
+  final number of relocations from cache: 16784
+== ours-egl
+2853 3044 3630 3715 3803 (load us, 5 runs)
+private_dirty_total_kb 1240
+rss_total_kb 6708
+private_dirty_kb 696 /ours/usr/lib/libgallium-26.3.3.so
+private_dirty_kb 88 [anon]
+private_dirty_kb 76 /ours/usr/lib/libEGL_mesa.so.0.0.0
+private_dirty_kb 60 [anon]
+private_dirty_kb 56 /ours/usr/lib/libgallium-26.3.3.so
+private_dirty_kb 44 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+private_dirty_kb 20 [anon]
+private_dirty_kb 16 /usr/lib/x86_64-linux-gnu/libc.so.6
+private_dirty_kb 12 [anon]
+private_dirty_kb 12 [anon]
+private_dirty_kb 12 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+private_dirty_kb 8 [anon]
+                   number of relocations: 97
+        number of relocations from cache: 7
+          number of relative relocations: 3
+             final number of relocations: 4071
+  final number of relocations from cache: 1850
+== debian-anv
+3532 3584 3765 3852 6842 (load us, 5 runs)
+private_dirty_total_kb 1036
+rss_total_kb 5436
+private_dirty_kb 640 /usr/lib/x86_64-linux-gnu/libvulkan_intel.so
+private_dirty_kb 56 [anon]
+private_dirty_kb 44 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+private_dirty_kb 20 [anon]
+private_dirty_kb 16 /usr/lib/x86_64-linux-gnu/libc.so.6
+private_dirty_kb 12 [anon]
+private_dirty_kb 12 [anon]
+private_dirty_kb 12 /usr/lib/x86_64-linux-gnu/libvulkan_intel.so
+private_dirty_kb 12 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+private_dirty_kb 8 [anon]
+private_dirty_kb 8 [anon]
+private_dirty_kb 8 /usr/lib/x86_64-linux-gnu/libwayland-client.so.0.23.1
+                   number of relocations: 97
+        number of relocations from cache: 7
+          number of relative relocations: 3
+             final number of relocations: 4126
+  final number of relocations from cache: 1950
+== ours-anv
+2559 2603 2688 2717 2726 (load us, 5 runs)
+private_dirty_total_kb 812
+rss_total_kb 5512
+private_dirty_kb 504 /ours/usr/lib/libvulkan_intel.so
+private_dirty_kb 52 [anon]
+private_dirty_kb 44 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+private_dirty_kb 20 [anon]
+private_dirty_kb 16 [anon]
+private_dirty_kb 16 /usr/lib/x86_64-linux-gnu/libc.so.6
+private_dirty_kb 12 [anon]
+private_dirty_kb 12 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+private_dirty_kb 12 /ours/usr/lib/libvulkan_intel.so
+private_dirty_kb 8 [anon]
+private_dirty_kb 8 [anon]
+private_dirty_kb 8 /usr/lib/x86_64-linux-gnu/libexpat.so.1.13.0
+                   number of relocations: 97
+        number of relocations from cache: 7
+          number of relative relocations: 3
+             final number of relocations: 3659
+  final number of relocations from cache: 1673
+== debian-radv
+18019 19851 20209 21169 24574 (load us, 5 runs)
+private_dirty_total_kb 7860
+rss_total_kb 50924
+private_dirty_kb 5524 /usr/lib/x86_64-linux-gnu/libLLVM.so.19.1
+private_dirty_kb 620 [anon]
+private_dirty_kb 576 /usr/lib/x86_64-linux-gnu/libvulkan_radeon.so
+private_dirty_kb 404 [anon]
+private_dirty_kb 204 /usr/lib/x86_64-linux-gnu/libz3.so.4
+private_dirty_kb 44 /usr/lib/x86_64-linux-gnu/libvulkan_radeon.so
+private_dirty_kb 44 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+private_dirty_kb 40 /usr/lib/x86_64-linux-gnu/libLLVM.so.19.1
+private_dirty_kb 36 /usr/lib/x86_64-linux-gnu/libxml2.so.2.9.14
+private_dirty_kb 20 [anon]
+private_dirty_kb 16 [anon]
+private_dirty_kb 16 /usr/lib/x86_64-linux-gnu/libtinfo.so.6.5
+                   number of relocations: 97
+        number of relocations from cache: 7
+          number of relative relocations: 3
+             final number of relocations: 17336
+  final number of relocations from cache: 16393
+== ours-radv
+2162 2237 2310 2375 6346 (load us, 5 runs)
+private_dirty_total_kb 800
+rss_total_kb 5228
+private_dirty_kb 400 /ours/usr/lib/libvulkan_radeon.so
+private_dirty_kb 80 [anon]
+private_dirty_kb 44 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+private_dirty_kb 40 [anon]
+private_dirty_kb 40 /ours/usr/lib/libvulkan_radeon.so
+private_dirty_kb 20 [anon]
+private_dirty_kb 16 /usr/lib/x86_64-linux-gnu/libc.so.6
+private_dirty_kb 12 [anon]
+private_dirty_kb 12 [anon]
+private_dirty_kb 12 /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+private_dirty_kb 8 [anon]
+private_dirty_kb 8 [anon]
+                   number of relocations: 97
+        number of relocations from cache: 7
+          number of relative relocations: 3
+             final number of relocations: 3802
+  final number of relocations from cache: 1732
+== /usr/lib/x86_64-linux-gnu/libgallium-25.0.7-2+deb13u1.so 42565904
+ 0x0000000000000001 (NEEDED)             Shared library: [libdrm.so.2]
+ 0x0000000000000001 (NEEDED)             Shared library: [libLLVM.so.19.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libexpat.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libz.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libzstd.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libsensors.so.5]
+ 0x0000000000000001 (NEEDED)             Shared library: [libxcb.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libxcb-randr.so.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libxcb-sync.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libxcb-present.so.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libxshmfence.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libxcb-xfixes.so.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libxcb-dri3.so.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libelf.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libdrm_amdgpu.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libdrm_intel.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libX11-xcb.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+  [ 8] .rela.dyn         RELA            000000000000ce38 00ce38 0cf540 18   A  3   0  8
+  [13] .text             PROGBITS        00000000000e4280 0e4280 173725e 00  AX  0   0 64
+  [23] .data.rel.ro      PROGBITS        000000000276e6e0 276e6e0 10d750 00  WA  0   0 32
+36188
+== /ours/usr/lib/libgallium-26.3.3.so 171380840
+ 0x0000000000000001 (NEEDED)             Shared library: [libdrm.so.2]
+ 0x0000000000000001 (NEEDED)             Shared library: [libz.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libzstd.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libelf.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libdrm_amdgpu.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libexpat.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+  [ 8] .rela.dyn         RELA            0000000000005330 005330 089a00 18   A  3   0  8
+  [13] .text             PROGBITS        0000000000092600 092600 1441f3e 00  AX  0   0 64
+  [23] .data.rel.ro      PROGBITS        00000000023e4970 23e4970 0b1738 00  WA  0   0 16
+23836
+== /usr/lib/x86_64-linux-gnu/libLLVM.so.19.1 129673080
+10
+radv on the drm-shim as: navi31
+device: AMD Radeon RX 7900 XTX (RADV NAVI31)
+0.035336
+
+aco instructions ours: Collected : 169725779
+aco instructions ours-o2: Collected : 172632726
+== ours 98483000 libvulkan_radeon.so
+  [12] .text             PROGBITS        00000000000515c0 0515c0 6ee19e 00  AX  0   0 64
+== ours-o2 95450440 libvulkan_radeon.so
+  [12] .text             PROGBITS        00000000000515c0 0515c0 63399e 00  AX  0   0 64
+elfutils input: /ours/usr/lib/libEGL_mesa.so.0.0.0 3458720 bytes
+  [26] .debug_info       PROGBITS        0000000000000000 0762e8 0d50c8 00      0   0  1
+  [28] .debug_line       PROGBITS        0000000000000000 157444 08a2b7 00      0   0  1
+  [29] .debug_str        PROGBITS        0000000000000000 1e16fb 045811 01  MS  0   0  1
+eae9e780f39dd2ca7c36f5eac5a00c3f  -
+eae9e780f39dd2ca7c36f5eac5a00c3f  -
+elfutils instructions elf-o2: Collected : 127481901377
+== elf-o2 4735824 libdw.so.1
+elfutils instructions elf-o3: Collected : 127322866143
+== elf-o3 5014840 libdw.so.1
+240 /logs/times.tsv
+
+#### judged (atomos-statistics' compared, b over a, 99 %)
+aco-compile  runs a 30 b 30  b/a x0.9993 [0.9594, 1.0391] at 0.990
+aco-compile-aa  runs a 30 b 30  b/a x0.9912 [0.9557, 1.0270] at 0.990
+eu-readelf  runs a 30 b 30  b/a x0.9737 [0.9227, 1.0244] at 0.990
+eu-readelf-aa  runs a 30 b 30  b/a x1.0041 [0.9542, 1.0617] at 0.990
