@@ -44,11 +44,11 @@ use atomos_archive_manager_model::reading::Reader;
 use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::writing;
 use atomos_desktop_kit::{program, shortcuts};
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::Services;
 use atomos_desktop_testkit::wait::{drained, until, until_telling};
 use atomos_desktop_testkit::{accessibility, picture, translations};
-use glib::translate::IntoGlib;
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -405,25 +405,12 @@ fn dismissed(window: &Window) {
     until("the dialog closes", || window.visible_dialog().is_none());
 }
 
-/// Cancels the file chooser GTK shows without a portal.
+/// Cancels the file chooser GTK shows without a portal, as its Cancel
+/// button cancels it: `GtkFileDialog` hears the response (the test kit's
+/// `chooser`).
 #[track_caller]
 fn close_chooser() {
-    until("the file chooser shows", || !choosers().is_empty());
-    // Cancelled, as its Cancel button cancels it: GtkFileDialog hears
-    // the response.
-    for shown in choosers() {
-        shown.emit_by_name::<()>("response", &[&gtk::ResponseType::Cancel.into_glib()]);
-    }
-    until("the file chooser closes", || choosers().is_empty());
-}
-
-/// The file choosers GTK shows without a portal.
-fn choosers() -> Vec<gtk::Window> {
-    gtk::Window::list_toplevels()
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::Window>().ok())
-        .filter(|shown| shown.is_visible() && shown.type_().name() == "GtkFileChooserDialog")
-        .collect()
+    Chooser::only().answered(gtk::ResponseType::Cancel);
 }
 
 /// Activates one of the window's actions.
