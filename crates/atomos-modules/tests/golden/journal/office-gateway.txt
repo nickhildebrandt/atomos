@@ -894,14 +894,6 @@ The compositor counts the frames of each monitor and says them every ten minutes
 
 What to do: Nothing: it is a record. Where it counts drops, their frame-rate-fell entries say why.
 
--- 996d947018984783ae239a1c3580746d
-Subject: The compositor's frames, and whom they were for
-Defined-By: atomos
-
-The compositor counted the frames its monitors drew, and those it found to change nothing, over an interval, and attributed each to what wanted it: a client's surface by its damage or by a frame callback it asked for, or the compositor's own pointer, animation or scene. ATOMOS_INTERVAL_US is the interval's length, ATOMOS_FRAMES_DRAWN and ATOMOS_FRAMES_UNCHANGED the frames, each ATOMOS_COMPOSITOR_ field the compositor's own frames of one cause, and each ATOMOS_FRAME_SOURCE one surface: the surface, whether it was seen, its commits and its frames by cause and outcome, and last its client by who named it -- role= and the role the compositor granted a part of the shell, app= and the id a sandbox gave an app, or claimed= and the id an app's own window claims, each name an app or a sandbox gave quoted whole. No title and nothing a client shows is said. A desktop at rest says none.
-
-What to do: Nothing while a person works at the machine. Where frames are drawn with nobody at it, the surface with the most frames is the one that draws: a client asking for a frame callback at every refresh without changing anything animates something nobody sees.
-
 -- aa2f8407f1e34deb89e185df2f51b501
 Subject: The compositor stops, as it was asked
 Defined-By: atomos
@@ -1494,22 +1486,6 @@ A session that took its screen from the firmware holds an application's window u
 
 What to do: Read the top bar's entries: it failed or started slowly.
 
--- 959e05921ca44650854ed86cd897fa73
-Subject: The overview opened
-Defined-By: atomos
-
-The overview's search, dock and workspaces are drawn by a part of the shell that is held ready, drawn unseen, so that the overview opens with them in its first frame. Said at debug priority while the compositor's debug detail is on: whether the part's picture was ready as the overview was asked for, or how many microseconds the opening awaited its first picture.
-
-What to do: Nothing. An opening that awaited the part right after the session started, or after the part was started again, is expected; one that awaited it at any other time is a defect of the shell: report it.
-
--- 11dbb7f5131248679f1b69793b1c8e8b
-Subject: The overview is held ready
-Defined-By: atomos
-
-The part of the shell that draws the overview's search, dock and workspaces showed its first picture while the overview was left: it is drawn unseen and held ready, so that the overview opens with it in its first frame. Said at debug priority while the compositor's debug detail is on; the time from the part's connection to this entry is what its start cost.
-
-What to do: Nothing.
-
 -- 259f2c3d10654921bdcdfe1253a6a798
 Subject: The overview opened without its search and dock
 Defined-By: atomos
@@ -1519,10 +1495,10 @@ An opening of the overview awaits the part of the shell that draws its search, d
 What to do: Read the shell's overview's entries: it failed, hangs, or started slowly.
 
 -- c02fdae06d8a4b86b433948e1c1674ce
-Subject: What was typed and pressed as the overview opened
+Subject: What was typed and pressed as the overview opened was dropped
 Defined-By: atomos
 
-From the opening of the overview by Super until a frame has read the picture of the part of the shell that draws the overview's search, dock and workspaces, the keys typed and the buttons pressed are held for it in their order, and handed on to it once that frame shows it: a key to its search, or to the input method that takes keys for it, a press to what is under the pointer there. Said at debug priority, while the compositor's debug detail is on, as they are handed on: where they went, and whether presses were made where the part has no surface, which reach no one. Said as a notice or a warning where they were dropped, never handed on to another, and why -- the keyboard went to another first (a question, the lock screen, a menu, the windows as the overview was left, nobody while the session was away), no frame read the part's picture within the bound, its window went, or more was given than is held. No entry names a key or says how many were held, which could tell a password's length.
+From the opening of the overview by Super until a frame has read the picture of the part of the shell that draws the overview's search, dock and workspaces, the keys typed and the buttons pressed are held for it in their order, and handed on to it once that frame shows it. They were dropped, never handed on to another, for the reason the entry says: said as a notice where the keyboard went to another first (a question, the lock screen, a menu, the windows as the overview was left, nobody while the session was away), as a warning where no frame read the part's picture within the bound, its window went, or more was given than is held. Where they went as they were handed on is a debug line of no message. No entry names a key or says how many were held, which could tell a password's length.
 
 What to do: Nothing, where the keyboard went to another first: what was typed for the overview is never given to anyone else. Otherwise read the shell's overview's entries, and those of the compositor's frames: the part failed, or started or drew slowly.
 
@@ -1658,47 +1634,15 @@ What to do: Report the entry as a defect of atomos, with what was on the screen.
 Subject: The compositor's debug detail was switched on or off
 Defined-By: atomos
 
-The compositor's debug detail was switched on or off, as the entry says: on at its start where its command line asks for it (--frame-records), off as it gives its screen up; no signal switches it while it runs. While it is on, each frame's record, each client whose connection ended, the surfaces showing a picture destroyed with it, every frame drawn -- its time, the pixels damaged and drawn, its elements -- and whom the frames are for are said at the debug level. None of it holds a window's title or anything a client drew.
+The compositor's debug detail was switched on or off, as the entry says: on at its start where its detail is debug -- the image's diagnostics block raises the desktop (decision 0352) --, off as it gives its screen up; no signal switches it while it runs. While it is on, each frame's record, each client whose connection ended, the surfaces showing a picture destroyed with it, every frame drawn -- its time, the pixels damaged and drawn, its elements -- and whom the frames are for are said at the debug level. None of it holds a window's title or anything a client drew.
 
-What to do: Nothing; it is a test's or a developer's tool, and a compositor started without the argument says none of it.
-
--- dd3a004a781f45a5bbcd144e473f2a1a
-Subject: A client's connection ended
-Defined-By: atomos
-
-While the diagnosis is on, the compositor says each client whose connection ended, by its process, as the entry names it.
-
-What to do: Nothing.
-
--- aa8b76d065ea4ca78de590bc8a12c711
-Subject: Surfaces showing a picture were destroyed
-Defined-By: atomos
-
-While the diagnosis is on, the compositor says how many surfaces that showed a picture were destroyed as clients' connections ended: each damages the desktop, and the next frame's own entry follows.
-
-What to do: Nothing.
-
--- 1ac0f99139c543f6b6c78e762f9718cd
-Subject: A frame was drawn
-Defined-By: atomos
-
-While the diagnosis is on, the compositor says each frame it drew on the monitor the entry names: how long it took, the pixels damaged and drawn, and how many elements it held.
-
-What to do: Nothing.
-
--- f5c099a7f8b34bedb99bdcab0418c9dd
-Subject: The records of the frames drawn
-Defined-By: atomos
-
-While its debug detail is on, the compositor keeps the record of every frame it draws -- what waited for it, when its drawing began, when it was committed and shown, or that its showing was not reported -- and says the records kept, a line each, once enough are kept, as the detail is switched off and as the compositor ends. None is kept while the session is locked or a greeter holds the screen: the times between the keys of a password are a secret.
-
-What to do: Nothing: it is a record a test or a developer reads.
+What to do: Nothing while somebody looks for a fault on purpose; a compositor whose detail is not raised says none of it.
 
 -- b111c52bdc894e1aa7d68b9fa22af332
 Subject: The attribution of frames was switched on or off
 Defined-By: atomos
 
-The compositor's attribution of each frame to what wanted it -- a client's surface or the compositor's own pointer, animation or scene -- was switched on or off with its debug detail, as the entry says. While it is on, the frames of each interval in which something was drawn are said as frames-attributed entries; switched off, what it counted last is said first.
+The compositor's attribution of each frame to what wanted it -- a client's surface or the compositor's own pointer, animation or scene -- was switched on or off with its debug detail, as the entry says. While it is on, the frames of each interval in which something was drawn are said at the debug level, each interval's an entry; switched off, what it counted last is said first.
 
 What to do: Nothing.
 
@@ -2317,14 +2261,6 @@ Defined-By: atomos
 The document of rates the cache holds does not read as the ECB's reference rates. The fetcher says so as it finds it, at warning, sets it aside and fetches the ECB's in its place; the answerer tells a caller that none are held, said at debug. The entry says what does not read.
 
 What to do: Nothing, where the next fetch keeps the ECB's: the cache is the program's own. Where it comes again after a fetch that kept the ECB's, the disk or the program is at fault: report it.
-
--- 9cce88eb94c1412094420a7d8315d8f9
-Subject: The exchange rates held are the newest
-Defined-By: atomos
-
-The fetcher found the rates held to be the newest the ECB publishes by the machine's clock, and did not ask it. Said at debug.
-
-What to do: Nothing.
 
 -- 46a477aa1d2e490d9ccd0b99daa384bd
 Subject: The ECB's exchange rates are kept
@@ -3762,14 +3698,6 @@ A process connected to the login daemon that it could not judge to be the greete
 
 What to do: Nothing, where no program of the machine is meant to ask the daemon; many of them are a process trying to reach it, whose unit the journal names by its other entries.
 
--- 5cef48218fa34d24ba258cc7e506d901
-Subject: A connection to the login daemon is answered
-Defined-By: atomos
-
-The greeter, a lock screen or root connected to the login daemon, was judged as the entry's caller says, and is answered. Said once a connection at debug priority, as the connections not answered are said: a trace of who asks the daemon.
-
-What to do: Nothing: the entry records a connection answered.
-
 -- cd5cb92b47e4494d9a4797aef6ca9b10
 Subject: A connection to the login daemon is refused, every place taken
 Defined-By: atomos
@@ -4656,7 +4584,7 @@ What to do: Nothing.
 Subject: A step of a pool's creation was asked again
 Defined-By: atomos
 
-ZFS refused a step of the pool's creation for a reason that passes -- a device still busy, say -- and the step is asked again after a pause: said once, at the debug level, with the first refusal.
+ZFS refused a step of the pool's creation for a reason that passes -- a device still busy, say -- and the step is asked again after a pause: said once, at the info level, with the first refusal.
 
 What to do: Nothing, unless the creation then fails; its entry says why.
 
@@ -6035,14 +5963,6 @@ Defined-By: atomos
 The top bar's power menu shows suspend, restart, power off and log out, each offered or held back with the reason logind gave. Whenever what it offers changes, once the change has settled, the top bar says the entries as the person sees them: the one record of what a person was offered.
 
 What to do: Nothing: the entry records what the menu offered.
-
--- aab5400564fb4dde940a17406b6db866
-Subject: Return was pressed in the overview's search
-Defined-By: atomos
-
-Return pressed in the overview's search opens what is marked first among the results of what was typed. Said at debug priority as it is pressed: how many characters the search held then -- a number, never the text, which stays out of the logs. A typist's letters lost as the overview opened show as fewer characters than were typed (the hardware harness's typed-at-once).
-
-What to do: Nothing: the entry is what a claim reads of the search.
 
 -- dec987c8c8d945f18f0240bb67993e7b
 Subject: A recording failed
@@ -7951,6 +7871,22 @@ Defined-By: atomos
 One line of the program's source said more entries within the interval than the journal takes from it, and the rest were left out, counted. The entry names the line, how many were left out and in how long. A program that says the same thing that often is usually caught in a loop: something it needs failing again at once, such as a permission refused or a peer that is not there.
 
 What to do: Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.
+
+-- 7a6dcf1e2181404c86402a71691d64d9
+Subject: Entries left out that journald did not take at once
+Defined-By: atomos
+
+The program sent entries without waiting -- its debug entries, or every entry of a thread whose deadline does not allow it to wait, such as the compositor's frame -- and journald did not take some at once: its queue was full, or an entry was larger than one datagram holds. Those were left out and counted. ATOMOS_LEFT_OUT is how many were left out since the last that went through.
+
+What to do: Nothing, where it is rare. Where it is often, journald is behind for long: read what else the machine says at that time, and how busy its processor and its disk are. Where it is every time one entry is said, that entry is too large: say less in it.
+
+-- 835d4d3e00c04f1d887ac29016e87dec
+Subject: The program says its debug entries
+Defined-By: atomos
+
+The machine's image raises the detail of the component this program is part of (its diagnostics block), and the program says its debug entries into the diagnostic record until the day ATOMOS_DIAGNOSTICS_EXPIRES names, or for this run alone where systemd raised it after a failure and no day is named. Said once, as the program's journal is made.
+
+What to do: Nothing, while somebody looks for a fault on purpose. Once it is found, roll out the image without the diagnostics block.
 
 -- 16fd6dc839b944b29e0dcf109d8f44ce
 Subject: A connection could not be accepted

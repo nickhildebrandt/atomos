@@ -14,14 +14,15 @@ use std::time::Duration;
 
 use atomos_time::hypervisor::{self, Device};
 use atomos_time::kernel::Clock;
-use atomos_time::program::{self, Context, Directory, Keeper, Retained};
+use atomos_time::program::{self, Context, Directory, Keeper, Namespace, Retained};
 use atomos_time::serve::Journal;
 use atomos_time::vouched::InTheTpm;
 
 /// How it is called.
 const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | status | trusted \
                      | vouched [forget] | check [FILE] | serve [RECORD] \
-                     | retain-journal DAYS steered|unsettable [-]DIRECTORY...";
+                     | retain-journal DAYS steered|unsettable [-]DIRECTORY... \
+                     [NAMESPACE=DAYS]...";
 
 /// Where the machine's ID is, which journald names the directory of this
 /// machine's journal by, in each of its directories.
@@ -78,23 +79,38 @@ fn main() -> ExitCode {
             ),
             None => usage(),
         },
-        [program::RETAIN_JOURNAL, days, keeper, directories @ ..] if !directories.is_empty() => {
+        [program::RETAIN_JOURNAL, days, keeper, words @ ..] => {
+            // The directories, then the namespaces beside the journal, each
+            // `NAME=DAYS`.
+            let (directories, namespaces): (Vec<&str>, Vec<&str>) =
+                words.iter().partition(|word| !word.contains('='));
+            let namespaces: Option<Vec<Namespace>> = namespaces
+                .iter()
+                .map(|word| Namespace::named(word))
+                .collect();
             // A day at least: none would remove every file of the journal.
-            match (days.parse::<NonZeroU32>(), Keeper::named(keeper)) {
-                (Ok(days), Some(keeper)) => program::retain_journal(
-                    &Retained {
-                        days: days.get(),
-                        keeper,
-                        directories: directories
-                            .iter()
-                            .map(|word| Directory::named(word))
-                            .collect(),
-                        machine: PathBuf::from(MACHINE_ID),
-                        accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
-                    },
-                    &mut Clock,
-                    journal,
-                ),
+            match (
+                days.parse::<NonZeroU32>(),
+                Keeper::named(keeper),
+                namespaces,
+            ) {
+                (Ok(days), Some(keeper), Some(namespaces)) if !directories.is_empty() => {
+                    program::retain_journal(
+                        &Retained {
+                            days: days.get(),
+                            keeper,
+                            directories: directories
+                                .iter()
+                                .map(|word| Directory::named(word))
+                                .collect(),
+                            machine: PathBuf::from(MACHINE_ID),
+                            accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
+                            namespaces,
+                        },
+                        &mut Clock,
+                        journal,
+                    )
+                }
                 _ => usage(),
             }
         }

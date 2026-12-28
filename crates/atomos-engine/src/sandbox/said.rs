@@ -100,7 +100,7 @@ mod tests {
         assert!(
             log.said()
                 .iter()
-                .all(|line| line.priority == Priority::Debug)
+                .all(|line| matches!(line.priority, Priority::Debug(_)))
         );
         assert_eq!(
             last,

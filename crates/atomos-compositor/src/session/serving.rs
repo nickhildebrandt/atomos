@@ -239,7 +239,8 @@ pub fn wait_of<S: Screen>(session: &Session<S>, now_us: i64, longest: Duration) 
 /// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
 /// one of them asks the session to stop, saying each entry through
 /// `record`, and saying last the frame statistics and each output's frame
-/// record (`journal` takes the record's entries);
+/// record (`journal` takes the record's entries and the diagnosis's lines,
+/// at debug);
 /// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
 /// time it watches for, where it watches: from the loop itself, so that a
 /// loop that stands still -- the process stopped by a signal, or caught in
