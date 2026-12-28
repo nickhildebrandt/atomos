@@ -48,7 +48,7 @@ fn served() -> Machine {
     .expect("the process's control group");
     machine
         .journal
-        .awaited("serving de.ts13.atomos.Bluetooth at ");
+        .awaited("serving de.ts13.atomos.Bluetooth on its socket");
     machine
 }
 

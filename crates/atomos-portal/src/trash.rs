@@ -62,7 +62,10 @@ pub const INTERFACE: ReverseDomainName =
 /// Its version.
 pub const VERSION: u32 = 1;
 
-/// Why a file was not trashed.
+/// Why a file was not trashed. What it says names no file of the
+/// person's: a path below their home is held as a person's content,
+/// for the caller to compare, and its text says which step failed
+/// (CONTRIBUTING §12d, "No entry holds a person's content").
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The call carries no descriptor of the index it names.
@@ -163,7 +166,7 @@ const fn same(left: &Stat, right: &Stat) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use atomos_trash::Trash;
 
@@ -178,6 +181,30 @@ mod tests {
             trashed(None, &App::Host, &trash),
             Err(Error::Undescribed)
         ));
+    }
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- each refusal that
+    /// holds the file's path. Oracle: the journal's content rule
+    /// (D-20261225-0413 as the coordinator reads it): what a refusal says,
+    /// with every cause under it, names which step failed and no file of the
+    /// person's, while the path stays the caller's to compare.
+    #[test]
+    fn a_refusal_says_which_step_failed_and_names_no_file_of_the_person_s() {
+        let path = || PathBuf::from("/home/ada/Letters/to Bea.txt");
+        let said: Vec<String> = [
+            Error::Moved(path()),
+            Error::Trash(atomos_trash::Error::NoFreeName { path: path() }),
+        ]
+        .iter()
+        .map(|error| atomos_error::said(error))
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "the file's name is no longer the file handed over, or its directory cannot be opened",
+                "the trash did not take the file: no free name was found in the trash",
+            ]
+        );
     }
 
     /// Verifies: decision 0227 as amended 2026-12-26 -- the file's

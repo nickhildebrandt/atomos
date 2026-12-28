@@ -384,8 +384,9 @@ impl Portal {
         // table.
         let person = Trash::new(&self.places.data, self.places.uid, &self.places.mount_table);
         let result = match trash::trashed(file, &app, &person) {
-            // The file's name is the person's and stays out of the journal
-            // (§12d).
+            // The file's name in the trash is the person's, and no entry
+            // holds it (CONTRIBUTING §12d): the entry says who trashed a
+            // file, never which.
             Ok(_) => {
                 say(
                     journal,

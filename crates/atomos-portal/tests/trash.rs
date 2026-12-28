@@ -16,7 +16,7 @@ use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::Path;
 
 use atomos_portal::caller::App;
-use atomos_portal::trash::{Error, trashed};
+use atomos_portal::trash::{Directory, Error, trashed};
 use atomos_syscall::fs::{CWD, Mode, OFlags, openat};
 use atomos_trash::{Error as Refused, Trash};
 

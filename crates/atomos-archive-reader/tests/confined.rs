@@ -603,7 +603,7 @@ fn a_listing_out_of_turn_or_cut_short_is_refused_and_the_reader_ended() -> Resul
             &Limits::default(),
             &Control::new()
         ),
-        Err(Error::Unsupported { .. })
+        Err(Error::Unsupported)
     ) {
         return Err("a folder opened as an archive".into());
     }
@@ -653,7 +653,7 @@ fn a_read_out_of_turn_is_refused_and_a_read_in_turn_taken() -> Result<(), Failed
             source,
         })? != 0
         {
-            return Err(Error::Unsupported { path: "a".into() });
+            return Err(Error::Unsupported);
         }
         data.read_to_end(&mut taken)
             .map(drop)
@@ -948,7 +948,9 @@ fn an_entry_that_cannot_be_copied_or_read_fails_its_rewrite() -> Result<(), Fail
                 ])]),
             ],
         ),
-        "cut short",
+        // The reader's own words withheld: they may name an entry
+        // (CONTRIBUTING §12d).
+        "the archive reader found it damaged, in words withheld as they may name an entry",
     )
 }
 

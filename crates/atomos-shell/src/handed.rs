@@ -54,18 +54,17 @@ impl Handed {
     }
 
     /// The settings' directory at `settings`, judged for `user`: where it
-    /// is not theirs, said in one line, at a warning.
+    /// is not theirs, said in one line, at a warning -- by its role, never
+    /// by its path, which may be below the person's home (CONTRIBUTING
+    /// §12d).
     #[must_use]
     pub fn of(settings: &Path, user: Uid) -> Self {
         let hers = handed(settings, FileType::Directory, user)
             .inspect_err(|unfit| {
                 journal::failed(
                     Priority::Warning,
-                    &format!(
-                        "the settings handed at {} are not the person's own, and the part runs \
-                         on their defaults",
-                        settings.display()
-                    ),
+                    "the settings handed as the person's dconf directory are not the person's \
+                     own, and the part runs on their defaults",
                     unfit,
                 );
             })
