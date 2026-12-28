@@ -1442,8 +1442,23 @@ fn a_greeter_s_compositor_binds_its_socket_and_closes_a_connection_of_no_login_s
     );
     let name = program.name.clone();
     let socket = program.runtime.path().join(&name);
+    // Connected and written while the program is stopped, so that the
+    // bytes are there before it accepts the connection: running, it closed
+    // one before the write in 7 of 400 runs under load, and the write met a
+    // broken pipe (2026-12-28).
+    let process = atomos_syscall::process::pidfd_open(
+        Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid"),
+        atomos_syscall::process::PidfdFlags::empty(),
+    )
+    .expect("the program's descriptor");
+    atomos_syscall::process::pidfd_send_signal(&process, Signal::STOP).expect("stopped");
+    assert_eq!(
+        atomos_syscall::process::waitid_pidfd_stopped(&process),
+        Ok(Some(Signal::STOP))
+    );
     let mut client = UnixStream::connect(&socket).expect("connected");
     client.write_all(b"unread").expect("written");
+    atomos_syscall::process::pidfd_send_signal(&process, Signal::CONT).expect("continued");
     let refused = line_after(&mut program.lines, "<5>a connection is closed unread");
     assert_eq!(
         refused,
