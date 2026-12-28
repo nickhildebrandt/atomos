@@ -1466,9 +1466,10 @@ pub enum Check {
 
     /// The machine's fonts beneath a directory, as the PDF engine reads
     /// them for a font a document does not embed (`atomos-pdf-font`'s
-    /// `SystemFonts`, decision 0254 section 5), give a face for every
-    /// script the engine draws, and each Han script a face of its own
-    /// region.
+    /// `SystemFonts`, decision 0254 section 5), draw every substitute of
+    /// the desktop image -- each script the engine draws, in each
+    /// letterform a descriptor asks for -- in the face its table names
+    /// (`atomos_pdf_font::substitute::DRAWN`), Han in its region's.
     FontScripts {
         /// The directory, `/usr/share/fonts`.
         directory: String,

@@ -396,6 +396,10 @@ atomos-example-operation = { workspace = true }
 # guest is told from: its wakeups by their timer or waker, and its frames
 # (roadmap M22.456).
 atomos-frametrace = { workspace = true }
+# Every catalogue of the Desktop's programs read as the build reads it, for
+# the desktop's acceptance that each is drawn with the image's faces with
+# no glyph missing (the fonts library).
+atomos-gettext = { workspace = true }
 # A DRM descriptor's fdinfo read by the one reader of drm-usage-stats, and
 # which engine of a driver draws: whether the desktop's processes drew on a
 # GPU, in the desktop's memory budgets (measurement 0186).
@@ -403,6 +407,10 @@ atomos-hardware-harness = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }
+# The one table of Unicode's default-ignorable code points, which a text
+# engine draws as nothing: the characters of a catalogue that need no
+# glyph, in the desktop's acceptance of its faces.
+atomos-matching = { workspace = true }
 # The socket a provider of `io.systemd.Metrics` listens at, by its one
 # function: the QEMU test of shipping reads the brake's there, and breaks it
 # (roadmap M7.2).

@@ -113,7 +113,8 @@ pub struct Fetched {
 pub const REACHED: &[(&str, &str)] = &[
     (
         "github.com",
-        "where OpenZFS publishes the releases atomos builds, and k3s the binary a cluster runs",
+        "where OpenZFS publishes the releases atomos builds, k3s the binary a cluster runs, and \
+         Noto's projects the archives a desktop's faces are taken from",
     ),
     (
         "release-assets.githubusercontent.com",

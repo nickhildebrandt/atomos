@@ -32,6 +32,18 @@
 //!   configuration names, made from the product's own table of them
 //!   ([`accounts`]).
 //!
+//! Beside the packages, the environment holds the image's own files a
+//! program there reads as the image does ([`images_own`]): the desktop's
+//! faces of the fonts library, each a file of its project's release
+//! archive, the archive pinned in the lock list beside the packages as an
+//! image's lock list pins its downloads, fetched into a file and read from
+//! there as a build reads it ([`atomos_engine::download::entry_of`]) -- a
+//! list that pins none lays none -- and its order of the faces -- so that
+//! the Pango positions
+//! of `atomos-desktop-testkit` (roadmap M22.462) lay the desktop's strings
+//! out in the image's own faces, as fontconfig there finds them. They are
+//! part of what names the directory.
+//!
 //! The tests lay that directory's `usr` and `etc` over the machine's in a
 //! user namespace of their own, and its accounts after the machine's, and
 //! run the programs there (`atomos_testkit::oracle`).
@@ -65,6 +77,12 @@ pub(crate) const IMAGE: &str = "oracles";
 
 /// Where, beneath the target directory, the environment is laid out.
 pub(crate) const LAID: &str = "oracles";
+
+/// Where, beneath the target directory, an archive of the image's own is
+/// fetched into a file while a file of it is read, and removed again: a
+/// directory of this tool's own ([`Owned::place`]), apart from [`LAID`],
+/// whose other entries a new environment removes.
+pub(crate) const FETCHED: &str = "oracles-fetched";
 
 /// The alternatives the environment is given, as the maintainer script of
 /// the package that provides each makes it with `update-alternatives`: the
@@ -174,6 +192,82 @@ pub(crate) enum Error {
     /// The accounts the packages make could not be written.
     #[error("the accounts the packages make could not be written")]
     Accounts(#[source] atomos_modulekit::rootfs::Error),
+    /// A file of the image's own could not be had as its download pins it,
+    /// or laid.
+    #[error("{path}, the image's own, at {url}: {why}")]
+    Own {
+        /// Where the image has it.
+        path: String,
+        /// Where it is fetched from.
+        url: String,
+        /// Why.
+        why: String,
+    },
+}
+
+/// A file of the image's own the environment holds beside the packages'.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Own {
+    /// A file of a download that is an archive, laid where the image has
+    /// it: its path, what pins the archive, and the file in it.
+    Fetched(
+        String,
+        atomos_modulekit::download::Wanted,
+        atomos_modulekit::download::Entry,
+    ),
+    /// A file atomos writes: its path and its contents.
+    Written(String, Vec<u8>),
+}
+
+impl Own {
+    /// What names it in the directory's name: its path, and its pins or its
+    /// contents' SHA-256.
+    fn named(&self) -> String {
+        match self {
+            Self::Fetched(path, wanted, entry) => format!(
+                "{path}\t{}\t{} {}\n",
+                wanted.sha256.unwrap_or_default(),
+                entry.name,
+                entry.sha256
+            ),
+            Self::Written(path, contents) => format!(
+                "{path}\t{}\n",
+                hex::encode(atomos_cryptography::digest::content(contents))
+            ),
+        }
+    }
+}
+
+/// The image's own files the environment holds: the desktop's faces of the
+/// fonts library, every one a desktop lays, and its order of the faces,
+/// whose bytes are the image's ([`atomos_modules::fonts::order`]).
+pub(crate) fn images_own() -> Vec<Own> {
+    use atomos_modules::fonts;
+    fonts::Shown::ScreenAndDocuments
+        .faces()
+        .map(|face| Own::Fetched(face.path(), face.download, face.entry))
+        .chain(std::iter::once(Own::Written(
+            fonts::ORDER.to_owned(),
+            fonts::order().into_bytes(),
+        )))
+        .collect()
+}
+
+/// The image's own files the environment holds ([`Own`]), and what has an
+/// archive of theirs: fetched into a file of its own in its place, held to
+/// its size and SHA-256 on the way, and read from there, never whole into
+/// memory.
+#[derive(Clone, Copy)]
+pub(crate) struct Owned<'a> {
+    /// The files.
+    pub(crate) files: &'a [Own],
+    /// What has an archive of theirs in its place.
+    pub(crate) fetcher: &'a dyn atomos_engine::pool::Fetcher,
+    /// The place: a directory of this tool's own, beneath the target
+    /// directory, never one others share as the system's temporary
+    /// directory is -- where another user could lay a link or a file of
+    /// their own under the name an archive is fetched to.
+    pub(crate) place: &'a Path,
 }
 
 /// A file's path, and what failing to do something to it is.
@@ -221,19 +315,24 @@ pub(crate) fn names(list: &str) -> Result<Vec<String>, Error> {
 }
 
 /// Pin the packages `workspace`'s [`PACKAGES`] names from the archive
-/// `registry` describes, as it is `now`, reached as `reach` says, into its
-/// [`LOCK`] -- and answer the lock list written.
+/// `registry` describes, as it is `now`, reached as `reach` says, and the
+/// image's `own` downloads, each fetched once and held to its SHA-256, into
+/// its [`LOCK`] -- and answer the lock list written. The downloads are
+/// pinned as an image's lock list pins its own
+/// ([`atomos_engine::lock::Download`]), so that [`lay`] lays exactly what
+/// the list pins.
 ///
 /// # Errors
 ///
 /// [`Error`]: the list does not read, the archive gives no answer its
-/// signature holds, the packages do not resolve, or the file is not
-/// written.
+/// signature holds, the packages do not resolve, a download of the image's
+/// own cannot be had as it pins it, or the file is not written.
 pub(crate) fn pin(
     workspace: &Path,
     registry: &Registry,
     (download, mirrors): Reach<'_>,
     now: SystemTime,
+    own: Owned<'_>,
 ) -> Result<Lock, Error> {
     let listed = workspace.join(PACKAGES);
     let names = names(&std::fs::read_to_string(&listed).map_err(file("reading", &listed))?)?;
@@ -283,28 +382,54 @@ pub(crate) fn pin(
         })
     })
     .collect();
-    let lock = Lock::of(releases, pinned);
+    let mut downloads = Vec::new();
+    for file in own.files {
+        if let Own::Fetched(path, wanted, entry) = file {
+            // Pinned as its module pins it, once the archive fetched is
+            // that file and holds the file wanted of it.
+            let pin = atomos_modulekit::download::Pin {
+                url: wanted.template.to_owned(),
+                sha256: wanted.sha256.unwrap_or_default().to_owned(),
+                size: wanted.most,
+            };
+            had(path, &pin, entry, own)?;
+            downloads.push(atomos_engine::lock::Download {
+                name: wanted.name.to_owned(),
+                pin,
+                images: [IMAGE.to_owned()].into(),
+            });
+        }
+    }
+    let lock = Lock::of(releases, pinned).downloading(downloads);
     let written = workspace.join(LOCK);
     std::fs::write(&written, lock.text()).map_err(file("writing", &written))?;
     Ok(lock)
 }
 
-/// Lay the packages `lock` pins out beneath `into`, in a directory named by
-/// the digest of the list and of the accounts' tables ([`named`]), fetching
-/// each as `reach` says, and the accounts and groups they make written
-/// beside them ([`accounts`]) -- and answer that
-/// directory. One laid out already is answered as it is; every other
-/// beneath `into` is removed, as a list laid out before this one.
+/// Lay the packages `lock` pins out beneath `into`, and the image's `own`
+/// files beside them -- each written one, and each download the list pins
+/// ([`pin`]) -- in a directory named by the digest of the list, of what
+/// pins those and of the accounts' tables ([`named`]), fetching each as
+/// `reach` says, and the accounts and groups they make written beside them
+/// ([`accounts`]) -- and answer that directory. One laid out already is
+/// answered as it is; every other beneath `into` is removed, as a list laid
+/// out before this one.
 ///
 /// # Errors
 ///
-/// [`Error`]: the lock list does not read, a package cannot be had as it
-/// pins it, or the packages do not unpack or are not written.
-pub(crate) fn lay(lock: &Path, into: &Path, reach: Reach<'_>) -> Result<PathBuf, Error> {
+/// [`Error`]: the lock list does not read, a package or a file of the
+/// image's own cannot be had as it pins it, or the packages do not unpack
+/// or are not written.
+pub(crate) fn lay(
+    lock: &Path,
+    into: &Path,
+    reach: Reach<'_>,
+    own: Owned<'_>,
+) -> Result<PathBuf, Error> {
     let text = std::fs::read_to_string(lock).map_err(file("reading", lock))?;
     let pinned =
         atomos_engine::lock::read(&text).map_err(|error| Error::Lock(lock.to_owned(), error))?;
-    let laid = into.join(named(&text));
+    let laid = into.join(named(&text, own.files));
     if laid.is_dir() {
         return Ok(laid);
     }
@@ -324,6 +449,9 @@ pub(crate) fn lay(lock: &Path, into: &Path, reach: Reach<'_>) -> Result<PathBuf,
         .map(|package| package.name.as_str())
         .collect();
     accounts(&mut tree, &names)?;
+    for file in own.files {
+        laid_own(&mut tree, file, &pinned, own)?;
+    }
     if into.is_dir() {
         removed_aside(into)?;
     }
@@ -334,6 +462,83 @@ pub(crate) fn lay(lock: &Path, into: &Path, reach: Reach<'_>) -> Result<PathBuf,
     moved(Name::path(&partial), Name::path(&laid), Existing::Replaced)
         .map_err(file("moving into place", &partial))?;
     Ok(laid)
+}
+
+/// `file` laid into `tree` where the image has it: a file of a download as
+/// `lock` pins the download, had by `own`'s fetcher and read from its file
+/// ([`had`]) -- none where the list pins none of its name -- and a written
+/// file as it is.
+///
+/// # Errors
+///
+/// [`Error::Own`]: the download cannot be had, or is not what it pins, or
+/// holds no such file, or the file cannot be laid.
+fn laid_own(tree: &mut Rootfs, file: &Own, lock: &Lock, own: Owned<'_>) -> Result<(), Error> {
+    let (path, bytes, url) = match file {
+        Own::Fetched(path, wanted, entry) => {
+            let Some(pinned) = lock.download(wanted.name) else {
+                return Ok(());
+            };
+            let bytes = had(path, &pinned.pin, entry, own)?;
+            (path, bytes, pinned.pin.url.clone())
+        }
+        Own::Written(path, contents) => (path, contents.clone(), String::new()),
+    };
+    tree.write(path, &bytes, 0o644).map_err(|error| Error::Own {
+        path: path.clone(),
+        url,
+        why: atomos_error::said(&error),
+    })
+}
+
+/// `entry`, the file of the archive `pin` names, for the image's own file at
+/// `path`: the archive had by `own`'s fetcher into a file of its own in this
+/// process's directory beneath `own`'s place, held to the pin's size and SHA-256 as it comes,
+/// read from there as a build reads it ([`atomos_engine::download::entry_of`]),
+/// and the file removed again.
+///
+/// # Errors
+///
+/// [`Error::Own`]: no SHA-256 to hold it to -- nothing is fetched then --,
+/// the archive cannot be had, or is not what the pin says, or holds no such
+/// file, or one that is not what its module pins.
+fn had(
+    path: &str,
+    pin: &atomos_modulekit::download::Pin,
+    entry: &atomos_modulekit::download::Entry,
+    own: Owned<'_>,
+) -> Result<Vec<u8>, Error> {
+    let refused = |why: String| Error::Own {
+        path: path.to_owned(),
+        url: pin.url.clone(),
+        why,
+    };
+    let digest = Digest::read(&format!("sha256:{}", pin.sha256))
+        .map_err(|error| refused(atomos_error::said(&error)))?;
+    let into = own
+        .place
+        .join(format!("fetching-{}", std::process::id()))
+        .join(digest.encoded());
+    let wanted = atomos_oci::fetch::Wanted {
+        sources: vec![pin.url.clone()],
+        sha256: pin.sha256.clone(),
+        size: pin.size,
+        into: into.clone(),
+        need: 0,
+    };
+    let taken = own
+        .fetcher
+        .have(&wanted)
+        .map_err(|error| refused(atomos_error::said(&error)))
+        .and_then(|mut archive| {
+            atomos_engine::download::entry_of(&mut archive, pin, entry)
+                .map_err(|refusal| refused(refusal.0))
+        });
+    let _ = std::fs::remove_file(&into);
+    if let Some(place) = into.parent() {
+        let _ = std::fs::remove_dir(place);
+    }
+    taken
 }
 
 /// Each of [`ALTERNATIVES`] whose program `tree` holds, made in it as
@@ -355,13 +560,17 @@ fn alternatives(tree: &mut Rootfs) -> Result<(), Error> {
     Ok(())
 }
 
-/// The name of the directory the list `text` is laid out in: the digest of
-/// the list and of decision 0026's tables, which the accounts written
-/// beside its packages are made by ([`accounts`]) -- a changed table is a
-/// new directory, as a changed list is.
-fn named(text: &str) -> String {
+/// The name of the directory the list `text` is laid out in with the
+/// image's `own` files: the digest of the list, of what pins those
+/// ([`Own::named`]) and of decision 0026's tables, which the accounts
+/// written beside its packages are made by ([`accounts`]) -- a changed
+/// table or file of the image's own is a new directory, as a changed list
+/// is.
+fn named(text: &str, own: &[Own]) -> String {
+    let owned: String = own.iter().map(Own::named).collect();
     let tables = [
         text,
+        &owned,
         atomos_config::accounts::PASSWD,
         atomos_config::accounts::GROUP,
         atomos_config::accounts::PACKAGED,
@@ -573,8 +782,8 @@ pub(crate) mod tests {
     use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
     use super::{
-        ACCOUNTS, Error, IMAGE, LOCK, Mirrors, NOGROUP, PACKAGES, accounts, alternatives, fetched,
-        lay, names, pin, written,
+        ACCOUNTS, Error, IMAGE, LOCK, Mirrors, NOGROUP, Own, Owned, PACKAGES, accounts,
+        alternatives, fetched, images_own, lay, names, pin, written,
     };
 
     /// The test archive of these tests, signed by a key of its own (made
@@ -669,6 +878,23 @@ pub(crate) mod tests {
         workspace
     }
 
+    /// No file of the image's own, and nothing fetched into `place`.
+    fn none(place: &Path) -> Owned<'_> {
+        Owned {
+            files: &[],
+            fetcher: &unfetched,
+            place,
+        }
+    }
+
+    /// What has nothing: [`none`]'s fetcher.
+    fn unfetched(url: &str, _: u64) -> Result<Vec<u8>, Unfetched> {
+        Err(Unfetched::Unkept {
+            url: url.to_owned(),
+            why: std::io::Error::other("the environment holds no file of the image's own"),
+        })
+    }
+
     /// The lock list of `greeting`, pinned from the test archive into a
     /// workspace of its own: the workspace, and the list.
     fn pinned() -> (tempfile::TempDir, Lock) {
@@ -678,6 +904,7 @@ pub(crate) mod tests {
             &registry(true),
             (&archive, &Mirrors::network()),
             then(),
+            none(workspace.path()),
         )
         .expect("pinned");
         (workspace, lock)
@@ -759,6 +986,7 @@ pub(crate) mod tests {
             &registry(true),
             (&archive, &Mirrors::network()),
             then(),
+            none(empty.path()),
         ) else {
             panic!("no list: refused");
         };
@@ -773,7 +1001,8 @@ pub(crate) mod tests {
                 named.path(),
                 &registry(true),
                 (&nothing, &Mirrors::network()),
-                then()
+                then(),
+                none(named.path())
             ),
             Err(Error::Name { line: 2, .. })
         ));
@@ -786,6 +1015,7 @@ pub(crate) mod tests {
             &registry(true),
             (&silent, &Mirrors::network()),
             then(),
+            none(listed.path()),
         ) else {
             panic!("unanswered: refused");
         };
@@ -795,6 +1025,7 @@ pub(crate) mod tests {
             &registry(false),
             (&archive, &Mirrors::network()),
             then(),
+            none(listed.path()),
         ) else {
             panic!("no archive: refused");
         };
@@ -816,7 +1047,8 @@ pub(crate) mod tests {
                 listed.path(),
                 &registry(true),
                 (&unindexed, &Mirrors::network()),
-                then()
+                then(),
+                none(listed.path())
             ),
             Err(Error::Indexes(_))
         ));
@@ -828,6 +1060,7 @@ pub(crate) mod tests {
             &registry(true),
             (&archive, &Mirrors::network()),
             then(),
+            none(absent.path()),
         ) else {
             panic!("unresolved: refused");
         };
@@ -862,7 +1095,13 @@ pub(crate) mod tests {
             archive(url, most)
         };
         let listed = workspace.path().join(LOCK);
-        let laid = lay(&listed, into.path(), (&counted, &Mirrors::network())).expect("laid out");
+        let laid = lay(
+            &listed,
+            into.path(),
+            (&counted, &Mirrors::network()),
+            none(into.path()),
+        )
+        .expect("laid out");
         let text = std::fs::read(&listed).expect("read");
         // Named by the list and the tables the accounts are made by: a
         // changed table, or a lay step that newly writes them, is a new
@@ -925,7 +1164,13 @@ pub(crate) mod tests {
 
         // Laid out already: answered as it is, nothing fetched.
         assert_eq!(
-            lay(&listed, into.path(), (&counted, &Mirrors::network())).expect("laid out"),
+            lay(
+                &listed,
+                into.path(),
+                (&counted, &Mirrors::network()),
+                none(into.path())
+            )
+            .expect("laid out"),
             laid
         );
         assert_eq!(
@@ -972,14 +1217,24 @@ pub(crate) mod tests {
         std::fs::write(locked.join("held"), "").expect("written");
         set(&locked, 0o500);
         let gone = into.path().join("0011223344556677.gone");
-        let held = refused(lay(&listed, into.path(), (&archive, &Mirrors::network())));
+        let held = refused(lay(
+            &listed,
+            into.path(),
+            (&archive, &Mirrors::network()),
+            none(into.path()),
+        ));
         assert!(
             matches!(&held, atomos_removal::Error::Removed { path, .. } if *path == gone),
             "{held:?}"
         );
         assert_eq!(entries(), ["0011223344556677.gone"]);
         // What was left is removed first, said where it cannot be.
-        let still = refused(lay(&listed, into.path(), (&archive, &Mirrors::network())));
+        let still = refused(lay(
+            &listed,
+            into.path(),
+            (&archive, &Mirrors::network()),
+            none(into.path()),
+        ));
         assert!(
             matches!(&still, atomos_removal::Error::Removed { path, .. } if *path == gone),
             "{still:?}"
@@ -987,7 +1242,13 @@ pub(crate) mod tests {
         set(&gone.join("locked"), 0o700);
         // And a file left under such a name goes as well.
         std::fs::write(into.path().join("notes.gone"), "left").expect("written");
-        let laid = lay(&listed, into.path(), (&archive, &Mirrors::network())).expect("laid out");
+        let laid = lay(
+            &listed,
+            into.path(),
+            (&archive, &Mirrors::network()),
+            none(into.path()),
+        )
+        .expect("laid out");
         assert_eq!(
             entries(),
             [laid.file_name().expect("named").to_string_lossy()]
@@ -997,7 +1258,12 @@ pub(crate) mod tests {
         let earlier = into.path().join("8899aabbccddeeff");
         std::fs::create_dir(&earlier).expect("made");
         set(into.path(), 0o500);
-        let unmoved = refused(lay(&listed, into.path(), (&archive, &Mirrors::network())));
+        let unmoved = refused(lay(
+            &listed,
+            into.path(),
+            (&archive, &Mirrors::network()),
+            none(into.path()),
+        ));
         set(into.path(), 0o700);
         assert!(
             matches!(&unmoved, atomos_removal::Error::Moved { path, .. } if *path == earlier),
@@ -1038,6 +1304,7 @@ pub(crate) mod tests {
             &workspace.path().join(LOCK),
             into.path(),
             (&moved, &Mirrors::network()),
+            none(into.path()),
         )
         .expect("laid out");
         assert!(laid.join("usr/share/greeting/hello").is_file());
@@ -1056,6 +1323,7 @@ pub(crate) mod tests {
             &workspace.path().join(LOCK),
             into.path(),
             (&gone, &Mirrors::network()),
+            none(into.path()),
         ) else {
             panic!("had nowhere: refused");
         };
@@ -1074,6 +1342,7 @@ pub(crate) mod tests {
             &workspace.path().join(LOCK),
             into.path(),
             (&unimported, &Mirrors::network()),
+            none(into.path()),
         ) else {
             panic!("in no import: refused");
         };
@@ -1094,6 +1363,7 @@ pub(crate) mod tests {
             &kept(into.path(), &larger),
             into.path(),
             (&archive, &Mirrors::network()),
+            none(into.path()),
         ) else {
             panic!("another size: refused");
         };
@@ -1112,6 +1382,7 @@ pub(crate) mod tests {
             &kept(into.path(), &forged),
             into.path(),
             (&archive, &Mirrors::network()),
+            none(into.path()),
         ) else {
             panic!("another digest: refused");
         };
@@ -1142,7 +1413,12 @@ pub(crate) mod tests {
         let into = directory();
         let missing = into.path().join("missing.lock");
         assert!(matches!(
-            lay(&missing, into.path(), (&archive, &Mirrors::network())),
+            lay(
+                &missing,
+                into.path(),
+                (&archive, &Mirrors::network()),
+                none(into.path())
+            ),
             Err(Error::File {
                 doing: "reading",
                 ..
@@ -1150,9 +1426,12 @@ pub(crate) mod tests {
         ));
         let garbled = into.path().join("garbled.lock");
         std::fs::write(&garbled, "package what\n").expect("written");
-        let Err(error @ Error::Lock(..)) =
-            lay(&garbled, into.path(), (&archive, &Mirrors::network()))
-        else {
+        let Err(error @ Error::Lock(..)) = lay(
+            &garbled,
+            into.path(),
+            (&archive, &Mirrors::network()),
+            none(into.path()),
+        ) else {
             panic!("garbled: refused");
         };
         assert!(
@@ -1346,5 +1625,330 @@ pub(crate) mod tests {
                 ..
             })
         ));
+    }
+
+    /// A face, as its project publishes it.
+    const FACE: &[u8] = b"a face, as its project publishes it";
+
+    /// [`FACE`]'s SHA-256, as `sha256sum` says it.
+    const FACE_SHA256: &str = "9f434735fcc45c74db146a93b370360749b8b05e3be2c0a9003b5419c243d1df";
+
+    /// The face as its file in its release's archive.
+    const ENTRY: atomos_modulekit::download::Entry = atomos_modulekit::download::Entry {
+        name: "AFace/unhinted/a-face.ttf",
+        size: 35,
+        sha256: FACE_SHA256,
+    };
+
+    /// A release's ZIP holding `face` as [`ENTRY`]'s name, beside its
+    /// licence: its bytes, and its pin as its module writes it.
+    fn released(face: &[u8]) -> (Vec<u8>, atomos_modulekit::download::Wanted) {
+        use atomos_archive::zip::{Header, Writer};
+        let mut writer = Writer::new(std::io::Cursor::new(Vec::new())).expect("a writer");
+        for (name, data) in [(ENTRY.name, face), ("AFace/OFL.txt", &b"the licence"[..])] {
+            writer
+                .put(
+                    &Header::file(name),
+                    &mut &data[..],
+                    u64::try_from(data.len()).expect("small"),
+                )
+                .expect("written");
+        }
+        let bytes = writer.finish().expect("finished").into_inner();
+        let sha256 = hex::encode(atomos_cryptography::digest::content(&bytes)).leak();
+        let wanted = atomos_modulekit::download::Wanted {
+            name: "a-face",
+            template: "https://faces.example/AFace-v1.zip",
+            most: u64::try_from(bytes.len()).expect("small"),
+            sha256: Some(sha256),
+        };
+        (bytes, wanted)
+    }
+
+    #[test]
+    fn the_image_s_own_files_are_laid_beside_the_packages_held_to_their_pins() {
+        // Requirement: the list pins the archives of the image's own files,
+        // each as its module pins it, and the environment holds each file
+        // of one where the image has it, with the written files as they
+        // are; a list that pins none lays none, and what pins them names the
+        // directory; an archive that is not what it pins is neither pinned
+        // nor laid. Technique: partition. Oracle: specification (decision
+        // 0077; roadmap M22.462; the coordinator's ruling of 2026-12-30).
+        assert_eq!(
+            hex::encode(atomos_cryptography::digest::content(FACE)),
+            FACE_SHA256
+        );
+        let (zip, wanted) = released(FACE);
+        let own = [
+            Own::Fetched("/usr/share/fonts/noto/a-face.ttf".to_owned(), wanted, ENTRY),
+            Own::Written(
+                "/etc/fonts/conf.d/56-order.conf".to_owned(),
+                b"<order/>\n".to_vec(),
+            ),
+        ];
+        let served = |url: &str, most: u64| {
+            if url == wanted.template {
+                Ok(zip.clone())
+            } else {
+                archive(url, most)
+            }
+        };
+        let listing = workspace("greeting\n");
+        let owned = Owned {
+            files: &own,
+            fetcher: &served,
+            place: listing.path(),
+        };
+        let lock = pin(
+            listing.path(),
+            &registry(true),
+            (&served, &Mirrors::network()),
+            then(),
+            owned,
+        )
+        .expect("pinned");
+        let face_pin = lock.download("a-face").expect("the download pinned");
+        assert_eq!(
+            (
+                face_pin.pin.url.as_str(),
+                face_pin.pin.sha256.as_str(),
+                face_pin.pin.size
+            ),
+            (wanted.template, wanted.sha256.expect("pinned"), wanted.most)
+        );
+        let listed = listing.path().join(LOCK);
+        let into = directory();
+        let laid =
+            lay(&listed, into.path(), (&served, &Mirrors::network()), owned).expect("laid out");
+        assert_eq!(
+            std::fs::read(laid.join("usr/share/fonts/noto/a-face.ttf")).expect("laid"),
+            FACE
+        );
+        assert_eq!(
+            std::fs::read(laid.join("etc/fonts/conf.d/56-order.conf")).expect("laid"),
+            b"<order/>\n"
+        );
+        assert!(
+            !laid.join("AFace").exists() && !laid.join("usr/share/fonts/noto/OFL.txt").exists(),
+            "the archive's other files are not laid"
+        );
+        let bare = directory();
+        let without = lay(
+            &listed,
+            bare.path(),
+            (&served, &Mirrors::network()),
+            none(bare.path()),
+        )
+        .expect("laid out");
+        assert_ne!(
+            laid.file_name(),
+            without.file_name(),
+            "what pins the image's own names the directory"
+        );
+        // A list that pins no download of the image's own: none is laid
+        // and none fetched, the written file still is.
+        let (unpinned, _) = pinned();
+        let elsewhere = directory();
+        let laid = lay(
+            &unpinned.path().join(LOCK),
+            elsewhere.path(),
+            (&archive, &Mirrors::network()),
+            Owned {
+                files: &own,
+                fetcher: &archive,
+                place: listing.path(),
+            },
+        )
+        .expect("laid out");
+        assert!(!laid.join("usr/share/fonts/noto/a-face.ttf").exists());
+        assert!(laid.join("etc/fonts/conf.d/56-order.conf").is_file());
+        neither_laid_nor_pinned_forged(&listed, wanted.template, &own);
+    }
+
+    /// The image's `own`, one of them a file of an archive fetched from
+    /// `template` as other bytes than it pins -- another archive, and one
+    /// of the same digest's name holding another face: the list at `listed`
+    /// lays none of it, and a list pinned anew pins none of it.
+    fn neither_laid_nor_pinned_forged(listed: &Path, template: &str, own: &[Own]) {
+        let (other, _) = released(b"another face, as somebody else made it");
+        let place = directory();
+        let forged = |url: &str, most: u64| {
+            if url == template {
+                Ok(other.clone())
+            } else {
+                archive(url, most)
+            }
+        };
+        let refused = directory();
+        let Err(Error::Own { path, .. }) = lay(
+            listed,
+            refused.path(),
+            (&forged, &Mirrors::network()),
+            Owned {
+                files: own,
+                fetcher: &forged,
+                place: place.path(),
+            },
+        ) else {
+            panic!("an archive that is not what it pins: refused");
+        };
+        assert_eq!(path, "/usr/share/fonts/noto/a-face.ttf");
+        assert_eq!(
+            std::fs::read_dir(refused.path()).expect("read").count(),
+            0,
+            "nothing laid"
+        );
+        let forging = workspace("greeting\n");
+        let Err(Error::Own { path, .. }) = pin(
+            forging.path(),
+            &registry(true),
+            (&forged, &Mirrors::network()),
+            then(),
+            Owned {
+                files: own,
+                fetcher: &forged,
+                place: place.path(),
+            },
+        ) else {
+            panic!("an archive that is not what it pins: not pinned");
+        };
+        assert_eq!(path, "/usr/share/fonts/noto/a-face.ttf");
+        // The archive it pins, but another file wanted of it: refused by
+        // the file's own SHA-256, though the archive is the one pinned.
+        let (zip, wanted) = released(FACE);
+        let served = |url: &str, most: u64| {
+            if url == wanted.template {
+                Ok(zip.clone())
+            } else {
+                archive(url, most)
+            }
+        };
+        let elsewhere = [Own::Fetched(
+            "/usr/share/fonts/noto/a-face.ttf".to_owned(),
+            wanted,
+            atomos_modulekit::download::Entry {
+                sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+                ..ENTRY
+            },
+        )];
+        let Err(Error::Own { why, .. }) = pin(
+            workspace("greeting\n").path(),
+            &registry(true),
+            (&served, &Mirrors::network()),
+            then(),
+            Owned {
+                files: &elsewhere,
+                fetcher: &served,
+                place: place.path(),
+            },
+        ) else {
+            panic!("a file that is not what its module pins: not pinned");
+        };
+        assert!(why.contains(FACE_SHA256), "{why}");
+    }
+
+    #[test]
+    fn an_own_download_without_its_sha256_or_a_file_that_cannot_be_laid_is_refused() {
+        // Requirement: the list pins none of the image's own downloads it
+        // cannot hold to a SHA-256, and the environment lays none of its
+        // own files over what is in their way -- each refused naming the
+        // file. Technique: error guessing. Oracle: specification (decision
+        // 0077; roadmap M22.462).
+        let wanted = atomos_modulekit::download::Wanted {
+            name: "a-face",
+            template: "https://faces.example/AFace-v1.zip",
+            most: 64,
+            sha256: None,
+        };
+        let unheld = [Own::Fetched(
+            "/usr/share/fonts/noto/a-face.ttf".to_owned(),
+            wanted,
+            ENTRY,
+        )];
+        // Every address asked: one without the SHA-256 to hold it to is
+        // refused before it is fetched.
+        let asked = std::sync::Mutex::new(Vec::new());
+        let recorded = |url: &str, most: u64| {
+            asked.lock().expect("the addresses").push(url.to_owned());
+            archive(url, most)
+        };
+        let listing = workspace("greeting\n");
+        let Err(Error::Own { path, url, .. }) = pin(
+            listing.path(),
+            &registry(true),
+            (&recorded, &Mirrors::network()),
+            then(),
+            Owned {
+                files: &unheld,
+                fetcher: &recorded,
+                place: listing.path(),
+            },
+        ) else {
+            panic!("a download without its SHA-256: not pinned");
+        };
+        assert_eq!(
+            (path.as_str(), url.as_str()),
+            ("/usr/share/fonts/noto/a-face.ttf", wanted.template)
+        );
+        assert_eq!(
+            asked
+                .lock()
+                .expect("the addresses")
+                .iter()
+                .filter(|asked| asked.as_str() == wanted.template)
+                .count(),
+            0,
+            "never fetched"
+        );
+        let (listed, _) = pinned();
+        let blocked = [
+            Own::Written("/etc/fonts/order".to_owned(), b"<order/>\n".to_vec()),
+            Own::Written(
+                "/etc/fonts/order/56.conf".to_owned(),
+                b"<order/>\n".to_vec(),
+            ),
+        ];
+        let into = directory();
+        let Err(Error::Own { path, .. }) = lay(
+            &listed.path().join(LOCK),
+            into.path(),
+            (&archive, &Mirrors::network()),
+            Owned {
+                files: &blocked,
+                fetcher: &archive,
+                place: listing.path(),
+            },
+        ) else {
+            panic!("a file beneath a file: not laid");
+        };
+        assert_eq!(path, "/etc/fonts/order/56.conf");
+        assert_eq!(
+            std::fs::read_dir(into.path()).expect("read").count(),
+            0,
+            "nothing laid"
+        );
+    }
+
+    #[test]
+    fn the_image_s_own_are_the_desktop_s_faces_and_its_order() {
+        // Requirement: the environment's own files are every face a
+        // desktop lays, each by its pin, and the order the image writes.
+        // Technique: example. Oracle: the fonts library's own lists.
+        let own = images_own();
+        let faces = atomos_modules::fonts::Shown::ScreenAndDocuments
+            .faces()
+            .count();
+        assert_eq!(own.len(), faces + 1);
+        assert!(own.contains(&Own::Written(
+            atomos_modules::fonts::ORDER.to_owned(),
+            atomos_modules::fonts::order().into_bytes()
+        )));
+        assert!(own.iter().all(|file| match file {
+            Own::Fetched(path, wanted, entry) =>
+                path.starts_with(atomos_modules::fonts::DIRECTORY)
+                    && wanted.sha256.is_some()
+                    && path.ends_with(&format!("/{}", entry.name.rsplit('/').next().unwrap_or(""))),
+            Own::Written(..) => true,
+        }));
     }
 }

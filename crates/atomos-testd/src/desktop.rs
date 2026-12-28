@@ -47,7 +47,7 @@ use atomos_desktop_entry::entry::GROUP;
 use atomos_desktop_entry::exec;
 use atomos_desktop_entry::keyfile::{self, KeyFile, Value};
 use atomos_directories::Directories;
-use atomos_pdf_font::substitute::{Request, Script, SystemFonts};
+use atomos_pdf_font::substitute::{DRAWN, Letterforms, Script, SystemFonts};
 
 use crate::answer::Answer;
 
@@ -68,39 +68,34 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
 }
 
 /// Whether the fonts beneath `directory`, read as the PDF engine reads
-/// them for a font a document does not embed, give a face for every
-/// script it draws -- a request of the script's own, upright, regular and
-/// sans, as a document whose font names nothing the machine has asks --
-/// and each Han script a face of its region: a family that ends in the
-/// region's mark, as Noto's and Source Han's CJK families are named.
+/// them for a font a document does not embed, draw every substitute of the
+/// desktop image ([`DRAWN`]): for each script the engine draws and each
+/// letterform a descriptor asks for -- upright and regular, as a document
+/// whose font names nothing the machine has asks -- the family the table
+/// names, Han in its region's face.
 fn every_script_drawn(directory: &Path) -> Answer {
     let fonts = SystemFonts::read(directory);
     let read = format!("{} faces beneath {}", fonts.faces(), directory.display());
-    judged(&read, |script| {
-        let request = Request {
-            script,
-            serif: false,
-            monospace: false,
-            weight: 400,
-            italic: false,
-            names: Vec::new(),
-        };
-        fonts.find(&request).map(|face| face.family)
+    judged(&read, |script, letterforms| {
+        fonts
+            .find(&letterforms.request(script))
+            .map(|face| face.family)
     })
 }
 
-/// The answer for the family `family_of` gives each script -- none where
-/// no face draws it -- the fonts `read` said first.
-fn judged(read: &str, family_of: impl Fn(Script) -> Option<String>) -> Answer {
+/// The answer for the family `family_of` gives each substitute of
+/// [`DRAWN`] -- none where no face draws it -- the fonts `read` said first.
+fn judged(read: &str, family_of: impl Fn(Script, Letterforms) -> Option<String>) -> Answer {
     let mut drawn = Vec::new();
     let mut lacking = Vec::new();
-    for script in Script::ALL {
-        match family_of(script) {
-            Some(family) if of_its_region(script, &family) => {
-                drawn.push(format!("{script:?} by {family}"));
+    for substitute in DRAWN {
+        let asked = format!("{:?} {:?}", substitute.script, substitute.letterforms);
+        match family_of(substitute.script, substitute.letterforms) {
+            Some(family) if family == substitute.family => {
+                drawn.push(format!("{asked} by {family}"));
             }
-            Some(family) => lacking.push(format!("{script:?} only by {family}, of another region")),
-            None => lacking.push(format!("{script:?} by no face")),
+            Some(family) => lacking.push(format!("{asked} by {family}, not {}", substitute.family)),
+            None => lacking.push(format!("{asked} by no face")),
         }
     }
     if lacking.is_empty() {
@@ -108,23 +103,6 @@ fn judged(read: &str, family_of: impl Fn(Script) -> Option<String>) -> Answer {
     } else {
         Answer::Failed(format!("{read}: {}", lacking.join(", ")))
     }
-}
-
-/// Whether `family` is of the region a Han `script` is written in, by the
-/// mark its name ends in (`Noto Sans CJK JP`); any family is, for a script
-/// that is not Han.
-fn of_its_region(script: Script, family: &str) -> bool {
-    let marks: &[&str] = match script {
-        Script::Japanese => &["JP"],
-        Script::Korean => &["KR"],
-        Script::ChineseSimplified => &["SC"],
-        Script::ChineseTraditional => &["TC", "HK"],
-        _ => return true,
-    };
-    family
-        .rsplit(' ')
-        .next()
-        .is_some_and(|mark| marks.contains(&mark))
 }
 
 /// What the configuration names for an entry where any application
@@ -426,7 +404,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_directories::{Directories, Variable};
-    use atomos_pdf_font::substitute::Script;
+    use atomos_pdf_font::substitute::{DRAWN, Letterforms, Script};
 
     use super::{ANY, Dirs, Found, about, folded, judged, opens_in, resolved, whole};
     use crate::answer::Answer;
@@ -780,67 +758,103 @@ mod tests {
         );
     }
 
-    /// The family of Noto's that draws `script`: its CJK family of the
-    /// region `han` marks for a Han script.
-    fn noto(script: Script, han: &str) -> String {
-        match script {
-            Script::Japanese
-            | Script::Korean
-            | Script::ChineseSimplified
-            | Script::ChineseTraditional => format!("Noto Sans CJK {han}"),
-            _ => "Noto Sans".to_owned(),
-        }
-    }
-
     /// Verifies: REQ-PDF-42. Technique: decision-table. Oracle:
     /// specification (decision 0254 section 5: every script the engine
-    /// draws has a face, and each Han script one of its own region, by the
-    /// mark its family ends in).
+    /// draws has its face in every letterform, the table's, and Han the face
+    /// of its region).
     #[test]
-    fn every_script_needs_a_face_and_each_han_script_one_of_its_region() {
-        let regions = |script: Script| {
-            let mark = match script {
-                Script::Japanese => "JP",
-                Script::Korean => "KR",
-                Script::ChineseSimplified => "SC",
-                _ => "HK",
-            };
-            Some(noto(script, mark))
+    fn every_substitute_needs_the_face_the_table_names() {
+        let table = |script: Script, letterforms: Letterforms| {
+            DRAWN
+                .iter()
+                .find(|drawn| drawn.script == script && drawn.letterforms == letterforms)
+                .map(|drawn| drawn.family.to_owned())
         };
-        let Answer::Measured(said) = judged("read", regions) else {
-            panic!("every script has a face of its own");
+        let Answer::Measured(said) = judged("read", table) else {
+            panic!("every substitute has its face");
         };
         for drawn in [
-            "read: Latin by Noto Sans, ",
-            "Thai by Noto Sans",
-            "Japanese by Noto Sans CJK JP",
-            "Korean by Noto Sans CJK KR",
-            "ChineseSimplified by Noto Sans CJK SC",
-            "ChineseTraditional by Noto Sans CJK HK",
+            "read: Latin Sans by Cantarell, ",
+            "Thai Serif by Noto Serif Thai",
+            "Japanese Serif by Noto Serif CJK JP",
+            "Korean Sans by Noto Sans CJK KR",
+            "ChineseTraditional Monospace by Noto Sans CJK TC",
         ] {
             assert!(said.contains(drawn), "{said}");
         }
-        let Answer::Failed(said) = judged("read", |script| Some(noto(script, "JP"))) else {
+        let Answer::Failed(said) = judged("read", |script, letterforms| {
+            table(script, letterforms).map(|family| family.replace(" KR", " JP"))
+        }) else {
             panic!("one region's faces draw the others' scripts only as a fallback");
         };
         assert!(
-            said.contains("Korean only by Noto Sans CJK JP, of another region")
+            said.contains("Korean Serif by Noto Serif CJK JP, not Noto Serif CJK KR")
                 && !said.contains("Japanese"),
             "{said}"
         );
-        let Answer::Failed(said) = judged("read", |script| {
-            (script != Script::Hebrew).then(|| "Noto Sans CJK TC".to_owned())
+        let Answer::Failed(said) = judged("read", |script, letterforms| {
+            (script != Script::Hebrew)
+                .then(|| table(script, letterforms))
+                .flatten()
         }) else {
             panic!("Hebrew has no face");
         };
         assert!(
-            said.contains("Hebrew by no face") && !said.contains("ChineseTraditional"),
+            said.contains("Hebrew Serif by no face") && !said.contains("Thai"),
             "{said}"
         );
     }
 
+    /// A font file of one face of `family` that maps every one of
+    /// `characters`: the table directory of ISO/IEC 14496-22 section 4.5.1,
+    /// a `cmap` of one format 12 subtable (section 5.1.2.3.8) and a `name`
+    /// table of one record, the family (name 1) in Windows' Unicode for
+    /// English.
+    fn font(family: &str, characters: &[char]) -> Vec<u8> {
+        let mut cmap = Vec::new();
+        // The header and the one encoding record, Windows' full Unicode,
+        // whose subtable follows at offset 12.
+        for field in [0_u16, 1, 3, 10, 0, 12, 12, 0] {
+            cmap.extend_from_slice(&field.to_be_bytes());
+        }
+        let count = u32::try_from(characters.len()).expect("a few characters");
+        for field in [16 + 12 * count, 0, count] {
+            cmap.extend_from_slice(&field.to_be_bytes());
+        }
+        for (glyph, c) in (1_u32..).zip(characters) {
+            for field in [u32::from(*c), u32::from(*c), glyph] {
+                cmap.extend_from_slice(&field.to_be_bytes());
+            }
+        }
+        let name: Vec<u8> = family.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        let length = u16::try_from(name.len()).expect("a short name");
+        let mut names = Vec::new();
+        for field in [0_u16, 1, 18, 3, 1, 0x0409, 1, length, 0] {
+            names.extend_from_slice(&field.to_be_bytes());
+        }
+        names.extend_from_slice(&name);
+        let mut file = vec![0, 1, 0, 0];
+        for field in [2_u16, 32, 1, 0] {
+            file.extend_from_slice(&field.to_be_bytes());
+        }
+        let mut offset = 12_u32 + 2 * 16;
+        for (tag, table) in [(b"cmap", &cmap), (b"name", &names)] {
+            let length = u32::try_from(table.len()).expect("a small table");
+            file.extend_from_slice(tag);
+            file.extend_from_slice(&0_u32.to_be_bytes());
+            file.extend_from_slice(&offset.to_be_bytes());
+            file.extend_from_slice(&length.to_be_bytes());
+            offset += length;
+        }
+        file.extend_from_slice(&cmap);
+        file.extend_from_slice(&names);
+        file
+    }
+
     /// Verifies: REQ-PDF-42. Technique: boundary. Oracle: specification
-    /// (a directory with no font gives no script a face).
+    /// (a directory with no font gives no script a face; one face that
+    /// draws Latin alone draws each of its letterforms, the table's family
+    /// only where the table names it, and no other script).
     #[test]
     fn the_machine_s_fonts_are_read_beneath_their_directory() {
         let empty = tempfile::tempdir().expect("a directory");
@@ -849,8 +863,26 @@ mod tests {
             panic!("an empty directory draws nothing");
         };
         assert!(
-            said.starts_with(&format!("0 faces beneath {directory}: Latin by no face, "))
-                && said.ends_with(" by no face"),
+            said.starts_with(&format!(
+                "0 faces beneath {directory}: Latin Sans by no face, "
+            )) && said.ends_with(" by no face"),
+            "{said}"
+        );
+        let latin = tempfile::tempdir().expect("a directory");
+        std::fs::write(
+            latin.path().join("cantarell.ttf"),
+            font("Cantarell", Script::Latin.samples()),
+        )
+        .expect("written");
+        let directory = latin.path().to_str().expect("a path in UTF-8");
+        let Some(Answer::Failed(said)) = about("font-scripts", &[directory]) else {
+            panic!("one face draws Latin alone");
+        };
+        assert!(
+            said.starts_with(&format!(
+                "1 faces beneath {directory}: Latin Serif by Cantarell, not DejaVu Serif, \
+                 Latin Monospace by Cantarell, not DejaVu Sans Mono, Greek Sans by no face, "
+            )),
             "{said}"
         );
     }

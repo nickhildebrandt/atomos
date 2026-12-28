@@ -55,6 +55,24 @@ impl Build<'_> {
             })?
             .downloaded(name)
     }
+
+    /// The bytes of `entry`, one file of the step's download `name`, an
+    /// archive: read as [`crate::download::Downloads::entry`] reads it.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`]: a build that gives no step a download, and what
+    /// [`crate::download::Downloads::entry`] refuses.
+    pub fn entry(&self, name: &str, entry: &crate::download::Entry) -> Result<Vec<u8>, Refusal> {
+        self.sandbox
+            .downloads()
+            .ok_or_else(|| {
+                Refusal(format!(
+                    "this build gives no step a download, and this one asks for {name}"
+                ))
+            })?
+            .entry(name, entry)
+    }
 }
 
 impl std::fmt::Debug for Build<'_> {

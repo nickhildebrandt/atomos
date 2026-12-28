@@ -27,13 +27,24 @@
 //!   in ranges and resumed (`facility::fetched`) -- held to the
 //!   pin's SHA-256 and size, and refused otherwise.
 //!
+//! - **One file of an archive** ([`Fetching::entry`], [`entry_of`]). Where
+//!   a publisher releases a file only inside an archive -- a release's ZIP
+//!   -- the pin names the archive, and the module the file in it
+//!   ([`atomos_modulekit::download::Entry`]). The archive is read from the
+//!   store's file, never whole into memory: held to the pin's SHA-256 and
+//!   size before any entry is read, its entry found by its whole name --
+//!   compared, never used as a path -- and streamed out held to the size the
+//!   module pins, then to the file's own SHA-256.
+//!
 //! The lock list a build leaves pins what it resolved for the image
 //! ([`crate::lock::held`]), and says what it added, as it says the packages.
 
 use std::collections::BTreeMap;
+use std::io::{Read, Seek, SeekFrom};
 use std::time::{Duration, SystemTime};
 
-use atomos_modulekit::download::{Pin, Wanted};
+use atomos_archive_read::limits::Limits;
+use atomos_modulekit::download::{Entry, Pin, Wanted};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sandbox::Refusal;
@@ -178,6 +189,141 @@ impl Fetching<'_> {
             &digest_of(pin)?,
         )
     }
+}
+
+impl Fetching<'_> {
+    /// `entry`, one file of the archive `pin` names ([`entry_of`]): the
+    /// archive read from the blob store's file where an earlier build kept
+    /// it, or fetched from its address into the store first -- streamed
+    /// there and kept, never read whole -- and then read from there.
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`]: a SHA-256 that is none, a build that keeps no cache, an
+    /// archive that could not be fetched, and what [`entry_of`] refuses.
+    pub fn entry(&self, pin: &Pin, entry: &Entry) -> Result<Vec<u8>, Refusal> {
+        let digest = digest_of(pin)?;
+        if let Some(mut kept) = self.cache.blob_reader(&digest) {
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::STORED_FILE_READ,
+                "{digest}: from the store"
+            );
+            return entry_of(&mut kept, pin, entry);
+        }
+        let into = self
+            .cache
+            .arriving(crate::store::Retention::Collected, &digest)
+            .ok_or_else(|| {
+                Refusal(format!(
+                    "{}: a build that keeps no cache has no place to fetch it into",
+                    pin.url
+                ))
+            })?;
+        let wanted = atomos_oci::fetch::Wanted {
+            sources: vec![pin.url.clone()],
+            sha256: pin.sha256.clone(),
+            size: pin.size,
+            into: into.clone(),
+            need: 0,
+        };
+        let taken = self
+            .files
+            .have(&wanted)
+            .map_err(|error| Refusal(atomos_error::said(&error)))
+            .and_then(|mut file| {
+                let kept = file
+                    .seek(SeekFrom::Start(0))
+                    .map_err(|error| Refusal(atomos_error::said(&error)))
+                    .and_then(|_| {
+                        self.cache
+                            .keep_blob_from(&digest, &mut file)
+                            .map_err(|error| Refusal(atomos_error::said(&error)))
+                    });
+                match kept.map(|()| self.cache.blob_reader(&digest)) {
+                    Ok(Some(mut reader)) => entry_of(&mut reader, pin, entry),
+                    unkept => {
+                        if let Err(refusal) = unkept {
+                            atomos_journal::event!(
+                                Info,
+                                &atomos_journal::message::build::FETCHED_NOT_KEPT,
+                                "{}: not kept, so fetched again next time: {}",
+                                pin.url,
+                                refusal.0
+                            );
+                        }
+                        entry_of(&mut file, pin, entry)
+                    }
+                }
+            });
+        let _ = std::fs::remove_file(&into);
+        taken
+    }
+}
+
+/// `entry`, one file of `archive`, the archive `pin` names: the archive
+/// read through once, in pieces, and held to the pin's size and SHA-256
+/// before any entry of it is read; its central directory read by the one
+/// reader of ZIP (decision 0135); the one entry whose name is the entry's,
+/// compared whole and never used as a path ([`atomos_archive_read::zip::Archive::named`]);
+/// its size as the directory says it held to the size the module pins
+/// before it is read, and its data streamed out no further than that size
+/// -- the reader holds it to the size and the CRC-32 the directory names --
+/// then held to the file's own SHA-256. The archive is never held in
+/// memory, the file alone is.
+///
+/// # Errors
+///
+/// A [`Refusal`] naming the entry and the archive: an archive that cannot
+/// be read, or is not the one pinned; one that is no ZIP the reader reads;
+/// no entry of that name; an entry of another size, or whose data is not
+/// what its directory says; a file that is not the one pinned.
+pub fn entry_of(
+    archive: &mut (impl Read + Seek),
+    pin: &Pin,
+    entry: &Entry,
+) -> Result<Vec<u8>, Refusal> {
+    let refused = |why: String| Refusal(format!("{}, in {}: {why}", entry.name, pin.url));
+    let unread = |error: std::io::Error| refused(atomos_error::said(&error));
+    archive.seek(SeekFrom::Start(0)).map_err(unread)?;
+    let mut hashing = atomos_cryptography::digest::Hashing::content();
+    let length = hashing.update_from(archive).map_err(unread)?;
+    let sha256 = hex::encode(hashing.finish());
+    if length != pin.size || sha256 != pin.sha256 {
+        return Err(refused(format!(
+            "the archive is {length} bytes with the SHA-256 {sha256}, and it is pinned as {} bytes \
+             with {}: no entry of it is read",
+            pin.size, pin.sha256
+        )));
+    }
+    let listed = atomos_archive_read::zip::read(archive, &Limits::default())
+        .map_err(|error| refused(atomos_error::said(&error)))?;
+    let found = listed
+        .named(entry.name)
+        .ok_or_else(|| refused("the archive holds no entry of that name".to_owned()))?;
+    if found.size != entry.size {
+        return Err(refused(format!(
+            "its entry is {} bytes, and its module pins {}: it is not read",
+            found.size, entry.size
+        )));
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(entry.size).unwrap_or(0));
+    found
+        .data(archive)
+        .map_err(|error| refused(atomos_error::said(&error)))?
+        .take(entry.size.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(unread)?;
+    let sha256 = hex::encode(atomos_cryptography::digest::content(&bytes));
+    if u64::try_from(bytes.len()).ok() != Some(entry.size) || sha256 != entry.sha256 {
+        return Err(refused(format!(
+            "it is {} bytes with the SHA-256 {sha256}, and its module pins {} bytes with {}",
+            bytes.len(),
+            entry.size,
+            entry.sha256
+        )));
+    }
+    Ok(bytes)
 }
 
 /// `bytes`, given for the file `pin` names by the sandbox of a test's build,

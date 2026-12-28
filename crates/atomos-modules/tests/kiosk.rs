@@ -469,13 +469,18 @@ fn the_kiosk_s_account_holds_what_every_login_together_may_by_the_id_the_plan_ga
     let steps = atomos_modules::kiosk::Kiosk
         .steps(&config, &atomos_modulekit::material::Generated::default())
         .expect("its steps");
+    // Last, after the kiosk's own step and the faces a graphical display
+    // shows every script in (the fonts library).
     let summaries: Vec<&str> = steps.iter().map(|step| step.summary.as_str()).collect();
     assert_eq!(
         summaries[1..],
-        ["Hold kiosk's account to what the logins of a seat session may hold"],
+        [
+            "Lay the faces of every script the translations and the web need",
+            "Hold kiosk's account to what the logins of a seat session may hold",
+        ],
         "{summaries:?}"
     );
-    let held = &steps[1];
+    let held = &steps[2];
     assert_eq!(held.module, atomos_modules::kiosk::ID);
     assert!(
         held.writes

@@ -86,6 +86,7 @@ pub(crate) mod router;
 pub(crate) mod said;
 pub(crate) mod scaled;
 pub(crate) mod scanners;
+pub(crate) mod scripts;
 pub(crate) mod sealed;
 pub(crate) mod search;
 pub(crate) mod secrets;

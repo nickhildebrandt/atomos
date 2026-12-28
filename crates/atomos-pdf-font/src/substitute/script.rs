@@ -7,10 +7,9 @@
 //! A font a document does not embed is drawn from a face of the machine
 //! that covers the script of the text the font shows. The scripts here are
 //! those the desktop image carries faces for (decision 0254 section 5,
-//! Q10): Latin, Greek and Cyrillic in Noto Sans and Noto Serif, Hebrew,
-//! Arabic, Devanagari and Thai in their Noto families, and the four
-//! regional forms of the Han script with their kana and hangul in Noto
-//! Sans and Serif CJK.
+//! Q10): Latin, Greek and Cyrillic, Hebrew, Arabic, Devanagari and Thai,
+//! and the four regional forms of the Han script with their kana and
+//! hangul -- each script's faces as [`super::DRAWN`] names them.
 
 /// A writing system, as far as it decides which face draws a text.
 ///

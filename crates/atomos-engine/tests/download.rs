@@ -1177,3 +1177,431 @@ fn a_download_named_or_addressed_amiss_or_one_name_for_two_files_is_refused_by_t
         )
     );
 }
+
+mod archives {
+    //! One file of a download that is an archive -- a release's ZIP, of
+    //! which a module wants a single file (`Downloads::entry`): the archive
+    //! held to its pin before any entry is read, read from the store's file
+    //! in pieces and never whole, its file found by its whole name and held
+    //! to its size and then its own SHA-256 (the coordinator's ruling of
+    //! 2026-12-30). Each rule a test of its own, and the whole through a
+    //! step, fetched once and kept.
+
+    use std::io::{Cursor, Read, Seek, SeekFrom};
+
+    use atomos_archive::zip::{Header, Method, Writer};
+    use atomos_engine::download::{Fetching, entry_of};
+    use atomos_engine::plan::{self, Auxiliary};
+    use atomos_engine::store::Cache;
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::download::{Entry, Pin, Wanted};
+    use atomos_modulekit::effects::Place;
+    use atomos_modulekit::limit::Limit;
+    use atomos_modulekit::module::{Error as ModuleError, Legacy, Module, ModuleId};
+    use atomos_modulekit::step::Step;
+    use atomos_testkit::published::{Document, Published};
+
+    use super::{common, from, unasked};
+
+    /// A face, as its project publishes it.
+    const FACE: &[u8] = b"a face of a script, as its project publishes it";
+
+    /// [`FACE`]'s file in its release's archive.
+    fn face_entry() -> Entry {
+        Entry {
+            name: "AFace/unhinted/variable-ttf/AFace[wght].ttf",
+            size: FACE.len() as u64,
+            sha256: String::leak(common::sha256(FACE)),
+        }
+    }
+
+    /// A ZIP of `files`, each its name, its bytes and how it is stored.
+    fn zipped(files: &[(&str, &[u8], Method)]) -> Vec<u8> {
+        let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+        for (name, data, method) in files {
+            let header = Header {
+                method: *method,
+                ..Header::file(name)
+            };
+            writer
+                .put(&header, &mut &data[..], data.len() as u64)
+                .expect("written");
+        }
+        writer.finish().expect("finished").into_inner()
+    }
+
+    /// A release's archive: the face deflated, its licence stored, and
+    /// another family's face of the same file name.
+    fn release() -> Vec<u8> {
+        zipped(&[
+            (face_entry().name, FACE, Method::Deflated),
+            ("AFace/OFL.txt", b"the licence", Method::Stored),
+            (
+                "BFace/unhinted/variable-ttf/AFace[wght].ttf",
+                b"another family's",
+                Method::Deflated,
+            ),
+        ])
+    }
+
+    /// The pin of `archive` at `url`.
+    fn pinned_at(url: &str, archive: &[u8]) -> Pin {
+        Pin {
+            url: url.to_owned(),
+            sha256: common::sha256(archive),
+            size: archive.len() as u64,
+        }
+    }
+
+    /// What `entry_of` refused `entry` of `archive`, pinned as `pin`, with.
+    fn refusal(archive: &[u8], pin: &Pin, entry: &Entry) -> String {
+        entry_of(&mut Cursor::new(archive), pin, entry)
+            .expect_err("refused")
+            .0
+    }
+
+    #[test]
+    fn a_file_of_its_archive_is_taken_held_to_the_archive_s_pin_and_to_its_own() {
+        // Technique: example, stored and deflated. Oracle: the bytes put
+        // in the archive.
+        let archive = release();
+        let pin = pinned_at("https://faces.example/AFace-v1.zip", &archive);
+        assert_eq!(
+            entry_of(&mut Cursor::new(&archive), &pin, &face_entry()).map_err(|refusal| refusal.0),
+            Ok(FACE.to_vec())
+        );
+        let licence = Entry {
+            name: "AFace/OFL.txt",
+            size: 11,
+            sha256: String::leak(common::sha256(b"the licence")),
+        };
+        assert_eq!(
+            entry_of(&mut Cursor::new(&archive), &pin, &licence).map_err(|refusal| refusal.0),
+            Ok(b"the licence".to_vec())
+        );
+    }
+
+    /// A reader of an archive that notes where it was sought and the most
+    /// it was asked for at once.
+    struct Noting {
+        inner: Cursor<Vec<u8>>,
+        sought: Vec<SeekFrom>,
+        most: usize,
+    }
+
+    impl Read for Noting {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.most = self.most.max(buffer.len());
+            self.inner.read(buffer)
+        }
+    }
+
+    impl Seek for Noting {
+        fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+            self.sought.push(to);
+            self.inner.seek(to)
+        }
+    }
+
+    #[test]
+    fn an_archive_that_is_not_the_one_pinned_is_refused_before_any_entry_is_read() {
+        // Technique: fault injection -- another archive, and bytes that are
+        // no archive at all, under the pin. Oracle: the refusal names the
+        // archive's digest, not the reader of ZIP, and nothing is sought
+        // but the archive's start, which its digest is read from.
+        let archive = release();
+        let pin = pinned_at("https://faces.example/AFace-v1.zip", &archive);
+        let other = zipped(&[(face_entry().name, FACE, Method::Stored)]);
+        for given in [other, b"no archive at all".to_vec()] {
+            let mut noting = Noting {
+                inner: Cursor::new(given.clone()),
+                sought: Vec::new(),
+                most: 0,
+            };
+            let why = entry_of(&mut noting, &pin, &face_entry())
+                .expect_err("refused")
+                .0;
+            assert_eq!(
+                why,
+                format!(
+                    "{}, in {}: the archive is {} bytes with the SHA-256 {}, and it is pinned \
+                     as {} bytes with {}: no entry of it is read",
+                    face_entry().name,
+                    pin.url,
+                    given.len(),
+                    common::sha256(&given),
+                    pin.size,
+                    pin.sha256
+                )
+            );
+            assert_eq!(noting.sought, [SeekFrom::Start(0)]);
+        }
+    }
+
+    #[test]
+    fn the_archive_is_read_in_pieces_and_never_held_whole() {
+        // Technique: boundary -- an archive of 8 MiB around a small face.
+        // Oracle: no read asks for more than a piece of the digest's, a
+        // mebibyte, nor for the archive at once.
+        let filler = vec![7u8; 8 << 20];
+        let archive = zipped(&[
+            ("AFace/hinted.ttf", &filler, Method::Stored),
+            (face_entry().name, FACE, Method::Deflated),
+        ]);
+        let pin = pinned_at("https://faces.example/AFace-v1.zip", &archive);
+        let mut noting = Noting {
+            inner: Cursor::new(archive.clone()),
+            sought: Vec::new(),
+            most: 0,
+        };
+        assert_eq!(
+            entry_of(&mut noting, &pin, &face_entry()).map_err(|refusal| refusal.0),
+            Ok(FACE.to_vec())
+        );
+        assert!(
+            noting.most <= atomos_cryptography::digest::PIECE,
+            "{} bytes asked at once",
+            noting.most
+        );
+    }
+
+    #[test]
+    fn a_file_is_found_by_its_whole_name_and_no_name_is_used_as_a_path() {
+        // Technique: equivalence partitioning of names -- the same file name
+        // in another family's directory, another case, a part, and a name
+        // that climbs, which is only a name. Oracle: specification.
+        let archive = release();
+        let pin = pinned_at("https://faces.example/AFace-v1.zip", &archive);
+        for name in [
+            "AFace[wght].ttf",
+            "unhinted/variable-ttf/AFace[wght].ttf",
+            "aface/unhinted/variable-ttf/AFace[wght].ttf",
+            "/AFace/unhinted/variable-ttf/AFace[wght].ttf",
+            "AFace/unhinted/variable-ttf",
+        ] {
+            let entry = Entry {
+                name,
+                ..face_entry()
+            };
+            assert_eq!(
+                refusal(&archive, &pin, &entry),
+                format!(
+                    "{name}, in {}: the archive holds no entry of that name",
+                    pin.url
+                )
+            );
+        }
+        let climbing = zipped(&[("zz/OFL.txt", b"the licence", Method::Stored)]);
+        let mut climbing = climbing;
+        for (signature, name_at) in [(b"PK\x03\x04", 30), (b"PK\x01\x02", 46)] {
+            let at = climbing
+                .windows(4)
+                .position(|window| window == signature)
+                .expect("its header");
+            climbing[at + name_at..at + name_at + 2].copy_from_slice(b"..");
+        }
+        let entry = Entry {
+            name: "../OFL.txt",
+            size: 11,
+            sha256: String::leak(common::sha256(b"the licence")),
+        };
+        let pin = pinned_at("https://faces.example/AFace-v1.zip", &climbing);
+        assert_eq!(
+            entry_of(&mut Cursor::new(&climbing), &pin, &entry).map_err(|refusal| refusal.0),
+            Ok(b"the licence".to_vec()),
+            "its bytes, handed back: nothing is placed by its name"
+        );
+    }
+
+    #[test]
+    fn a_file_of_another_size_or_another_sha_256_than_its_module_pins_is_refused() {
+        // Technique: boundary on the size -- one less, one more -- and fault
+        // injection on the bytes. Oracle: specification.
+        let archive = release();
+        let pin = pinned_at("https://faces.example/AFace-v1.zip", &archive);
+        let size = FACE.len() as u64;
+        for pinned in [size - 1, size + 1, 0] {
+            let entry = Entry {
+                size: pinned,
+                ..face_entry()
+            };
+            assert_eq!(
+                refusal(&archive, &pin, &entry),
+                format!(
+                    "{}, in {}: its entry is {size} bytes, and its module pins {pinned}: it is \
+                     not read",
+                    entry.name, pin.url
+                )
+            );
+        }
+        let forged = zipped(&[(
+            face_entry().name,
+            b"a face of a script, as its forger publishes it!!",
+            Method::Deflated,
+        )]);
+        let pin = pinned_at("https://faces.example/AFace-v1.zip", &forged);
+        let other = b"a face of a script, as its forger publishes it!!";
+        let entry = Entry {
+            size: other.len() as u64,
+            ..face_entry()
+        };
+        assert_eq!(
+            refusal(&forged, &pin, &entry),
+            format!(
+                "{}, in {}: it is {} bytes with the SHA-256 {}, and its module pins {} bytes \
+                 with {}",
+                entry.name,
+                pin.url,
+                other.len(),
+                common::sha256(other),
+                other.len(),
+                entry.sha256
+            )
+        );
+    }
+
+    /// Where the step writes the face it took.
+    const LAID: &str = "/usr/share/fonts/a-face/AFace[wght].ttf";
+
+    /// A module whose one step downloads `wanted`, an archive, and lays its
+    /// file `entry`.
+    struct Faces {
+        wanted: Wanted,
+        entry: Entry,
+    }
+
+    impl Module for Faces {
+        fn id(&self) -> ModuleId {
+            ModuleId::new("faces")
+        }
+
+        fn legacy(&self) -> Option<&dyn Legacy> {
+            Some(self)
+        }
+    }
+
+    impl Legacy for Faces {
+        fn steps(
+            &self,
+            _: &atomos_config::schema::Config,
+            _: &atomos_modulekit::material::Generated,
+        ) -> Result<Vec<Step>, ModuleError> {
+            Ok(vec![
+                Step::new(ModuleId::new("faces"), "Lay a face", Limit::minutes(1))
+                    .reads_nothing()
+                    .writes(Place::path(LAID))
+                    .downloading(self.wanted),
+            ])
+        }
+
+        fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
+            let bytes = build
+                .entry(self.wanted.name, &self.entry)
+                .map_err(|refusal| {
+                    ModuleError::download(ModuleId::new("faces"), self.wanted.name, refusal)
+                })?;
+            build
+                .image
+                .write(LAID, &bytes, 0o644)
+                .map_err(|source| ModuleError::tree(ModuleId::new("faces"), "laying it", source))
+        }
+    }
+
+    /// What a step of [`Faces`] laid, run on its own with `fetching` and
+    /// `pin` for its archive: the face, or what refused it.
+    fn laid(faces: Faces, pin: &Pin, fetching: Option<&Fetching<'_>>) -> Result<Vec<u8>, String> {
+        let name = faces.wanted.name;
+        let registry = common::registry(vec![Box::new(faces)], &[]);
+        let mut aux = Auxiliary::new();
+        aux.pin(name, pin.clone());
+        let plan = plan::derive(&common::config(""), &registry, &aux).expect("a plan");
+        let catalogue = atomos_engine::index::Catalogue::default();
+        let universe = atomos_engine::resolve::Universe::of(&catalogue);
+        let supplies = atomos_engine::run::Supplies {
+            catalogue: &catalogue,
+            universe: &universe,
+            fetch: &unasked,
+            epoch: None,
+            admitted: None,
+            recipes: None,
+            downloads: fetching,
+            usage: &atomos_cache::usage::Usage::new(),
+        };
+        let mut image = atomos_modulekit::rootfs::Rootfs::new();
+        atomos_engine::run::watched(
+            &plan,
+            &registry,
+            &mut image,
+            &atomos_modulekit::sources::Sources::new("/nonexistent"),
+            (&atomos_modulekit::sandbox::Refusing, Some(&supplies)),
+            (
+                &Cache::none(),
+                &atomos_engine::accounting::Accounting::of_the_clock_alone(
+                    "a test that reads no step's cost",
+                ),
+            ),
+            &atomos_engine::progress::Silent,
+        )
+        .map_err(|error| atomos_error::said(&error))?;
+        Ok(image.read(LAID).map_or_else(Vec::new, <[u8]>::to_vec))
+    }
+
+    #[test]
+    fn a_step_takes_a_file_of_its_archive_fetched_once_and_kept_in_the_store() {
+        // Technique: state transition (not kept, kept) and partition (a
+        // build that keeps no cache, one whose step gives no download).
+        // Oracle: the face put in the archive, and what the publisher heard.
+        let published = Published::start();
+        let archive = release();
+        published.publish(
+            "/releases/AFace-v1.zip",
+            Document {
+                body: archive.clone(),
+                ..Document::default()
+            },
+        );
+        let url = String::leak(published.url("/releases/AFace-v1.zip"));
+        let pin = pinned_at(url, &archive);
+        let wanted = Wanted {
+            name: "a-face",
+            template: url,
+            most: archive.len() as u64,
+            sha256: Some(String::leak(pin.sha256.clone())),
+        };
+        let faces = || Faces {
+            wanted,
+            entry: face_entry(),
+        };
+        let directory = common::directory("archives");
+        let cache = common::cache(directory.path());
+        let fetch = from(&published);
+        let fetching = Fetching {
+            cache: &cache,
+            fetch: &fetch,
+            files: &fetch,
+        };
+        assert_eq!(laid(faces(), &pin, Some(&fetching)), Ok(FACE.to_vec()));
+        assert_eq!(published.heard().len(), 1, "fetched once");
+        assert_eq!(laid(faces(), &pin, Some(&fetching)), Ok(FACE.to_vec()));
+        assert_eq!(published.heard().len(), 1, "from the store");
+        let step = "step 1 of 1, \"Lay a face\": faces: the download a-face";
+        let none = Cache::none();
+        let keeping_nothing = Fetching {
+            cache: &none,
+            fetch: &fetch,
+            files: &fetch,
+        };
+        assert_eq!(
+            laid(faces(), &pin, Some(&keeping_nothing)),
+            Err(format!(
+                "{step}: {url}: a build that keeps no cache has no place to fetch it into"
+            ))
+        );
+        assert_eq!(
+            laid(faces(), &pin, None),
+            Err(format!(
+                "{step}: this build gives no step a download, and this one asks for a-face"
+            ))
+        );
+    }
+}

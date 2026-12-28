@@ -57,10 +57,15 @@ impl Sandbox for Installs {
     fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
         Some(&common::sandboxes::StandIn)
     }
+
+    fn downloads(&self) -> Option<&dyn atomos_modulekit::download::Downloads> {
+        Some(&common::sandboxes::Months)
+    }
 }
 
 /// The plan of the configuration `config`, named `name`, whose files are
-/// beside `sources`, as a build derives it.
+/// beside `sources`, as a build derives it, the faces' stand-ins pinned as
+/// the engine would pin their releases.
 fn plan_of(
     name: &str,
     config: &atomos_config::schema::Config,
@@ -69,9 +74,10 @@ fn plan_of(
     let registry = atomos_modules::registry().expect("it registers");
     let asked = atomos_engine::plan::Answers::of(config, &registry, &Generated::default())
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
-    let auxiliary = asked
+    let mut auxiliary = asked
         .gather(sources)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+    common::faces_pinned_in(&mut auxiliary);
     asked
         .derive(&registry, &auxiliary)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)))

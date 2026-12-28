@@ -161,16 +161,17 @@ libgweather-4-common
 apparmor
 # The desktop image's faces and the schema its interface's font is asked
 # by (roadmap M22.462): the Pango positions of atomos-desktop-testkit lay
-# the desktop's strings out with these packages' files alone -- the faces
-# of atomos_modules::desktop::PACKAGES and fontconfig's configuration --
+# the desktop's strings out with these packages' files and the image's own
+# -- the faces of atomos_modules::desktop::PACKAGES, the emoji's package
+# fonts-noto-color-emoji, and the fonts library's, which `cargo xtask
+# oracles lay` lays beside them, and fontconfig's configuration --
 # and never with the faces the machine the tests run on has installed --
 # and fontconfig's fc-match and fc-list, which say what they resolve.
 # fonts-dejavu-core and fontconfig are named though another package above
 # pulls each in today (decision 0077).
 fonts-cantarell
 fonts-dejavu-core
-fonts-noto-core
-fonts-noto-cjk
+fonts-noto-color-emoji
 fontconfig
 gsettings-desktop-schemas
 # The second decoders the PDF engine's picture codecs are held to, each an

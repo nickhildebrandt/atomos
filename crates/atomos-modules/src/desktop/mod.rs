@@ -72,16 +72,14 @@
 //! - **The browser** that a page opens in, Chromium, the default for
 //!   `text/html` the freedesktop way (M12.16): a `mimeapps.list` in
 //!   `/usr/share/applications` naming Chromium's entry.
-//! - **The order of the fonts** ([`FONT_ORDER`]): the Noto faces are there
-//!   for the PDF engine (decision 0254 section 5), and fontconfig's
-//!   `60-latin.conf` would rank `Noto Sans` and `Noto Serif` before
-//!   `DejaVu Sans` and `DejaVu Serif` for `sans-serif` and `serif` -- and so
-//!   for the interface's own font, `Adwaita Sans` (GNOME 48's default of
-//!   `org.gnome.desktop.interface`'s `font-name`), which the image does not
-//!   carry and fontconfig answers by `sans-serif`. A rule read before it
-//!   ranks the two `DejaVu` faces first, so that the session looks as it
-//!   did without the Noto faces, which draw what those lack: a script of
-//!   their own.
+//! - **The faces of every script, and colour emoji**, laid by the step the
+//!   fonts library plans and does ([`crate::fonts::faces_step`]), with the
+//!   image's one order of the faces ([`crate::fonts::ORDER`]), and the
+//!   serif faces the PDF engine draws a document's fonts from where it
+//!   embeds none ([`crate::fonts::DOCUMENT_FACES`]; decision 0254 section
+//!   5): the library is the image's one source of Noto (one technology once,
+//!   D-20261226-2153), and no package of the desktop's lays a face of
+//!   Noto's.
 //! - **The Clocks' alarms** (decision 0138): each person's alarm service, a
 //!   user unit of the session's infrastructure (`session.slice`) started
 //!   with the graphical session and by its bus name, D-Bus activating it
@@ -189,7 +187,6 @@
 //! from `/etc/default/keyboard`; the language is the machine's locale, which
 //! every app reads; the person is a person `users` declares, with a home.
 
-mod fonts;
 mod scans;
 
 use std::num::NonZeroU8;
@@ -223,7 +220,6 @@ use crate::systemd::{
     self, Accepting, Address, Answers, Framing, Listening, Service, Stage, Starts,
 };
 use crate::systemfile::{self, SystemFile};
-use fonts::font_order;
 use scans::{scans_laid, scans_step};
 
 pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service};
@@ -335,12 +331,6 @@ const GREETER_STARTS: Starts = Starts::AtMost {
 /// app started in it reads.
 pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 
-/// fontconfig's rule of the generic families' order, from the image: read
-/// before Debian's `60-latin.conf`, whose order of the same families it
-/// goes before, so that the interface keeps `DejaVu Sans` and `DejaVu
-/// Serif` beside the Noto faces.
-pub const FONT_ORDER: &str = "/etc/fonts/conf.d/59-atomos-desktop.conf";
-
 /// The name of the person's session's target, which binds
 /// `graphical-session.target` -- and so starts the session's
 /// infrastructure, never an app -- and which the compositor starts once it
@@ -416,18 +406,6 @@ pub const PACKAGES: &[&str] = &[
     // themes' symbolic SVG pictures are drawn by.
     "fonts-cantarell",
     "fonts-dejavu-core",
-    // Noto's faces for the scripts beyond Latin, which the PDF engine
-    // draws a document's fonts from where the document embeds none
-    // (decision 0254 section 5, Q10), from Debian 13's two narrowest
-    // packages until fonts come from their own releases (decision 0300,
-    // point 2): Noto Sans and Serif with their Greek and Cyrillic, Hebrew,
-    // Arabic, Devanagari and Thai families (`fonts-noto-core`: 11.6 MiB
-    // to fetch, 41.6 MiB installed, and the 1.1 MiB of `fonts-noto-mono`
-    // it depends on), and Noto Sans, Sans Mono and Serif CJK for Japan,
-    // Korea and simplified and traditional Chinese (`fonts-noto-cjk`:
-    // 54.0 MiB to fetch, 89.1 MiB installed).
-    "fonts-noto-core",
-    "fonts-noto-cjk",
     "adwaita-icon-theme",
     "hicolor-icon-theme",
     "shared-mime-info",
@@ -661,6 +639,9 @@ impl Legacy for Desktop {
         if crate::memory::holds(step) {
             return crate::memory::held(build, ID, step);
         }
+        if crate::fonts::lays(step) {
+            return crate::fonts::laid(build, step);
+        }
         let person = step
             .inputs
             .get("person")
@@ -692,9 +673,6 @@ impl Legacy for Desktop {
         for file in files(&programs) {
             systemfile::install(build.image, &file)?;
         }
-        // XML, which takes no `#` line before its declaration: its header is
-        // a comment of its own.
-        systemfile::install_value(build.image, &font_order())?;
         // JSON, which takes no comment at all.
         systemfile::install_value(build.image, &crate::browser::policy())?;
         for unit in units(&programs) {
@@ -732,12 +710,12 @@ fn carried(step: &Step) -> Result<Vec<&'static atomos_programs::Program>, Error>
 
 /// The steps of `person`'s session where the Desktop root takes
 /// `programs`, declared by the block at `declared`, but the one that binds
-/// the account's share: the session's own, and each service's that a
-/// program of `programs` needs. The alarm service and the broker that wakes
-/// the machine are the Clocks' needs (decision 0138), the realtime grant
-/// the sound server's, the scan service its own program's, and the login
-/// screen and the search their own: each laid where the root takes its
-/// program, and nowhere else.
+/// the account's share: the session's own, each service's that a program
+/// of `programs` needs, and the faces of every script (the fonts library).
+/// The alarm service and the broker that wakes the machine are the Clocks'
+/// needs (decision 0138), the realtime grant the sound server's, the scan
+/// service its own program's, and the login screen and the search their
+/// own: each laid where the root takes its program, and nowhere else.
 fn persons_steps(
     person: &str,
     declared: Location,
@@ -753,6 +731,15 @@ fn persons_steps(
         Some(drawing_step(person, declared)),
         taken(&atomos_programs::GREETER).then(|| greeter_step(person, declared)),
         taken(&atomos_programs::SEARCH).then(|| search_step(person, declared)),
+        // The faces of every script and colour emoji the session draws (the
+        // fonts library), after the step that installs and before the steps
+        // that wait for the account.
+        Some(crate::fonts::faces_step(
+            ID,
+            "desktop",
+            declared,
+            crate::fonts::Shown::ScreenAndDocuments,
+        )),
         Some(opened_step(person, declared)),
     ]
     .into_iter()
@@ -1013,7 +1000,8 @@ fn greeter_laid(build: &mut Build<'_>) -> Result<(), Error> {
 }
 
 /// What the desktop of `programs` installs: the browser, the compositor's
-/// packages, the desktop's, and what each of `programs` needs of its own,
+/// packages, the desktop's, the emoji the fonts library takes from Debian
+/// ([`crate::fonts::EMOJI`]), and what each of `programs` needs of its own,
 /// each once.
 fn installed(programs: &[&'static atomos_programs::Program]) -> Vec<&'static str> {
     let mut installed: Vec<&'static str> = Vec::new();
@@ -1021,6 +1009,7 @@ fn installed(programs: &[&'static atomos_programs::Program]) -> Vec<&'static str
         .iter()
         .chain(COMPOSITOR_PACKAGES)
         .chain(PACKAGES)
+        .chain(&[crate::fonts::EMOJI.package])
         .chain(programs.iter().flat_map(|program| program.packages))
     {
         if !installed.contains(package) {
@@ -1076,7 +1065,7 @@ fn files(programs: &[&'static atomos_programs::Program]) -> Vec<SystemFile> {
 fn written(programs: &[&'static atomos_programs::Program]) -> Vec<Place> {
     let mut places: Vec<Place> = files(programs)
         .into_iter()
-        .chain([font_order(), crate::browser::policy()])
+        .chain([crate::browser::policy()])
         .map(|file| Place::path(file.path))
         .collect();
     places.extend(units(programs).iter().flat_map(person::written_by));

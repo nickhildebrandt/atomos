@@ -20,12 +20,12 @@ use skrifa::string::StringId;
 use crate::substitute::sfnt;
 use crate::substitute::{Face, Request, Script};
 
-/// How deep the walk goes below the directory it is given: Debian's
-/// `/usr/share/fonts` nests three deep (`truetype/noto/NotoSans-Regular.ttf`).
+/// How deep the walk goes below the directory it is given: a package's
+/// faces nest three deep in `/usr/share/fonts` (`truetype/dejavu/DejaVuSans.ttf`).
 const MOST_DEPTH: usize = 8;
 
-/// The most font files the index reads: `fonts-noto-core` and
-/// `fonts-noto-cjk` together bring about two thousand.
+/// The most font files the index reads: a machine with Debian's
+/// `fonts-noto-core` and `fonts-noto-cjk` has about two thousand.
 const MOST_FILES: usize = 16_384;
 
 /// The most candidates whose coverage is weighed for characters a request

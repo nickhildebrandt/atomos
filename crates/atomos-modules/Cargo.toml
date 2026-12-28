@@ -346,6 +346,9 @@ atomos-oci = { workspace = true }
 # headers (decision 0440): the Ethernet, ARP, IPv4, IPv6, TCP and ICMPv6
 # headers and their checksums.
 atomos-packet = { workspace = true }
+# The faces the PDF engine's substitutes draw (decision 0254 section 5),
+# which the fonts library's tests hold laid on a desktop.
+atomos-pdf-font = { workspace = true }
 # The power service, whose socket and knobs the sleep module's units
 # of it name: held together with the program's own places without the build
 # linking it, as the dyndns module's are -- linked, its Varlink would turn
