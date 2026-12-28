@@ -123,6 +123,9 @@ atomos-syscall-process = { workspace = true }
 # atomos's sysroot: its components' pins, read, held and laid whole
 # (roadmap M24.8), from what the engine's facility builds outside an image.
 atomos-sysroot = { workspace = true }
+# Every transcript of a page shown to its reader as the terminal showed it,
+# by the notation's one rendering (CONTRIBUTING §8).
+atomos-terminal-text = { workspace = true }
 # The Wayland protocols' code generated from their pinned XML, and the pins
 # read and written (roadmap M22.74).
 atomos-wayland-scanner = { workspace = true }

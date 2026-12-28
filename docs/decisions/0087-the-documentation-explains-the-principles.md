@@ -12,7 +12,9 @@ tool, Graphviz, with a house theme); the owner's voice of 2026-12-22 (the
 desktop's pages show the tests' reference pictures);
 [0314](0314-the-release-document-a-signed-archive-of-json-and-html.md);
 the owner's D-20261226-1638 (2026-12-27: no text equivalent for screen
-readers, no contrast held)
+readers, no contrast held);
+the coordinator's ruling C19-d (1) of 2026-12-27 (a transcript shown to
+its reader as the terminal showed it)
 
 > **Amended 2026-12-21** (the owner, voice, 2026-12-16, Q-502; roadmap
 > M14.38, M14.39): **one diagram tool, Graphviz, with a house theme, and
@@ -82,6 +84,42 @@ readers, no contrast held)
 > figure's caption names it to the eye, and the diagram in words is
 > written for Vale alone. No label, line, arrow or outline is held to a
 > ratio on what is around it. The three amendments above stand in all else.
+
+> **Amended 2026-12-28** (the coordinator's ruling C19-d (1), 2026-12-27
+> 21:00, at the intake of clarity round 19, told to the owner; the
+> standing clarity review, the owner, 2026-12-26 21:22; roadmap M14.65):
+> **the source keeps the tests' notation, and every reader is shown one
+> rendering of it.** The first tutorial showed its readers `? failed`
+> under a command, `[..] s` for each step's time and `[..]` for a box's
+> right side, which no page explained; the website showed the same
+> transcripts by rules of its own. A page built for a person -- the
+> manual's, a finding's -- shows a transcript by
+> `atomos_terminal_text::transcript::rendered`, the one place the
+> notation is read: the command as typed; the status line left out where
+> an error line says the run failed, and said at the end as `(exit status
+> <n>)`, or `(failed)`, where nothing does -- a write to a full disk ends
+> in silence; a step's time left out and `failed after [..] s` shown as
+> `failed`; every other `[..]` and a line `...` shown as an ellipsis; a
+> command whose whole output is left out shown alone. The manual's
+> preprocessor renders every page's transcripts so from this amendment
+> on, in one place: the pages of `src/` and the pages the build
+> generates, the findings' among them, whose writer writes the notation
+> and renders nothing (the coordinator's ruling on this block's review,
+> 2026-12-28); the website's cut moves onto the same function (roadmap
+> M14.65). A box is written in
+> the source as the program draws it without a terminal, every border in
+> full, only a value left open, as the brain's transcripts already were,
+> so that the rendering draws no frame and the test holds the frame too.
+> No page says what `[..]` stands for any more. **Alternatives:** the
+> rendering closing a box at the width its rows need, as the website's cut
+> does -- a second frame drawer beside `atomos-output`'s, and a test that
+> holds no border; the notation explained on every page that shows it, as
+> CONTRIBUTING asked -- every reader made to learn a test's notation; the
+> rendering in `atomos-catalogue`, beside the findings' page writer -- the
+> catalogue's subject is the findings, and a transcript is what a terminal
+> showed, which `atomos-terminal-text` holds; the page writer rendering its
+> own examples -- a second place that renders, and an edge from
+> `atomos-catalogue`, which depends on nothing of the project.
 
 ## Context
 
@@ -170,4 +208,6 @@ commit.
   there. The brain's transcripts run on projects of `docs/listings/`; the
   ones that showed a file no page held had drifted -- a count of claims
   and of steps, a key the schema had since gained, a box of the summary
-  -- and run now.
+  -- and run now. A reader is shown none of the notation: the page
+  built from a transcript shows it as the terminal showed it (amended
+  2026-12-28, above).

@@ -162,12 +162,25 @@ error: refused: 1 refusal above
 - What it prints, standard error included, as a terminal shows it, every
   line whole and in order, to the end. `...` on a line of its own stands for
   lines left out. `[..]` stands for one field of a line -- a value without
-  white space: a time, a digest, the rest of a box's border -- and the white
-  space beside it for any run of white space, so a column keeps its width;
-  every other character is held as it is. A line of several words that
-  changes is shown as it is or left out, never as one `[..]`. The rule is
-  the documentation's too, in one implementation,
+  white space: a time, a digest, a path that is each reader's own -- and the
+  white space beside it for any run of white space, so a column keeps its
+  width; every other character is held as it is. A line of several words
+  that changes is shown as it is or left out, never as one `[..]`. The rule
+  is the documentation's too, in one implementation,
   `atomos_testkit::transcript` (CONTRIBUTING §8).
+- A box as the program draws it without a terminal, a hundred columns wide,
+  every corner, rule and side written in full, as the first tutorial's
+  summary of `atomos validate` is. Only a value in it is left open, as
+  `[..]` with the white space after it up to its side, so that the side
+  stands where the box's others do.
+- This notation is for the tests alone: the reader never meets it. The
+  build shows every transcript as the terminal showed it
+  (`atomos_terminal_text::transcript::rendered`): no `? failed` under a
+  command whose output says it failed, `(exit status <n>)` at the end of one
+  whose output does not, or `(failed)` where the source holds no number, no
+  step's time and `failed` for `failed after [..] s`, an ellipsis for every
+  other `[..]` and for `...`, and a command whose whole output is `...`
+  alone. So a page never explains `[..]`.
 - It runs where its reader is: in a project `atomos init` made, with the
   files of the listing the page's `listing:` names -- or the one a
   `<!-- listing: ... -->` comment just above the block names -- written over
