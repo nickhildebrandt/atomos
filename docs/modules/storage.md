@@ -141,6 +141,20 @@ memory: said as a decision, and as the required warning
 [`state-in-memory`](../warnings/state-in-memory.md) where a place's loss
 leaves somebody unprotected.
 
+**The diagnostic record** (decision 0352). Where the image raises detail
+(`diagnostics`), the pool that keeps the journal holds the record in a
+dataset of its own, `<pool>/atomos-record`, mounted at
+`/var/log/atomos-record`, its quota and its reservation a tenth of the
+journal's largest room, set by `atomos-pool-room-<pool>`; journald's
+namespace keeps its files in `/var/log/journal/<machine-id>.atomos-record`,
+which no mount of a build can name, so the same rules file links it there
+at every start, `L+ /var/log/journal/%m.atomos-record - - - -
+/var/log/atomos-record`, and gives the dataset journald's owner and mode,
+`d /var/log/atomos-record 2755 root systemd-journal -`. Where a pool is and the image raises no detail,
+the rule removes that directory (`R`) and `atomos-pool-room-<pool>`
+destroys the dataset, said, with whatever an earlier image's record kept
+in them.
+
 **The timers' records** (roadmap M24.61). systemd keeps when each persistent
 calendar timer last fired as a file of its own in `/var/lib/systemd/timers`,
 `stamp-<timer>`, whose time is the moment; a timer that finds its moment
