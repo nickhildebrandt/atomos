@@ -52,87 +52,172 @@ impl Manifest {
     /// Length-prefixed throughout, like everything else this project writes
     /// down: two different manifests must never produce one stream of bytes.
     #[must_use]
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn written(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.entries.len() * 64);
         for belongs in &self.entries {
-            field(&mut out, belongs.path.as_bytes());
-            out.extend_from_slice(&belongs.owner.uid.to_le_bytes());
-            out.extend_from_slice(&belongs.owner.gid.to_le_bytes());
-            // A mode, or no mode: four bytes and a byte saying whether they
-            // mean anything, rather than a number standing in for "nothing".
-            out.push(u8::from(belongs.mode.is_some()));
-            out.extend_from_slice(&belongs.mode.unwrap_or_default().to_le_bytes());
-            out.extend_from_slice(&(belongs.xattrs.len() as u64).to_le_bytes());
-            for (name, value) in &belongs.xattrs {
-                field(&mut out, name.as_bytes());
-                field(&mut out, value);
-            }
+            belongs.write(&mut out);
         }
         out
     }
 
-    /// The manifest back from those bytes.
+    /// The manifest back from those bytes: the one reading of each, so that
+    /// a manifest read is written again as the very bytes it was read from.
     ///
     /// # Errors
     ///
-    /// [`io::Error`] for bytes that are not a manifest. Nothing but this
-    /// program writes one, so that means the two halves of one build
-    /// disagreeing about their own format.
-    pub fn decode(bytes: &[u8]) -> Result<Self, io::Error> {
+    /// [`io::Error`] for bytes that are not a manifest -- an entry cut short,
+    /// a name not in UTF-8, a byte saying whether a mode is told that is
+    /// neither 0 nor 1, a mode not told that is not 0, more attributes than
+    /// the bytes left could hold, or an attribute's name not after the one
+    /// before it. Nothing but this program writes one, so that means the two
+    /// halves of one build disagreeing about their own format.
+    pub fn read(bytes: &[u8]) -> Result<Self, io::Error> {
+        let mut fields = Fields::new(bytes);
         let mut entries = Vec::new();
-        let mut at = 0usize;
-
-        let take = |at: &mut usize, count: usize| -> Result<&[u8], io::Error> {
-            let end = at.checked_add(count).ok_or_else(truncated)?;
-            let slice = bytes.get(*at..end).ok_or_else(truncated)?;
-            *at = end;
-            Ok(slice)
-        };
-        let length = |at: &mut usize| -> Result<usize, io::Error> {
-            let raw = take(at, 8)?;
-            let value = u64::from_le_bytes(raw.try_into().unwrap_or_default());
-            usize::try_from(value).map_err(|_| truncated())
-        };
-
-        while at < bytes.len() {
-            let count = length(&mut at)?;
-            let path =
-                String::from_utf8(take(&mut at, count)?.to_vec()).map_err(|_| truncated())?;
-            let uid = u32::from_le_bytes(take(&mut at, 4)?.try_into().unwrap_or_default());
-            let gid = u32::from_le_bytes(take(&mut at, 4)?.try_into().unwrap_or_default());
-            let told = take(&mut at, 1)?[0] != 0;
-            let mode = u32::from_le_bytes(take(&mut at, 4)?.try_into().unwrap_or_default());
-
-            let pairs = length(&mut at)?;
-            let mut xattrs = BTreeMap::new();
-            for _ in 0..pairs {
-                let count = length(&mut at)?;
-                let name =
-                    String::from_utf8(take(&mut at, count)?.to_vec()).map_err(|_| truncated())?;
-                let count = length(&mut at)?;
-                xattrs.insert(name, take(&mut at, count)?.to_vec());
-            }
-            entries.push(Belongs {
-                path,
-                owner: Owner::user(uid, gid),
-                mode: told.then_some(mode),
-                xattrs,
-            });
+        while !fields.done() {
+            entries.push(Belongs::read_from(&mut fields).ok_or_else(not_a_manifest)?);
         }
         Ok(Self { entries })
     }
 }
 
-/// One length-prefixed field.
-fn field(out: &mut Vec<u8>, bytes: &[u8]) {
-    out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+impl Belongs {
+    /// Its entry of the manifest: the path as a field, the owner's user and
+    /// group as four bytes each, a byte saying whether a mode is told and
+    /// four bytes of it, and the attributes counted, each name and value a
+    /// field.
+    fn write(&self, out: &mut Vec<u8>) {
+        field(out, self.path.as_bytes());
+        out.extend_from_slice(&self.owner.uid.to_le_bytes());
+        out.extend_from_slice(&self.owner.gid.to_le_bytes());
+        // A mode, or no mode: four bytes and a byte saying whether they
+        // mean anything, rather than a number standing in for "nothing".
+        out.push(u8::from(self.mode.is_some()));
+        out.extend_from_slice(&self.mode.unwrap_or_default().to_le_bytes());
+        count(out, self.xattrs.len());
+        for (name, value) in &self.xattrs {
+            field(out, name.as_bytes());
+            field(out, value);
+        }
+    }
+
+    /// One entry as [`Belongs::write`] writes it, or none for bytes it never
+    /// writes: a told byte of 0 or 1 alone, a mode not told written 0, and
+    /// the attributes' names each after the one before, as the map keeps
+    /// them.
+    fn read_from(fields: &mut Fields<'_>) -> Option<Self> {
+        let path = fields.text()?;
+        let uid = u32::from_le_bytes(fields.array()?);
+        let gid = u32::from_le_bytes(fields.array()?);
+        let [told] = fields.array::<1>()?;
+        let mode = match (told, u32::from_le_bytes(fields.array()?)) {
+            (1, mode) => Some(mode),
+            (0, 0) => None,
+            _ => return None,
+        };
+        let mut xattrs: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        // A name and a value, each a field of at least its length.
+        for _ in 0..fields.count(2 * LENGTH)? {
+            let name = fields.text()?;
+            if xattrs
+                .last_key_value()
+                .is_some_and(|(last, _)| last.as_str() >= name.as_str())
+            {
+                return None;
+            }
+            let value = fields.field()?.to_vec();
+            xattrs.insert(name, value);
+        }
+        Some(Self {
+            path,
+            owner: Owner::user(uid, gid),
+            mode,
+            xattrs,
+        })
+    }
+}
+
+/// How many bytes a count or a field's length takes: eight, little-endian.
+pub(super) const LENGTH: usize = 8;
+
+/// A count of what follows, as [`Fields::count`] reads it.
+pub(super) fn count(out: &mut Vec<u8>, count: usize) {
+    out.extend_from_slice(&(count as u64).to_le_bytes());
+}
+
+/// One length-prefixed field, as [`Fields::field`] reads it: its length, and
+/// the bytes. The one writer of the framing of the manifest and of the record
+/// beside it ([`super::kept::Staged`]).
+pub(super) fn field(out: &mut Vec<u8>, bytes: &[u8]) {
+    count(out, bytes.len());
     out.extend_from_slice(bytes);
 }
 
-fn truncated() -> io::Error {
+/// The fields of a length-prefixed record, read from the front: the one
+/// reader of the framing [`field`] and [`count`] write, for the manifest and
+/// for the record beside it ([`super::kept::Staged`]). Each read is none
+/// where the bytes left do not hold what it reads.
+pub(super) struct Fields<'a> {
+    /// What is not read yet.
+    left: &'a [u8],
+}
+
+impl<'a> Fields<'a> {
+    /// `bytes`, none of them read.
+    pub(super) const fn new(bytes: &'a [u8]) -> Self {
+        Self { left: bytes }
+    }
+
+    /// Whether every byte is read.
+    pub(super) const fn done(&self) -> bool {
+        self.left.is_empty()
+    }
+
+    /// The next `length` bytes.
+    fn bytes(&mut self, length: usize) -> Option<&'a [u8]> {
+        let (taken, left) = self.left.split_at_checked(length)?;
+        self.left = left;
+        Some(taken)
+    }
+
+    /// The next `N` bytes, as an array.
+    fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
+        self.bytes(N)?.try_into().ok()
+    }
+
+    /// A count or a length, as [`count`] writes it.
+    fn length(&mut self) -> Option<usize> {
+        usize::try_from(u64::from_le_bytes(self.array()?)).ok()
+    }
+
+    /// A count of what follows, each at least `least` bytes long: none for
+    /// a count the bytes left cannot hold, so that a count of billions in a
+    /// few bytes is refused at once rather than read item by item.
+    pub(super) fn count(&mut self, least: usize) -> Option<usize> {
+        let count = self.length()?;
+        count
+            .checked_mul(least)
+            .is_some_and(|needed| needed <= self.left.len())
+            .then_some(count)
+    }
+
+    /// One field, as [`field`] writes it: its length, and as many bytes.
+    fn field(&mut self) -> Option<&'a [u8]> {
+        let length = self.length()?;
+        self.bytes(length)
+    }
+
+    /// One field, as text in UTF-8.
+    pub(super) fn text(&mut self) -> Option<String> {
+        String::from_utf8(self.field()?.to_vec()).ok()
+    }
+}
+
+/// What [`Manifest::read`] says of bytes it does not read as a manifest.
+fn not_a_manifest() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
-        "a manifest that ends in the middle of itself",
+        "a manifest of who the tree's paths belong to that is not one",
     )
 }
 
@@ -1203,5 +1288,240 @@ mod tests {
         assert!(inside.status.success(), "{}\n{said}", inside.status);
         assert!(said.contains("test result: ok. 1 passed"), "{said}");
         drop(held);
+    }
+
+    mod manifests {
+        //! The manifest's one reading: what it refuses, and what it reads
+        //! written again as the very bytes it was read from.
+
+        use std::collections::BTreeMap;
+
+        use atomos_modulekit::rootfs::Owner;
+        use proptest::prelude::{Strategy, any, prop};
+
+        use crate::sandbox::tree::{Belongs, Manifest};
+
+        /// An entry as the manifest's form says, written here byte by byte
+        /// rather than by the manifest's own writer: the path as a field,
+        /// user 1 and group 2, the byte saying whether a mode is told and
+        /// four bytes of it, and the attributes counted, each name and value
+        /// a field.
+        fn entry(path: &[u8], told: u8, mode: u32, xattrs: &[(&[u8], &[u8])]) -> Vec<u8> {
+            let field = |bytes: &[u8]| [&(bytes.len() as u64).to_le_bytes()[..], bytes].concat();
+            let mut out = field(path);
+            out.extend_from_slice(&1u32.to_le_bytes());
+            out.extend_from_slice(&2u32.to_le_bytes());
+            out.push(told);
+            out.extend_from_slice(&mode.to_le_bytes());
+            out.extend_from_slice(&(xattrs.len() as u64).to_le_bytes());
+            for (name, value) in xattrs {
+                out.extend(field(name));
+                out.extend(field(value));
+            }
+            out
+        }
+
+        /// What [`Manifest::read`] says of `bytes`, which are no manifest.
+        fn refused(bytes: &[u8]) -> (std::io::ErrorKind, String) {
+            let error = Manifest::read(bytes).expect_err("not a manifest");
+            (error.kind(), error.to_string())
+        }
+
+        /// The one refusal of every byte string that is no manifest.
+        fn not_a_manifest() -> (std::io::ErrorKind, String) {
+            (
+                std::io::ErrorKind::InvalidData,
+                "a manifest of who the tree's paths belong to that is not one".to_owned(),
+            )
+        }
+
+        /// Any entry: a path of any text, any owner, a mode or none, and
+        /// attributes of any name and value.
+        fn any_entry() -> impl Strategy<Value = Belongs> {
+            (
+                ".{0,12}",
+                any::<u32>(),
+                any::<u32>(),
+                prop::option::of(any::<u32>()),
+                prop::collection::btree_map(
+                    ".{0,8}",
+                    prop::collection::vec(any::<u8>(), 0..8),
+                    0..3,
+                ),
+            )
+                .prop_map(|(path, uid, gid, mode, xattrs)| Belongs {
+                    path,
+                    owner: Owner::user(uid, gid),
+                    mode,
+                    xattrs,
+                })
+        }
+
+        /// Any manifest of a few entries, none among them.
+        fn any_manifest() -> impl Strategy<Value = Manifest> {
+            prop::collection::vec(any_entry(), 0..4).prop_map(|entries| Manifest { entries })
+        }
+
+        /// Technique: equivalence partitions -- no entry, a link without a
+        /// mode, a file with attributes, one of them empty, and a mode told
+        /// as 0. Oracle: specification -- the manifest's form, written here
+        /// byte by byte.
+        #[test]
+        fn a_manifest_reads_each_entry_as_its_form_says_and_is_written_as_it_was() {
+            assert_eq!(Manifest::read(&[]).expect("no entry"), Manifest::default());
+            let link = entry(b"usr/bin/sh", 0, 0, &[]);
+            let file = entry(
+                b"usr/bin/thing",
+                1,
+                0o755,
+                &[(b"user.a", b""), (b"user.b", &[1, 2, 3])],
+            );
+            let bytes = [link.as_slice(), &file].concat();
+            let read = Manifest::read(&bytes).expect("two entries");
+            assert_eq!(
+                read,
+                Manifest {
+                    entries: vec![
+                        Belongs {
+                            path: "usr/bin/sh".to_owned(),
+                            owner: Owner::user(1, 2),
+                            mode: None,
+                            xattrs: BTreeMap::new(),
+                        },
+                        Belongs {
+                            path: "usr/bin/thing".to_owned(),
+                            owner: Owner::user(1, 2),
+                            mode: Some(0o755),
+                            xattrs: BTreeMap::from([
+                                ("user.a".to_owned(), Vec::new()),
+                                ("user.b".to_owned(), vec![1, 2, 3]),
+                            ]),
+                        },
+                    ],
+                }
+            );
+            assert_eq!(read.written(), bytes);
+            let nought = Manifest::read(&entry(b"x", 1, 0, &[])).expect("a mode of 0");
+            assert_eq!(nought.entries[0].mode, Some(0));
+        }
+
+        /// Technique: equivalence partitions of what the writer never
+        /// writes -- an entry cut in each of its parts, a name not in UTF-8,
+        /// a told byte neither 0 nor 1, a mode not told that is not 0, an
+        /// attribute named twice or out of order. Oracle: specification --
+        /// one writing of each manifest, so that nothing else reads as one.
+        #[test]
+        fn a_manifest_its_writer_never_writes_is_refused() {
+            let whole = entry(b"etc", 1, 0o644, &[(b"user.a", b"value")]);
+            let plain = entry(b"etc", 1, 0o644, &[]);
+            for (what, bytes) in [
+                ("cut in its path", plain[..10].to_vec()),
+                ("cut in its owner", plain[..14].to_vec()),
+                ("cut in its mode", plain[..22].to_vec()),
+                ("cut in its count", plain[..plain.len() - 1].to_vec()),
+                (
+                    "cut in an attribute's value",
+                    whole[..whole.len() - 1].to_vec(),
+                ),
+                (
+                    "a whole entry and one cut short",
+                    [plain.as_slice(), &plain[..20]].concat(),
+                ),
+                ("a path not in UTF-8", entry(b"caf\xe9", 1, 0o644, &[])),
+                (
+                    "an attribute's name not in UTF-8",
+                    entry(b"etc", 1, 0o644, &[(b"user.\xff", b"")]),
+                ),
+                ("a told byte of 2", entry(b"etc", 2, 0o644, &[])),
+                ("a told byte of 255", entry(b"etc", 255, 0, &[])),
+                (
+                    "a mode not told that is not 0",
+                    entry(b"etc", 0, 0o644, &[]),
+                ),
+                (
+                    "an attribute named twice",
+                    entry(b"etc", 1, 0o644, &[(b"user.a", b"1"), (b"user.a", b"2")]),
+                ),
+                (
+                    "attributes out of order",
+                    entry(b"etc", 1, 0o644, &[(b"user.b", b""), (b"user.a", b"")]),
+                ),
+            ] {
+                assert_eq!(refused(&bytes), not_a_manifest(), "{what}");
+            }
+        }
+
+        /// Technique: boundary value analysis -- a count of attributes the
+        /// bytes left hold, one past it, and counts no input could hold.
+        /// Oracle: specification -- each attribute at least its name's and
+        /// its value's lengths, eight bytes each.
+        #[test]
+        fn a_count_of_attributes_the_bytes_left_cannot_hold_is_refused_at_once() {
+            let counted = |count: u64| {
+                let mut bytes = entry(b"etc", 1, 0o644, &[]);
+                let at = bytes.len() - 8;
+                bytes[at..].copy_from_slice(&count.to_le_bytes());
+                // Room for one attribute, its name and value empty.
+                bytes.extend_from_slice(&[0; 16]);
+                bytes
+            };
+            let one = Manifest::read(&counted(1)).expect("an empty name and value");
+            assert_eq!(
+                one.entries[0].xattrs,
+                BTreeMap::from([(String::new(), Vec::new())])
+            );
+            for count in [2, 1 << 32, 1 << 63, u64::MAX] {
+                assert_eq!(refused(&counted(count)), not_a_manifest(), "{count}");
+            }
+        }
+
+        proptest::proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+
+            /// Technique: property-based, over any manifest. Oracle:
+            /// invariant -- the manifest written reads back as itself.
+            #[test]
+            fn any_manifest_reads_back_as_itself(manifest in any_manifest()) {
+                let bytes = manifest.written();
+                proptest::prop_assert_eq!(Manifest::read(&bytes).ok(), Some(manifest));
+            }
+
+            /// Technique: property-based boundary, every proper prefix of
+            /// any manifest. Oracle: specification -- a manifest is its
+            /// entries one after the other, so a prefix reads only where it
+            /// ends after a whole entry, as the entries before that end.
+            #[test]
+            fn a_manifest_cut_short_reads_only_as_its_whole_entries(manifest in any_manifest()) {
+                let bytes = manifest.written();
+                for end in 0..bytes.len() {
+                    if let Ok(read) = Manifest::read(&bytes[..end]) {
+                        proptest::prop_assert_eq!(read.written(), &bytes[..end]);
+                        proptest::prop_assert!(
+                            manifest.entries.starts_with(&read.entries),
+                            "{end}"
+                        );
+                    }
+                }
+            }
+
+            /// Technique: property-based, any manifest with one byte of it
+            /// changed. Oracle: invariant -- what reads is written as the
+            /// very bytes it was read from.
+            #[test]
+            fn a_changed_manifest_reads_only_as_what_writes_it(
+                manifest in any_manifest(),
+                at in any::<prop::sample::Index>(),
+                byte in any::<u8>(),
+            ) {
+                let mut bytes = manifest.written();
+                if !bytes.is_empty() {
+                    let at = at.index(bytes.len());
+                    bytes[at] = byte;
+                }
+                if let Ok(read) = Manifest::read(&bytes) {
+                    proptest::prop_assert_eq!(read.written(), bytes);
+                }
+            }
+        }
     }
 }
