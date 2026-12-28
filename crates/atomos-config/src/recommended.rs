@@ -287,6 +287,12 @@ pub const FILLED_MEMORY: std::num::NonZeroU64 = match std::num::NonZeroU64::new(
     None => panic!("a filled memory is more than none"),
 };
 
+/// What the helper writes for a workload's `maximum_replicas`, which
+/// nothing recommends: twice the recommended fewest, so that a filled
+/// workload follows its load -- or the fewest written, where it is more,
+/// which the most is never below.
+pub const FILLED_MAXIMUM_REPLICAS: u32 = 2 * crate::workload::choices::MINIMUM_REPLICAS;
+
 /// What the helper writes for a database's `connection_limit`, which
 /// nothing recommends.
 pub const FILLED_CONNECTIONS: u32 = 10;
@@ -318,8 +324,16 @@ fn platform_written(project: &mut Project, fill: crate::workload::choices::Fill)
         Chosen::VolumeMachines(index, machines) => {
             project.volumes[index].machines = placed(machines);
         }
-        Chosen::Replicas(index, replicas) => {
-            project.workloads[index].replicas = Some(nowhere(replicas));
+        Chosen::MinimumReplicas(index, replicas) => {
+            project.workloads[index].minimum_replicas = Some(nowhere(replicas));
+        }
+        Chosen::MaximumReplicas(index) => {
+            let workload = &mut project.workloads[index];
+            let least = workload
+                .minimum_replicas
+                .as_ref()
+                .map_or(0, |least| least.value);
+            workload.maximum_replicas = Some(nowhere(FILLED_MAXIMUM_REPLICAS.max(least)));
         }
         Chosen::WorkloadMemory(index) => {
             project.workloads[index].memory = sized(FILLED_MEMORY);

@@ -89,7 +89,11 @@ fn said_of(source: &str) -> Result<Vec<BTreeSet<String>>, String> {
         machines(&platform.database_clusters[0].placement),
         machines(&platform.volumes[0].placement),
         machines(&running.declaration.placement),
-        one(&running.copies.count().unwrap_or(0).to_string()),
+        one(&format!(
+            "{}..{}",
+            running.copies.least().unwrap_or(0),
+            running.copies.most().unwrap_or(0)
+        )),
         one(&platform.database_clusters[0].declared.name.value),
         one(&workload
             .database

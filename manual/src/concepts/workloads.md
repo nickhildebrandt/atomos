@@ -16,7 +16,8 @@ workload out never takes data with it.
 
 Everything that holds state, or could rightly be decided otherwise, is
 written: each entry with where its data lives, and each workload with its
-image, how many copies run and how much memory one copy has. Everything
+image, the fewest and the most copies that run and how much memory one
+copy has. Everything
 that follows from those lines with no alternative is derived, and
 `atomos validate` prints it with the line it follows from. Nobody writes
 a Kubernetes manifest, and none written by hand passes through: the
@@ -28,7 +29,7 @@ For each workload atomos derives:
 - **a namespace of its own**, `workload-<name>`. No two workloads share
   one, and none of the project's shares one with atomos's own;
 - **a Deployment**: the image as written, never pulled from a registry,
-  the copies, the memory as both the request and the limit, so that a copy
+  the memory as both the request and the limit, so that a copy
   is never stopped for memory it was promised, and the program where the
   workload names one. Its pod is what Kubernetes' *restricted* standard of
   Pod Security admits: no escalation of privileges, every capability
@@ -36,7 +37,12 @@ For each workload atomos derives:
   and no token of the API server's in it. Where the workload stands on
   machines of its own -- with its data, on the machines its `machines`
   names, on the plane's -- its pods are bound to those machines' nodes;
-  otherwise the scheduler places them.
+  otherwise the scheduler places them;
+- **a HorizontalPodAutoscaler**, the autoscaler of Kubernetes itself,
+  which k3s runs. It holds the copies between the fewest and the most and
+  decides their number by how busy they are; written equal, it holds that
+  many. The Deployment says no count of its own, so that letting a fixed
+  count follow the load later takes no copy away.
 
 A workload that mounts a volume is given no object at all until the
 volume's claim can be derived: a pod without the claim would keep the
@@ -48,6 +54,47 @@ the network policies -- each adds to these objects where it is built, and
 the print says nothing of a part until it is there.
 
 {{#diagram workloads}}
+
+## Copies that follow the load
+
+A shop that gets many visitors at once needs more copies than on a quiet
+night, and fewer again afterwards. The project writes the frame --
+`minimum_replicas`, the fewest that run however idle the workload is, two
+recommended so that one serves while the other restarts, and
+`maximum_replicas`, the most that run however busy it is, the operator's
+bound, which nothing recommends -- and atomos does the rest (decision
+0431):
+
+- **By processor and memory use.** A copy is reckoned busy at six tenths of
+  a processor core on average, the target the large hosted platforms keep
+  their instances at by default, or at eight tenths of its memory, which it
+  is stopped at when it reaches it. Past either, copies are added; under
+  both, they are given back. What each copy uses is measured by k3s's own
+  metrics server, which comes with the cluster's images (roadmap M5.9);
+  until it runs, the autoscaler holds the copies within the two bounds and
+  changes nothing between them.
+- **No flapping.** Copies are added within a minute of a load that lasts,
+  never for a burst shorter than a copy takes to start, and given back
+  only after the load has stayed lower for five minutes, half of them a
+  minute at most, so that a wavering load keeps its copies.
+- **Never past what the machines carry.** The scheduler starts a copy only
+  where its memory fits beside what each machine keeps for itself and for
+  k3s; a copy that fits nowhere waits and takes nothing from what runs.
+  When a machine is lost, its copies are started on the others as far as
+  they have room, and each workload's fewest are to come before any
+  workload's further copies: the fewest is what a person asked for, the
+  copies beyond it are extra (decision 0431). That order is not built yet
+  (roadmap M5.272).
+- **Shown as it changes.** The workload's dashboard has a row of its
+  copies: how many run and how many the load asks for, between the two
+  bounds, each change a step; whether the load asks for more than the
+  most; and how many copies the machines have no room for.
+
+Written equal, the two bounds are a fixed count. A workload that keeps its
+state on a volume runs once, where the volume is: copies cannot share the
+volume, so either bound beside its mount is refused with the reason, and
+the way to more copies is to keep the state in a database, a key-value
+store or a bucket.
 
 ## How it reaches the cluster
 

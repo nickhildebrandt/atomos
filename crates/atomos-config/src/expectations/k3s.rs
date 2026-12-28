@@ -333,6 +333,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     .chain([
         pod_security(origin("sites.cluster")),
         workload_objects(name, origin("sites.cluster")),
+        workload_bounds(name, origin("sites.cluster")),
         pod_sources(name, origin("sites.cluster")),
         pods_resolver(name, config.pods_resolver(), origin("sites.cluster")),
         granted_devices(name, origin("sites.cluster")),
@@ -716,6 +717,172 @@ fn workload_objects(name: &str, origin: Origin) -> Expectation {
                         MANAGER,
                         REFUSAL,
                         CONTROLLERS,
+                    ],
+                ))
+                .collect(),
+        },
+    }
+}
+
+/// A workload's autoscaler (decision 0431) written by the applier alone and
+/// holding its Deployment's copies within its bounds, asked of the API
+/// server in the namespace `$2`, which the applier makes for the claim
+/// marked as a workload's (`$3: $4`) and takes away as the claim ends,
+/// however it ends: an administrator's autoscaler refused there by the
+/// policy of a workload's objects (`$0`, its reason `$5`); the applier's
+/// Deployment (`$6`), which writes no count, and its autoscaler (`$7`,
+/// atomos's own derivation, between two and three copies) admitted; the
+/// Deployment raised to its fewest by k3s's controller, and -- an
+/// administrator's scale to five, which stays theirs -- brought back to its
+/// most. Both are the autoscaler's first steps, taken before it asks for
+/// any metric, so that they hold while no pod runs and no metrics server
+/// answers (Q-550 (c)); the Deployment's pods are what Pod Security
+/// refuses, so that none is made. Asked with a member gone too, the
+/// controller manager's leader then another's.
+const WORKLOAD_BOUNDS: &str = "\
+kc() { /usr/bin/k3s kubectl --request-timeout=30s \"$@\"; }
+for i in $(seq 60); do kc get validatingadmissionpolicybinding \"$0\" >/dev/null 2>&1 && break; sleep 2; done
+applier=\"--as=$1 --as-group=system:masters --as-group=system:authenticated\"
+ns=$2 mark=$3 manager=$4 refusal=$5 deployment=$6 autoscaler=$7
+kc delete namespace \"$ns\" $applier --ignore-not-found --timeout=60s >/dev/null 2>&1 \\
+|| { echo \"a namespace $ns of a claim before not gone\"; exit 1; }
+said=$(printf 'apiVersion: v1\\nkind: Namespace\\nmetadata:\\n  name: %s\\n  labels:\\n    %s: %s\\n' \
+\"$ns\" \"$mark\" \"$manager\" | kc apply $applier -f - 2>&1) || { echo \"the applier refused: $said\"; exit 1; }
+trap 'kc delete namespace \"$ns\" $applier --wait=false >/dev/null 2>&1' EXIT
+trap 'exit 1' INT TERM
+said=$(printf '%s' \"$autoscaler\" | kc create -n \"$ns\" --dry-run=server -f - 2>&1) \\
+&& { echo \"admitted: $said\"; exit 1; }
+case $said in *\"system:admin may not CREATE horizontalpodautoscalers $ns/claim: $refusal\"*) ;; \
+*) echo \"not refused as the administrator's: $said\"; exit 1 ;; esac
+said=$(printf '%s' \"$deployment\" | kc create $applier -n \"$ns\" -f - 2>&1) \\
+|| { echo \"the applier's Deployment refused: $said\"; exit 1; }
+said=$(printf '%s' \"$autoscaler\" | kc create $applier -n \"$ns\" -f - 2>&1) \\
+|| { echo \"the applier's autoscaler refused: $said\"; exit 1; }
+held() { kc wait \"--for=jsonpath={.spec.replicas}=$1\" deployment/claim -n \"$ns\" --timeout=60s >/dev/null 2>&1 \\
+|| { echo \"$2: $(kc get deployment/claim -n \"$ns\" -o 'jsonpath={.spec.replicas}' 2>&1) copies\"; exit 1; }; }
+held 2 'not raised to its fewest, 2'
+said=$(kc scale deployment/claim -n \"$ns\" --replicas=5 2>&1) || { echo \"its scale refused: $said\"; exit 1; }
+held 3 'not brought back to its most, 3'";
+
+/// How long the claim of a workload's autoscaler is given: two minutes for
+/// the policy's binding, as k3s applies it at a start, a minute for a
+/// namespace of the claim's before to go, a minute for each of the
+/// autoscaler's two steps, and eight requests.
+const WORKLOAD_BOUNDS_WITHIN: &str = "420";
+
+/// The namespace of the claim of a workload's autoscaler on the member
+/// `name`.
+fn bounded_namespace(name: &str) -> String {
+    format!("atomos-claim-bounds-{name}")
+}
+
+/// What the breaker of the claim of a workload's autoscaler binds: a policy
+/// that refuses every update of a Deployment's `scale` in the claim's
+/// namespace but the administrator's -- the autoscaler's among them.
+const BOUNDS_REFUSED: &str = "atomos-claim-bounds-refused";
+
+/// The claim of a workload's autoscaler on the member `name`, its objects
+/// those of atomos's own derivation: broken by a policy that refuses the
+/// autoscaler's every scale of the claim's Deployment -- its copies then
+/// stay where the Deployment and the administrator put them -- bound once
+/// the API server has checked it, and mended by taking the policy away.
+fn workload_bounds(name: &str, origin: Origin) -> Expectation {
+    use crate::workload::objects::{Labels, Metadata, autoscaler};
+    let namespace = bounded_namespace(name);
+    let metadata = Metadata {
+        name: "claim".to_owned(),
+        namespace: None,
+        labels: Labels {
+            name: "claim".to_owned(),
+            managed_by: MANAGER,
+        },
+    };
+    // Objects of strings and numbers alone, which atomos-json writes.
+    let written = |value: &atomos_json::Value| atomos_json::to_string(value).unwrap_or_default();
+    let autoscaler = atomos_json::to_string(&autoscaler(metadata, 2, 3)).unwrap_or_default();
+    let deployment = written(&atomos_json::json!({
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": { "name": "claim" },
+        "spec": {
+            "selector": { "matchLabels": { "app": "claim" } },
+            "template": {
+                "metadata": { "labels": { "app": "claim" } },
+                "spec": { "containers": [{ "name": "claim", "image": "atomos.invalid/claim" }] },
+            },
+        },
+    }));
+    let policy = written(&atomos_json::json!({
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "ValidatingAdmissionPolicy",
+        "metadata": { "name": BOUNDS_REFUSED },
+        "spec": {
+            "failurePolicy": "Fail",
+            "matchConstraints": {
+                "resourceRules": [{
+                    "apiGroups": ["apps"],
+                    "apiVersions": ["*"],
+                    "operations": ["UPDATE"],
+                    "resources": ["deployments/scale"],
+                }],
+            },
+            "validations": [{
+                "expression": "request.userInfo.username == \"system:admin\"",
+                "message": "the breaker of k3s:workload_bounds refuses every scale of its \
+                            Deployment but by system:admin",
+            }],
+        },
+    }));
+    let binding = written(&atomos_json::json!({
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "ValidatingAdmissionPolicyBinding",
+        "metadata": { "name": BOUNDS_REFUSED },
+        "spec": {
+            "policyName": BOUNDS_REFUSED,
+            "validationActions": ["Deny"],
+            "matchResources": {
+                "namespaceSelector": {
+                    "matchExpressions": [{
+                        "key": "kubernetes.io/metadata.name",
+                        "operator": "In",
+                        "values": [namespace],
+                    }],
+                },
+            },
+        },
+    }));
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf '%s\\n---\\n%s\\n' '{policy}' '{binding}' | {} && {}",
+                kubectl("apply -f -"),
+                kubectl(&format!(
+                    "wait --for=jsonpath='{{.status.observedGeneration}}'=1 \
+                     validatingadmissionpolicy/{BOUNDS_REFUSED} --timeout=60s"
+                ))
+            ),
+            mends: kubectl(&format!(
+                "delete validatingadmissionpolicybinding,validatingadmissionpolicy \
+                 {BOUNDS_REFUSED} --ignore-not-found"
+            )),
+        },
+        id: "k3s:workload_bounds".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: ["timeout".to_owned(), WORKLOAD_BOUNDS_WITHIN.to_owned()]
+                .into_iter()
+                .chain(shell(
+                    WORKLOAD_BOUNDS,
+                    &[
+                        OBJECTS_POLICY,
+                        APPLIER,
+                        &namespace,
+                        MANAGED_BY,
+                        MANAGER,
+                        REFUSAL,
+                        &deployment,
+                        &autoscaler,
                     ],
                 ))
                 .collect(),
@@ -1111,6 +1278,7 @@ mod tests {
                 "k3s:tls/etcd_peers",
                 "k3s:pod_security_labels",
                 "k3s:workload_objects",
+                "k3s:workload_bounds",
                 "k3s:pod_sources",
                 "k3s:pods_resolver",
                 "k3s:granted_devices",
@@ -1765,6 +1933,153 @@ mod tests {
         );
     }
 
+    /// Verifies: M5.272. Technique: partition. Oracle: decision 0431 and
+    /// Kubernetes' autoscaler, which clamps its target to its bounds before
+    /// it asks for a metric -- the claim asks the applier's autoscaler of
+    /// atomos's own derivation, between two and three copies, admitted
+    /// where an administrator's is refused, and the Deployment raised to
+    /// its fewest and brought back to its most after an administrator's
+    /// scale past it, in a namespace of the member's own.
+    #[test]
+    fn a_workload_s_autoscaler_is_the_applier_s_and_holds_its_bounds() {
+        let claims = one_member();
+        let bounds = argv(&claims, "k3s:workload_bounds");
+        assert_eq!(
+            [&bounds[..2], &bounds[5..11]].concat(),
+            [
+                "timeout",
+                "420",
+                "atomos-workload-objects",
+                "system:k3s-supervisor",
+                "atomos-claim-bounds-node1",
+                "app.kubernetes.io/managed-by",
+                "atomos",
+                "a workload's objects are written by atomos alone: change the project and publish it \
+                 (roadmap M5.88, Q-396)",
+            ]
+        );
+        let read = |text: &str| -> atomos_json::Value {
+            atomos_json::from_str(text)
+                .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
+        };
+        let deployment = read(&bounds[11]);
+        // What it runs, and the pods it owns: its count Kubernetes'
+        // default, one, which the autoscaler is to raise.
+        let spec: Vec<&String> = deployment
+            .pointer("/spec")
+            .and_then(atomos_json::Value::as_object)
+            .map_or_else(Vec::new, |spec| spec.keys().collect());
+        assert_eq!(spec, ["selector", "template"], "{deployment}");
+        assert_eq!(
+            deployment.pointer("/metadata/name"),
+            Some(&atomos_json::json!("claim"))
+        );
+        let autoscaler = read(&bounds[12]);
+        let derived = crate::workload::objects::autoscaler(
+            crate::workload::objects::Metadata {
+                name: "claim".to_owned(),
+                namespace: None,
+                labels: crate::workload::objects::Labels {
+                    name: "claim".to_owned(),
+                    managed_by: "atomos",
+                },
+            },
+            2,
+            3,
+        );
+        assert_eq!(
+            autoscaler,
+            atomos_json::to_value(&derived).expect("JSON"),
+            "atomos's own derivation"
+        );
+        assert_eq!(
+            (
+                autoscaler.pointer("/spec/minReplicas"),
+                autoscaler.pointer("/spec/maxReplicas"),
+                autoscaler.pointer("/spec/scaleTargetRef/name"),
+            ),
+            (
+                Some(&atomos_json::json!(2)),
+                Some(&atomos_json::json!(3)),
+                Some(&atomos_json::json!("claim"))
+            )
+        );
+        for step in [
+            "kc delete namespace \"$ns\" $applier --ignore-not-found --timeout=60s",
+            "trap 'kc delete namespace \"$ns\" $applier --wait=false >/dev/null 2>&1' EXIT\n",
+            "said=$(printf '%s' \"$autoscaler\" | kc create -n \"$ns\" --dry-run=server -f - 2>&1)",
+            "*\"system:admin may not CREATE horizontalpodautoscalers $ns/claim: $refusal\"*) ;;",
+            "said=$(printf '%s' \"$deployment\" | kc create $applier -n \"$ns\" -f - 2>&1)",
+            "said=$(printf '%s' \"$autoscaler\" | kc create $applier -n \"$ns\" -f - 2>&1)",
+            "kc wait \"--for=jsonpath={.spec.replicas}=$1\" deployment/claim -n \"$ns\" --timeout=60s",
+            "held 2 'not raised to its fewest, 2'\n",
+            "kc scale deployment/claim -n \"$ns\" --replicas=5",
+            "held 3 'not brought back to its most, 3'",
+        ] {
+            assert!(bounds[4].contains(step), "{step}\n{}", bounds[4]);
+        }
+    }
+
+    /// Verifies: M5.272. Technique: error guessing -- the one way the
+    /// claim's steps fail while k3s runs: the autoscaler's scale refused.
+    /// Oracle: decision 0431 and Kubernetes' admission, which reads a policy
+    /// as written -- the claim is broken by a policy that refuses every
+    /// scale of a Deployment in its namespace but the administrator's, as
+    /// one document each the API server reads, waited for until it acts,
+    /// and mended by its delete.
+    #[test]
+    fn the_claim_of_a_workload_s_autoscaler_is_broken_by_its_scale_refused() {
+        let claims = one_member();
+        let read = |text: &str| -> atomos_json::Value {
+            atomos_json::from_str(text)
+                .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
+        };
+        let breaker = claims
+            .iter()
+            .find(|claim| claim.id == "k3s:workload_bounds")
+            .map(|claim| &claim.breaker);
+        // A breaker of commands, which takes no voter.
+        assert!(matches!(breaker, Some(Breaker::Commands { .. })));
+        if let Some(Breaker::Commands { breaks, mends }) = breaker {
+            // The policy and its binding, each a document the API server reads.
+            let quoted: Vec<&str> = breaks.split('\'').skip(3).step_by(2).take(2).collect();
+            let policy = read(quoted[0]);
+            assert_eq!(
+                policy.pointer("/spec/matchConstraints/resourceRules/0/resources"),
+                Some(&atomos_json::json!(["deployments/scale"]))
+            );
+            assert_eq!(
+                policy.pointer("/spec/validations/0/expression"),
+                Some(&atomos_json::json!(
+                    "request.userInfo.username == \"system:admin\""
+                ))
+            );
+            let binding = read(quoted[1]);
+            assert_eq!(
+                binding.pointer("/spec/matchResources/namespaceSelector/matchExpressions/0/values"),
+                Some(&atomos_json::json!(["atomos-claim-bounds-node1"]))
+            );
+            assert_eq!(
+                binding.pointer("/spec/validationActions"),
+                Some(&atomos_json::json!(["Deny"]))
+            );
+            assert!(
+                breaks.ends_with(
+                    "/usr/bin/k3s kubectl --request-timeout=30s wait \
+                     --for=jsonpath='{.status.observedGeneration}'=1 \
+                     validatingadmissionpolicy/atomos-claim-bounds-refused --timeout=60s"
+                ),
+                "{breaks}"
+            );
+            assert_eq!(
+                mends,
+                "/usr/bin/k3s kubectl --request-timeout=30s delete \
+                 validatingadmissionpolicybinding,validatingadmissionpolicy \
+                 atomos-claim-bounds-refused --ignore-not-found"
+            );
+        }
+    }
+
     #[test]
     fn the_pods_sources_are_the_nodes_subnet_and_broken_by_emptying_the_set() {
         let claims = one_member();
@@ -1963,10 +2278,10 @@ mod tests {
         }
         // The client of the readiness, the node, the voters, the layer,
         // the labels' policy's two, the workload objects' policy's one
-        // function, the kubelet's health and its node after its
-        // controllers, the pods' sources and their resolver, and the
-        // granted device's node and kubelet.
-        assert_eq!(asked, 13);
+        // function, the autoscaler's one function, the kubelet's health
+        // and its node after its controllers, the pods' sources and their
+        // resolver, and the granted device's node and kubelet.
+        assert_eq!(asked, 14);
     }
 
     #[test]

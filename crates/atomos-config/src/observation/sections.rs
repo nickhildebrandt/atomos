@@ -24,8 +24,10 @@
 //! catalogue, per workload ([`VERDICT`], [`FINDINGS`]); a unit's or a
 //! pod's processor and memory under cAdvisor's names, which `atomos-node`
 //! writes for a native service's unit from its cgroup; restarts as
-//! systemd's and kube-state-metrics' names; and the workload's log lines,
-//! each labelled `workload` by its shipper (decision 0122).
+//! systemd's and kube-state-metrics' names; a workload's copies as
+//! kube-state-metrics names its autoscaler's and its pods' state (decision
+//! 0431); and the workload's log lines, each labelled `workload` by its
+//! shipper (decision 0122).
 
 use std::fmt;
 
@@ -33,7 +35,7 @@ use atomos_grafana::dashboard::{
     Companion, Dashboard, LogsQuery, Panel, Query, Row, Visualisation,
 };
 
-use super::{Observed, Runs, Signal};
+use super::{Counted, Observed, Runs, Signal};
 
 /// The series of a workload's verdict, 0 to 4 (grafana-dashboards §3.3),
 /// which the plane writes per workload (roadmap M7.18).
@@ -54,6 +56,8 @@ pub enum Section {
     Objectives,
     /// Its processor and memory.
     Saturation,
+    /// Its copies between its bounds, as its autoscaler holds them.
+    Copies,
     /// Its restarts and crashes.
     Restarts,
     /// The metrics it serves, laid out by type (roadmap M5.169).
@@ -72,11 +76,12 @@ pub enum Section {
 
 impl Section {
     /// Every section, in the page's order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Verdict,
         Self::Traffic,
         Self::Objectives,
         Self::Saturation,
+        Self::Copies,
         Self::Restarts,
         Self::Exposed,
         Self::Probes,
@@ -94,6 +99,7 @@ impl Section {
             Self::Traffic => "Traffic",
             Self::Objectives => "Objectives",
             Self::Saturation => "Saturation",
+            Self::Copies => "Copies",
             Self::Restarts => "Restarts and crashes",
             Self::Exposed => "Exposed metrics",
             Self::Probes => "Probes",
@@ -110,6 +116,15 @@ impl Section {
     pub fn presence(self, observed: &Observed<'_>) -> Presence {
         match self {
             Self::Verdict | Self::Saturation | Self::Restarts | Self::Logs => Presence::Present,
+            Self::Copies => match observed.counted {
+                Counted::Bounded => Presence::Present,
+                Counted::OnEachMachine => {
+                    Presence::Absent("a native service runs once on each of its machines")
+                }
+                Counted::Once => Presence::Absent(
+                    "the workload mounts a volume, and runs once, where the volume is",
+                ),
+            },
             Self::Exposed => match observed.metrics {
                 Some(_) => Presence::Reserved(
                     "derived from the families the workload serves by roadmap M5.169",
@@ -261,6 +276,7 @@ fn panels(observed: &Observed<'_>, section: Section) -> Vec<Panel> {
                 ("container_memory_working_set_bytes", machine),
             ),
         ],
+        Section::Copies => copies(observed),
         Section::Restarts => vec![metrics_panel(
             observed,
             ("Restarts", "Restarts in the last hour."),
@@ -280,6 +296,88 @@ fn panels(observed: &Observed<'_>, section: Section) -> Vec<Panel> {
         | Section::Traces
         | Section::Backups => Vec::new(),
     }
+}
+
+/// The panels of the copies section of `observed`'s (decision 0431): how
+/// many run and how many its load asks, between its bounds -- each change a
+/// step of the line -- whether the load asks for more than its most, and
+/// how many copies the machines have no room for. The cluster's
+/// kube-state-metrics writes every series of them, labelled `workload` as
+/// every pod's series is.
+fn copies(observed: &Observed<'_>) -> Vec<Panel> {
+    const PRODUCER: &str = "kube-state-metrics";
+    const CURRENT: &str = "kube_horizontalpodautoscaler_status_current_replicas";
+    const DESIRED: &str = "kube_horizontalpodautoscaler_status_desired_replicas";
+    const MOST: &str = "kube_horizontalpodautoscaler_spec_max_replicas";
+    const FEWEST: &str = "kube_horizontalpodautoscaler_spec_min_replicas";
+    const MEASURED: &str = "kube_horizontalpodautoscaler_status_target_metric";
+    const TARGET: &str = "kube_horizontalpodautoscaler_spec_target_metric";
+    const PHASE: &str = "kube_pod_status_phase";
+    const UNSCHEDULABLE: &str = "kube_pod_status_unschedulable";
+    let selector = observed.selector();
+    let source = observed.source(Signal::Metrics);
+    let query = |expression: String, legend: &str| Query {
+        source: source.clone(),
+        expression,
+        legend: Some(legend.to_owned()),
+        logs: None,
+    };
+    let mut counts = metrics_panel(
+        observed,
+        (
+            "Copies",
+            "How many copies run and how many its load asks for, between the fewest and the \
+             most the project writes: each change is a step.",
+        ),
+        (Visualisation::TimeSeries, Some("short")),
+        (format!("max({CURRENT}{selector})"), Some("running")),
+        (CURRENT, PRODUCER),
+    );
+    counts.queries.extend([
+        query(format!("max({DESIRED}{selector})"), "asked for"),
+        query(format!("max({FEWEST}{selector})"), "fewest"),
+        query(format!("max({MOST}{selector})"), "most"),
+    ]);
+    vec![
+        counts,
+        metrics_panel(
+            observed,
+            (
+                "At its most",
+                "1 while its `maximum_replicas` copies run and their processor or memory \
+                 use is above what a copy is kept at by more than Kubernetes' tolerance of \
+                 a tenth, within which the autoscaler adds no copy: the bound the project \
+                 sets is reached, and the copies running carry more than they are meant to. \
+                 A fixed count idling at its fewest, which is its most, is 0.",
+            ),
+            (Visualisation::Stat, None),
+            (
+                format!(
+                    "(max({CURRENT}{selector}) >= bool max({MOST}{selector})) * \
+                     max(max by (metric_name, metric_target_type) ({MEASURED}{selector}) > bool \
+                     on (metric_name, metric_target_type) (max by (metric_name, \
+                     metric_target_type) ({TARGET}{selector}) * {beyond} / 100))",
+                    beyond = 100 + crate::workload::objects::TOLERANCE,
+                ),
+                None,
+            ),
+            (MEASURED, PRODUCER),
+        ),
+        metrics_panel(
+            observed,
+            (
+                "Copies without room",
+                "Copies the scheduler cannot place: no machine has room for one beside \
+                 what it keeps for itself, or none it may run on is there. They wait, and \
+                 take nothing from what runs; above 0 while fewer than the \
+                 `maximum_replicas` run, the machines' bound is reached before the \
+                 project's.",
+            ),
+            (Visualisation::Stat, None),
+            (format!("sum({UNSCHEDULABLE}{selector}) or vector(0)"), None),
+            (PHASE, PRODUCER),
+        ),
+    ]
 }
 
 /// The panels of the logs section of `observed`'s, each with the

@@ -32,6 +32,20 @@
 //!   plane's -- its pods are bound to those nodes by their names, as k3s
 //!   names a node by its machine; spread, they go where the scheduler puts
 //!   them.
+//! - **A `HorizontalPodAutoscaler`** (decision 0431): Kubernetes' own
+//!   controller, which k3s runs, holds the copies between the fewest and
+//!   the most, and between them adds copies as their processor and memory
+//!   use rise and gives them back as it falls ([`Scaling`]) -- by load once
+//!   k3s's metrics server runs, which comes with the cluster's images
+//!   (roadmap M5.9). A fixed count is the same autoscaler, its fewest its
+//!   most. Its Deployment says no count of its own: the autoscaler's is the
+//!   one count, and the applier, which lays the file again at every start,
+//!   never sets it back -- nor, as a count it laid before and lays no more
+//!   would be, to the default of one when a fixed count comes to follow
+//!   the load. A copy the machines have no room for, beside what each
+//!   keeps for itself (decision 0148's reservations), is never started:
+//!   the scheduler places a copy only where its memory fits, and the rest
+//!   wait.
 //!
 //! **What its entries are given:** nothing yet, each kind for the reason
 //! [`PROVIDERS`] names: a database cluster is `CloudNativePG`'s (roadmap
@@ -120,6 +134,8 @@ pub enum Object {
     Namespace(Namespace),
     /// A Deployment.
     Deployment(Box<Deployment>),
+    /// A `HorizontalPodAutoscaler`.
+    HorizontalPodAutoscaler(Box<HorizontalPodAutoscaler>),
 }
 
 impl Object {
@@ -129,6 +145,7 @@ impl Object {
         match self {
             Self::Namespace(namespace) => namespace.kind,
             Self::Deployment(deployment) => deployment.kind,
+            Self::HorizontalPodAutoscaler(autoscaler) => autoscaler.kind,
         }
     }
 
@@ -139,6 +156,7 @@ impl Object {
         let metadata = match self {
             Self::Namespace(namespace) => &namespace.metadata,
             Self::Deployment(deployment) => &deployment.metadata,
+            Self::HorizontalPodAutoscaler(autoscaler) => &autoscaler.metadata,
         };
         match &metadata.namespace {
             Some(namespace) => format!("{namespace}/{}", metadata.name),
@@ -173,12 +191,10 @@ pub struct Deployment {
     pub spec: DeploymentSpec,
 }
 
-/// What a Deployment runs.
+/// What a Deployment runs: no count of copies, which its autoscaler sets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeploymentSpec {
-    /// How many copies.
-    pub replicas: u32,
     /// The pods it owns.
     pub selector: Selector,
     /// Each copy.
@@ -287,6 +303,245 @@ pub struct Seccomp {
     /// `RuntimeDefault`.
     #[serde(rename = "type")]
     pub kind: &'static str,
+}
+
+/// `autoscaling/v2` `HorizontalPodAutoscaler`: the copies of a workload's
+/// Deployment between its bounds, by their processor and memory use.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HorizontalPodAutoscaler {
+    /// `autoscaling/v2`.
+    pub api_version: &'static str,
+    /// `HorizontalPodAutoscaler`.
+    pub kind: &'static str,
+    /// Its name, namespace and labels: the workload's, as its Deployment's.
+    pub metadata: Metadata,
+    /// What it scales, within which bounds, by what.
+    pub spec: AutoscalerSpec,
+}
+
+/// What an autoscaler scales, within which bounds, by what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoscalerSpec {
+    /// The workload's Deployment.
+    pub scale_target_ref: ScaleTarget,
+    /// The fewest copies: `minimum_replicas`.
+    pub min_replicas: u32,
+    /// The most copies: `maximum_replicas`.
+    pub max_replicas: u32,
+    /// What it scales by: processor, then memory.
+    pub metrics: Vec<Metric>,
+    /// How fast it adds copies and gives them back: Kubernetes'
+    /// `behavior`.
+    #[serde(rename = "behavior")]
+    pub behaviour: Behaviour,
+}
+
+/// The object an autoscaler scales.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScaleTarget {
+    /// `apps/v1`.
+    pub api_version: &'static str,
+    /// `Deployment`.
+    pub kind: &'static str,
+    /// The workload's name, its Deployment's.
+    pub name: String,
+}
+
+/// A measure an autoscaler scales by: a resource of its copies' own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Metric {
+    /// `Resource`.
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    /// Which resource, and its target.
+    pub resource: ResourceMetric,
+}
+
+/// A resource of the copies and the average an autoscaler keeps it at.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ResourceMetric {
+    /// `cpu` or `memory`.
+    pub name: &'static str,
+    /// The average a copy is kept at.
+    pub target: Target,
+}
+
+/// The average a copy is kept at: an amount, or a share of what it asks
+/// for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type")]
+pub enum Target {
+    /// An amount a copy uses on average, as Kubernetes writes a quantity.
+    AverageValue {
+        /// The amount.
+        #[serde(rename = "averageValue")]
+        average_value: String,
+    },
+    /// A percentage of what a copy asks for, on average: Kubernetes'
+    /// `Utilization`.
+    #[serde(rename = "Utilization")]
+    Utilisation {
+        /// The percentage.
+        #[serde(rename = "averageUtilization")]
+        average_utilisation: u32,
+    },
+}
+
+/// How fast an autoscaler adds copies and gives them back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Behaviour {
+    /// Adding copies.
+    pub scale_up: Rules,
+    /// Giving them back.
+    pub scale_down: Rules,
+}
+
+/// How fast one direction goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rules {
+    /// The window whose recommendations the autoscaler weighs before it
+    /// moves: the lowest of them going up, the highest going down.
+    #[serde(rename = "stabilizationWindowSeconds")]
+    pub stabilisation_window_seconds: u32,
+    /// Of the policies' allowances, which one: `Max`, the larger.
+    pub select_policy: &'static str,
+    /// How many copies one period may add or give back.
+    pub policies: Vec<Policy>,
+}
+
+/// How many copies one period may change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Policy {
+    /// `Pods` or `Percent`.
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    /// How many copies, or which percentage of them.
+    pub value: u32,
+    /// The period, in seconds.
+    pub period_seconds: u32,
+}
+
+/// How a workload's copies follow its load (decision 0431): one value for
+/// every workload, whose bounds alone the project writes -- what a copy is
+/// reckoned busy at, and how fast copies come and go. Each figure is
+/// atomos's, the same for all, never a setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scaling {
+    /// The processor time a copy is kept at on average, in thousandths of a
+    /// core: a copy is reckoned one core's worth, as Cloud Run's instances
+    /// are by default, and kept at six tenths of it, the target Cloud Run
+    /// and App Engine both keep their instances' processor use at by
+    /// default -- the room left over takes a rush while the next copy
+    /// starts. An amount, not a share of a request: a copy asks for no
+    /// processor time of its own, so a share would be of nothing.
+    pub processor: u32,
+    /// The share of its memory a copy is kept at on average, in percent: a
+    /// copy's memory is its limit as well as its request, and the kernel
+    /// ends a copy that reaches it, so copies are added well before;
+    /// Kubernetes' tolerance of a tenth moves at 88 % and below 72 %, high
+    /// enough that a runtime that holds a large steady heap is not taken
+    /// for load.
+    pub memory: u32,
+    /// The window going up, in seconds: four of the autoscaler's rounds,
+    /// fifteen seconds each (the controller manager's sync period), so
+    /// that a burst shorter than a copy takes to start adds none.
+    pub up_window: u32,
+    /// The window going down, in seconds: Kubernetes' own five minutes,
+    /// the highest recommendation of which is kept -- what stops the count
+    /// from flapping as the load wavers.
+    pub down_window: u32,
+    /// The period of the policies going up, in seconds, in which the copies
+    /// may double or grow by four, whichever is more: Kubernetes' own.
+    pub up_period: u32,
+    /// The copies going up by count in one period: Kubernetes' own four.
+    pub up_copies: u32,
+    /// The share of the copies given back in one minute at most, in
+    /// percent: a half, so that a lull gives back gradually and a return
+    /// of the load finds copies still running.
+    pub down_share: u32,
+}
+
+/// Kubernetes' tolerance, in percent: the autoscaler changes no count
+/// while a measure stays within a tenth of its target -- the controller's
+/// `--horizontal-pod-autoscaler-tolerance`, 0.1 by default, which k3s
+/// leaves as it is, the member's controller-manager arguments setting no
+/// other. Not written in the object: `autoscaling/v2` has no field of it.
+pub const TOLERANCE: u32 = 10;
+
+/// The one [`Scaling`] of every workload.
+pub const SCALING: Scaling = Scaling {
+    processor: 600,
+    memory: 80,
+    up_window: 60,
+    down_window: 300,
+    up_period: 15,
+    up_copies: 4,
+    down_share: 50,
+};
+
+impl Scaling {
+    /// The metrics it scales by: the processor first, then the memory.
+    #[must_use]
+    pub fn metrics(self) -> Vec<Metric> {
+        vec![
+            Metric {
+                kind: "Resource",
+                resource: ResourceMetric {
+                    name: "cpu",
+                    target: Target::AverageValue {
+                        average_value: format!("{}m", self.processor),
+                    },
+                },
+            },
+            Metric {
+                kind: "Resource",
+                resource: ResourceMetric {
+                    name: "memory",
+                    target: Target::Utilisation {
+                        average_utilisation: self.memory,
+                    },
+                },
+            },
+        ]
+    }
+
+    /// How fast copies come and go.
+    #[must_use]
+    pub fn behaviour(self) -> Behaviour {
+        Behaviour {
+            scale_up: Rules {
+                stabilisation_window_seconds: self.up_window,
+                select_policy: "Max",
+                policies: vec![
+                    Policy {
+                        kind: "Percent",
+                        value: 100,
+                        period_seconds: self.up_period,
+                    },
+                    Policy {
+                        kind: "Pods",
+                        value: self.up_copies,
+                        period_seconds: self.up_period,
+                    },
+                ],
+            },
+            scale_down: Rules {
+                stabilisation_window_seconds: self.down_window,
+                select_policy: "Max",
+                policies: vec![Policy {
+                    kind: "Percent",
+                    value: self.down_share,
+                    period_seconds: 60,
+                }],
+            },
+        }
+    }
 }
 
 /// The workload's container.
@@ -414,9 +669,9 @@ pub const PROVIDERS: [Provider; 4] = [
     },
 ];
 
-/// The objects of `running`, derived from its value alone: its namespace
-/// and its Deployment -- none where it mounts a volume, whose claim is not
-/// built (roadmap M19.29).
+/// The objects of `running`, derived from its value alone: its namespace,
+/// its Deployment and its autoscaler -- none where it mounts a volume,
+/// whose claim is not built (roadmap M19.29).
 ///
 /// # Errors
 ///
@@ -443,10 +698,13 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
             "write it: a Deployment's copies and memory are the workload's to choose",
         )
     };
-    let replicas = running
-        .copies
-        .count()
-        .ok_or_else(|| unwritten("workloads.replicas"))?;
+    let (Some(least), Some(most)) = (running.copies.least(), running.copies.most()) else {
+        return Err(unwritten(if workload.minimum_replicas.is_none() {
+            "workloads.minimum_replicas"
+        } else {
+            "workloads.maximum_replicas"
+        }));
+    };
     let memory = workload
         .memory
         .as_ref()
@@ -459,18 +717,18 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
         managed_by: super::admission::MANAGER,
     };
     let namespace = namespace(declaration.trust, &name);
+    let metadata = Metadata {
+        name: name.clone(),
+        namespace: Some(namespace.clone()),
+        labels: labels.clone(),
+    };
     let deployment = Deployment {
         api_version: "apps/v1",
         kind: "Deployment",
-        metadata: Metadata {
-            name: name.clone(),
-            namespace: Some(namespace.clone()),
-            labels: labels.clone(),
-        },
+        metadata: metadata.clone(),
         spec: DeploymentSpec {
-            replicas,
             selector: Selector {
-                match_labels: Selected { name: name.clone() },
+                match_labels: Selected { name },
             },
             template: Template {
                 metadata: TemplateMetadata {
@@ -502,11 +760,36 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
             },
         }),
         Object::Deployment(Box::new(deployment)),
+        Object::HorizontalPodAutoscaler(Box::new(autoscaler(metadata, least, most))),
     ];
     for addition in Addition::ALL {
         objects.extend(addition.objects(running));
     }
     Ok(objects)
+}
+
+/// The autoscaler of the Deployment `metadata` names, the autoscaler named,
+/// placed and labelled as it: its copies between `least` and `most`, by
+/// [`SCALING`] -- the one derivation of every workload's, and of the claim
+/// that k3s's controller holds them (`k3s:workload_bounds`).
+#[must_use]
+pub fn autoscaler(metadata: Metadata, least: u32, most: u32) -> HorizontalPodAutoscaler {
+    HorizontalPodAutoscaler {
+        api_version: "autoscaling/v2",
+        kind: "HorizontalPodAutoscaler",
+        spec: AutoscalerSpec {
+            scale_target_ref: ScaleTarget {
+                api_version: "apps/v1",
+                kind: "Deployment",
+                name: metadata.name.clone(),
+            },
+            min_replicas: least,
+            max_replicas: most,
+            metrics: SCALING.metrics(),
+            behaviour: SCALING.behaviour(),
+        },
+        metadata,
+    }
 }
 
 /// `workload`'s one container, its memory `memory` bytes as request and

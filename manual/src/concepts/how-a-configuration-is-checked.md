@@ -280,7 +280,8 @@ is then never found only by reading every machine's summary.
 
 A project with workloads says them once more, after its machines, as none
 of them is a machine's, under the heading **Workloads and the entries
-that keep their data**. For each workload it says how many copies run and
+that keep their data**. For each workload it says how many copies run --
+between its fewest and its most, as its load asks, where they differ -- and
 where, the cluster that runs it and the objects it is given there, its
 identity, and for each of its references the instance and the objects it
 needs, the credential, the network path that opens, what appears in its
