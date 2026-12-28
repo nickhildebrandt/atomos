@@ -64,7 +64,7 @@ pub struct Window {
     /// The visible document's title.
     #[template_child]
     pub(super) title: TemplateChild<gtk::Label>,
-    /// The mark of a document read-only or reached as the administrator.
+    /// The mark of a document the person may not write.
     #[template_child]
     pub(super) indicator: TemplateChild<gtk::Image>,
     /// Where the visible document's file lies.
