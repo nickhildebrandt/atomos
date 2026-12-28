@@ -33,6 +33,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atomos_arguments::Invocation;
+use atomos_ingress::command_line::COMMAND_LINE;
 use atomos_ingress::program::{Context, Kernel, run};
 use atomos_ingress::xdp::Mode;
 use atomos_syscall::mount::MountFlags;
@@ -255,7 +257,7 @@ fn carded(
         format!("1:trunk+{}+{}=early", sockets[0], sockets[1]),
     ];
     let mut journal = Vec::new();
-    let code = run(&words, context, table, &mut journal);
+    let code = run(&invoked(&words), context, table, &mut journal);
     (code, String::from_utf8(journal).expect("text"))
 }
 
@@ -274,7 +276,7 @@ fn networked(
         atomos_ingress_definition::units::CARDED.to_owned(),
     ];
     let mut journal = Vec::new();
-    let code = run(&words, context, table, &mut journal);
+    let code = run(&invoked(&words), context, table, &mut journal);
     (code, String::from_utf8(journal).expect("text"))
 }
 
@@ -372,4 +374,11 @@ fn a_bond_s_card_is_found_by_its_socket_outside_the_taking_and_its_network_leave
             }
         },
     );
+}
+
+/// The invocation `words` are, as the program's tree reads them -- the
+/// words its unit starts it with.
+fn invoked(words: &[String]) -> Invocation {
+    atomos_testkit::command_line::started(&COMMAND_LINE, words)
+        .unwrap_or_else(|why| panic!("{why}"))
 }
