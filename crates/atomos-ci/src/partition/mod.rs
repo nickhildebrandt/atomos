@@ -721,6 +721,25 @@ fn listed() -> Result<Vec<String>, Error> {
 /// The variable a run names the file of a job's divisions by.
 pub const DIVISION: &str = "ATOMOS_CI_DIVISION";
 
+/// A line of a part's evidence -- a [`Divided`] or a [`Ran`] -- appended to
+/// the file `division` names, the run's [`DIVISION`], as `parts select` and
+/// `parts ran` append theirs: for a stage of the driver's own that divides
+/// its work itself, the flakes stage's programs ([`crate::flakes::parted`]).
+///
+/// # Errors
+///
+/// [`std::io::ErrorKind::NotFound`] where the run names no file; what
+/// writing it met.
+pub fn noted(division: Option<&std::ffi::OsStr>, line: &str) -> Result<(), std::io::Error> {
+    let path = division.filter(|value| !value.is_empty()).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{DIVISION} names no file: the run names one for each job of a part"),
+        )
+    })?;
+    appended(Path::new(&path), line)
+}
+
 /// The tests of `part` of `listed`, `target`'s tests, divided by `times`,
 /// a line each; and the division as the run is to write it ([`Divided`]).
 ///
@@ -763,17 +782,21 @@ fn read(path: &Path) -> Result<String, Error> {
 
 /// `line` and its end appended to the file at `path`, made where it is not.
 fn append(path: &Path, line: &str) -> Result<(), Error> {
+    appended(path, line).map_err(|source| Error::File {
+        path: path.to_owned(),
+        what: "written",
+        source,
+    })
+}
+
+/// `line` and its end appended to the file at `path`, made where it is not.
+fn appended(path: &Path, line: &str) -> Result<(), std::io::Error> {
     use std::io::Write as _;
     std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
         .and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()))
-        .map_err(|source| Error::File {
-            path: path.to_owned(),
-            what: "written",
-            source,
-        })
 }
 
 /// `parts times <history> <tier> <crate>/<target>...`: the file [`TIMES`]

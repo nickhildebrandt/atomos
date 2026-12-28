@@ -599,7 +599,10 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Program {
             .arg(setting.driver)
             .arg(crate::task::JOB)
             .arg(job.id())
-            .env(crate::inputs::SKIPS, &slot.skips),
+            .env(crate::inputs::SKIPS, &slot.skips)
+            // A run of a part: the division of its programs, and those it
+            // ran, which the run writes into its events (crate::flakes).
+            .env(crate::partition::DIVISION, &slot.division),
         own => Program::new(setting.driver)
             .arg(crate::task::JOB)
             .arg(job.id())

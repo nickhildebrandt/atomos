@@ -225,7 +225,8 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     tasks:\n\
     \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
     \x20                    the pipeline (CONTRIBUTING.md \u{a7}10); with --part <index>/<count>\n\
-    \x20                    effect, one part of the effect stage, by ci/effect-times.tsv\n\
+    \x20                    effect, one part of the effect stage, by ci/effect-times.tsv;\n\
+    \x20                    with --part <index>/<count> flakes, one share of its programs\n\
     \x20 parts select <index>/<count> <crate>/<target> <times>, parts verdict <run>...,\n\
     \x20 parts times <history> <tier> <crate>/<target>...\n\
     \x20                    a part's tests of a target, read from standard input; the one\n\
@@ -250,7 +251,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    a test job's tests judged as a run starts it when the job's\n\
     \x20                    program ended: failed tests run again, the verdict written\n\
     \x20 rerun <run> <test> [--program <kind>/<name>] [--times <n>]\n\
-    \x20                    a test of a run's record run again as its stage ran it\n\
+    \x20       [--condition <row> [--seed <seed>]]\n\
+    \x20                    a test of a run's record run again as its stage ran it, or\n\
+    \x20                    under a row of the flakes stage's conditions\n\
     \x20 gating [--ignored [--module <module>]] <ignored>\n\
     \x20                    the tests a stage runs of a test program: its listing, read\n\
     \x20                    from standard input, less the --ignored listing in <ignored>;\n\
@@ -530,8 +533,11 @@ pub enum Misused {
     /// A part that is none.
     #[error(transparent)]
     Part(#[from] crate::partition::Unparted),
-    /// `--part` beside another stage than the effect stage, or none.
-    #[error("--part runs a part of the effect stage, named alone: ci --part 1/2 effect")]
+    /// `--part` beside another stage than the effect or the flakes stage,
+    /// or none.
+    #[error(
+        "--part runs a part of the effect or the flakes stage, named alone: ci --part 1/2 effect, ci --part 1/3 flakes"
+    )]
     Parted,
     /// An option that is none.
     #[error("unknown option: {0}")]
@@ -647,8 +653,9 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     for word in rest {
         asked.stages.push(word.parse::<Stage>()?);
     }
-    // A part is the effect stage's alone: its tests are what is divided.
-    if asked.part.is_some() && asked.stages != [Stage::Effect] {
+    // A part is the effect stage's or the flakes stage's: the acceptance
+    // tests, or the programs of the rounds, are what is divided.
+    if asked.part.is_some() && asked.stages != [Stage::Effect] && asked.stages != [Stage::Flakes] {
         return Err(Misused::Parted);
     }
     Ok(if planned {

@@ -39,7 +39,14 @@ pub(crate) struct Driven {
 
 impl Driven {
     /// A bus that lets anybody monitor it, held to `ownership` and
-    /// `limits`.
+    /// `limits`, told it may hold the descriptors a broker holds where its
+    /// unit says no bound ([`atomos_bus::program::DESCRIPTORS`]): its
+    /// connections are no sockets and hold none of this process's, so its
+    /// share is the test's to choose, never the soft limit of open files
+    /// the test happens to run under -- under the 1,024 a service is given
+    /// by default, two of the budgets' tests found their users' shares too
+    /// small for 200 connections (archreview-r94's R94-5; the flakes
+    /// stage's row of few descriptors, roadmap M0.100).
     pub(crate) fn new(ownership: Ownership, limits: Limits) -> Self {
         Self {
             broker: Broker::new(
@@ -48,7 +55,7 @@ impl Driven {
                     limits,
                     ..super::bus::options(Monitoring::Permitted)
                 },
-                atomos_bus::program::descriptor_limit(),
+                atomos_bus::program::DESCRIPTORS,
             ),
             clients: BTreeMap::new(),
         }

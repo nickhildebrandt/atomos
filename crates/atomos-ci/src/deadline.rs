@@ -388,7 +388,7 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
             hours(1).saturating_mul(work.rounds),
             hours(8).saturating_mul(work.rounds),
         ),
-        // A change's seven rounds of its own tests (stage 2): no program
+        // A change's eleven rounds of the tests it affects (stage 2): no program
         // starts past their budget, and one started before it runs to its
         // own bound, a test step's ([`STEP`]); so the job ends within the
         // budget and that bound, twice that at the least, and within the
@@ -811,7 +811,7 @@ mod tests {
         for tier in [Tier::Commit, Tier::Feature] {
             let change = Work::asked(tier, |_| None);
             assert_eq!(change, Work::default());
-            // A change's rounds asked count by its own default of seven.
+            // A change's rounds asked count by its own default of eleven.
             let twice = Work::asked(tier, |name| {
                 (name == "ATOMOS_FLAKES_ROUNDS").then(|| "14".to_owned())
             });
@@ -826,10 +826,10 @@ mod tests {
                 (crate::flakes::CHANGE_BUDGET + STEP.unmeasured) * 2
             );
         }
-        let hung = run(10_800.0, "timeout", "flakes");
+        let hung = run(12_000.0, "timeout", "flakes");
         assert_eq!(
             of_job(Stage::Flakes, "feature", &[], &Work::default()).within,
-            Duration::from_mins(170)
+            Duration::from_mins(190)
         );
         let replayed = replay(&[Row {
             tier: "release".to_owned(),

@@ -22,6 +22,7 @@ cargo xtask ci clippy docbuild   # those stages alone
 cargo xtask ci --plan --tier feature   # what a run would do, nothing started
 cargo xtask ci --list            # the stages and the tiers that run each
 cargo xtask ci --part 1/2 effect # part 1 of 2 of the effect stage, on one machine
+cargo xtask ci --part 1/3 flakes # part 1 of 3 of the flakes stage's programs
 cargo xtask parts verdict <run> <run>  # the one exit code over every part's run
 cargo xtask judge --replay <history> <tier>   # the judge of times over a history
 cargo xtask coverage <exports> <host|machines>  # a coverage run's exports judged against the lists
@@ -365,12 +366,20 @@ run as often all the same, and its every outcome counted: failing in its
 repetitions, it leaves a job whose stage found nothing quarantined too, never
 passed; a job that failed with nothing found stays failed; a job that
 passed but for an allowed skip comes out quarantined, each skip said beside
-its test. `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]`
+its test. `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]
+[--condition <row> [--seed <seed>]]`
 runs a test of a run's record again as its stage ran it -- its program
 whole, its sibling tests beside it, as cargo started it in that run, under
 the run's mask -- and reads the test's own result line; 300 passes in a
 row mend a test in quarantine, and the summary says that the stage's load
-is no part of what it reproduces.
+is no part of what it reproduces. `--condition` runs it under a row of the
+flakes stage's conditions, as that stage's round did -- `--seed` the seed
+the failure said its row drew from -- and the flakes stage keeps what the
+rerun reads of each test it failed in the run's `flakes-rerun/`, apart
+from the runner's starts and the jobs' logs, which the run's own judging
+reads: each rerun line its failure prints works for a run of that stage
+alone, and no judging takes the rounds' start for cargo's. The starved row is run again by the stage's own
+variables, which its line says.
 
 ## What stops a landing
 
@@ -568,7 +577,16 @@ loop runs it as it runs every stage, by its name, after the others.
 ## The effect stage in parts
 
 The effect stage is the longest of a landing. It runs whole on one machine,
-or as `n` parts on `n` machines at once, each started as its own run:
+or as `n` parts on `n` machines at once, each started as its own run. The
+flakes stage is divided the same way where its rounds do not fit its budget
+(`cargo xtask ci --part <i>/<n> flakes`, the count a run its budget cut
+says, beside the rows that had no round, so that nobody reads it as a full
+one): its
+programs dealt in turn, by their names, to the parts, each part's share
+noted as a division of the target `flakes/rounds` and each program that ran
+once noted as run, so that `parts verdict` holds every share to its part as
+it holds the effect stage's. A part whose budget ended before a program of
+its share ran once has lost it, and the verdict says so:
 
 ```sh
 cargo xtask ci --part 1/2 effect   # on one build VM
@@ -795,7 +813,7 @@ commit stage's 1,475 runs of commits slow and this judgement 7; of the
 secrets stage's 5,188, 343 and 98. The machine's own spread is pooled
 without these stages, whose spread about one median is their work's. Two
 stages that compile have work of the change's size too, `affected` and
-`flakes`, the tests of what the change touched: their time is said and
+`flakes`, the tests of what the change affects: their time is said and
 never fails a run, so they count nothing yet -- before roadmap M0.213 lets
 it fail, they are judged for what they ran. Every other stage reads, or
 builds, the whole tree whatever the change -- `coverage` too, which runs
@@ -1410,11 +1428,13 @@ ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributi
   set for a machine whose /var/tmp has no room for the distributions' images
 ATOMOS_DISTRO_WORK: where the release tier's installations on other distributions work (default: /var/tmp/atomos-distros/work)
   set for a machine whose /var/tmp has no room for the distributions' machines
+ATOMOS_FLAKES_PLACES: the directory whose tmpfs, xfs and ext4 directories the flakes stage's rows make their temporary directories on, each held to its kind (default: /srv/flakes-<kind>, as ci/host-setup.sh lays them)
+  set for a machine whose places of the flakes stage lie elsewhere, or a test of the stage's own
 ATOMOS_FLAKES_PROGRAMS: the programs the flakes stage runs alone, <crate> <kind>/<name> with a comma between (default: every program of the scope)
   set for a test that failed in a flakes run, run again by itself
-ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42 in the release tier, 7 otherwise)
+ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42 in the release tier, 11 otherwise)
   set for a machine given more time, or less, than a release's run
-ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, by number (default: all seven)
+ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, by number (default: all eleven)
   set for a flaky test hunted under the conditions it failed in
 ATOMOS_FLAKES_SEED: the seed a flakes run said, which draws its rounds again (default: drawn anew)
   set for a failure of a flakes run, run again as it ran

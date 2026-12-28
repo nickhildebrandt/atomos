@@ -7,20 +7,29 @@
 //! ([`conditions`]), so that a test that passes only now and then fails
 //! here, before it costs another block's gate.
 //!
-//! **The scope, by the tier** (archreview-r41 R41-4, the block flakesbase):
+//! **The scope, by the tier** (archreview-r41 R41-4, the block flakesbase;
+//! widened by the block raceclasses2, roadmap M0.100):
 //!
 //! - **Stage 2 (and a named run)**: the test programs of the crates the
-//!   change touches itself -- a file of `crates/<crate>/` changed since the
-//!   base the driver gives every stage ([`crate::repository::base`],
-//!   `ATOMOS_AFFECTED_BASE`), or not tracked yet -- each round under the
-//!   next row, [`CHANGE_ROUNDS`] rounds, one a row, within
-//!   [`CHANGE_BUDGET`]. Not their dependents', which the `affected` stage
-//!   runs once and stage 3 repeats: a block's new flake is most often in a
-//!   test it wrote or in the code it changed, and the repetition is bought
-//!   once per change. A change no crate's own files hold (the lock, the
-//!   toolchain, a file of `ci/`) repeats nothing here, said by name: stage
-//!   3 repeats every test. So Fuchsia's commit queue repeats the tests a
-//!   change touches before the change lands.
+//!   change affects, as the `affected` stage takes them -- `ci/affected.py`
+//!   asked with every file changed since the base the driver gives every
+//!   stage ([`crate::repository::base`], `ATOMOS_AFFECTED_BASE`), or not
+//!   tracked yet: the crates it changes, those that depend on them, and
+//!   those that read what it changes outside a crate ([`affected`]) -- each
+//!   round under the next row, [`CHANGE_ROUNDS`] rounds, one a row, within
+//!   [`CHANGE_BUDGET`]. The study qualityconcept (§6, strand D) found the
+//!   rounds the strongest finder of the class that escapes most -- races,
+//!   41 of 53 found only after landing, and the host's assumptions, 15 of
+//!   23 -- and a race a change makes is as often in a test of a crate that
+//!   depends on the changed one as in its own: so every candidate's
+//!   affected programs are repeated, as Fuchsia's commit queue repeats the
+//!   tests a change reaches before it lands. A change `ci/affected.py`
+//!   gives no crate (prose, `ci/`) repeats nothing here, said by name; one
+//!   it gives every crate (the lock, the toolchain) repeats them all.
+//!   Where the rounds do not fit the budget, the run says how many parts
+//!   would hold them ([`parts_needed`]), and a run of a part (`cargo xtask
+//!   ci --part <i>/<n> flakes`, [`crate::partition`]) takes its share of
+//!   the programs ([`parted`]): the budget is never raised.
 //! - **Stage 3**: every crate's test programs, [`deadline::FLAKES_ROUNDS`]
 //!   rounds within [`RELEASE_BUDGET`]. A release run checks `develop` out
 //!   as it is: the driver's base is then its last commit, nothing a
@@ -68,9 +77,11 @@
 //!   row, then under the round's. So a program a spent budget left behind
 //!   comes before those that ran.
 //! - A run whose budget ended its rounds passes and says its numbers,
-//!   unless a program is below the floor. In a run over every crate's
-//!   programs (stage 3), a program run fewer than [`record::FLOOR`] times
-//!   over the last seven days fails the stage, once the count spans them.
+//!   unless a program is below the floor. In the release tier's run over
+//!   every crate's programs (stage 3), a program run fewer than
+//!   [`record::FLOOR`] times over the last seven days fails the stage, once
+//!   the count spans them; a change's run is never held to the floor, even
+//!   where what it changed affects every crate ([`floor_held`]).
 //!
 //! **Run again**: `ATOMOS_FLAKES_SEED` gives the seed a run said. A run
 //! of the failure's row alone (`ATOMOS_FLAKES_ROWS`, with
@@ -103,6 +114,8 @@ pub mod bound;
 pub mod conditions;
 pub mod enter;
 pub mod groups;
+mod parts;
+mod places;
 pub mod record;
 pub mod rounds;
 
@@ -126,20 +139,26 @@ use crate::process::Program;
 use crate::run::Outcome;
 use crate::task::Within;
 
+pub use self::parts::{DIVIDED, division_of, parted, parts_needed, ran_of};
+pub use self::places::{PLACES, on_the_places, place_at, place_checked, temporaries};
+
 /// The rounds of a change's repetition in stage 2: one a row, so that each
 /// condition meets each test once: a test that fails every fifth run fails
 /// here, and one that fails at random one run in five with a chance of
-/// 1 - 0.8^7, 79 % -- a number named, until the shared history of the
+/// 1 - 0.8^11, 91 % -- a number named, until the shared history of the
 /// tests' durations (01-durationhistory) can size it.
-pub const CHANGE_ROUNDS: u32 = 7;
+pub const CHANGE_ROUNDS: u32 = 11;
 
-/// The most a change's repetition takes before no program starts: a
-/// crate's tests take seconds to minutes a round, and stage 2 is a gate
-/// every block waits for. It bounds when programs start, not when they end:
-/// a program started before it is spent runs to its own bound
+const _: () = assert!(CHANGE_ROUNDS as usize == conditions::ROWS.len());
+
+/// The most a change's repetition takes before no program starts: the
+/// landing run's part beside its QEMU stage, below that stage's 52 minutes
+/// (the study qualityconcept, §7.2: "perturbation <= 40 min"; the landing
+/// run's addendum, 01-landqueue). It bounds when programs start, not when
+/// they end: a program started before it is spent runs to its own bound
 /// ([`deadline::STEP`]), which the stage's bounds add
 /// ([`deadline::bounds_of`]).
-pub const CHANGE_BUDGET: Duration = Duration::from_mins(20);
+pub const CHANGE_BUDGET: Duration = Duration::from_mins(40);
 
 /// The most stage 3's rounds take before no program starts: 42 rounds of
 /// the whole workspace took about four and a half hours on a build VM's 64
@@ -216,10 +235,11 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The directory of the run's logs could not be made.
+    /// The directory of the run's logs, or a file of the run's, could not
+    /// be made.
     #[error("{} could not be made", path.display())]
     Made {
-        /// The directory.
+        /// The directory or file.
         path: PathBuf,
         /// Why.
         #[source]
@@ -298,6 +318,45 @@ pub enum Error {
     /// The rounds could not go on.
     #[error("the rounds could not go on")]
     Ran(#[from] rounds::Error),
+    /// `ci/affected.py` could not be asked, or did not answer.
+    #[error("ci/affected.py could not say which crates the change affects: {why}")]
+    Affected {
+        /// What it said, or why it could not be asked.
+        why: String,
+    },
+    /// A place a row's temporary directory lies on is not there, or is no
+    /// file system of its kind.
+    #[error(
+        "{} is {found}, not {}: the flakes stage's rows take a temporary directory on it \
+         (lay it with: sudo bash ci/host-setup.sh xfsprogs flakes-file-systems)",
+        directory.display(),
+        place.word()
+    )]
+    Place {
+        /// The place.
+        place: conditions::Place,
+        /// Where it was looked for.
+        directory: PathBuf,
+        /// What it is instead.
+        found: String,
+    },
+    /// The run's temporary directory on a place could not be made.
+    #[error("a temporary directory of the run's own could not be made in {}", directory.display())]
+    Temporary {
+        /// The place.
+        place: conditions::Place,
+        /// Where.
+        directory: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// `ATOMOS_CI_PART` names no part.
+    #[error(transparent)]
+    Part(#[from] crate::partition::Unparted),
+    /// A part's division, or the programs it ran, could not be noted.
+    #[error("the part's division of the programs could not be noted for the run's events")]
+    Divided(#[source] std::io::Error),
 }
 
 /// What the stage repeats.
@@ -313,12 +372,14 @@ pub enum Scope {
 
 /// The scope of a run in `tier` of the repository at `root`, with what it
 /// was taken since said: stage 3's every crate, any other tier's the
-/// crates a change since `named` -- or the driver's own base -- touches.
+/// crates a change since `named` -- or the driver's own base -- affects,
+/// as the affected stage's script answers ([`AFFECTED`]).
 ///
 /// # Errors
 ///
-/// [`Error::NoCommit`] where the base names no commit, and what Git met
-/// saying what changed.
+/// [`Error::NoCommit`] where the base names no commit, what Git met
+/// saying what changed, and [`Error::Affected`] where the script could not
+/// say what it affects.
 pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, String), Error> {
     if tier == Tier::Release {
         return Ok((
@@ -331,22 +392,126 @@ pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, Str
         return Err(Error::NoCommit { base });
     }
     let changed = crate::repository::changed(root, &base).map_err(Error::Changed)?;
-    let crates: BTreeSet<String> = changed
-        .iter()
-        .filter_map(|path| path.strip_prefix("crates/")?.split_once('/'))
-        .map(|(krate, _)| krate.to_owned())
-        .filter(|krate| root.join("crates").join(krate).join("Cargo.toml").is_file())
-        .collect();
-    Ok(if crates.is_empty() {
-        (
+    affected(&answered(root, &changed, "python3")?, &base)
+}
+
+/// What [`AFFECTED`] in the repository at `root`, run by `interpreter`,
+/// answers for the paths `changed`, a line each.
+///
+/// # Errors
+///
+/// [`Error::Affected`]: it could not be run, or it failed.
+fn answered(root: &Path, changed: &[String], interpreter: &str) -> Result<String, Error> {
+    let answer = Program::new(interpreter)
+        .arg("-I")
+        .arg(root.join(AFFECTED))
+        .arg(root)
+        .current_dir(root)
+        .input(changed.iter().fold(String::new(), |mut paths, path| {
+            paths.push_str(path);
+            paths.push('\n');
+            paths
+        }))
+        .output(ASKED_WITHIN)
+        .map_err(|source| Error::Affected {
+            why: atomos_error::said(&source),
+        })?;
+    if !answer.exit.success() {
+        return Err(Error::Affected {
+            why: format!(
+                "it ended with status {}: {}",
+                answer.exit.status(),
+                String::from_utf8_lossy(&answer.errors).trim()
+            ),
+        });
+    }
+    Ok(String::from_utf8_lossy(&answer.output).into_owned())
+}
+
+/// The script that says which crates a change affects, the `affected`
+/// stage's own.
+pub const AFFECTED: &str = "ci/affected.py";
+
+/// The scope `ci/affected.py`'s answer `said` names for a change since
+/// `base`, with what it was taken since said: `*` alone every crate, no
+/// line none, a crate a line those crates.
+///
+/// # Errors
+///
+/// [`Error::Affected`]: a line that says the script's own cases failed
+/// (`FAIL\t...`), its first said.
+pub fn affected(said: &str, base: &str) -> Result<(Scope, String), Error> {
+    let lines: Vec<&str> = said.lines().filter(|line| !line.is_empty()).collect();
+    if let Some(failed) = lines.iter().find_map(|line| line.strip_prefix("FAIL\t")) {
+        return Err(Error::Affected {
+            why: failed.to_owned(),
+        });
+    }
+    Ok(match lines.as_slice() {
+        [] => (
             Scope::Nothing,
-            format!("nothing changed since {base} is a crate's own: stage 3 repeats every test"),
-        )
-    } else {
-        let named: Vec<String> = crates.into_iter().collect();
-        let said = format!("the crates changed since {base}: {}", named.join(" "));
-        (Scope::Crates(named), said)
+            format!(
+                "nothing changed since {base} is any crate's tests' to read: stage 3 repeats every test"
+            ),
+        ),
+        ["*"] => (
+            Scope::Every,
+            format!("what changed since {base} affects every crate"),
+        ),
+        named => {
+            let crates: BTreeSet<String> = named.iter().map(|krate| (*krate).to_owned()).collect();
+            let named: Vec<String> = crates.into_iter().collect();
+            let said = format!(
+                "the crates the change since {base} affects: {}",
+                named.join(" ")
+            );
+            (Scope::Crates(named), said)
+        }
     })
+}
+
+/// The machine-bound list of the repository at `root`, held to every
+/// program `every` of the scope before a run's programs alone are chosen
+/// from them: the list, or the stage failed with each row the programs do
+/// not bear out said to `say`.
+///
+/// # Errors
+///
+/// [`Error::Read`] or [`Error::Bound`]: the list could not be read, or is
+/// out of its form.
+fn borne_out(
+    root: &Path,
+    every: &[Unit],
+    say: &mut dyn FnMut(&str),
+) -> Result<Result<Listed, Outcome>, Error> {
+    let machine_bound = machine_bound(root)?;
+    let findings = stale(every, &machine_bound, &mut |unit| {
+        listed(unit).map_err(|error| atomos_error::said(&error))
+    });
+    if findings.is_empty() {
+        return Ok(Ok(machine_bound));
+    }
+    for finding in &findings {
+        say(&format!("  FAIL  flakes: {finding}"));
+    }
+    Ok(Err(Outcome::Failed(format!(
+        "flakes: {} row(s) of {} the programs do not bear out",
+        findings.len(),
+        bound::LIST
+    ))))
+}
+
+/// The machine-bound list of the repository at `root` ([`bound::LIST`]).
+///
+/// # Errors
+///
+/// [`Error::Read`] or the list's own: it could not be read, or a row is
+/// out of its form.
+pub fn machine_bound(root: &Path) -> Result<Listed, Error> {
+    let list = root.join(bound::LIST);
+    let text =
+        std::fs::read_to_string(&list).map_err(|source| Error::Read { path: list, source })?;
+    Ok(bound::read(&text)?)
 }
 
 /// Git asked `arguments` in `root`: what it said.
@@ -562,16 +727,23 @@ pub fn said(units: &[Unit], failures: &[Failure], rounds: u32) -> Vec<String> {
             let rounds_said: Vec<String> = each
                 .iter()
                 .map(|failure| {
+                    let condition = conditions::ROWS[failure.row - 1];
+                    let what = if condition.starved {
+                        "its windows"
+                    } else {
+                        "its buses' delays"
+                    };
                     format!(
-                        "{} ({}; {}{})",
+                        "{} (row {}: {}; {}{})",
                         failure.round,
-                        conditions::ROWS[failure.row - 1].said,
+                        failure.row,
+                        condition.said,
                         failure.pressure.said(),
                         failure
-                            .windows
+                            .drawn
                             .as_deref()
                             .map_or_else(String::new, |seed| format!(
-                                "; its windows drawn from {seed:?}"
+                                "; {what} drawn from {seed:?}"
                             )),
                     )
                 })
@@ -595,6 +767,53 @@ pub fn said(units: &[Unit], failures: &[Failure], rounds: u32) -> Vec<String> {
                 each.len(),
                 rounds_said.join("; "),
                 each[0].log.display()
+            )
+        })
+        .collect()
+}
+
+/// How each test of `failures` in rounds of `setting` is run again under
+/// the condition of the first round it failed in, a line a test; a
+/// program's own failure names no test to run. As `cargo xtask rerun`
+/// takes it ([`crate::verdict::rerun`]): the run at `run`, the test, its
+/// program's target, the round's row and, where the row draws, the seed
+/// it drew from. The starved row's windows need the delegated group of
+/// the stage's job, which a rerun is not given: its failure is run again
+/// as the stage's rounds of that row and program alone, from the run's
+/// seed, as many as the row had come round, so the last draws the
+/// failed round's windows ([`conditions::visit`]).
+#[must_use]
+pub fn again(setting: &Setting<'_>, failures: &[Failure], run: &Path) -> Vec<String> {
+    let mut first: BTreeMap<(usize, &str), &Failure> = BTreeMap::new();
+    for failure in failures {
+        if let Some(test) = failure.test.as_deref() {
+            first.entry((failure.unit, test)).or_insert(failure);
+        }
+    }
+    first
+        .into_iter()
+        .map(|((unit, test), failure)| {
+            let of = &setting.units[unit];
+            if conditions::ROWS[failure.row - 1].starved {
+                let each = u32::try_from(setting.rows.len().max(1)).unwrap_or(u32::MAX);
+                return format!(
+                    "ATOMOS_FLAKES_SEED='{}' ATOMOS_FLAKES_ROWS={} ATOMOS_FLAKES_ROUNDS={} ATOMOS_FLAKES_PROGRAMS='{} {}' cargo xtask ci flakes",
+                    setting.seed,
+                    failure.row,
+                    failure.round.saturating_sub(1) / each + 1,
+                    of.krate,
+                    of.target
+                );
+            }
+            let seed = failure
+                .drawn
+                .as_deref()
+                .map_or_else(String::new, |seed| format!(" --seed '{seed}'"));
+            format!(
+                "cargo xtask rerun {} {test} --program {} --condition {}{seed}",
+                run.display(),
+                of.target,
+                failure.row
             )
         })
         .collect()
@@ -943,26 +1162,14 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         source,
     })?;
     let every = built(Program::cargo(), root, &scope, BUILT_WITHIN, say)?;
-    let list = root.join(bound::LIST);
-    let text =
-        std::fs::read_to_string(&list).map_err(|source| Error::Read { path: list, source })?;
-    let machine_bound = bound::read(&text)?;
-    // The list is held to every program of the scope, before a run's
-    // programs alone are chosen from them.
-    let findings = stale(&every, &machine_bound, &mut |unit| {
-        listed(unit).map_err(|error| atomos_error::said(&error))
-    });
-    if !findings.is_empty() {
-        for finding in &findings {
-            say(&format!("  FAIL  flakes: {finding}"));
-        }
-        return Ok(Outcome::Failed(format!(
-            "flakes: {} row(s) of {} the programs do not bear out",
-            findings.len(),
-            bound::LIST
-        )));
-    }
-    let units = narrowed(every, programs.as_deref())?;
+    let machine_bound = match borne_out(root, &every, say)? {
+        Ok(machine_bound) => machine_bound,
+        Err(failed) => return Ok(failed),
+    };
+    let part = parts::part_of(std::env::var("ATOMOS_CI_PART").ok().as_deref())?;
+    let division = std::env::var_os(crate::partition::DIVISION);
+    let narrowed = narrowed(every, programs.as_deref())?;
+    let units = parts::shared(narrowed, part, division.as_deref())?;
     let today = crate::verdict::today();
     let kept_at = logs.join(record::FILE);
     let counts = kept_counts(&kept_at, &units, today, say)?;
@@ -978,6 +1185,9 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         &crate::control_groups::Hierarchy::system(),
         std::process::id(),
     )?;
+    // The run's temporary directories, one on each place its rounds take,
+    // removed when the rounds are over.
+    let made = on_the_places(&taken(&rows, rounds))?;
     let processors = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let seed = seed.unwrap_or_else(|| {
         let commit = git(root, &["rev-parse", "HEAD"]).unwrap_or_default();
@@ -999,6 +1209,10 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         processors,
         kept: counts,
         left_out,
+        temporaries: made
+            .iter()
+            .map(|(place, directory)| (*place, directory.path().to_path_buf()))
+            .collect(),
     };
     say(&announced(&setting));
     // A spent budget is said in the line of the round it was spent in;
@@ -1011,13 +1225,16 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
     );
     let kept = kept_added(&kept_at, &units, &ran.under, today)?;
     ended?;
-    let weekly = Weekly::of(&kept, &units, today, scope == Scope::Every);
+    // A part says which of its programs it ran, which its share is held to.
+    parts::ran_noted(part, division.as_deref(), (&units, &ran.runs))?;
+    kept_for_rerun(&within.run, &setting, &ran.failures)?;
+    let weekly = Weekly::of(&kept, &units, today, floor_held(within.tier, &scope));
     let entries = honoured(root, within.base.as_deref(), say);
     Ok(judged(
         &ran,
         &setting,
         (entries.as_slice(), today),
-        &weekly,
+        (&weekly, &within.run),
         say,
     ))
 }
@@ -1134,10 +1351,98 @@ fn kept_added(
     Ok(kept)
 }
 
+/// Whether a run in `tier` over `scope` is held to the [`record::FLOOR`]:
+/// the release tier's over every crate's programs alone. A change's run
+/// over every crate -- one that changed the lock or the toolchain -- runs
+/// what its budget holds, which leaves a program rarely in a change's
+/// scope below the floor however often stage 3 ran it.
+#[must_use]
+pub fn floor_held(tier: Tier, scope: &Scope) -> bool {
+    tier == Tier::Release && *scope == Scope::Every
+}
+
+/// The directory below a run's own where the stage keeps what a rerun
+/// under one of its rows reads, each failed test's start and log: apart
+/// from the runner's starts and the jobs' logs, which the run's other
+/// judging reads and which a start of the rounds' must never replace.
+pub const KEPT_FOR_RERUN: &str = "flakes-rerun";
+
+/// What `cargo xtask rerun --condition` reads of a run
+/// ([`crate::verdict::rerun`]), kept in [`KEPT_FOR_RERUN`] below the run's
+/// directory `run` for each program of `setting` a failure of `failures`
+/// names a test of: its start as the rounds made it -- its file, the words
+/// every program is handed, its directory and the job's environment with
+/// what the rounds set -- as the runner keeps its own
+/// (`programs/flakes.recorded`), and the log of the first round that
+/// failed it, below the line the runner starts a program's with, as a
+/// job's log (`failed.log`). So the rerun each failure names ([`again`])
+/// meets the test where its round failed it in a run of the stage alone
+/// too, and no other judging of the run takes the rounds' start for the
+/// runner's.
+///
+/// # Errors
+///
+/// [`Error::Made`] or [`Error::Read`]: a file could not be written, or a
+/// failed round's log read.
+fn kept_for_rerun(run: &Path, setting: &Setting<'_>, failures: &[Failure]) -> Result<(), Error> {
+    let mut first: BTreeMap<usize, &Failure> = BTreeMap::new();
+    for failure in failures.iter().filter(|failure| failure.test.is_some()) {
+        first.entry(failure.unit).or_insert(failure);
+    }
+    if first.is_empty() {
+        return Ok(());
+    }
+    let environment: BTreeMap<String, String> = std::env::vars().collect();
+    let (mut starts, mut logs) = (String::new(), String::new());
+    for (unit, failure) in first {
+        let of = &setting.units[unit];
+        let mut set = environment.clone();
+        set.insert(
+            "CARGO_MANIFEST_DIR".to_owned(),
+            of.directory.display().to_string(),
+        );
+        set.insert("CARGO_PKG_NAME".to_owned(), of.krate.clone());
+        let start = crate::programs::recorded::Recorded {
+            program: of.program.display().to_string(),
+            arguments: setting.left_out.clone(),
+            directory: of.directory.display().to_string(),
+            environment: set,
+            built: BTreeMap::new(),
+            target: Target::of(&of.target),
+        };
+        starts.push_str(&start.line());
+        starts.push('\n');
+        let log = std::fs::read(&failure.log).map_err(|source| Error::Read {
+            path: failure.log.clone(),
+            source,
+        })?;
+        for said in [
+            "     Running ",
+            &start.program,
+            "\n",
+            &String::from_utf8_lossy(&log),
+            "\n",
+        ] {
+            logs.push_str(said);
+        }
+    }
+    let kept = run.join(KEPT_FOR_RERUN);
+    let programs = kept.join(crate::verdict::STARTS);
+    for (path, text) in [
+        (programs.join("flakes.recorded"), starts),
+        (kept.join("failed.log"), logs),
+    ] {
+        std::fs::create_dir_all(&programs)
+            .and_then(|()| std::fs::write(&path, text))
+            .map_err(|source| Error::Made { path, source })?;
+    }
+    Ok(())
+}
+
 /// What the kept count says after a run: each program's runs over the
 /// last [`record::WINDOW`] days, this run's among them, and the day from
-/// which the [`record::FLOOR`] is judged -- none in a change's run, whose
-/// programs are not every crate's.
+/// which the [`record::FLOOR`] is judged -- none in a change's run
+/// ([`floor_held`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Weekly {
     /// The runs, by the program's index into the setting's units.
@@ -1257,6 +1562,49 @@ fn below_floor(units: &[Unit], weekly: &Weekly, today: atomos_conformance::Day) 
         .collect()
 }
 
+/// The rows of `setting` no round of the first `run` took: a run its
+/// budget cut says them, so that nobody reads it as one over every row.
+#[must_use]
+pub fn rows_without_round(setting: &Setting<'_>, run: u32) -> Vec<usize> {
+    setting
+        .rows
+        .iter()
+        .copied()
+        .filter(|row| !(1..=run).any(|round| conditions::row_of(&setting.rows, round) == *row))
+        .collect()
+}
+
+/// What a run of `setting` its budget cut after `run` rounds says: that
+/// they did not fit, the rows that had no round ([`rows_without_round`]),
+/// and as how many parts they would fit, where `parts` says it
+/// ([`parts_needed`]). The run passes all the same (the coordinator's
+/// ruling of 2026-12-25 on a spent budget); the pipeline is to start the
+/// parts (01-landqueue).
+#[must_use]
+pub fn cut_said(setting: &Setting<'_>, run: u32, parts: Option<usize>) -> String {
+    let unrun: Vec<String> = rows_without_round(setting, run)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    [
+        format!(
+            "flakes: the rounds did not fit the budget of {} min",
+            setting.budget.as_secs() / 60
+        ),
+        if unrun.is_empty() {
+            String::new()
+        } else {
+            format!(": rows {} had no round", unrun.join(" "))
+        },
+        parts.map_or_default(|parts| {
+            format!(
+                "; as {parts} parts, each a share of the programs on a machine of its own (cargo xtask ci --part <i>/{parts} flakes), they would fit"
+            )
+        }),
+    ]
+    .concat()
+}
+
 /// What the rounds `ran` as `setting` asked came to, each line said to
 /// `say`: failed by a failure no row of the quarantine `entries` holds on
 /// `today`, or by a program below the floor `weekly` holds; quarantined
@@ -1266,7 +1614,7 @@ fn judged(
     ran: &rounds::Ran,
     setting: &Setting<'_>,
     (entries, today): (&[Entry], atomos_conformance::Day),
-    weekly: &Weekly,
+    (weekly, directory): (&Weekly, &Path),
     say: &mut dyn FnMut(&str),
 ) -> Outcome {
     // The rounds that ran, the one the budget ended among them where any
@@ -1282,11 +1630,17 @@ fn judged(
     }
     if !lines.is_empty() {
         say(
-            "  -> each test named passes only under some conditions or in some order: run it again with the run's seed under the round's conditions (ATOMOS_FLAKES_SEED, ATOMOS_FLAKES_PROGRAMS, ATOMOS_FLAKES_ROWS, ATOMOS_FLAKES_ROUNDS), find what it depends on, and mend that -- never a retry or a longer wait",
+            "  -> each test named passes only under some conditions or in some order: run it again under its round's condition, as each line below says (cargo xtask rerun --condition), or the rounds with the run's seed (ATOMOS_FLAKES_SEED, ATOMOS_FLAKES_PROGRAMS, ATOMOS_FLAKES_ROWS, ATOMOS_FLAKES_ROUNDS), find what it depends on, and mend that -- never a retry or a longer wait",
         );
+        for line in again(setting, &failures, directory) {
+            say(&format!("  -> {line}"));
+        }
     }
     for line in measured(setting, ran, weekly, today) {
         say(&format!("flakes: {line}"));
+    }
+    if ran.cut.is_some() {
+        say(&cut_said(setting, run, parts_needed(setting, ran)));
     }
     let below = below_floor(setting.units, weekly, today);
     for line in &below {
@@ -1329,7 +1683,7 @@ mod tests {
     use super::{
         CHANGE_BUDGET, CHANGE_ROUNDS, Error, KEPT, RELEASE_BUDGET, Scope, Setting, Weekly, asked,
         below_floor, concluded, git, held, honoured, judged, kept_added, kept_count, listed,
-        narrowed, programs, pruned, selection, stale, starving, units, workspace,
+        narrowed, programs, pruned, said, selection, stale, starving, units, workspace,
     };
     use crate::control_groups::Hierarchy;
     use crate::deadline::FLAKES_ROUNDS;
@@ -1615,7 +1969,7 @@ mod tests {
         let release = asked(Tier::Release, &none).expect("asked");
         assert_eq!(
             (release.rows.len(), release.rounds, release.budget),
-            (7, FLAKES_ROUNDS, RELEASE_BUDGET)
+            (11, FLAKES_ROUNDS, RELEASE_BUDGET)
         );
         assert_eq!((release.seed, release.programs), (None, None));
         assert!(!release.rows_named);
@@ -1634,8 +1988,8 @@ mod tests {
             asked(Tier::Feature, &none_at_all).map_err(|error| atomos_error::said(&error)),
             Err("ATOMOS_FLAKES_ROUNDS is \"0\", no count of rounds".to_owned())
         );
-        let ninth = |name: &str| (name == "ATOMOS_FLAKES_ROWS").then(|| "9".to_owned());
-        assert!(matches!(asked(Tier::Feature, &ninth), Err(Error::Row(_))));
+        let twelfth = |name: &str| (name == "ATOMOS_FLAKES_ROWS").then(|| "12".to_owned());
+        assert!(matches!(asked(Tier::Feature, &twelfth), Err(Error::Row(_))));
     }
 
     /// Verifies: REQ-CI-657, REQ-CI-655. Technique: decision table over
@@ -1738,7 +2092,7 @@ mod tests {
             row: 1,
             pressure: Pressure::default(),
             log: PathBuf::from("/out/round-01/a.log"),
-            windows: None,
+            drawn: None,
         }
     }
 
@@ -1748,7 +2102,7 @@ mod tests {
         Setting {
             units,
             rounds: 7,
-            rows: vec![1, 2, 3, 4, 5, 6, 7],
+            rows: (1..=11).collect(),
             jobs: 1,
             unmeasured: Duration::from_hours(1),
             floor: Duration::from_hours(1),
@@ -1761,6 +2115,7 @@ mod tests {
             processors: 1,
             kept: Vec::new(),
             left_out: Vec::new(),
+            temporaries: std::collections::BTreeMap::new(),
         }
     }
 
@@ -1897,9 +2252,15 @@ mod tests {
         };
         let judge = |ran: &rounds::Ran| {
             let mut lines = Vec::new();
-            let outcome = judged(ran, &setting, (&rows, today), &young, &mut |line| {
-                lines.push(line.to_owned());
-            });
+            let outcome = judged(
+                ran,
+                &setting,
+                (&rows, today),
+                (&young, Path::new("target/ci/r1")),
+                &mut |line| {
+                    lines.push(line.to_owned());
+                },
+            );
             (outcome, lines)
         };
         let whole = rounds::Ran {
@@ -1913,7 +2274,7 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "flakes: 7 of 7 round(s) of 1 programs within 20 min: each program ran 7 to 7 times, which rules out a failure rate above 43 % for a program that never failed (the rule of three, 95 %)",
+                "flakes: 7 of 7 round(s) of 1 programs within 40 min: each program ran 7 to 7 times, which rules out a failure rate above 43 % for a program that never failed (the rule of three, 95 %)",
                 "flakes: over the last 7 days each program ran at least 7 times, which rules out a failure rate above 43 % for a program that never failed (the rule of three, 95 %); the floor of 7 runs is judged from 2026-12-27, once the kept count spans the 7 days",
             ]
         );
@@ -1931,7 +2292,7 @@ mod tests {
                 // Starved under row 7: its windows' seed said with it.
                 Failure {
                     row: 7,
-                    windows: Some("judged/7.1".to_owned()),
+                    drawn: Some("judged/7.1".to_owned()),
                     ..failure(Some("other"), 3, Some(&cause))
                 },
             ],
@@ -1970,7 +2331,7 @@ mod tests {
         );
         assert!(
             lines[1].starts_with(
-                "flakes: 4 of 7 round(s) of 1 programs within 20 min, the budget spent after 1 of round 4's programs: each program ran 4 to 4 times, which rules out a failure rate above 75 %"
+                "flakes: 4 of 7 round(s) of 1 programs within 40 min, the budget spent after 1 of round 4's programs: each program ran 4 to 4 times, which rules out a failure rate above 75 %"
             ),
             "{lines:#?}"
         );
@@ -1998,9 +2359,15 @@ mod tests {
         };
         let judge = |ran: &rounds::Ran| {
             let mut lines = Vec::new();
-            let outcome = judged(ran, &setting, (&[], today), &young, &mut |line| {
-                lines.push(line.to_owned());
-            });
+            let outcome = judged(
+                ran,
+                &setting,
+                (&[], today),
+                (&young, Path::new("target/ci/r1")),
+                &mut |line| {
+                    lines.push(line.to_owned());
+                },
+            );
             (outcome, lines)
         };
         // Spent before the fourth round began: three ran, the program's
@@ -2016,11 +2383,23 @@ mod tests {
         let (outcome, lines) = judge(&unbegun);
         assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
         assert!(lines[0].contains("\tin 1 of 3 rounds: "), "{lines:#?}");
+        assert_eq!(
+            lines[2],
+            "  -> cargo xtask rerun target/ci/r1 other --program test/window --condition 1"
+        );
         assert!(
-            lines[2].contains(
+            lines[3].contains(
                 ", the budget spent before round 4 began: each program ran 3 to 3 times, which rules out no failure rate"
             ),
             "{lines:#?}"
+        );
+        // The budget ended them: the rows that had no round, and the parts
+        // that would have held the seven rounds' runs, three made, are said.
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some(
+                "flakes: the rounds did not fit the budget of 40 min: rows 4 5 6 7 8 9 10 11 had no round; as 3 parts, each a share of the programs on a machine of its own (cargo xtask ci --part <i>/3 flakes), they would fit"
+            )
         );
         let none = rounds::Ran {
             cut: Some((1, 0)),
@@ -2032,6 +2411,20 @@ mod tests {
         assert!(
             lines[0].ends_with("; 1 program(s) did not run, and start the next run"),
             "{lines:#?}"
+        );
+        // No program ran: no row had a round, and no count of parts is
+        // known.
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some(
+                "flakes: the rounds did not fit the budget of 40 min: rows 1 2 3 4 5 6 7 8 9 10 11 had no round"
+            )
+        );
+        // Every row had its round before the budget ended the next: none
+        // is said, the parts are.
+        assert_eq!(
+            super::cut_said(&setting, 11, Some(2)),
+            "flakes: the rounds did not fit the budget of 40 min; as 2 parts, each a share of the programs on a machine of its own (cargo xtask ci --part <i>/2 flakes), they would fit"
         );
     }
 
@@ -2075,9 +2468,15 @@ mod tests {
             ..rounds::Ran::default()
         };
         let mut lines = Vec::new();
-        let outcome = judged(&whole, &setting, (&[], today), &weekly, &mut |line| {
-            lines.push(line.to_owned());
-        });
+        let outcome = judged(
+            &whole,
+            &setting,
+            (&[], today),
+            (&weekly, Path::new("target/ci/r1")),
+            &mut |line| {
+                lines.push(line.to_owned());
+            },
+        );
         assert_eq!(
             outcome,
             Outcome::Failed(
@@ -2099,9 +2498,15 @@ mod tests {
             judged_from: None,
             ..weekly
         };
-        let outcome = judged(&whole, &setting, (&[], today), &change, &mut |line| {
-            lines.push(line.to_owned());
-        });
+        let outcome = judged(
+            &whole,
+            &setting,
+            (&[], today),
+            (&change, Path::new("target/ci/r1")),
+            &mut |line| {
+                lines.push(line.to_owned());
+            },
+        );
         assert_eq!(outcome, Outcome::Passed);
         assert!(
             lines[1]
@@ -2122,11 +2527,11 @@ mod tests {
         let begun = kept_count(&path, today).expect("begun");
         assert_eq!(begun, super::record::Record::begun(today));
         let units = [unit("atomos-a", "test/a")];
-        let added = kept_added(&path, &units, &[vec![1; 7]], today).expect("added");
+        let added = kept_added(&path, &units, &[vec![1; 11]], today).expect("added");
         assert_eq!(kept_count(&path, today).ok(), Some(added.clone()));
         // A second run adds to what the first wrote, read again.
-        let again = kept_added(&path, &units, &[vec![1; 7]], today).expect("added");
-        assert_eq!(again.counts(&units, today), [vec![2; 7]]);
+        let again = kept_added(&path, &units, &[vec![1; 11]], today).expect("added");
+        assert_eq!(again.counts(&units, today), [vec![2; 11]]);
         let mut left: Vec<String> = std::fs::read_dir(root.path())
             .expect("read")
             .filter_map(Result::ok)
@@ -2137,7 +2542,7 @@ mod tests {
         std::fs::write(&path, "a line\n").expect("written");
         assert!(matches!(kept_count(&path, today), Err(Error::Record(_))));
         assert!(matches!(
-            kept_added(&path, &units, &[vec![1; 7]], today),
+            kept_added(&path, &units, &[vec![1; 11]], today),
             Err(Error::Record(_))
         ));
         assert!(matches!(
@@ -2148,7 +2553,7 @@ mod tests {
             kept_added(
                 &root.path().join("none/runs.tsv"),
                 &units,
-                &[vec![1; 7]],
+                &[vec![1; 11]],
                 today
             )
             .map_err(|error| atomos_error::said(&error))
@@ -2171,6 +2576,296 @@ mod tests {
         };
         assert_eq!(starving(&[1, 2, 6], &nowhere, 41).ok(), Some(None));
         assert!(starving(&[1, 7], &nowhere, 41).is_err());
+    }
+
+    /// Verifies: REQ-CI-655. Technique: partition over the script's
+    /// answers. Oracle: `ci/affected.py`'s own form -- `*` alone every
+    /// crate, no line none, a crate a line those, sorted and each once, and
+    /// a line of its own cases' failure refused, naming it.
+    #[test]
+    fn the_scope_is_what_the_affected_stage_s_script_answers() {
+        let scope =
+            |said: &str| super::affected(said, "B").map_err(|error| atomos_error::said(&error));
+        assert_eq!(
+            scope("*\n"),
+            Ok((
+                Scope::Every,
+                "what changed since B affects every crate".to_owned()
+            ))
+        );
+        assert_eq!(
+            scope(""),
+            Ok((
+                Scope::Nothing,
+                "nothing changed since B is any crate's tests' to read: stage 3 repeats every test"
+                    .to_owned()
+            ))
+        );
+        assert_eq!(
+            scope("atomos-b\natomos-a\n\natomos-b\n"),
+            Ok((
+                Scope::Crates(vec!["atomos-a".to_owned(), "atomos-b".to_owned()]),
+                "the crates the change since B affects: atomos-a atomos-b".to_owned()
+            ))
+        );
+        assert_eq!(
+            scope("atomos-a\nFAIL\ta case answered wrong\n"),
+            Err("ci/affected.py could not say which crates the change affects: a case answered wrong".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-CI-655. Technique: property over every count of parts
+    /// and programs, and boundaries. Oracle: a division -- each program in
+    /// exactly one part, the parts' counts at most one apart, the same
+    /// whatever order the programs came in; the division a part notes is
+    /// the parts', its own among them, and what it ran its programs that
+    /// ran.
+    #[test]
+    fn the_programs_are_divided_into_parts_each_in_exactly_one() {
+        let units: Vec<Unit> = (0..23)
+            .map(|index| unit(&format!("atomos-{}", index % 5), &format!("test/t{index}")))
+            .collect();
+        assert_eq!(super::parted(units.clone(), None), units);
+        for count in 1..=crate::partition::MOST_PARTS {
+            let shares: Vec<Vec<Unit>> = (1..=count)
+                .map(|index| {
+                    let part = crate::partition::Part::new(index, count).expect("a part");
+                    super::parted(units.clone(), Some(part))
+                })
+                .collect();
+            let mut all: Vec<Unit> = shares.iter().flatten().cloned().collect();
+            all.sort();
+            let mut whole = units.clone();
+            whole.sort();
+            assert_eq!(all, whole, "{count}");
+            let sizes: Vec<usize> = shares.iter().map(Vec::len).collect();
+            assert!(
+                sizes.iter().max().unwrap_or(&0) - sizes.iter().min().unwrap_or(&0) <= 1,
+                "{sizes:?}"
+            );
+            let mut reversed = units.clone();
+            reversed.reverse();
+            let part = crate::partition::Part::new(1, count).expect("a part");
+            assert_eq!(super::parted(reversed, Some(part)), shares[0]);
+        }
+        let part = crate::partition::Part::new(2, 3).expect("a part");
+        let divided = super::division_of(&units[..4], part);
+        assert_eq!((divided.part, divided.of), (2, 3));
+        assert_eq!(divided.division.target, "flakes/rounds");
+        assert_eq!(
+            divided.division.parts,
+            [
+                vec!["atomos-0 test/t0".to_owned(), "atomos-3 test/t3".to_owned()],
+                vec!["atomos-1 test/t1".to_owned()],
+                vec!["atomos-2 test/t2".to_owned()],
+            ]
+        );
+        let ran = super::ran_of(&units[..3], &[2, 0, 1]);
+        assert_eq!(ran.tests, ["atomos-0 test/t0", "atomos-2 test/t2"]);
+        assert_eq!(super::parts::part_of(None).ok(), Some(None));
+        assert_eq!(super::parts::part_of(Some(" ")).ok(), Some(None));
+        assert_eq!(super::parts::part_of(Some("2/3")).ok(), Some(Some(part)));
+        assert!(matches!(
+            super::parts::part_of(Some("4/3")),
+            Err(Error::Part(_))
+        ));
+    }
+
+    /// Verifies: REQ-CI-677, REQ-CI-655. Technique: boundary over the
+    /// runs a budget let the rounds make. Oracle: specification -- rounds
+    /// run whole need no part; rounds the budget ended need the runs asked
+    /// over those made, rounded up, as many parts; none started, no number.
+    #[test]
+    fn the_parts_the_rounds_need_are_the_runs_asked_over_those_made() {
+        let units = [unit("atomos-a", "test/a"), unit("atomos-b", "test/b")];
+        let setting = Setting {
+            rounds: 11,
+            ..judging_setting(&units, Path::new("/out"), Listed::new())
+        };
+        let ran = |cut, runs: Vec<u32>| rounds::Ran {
+            cut,
+            runs,
+            ..rounds::Ran::default()
+        };
+        assert_eq!(
+            super::parts_needed(&setting, &ran(None, vec![11, 11])),
+            None
+        );
+        assert_eq!(
+            super::parts_needed(&setting, &ran(Some((6, 1)), vec![6, 5])),
+            Some(2)
+        );
+        assert_eq!(
+            super::parts_needed(&setting, &ran(Some((4, 0)), vec![3, 3])),
+            Some(4)
+        );
+        assert_eq!(
+            super::parts_needed(&setting, &ran(Some((11, 1)), vec![11, 10])),
+            Some(2)
+        );
+        assert_eq!(
+            super::parts_needed(&setting, &ran(Some((1, 0)), vec![0, 0])),
+            None
+        );
+    }
+
+    /// Verifies: REQ-CI-655. Technique: fault injection, an interpreter
+    /// that is not there. Oracle: specification -- what kept the affected
+    /// stage's script from answering is said, as its failure is.
+    #[test]
+    fn a_script_that_cannot_be_run_is_said() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let refused = super::answered(root.path(), &[], "/nonexistent/atomos-python3")
+            .map_err(|error| atomos_error::said(&error));
+        assert_eq!(
+            refused.err().map(|said| said
+                .starts_with("ci/affected.py could not say which crates the change affects: ")),
+            Some(true)
+        );
+    }
+
+    /// Verifies: REQ-CI-605. Technique: decision table over the tier and
+    /// the scope. Oracle: specification -- decision 0154's floor holds the
+    /// release tier's run over every crate alone; a change's run over
+    /// every crate runs what its budget holds.
+    #[test]
+    fn only_the_release_tier_s_run_over_every_crate_is_held_to_the_floor() {
+        assert!(super::floor_held(Tier::Release, &Scope::Every));
+        assert!(!super::floor_held(Tier::Feature, &Scope::Every));
+        assert!(!super::floor_held(
+            Tier::Release,
+            &Scope::Crates(vec!["atomos-a".to_owned()])
+        ));
+    }
+
+    /// Verifies: REQ-CI-605, REQ-CI-655. Technique: scenario -- the rounds
+    /// failed a test, and the run is read as `cargo xtask rerun` reads it.
+    /// Oracle: specification -- the run keeps the program's start as the
+    /// rounds made it and the failed round's log apart from the runner's,
+    /// so the rerun under a row finds the test in its program and no other
+    /// judging of the run takes that start for the runner's; a run without
+    /// a failed test keeps nothing, and a failed round's log gone is said.
+    #[test]
+    fn a_failed_test_s_program_is_kept_for_its_rerun() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let run = root.path().join("target/ci/r1");
+        std::fs::create_dir_all(&run).expect("made");
+        let units = window();
+        let mut setting = judging_setting(&units, root.path(), Listed::new());
+        setting.left_out = vec!["--skip".to_owned(), "gone".to_owned()];
+        super::kept_for_rerun(&run, &setting, &[failure(None, 1, None)]).expect("kept");
+        assert!(!run.join(super::KEPT_FOR_RERUN).exists());
+        let log = root.path().join("round-02.log");
+        std::fs::write(
+            &log,
+            "running 2 tests\ntest first ... FAILED\ntest second ... ok\n",
+        )
+        .expect("written");
+        let failures = [
+            Failure {
+                log: log.clone(),
+                ..failure(Some("first"), 2, None)
+            },
+            Failure {
+                log: root.path().join("round-05.log"),
+                ..failure(Some("first"), 5, None)
+            },
+        ];
+        super::kept_for_rerun(&run, &setting, &failures).expect("kept");
+        // Apart from what the run's other judging reads: the runner's
+        // starts and the jobs' logs know nothing of the rounds' start.
+        assert!(crate::verdict::starts(&run).is_empty());
+        assert!(matches!(
+            crate::verdict::rerun::start_of(&run, root.path(), "first", (None, None)),
+            Err(crate::verdict::rerun::Unfound::NoTest { .. })
+        ));
+        let kept = run.join(super::KEPT_FOR_RERUN);
+        let start = crate::verdict::rerun::start_of(
+            &run,
+            root.path(),
+            "first",
+            (Some("test/window"), Some(&kept)),
+        )
+        .map_err(|error| atomos_error::said(&error))
+        .expect("found");
+        assert_eq!(start.program, "/t/window-0123abcd");
+        assert_eq!(start.arguments, ["--skip", "gone"]);
+        assert_eq!(start.directory, "/w/crates/atomos-a");
+        assert_eq!(
+            start.environment.get("CARGO_PKG_NAME").map(String::as_str),
+            Some("atomos-a")
+        );
+        assert_eq!(
+            start
+                .environment
+                .get("CARGO_MANIFEST_DIR")
+                .map(String::as_str),
+            Some("/w/crates/atomos-a")
+        );
+        // The first failed round's log alone, which is there.
+        assert!(matches!(
+            super::kept_for_rerun(&run, &setting, &[failures[1].clone()]),
+            Err(Error::Read { .. })
+        ));
+        // A run's directory that cannot be written to is said.
+        assert!(matches!(
+            super::kept_for_rerun(&log, &setting, &failures),
+            Err(Error::Made { .. })
+        ));
+    }
+
+    /// Verifies: REQ-CI-605, REQ-CI-655. Technique: decision table over a
+    /// failure's row and test. Oracle: specification -- each failed test
+    /// is named with its round's row and conditions, and once with the
+    /// rerun of its first failure under that row, with the seed the row
+    /// drew from where it draws; a program's own failure names no rerun.
+    #[test]
+    fn a_failure_names_its_row_and_its_rerun_under_it() {
+        let units = window();
+        let failures = [
+            Failure {
+                row: 11,
+                drawn: Some("s/11.1/atomos-a test/window".to_owned()),
+                ..failure(Some("other"), 11, None)
+            },
+            Failure {
+                row: 10,
+                ..failure(Some("other"), 21, None)
+            },
+            Failure {
+                row: 8,
+                ..failure(Some("first"), 8, None)
+            },
+            // Starved in its eighteenth round, the seventh row's second
+            // visit: run again as the stage's rounds of that row alone.
+            Failure {
+                row: 7,
+                drawn: Some("judged/7.2/atomos-a test/window".to_owned()),
+                ..failure(Some("starved"), 18, None)
+            },
+            failure(None, 3, None),
+        ];
+        let out = tempfile::tempdir().expect("a directory of the test's own");
+        let setting = judging_setting(&units, out.path(), Listed::new());
+        assert_eq!(
+            super::again(&setting, &failures, Path::new("target/ci/r1")),
+            [
+                "cargo xtask rerun target/ci/r1 first --program test/window --condition 8",
+                "cargo xtask rerun target/ci/r1 other --program test/window --condition 11 --seed 's/11.1/atomos-a test/window'",
+                "ATOMOS_FLAKES_SEED='judged' ATOMOS_FLAKES_ROWS=7 ATOMOS_FLAKES_ROUNDS=2 ATOMOS_FLAKES_PROGRAMS='atomos-a test/window' cargo xtask ci flakes",
+            ]
+        );
+        let lines = said(&units, &failures, 21);
+        let other = lines
+            .iter()
+            .find(|line| line.starts_with("flakes: atomos-a test/window other\t"))
+            .expect("its line");
+        assert!(
+            other.contains("in 2 of 21 rounds: 11 (row 11: threads as processors, UTC, umask 022, the buses of its own")
+                && other.contains("; its buses' delays drawn from \"s/11.1/atomos-a test/window\")")
+                && other.contains("; 21 (row 10: threads as processors, UTC, umask 022, a soft limit of 1,024 open files;"),
+            "{other}"
+        );
     }
 
     /// Verifies: REQ-CI-655. Technique: decision table over what the work

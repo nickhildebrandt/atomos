@@ -88,7 +88,12 @@ impl Kind {
 }
 
 /// The settings `ci/host-setup.sh` makes, by the names the list gives them.
-pub const SETTINGS: [&str; 3] = ["subordinate-ids", "pipewire-session", "perf-events"];
+pub const SETTINGS: [&str; 4] = [
+    "subordinate-ids",
+    "pipewire-session",
+    "perf-events",
+    "flakes-file-systems",
+];
 
 /// PipeWire's session socket, as Debian installs it.
 const SESSION_DAEMON: &str = "/usr/lib/systemd/user/pipewire.socket";
@@ -425,17 +430,25 @@ pub struct Host {
     /// The session daemon's socket in this user's runtime directory, where
     /// a listening socket is there: this user's manager serves PipeWire.
     pub session_daemon_served: Option<PathBuf>,
+    /// Each place the flakes stage lays a temporary directory on -- tmpfs,
+    /// XFS and ext4 ([`crate::flakes::conditions::Place`]) -- and what it
+    /// is where it is not there or not its kind: asked of this machine's
+    /// kernel ([`Host::this`]), none of a machine read from its files alone.
+    pub file_systems: Vec<(crate::flakes::conditions::Place, Option<String>)>,
 }
 
 impl Host {
     /// This machine, as its files say it.
     #[must_use]
     pub fn this() -> Self {
-        Self::read(
-            &|path| std::fs::read(path).unwrap_or_default(),
-            &|path| std::fs::read_link(path).ok(),
-            &|name| std::env::var_os(name),
-        )
+        Self {
+            file_systems: places_found(std::env::var_os(crate::flakes::PLACES).as_deref()),
+            ..Self::read(
+                &|path| std::fs::read(path).unwrap_or_default(),
+                &|path| std::fs::read_link(path).ok(),
+                &|name| std::env::var_os(name),
+            )
+        }
     }
 
     /// The machine whose files `read` gives, whose symbolic links `link`
@@ -475,6 +488,7 @@ impl Host {
             session_daemon_served: variable("XDG_RUNTIME_DIR")
                 .map(|runtime| PathBuf::from(runtime).join(SESSION_DAEMON_SOCKET))
                 .filter(|socket| listening(&text(UNIX_SOCKETS), socket)),
+            file_systems: Vec::new(),
         }
     }
 
@@ -656,10 +670,40 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
                 )
             })
         }
+        // The flakes stage's places of tmpfs, XFS and ext4, each its kind.
+        Kind::Setting if tool.name == "flakes-file-systems" => places_lacking(host),
         // perf-events: a setting of measurements done by hand, which no
         // stage asks for (`by-hand`).
         Kind::Setting => None,
     }
+}
+
+/// Each of the flakes stage's places, where the machine laid it or below
+/// the directory `places` names ([`crate::flakes::place_at`]), with what
+/// it is where it is not there or not its kind -- said with the command
+/// that lays it.
+fn places_found(
+    places: Option<&std::ffi::OsStr>,
+) -> Vec<(crate::flakes::conditions::Place, Option<String>)> {
+    crate::flakes::conditions::Place::ALL
+        .into_iter()
+        .map(|place| {
+            let found =
+                crate::flakes::place_checked(place, &crate::flakes::place_at(place, places)).err();
+            (place, found.map(|error| atomos_error::said(&error)))
+        })
+        .collect()
+}
+
+/// What the flakes stage's places of `host` lack: each place that is not
+/// there or not its kind, said; none where each is.
+fn places_lacking(host: &Host) -> Option<String> {
+    let wrong: Vec<&str> = host
+        .file_systems
+        .iter()
+        .filter_map(|(_, found)| found.as_deref())
+        .collect();
+    (!wrong.is_empty()).then(|| wrong.join("; "))
 }
 
 /// Every row of `tools` one of `stages` needs that this machine lacks.
@@ -1401,6 +1445,68 @@ mod tests {
         assert_eq!(broken.unread, installed("Package: git\n").err());
         // This machine's own look at an empty list lacks nothing.
         assert_eq!(missing(&[], &Stage::ALL), []);
+    }
+
+    /// Verifies: REQ-CI-379, REQ-CI-655. Technique: decision table over
+    /// the places, each there and its kind or not. Oracle: specification --
+    /// the flakes stage's setting is lacking while a place is not its
+    /// kind, saying what each is; this machine's places are asked of its
+    /// kernel, every one; a place not there is named with the command that
+    /// lays it.
+    #[test]
+    fn the_flakes_stage_lacks_its_places_while_one_is_not_its_kind() {
+        use crate::flakes::conditions::Place;
+        let tools = read("setting\tflakes-file-systems\t-\tflakes\ttwo places\n").expect("read");
+        let found = |file_systems: Vec<(Place, Option<String>)>| {
+            let host = Host {
+                file_systems,
+                ..Host::default()
+            };
+            lacking(&tools, &[Stage::Flakes], &host)
+                .into_iter()
+                .map(|missing| missing.found)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            found(vec![(Place::Xfs, None), (Place::Ext4, None)]),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            found(vec![
+                (
+                    Place::Xfs,
+                    Some("/srv/flakes-xfs is ext4, not xfs".to_owned())
+                ),
+                (
+                    Place::Ext4,
+                    Some("/srv/flakes-ext4 is not there".to_owned())
+                ),
+            ]),
+            ["/srv/flakes-xfs is ext4, not xfs; /srv/flakes-ext4 is not there"]
+        );
+        let asked: Vec<Place> = Host::this()
+            .file_systems
+            .iter()
+            .map(|(place, _)| *place)
+            .collect();
+        assert_eq!(asked, Place::ALL);
+        // A machine without its places: the refusal names each place and
+        // the command that lays them.
+        let nowhere = tempfile::tempdir().expect("a directory of the test's own");
+        let missing = found(super::places_found(Some(nowhere.path().as_os_str())));
+        assert_eq!(missing.len(), 1, "{missing:?}");
+        for place in Place::ALL {
+            let at = nowhere.path().join(place.word());
+            assert!(
+                missing[0].contains(&format!("{} is not there", at.display())),
+                "{missing:?}"
+            );
+        }
+        assert!(
+            missing[0]
+                .contains("lay it with: sudo bash ci/host-setup.sh xfsprogs flakes-file-systems"),
+            "{missing:?}"
+        );
     }
 
     /// Verifies: REQ-CI-379. Technique: decision-table (a gate host or

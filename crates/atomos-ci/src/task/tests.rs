@@ -704,12 +704,12 @@ fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_in_no_tier(
     }
 }
 
-// Requirement: M0.306, a part is one part of the effect stage, named
-// alone. Technique: partition over where `--part` stands and what it
-// names, its boundaries. Oracle: the brief's grammar, `ci --part i/n
-// effect`.
+// Requirement: M0.306 and M0.100, a part is one part of the effect stage
+// or of the flakes stage, named alone. Technique: partition over where
+// `--part` stands and what it names, its boundaries. Oracle: the briefs'
+// grammar, `ci --part i/n effect` and `ci --part i/n flakes`.
 #[test]
-fn a_part_is_asked_of_the_effect_stage_alone() {
+fn a_part_is_asked_of_the_effect_or_the_flakes_stage_alone() {
     let part = |index, count| crate::partition::Part::new(index, count).expect("a part");
     assert_eq!(
         read(&["--part", "2/2", "effect"]),
@@ -727,6 +727,14 @@ fn a_part_is_asked_of_the_effect_stage_alone() {
             ..Asked::default()
         }))
     );
+    assert_eq!(
+        read(&["--part", "1/3", "flakes"]),
+        Ok(Command::Run(Asked {
+            stages: vec![Stage::Flakes],
+            part: Some(part(1, 3)),
+            ..Asked::default()
+        }))
+    );
     assert_eq!(read(&["--part"]), Err(Misused::NoPart));
     assert_eq!(
         read(&["--part", "3/2", "effect"]),
@@ -738,13 +746,15 @@ fn a_part_is_asked_of_the_effect_stage_alone() {
         &["--part", "1/2"][..],
         &["--part", "1/2", "coverage"],
         &["--part", "1/2", "effect", "package"],
+        &["--part", "1/2", "flakes", "effect"],
+        &["--part", "1/2", "flakes", "affected"],
         &["--part", "1/2", "commit", "HEAD~1..HEAD"],
     ] {
         assert_eq!(read(words), Err(Misused::Parted), "{words:?}");
     }
     assert_eq!(
         atomos_error::said(&Misused::Parted),
-        "--part runs a part of the effect stage, named alone: ci --part 1/2 effect"
+        "--part runs a part of the effect or the flakes stage, named alone: ci --part 1/2 effect, ci --part 1/3 flakes"
     );
 }
 
