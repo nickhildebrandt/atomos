@@ -30,11 +30,14 @@
 //!   program's table.
 //! - [`assessment`]: `assess`, the boot's assessment of what the program
 //!   protects, a fault of the version told from one of the hardware.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 
 #![forbid(unsafe_code)]
 
 pub mod assessment;
 pub mod clients;
+pub mod command_line;
 pub mod program;
 pub mod statement;
 pub mod xdp;
