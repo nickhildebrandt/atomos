@@ -945,10 +945,10 @@ mod programs {
         needs: &[],
         packages: &[],
         opens: &[],
-        carried: true,
-        tested_on_machines: false,
+        reach: atomos_programs::Reach::Carried,
         plane: true,
         profile: "release",
+        undumpable: false,
     };
 
     /// A module that runs [`PLANE_PART`] on every machine: the breaker
