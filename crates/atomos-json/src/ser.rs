@@ -1566,6 +1566,34 @@ pub(crate) fn quoted(text: &mut String, value: &str) {
     let _ = format_escaped_str(text, &mut CompactFormatter, value);
 }
 
+/// Appends `value` to `text` as [`quoted`] does, and besides writes each
+/// character `picked` chooses, of those the form leaves as they are, as
+/// `\u` and the four lower-case hexadecimal digits of each of its UTF-16
+/// code units (RFC 8259 §7): the same string. The escapes the form writes
+/// stand as they are, whatever `picked` says of their characters.
+pub(crate) fn quoted_picking(text: &mut String, value: &str, picked: &dyn Fn(char) -> bool) {
+    text.push('"');
+    let mut start = 0;
+    for (at, character) in value.char_indices() {
+        let written_by_the_form =
+            u8::try_from(character).is_ok_and(|byte| ESCAPE[usize::from(byte)] != __);
+        if !written_by_the_form && picked(character) {
+            // A string never refuses text: only an I/O stream fails.
+            let _ = format_escaped_str_contents(text, &mut CompactFormatter, &value[start..at]);
+            let mut units = [0_u16; 2];
+            for unit in character.encode_utf16(&mut units) {
+                text.push_str("\\u");
+                for shift in [12, 8, 4, 0] {
+                    text.extend(char::from_digit(u32::from((*unit >> shift) & 0xF), 16));
+                }
+            }
+            start = at + character.len_utf8();
+        }
+    }
+    let _ = format_escaped_str_contents(text, &mut CompactFormatter, &value[start..]);
+    text.push('"');
+}
+
 fn format_escaped_str<W, F>(writer: &mut W, formatter: &mut F, value: &str) -> Result<(), io::Error>
 where
     W: ?Sized + Output,
