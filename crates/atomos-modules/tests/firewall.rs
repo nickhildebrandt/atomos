@@ -1026,6 +1026,45 @@ fn a_limit_counts_every_packet_rather_than_the_first_of_each_conversation() {
 }
 
 #[test]
+fn the_image_and_the_start_say_the_least_table_in_one_form() {
+    // Two writers say the connection table's size: the build, the image's
+    // least size, by the kernel parameters' one rendering; and
+    // atomos-connection-table, at every start under /run, for the table it
+    // sizes. For the least table both give the same two lines, in the same
+    // order -- the order of their keys -- whichever systemd-sysctl applies
+    // last.
+    let image = Case::build(&router(), &Recording::default());
+    let parameters = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|line| line.starts_with("net.netfilter."))
+            .map(str::to_owned)
+            .collect()
+    };
+    let least = String::from_utf8(
+        image
+            .read("/etc/sysctl.d/80-atomos-connections.conf")
+            .expect("written")
+            .to_vec(),
+    )
+    .expect("text");
+    let started = atomos_connection_table::Table {
+        share: 6,
+        memory: 0,
+        entries: atomos_connection_table::LEAST,
+    }
+    .settings();
+    assert_eq!(
+        parameters(&started),
+        [
+            "net.netfilter.nf_conntrack_buckets = 131072",
+            "net.netfilter.nf_conntrack_max = 131072"
+        ],
+        "{started}"
+    );
+    assert_eq!(parameters(&least), parameters(&started), "{least}");
+}
+
+#[test]
 fn every_client_has_the_same_ceilings_in_a_table_the_image_sizes() {
     // Q-156, Q-196: a sixteenth of the connection table at once, and 256 new
     // ones a second, for every client alike -- none is told apart from
@@ -1046,9 +1085,17 @@ fn every_client_has_the_same_ceilings_in_a_table_the_image_sizes() {
     let text = |path: &str| String::from_utf8(image.read(path).expect("written").to_vec());
     // A router carries other machines' connections: the table is a share
     // of its memory, which atomos-connection-table works out at every
-    // start, and the image says no size of its own -- nor anything else to
-    // the tracker, with no SYN proxy to answer.
-    assert!(!image.exists("/etc/sysctl.d/80-atomos-connections.conf"));
+    // start under /run, and the image says the least size alone, which
+    // the start's follows -- nothing else to the tracker, with no SYN proxy
+    // to answer.
+    let least = text("/etc/sysctl.d/80-atomos-connections.conf").expect("text");
+    assert!(
+        least.ends_with(
+            "instead.\nnet.netfilter.nf_conntrack_buckets = 131072\n\
+             net.netfilter.nf_conntrack_max = 131072\n"
+        ),
+        "{least}"
+    );
     let share = text("/etc/atomos/connection-share").expect("text");
     assert!(share.ends_with("\n6\n"), "{share}");
     let loaded = text("/etc/modules-load.d/atomos-conntrack.conf").expect("text");

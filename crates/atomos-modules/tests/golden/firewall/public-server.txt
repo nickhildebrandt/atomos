@@ -49,14 +49,18 @@ profile "atomos-connection-table" {
 # 0097).
 6
 == /etc/atomos/handshakes.nft  file, 0644, 0:0
-# Written by atomos: the SYN proxy's thresholds, of the table this machine sizes.
+# Written by atomos: the SYN proxy's limits, whose thresholds this machine works out for the table it sizes.
 # Changes here are replaced on the next build; change the configuration instead.
 # The SYN proxy's thresholds for the least table, 131072
-# entries, which atomos-connection-table writes again at every start
-# for the table it sizes (measurement 0097).
-limit handshakes.home.tcp80 {
+# entries, and the variable of each port's name, which its rule names
+# its limit by: these, until atomos-connection-table writes the
+# thresholds of the table it sizes at every start, to /run/atomos-connection-table/handshakes.nft, and
+# redefines each variable there, which the ruleset includes after
+# this file (measurement 0097).
+limit handshakes.home.tcp80.least {
 	rate over 68/second
 }
+define handshakes.home.tcp80 = "handshakes.home.tcp80.least"
 == /etc/modules-load.d/atomos-conntrack.conf  file, 0644, 0:0
 # Written by atomos: the connection table is the image's to size, before anything is connected.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -99,6 +103,7 @@ table inet atomos {
 	# The SYN proxy's thresholds, a limit for each port, of the table
 	# atomos-connection-table sizes at every start.
 	include "/etc/atomos/handshakes.nft"
+	include "/run/atomos-connection-table/*.nft"
 
 	# Each client's forwarded connections, counted (Q-156).
 	set atomos_concurrent {
@@ -158,13 +163,15 @@ table inet atomos {
 		# reaches into, once they come faster than the port's threshold: kept
 		# from the tracker until its sender has answered the proxy's cookie.
 		# Below it, a SYN is tracked as any other, with every option its
-		# client offered. Each port's threshold is a named limit of
-		# /etc/atomos/handshakes.nft, which atomos-connection-table writes
-		# at every start for the table it sizes, so that a flood below
+		# client offered. Each port's threshold is a named limit, which the
+		# variable of the port's name names: the image's for the least table,
+		# or the one /run/atomos-connection-table/handshakes.nft holds,
+		# which atomos-connection-table writes at every start for the table it
+		# sizes, so that a flood below
 		# every threshold holds at most a 16th of the table, for 120 s each
 		# entry. Only a SYN for an address of the network it came in on: one
 		# for another is tracked, and dropped as it arrives, flood or not.
-		iifname "home" meta nfproto ipv4 tcp dport 80 tcp flags & (fin|syn|rst|ack) == syn fib daddr . iif type local limit name "handshakes.home.tcp80" notrack
+		iifname "home" meta nfproto ipv4 tcp dport 80 tcp flags & (fin|syn|rst|ack) == syn fib daddr . iif type local limit name $handshakes.home.tcp80 notrack
 	}
 
 	chain early_output {
@@ -257,17 +264,14 @@ table inet atomos {
 	}
 }
 == /etc/sysctl.d/80-atomos-connections.conf  file, 0644, 0:0
-# Written by atomos: the connection table's size, which every client's ceiling is a share of, how the SYN proxy has it track (measurements 0051 and 0097), and what it counts of each connection for a PPPoE session's renewal (roadmap M21.33).
+# Written by atomos: the connection table's size, which every client's ceiling is a share of (the least where the machine sizes it for its memory), how the SYN proxy has it track (measurements 0051 and 0097), and what it counts of each connection for a PPPoE session's renewal (roadmap M21.33).
 # Changes here are replaced on the next build; change the configuration instead.
 net.core.rmem_max = 212992
 net.ipv4.tcp_rmem = 4096 131072 6291456
 net.ipv4.tcp_timestamps = 1
-net.netfilter.nf_conntrack_tcp_loose = 0
-== /etc/sysctl.d/81-atomos-connection-table.conf  file, 0644, 0:0
-# Written by atomos: the connection table's least size, which atomos-connection-table writes again at every start for the table this machine's memory holds (measurement 0097).
-# Changes here are replaced on the next build; change the configuration instead.
 net.netfilter.nf_conntrack_buckets = 131072
 net.netfilter.nf_conntrack_max = 131072
+net.netfilter.nf_conntrack_tcp_loose = 0
 == /etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -298,7 +302,8 @@ KillSignal=SIGKILL
 User=root
 Group=root
 PrivatePIDs=yes
-ReadWritePaths=/etc/sysctl.d/81-atomos-connection-table.conf -/etc/atomos/handshakes.nft
+RuntimeDirectory=sysctl.d atomos-connection-table
+RuntimeDirectoryPreserve=yes
 TimeoutStartSec=30s
 
 # Decided by atomos, not by the service (§12).

@@ -84,6 +84,13 @@ pub enum Included<'t> {
     /// Declarations of the table that includes it, its text: sets, limits,
     /// counters, timeouts.
     Declarations(&'t str),
+    /// Limits, and redefinitions of the table's variables to them, each to
+    /// a limit of the kind of the one the variable named -- over its rate
+    /// or within it -- and nothing else, its text: a file a program writes
+    /// at start or leaves unwritten, which changes no fate either way, as
+    /// the evaluation reads a limit by its kind alone. Anything else is
+    /// refused ([`Unmodelled::Redefinition`]).
+    Redefinitions(&'t str),
     /// Elements of the named sets of the table and nothing else, which it
     /// fills at run time.
     Elements(Vec<String>),
@@ -139,12 +146,25 @@ pub enum Unmodelled {
         #[source]
         source: rules::Error,
     },
-    /// A set or a limit a rule names that its table does not declare.
+    /// An included file of [`Included::Redefinitions`] that holds more
+    /// than a limit's redefinition to one of its kind.
+    #[error(
+        "{path}, which the ruleset includes, may redefine a limit only to one of its kind, and \
+         holds {what}"
+    )]
+    Redefinition {
+        /// Its path.
+        path: String,
+        /// What it holds besides.
+        what: String,
+    },
+    /// A set, a limit or a variable a rule names that its table does not
+    /// declare.
     #[error("line {line}: the {what} {name}, which the table does not declare")]
     Undeclared {
         /// The rule's line.
         line: usize,
-        /// `set` or `limit`.
+        /// `set`, `limit` or `variable`.
         what: &'static str,
         /// Its name.
         name: String,
@@ -251,7 +271,7 @@ pub struct Trail {
 
 /// A ruleset made ready to evaluate: its tables, with what they include,
 /// its base chains by hook and the space its literals cut.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Evaluation {
     tables: Vec<Table>,
     /// The sets filled by the ruleset alone, by table and name, with
@@ -302,7 +322,7 @@ impl Evaluation {
         for include in &ruleset.includes {
             match said(&include.path, include.line)? {
                 Included::Elements(sets) => filled.extend(sets.iter().cloned()),
-                Included::Declarations(_) => {
+                Included::Declarations(_) | Included::Redefinitions(_) => {
                     return Err(Unmodelled::Construct {
                         line: include.line,
                         what: format!("declarations included outside a table, {}", include.path),
@@ -336,9 +356,11 @@ impl Evaluation {
                             }
                         })?;
                     }
+                    Included::Redefinitions(text) => redefined(text, &include.path, table)?,
                     Included::Elements(sets) => filled.extend(sets.iter().cloned()),
                 }
             }
+            resolved(table)?;
         }
         let mut evaluation = Self {
             fixed: BTreeMap::new(),
@@ -354,6 +376,7 @@ impl Evaluation {
         evaluation.hooked()?;
         evaluation.checked(&filled)?;
         evaluation.bound(bounded, &filled)?;
+        evaluation.reduced();
         let mut cut = boundaries.clone();
         evaluation.literals(&mut cut);
         cut.intervals.extend([
@@ -367,6 +390,32 @@ impl Evaluation {
         );
         evaluation.space = Space::new(&cut);
         Ok(evaluation)
+    }
+
+    /// Each rule's named limit as the evaluation reads it, by its kind
+    /// alone -- an anonymous limit over its rate or within it -- and the
+    /// tables' limits and variables gone with their names: no fate turns
+    /// on a limit's name or rate, so a file of [`Included::Redefinitions`]
+    /// leaves the evaluation as it was without it.
+    fn reduced(&mut self) {
+        for table in &mut self.tables {
+            let limits = std::mem::take(&mut table.limits);
+            table.variables.clear();
+            for term in table
+                .chains
+                .iter_mut()
+                .flat_map(|chain| chain.rules.iter_mut())
+                .flat_map(|rule| rule.terms.iter_mut())
+            {
+                if let Term::Match(Match::NamedLimit(name)) = term {
+                    let over = limits
+                        .iter()
+                        .find(|limit| &limit.name == name)
+                        .is_some_and(|limit| limit.over);
+                    *term = Term::Match(Match::Limit { over });
+                }
+            }
+        }
     }
 
     /// The space the evaluation's classes are cut in.
@@ -1265,17 +1314,24 @@ impl Evaluation {
             Match::Source { negated, .. } => {
                 vec![self.points(Dimension::Source, &[0], *negated)?]
             }
-            Match::ReversePathMissing { strict } => {
-                let points: &[u128] = if *strict {
-                    &[reverse_path::LOOSE, reverse_path::NONE]
-                } else {
-                    &[reverse_path::NONE]
-                };
-                vec![self.points(Dimension::ReversePath, points, false)?]
-            }
+            Match::ReversePathMissing { strict } => vec![self.reverse_path_missing(*strict)?],
             Match::Update { key, .. } => vec![self.implied(everything, *key)?],
-            Match::Limit { .. } | Match::NamedLimit(_) | Match::Carried { .. } => vec![everything],
+            Match::Limit { .. }
+            | Match::NamedLimit(_)
+            | Match::LimitOf(_)
+            | Match::Carried { .. } => vec![everything],
         })
+    }
+
+    /// The packets a test of no reverse path holds for: those of none, and
+    /// where it is `strict`, those of a loose one as well.
+    fn reverse_path_missing(&self, strict: bool) -> Result<Class, Inconsistent> {
+        let points: &[u128] = if strict {
+            &[reverse_path::LOOSE, reverse_path::NONE]
+        } else {
+            &[reverse_path::NONE]
+        };
+        self.points(Dimension::ReversePath, points, false)
     }
 
     /// The packets a test holds for whatever run time holds, where it asks
@@ -1412,15 +1468,9 @@ impl Evaluation {
             Match::Update { meter, .. } => {
                 loaded(!matches!(meter, Some(Meter::RateOver | Meter::CountOver)))
             }
+            // A named limit is one of these by now, of its kind
+            // ([`Self::reduced`]).
             Match::Limit { over } => loaded(!*over),
-            Match::NamedLimit(name) => {
-                let over = self.tables[table]
-                    .limits
-                    .iter()
-                    .find(|limit| &limit.name == name)
-                    .is_some_and(|limit| limit.over);
-                loaded(!over)
-            }
             // What a packet carries is no field of the space and no load:
             // under either load both answers are followed.
             Match::Carried { .. } => Decided::Asked(Assumption::Carried {
@@ -1729,6 +1779,99 @@ fn checked_term(
             return Err(construct("a source's kind other than local"));
         }
         _ => {}
+    }
+    Ok(())
+}
+
+/// `table` with `text` read into it, the file of
+/// [`Included::Redefinitions`] at `path`: refused where it holds more than
+/// limits and redefinitions of the table's variables to them, each to a
+/// limit of the kind of the one the variable named.
+fn redefined(text: &str, path: &str, table: &mut Table) -> Result<(), Unmodelled> {
+    let mut read = table.clone();
+    rules::declarations(text, &mut read).map_err(|source| Unmodelled::Included {
+        path: path.to_owned(),
+        source,
+    })?;
+    let refused = |what: String| Unmodelled::Redefinition {
+        path: path.to_owned(),
+        what,
+    };
+    if read.sets != table.sets
+        || read.counters != table.counters
+        || read.timeouts != table.timeouts
+        || read.includes != table.includes
+        || read.chains != table.chains
+    {
+        return Err(refused("a set, a counter or a timeout".to_owned()));
+    }
+    let kind = |of: &Table, name: &str| {
+        of.limits
+            .iter()
+            .find(|limit| limit.name == name)
+            .map(|limit| limit.over)
+    };
+    let mut named = BTreeSet::new();
+    for (variable, limit) in &read.variables {
+        let Some(before) = table.variables.get(variable) else {
+            return Err(refused(format!(
+                "the variable {variable}, which the table does not define"
+            )));
+        };
+        if before == limit {
+            continue;
+        }
+        let Some(over) = kind(&read, limit) else {
+            return Err(refused(format!(
+                "${variable} redefined to {limit}, a limit the table does not declare"
+            )));
+        };
+        if kind(table, before) != Some(over) {
+            return Err(refused(format!(
+                "${variable} redefined to {limit}, a limit of another kind than {before}"
+            )));
+        }
+        named.insert(limit.as_str());
+    }
+    if let Some(limit) = read
+        .limits
+        .iter()
+        .find(|limit| !table.limits.contains(limit) && !named.contains(limit.name.as_str()))
+    {
+        return Err(refused(format!(
+            "the limit {}, which no redefinition names",
+            limit.name
+        )));
+    }
+    *table = read;
+    Ok(())
+}
+
+/// `table`'s limits a variable names, `limit name $x`, as the limit the
+/// variable names once the table and every file it includes are read: the
+/// reader refuses a variable or an include after a chain, so that the last
+/// value is the one nftables binds each rule's reference to.
+fn resolved(table: &mut Table) -> Result<(), Unmodelled> {
+    let variables = table.variables.clone();
+    for rule in table
+        .chains
+        .iter_mut()
+        .flat_map(|chain| chain.rules.iter_mut())
+    {
+        let line = rule.line;
+        for term in &mut rule.terms {
+            if let Term::Match(Match::LimitOf(variable)) = term {
+                let name =
+                    variables
+                        .get(variable.as_str())
+                        .ok_or_else(|| Unmodelled::Undeclared {
+                            line,
+                            what: "variable",
+                            name: variable.clone(),
+                        })?;
+                *term = Term::Match(Match::NamedLimit(name.clone()));
+            }
+        }
     }
     Ok(())
 }

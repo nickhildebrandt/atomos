@@ -7,8 +7,11 @@
 //! behind looks exactly like one that did not.
 
 mod common;
+// What dpkg and openssh-server's script leave, as the sandbox installs
+// the package.
+#[path = "ssh/packaging.rs"]
+mod packaging;
 
-use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use atomos_engine::plan::{self, Auxiliary};
@@ -36,13 +39,6 @@ struct OpensshPackaging {
     asked: Mutex<Vec<String>>,
     scripts: bool,
 }
-
-/// The units openssh-server ships whose starting the `ssh` module decides,
-/// each with the target its script enables it for.
-const PACKAGED_UNITS: [(&str, &str); 2] = [
-    ("ssh.service", "multi-user.target"),
-    ("sshd-keygen.service", "multi-user.target"),
-];
 
 impl Sandbox for OpensshPackaging {
     fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
@@ -85,7 +81,7 @@ impl Sandbox for OpensshPackaging {
             );
         }
         if installing_ssh && self.scripts {
-            debians_scripts(image, &mut entries);
+            packaging::debians_scripts(image, &mut entries);
         }
         image
             .undergo(&[], entries.into_iter().collect())
@@ -95,55 +91,6 @@ impl Sandbox for OpensshPackaging {
 
     fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
         Some(&common::sandboxes::StandIn)
-    }
-}
-
-/// What dpkg and openssh-server's script leave in `entries`, of `image`: the
-/// package installed, the units it ships listed as its, and each of
-/// [`PACKAGED_UNITS`] enabled for the target its `[Install]` section names.
-fn debians_scripts(image: &Rootfs, entries: &mut BTreeMap<String, Entry>) {
-    use std::fmt::Write as _;
-    let mut put = |path: &str, entry: Entry| {
-        let mut parent = std::path::Path::new(path).parent();
-        while let Some(directory) = parent.filter(|directory| !directory.as_os_str().is_empty()) {
-            entries
-                .entry(directory.display().to_string())
-                .or_insert_with(|| Entry::directory(0o755));
-            parent = directory.parent();
-        }
-        entries.insert(path.to_owned(), entry);
-    };
-    let status = format!(
-        "{}\nPackage: openssh-server\nStatus: install ok installed\nVersion: 1:10.0p1-7\n",
-        String::from_utf8_lossy(image.read("/var/lib/dpkg/status").unwrap_or_default())
-    );
-    put("var/lib/dpkg/status", Entry::file(status, 0o644));
-    let listed = PACKAGED_UNITS
-        .iter()
-        .fold(String::new(), |mut listed, (unit, _)| {
-            let _ = writeln!(listed, "/usr/lib/systemd/system/{unit}");
-            listed
-        });
-    put(
-        "var/lib/dpkg/info/openssh-server.list",
-        Entry::file(listed, 0o644),
-    );
-    for (unit, target) in PACKAGED_UNITS {
-        let link = format!("etc/systemd/system/{target}.wants/{unit}");
-        put(
-            &format!("usr/lib/systemd/system/{unit}"),
-            Entry::file(
-                format!("[Service]\nExecStart=/usr/bin/true\n\n[Install]\nWantedBy={target}\n"),
-                0o644,
-            ),
-        );
-        put(
-            &link,
-            Entry {
-                content: Content::Symlink(format!("/usr/lib/systemd/system/{unit}")),
-                ..Entry::file("", 0o777)
-            },
-        );
     }
 }
 
@@ -501,17 +448,14 @@ fn the_unit_that_makes_the_keys_asks_about_the_keys() {
     // The first boot is not asked: the drop-in replaces the unit's conditions
     // whole, which the unit module's own oracle shows systemd doing.
     assert!(!written.contains("ConditionFirstBoot"), "{written}");
+    // Whether the one key is where a start makes it, under /run: the
+    // packaged unit's other two ask whether /etc/ssh may be written, which
+    // a start never writes (STD-STRUCT-27).
     assert!(
-        written.contains("\nConditionPathExists=!/etc/ssh/ssh_host_ed25519_key\n"),
+        written.contains("\nConditionPathExists=!/run/atomos-ssh-host-key/ssh_host_ed25519_key\n"),
         "{written}"
     );
-    // The packaged unit's other two are asked again rather than lost.
-    for kept in [
-        "\nConditionPathIsReadWrite=/etc/ssh\n",
-        "\nConditionPathIsSymbolicLink=!/etc/ssh\n",
-    ] {
-        assert!(written.contains(kept), "{kept:?} was lost: {written}");
-    }
+    assert!(!written.contains("/etc/ssh"), "{written}");
 }
 
 /// Verifies: REQ-SEC-16. Technique: partition. Oracle: specification.
@@ -867,7 +811,7 @@ fn a_machine_makes_one_host_key_and_it_is_ed25519() {
         assert!(
             made.contains(
                 "\nExecStart=\nExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N \"\" \
-                 -f /etc/ssh/ssh_host_ed25519_key\n"
+                 -f /run/atomos-ssh-host-key/ssh_host_ed25519_key\n"
             ),
             "the packaged command is replaced, not added to: {made}"
         );
@@ -882,16 +826,20 @@ fn a_machine_makes_one_host_key_and_it_is_ed25519() {
 
 #[test]
 fn the_unit_that_makes_the_key_runs_under_the_baseline() {
-    // Debian's unit runs as root and confines nothing. It makes a key in
-    // /etc/ssh and, where the machine keeps it, hands it over a local socket:
-    // that, and no capability, under the baseline every unit of atomos's
-    // carries -- whether the machine keeps the key or not.
+    // Debian's unit runs as root and confines nothing. It makes a key in a
+    // directory of root's alone under /run, which systemd makes it, and,
+    // where the machine keeps it, hands it over a local socket: that, and no
+    // capability, under the baseline every unit of atomos's carries --
+    // whether the machine keeps the key or not -- and nothing of the image's
+    // written.
     for source in [GRANTED.to_owned(), keeping()] {
         let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
         let confined = text(&image, CONFINED);
         for line in [
             "\nProtectSystem=strict\n",
-            "\nReadWritePaths=/etc/ssh\n",
+            "\nReadWritePaths=\nDeviceAllow=",
+            "\nRuntimeDirectory=atomos-ssh-host-key\nRuntimeDirectoryPreserve=yes\n\
+             RuntimeDirectoryMode=0700\n",
             "\nRestrictAddressFamilies=AF_UNIX\n",
             "\nCapabilityBoundingSet=\nCapabilityBoundingSet=\n",
             "\nPrivateDevices=yes\n",
@@ -905,10 +853,10 @@ fn the_unit_that_makes_the_key_runs_under_the_baseline() {
 #[test]
 fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
     // No pool, so no vault keeps the key (Q-114): it is sealed to the TPM and
-    // kept on the ESP (decision 0065). Opened into /etc/ssh before
+    // kept on the ESP (decision 0065). Opened under /run before
     // sysinit.target at every boot that finds it sealed, or made there by
-    // Debian's unit and sealed once made; the agent is given it from
-    // /etc/ssh, and nothing hands it to the keyring.
+    // Debian's unit and sealed once made; the agent is given it from there,
+    // and nothing hands it to the keyring.
     let sandbox = OpensshPackaging::default();
     let image = common::build_on(PROJECT, GRANTED, &sandbox);
     assert!(!image.exists(TABLE));
@@ -920,7 +868,7 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
     }
     let agent = text(&image, AGENT);
     for line in [
-        "\nLoadCredential=ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key\n",
+        "\nLoadCredential=ssh_host_ed25519_key:/run/atomos-ssh-host-key/ssh_host_ed25519_key\n",
         "\nAfter=sshd-keygen.service atomos-ssh-host-key-seal.service\n",
     ] {
         assert!(agent.contains(line), "{line:?}: {agent}");
@@ -971,14 +919,13 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
         "\nRemainAfterExit=yes\n",
         "\nExecStart=/usr/bin/systemd-creds decrypt --name=ssh_host_ed25519_key \
          --tpm2-signature=/run/systemd/tpm2-pcr-signature.json /run/atomos-init/ssh-host-key.tpm \
-         /etc/ssh/ssh_host_ed25519_key.opened\n",
-        "\nExecStartPost=/usr/bin/mv -T /etc/ssh/ssh_host_ed25519_key.opened \
-         /etc/ssh/ssh_host_ed25519_key\n",
+         /run/atomos-ssh-host-key/ssh_host_ed25519_key.opened\n",
+        "\nExecStartPost=/usr/bin/mv -T /run/atomos-ssh-host-key/ssh_host_ed25519_key.opened \
+         /run/atomos-ssh-host-key/ssh_host_ed25519_key\n",
         // Then said whether the key is in place: where it is not, that this
         // start offers no SSH and the next step (roadmap M4.281).
-        "\nExecStopPost=/usr/bin/rm -f /etc/ssh/ssh_host_ed25519_key.opened\n\
+        "\nExecStopPost=/usr/bin/rm -f /run/atomos-ssh-host-key/ssh_host_ed25519_key.opened\n\
          ExecStopPost=/usr/lib/atomos/atomos-init host-key-opened\n",
-        "\nReadWritePaths=/etc/ssh\n",
         "\nWantedBy=sysinit.target\n",
     ] {
         assert!(open.contains(line), "{line:?}: {open}");
@@ -1007,7 +954,27 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
         ] {
             assert!(unit.contains(line), "{line:?}: {unit}");
         }
+        assert!(!unit.contains("/etc/ssh"), "{unit}");
     }
+    // The key's place under /run, root's alone, which systemd makes for the
+    // opening and keeps; nothing of the image's written. The sealing writes
+    // in it, where it takes the public half away once the key is sealed,
+    // and makes only its own sealing's directory, gone with it.
+    for line in [
+        "\nRuntimeDirectory=atomos-ssh-host-key\n",
+        "\nRuntimeDirectoryPreserve=yes\n",
+        "\nRuntimeDirectoryMode=0700\n",
+    ] {
+        assert!(open.contains(line), "{line:?}: {open}");
+    }
+    // The place each names is the claims': one name for the module and
+    // the claims that ask it.
+    assert!(
+        atomos_config::expectations::SSH_HOST_KEY_MADE.starts_with(&format!(
+            "{}/",
+            atomos_config::expectations::SSH_HOST_KEY_PLACE
+        ))
+    );
 }
 
 #[test]
@@ -1069,13 +1036,14 @@ fn a_key_made_at_this_boot_is_sealed_by_atomos_init_in_one_process_and_the_barri
         "\nAfter=sshd-keygen.service tpm2.target atomos-ssh-host-key-directory.service\n",
         // Its directory made first, by a unit that writes nothing else.
         "\nRequires=atomos-ssh-host-key-directory.service\n",
-        "\nConditionPathExists=/etc/ssh/ssh_host_ed25519_key.pub\n",
+        "\nConditionPathExists=/run/atomos-ssh-host-key/ssh_host_ed25519_key.pub\n",
         "\nConditionPathExists=/run/atomos-init/ssh-host-key-to-make\n",
         "\nType=oneshot\n",
         "\nRemainAfterExit=yes\n",
         "\nRuntimeDirectory=atomos-ssh-host-key-seal\n",
-        // Its own directory of the ESP alone, never the machine ID beside it.
-        "\nReadWritePaths=/etc/ssh /efi/EFI/ATOMOS/ssh\n",
+        // The key's place, and its own directory of the ESP alone, never the
+        // machine ID beside it.
+        "\nReadWritePaths=/run/atomos-ssh-host-key /efi/EFI/ATOMOS/ssh\n",
         "\nWantedBy=ssh.service\n",
     ] {
         assert!(seal.contains(line), "{line:?}: {seal}");
@@ -1093,7 +1061,7 @@ fn a_key_made_at_this_boot_is_sealed_by_atomos_init_in_one_process_and_the_barri
             "/usr/bin/systemd-creds encrypt --name=ssh_host_ed25519_key \
              --with-key=tpm2-with-public-key \
              --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem --tpm2-public-key-pcrs=11 \
-             --tpm2-pcrs=7+12 /etc/ssh/ssh_host_ed25519_key \
+             --tpm2-pcrs=7+12 /run/atomos-ssh-host-key/ssh_host_ed25519_key \
              /run/atomos-ssh-host-key-seal/host.tpm"
                 .to_owned(),
         ]
@@ -1155,7 +1123,7 @@ fn the_sealing_unit_s_words_and_places_are_atomos_init_s_and_its_claims_say() {
     // the opening puts in place.
     assert_eq!(
         atomos_init::sealing::Places::running().key(),
-        std::path::Path::new("/etc/ssh/ssh_host_ed25519_key")
+        std::path::Path::new(atomos_config::expectations::SSH_HOST_KEY_MADE)
     );
     assert_eq!(
         atomos_init::sealing::SEALED_NOW,
@@ -1204,7 +1172,7 @@ fn the_sealing_unit_s_words_and_places_are_atomos_init_s_and_its_claims_say() {
     );
     assert_eq!(
         places.public.display().to_string(),
-        "/etc/ssh/ssh_host_ed25519_key.pub"
+        format!("{}.pub", atomos_config::expectations::SSH_HOST_KEY_MADE)
     );
     // The record beside the sealed key, in its directory: written by the
     // one unit that writes there.
@@ -1273,7 +1241,8 @@ fn a_machine_whose_esp_keeps_a_sealed_key_never_makes_or_seals_a_new_one() {
     for unit in [&keygen, &seal] {
         assert!(unit.contains(&format!("\n{condition}\n")), "{unit}");
     }
-    let made = "/etc/ssh/ssh_host_ed25519_key.pub";
+    let made = format!("{}.pub", atomos_config::expectations::SSH_HOST_KEY_MADE);
+    let made = made.as_str();
     let handed = atomos_config::expectations::SSH_HOST_KEY_HANDED;
     let refused = atomos_config::expectations::SSH_HOST_KEY_REFUSED;
     // A first start: no sealed key on the ESP, a key made, then sealed.
@@ -1354,7 +1323,8 @@ const DIRECTORY: &str = "/etc/systemd/system/atomos-ssh-host-key-directory.servi
 #[test]
 fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
     // The first boot makes it and hands it to the keyring, which keeps it on the
-    // pool and takes it from /etc/ssh; every boot after finds it held and
+    // pool and takes it from where it was made; every boot after finds it
+    // held and
     // makes none.
     let sandbox = OpensshPackaging::default();
     let image = common::build_on(PROJECT, &keeping(), &sandbox);
@@ -1377,7 +1347,7 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
         "made once, never while the vault holds one: {asked}"
     );
     assert!(
-        asked.contains("\nConditionPathExists=!/etc/ssh/ssh_host_ed25519_key\n"),
+        asked.contains("\nConditionPathExists=!/run/atomos-ssh-host-key/ssh_host_ed25519_key\n"),
         "{asked}"
     );
     // Asked only once the vault opened and the keyring has said what it
@@ -1396,11 +1366,11 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
     );
 
     // And handed to the keyring by the unit that made it, once made: the keyring
-    // keeps it, written to the pool, and takes it from /etc/ssh.
+    // keeps it, written to the pool, and takes it from where it was made.
     assert!(
         made.contains(
             "\nExecStartPost=/usr/lib/atomos/atomos-keyring keep ssh_host_ed25519_key \
-             /etc/ssh/ssh_host_ed25519_key\n"
+             /run/atomos-ssh-host-key/ssh_host_ed25519_key\n"
         ),
         "{made}"
     );
@@ -1632,7 +1602,7 @@ fn no_unit_given_the_host_key_is_root_able_to_ask_the_keyring_for_it_again() {
 fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
     // Whether the key is kept is in the server step's inputs: a machine
     // given a pool must not be served the server a machine without one was
-    // built with, whose agent reads its key from /etc/ssh (§13).
+    // built with, whose agent reads its key from /run (§13).
     let registry = atomos_modules::registry().expect("it registers");
     let keys = |source: &str| {
         let config = common::on(PROJECT, source);
@@ -2539,8 +2509,8 @@ fn systemd_analyze_scores_the_host_key_agent_at_the_ceiling_it_says() {
 
 /// Verifies: REQ-SEC-152, STD-SEC-32. Requirement: each unit of the sealed
 /// host key -- root, with the TPM alone of the devices or none, no socket,
-/// no capability and nothing written but `/etc/ssh`, the sealed key's
-/// directory, or the ESP's directory of atomos's to make it -- is scored at
+/// no capability and nothing written but the key's directory under
+/// `/run`, the sealed key's directory, or the ESP's directory of atomos's to make it -- is scored at
 /// the ceiling it says, and not a tenth under it. Technique: boundary
 /// values at the ceiling each unit says. Oracle: `systemd-analyze security
 /// --offline`, systemd 257's own assessment.

@@ -97,7 +97,7 @@ pub const RUNTIME_DIRECTORY: &str = "atomos-ssh-host-key-seal";
 pub const SEALED_NOW: &str = "/run/atomos-ssh-host-key-seal/host.tpm";
 
 /// The public half Debian's `sshd-keygen` writes beside a key it made.
-pub const PUBLIC: &str = "/etc/ssh/ssh_host_ed25519_key.pub";
+pub const PUBLIC: &str = "/run/atomos-ssh-host-key/ssh_host_ed25519_key.pub";
 
 /// The unit that seals a key made at the installation's first start, as
 /// the ssh module writes it into an image whose vault keeps no host key,
@@ -142,7 +142,7 @@ pub struct Places {
 }
 
 impl Places {
-    /// The host key in `/etc/ssh` whose public half is [`Places::public`]:
+    /// The host key under `/run` whose public half is [`Places::public`]:
     /// where an opened key, and one Debian's unit made, lies.
     #[must_use]
     pub fn key(&self) -> PathBuf {
@@ -814,9 +814,9 @@ pub fn keep(places: &Places) -> Result<Kept, Failure> {
 }
 
 /// What a start did with the sealed host key PID 1 handed on, as the
-/// unit that opened it says once it stopped: opened into `/etc/ssh` -- the
-/// key there without the public half Debian's unit writes beside one it
-/// makes -- or not.
+/// unit that opened it says once it stopped: opened into its place under
+/// `/run` -- the key there without the public half Debian's unit writes
+/// beside one it makes -- or not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Opening {
     /// The key is in place: the machine serves it.
