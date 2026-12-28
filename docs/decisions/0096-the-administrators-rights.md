@@ -208,7 +208,13 @@ Where each enforcement point reads the list is drawn in the manual's
   block and notification protect instead.
 - **Rights in Identity, the list derived from it.** Refused: Identity is one
   more service that, compromised, would grant; it shows the list and revokes
-  on disable, and never grants (Q-392, amended).
+  on disable, and never grants (Q-392, amended). *Changed 2026-12-28*
+  (adminidentity; the owner, D-20261227-1526-31 and D-20261228-0305-4): who
+  is an administrator follows groups, from Identity where the plane runs it
+  and from the project's file without it; a membership in Identity is a
+  proposal that takes effect only once an administrator who holds `full`
+  has signed it, so Identity alone still grants nothing and the signed list
+  stays the one every enforcement point reads (roadmap M18.26, M18.57).
 - **Per-scope vault compartments now.** Deferred: no scoped right needs a
   secret yet. The first that does -- `enrol`'s enrolment secret, the CA's key
   -- brings a recipient group per distinct scope, each its own data key
