@@ -357,6 +357,8 @@ impl Running {
 /// A run under way.
 struct Runner<'a> {
     run: &'a Run,
+    /// The display the run says what it does through, its caller's.
+    output: &'a Output,
     broker: Broker,
     events: Receiver<Event>,
     sender: Sender<Event>,
@@ -376,18 +378,23 @@ struct Runner<'a> {
     most: usize,
 }
 
-/// `tests` run as `run` says, each admitted by `estimate`: the most that
-/// ran at once.
+/// `tests` run as `run` says, each admitted by `estimate`, what the run
+/// does said through `output`: the most that ran at once.
 ///
 /// # Errors
 ///
 /// Where the room could not be read, the broker could not listen, a test's
 /// end could not be waited for or how it came out not written, or the run
 /// was ended by a signal.
-pub fn run(run: &Run, tests: Vec<Test>, estimate: impl Fn(&str) -> u64) -> Result<usize, Error> {
+pub fn run(
+    run: &Run,
+    tests: Vec<Test>,
+    estimate: impl Fn(&str) -> u64,
+    output: &Output,
+) -> Result<usize, Error> {
     let reading = run.host.read().map_err(Error::Room)?;
     let (room, said) = run.host.room(&reading);
-    Output::new(false).note(&said_room(room, said));
+    output.note(&said_room(room, said));
     let (sender, events) = mpsc::channel();
     let broker = Broker::listening(run.sockets.as_deref(), sender.clone())
         .map_err(|source| Error::Broker { source })?;
@@ -400,6 +407,7 @@ pub fn run(run: &Run, tests: Vec<Test>, estimate: impl Fn(&str) -> u64) -> Resul
         .collect();
     let mut runner = Runner {
         run,
+        output,
         broker,
         events,
         sender,
@@ -645,7 +653,7 @@ impl Runner<'_> {
         self.looked_at = now;
         let others = self.ledger.waits_on_others();
         if others && !self.others {
-            Output::new(false).note(&format!(
+            self.output.note(&format!(
                 "every running test waits for memory that only other runs hold -- the host's \
                  free memory, or what a control group shared with them has left -- and none of \
                  this run's ends to free it: the wait counts against each test's deadline \
@@ -695,10 +703,10 @@ impl Runner<'_> {
             (peak, reserved) => peak.unwrap_or(0).max(reserved).to_string(),
         };
         if let Some(emptied) = emptied {
-            Output::new(false).error(&format!("{}: {emptied}", running.name));
+            self.output.error(&format!("{}: {emptied}", running.name));
         }
         if let Some(groups) = &running.groups {
-            killed(self.run, &running.name, groups)?;
+            killed(self.run, &running.name, groups, self.output)?;
         }
         let done = format!(
             "{status} {:.3} {peak} {:.3}\n",
@@ -713,7 +721,7 @@ impl Runner<'_> {
                 .join(self.run.binary.file_name().unwrap_or_default())
                 .join(&running.name);
             if let Err(error) = kept_in(&kept, &self.run.results, &running.name, &done) {
-                Output::new(false).error(&format!(
+                self.output.error(&format!(
                     "what {} said could not be kept in {}: {}",
                     running.name,
                     kept.display(),
@@ -775,18 +783,18 @@ fn within(bounding: Option<(&Path, u64)>) -> String {
 }
 
 /// What the kernel's out-of-memory killer killed of `test`'s in its
-/// `groups`, said after what the test said (`<results>/<test>.log`) and on
-/// the stage's standard error: where the run's bound is reached the kernel
+/// `groups`, said after what the test said (`<results>/<test>.log`) and
+/// through `output`, the stage's display: where the run's bound is reached the kernel
 /// kills in the run's own groups, and a machine killed so ends without a
 /// word, which its test reads as a machine that stopped answering. A count
-/// that cannot be read is said on the stage's standard error.
-fn killed(run: &Run, test: &str, groups: &[PathBuf; 2]) -> Result<(), Error> {
+/// that cannot be read is said through `output`.
+fn killed(run: &Run, test: &str, groups: &[PathBuf; 2], output: &Output) -> Result<(), Error> {
     let mut killed = 0;
     for group in groups {
         match control_groups::killed_for_memory(group) {
             Ok(count) => killed += count,
             Err(error) => {
-                Output::new(false).error(&format!(
+                output.error(&format!(
                     "{test}: whether the kernel killed any of its processes for want of memory \
                      is not known: {}",
                     atomos_error::said(&error)
@@ -813,7 +821,7 @@ fn killed(run: &Run, test: &str, groups: &[PathBuf; 2]) -> Result<(), Error> {
             writeln!(file, "{sentence}")
         })
         .map_err(|source| Error::Unwritten(test.to_owned(), log, source))?;
-    Output::new(false).error(&format!("{test}: {sentence}"));
+    output.error(&format!("{test}: {sentence}"));
     Ok(())
 }
 
@@ -858,8 +866,7 @@ pub const USAGE: &str = "acceptance takes <memory> <tier> <jobs> <scope|-> <dire
 /// ([`run`]) in the room this process's own control group and the host
 /// leave ([`room`]), each estimated by the history of what it held in
 /// `<memory>` ([`needs`]); answers the most that ran at once.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let (asked, ignored) = match words.as_slice() {
         [asked @ .., "--ignored"] => (asked, true),
@@ -918,9 +925,9 @@ pub fn main(arguments: &[String]) -> ExitCode {
             placed: placed(|name| std::env::var_os(name)),
         });
     let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
-    match run.and_then(|run| self::run(&run, tests, |test| needs(&fields, tier, test))) {
+    match run.and_then(|run| self::run(&run, tests, |test| needs(&fields, tier, test), output)) {
         Ok(most) => {
-            atomos_output::answer(&format!("{most}\n"));
+            output.answer(&format!("{most}\n"));
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -962,6 +969,8 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
+
+    use atomos_output::Output;
 
     use super::broker::{Broker, Event};
     use super::ledger::Ledger;
@@ -1190,6 +1199,7 @@ mod tests {
             &run_of,
             vec![named("measured"), named("unmade"), named("spared")],
             |_| 1,
+            &Output::kept(false).0,
         )
         .expect("ran");
         assert_eq!(most, 3);
@@ -1259,7 +1269,8 @@ mod tests {
         let scope = here.join("scope");
         emptied(&scope, "gone", 1);
         let run_of = asked(here, &binary, Some(&scope), &driver);
-        let error = run(&run_of, vec![named("gone")], |_| 1).expect_err("unsaid");
+        let error =
+            run(&run_of, vec![named("gone")], |_| 1, &Output::kept(false).0).expect_err("unsaid");
         assert!(
             matches!(&error, Error::Unwritten(test, log, _)
                 if test == "gone" && *log == here.join("gone.log")),
@@ -1355,7 +1366,13 @@ mod tests {
             ],
             ..asked(here, &binary, None, &binary)
         };
-        run(&run_of, vec![named("fails"), named("passes")], |_| 1).expect("ran");
+        run(
+            &run_of,
+            vec![named("fails"), named("passes")],
+            |_| 1,
+            &Output::kept(false).0,
+        )
+        .expect("ran");
         let kept = records.join("qemu-0123/fails");
         assert_eq!(
             std::fs::read_to_string(kept.join("output.log")).expect("kept"),
@@ -1384,7 +1401,8 @@ mod tests {
             placed: vec![(crate::run::RECORDS_VARIABLE, file.clone().into_os_string())],
             ..run_of
         };
-        run(&unkept, vec![named("fails")], |_| 1).expect("ran all the same");
+        run(&unkept, vec![named("fails")], |_| 1, &Output::kept(false).0)
+            .expect("ran all the same");
         assert!(file.is_file());
         assert!(
             super::kept_in(&file.join("x"), here, "fails", "101 0 - 0\n").is_err(),
@@ -1402,7 +1420,10 @@ mod tests {
         let here = directory.path();
         let nowhere = here.join("no-such-program");
         let run_of = asked(here, &nowhere, None, &nowhere);
-        assert_eq!(run(&run_of, vec![named("a")], |_| 1).expect("ran"), 0);
+        assert_eq!(
+            run(&run_of, vec![named("a")], |_| 1, &Output::kept(false).0).expect("ran"),
+            0
+        );
         assert_eq!(
             std::fs::read_to_string(here.join("a.done")).expect("written"),
             format!("{UNSTARTED} 0 - 0\n")
@@ -1416,7 +1437,8 @@ mod tests {
             sockets: Some(here.join("gone")),
             ..run_of.clone()
         };
-        let error = run(&unlistened, vec![named("a")], |_| 1).expect_err("no socket");
+        let error = run(&unlistened, vec![named("a")], |_| 1, &Output::kept(false).0)
+            .expect_err("no socket");
         assert!(
             matches!(error, Error::Broker { .. }),
             "{}",
@@ -1427,7 +1449,8 @@ mod tests {
             results: here.join("gone"),
             ..run_of
         };
-        let error = run(&unwritable, vec![named("a")], |_| 1).expect_err("no results");
+        let error = run(&unwritable, vec![named("a")], |_| 1, &Output::kept(false).0)
+            .expect_err("no results");
         assert!(
             matches!(error, Error::Unwritten(..)),
             "{}",
@@ -1452,6 +1475,7 @@ mod tests {
         ledger.admit(1, 10);
         let mut runner = Runner {
             run: &run_of,
+            output: &Output::kept(false).0,
             broker: Broker::listening(Some(here), sender.clone()).expect("listening"),
             events,
             sender,
@@ -1517,6 +1541,7 @@ mod tests {
         ledger.admit(0, 10);
         let mut runner = Runner {
             run: &run_of,
+            output: &Output::kept(false).0,
             broker: Broker::listening(Some(here), sender.clone()).expect("listening"),
             events,
             sender,
@@ -1621,7 +1646,8 @@ mod tests {
             host: bounded,
             ..asked(here, here, None, here)
         };
-        let error = run(&run_of, vec![named("never")], |_| 1).expect_err("unread");
+        let error =
+            run(&run_of, vec![named("never")], |_| 1, &Output::kept(false).0).expect_err("unread");
         assert!(
             matches!(error, Error::Room(_)),
             "{}",
@@ -1641,6 +1667,7 @@ mod tests {
         let (sender, events) = std::sync::mpsc::channel();
         let mut runner = Runner {
             run: &run_of,
+            output: &Output::kept(false).0,
             broker: Broker::listening(Some(here), sender.clone()).expect("listening"),
             events,
             sender,

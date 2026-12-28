@@ -401,7 +401,6 @@ mod tests {
     //! and the array readable without its closing bracket (roadmap M15.49).
 
     use std::path::Path;
-    use std::sync::PoisonError;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Instant;
 
@@ -583,13 +582,7 @@ mod tests {
             .step("Collect the cache", || Ok::<_, ()>(()))
             .expect("ran");
         drop(route);
-        let said = String::from_utf8(
-            kept_too
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone(),
-        )
-        .expect("text");
+        let said = kept_too.status();
         assert_eq!(
             said.matches("the timeline could not be written on").count(),
             1,

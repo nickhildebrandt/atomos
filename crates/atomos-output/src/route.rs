@@ -494,19 +494,18 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex, PoisonError};
 
     use tracing::Level;
 
     use super::{Ended, Phase, Timing};
     use crate::board::Line;
     use crate::board::tests::screen;
-    use crate::{Output, Sink, Timed};
+    use crate::{Kept, Output, Sink, Timed};
 
     #[test]
     fn the_steps_finished_are_those_that_ended_in_the_route_s_order_with_their_times() {
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(false, false, false, &Sink::Kept(Arc::clone(&kept)));
+        let kept = Kept::new();
+        let output = Output::with(false, false, false, &Sink::Kept(kept.clone()));
         let route = output.route("Build gw");
         let step = Timed {
             phase: "step",
@@ -560,8 +559,8 @@ mod tests {
     fn what_a_step_does_now_is_a_line_of_its_own_under_it() {
         // Drawn, so that a running step has a line to stay short: the newest
         // logged line goes under it, and the step's own line keeps its name.
-        let kept = Arc::new(Mutex::new(Vec::new()));
-        let output = Output::with(false, true, false, &Sink::Kept(Arc::clone(&kept)));
+        let kept = Kept::new();
+        let output = Output::with(false, true, false, &Sink::Kept(kept.clone()));
         let route = output.route("Build gw");
         let step = route.add("Install packages: chromium");
         route.plan();
@@ -591,7 +590,7 @@ mod tests {
             board.line(doing),
             Some(Line::Doing("Unpacking chromium (140.0-1) ...".to_owned()))
         );
-        let shown = screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
+        let shown = screen(&kept.status.bytes());
         assert_eq!(
             shown.len(),
             3,
@@ -609,7 +608,7 @@ mod tests {
         ));
         assert_eq!((board.line(bar), board.line(doing)), (None, None));
         // What is left on the screen is the route's lines, and nothing drawn.
-        let shown = screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
+        let shown = screen(&kept.status.bytes());
         assert!(shown[0].starts_with("Build gw"), "{shown:?}");
         assert!(
             shown[1].starts_with(" \u{2713} [1/1] Install packages: chromium"),

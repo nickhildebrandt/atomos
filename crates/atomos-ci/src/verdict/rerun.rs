@@ -296,11 +296,10 @@ pub fn summary(test: &str, outcomes: &[bool]) -> String {
 }
 
 /// `cargo xtask rerun`.
-pub fn main(arguments: &[String]) -> ExitCode {
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     // The mask and the limit of descriptors every program of a run starts
     // with.
     crate::process::fixed_mask();
-    let output = Output::new(false);
     crate::process::fixed_descriptors();
     let asked = match read(arguments) {
         Ok(asked) => asked,
@@ -573,16 +572,19 @@ mod tests {
         )
         .expect("written");
         let path = run.path().display().to_string();
-        // Asked as the workspace's task is, through its one entry.
+        // Asked as the workspace's task is, through its one entry, what it
+        // says kept.
+        let (output, _kept) = atomos_output::Output::kept(false);
         let code = |words: &[&str]| {
             format!(
                 "{:?}",
-                crate::task::main(
+                crate::task::dispatch(
                     ["xtask", "rerun"]
                         .iter()
                         .chain(words)
                         .map(Into::into)
-                        .collect()
+                        .collect(),
+                    &output
                 )
             )
         };

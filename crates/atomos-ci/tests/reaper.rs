@@ -47,7 +47,7 @@ fn an_orphan_that_ends_while_the_driver_runs_is_reaped_at_once() {
         .args(["-c", DRIVER, "driver"])
         .arg(looks.to_string())
         .arg(directory.path());
-    let exit = reaping(&driver, &Output::new(false))
+    let exit = reaping(&driver, &Output::kept(false).0)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The driver's word: the orphan's entry went while it ran.
     assert_eq!(exit, Exit::Code(0));
