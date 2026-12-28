@@ -23,7 +23,7 @@
 //! `CommonMark` reads the page by the crate's one reader of Markdown -- a
 //! line `## Summary` in a code fence is none.
 //! Every YAML block of the module pages goes through the check step in the
-//! test suite (`crates/atomos-config/tests/documented.rs`), so an example
+//! test suite (`crates/atomos-config/tests/it/documented.rs`), so an example
 //! cannot go stale; that is the tests', not this rule's.
 
 use pulldown_cmark::HeadingLevel;
