@@ -152,7 +152,11 @@ week anew nor ends it early; until then the pin before it passes, saying
 the day it must have moved by, and from then the check fails until it has.
 A landing besides never lowers the pin below the stack's. A stable
 compiler refuses `#![feature(...)]` itself (E0554), so the pin is what
-keeps every unstable feature out.
+keeps every unstable feature out. How a new stable release is taken,
+step by step -- the candidate tried the night before, its manifest held
+to Rust's key, the snapshots, the pin's commit landed first and every
+line moved onto it -- is [the sources' runbook](docs/upkeep/sources.md)
+(decision 0412).
 
 ### The build machine
 
@@ -842,6 +846,11 @@ as the reference, ideally better, demonstrated by:
 
 "I could write this in an afternoon" is not an argument for writing it. "This
 crate is unmaintained and we would inherit its bugs anyway" is.
+
+A dependency taken is kept up from then on: its new versions, its
+advisories, an upstream gone quiet, each a dated item of the one watch and
+carried out as [the sources' runbook](docs/upkeep/sources.md) writes it
+(decision 0412).
 
 Every new direct dependency needs a paragraph in `docs/decisions/`: what it
 does, why this one, what the alternative was, and what it would cost to drop it
@@ -6041,7 +6050,11 @@ safety comment), its deadline 14 days after that or 2 where urgent; a
 version followed that is yanked, not the file recorded, or recorded with
 files not its own is urgent at once (decision 0125 §6, changed 2026-12-22
 and 2026-12-26). The same job says each crate of either lock whose newest
-release is past the intake's week.
+release is past the intake's week. What is done with such an item --
+the upstream's difference read through `ATTRIBUTION.md`'s `## Files`,
+each change taken or declined with its reason, the code
+re-optimised and tested whole -- is written step by step in [the
+sources' runbook](docs/upkeep/sources.md) (decision 0412).
 Of what rule 47 asks of adopted code beyond that: the full
 standard, the merge and the better standards are held by every check of
 this document and by review (decision 0279 §7), and each learned rule
@@ -8031,6 +8044,44 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     protocol's fuzz target as seeds. A peer the matrix gains brings its
     recording in the same block.
 
+### What a check is admitted for
+
+19. **A check is admitted for a class of faults, never for one slip**
+    ([decision 0412](docs/decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md)
+    point 10; the owner's D-20261227-1526-5, 2026-12-27 15:26: checks
+    professional and covering classes of faults, no gate for a single
+    slip; before it his words of 2026-09-25, `owner-register/words.jsonl:21`,
+    of 2026-12-22 04:45, `:1721`, and 05:29, `:1754`, registered as
+    D-20261222-1358). Every check -- a rule of `atomos-conformance`, a job
+    of the driver, a test that guards the tree, a gate of the pipeline --
+    is added only where it:
+    1. **names the fault class** it covers and the requirement or
+       decision it serves, in its documentation, so that a reader can
+       judge whether a fault is of it;
+    2. **is understandable and actionable**: its failure says what is
+       wrong, where, and what to do, in the words of the class, never only
+       that something matched;
+    3. **raises few false alarms**: a finding a person must set aside as
+       not useful is a defect of the check, mended at its cause (Google's
+       Tricorder keeps its checks below one in ten);
+    4. **prefers construction to scanning** (rule 17): a type, one shared
+       component, an owners row of `ci/owners.tsv`, a generated file; a
+       check that reads literal text names, for each spelling it reads,
+       why no construction reaches it -- data no type reaches: shell, YAML,
+       a unit's file -- and is a debt where one does;
+    5. **is generalised from an incident** before it is admitted: a check
+       born of one occurrence covers the class the occurrence belongs to
+       (rule 8; NIST SSDF RV.3.2 and RV.3.3), or it is not added and the
+       brief that met the occurrence names the construction;
+    6. **has breakers and passers**: a case for each kind of finding it
+       makes, and a case it passes, run with it.
+
+    A rule's class is said by what it tests, never by its own word alone:
+    a construction names the type, owners row or lint it tests. No rule is
+    exempt by its name. The pipeline's own refusals and working rules are
+    held to the same six points at the pipeline's intake (decision 0279
+    §7), outside this repository.
+
 **Enforcement:** review holds this section until its gates land, each in
 the CI's driver with its breakers: the traceability check (M0.131),
 on the registry's reader of the trace line (M0.2) and never a second
@@ -8044,7 +8095,9 @@ code to every region from llvm-cov's export; the mutation thresholds
 rule 15; M0.155 converts the absence checks rule 17 does not keep, and
 review holds rule 17 for new ones; rule 18 is held by review: until M0.2
 (01-standardsregistry), whose check finds a recording for each peer of a
-matrix (class T). The test-kinds table and the lint
+matrix (class T); rule 19 is held by review, until the registry checks
+what a rule says of its class (the block ruleclasses, decision 0412
+point 10). The test-kinds table and the lint
 stage's rule that holds it to the tree ("§7 test kinds") stay beside them. Where the gates and this section disagree, this section is the rule and
 the gates the debt.
 
@@ -8114,6 +8167,13 @@ the brain; §8a binds the manual.
   mark when its module is built. The manual's command reference is
   generated from the grammar, so every command has its page by
   construction (§8a).
+- **Every runbook its eleven sections** (C-DOCS-3, decision 0412): each
+  page of [the maintainers' part](docs/upkeep/README.md) but its index has
+  the sections Trigger, Roles, Before, Steps, Checks after, Automatic or a
+  person's, Undo, Records written, Signs of failure, Deadlines and
+  Examples as headings of level two, those and no others, in that order,
+  so that a maintainer finds the same thing in the same place on every
+  page and a kind added brings its page whole.
 - **Every command its examples** (C-DOCS-2, STD-DOC-10): every command
   people see, a group of commands included, has at least one example,
   declared once in `atomos_cli::examples` and derived into its `--help`,
@@ -8916,7 +8976,7 @@ than after a QEMU boot, and the tiers that run each:
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
-| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
+| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
@@ -9949,6 +10009,27 @@ design -- stage 3's outstanding checks -- must be allowed; and a test does not p
 what it lacks. And every cargo tool a stage runs is one `ci/host-setup.sh`
 installs at a version of its own (`check_host_tools`), so that a machine
 the script set up runs every stage.
+
+### Every part has its upkeep written
+
+Everything atomos must keep up is a part of one of seven kinds -- a
+source, an interface, a credential, a departure, a release, a platform, a
+service -- and each kind has one runbook in [the maintainers'
+part](docs/upkeep/README.md), with the same eleven sections, the `docs`
+stage holding their order (C-DOCS-3; [decision
+0412](docs/decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md)).
+A dated row of the lists below is a departure, kept up as [the
+departures' runbook](docs/upkeep/departures.md) says, and a release is
+made and kept as [the releases' runbook](docs/upkeep/releases.md) says.
+**A block that adds a part adds its record**: what it brings that atomos
+must keep up -- a recipe, a crate, a data set, a key, a dated row, a
+promise of the command line or the configuration, a hardware family, a
+service the project rents -- carries its record beside it in the form its
+kind's file holds today (a recipe's `watch:`, a crate's
+`[package.metadata.atomos.origin]`, a list's `until:` with its `row:` or
+`granted:`), and once the register lands (the block upkeepregister) in
+the form the register reads; a block that adds a kind adds its runbook
+first.
 
 ### Lists of data and lists of exceptions (C-LISTS-1, C-LISTS-2)
 

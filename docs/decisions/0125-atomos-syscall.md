@@ -22,7 +22,10 @@ by the coordinator (roadmap M0.123), the watch made a work item; by
 roadmap M21.7 (2026-12-23), the Network Manager's calls; and §6 amended
 2026-12-24 (block originmanifest, roadmap M0.377): the record declared in
 the manifest; and 2026-12-26 (block onewatch2, roadmap M24.9): the watch in
-the CI's driver, every kind of upstream · **Supersedes:**
+the CI's driver, every kind of upstream; and 2026-12-27 by
+[0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md): the watch reads every part
+of the seven kinds, by three triggers, and publishes its items ·
+**Supersedes:**
 [0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
 the workspace, atomos-syscall binding a socket to its device, roadmap
 M21.7)
@@ -454,3 +457,26 @@ in Rust), and every kind of upstream a manifest declares is watched:
   kept beside the items; one not read is said each run with that day,
   stale past two days (decision 0147), its items kept as they were, and
   the run fails -- never a silent pass.
+
+## Amendment of 2026-12-27 ([decision 0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md), roadmap M0.526)
+
+§6's watch, `upstream-watch`, stays the one watch of atomos and is
+extended, never doubled (0412 point 3):
+
+- **Every part.** It reads every part of the seven kinds through the
+  register of records beside the parts -- the recipes' `watch:`, the
+  toolchains of the base, the data sets, the firmware sources, and every
+  credential, departure, release, platform and service for its dates --
+  not only adopted and generated code and the locks.
+- **Three triggers, one item.** A newer version (the intake rule decides),
+  a known weakness (the one OSV-based matcher, roadmap M24.10) and a date
+  each become an item of `atomos_intake::item`; the technology register's
+  look and the module pages' recheck are date items of it.
+- **Published and watched.** Its items are published beside its state for
+  the dashboard and `cargo xtask component show` to pull, an advisory's
+  withheld while it is embargoed; a job whose last good run is old is a
+  date item, and the release gate refuses on an item table older than two
+  of its periods.
+
+What is done with each item is [the maintainers' part](../upkeep/README.md)'s
+runbooks; the extension is built by the blocks upkeepregister and watchall.

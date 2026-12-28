@@ -1,6 +1,8 @@
 # 0279 -- The rules and checks of the test strategy: every standard a hard check, one registry, check classes, budgets and expiring debt
 
-**Date:** 2026-12-22 · **Status:** accepted as part of [decision
+**Date:** 2026-12-22 · **Status:** amended 2026-12-27 by decision 0412
+(section 2: the admission rule, the class no longer self-declared);
+accepted as part of [decision
 0259](0259-the-test-strategy-requirements-traced-designed-judged.md)
 (coordinator, R8-4): 0259 is the parent record of verification, and this
 is its part on the rules and checks that hold the project's standards --
@@ -8,7 +10,10 @@ not a record beside it. Written from the standardsgate lane's design, as
 amended by the coordinator's bare-id decision of 2026-12-22 (14:30) and
 the rulings on standardsdebt's review (15:25). The owner's questions of
 [the last section](#the-owners-open-questions) stay open; what no open
-question touches is being built · **Extends:** roadmap M0.2 (the rule
+question touches is being built · **Amended by:**
+[0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md)
+(section 2: checks admitted by class, CONTRIBUTING §7a rule 19) ·
+**Extends:** roadmap M0.2 (the rule
 registry, round 16 principle 7), [0200](0200-the-ci-in-rust.md) (the CI
 in Rust: new checks in Rust only; read-only rules in stage 1, its Q1) ·
 **Relates:** [0059](0059-the-test-strategy.md) (the stages, as amended),
@@ -476,3 +481,20 @@ its own entry in the base's register and the removing row on the base's
 paper, a last day at most 14 days after the row's first commit, and no
 test of security, safety, a critical requirement or no known class
 (section 1's registry).
+
+## Amended 2026-12-27 by [decision 0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md)
+
+Section 2's classes stand; what admits a check to one of them is now
+written as one rule, CONTRIBUTING §7a rule 19 (0412 point 10; the owner's
+D-20261227-1526-5: checks professional and covering classes of faults, no
+gate for a single slip): a check names the fault class and the
+requirement or decision it serves, is understandable and actionable, has
+few false alarms, prefers construction to scanning, is generalised from
+an incident before it is admitted or not added, and has breakers and
+passers. **A rule's class is no longer only self-declared**: a
+construction names the type, owners row or lint it tests; a rule that
+reads literal text is a debt (class R) unless it names, for each spelling
+it reads, why no construction reaches it -- data no type reaches; and no
+rule is exempt by its name. Section 7's pipeline rules are held to the
+same rule at the pipeline's intake. The registry's check of what a rule
+says of its class is the block ruleclasses.

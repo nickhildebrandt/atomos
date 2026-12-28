@@ -732,7 +732,11 @@ mod tests {
     /// The rows of the repository's roadmap with Days 0 and Done 0 whose own
     /// work goes on, so that no mark closes them, each with why it counts
     /// no days (the roadmap's rule, amended 2026-12-25).
-    const OPEN_WITHOUT_DAYS: [(&str, &str); 3] = [
+    const OPEN_WITHOUT_DAYS: [(&str, &str); 4] = [
+        (
+            "M0.527",
+            "the standing row of upkeep, whose days are counted per year (decision 0412)",
+        ),
         (
             "M2.25",
             "waits for the owner's answer J3, the release key's further roles",

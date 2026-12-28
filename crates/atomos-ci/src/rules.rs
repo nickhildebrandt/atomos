@@ -1218,6 +1218,18 @@ mod tests {
              measured in [0001](../measurements/0001-kiosk.md).\n\n**Checked:** 2026-01-01\n",
         ),
         ("docs/measurements/0001-kiosk.md", "# 0001\n"),
+        // The maintainers' part: its index and a runbook of the eleven
+        // sections (C-DOCS-3, decision 0412).
+        (
+            "docs/upkeep/README.md",
+            "# Upkeep\n\n[The sources](sources.md)\n",
+        ),
+        (
+            "docs/upkeep/sources.md",
+            "# Sources\n\n## Trigger\n\n## Roles\n\n## Before\n\n## Steps\n\n\
+             ## Checks after\n\n## Automatic or a person's\n\n## Undo\n\n\
+             ## Records written\n\n## Signs of failure\n\n## Deadlines\n\n## Examples\n",
+        ),
         // The register of technology choices, a choice of every layer
         // (C-TECHNOLOGY-1), and the records it reads.
         (
@@ -1250,7 +1262,8 @@ mod tests {
              [the API](api/standard.md), [the design](database/design.md), \
              [the access](database/access.md), [the review](database/review.md), \
              [the modules](modules/README.md), [the performance](planning/performance.md), \
-             [the roadmap](planning/roadmap.md), [the questions](QUESTIONS.md)\n",
+             [the roadmap](planning/roadmap.md), [the questions](QUESTIONS.md), \
+             [the upkeep](upkeep/README.md)\n",
         ),
         ("manual/src/SUMMARY.md", "# Summary\n"),
     ];
