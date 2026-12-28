@@ -17,7 +17,10 @@
 //! 2. the engine's messages, [`atomos_shell_model::text::messages`], with
 //!    their notes ([`atomos_shell_model::text::note`]): gnome-shell's
 //!    calendar and gnome-desktop's clock formats;
-//! 3. the program's own, [`atomos_shell::messages::ALL`], with their notes.
+//! 3. the program's own, [`atomos_shell::messages::ALL`], with their notes;
+//! 4. the commands' labels its code sets, [`atomos_shell::messages::LABELS`]:
+//!    the desktop's session acts, whose catalogues end them in no ellipsis
+//!    in any language.
 //!
 //! The shell shows none of the kit's messages, and has no desktop entry or
 //! metainfo: it is no app a person starts. Its settings schema names no
@@ -97,6 +100,7 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         )?
         .messages("the program's messages", messages::ALL, |message| {
             messages::note(&message)
-        })?;
+        })?
+        .labels("the program's labels", messages::LABELS)?;
     Catalogues::load(&directory.join("po"), &template)
 }

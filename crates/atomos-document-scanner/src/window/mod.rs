@@ -1121,7 +1121,7 @@ impl Window {
         }
         let dialog = adw::AlertDialog::new(
             Some(&messages::translated(messages::SAVE_CURRENT)),
-            Some(&messages::translated(messages::CHANGES_LOST)),
+            Some(&lost()),
         );
         label::add_responses(
             &dialog,
@@ -1171,7 +1171,7 @@ impl Window {
         }
         let dialog = adw::AlertDialog::new(
             Some(&messages::translated(messages::SAVE_BEFORE_QUITTING)),
-            Some(&messages::translated(messages::CHANGES_LOST)),
+            Some(&lost()),
         );
         label::add_responses(
             &dialog,
@@ -1614,6 +1614,16 @@ fn panicked(work: Work) -> Advice {
         Work::Show => Advice::of(advice::FAILED_TO_SCAN, advice::PAGE_CORRUPT),
         Work::Save => Advice::of(advice::FAILED_TO_SAVE, advice::ENCODE_FAILED),
     }
+}
+
+/// What the questions before a document with changes is dropped say under
+/// their heading: what goes, then the desktop's sentence of a final act.
+fn lost() -> String {
+    format!(
+        "{} {}",
+        messages::translated(messages::CHANGES_LOST),
+        messages::translated(messages::CANNOT_BE_UNDONE)
+    )
 }
 
 #[cfg(test)]

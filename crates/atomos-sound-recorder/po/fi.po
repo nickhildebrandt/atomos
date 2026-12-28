@@ -99,8 +99,8 @@ msgstr "Poista nauhoitus"
 msgid "Rename"
 msgstr "Nimeä uudelleen"
 
-msgid "Delete"
-msgstr "Poista"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Kelaa 10 s taakse"
@@ -114,8 +114,8 @@ msgstr "Tauko"
 msgid "Seek 10s Forward"
 msgstr "Kelaa 10 s eteen"
 
-msgid "Export"
-msgstr "Vie"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
@@ -392,9 +392,9 @@ msgstr "Tallenna ääntä mikrofonilta ja toista tallenteita"
 msgid "_About Sound Recorder"
 msgstr "_Tietoja - Ääninauhuri"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "\"%s\" poistettu"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Kumoa"
@@ -412,11 +412,8 @@ msgstr "Mikrofonia ei ole yhdistetty"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Äänipalvelu ei ole käynnissä, joten mikrofonia ei löydy"
 
-msgid "Export Recording"
-msgstr "Vie nauhoitus"
-
-msgid "_Export"
-msgstr "_Vie"
+msgid "_Save"
+msgstr "Tallenna"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -487,8 +484,8 @@ msgid "Rename"
 msgstr "Nimeä uudelleen"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Vie"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"

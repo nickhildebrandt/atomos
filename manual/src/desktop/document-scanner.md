@@ -76,7 +76,7 @@ device on the network may be answering in its place.
 **Scan** in the header bar scans as its arrow, **Scan Options**, is set:
 
 - **Single Page** (Ctrl+1) scans one page from the glass.
-- **All Pages From Feeder** (Ctrl+F) scans every page in the document
+- **All Pages From Feeder** (Ctrl+2) scans every page in the document
   feeder: both sides of each sheet where **Scan Sides** in Preferences is
   **Both** and the feeder can turn the sheet, otherwise the front.
 - **Multiple Pages From Flatbed** (Ctrl+M) scans one page from the glass,
@@ -140,7 +140,7 @@ back, or choose **None** in the crop menu, and the page is as it was.
 
 ## Save the document
 
-Choose **Export** in the header bar, or press Ctrl+S. Choose a folder, a
+Choose **Save As** in the header bar, or press Shift+Ctrl+S. Choose a folder, a
 name and one of three formats:
 
 | Format | What is saved |
@@ -190,7 +190,7 @@ Document Scanner still starts, and a bar at the top says that the scanned
 pages are not kept until they are saved, and why.
 
 The draft is removed once you save the document, discard its changes or
-start a new one. **New Document** (Ctrl+N) and closing the window ask
+start a new one. **New Document** and closing the window ask
 first while the document has changes you did not save, and logging out
 or shutting down is held off while it has them.
 
@@ -234,7 +234,7 @@ A scan you stopped yourself is no failure, and says nothing.
 | Ctrl+W | Closes the window |
 | Ctrl+Q | Quits |
 | Ctrl+1 | Scans a single page |
-| Ctrl+F | Scans every page in the feeder |
+| Ctrl+2 | Scans every page in the feeder |
 | Ctrl+M | Scans page after page from the glass |
 | Escape | Stops the scan |
 | `[` | Turns the page selected to the left |
@@ -242,8 +242,7 @@ A scan you stopped yourself is no failure, and says nothing.
 | `<` | Moves the page selected to the left |
 | `>` | Moves the page selected to the right |
 | Delete | Deletes the page selected |
-| Ctrl+N | Starts a new document |
-| Ctrl+S | Saves the document |
+| Shift+Ctrl+S | Saves the document, in a place you choose |
 
 ## How a scanner is reached
 
