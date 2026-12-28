@@ -10,15 +10,16 @@ use crate::cvt;
 use crate::error::ErrorStack;
 use crate::raw::sys as ffi;
 
-/// Fills `key` with scrypt (RFC 7914) of the password `pass` and the salt
-/// `salt`, at the cost `n` (a power of two), the block size `r` and the
-/// parallelism `p`, in at most `maxmem` bytes of memory (OpenSSL's default
-/// of 32 MiB if 0).
+/// `EVP_PBE_scrypt()` (`openssl/evp.h`): fills `key` with scrypt (RFC 7914) of
+/// the password `pass` and the salt `salt`, at the cost `n` (a power of two),
+/// the block size `r` and the parallelism `p`, in at most `maxmem` bytes of
+/// memory (OpenSSL's default of 32 MiB if 0).
 ///
 /// # Errors
 ///
 /// If the costs are outside RFC 7914's bounds (`n` no power of two above
 /// 1), or they need more memory than `maxmem`.
+#[doc(alias = "EVP_PBE_scrypt")]
 pub fn scrypt(
     pass: &[u8],
     salt: &[u8],
@@ -52,6 +53,7 @@ pub fn scrypt(
 mod tests {
     use super::scrypt;
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn scrypt_derives_the_key_of_rfc_7914_s_third_vector() {
         let mut key = [0; 64];
@@ -74,6 +76,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn scrypt_refuses_a_cost_of_no_power_of_two_and_too_little_memory() {
         let mut key = [0; 32];

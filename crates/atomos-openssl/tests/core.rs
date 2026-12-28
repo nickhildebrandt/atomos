@@ -3,16 +3,14 @@
 //! The core of the binding through its public interface: the encodings and
 //! digests against each other over arbitrary input (§7: every parser
 //! boundary), and the preconditions the readers and writers of DER and PEM
-//! rest on -- a callback's panic does not unwind into OpenSSL (OS-8), a
-//! buffer is never handed over longer than OpenSSL counts (OS-6), a string
+//! rest on -- a buffer is never handed over longer than OpenSSL counts
+//! (OS-6; a callback's panic, OS-8, is held by `pkey`'s own tests), a string
 //! with a NUL is refused (OS-7), and malformed input is an error, not an
 //! object (OS-4).
 
 use std::ffi::c_int;
-use std::panic::{self, AssertUnwindSafe};
 
 use atomos_openssl::base64::{decode_block, encode_block};
-use atomos_openssl::error::ErrorStack;
 use atomos_openssl::hash::{MessageDigest, hash};
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::sha::{Sha256, sha1, sha224, sha256, sha384, sha512};
@@ -21,6 +19,7 @@ use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-CRYPTO-268. Technique: property. Oracle: relation.
     #[test]
     fn what_base64_writes_reads_back_as_itself(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
         let text = encode_block(&bytes);
@@ -29,6 +28,7 @@ proptest! {
         prop_assert_eq!(decode_block(&format!(" {text}\n")).expect("trimmed"), bytes);
     }
 
+    /// Verifies: REQ-CRYPTO-268, OS-6. Technique: property. Oracle: invariant.
     #[test]
     fn decoding_arbitrary_text_never_panics(text in any::<String>()) {
         // Whatever it answers, an error or bytes, it answers.
@@ -37,6 +37,7 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-268, OS-6. Technique: property, syntax. Oracle: invariant.
     #[test]
     fn decoding_arbitrary_base64_letters_never_panics(text in "[A-Za-z0-9+/=]{0,64}") {
         if let Ok(bytes) = decode_block(&text) {
@@ -44,6 +45,7 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-269. Technique: property, metamorphic. Oracle: relation.
     #[test]
     fn every_digest_of_arbitrary_bytes_is_the_same_by_each_interface(
         bytes in proptest::collection::vec(any::<u8>(), 0..1024),
@@ -72,50 +74,24 @@ proptest! {
 fn encrypted(passphrase: &[u8]) -> (PKey<Private>, Vec<u8>) {
     let key = PKey::generate_ed25519().expect("an Ed25519 key");
     let pem = key
-        .private_key_to_pem_pkcs8_passphrase(Cipher::aes_256_cbc(), passphrase)
+        .private_key_to_pem_pkcs8_passphrase(
+            Cipher::aes_256_cbc().expect("AES-256-CBC"),
+            passphrase,
+        )
         .expect("encrypted");
     (key, pem)
 }
 
+/// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: relation.
 #[test]
-fn an_encrypted_key_opens_under_its_passphrase_from_either_reader() {
+fn an_encrypted_key_opens_under_its_passphrase() {
     let (key, pem) = encrypted(b"a passphrase");
     let opened = PKey::private_key_from_pem_passphrase(&pem, b"a passphrase").expect("opened");
-    assert!(opened.public_eq(&key));
-    let opened = PKey::private_key_from_pem_callback(&pem, |buffer| {
-        buffer[..12].copy_from_slice(b"a passphrase");
-        Ok(12)
-    })
-    .expect("opened");
     assert!(opened.public_eq(&key));
     assert!(PKey::private_key_from_pem_passphrase(&pem, b"another").is_err());
 }
 
-#[test]
-fn a_panic_of_the_passphrase_callback_reaches_the_caller_after_openssl_returned() {
-    let (_, pem) = encrypted(b"a passphrase");
-    let unwound = panic::catch_unwind(AssertUnwindSafe(|| {
-        PKey::private_key_from_pem_callback(&pem, |_| panic!("the callback's own panic"))
-    }))
-    .expect_err("the panic resumed");
-    assert_eq!(
-        unwound.downcast_ref::<&str>(),
-        Some(&"the callback's own panic")
-    );
-    // OpenSSL returned normally: its queue on this thread is usable.
-    drop(ErrorStack::get());
-    assert!(PKey::private_key_from_pem_passphrase(&pem, b"a passphrase").is_ok());
-}
-
-#[test]
-fn a_callback_s_error_or_overlong_answer_is_no_passphrase() {
-    let (_, pem) = encrypted(b"a passphrase");
-    let refused = PKey::private_key_from_pem_callback(&pem, |_| Err(ErrorStack::get()));
-    assert!(refused.is_err());
-    let refused = PKey::private_key_from_pem_callback(&pem, |buffer| Ok(buffer.len() + 1));
-    assert!(refused.is_err());
-}
-
+/// Verifies: OS-6, OS-8. Technique: boundary. Oracle: specification.
 #[test]
 fn a_passphrase_is_its_bytes_a_nul_among_them_and_no_longer_than_openssl_s_buffer() {
     let (key, pem) = encrypted(b"a pass\0phrase");
@@ -125,6 +101,7 @@ fn a_passphrase_is_its_bytes_a_nul_among_them_and_no_longer_than_openssl_s_buffe
     assert!(PKey::private_key_from_pem_passphrase(&pem, &[b'a'; 1025]).is_err());
 }
 
+/// Verifies: OS-8. Technique: partition. Oracle: specification.
 #[test]
 fn an_encrypted_key_is_refused_by_the_reader_handed_no_passphrase() {
     // Under the empty passphrase too: no reader tries it unasked.
@@ -137,13 +114,17 @@ fn an_encrypted_key_is_refused_by_the_reader_handed_no_passphrase() {
     assert!(opened.public_eq(&key));
 }
 
+/// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
 #[test]
 fn a_passphrase_longer_than_a_c_int_counts_is_refused_before_openssl_reads_it() {
     let key = PKey::generate_ed25519().expect("an Ed25519 key");
     // Zeroed, so the pages are mapped and never written.
     let passphrase = vec![0_u8; usize::try_from(c_int::MAX).expect("a C int") + 1];
     let refused = key
-        .private_key_to_pem_pkcs8_passphrase(Cipher::aes_256_cbc(), &passphrase)
+        .private_key_to_pem_pkcs8_passphrase(
+            Cipher::aes_256_cbc().expect("AES-256-CBC"),
+            &passphrase,
+        )
         .expect_err("refused");
     assert!(
         refused
@@ -154,6 +135,7 @@ fn a_passphrase_longer_than_a_c_int_counts_is_refused_before_openssl_reads_it() 
     );
 }
 
+/// Verifies: REQ-CRYPTO-268, REQ-CRYPTO-270, OS-4. Technique: partition, syntax. Oracle: relation.
 #[test]
 fn a_key_written_as_der_and_pem_reads_back_and_malformed_input_is_refused() {
     let key = PKey::generate_ed25519().expect("an Ed25519 key");
@@ -163,7 +145,11 @@ fn a_key_written_as_der_and_pem_reads_back_and_malformed_input_is_refused() {
             .expect("read back")
             .public_eq(&key)
     );
-    let pem = key.private_key_to_pem_pkcs8().expect("PEM");
+    let pem = key
+        .private_key_to_pem_pkcs8()
+        .expect("PEM")
+        .expose_secret()
+        .to_vec();
     assert!(
         PKey::private_key_from_pem(&pem)
             .expect("read back")

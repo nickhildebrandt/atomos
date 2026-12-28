@@ -12,13 +12,12 @@
 //! headers; they call the untyped ones (`OPENSSL_sk_num`) with the stack
 //! cast, as this module does.
 
+use core::ffi::c_int;
 use std::fmt;
 use std::iter;
 use std::marker::PhantomData;
 use std::mem;
 use std::ops::{Deref, DerefMut, Range};
-
-use libc::c_int;
 
 use crate::error::ErrorStack;
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, Opaque};
@@ -71,11 +70,12 @@ impl<T: Stackable> Drop for Stack<T> {
 }
 
 impl<T: Stackable> Stack<T> {
-    /// An empty stack (`OPENSSL_sk_new_null`).
+    /// `OPENSSL_sk_new_null()` (`openssl/stack.h`): an empty stack.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the stack.
+    #[doc(alias = "OPENSSL_sk_new_null")]
     pub fn new() -> Result<Stack<T>, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2, OS-4: OpenSSL is initialised; the stack it answers
@@ -157,7 +157,9 @@ impl<T: Stackable> StackRef<T> {
         unsafe { OPENSSL_sk_num(self.as_stack()) }
     }
 
-    /// The number of elements in the stack.
+    /// `OPENSSL_sk_num()` (`openssl/stack.h`): the number of elements in the
+    /// stack.
+    #[doc(alias = "OPENSSL_sk_num")]
     #[must_use]
     pub fn len(&self) -> usize {
         // `OPENSSL_sk_num` answers -1 only for a null stack, which a
@@ -165,13 +167,18 @@ impl<T: Stackable> StackRef<T> {
         usize::try_from(self.count()).unwrap_or(0)
     }
 
-    /// Whether the stack holds no element.
+    /// `OPENSSL_sk_num()` (`openssl/stack.h`): whether the stack holds no
+    /// element.
+    #[doc(alias = "OPENSSL_sk_num")]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
-    /// The elements, borrowed, from the first to the last.
+    /// `OPENSSL_sk_num()` and `OPENSSL_sk_value()` (`openssl/stack.h`): the
+    /// elements, borrowed, from the first to the last.
+    #[doc(alias = "OPENSSL_sk_num")]
+    #[doc(alias = "OPENSSL_sk_value")]
     #[must_use]
     pub fn iter(&self) -> Iter<'_, T> {
         Iter {
@@ -180,12 +187,13 @@ impl<T: Stackable> StackRef<T> {
         }
     }
 
-    /// Pushes `data` onto the end of the stack, which takes it over
-    /// (`OPENSSL_sk_push`).
+    /// `OPENSSL_sk_push()` (`openssl/stack.h`): pushes `data` onto the end of
+    /// the stack, which takes it over.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot grow the stack; `data` is then freed.
+    #[doc(alias = "OPENSSL_sk_push")]
     pub fn push(&mut self, data: T) -> Result<(), ErrorStack> {
         // SAFETY: OS-3, OS-5: the stack is ours through `&mut`; on success
         // it holds `data`'s reference, and the owner is forgotten below.
@@ -275,6 +283,7 @@ mod tests {
         stack
     }
 
+    /// Verifies: OS-4. Technique: boundary. Oracle: specification.
     #[test]
     fn a_new_stack_is_empty_and_iterates_over_nothing() {
         let stack: Stack<Asn1Object> = Stack::new().expect("a stack");
@@ -284,6 +293,7 @@ mod tests {
         assert_eq!(format!("{stack:?}"), "[]");
     }
 
+    /// Verifies: OS-5. Technique: state-transition. Oracle: relation.
     #[test]
     fn pushed_elements_are_read_in_order_and_popped_from_the_end() {
         let mut stack = objects(&["serverAuth", "clientAuth", "2.5.29.19"]);
@@ -315,6 +325,7 @@ mod tests {
         assert_eq!(stack.len(), 2);
     }
 
+    /// Verifies: OS-4. Technique: boundary. Oracle: specification.
     #[test]
     fn an_empty_stack_pops_nothing() {
         let mut stack = objects(&[]);

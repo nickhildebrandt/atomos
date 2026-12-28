@@ -186,7 +186,10 @@ mod tests {
         let key = PKey::private_key_from_pem(&std::fs::read(at.join("server.key")).expect("key"))
             .expect("the key");
         let locked = key
-            .private_key_to_pem_pkcs8_passphrase(Cipher::aes_256_cbc(), b"a passphrase")
+            .private_key_to_pem_pkcs8_passphrase(
+                Cipher::aes_256_cbc().expect("AES-256-CBC"),
+                b"a passphrase",
+            )
             .expect("encrypted");
         let refused = Certified::read(&certificate, &atomos_secret::bytes(&locked))
             .map(|_| ())

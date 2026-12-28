@@ -13,17 +13,18 @@
 //! signs one, [`X509Ref`] reads one, and [`X509StoreContextRef`] verifies a
 //! chain with the parameters of [`verify`] against a [`store`].
 
+use core::ffi::{c_int, c_long, c_void};
 use std::ffi::{CStr, CString};
 use std::fmt;
 use std::marker::PhantomData;
 use std::net::IpAddr;
 use std::ptr;
 
-use libc::{c_int, c_long, c_void};
-
-use crate::asn1::{Asn1IntegerRef, Asn1ObjectRef, Asn1OctetStringRef, Asn1StringRef, Asn1TimeRef};
+use crate::asn1::{
+    Asn1IntegerRef, Asn1ObjectRef, Asn1OctetStringRef, Asn1String, Asn1StringRef, Asn1TimeRef,
+};
 use crate::bio::MemBioSlice;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::ex_data::Index;
 use crate::hash::{DigestBytes, MessageDigest};
 use crate::nid::Nid;
@@ -68,7 +69,7 @@ impl X509StoreContext {
     /// # Errors
     ///
     /// OpenSSL's error where it cannot make the slot.
-    pub fn ssl_index() -> Result<Index<X509StoreContext, SslRef>, ErrorStack> {
+    pub(crate) fn ssl_index() -> Result<Index<X509StoreContext, SslRef>, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2: OpenSSL is initialised; the call makes the slot once
         // for the process and answers it, or a negative number.
@@ -79,11 +80,13 @@ impl X509StoreContext {
         Ok(unsafe { Index::from_raw(index) })
     }
 
-    /// A context for one verification (`X509_STORE_CTX_new`).
+    /// `X509_STORE_CTX_new()` (`openssl/x509_vfy.h`): a context for one
+    /// verification.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the context.
+    #[doc(alias = "X509_STORE_CTX_new")]
     pub fn new() -> Result<X509StoreContext, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2, OS-4: OpenSSL is initialised; the context is checked
@@ -92,8 +95,9 @@ impl X509StoreContext {
         Ok(X509StoreContext(context))
     }
 
-    /// Prepares the context to verify `cert` with the untrusted
-    /// `cert_chain` against `trust` (`X509_STORE_CTX_init`), calls
+    /// `X509_STORE_CTX_init()` and `X509_STORE_CTX_cleanup()`
+    /// (`openssl/x509_vfy.h`): prepares the context to verify `cert` with the
+    /// untrusted `cert_chain` against `trust` (`X509_STORE_CTX_init`), calls
     /// `with_context` with it, and clears it again
     /// (`X509_STORE_CTX_cleanup`), whatever `with_context` answers.
     ///
@@ -105,6 +109,8 @@ impl X509StoreContext {
     ///
     /// OpenSSL's error where it cannot prepare the context, or the error
     /// `with_context` answers.
+    #[doc(alias = "X509_STORE_CTX_init")]
+    #[doc(alias = "X509_STORE_CTX_cleanup")]
     pub fn init<F, T>(
         &mut self,
         trust: &store::X509StoreRef,
@@ -149,8 +155,8 @@ impl X509StoreContext {
         with_context(cleanup.0)
     }
 
-    /// Verifies the chain the context was prepared with
-    /// (`X509_verify_cert`): `true` where it is valid; where it is not,
+    /// `X509_verify_cert()` (`openssl/x509_vfy.h`): verifies the chain the
+    /// context was prepared with: `true` where it is valid; where it is not,
     /// [`error`](X509StoreContextRef::error) says why.
     ///
     /// # Errors
@@ -171,6 +177,7 @@ impl X509StoreContext {
     ///     let _ = context.verify_cert();
     /// }
     /// ```
+    #[doc(alias = "X509_verify_cert")]
     pub fn verify_cert(&mut self) -> Result<bool, ErrorStack> {
         // SAFETY: OS-3: the context is ours through `&mut`, and what it
         // points to is live inside `init`, cleared outside it.
@@ -183,7 +190,7 @@ impl X509StoreContextRef {
     /// The value in the context's slot `index`, or `None` where the slot is
     /// empty (`X509_STORE_CTX_get_ex_data`).
     #[must_use]
-    pub fn ex_data<T>(&self, index: Index<X509StoreContext, T>) -> Option<&T> {
+    pub(crate) fn ex_data<T>(&self, index: Index<X509StoreContext, T>) -> Option<&T> {
         // SAFETY: OS-3: the context is live for the borrow.
         let data = unsafe { ffi::X509_STORE_CTX_get_ex_data(self.as_ptr(), index.as_raw()) };
         // SAFETY: OS-8: an index's type says what its slot holds (the
@@ -192,15 +199,19 @@ impl X509StoreContextRef {
         unsafe { data.cast::<T>().as_ref() }
     }
 
-    /// The result of the last verification (`X509_STORE_CTX_get_error`).
+    /// `X509_STORE_CTX_get_error()` (`openssl/x509_vfy.h`): the result of the
+    /// last verification.
+    #[doc(alias = "X509_STORE_CTX_get_error")]
     #[must_use]
     pub fn error(&self) -> X509VerifyResult {
         // SAFETY: OS-3: the context is live for the borrow.
         X509VerifyResult::from_raw(unsafe { ffi::X509_STORE_CTX_get_error(self.as_ptr()) })
     }
 
-    /// The certificate the last error is about, or `None` where it is
-    /// about none (`X509_STORE_CTX_get_current_cert`).
+    /// `X509_STORE_CTX_get_current_cert()` (`openssl/x509_vfy.h`): the
+    /// certificate the last error is about, or `None` where it is about
+    /// none.
+    #[doc(alias = "X509_STORE_CTX_get_current_cert")]
     #[must_use]
     pub fn current_cert(&self) -> Option<&X509Ref> {
         // SAFETY: OS-3, OS-4: the context is live for the borrow, and so is
@@ -208,9 +219,10 @@ impl X509StoreContextRef {
         unsafe { X509Ref::from_const_ptr_opt(ffi::X509_STORE_CTX_get_current_cert(self.as_ptr())) }
     }
 
-    /// How far up the chain the last error is: 0 for the peer's own
-    /// certificate, 1 for its issuer's and so on
-    /// (`X509_STORE_CTX_get_error_depth`).
+    /// `X509_STORE_CTX_get_error_depth()` (`openssl/x509_vfy.h`): how far up
+    /// the chain the last error is: 0 for the peer's own certificate, 1 for
+    /// its issuer's and so on.
+    #[doc(alias = "X509_STORE_CTX_get_error_depth")]
     #[must_use]
     pub fn error_depth(&self) -> u32 {
         // SAFETY: OS-3: the context is live for the borrow.
@@ -246,11 +258,12 @@ impl fmt::Debug for X509Builder {
 }
 
 impl X509Builder {
-    /// A certificate with every field empty (`X509_new`).
+    /// `X509_new()` (`openssl/x509.h`): a certificate with every field empty.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the certificate.
+    #[doc(alias = "X509_new")]
     pub fn new() -> Result<X509Builder, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2, OS-4: OpenSSL is initialised; the certificate is
@@ -259,12 +272,13 @@ impl X509Builder {
         Ok(X509Builder(X509(certificate)))
     }
 
-    /// Sets the end of the validity period; the certificate takes a copy
-    /// (`X509_set1_notAfter`).
+    /// `X509_set1_notAfter()` (`openssl/x509.h`): sets the end of the
+    /// validity period; the certificate takes a copy.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy the time.
+    #[doc(alias = "X509_set1_notAfter")]
     pub fn set_not_after(&mut self, not_after: &Asn1TimeRef) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the certificate is ours through `&mut`, the time
         // live for the call, which copies it.
@@ -272,12 +286,13 @@ impl X509Builder {
         Ok(())
     }
 
-    /// Sets the start of the validity period; the certificate takes a copy
-    /// (`X509_set1_notBefore`).
+    /// `X509_set1_notBefore()` (`openssl/x509.h`): sets the start of the
+    /// validity period; the certificate takes a copy.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy the time.
+    #[doc(alias = "X509_set1_notBefore")]
     pub fn set_not_before(&mut self, not_before: &Asn1TimeRef) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the certificate is ours through `&mut`, the time
         // live for the call, which copies it.
@@ -285,24 +300,26 @@ impl X509Builder {
         Ok(())
     }
 
-    /// Sets the version field, counted from zero: `2` is X.509 version 3
-    /// (`X509_set_version`).
+    /// `X509_set_version()` (`openssl/x509.h`): sets the version field,
+    /// counted from zero: `2` is X.509 version 3.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where `version` is no version X.509 defines.
+    #[doc(alias = "X509_set_version")]
     pub fn set_version(&mut self, version: i32) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the certificate is ours through `&mut`.
         cvt(unsafe { ffi::X509_set_version(self.0.as_ptr(), c_long::from(version)) })?;
         Ok(())
     }
 
-    /// Sets the serial number; the certificate takes a copy
-    /// (`X509_set_serialNumber`).
+    /// `X509_set_serialNumber()` (`openssl/x509.h`): sets the serial number;
+    /// the certificate takes a copy.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy the number.
+    #[doc(alias = "X509_set_serialNumber")]
     pub fn set_serial_number(&mut self, serial_number: &Asn1IntegerRef) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the certificate is ours through `&mut`, the number
         // live for the call, which copies it.
@@ -310,12 +327,13 @@ impl X509Builder {
         Ok(())
     }
 
-    /// Sets the issuer's name; the certificate takes a copy
-    /// (`X509_set_issuer_name`).
+    /// `X509_set_issuer_name()` (`openssl/x509.h`): sets the issuer's name;
+    /// the certificate takes a copy.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy the name.
+    #[doc(alias = "X509_set_issuer_name")]
     pub fn set_issuer_name(&mut self, issuer_name: &X509NameRef) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the certificate is ours through `&mut`, the name live
         // for the call, which copies it.
@@ -323,12 +341,13 @@ impl X509Builder {
         Ok(())
     }
 
-    /// Sets the subject's name; the certificate takes a copy
-    /// (`X509_set_subject_name`).
+    /// `X509_set_subject_name()` (`openssl/x509.h`): sets the subject's name;
+    /// the certificate takes a copy.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy the name.
+    #[doc(alias = "X509_set_subject_name")]
     pub fn set_subject_name(&mut self, subject_name: &X509NameRef) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the certificate is ours through `&mut`, the name live
         // for the call, which copies it.
@@ -336,12 +355,13 @@ impl X509Builder {
         Ok(())
     }
 
-    /// Sets the subject's public key, the public part of `key`
-    /// (`X509_set_pubkey`).
+    /// `X509_set_pubkey()` (`openssl/x509.h`): sets the subject's public
+    /// key, the public part of `key`.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot encode the key.
+    #[doc(alias = "X509_set_pubkey")]
     pub fn set_pubkey<T>(&mut self, key: &PKeyRef<T>) -> Result<(), ErrorStack>
     where
         T: HasPublic,
@@ -352,10 +372,11 @@ impl X509Builder {
         Ok(())
     }
 
-    /// The context an extension that refers to the certificates is made in
-    /// -- a key identifier, read from the subject's key or the issuer's
-    /// certificate (`X509V3_set_ctx`); `issuer` is `None` for a
-    /// self-signed certificate.
+    /// `X509V3_set_ctx()` (`openssl/x509v3.h`): the context an extension
+    /// that refers to the certificates is made in -- a key identifier, read
+    /// from the subject's key or the issuer's certificate; `issuer` is
+    /// `None` for a self-signed certificate.
+    #[doc(alias = "X509V3_set_ctx")]
     #[must_use]
     pub fn x509v3_context<'a>(&'a self, issuer: Option<&'a X509Ref>) -> X509v3Context<'a> {
         let subject = self.0.as_ptr();
@@ -378,11 +399,13 @@ impl X509Builder {
         X509v3Context(context, PhantomData)
     }
 
-    /// Adds an extension; the certificate takes a copy (`X509_add_ext`).
+    /// `X509_add_ext()` (`openssl/x509.h`): adds an extension; the
+    /// certificate takes a copy.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy the extension.
+    #[doc(alias = "X509_add_ext")]
     pub fn append_extension(
         &mut self,
         extension: impl AsRef<X509ExtensionRef>,
@@ -393,20 +416,23 @@ impl X509Builder {
         Ok(())
     }
 
-    /// Signs the certificate with `key` over the digest `hash`
-    /// (`X509_sign`); `MessageDigest::null()` for a key that signs the
-    /// message itself (Ed25519).
+    /// `X509_sign()` (`openssl/x509.h`): signs the certificate with `key`
+    /// over the digest `hash`; `MessageDigest::null()` for a key that signs
+    /// the message itself (Ed25519).
     ///
     /// # Errors
     ///
-    /// OpenSSL's error where the key cannot sign with that digest.
+    /// OpenSSL's error where it offers no such digest, or the key cannot sign
+    /// with it.
+    #[doc(alias = "X509_sign")]
     pub fn sign<T>(&mut self, key: &PKeyRef<T>, hash: MessageDigest) -> Result<(), ErrorStack>
     where
         T: HasPrivate,
     {
+        let hash = hash.as_ptr()?;
         // SAFETY: OS-3: the certificate is ours through `&mut`; the key and
         // the digest are live for the call.
-        cvt(unsafe { ffi::X509_sign(self.0.as_ptr(), key.as_ptr(), hash.as_ptr()) })?;
+        cvt(unsafe { ffi::X509_sign(self.0.as_ptr(), key.as_ptr(), hash) })?;
         Ok(())
     }
 
@@ -428,7 +454,8 @@ foreign_type_and_impl_send_sync! {
 }
 
 impl X509Ref {
-    /// The subject's name (`X509_get_subject_name`).
+    /// `X509_get_subject_name()` (`openssl/x509.h`): the subject's name.
+    #[doc(alias = "X509_get_subject_name")]
     #[must_use]
     pub fn subject_name(&self) -> &X509NameRef {
         // SAFETY: OS-3, OS-10: the certificate is live for the borrow, and
@@ -436,8 +463,10 @@ impl X509Ref {
         unsafe { X509NameRef::from_ptr(ffi::X509_get_subject_name(self.as_ptr())) }
     }
 
-    /// The hash of the subject's name OpenSSL names a certificate file by
-    /// in a hashed directory (`X509_subject_name_hash`).
+    /// `X509_subject_name_hash()` (`openssl/x509.h`): the hash of the
+    /// subject's name OpenSSL names a certificate file by in a hashed
+    /// directory.
+    #[doc(alias = "X509_subject_name_hash")]
     #[must_use]
     #[expect(
         clippy::cast_possible_truncation,
@@ -448,7 +477,8 @@ impl X509Ref {
         unsafe { ffi::X509_subject_name_hash(self.as_ptr()) as u32 }
     }
 
-    /// The issuer's name (`X509_get_issuer_name`).
+    /// `X509_get_issuer_name()` (`openssl/x509.h`): the issuer's name.
+    #[doc(alias = "X509_get_issuer_name")]
     #[must_use]
     pub fn issuer_name(&self) -> &X509NameRef {
         // SAFETY: OS-3, OS-10: the certificate is live for the borrow, and
@@ -456,9 +486,10 @@ impl X509Ref {
         unsafe { X509NameRef::from_ptr(ffi::X509_get_issuer_name(self.as_ptr())) }
     }
 
-    /// The names of the subject alternative name extension, or `None`
-    /// where the certificate has none, or one OpenSSL cannot decode
-    /// (`X509_get_ext_d2i`).
+    /// `X509_get_ext_d2i()` (`openssl/x509.h`): the names of the subject
+    /// alternative name extension, or `None` where the certificate has none,
+    /// or one OpenSSL cannot decode.
+    #[doc(alias = "X509_get_ext_d2i")]
     #[must_use]
     pub fn subject_alt_names(&self) -> Option<Stack<GeneralName>> {
         // SAFETY: OS-3: the certificate is live for the borrow; null for the
@@ -483,11 +514,12 @@ impl X509Ref {
         Some(unsafe { Stack::from_ptr(names.cast()) })
     }
 
-    /// The subject's public key (`X509_get_pubkey`).
+    /// `X509_get_pubkey()` (`openssl/x509.h`): the subject's public key.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where the certificate holds no key it can decode.
+    #[doc(alias = "X509_get_pubkey")]
     pub fn public_key(&self) -> Result<PKey<Public>, ErrorStack> {
         // SAFETY: OS-3, OS-4: the certificate is live for the borrow; the
         // key is checked for null before it is owned.
@@ -497,21 +529,26 @@ impl X509Ref {
         Ok(unsafe { PKey::from_ptr(key) })
     }
 
-    /// The digest `hash` of the certificate's DER encoding (`X509_digest`).
+    /// `X509_digest()` (`openssl/x509.h`): the digest `hash` of the
+    /// certificate's DER encoding.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot encode or digest the certificate.
+    #[doc(alias = "X509_digest")]
     pub fn digest(&self, hash_type: MessageDigest) -> Result<DigestBytes, ErrorStack> {
+        let hash_type = hash_type.as_ptr()?;
         DigestBytes::written(|buffer, length| {
             // SAFETY: OS-3, OS-6: the certificate and the digest are live for
             // the call; `buffer` is `EVP_MAX_MD_SIZE` bytes, the most any
             // digest writes, and OpenSSL reports what it wrote in `length`.
-            cvt(unsafe { ffi::X509_digest(self.as_ptr(), hash_type.as_ptr(), buffer, length) })
+            cvt(unsafe { ffi::X509_digest(self.as_ptr(), hash_type, buffer, length) })
         })
     }
 
-    /// The end of the validity period (`X509_getm_notAfter`).
+    /// `X509_getm_notAfter()` (`openssl/x509.h`): the end of the validity
+    /// period.
+    #[doc(alias = "X509_getm_notAfter")]
     #[must_use]
     pub fn not_after(&self) -> &Asn1TimeRef {
         // SAFETY: OS-3, OS-10: the certificate is live for the borrow, and
@@ -519,7 +556,9 @@ impl X509Ref {
         unsafe { Asn1TimeRef::from_ptr(ffi::X509_getm_notAfter(self.as_ptr())) }
     }
 
-    /// The start of the validity period (`X509_getm_notBefore`).
+    /// `X509_getm_notBefore()` (`openssl/x509.h`): the start of the validity
+    /// period.
+    #[doc(alias = "X509_getm_notBefore")]
     #[must_use]
     pub fn not_before(&self) -> &Asn1TimeRef {
         // SAFETY: OS-3, OS-10: the certificate is live for the borrow, and
@@ -527,8 +566,9 @@ impl X509Ref {
         unsafe { Asn1TimeRef::from_ptr(ffi::X509_getm_notBefore(self.as_ptr())) }
     }
 
-    /// The algorithm the certificate is signed with
-    /// (`X509_get0_signature`).
+    /// `X509_get0_signature()` (`openssl/x509.h`): the algorithm the
+    /// certificate is signed with.
+    #[doc(alias = "X509_get0_signature")]
     #[must_use]
     pub fn signature_algorithm(&self) -> &X509AlgorithmRef {
         let mut algorithm = ptr::null();
@@ -540,12 +580,13 @@ impl X509Ref {
         unsafe { X509AlgorithmRef::from_const_ptr(algorithm) }
     }
 
-    /// Whether the certificate's signature is `key`'s (`X509_verify`); the
-    /// signature alone, nothing of a chain.
+    /// `X509_verify()` (`openssl/x509.h`): whether the certificate's
+    /// signature is `key`'s; the signature alone, nothing of a chain.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where the signature cannot be checked at all.
+    #[doc(alias = "X509_verify")]
     pub fn verify<T>(&self, key: &PKeyRef<T>) -> Result<bool, ErrorStack>
     where
         T: HasPublic,
@@ -555,7 +596,8 @@ impl X509Ref {
         Ok(verified != 0)
     }
 
-    /// The serial number (`X509_get_serialNumber`).
+    /// `X509_get_serialNumber()` (`openssl/x509.h`): the serial number.
+    #[doc(alias = "X509_get_serialNumber")]
     #[must_use]
     pub fn serial_number(&self) -> &Asn1IntegerRef {
         // SAFETY: OS-3, OS-10: the certificate is live for the borrow; the
@@ -564,33 +606,36 @@ impl X509Ref {
     }
 
     to_pem! {
-        /// The certificate in PEM, under `-----BEGIN CERTIFICATE-----`
-        /// (`PEM_write_bio_X509`).
+        /// `PEM_write_bio_X509()` (`openssl/pem.h`): the certificate in PEM,
+        /// under `-----BEGIN CERTIFICATE-----`.
         ///
         /// # Errors
         ///
         /// OpenSSL's error where it cannot encode the certificate.
+        #[doc(alias = "PEM_write_bio_X509")]
         to_pem,
         ffi::PEM_write_bio_X509
     }
 
     to_der! {
-        /// The certificate in DER (`i2d_X509`).
+        /// `i2d_X509()` (`openssl/x509.h`): the certificate in DER.
         ///
         /// # Errors
         ///
         /// OpenSSL's error where it cannot encode the certificate.
+        #[doc(alias = "i2d_X509")]
         to_der,
         ffi::i2d_X509
     }
 
     to_pem! {
-        /// The certificate as OpenSSL describes it for a person
-        /// (`X509_print`).
+        /// `X509_print()` (`openssl/x509.h`): the certificate as OpenSSL
+        /// describes it for a person.
         ///
         /// # Errors
         ///
         /// OpenSSL's error where it cannot describe the certificate.
+        #[doc(alias = "X509_print")]
         to_text,
         ffi::X509_print
     }
@@ -643,45 +688,97 @@ impl ToOwned for X509Ref {
 }
 
 impl X509 {
-    /// A builder of a certificate.
+    /// `X509_new()` (`openssl/x509.h`): a builder of a certificate.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the certificate.
+    #[doc(alias = "X509_new")]
     pub fn builder() -> Result<X509Builder, ErrorStack> {
         X509Builder::new()
     }
 
     from_pem! {
-        /// The first certificate of `pem`, under `-----BEGIN CERTIFICATE-----`
+        /// The first certificate of `pem`, as OpenSSL reads it
         /// (`PEM_read_bio_X509`).
-        ///
-        /// # Errors
-        ///
-        /// OpenSSL's error where `pem` holds no certificate it can read.
-        from_pem,
+        read_pem,
         X509,
         ffi::PEM_read_bio_X509
     }
 
     from_der! {
-        /// The certificate `der` encodes (`d2i_X509`); bytes after it are
-        /// not read.
-        ///
-        /// # Errors
-        ///
-        /// OpenSSL's error where `der` begins with no certificate it can
-        /// read.
-        from_der,
+        /// The certificate `der` encodes, whole, as OpenSSL reads it
+        /// (`d2i_X509`).
+        read_der,
         X509,
         ffi::d2i_X509
     }
 
-    /// Every certificate of `pem`, in order: none for text without one.
+    /// `PEM_read_bio_X509()` (`openssl/pem.h`) and `ASN1_TIME_check()`
+    /// (`openssl/asn1.h`): the first certificate of `pem`, under
+    /// `-----BEGIN CERTIFICATE-----`, with validity times OpenSSL can
+    /// convert (`X509::with_times`).
     ///
     /// # Errors
     ///
-    /// OpenSSL's error where a certificate's block cannot be read.
+    /// OpenSSL's error where `pem` holds no certificate it can read;
+    /// [`Refusal::Malformed`] for a validity time it cannot convert.
+    #[doc(alias = "PEM_read_bio_X509")]
+    #[doc(alias = "ASN1_TIME_check")]
+    pub fn from_pem(pem: &[u8]) -> Result<X509, ErrorStack> {
+        Self::read_pem(pem).and_then(X509::with_times)
+    }
+
+    /// `d2i_X509()` (`openssl/x509.h`) and `ASN1_TIME_check()`
+    /// (`openssl/asn1.h`): the certificate `der` encodes, whole, with
+    /// validity times OpenSSL can convert (`X509::with_times`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error where `der` begins with no certificate it can
+    /// read; [`Refusal::TrailingBytes`] where bytes follow it;
+    /// [`Refusal::Malformed`] for a validity time it cannot convert.
+    #[doc(alias = "d2i_X509")]
+    #[doc(alias = "ASN1_TIME_check")]
+    pub fn from_der(der: &[u8]) -> Result<X509, ErrorStack> {
+        Self::read_der(der).and_then(X509::with_times)
+    }
+
+    /// `self`, where OpenSSL can convert both its validity times to a
+    /// calendar time (`ASN1_TIME_check`): `d2i_X509` keeps a time's text as
+    /// it was written, and a `UTCTime` or `GeneralizedTime` that names no
+    /// calendar time (a 61st minute, a 13th month, a missing `Z`) would be
+    /// a certificate whose validity no check can compare -- refused where
+    /// it is read, as RFC 5280 section 4.1.2.5 writes the times.
+    fn with_times(self) -> Result<X509, ErrorStack> {
+        for time in [self.not_before(), self.not_after()] {
+            // SAFETY: OS-3, OS-10: the time is a required field of the live
+            // certificate, read for the call.
+            if unsafe { ffi::ASN1_TIME_check(time.as_ptr()) } != 1 {
+                // What the check may have queued is said by the refusal.
+                drop(ErrorStack::get());
+                return Err(ErrorStack::refused(Refusal::Malformed(
+                    "a validity time that names no calendar time",
+                )));
+            }
+        }
+        Ok(self)
+    }
+
+    /// `PEM_read_bio_X509()` (`openssl/pem.h`) and `ASN1_TIME_check()`
+    /// (`openssl/asn1.h`): every certificate of `pem`, in order: none for
+    /// text without one. Every certificate block the text begins is read whole, or the text
+    /// is refused: OpenSSL's reader takes a block whose END line is
+    /// missing together with the next one and answers a shorter chain, and
+    /// a damaged file is said, never read short (D-20261223-0423-2).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error where a certificate's block cannot be read;
+    /// [`Refusal::Malformed`] where fewer certificates were read than the
+    /// text begins blocks of.
+    #[doc(alias = "PEM_read_bio_X509")]
+    #[doc(alias = "ASN1_TIME_check")]
     pub fn stack_from_pem(pem: &[u8]) -> Result<Vec<X509>, ErrorStack> {
         ffi::init();
         let bio = MemBioSlice::new(pem)?;
@@ -698,7 +795,7 @@ impl X509 {
             }
             // SAFETY: OS-4, OS-5: the certificate is not null, and its one
             // reference is ours.
-            certificates.push(unsafe { X509::from_ptr(read) });
+            certificates.push(unsafe { X509::from_ptr(read) }.with_times()?);
         }
         // The reading ends with OpenSSL's error: "no start line" where the
         // text holds no further certificate, another where a block is no
@@ -708,8 +805,38 @@ impl X509 {
             last.library_code() == ffi::ERR_LIB_PEM
                 && last.reason_code() == ffi::PEM_R_NO_START_LINE
         });
-        if ended { Ok(certificates) } else { Err(stack) }
+        if !ended {
+            return Err(stack);
+        }
+        if certificates.len() < begun_certificates(pem) {
+            return Err(ErrorStack::refused(Refusal::Malformed(
+                "a PEM text with a certificate block begun and not read whole",
+            )));
+        }
+        Ok(certificates)
     }
+}
+
+/// How many certificate blocks `pem` begins: the BEGIN markers of a label
+/// `PEM_read_bio_X509` reads (`CERTIFICATE`, and the older `X509
+/// CERTIFICATE`, RFC 7468 section 5 and OpenSSL's `pem.h`), wherever they
+/// stand -- a marker inside a line is a block begun and damaged, which the
+/// text is refused for. A `TRUSTED CERTIFICATE` block is none of them:
+/// OpenSSL's reader of a plain certificate passes over it (`check_pem` in
+/// `crypto/pem/pem_lib.c` matches it to a request for a trusted one alone).
+fn begun_certificates(pem: &[u8]) -> usize {
+    const BEGINS: [&[u8]; 2] = [
+        b"-----BEGIN CERTIFICATE-----",
+        b"-----BEGIN X509 CERTIFICATE-----",
+    ];
+    BEGINS
+        .iter()
+        .map(|begin| {
+            pem.windows(begin.len())
+                .filter(|window| window == begin)
+                .count()
+        })
+        .sum()
 }
 
 impl Clone for X509 {
@@ -767,7 +894,8 @@ impl X509Extension {
         name: Nid,
         value: &str,
     ) -> Result<X509Extension, ErrorStack> {
-        let value = CString::new(value).map_err(|_| ErrorStack::internal_error(NUL_INSIDE))?;
+        let value = CString::new(value)
+            .map_err(|_| ErrorStack::refused(Refusal::InteriorNul(NUL_INSIDE)))?;
         let mut context = context.map_or_else(X509v3Context::blank, |context| context.0);
         ffi::init();
         // SAFETY: OS-2, OS-3, OS-7: OpenSSL is initialised; the context is a
@@ -784,12 +912,14 @@ impl X509Extension {
         Ok(X509Extension(extension))
     }
 
-    /// The extension of the object identifier `oid`, critical or not, whose
-    /// value is the DER `der_contents` (`X509_EXTENSION_create_by_OBJ`).
+    /// `X509_EXTENSION_create_by_OBJ()` (`openssl/x509.h`): the extension of
+    /// the object identifier `oid`, critical or not, whose value is the DER
+    /// `der_contents`.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the extension.
+    #[doc(alias = "X509_EXTENSION_create_by_OBJ")]
     pub fn new_from_der(
         oid: &Asn1ObjectRef,
         critical: bool,
@@ -856,11 +986,12 @@ impl fmt::Debug for X509NameBuilder {
 }
 
 impl X509NameBuilder {
-    /// A name of no entries (`X509_NAME_new`).
+    /// `X509_NAME_new()` (`openssl/x509.h`): a name of no entries.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the name.
+    #[doc(alias = "X509_NAME_new")]
     pub fn new() -> Result<X509NameBuilder, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2, OS-4: OpenSSL is initialised; the name is checked
@@ -869,16 +1000,17 @@ impl X509NameBuilder {
         Ok(X509NameBuilder(X509Name(name)))
     }
 
-    /// Appends the entry `field` of the text `value`
-    /// (`X509_NAME_add_entry_by_NID`).
+    /// `X509_NAME_add_entry_by_NID()` (`openssl/x509.h`): appends the entry
+    /// `field` of the text `value`.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where `field` is no attribute it knows, or `value`
     /// is longer than the attribute allows.
+    #[doc(alias = "X509_NAME_add_entry_by_NID")]
     pub fn append_entry_by_nid(&mut self, field: Nid, value: &str) -> Result<(), ErrorStack> {
-        let length =
-            c_int::try_from(value.len()).map_err(|_| ErrorStack::internal_error(TOO_LONG))?;
+        let length = c_int::try_from(value.len())
+            .map_err(|_| ErrorStack::refused(Refusal::TooLong(TOO_LONG)))?;
         // SAFETY: OS-3, OS-6: the name is ours through `&mut`; `value` is
         // `length` bytes of UTF-8, which OpenSSL copies; -1 and 0 append the
         // entry as a set of its own.
@@ -896,7 +1028,8 @@ impl X509NameBuilder {
         Ok(())
     }
 
-    /// The name, made.
+    /// `i2d_X509_NAME()` and `d2i_X509_NAME()` (`openssl/x509.h`): the name,
+    /// made.
     ///
     /// It is encoded and read back: a name OpenSSL changed holds its
     /// encoding to be computed when it is next read, a write through a
@@ -906,6 +1039,8 @@ impl X509NameBuilder {
     /// # Errors
     ///
     /// OpenSSL's error where it cannot encode the name or read it back.
+    #[doc(alias = "i2d_X509_NAME")]
+    #[doc(alias = "d2i_X509_NAME")]
     pub fn build(self) -> Result<X509Name, ErrorStack> {
         X509Name::from_der(&self.0.to_der()?)
     }
@@ -923,22 +1058,26 @@ foreign_type_and_impl_send_sync! {
 }
 
 impl X509Name {
-    /// A builder of a name.
+    /// `X509_NAME_new()` (`openssl/x509.h`): a builder of a name.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the name.
+    #[doc(alias = "X509_NAME_new")]
     pub fn builder() -> Result<X509NameBuilder, ErrorStack> {
         X509NameBuilder::new()
     }
 
     from_der! {
-        /// The name `der` encodes (`d2i_X509_NAME`).
+        /// `d2i_X509_NAME()` (`openssl/x509.h`): the name `der` encodes,
+        /// whole.
         ///
         /// # Errors
         ///
-        /// OpenSSL's error where `der` begins with no name it can read.
-        from_der,
+        /// OpenSSL's error where `der` begins with no name it can read;
+        /// [`Refusal::TrailingBytes`] where bytes follow it.
+        #[doc(alias = "d2i_X509_NAME")]
+        pub from_der,
         X509Name,
         ffi::d2i_X509_NAME
     }
@@ -957,7 +1096,7 @@ impl X509NameRef {
 
     /// Every entry, in order.
     #[must_use]
-    pub fn entries(&self) -> X509NameEntries<'_> {
+    pub(crate) fn entries(&self) -> X509NameEntries<'_> {
         X509NameEntries {
             name: self,
             nid: None,
@@ -966,11 +1105,12 @@ impl X509NameRef {
     }
 
     to_der! {
-        /// The name in DER (`i2d_X509_NAME`).
+        /// `i2d_X509_NAME()` (`openssl/x509.h`): the name in DER.
         ///
         /// # Errors
         ///
         /// OpenSSL's error where it cannot encode the name.
+        #[doc(alias = "i2d_X509_NAME")]
         to_der,
         ffi::i2d_X509_NAME
     }
@@ -1045,7 +1185,8 @@ foreign_type_ref_and_impl_send_sync! {
 }
 
 impl X509NameEntryRef {
-    /// The entry's value (`X509_NAME_ENTRY_get_data`).
+    /// `X509_NAME_ENTRY_get_data()` (`openssl/x509.h`): the entry's value.
+    #[doc(alias = "X509_NAME_ENTRY_get_data")]
     #[must_use]
     pub fn data(&self) -> &Asn1StringRef {
         // SAFETY: OS-3, OS-10: the entry is live for the borrow, and its
@@ -1055,7 +1196,7 @@ impl X509NameEntryRef {
 
     /// The entry's attribute (`X509_NAME_ENTRY_get_object`).
     #[must_use]
-    pub fn object(&self) -> &Asn1ObjectRef {
+    pub(crate) fn object(&self) -> &Asn1ObjectRef {
         // SAFETY: OS-3, OS-10: the entry is live for the borrow, and its
         // attribute, a required field, is not null and lives with it.
         unsafe { Asn1ObjectRef::from_ptr(ffi::X509_NAME_ENTRY_get_object(self.as_ptr())) }
@@ -1100,8 +1241,9 @@ impl X509VerifyResult {
         self.0
     }
 
-    /// The result's sentence in OpenSSL's words
-    /// (`X509_verify_cert_error_string`).
+    /// `X509_verify_cert_error_string()` (`openssl/x509.h`): the result's
+    /// sentence in OpenSSL's words.
+    #[doc(alias = "X509_verify_cert_error_string")]
     #[must_use]
     pub fn error_string(self) -> &'static str {
         ffi::init();
@@ -1146,28 +1288,21 @@ impl GeneralName {
         string_type: c_int,
         value: &[u8],
     ) -> Result<GeneralName, ErrorStack> {
-        let length =
-            c_int::try_from(value.len()).map_err(|_| ErrorStack::internal_error(TOO_LONG))?;
-        ffi::init();
-        // SAFETY: OS-2, OS-4: OpenSSL is initialised; the name is checked for
-        // null before it is owned.
+        let string = Asn1String::new(string_type, value)?;
+        // SAFETY: OS-2, OS-4: OpenSSL is initialised (`Asn1String::new`); the
+        // name is checked for null before it is owned.
         let name = cvt_p(unsafe { ffi::GENERAL_NAME_new() })?;
         // SAFETY: OS-4, OS-5: its one reference is ours: freed, with what it
         // holds, on every path from here on.
         let name = unsafe { GeneralName::from_ptr(name) };
-        // SAFETY: OS-2, OS-4: the string is checked for null before it is
-        // given to the name.
-        let string = cvt_p(unsafe { ffi::ASN1_STRING_type_new(string_type) })?;
         // SAFETY: OS-3, OS-5: the name is ours; the string's one reference
         // moves into it, of the type its form holds (the caller's contract),
-        // and is freed with it.
+        // and is freed with it: its Rust owner is forgotten below.
         unsafe {
             (*name.as_ptr()).type_ = form;
-            (*name.as_ptr()).d.ptr = string.cast();
+            (*name.as_ptr()).d.ptr = string.as_ptr().cast();
         }
-        // SAFETY: OS-3, OS-6: the string is the name's, live; `value` is
-        // `length` bytes, which OpenSSL copies.
-        cvt(unsafe { ffi::ASN1_STRING_set(string, value.as_ptr().cast(), length) })?;
+        std::mem::forget(string);
         Ok(name)
     }
 
@@ -1224,17 +1359,24 @@ impl GeneralNameRef {
 
     /// The name's e-mail address, where it is an `rfc822Name`.
     #[must_use]
-    pub fn email(&self) -> Option<&str> {
+    pub(crate) fn email(&self) -> Option<&str> {
         self.ia5_string(ffi::GEN_EMAIL)
     }
 
-    /// The name's DNS name, where it is a `dNSName`.
+    /// `ASN1_STRING_get0_data()` and `ASN1_STRING_length()`
+    /// (`openssl/asn1.h`): the name's DNS name, where it is a `dNSName`.
+    #[doc(alias = "ASN1_STRING_get0_data")]
+    #[doc(alias = "ASN1_STRING_length")]
     #[must_use]
     pub fn dnsname(&self) -> Option<&str> {
         self.ia5_string(ffi::GEN_DNS)
     }
 
-    /// The name's URI, where it is a `uniformResourceIdentifier`.
+    /// `ASN1_STRING_get0_data()` and `ASN1_STRING_length()`
+    /// (`openssl/asn1.h`): the name's URI, where it is a
+    /// `uniformResourceIdentifier`.
+    #[doc(alias = "ASN1_STRING_get0_data")]
+    #[doc(alias = "ASN1_STRING_length")]
     #[must_use]
     pub fn uri(&self) -> Option<&str> {
         self.ia5_string(ffi::GEN_URI)
@@ -1242,7 +1384,7 @@ impl GeneralNameRef {
 
     /// The name's address, 4 or 16 bytes, where it is an `iPAddress`.
     #[must_use]
-    pub fn ipaddress(&self) -> Option<&[u8]> {
+    pub(crate) fn ipaddress(&self) -> Option<&[u8]> {
         self.string(ffi::GEN_IPADD)
     }
 }
@@ -1288,7 +1430,9 @@ foreign_type_ref_and_impl_send_sync! {
 }
 
 impl X509AlgorithmRef {
-    /// The algorithm's object identifier (`X509_ALGOR_get0`).
+    /// `X509_ALGOR_get0()` (`openssl/x509.h`): the algorithm's object
+    /// identifier.
+    #[doc(alias = "X509_ALGOR_get0")]
     #[must_use]
     pub fn object(&self) -> &Asn1ObjectRef {
         let mut object = ptr::null();
@@ -1329,7 +1473,8 @@ mod tests {
     };
     use crate::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
     use crate::bn::BigNum;
-    use crate::ec::{EcGroup, EcKey};
+    use crate::ec::EcGroup;
+    use crate::error::Refusal;
     use crate::hash::{self, MessageDigest};
     use crate::nid::Nid;
     use crate::pkey::{PKey, Private};
@@ -1353,7 +1498,7 @@ mod tests {
 
     fn key() -> PKey<Private> {
         let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a key")
+        PKey::generate_ec(&group).expect("a key")
     }
 
     fn name(common: &str) -> X509Name {
@@ -1470,6 +1615,7 @@ mod tests {
         String::from_utf8(certificate.to_text().expect("the text")).expect("UTF-8")
     }
 
+    /// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-268, OS-4, OS-5. Technique: scenario. Oracle: relation.
     #[test]
     fn a_built_certificate_reads_back_what_it_was_given() {
         let (root, root_key, leaf, leaf_key) = chain();
@@ -1544,6 +1690,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: relation.
     #[test]
     fn a_certificate_s_alternative_names_read_back_by_their_forms() {
         let (root, _, leaf, _) = chain();
@@ -1561,6 +1708,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn alternative_names_of_other_forms_are_shown_by_their_form() {
         let shown = |value: &[u8]| {
@@ -1584,6 +1732,8 @@ mod tests {
         assert_eq!(shown(b"\x30\x03\x82\x01\xff").0, "(a name of another form)");
     }
 
+    /// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-276. Technique: syntax. Oracle: specification.
+    ///
     /// An extension that does not decode is no alternative name, and leaves
     /// no error of OpenSSL's behind for the next call to take for its own.
     #[test]
@@ -1593,8 +1743,10 @@ mod tests {
         assert!(crate::error::ErrorStack::get().errors().is_empty());
     }
 
-    /// Pins OS-10: every required field a reader returns borrowed is there,
-    /// in a certificate `X509_new` made and in one `d2i_X509` read.
+    /// Verifies: OS-10, REQ-CRYPTO-270. Technique: partition. Oracle: invariant.
+    ///
+    /// Every required field a reader returns borrowed is there, in a
+    /// certificate `X509_new` made and in one `d2i_X509` read.
     #[test]
     fn an_empty_certificate_holds_every_required_field() {
         let empty = X509Builder::new().expect("a builder").build();
@@ -1641,6 +1793,7 @@ mod tests {
         assert!(!shown.contains("public_key"), "{shown}");
     }
 
+    /// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn a_certificate_is_shown_with_its_fields() {
         let (root, _, leaf, _) = chain();
@@ -1661,6 +1814,26 @@ mod tests {
         );
     }
 
+    /// Verifies: OS-7, REQ-CRYPTO-275. Technique: partition. Oracle: specification.
+    ///
+    /// A configuration text with a NUL inside, which OpenSSL would read up
+    /// to the NUL alone, is refused before OpenSSL reads it (OS-7).
+    #[test]
+    fn an_extension_s_configuration_with_a_nul_inside_is_refused() {
+        let refused = X509Extension::from_configuration(None, Nid::BASIC_CONSTRAINTS, "CA:FALSE\0")
+            .expect_err("a NUL inside");
+        assert!(
+            matches!(refused.refusal(), Some(Refusal::InteriorNul(_))),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(
+            X509Extension::from_configuration(None, Nid::BASIC_CONSTRAINTS, "CA:FALSE").is_ok()
+        );
+    }
+
+    /// Verifies: REQ-CRYPTO-270, REQ-CRYPTO-275, REQ-CRYPTO-278. Technique: partition, syntax.
+    /// Oracle: specification.
     #[test]
     fn a_certificate_is_read_from_der_and_pem_and_refused_from_other_bytes() {
         let (_, _, leaf, _) = chain();
@@ -1670,9 +1843,20 @@ mod tests {
         assert_eq!(from_pem.to_der().expect("DER"), leaf.to_der().expect("DER"));
         assert!(X509::from_der(b"").is_err());
         assert!(X509::from_der(b"\x30\x03\x02\x01\x00").is_err());
+        // The certificate and a byte after it: one DER value is the whole.
+        let mut longer = leaf.to_der().expect("DER");
+        longer.push(0);
+        let refused = X509::from_der(&longer).expect_err("a byte after the certificate");
+        assert_eq!(
+            refused.refusal(),
+            Some(Refusal::TrailingBytes),
+            "{}",
+            atomos_error::said(&refused)
+        );
         assert!(X509::from_pem(b"no certificate").is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: relation.
     #[test]
     fn every_certificate_of_a_pem_text_is_read_in_order() {
         let (root, _, leaf, _) = chain();
@@ -1690,6 +1874,92 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-270, REQ-CRYPTO-275. Technique: partition.
+    /// Oracle: specification.
+    ///
+    /// A certificate's validity is read as calendar times or the
+    /// certificate refused (archreview-r75 Q2-2). The partition: a digit of
+    /// notBefore's, then of notAfter's, made a `^`, the class
+    /// archreview-r75's differential kept. The specification: RFC 5280
+    /// section 4.1.2.5.1: a `UTCTime` is `YYMMDDHHMMSSZ`, digits and a `Z`.
+    #[test]
+    fn a_certificate_whose_validity_names_no_calendar_time_is_refused() {
+        let (root, _, _, _) = chain();
+        let der = root.to_der().expect("DER");
+        // Each UTCTime of the validity: its tag, its length 13, its text.
+        let times: Vec<usize> = der
+            .windows(2)
+            .enumerate()
+            .filter(|(_, pair)| *pair == [0x17, 0x0d])
+            .map(|(at, _)| at + 2)
+            .collect();
+        assert_eq!(times.len(), 2, "notBefore and notAfter");
+        for at in times {
+            let mut changed = der.clone();
+            changed[at + 3] = b'^';
+            let read = X509::read_der(&changed).expect("OpenSSL's reader takes it");
+            assert!(read.not_before().diff(read.not_after()).is_err());
+            let refused = X509::from_der(&changed).expect_err("refused");
+            assert!(matches!(refused.refusal(), Some(Refusal::Malformed(_))));
+            let pem = read.to_pem().expect("PEM");
+            let refused = X509::from_pem(&pem).expect_err("refused");
+            assert!(matches!(refused.refusal(), Some(Refusal::Malformed(_))));
+            let refused = X509::stack_from_pem(&pem).expect_err("refused");
+            assert!(matches!(refused.refusal(), Some(Refusal::Malformed(_))));
+            assert!(crate::error::ErrorStack::get().errors().is_empty());
+        }
+        X509::from_der(&der).expect("the whole certificate");
+    }
+
+    /// Verifies: REQ-CRYPTO-270, REQ-CRYPTO-275. Technique: partition, syntax.
+    /// Oracle: specification.
+    ///
+    /// A damaged file is said, never read short (D-20261223-0423-2;
+    /// archreview-r91 Q2-5). The partition: the three shapes
+    /// archreview-r91's differential kept: a first block's END line replaced
+    /// by text, cut into the next BEGIN line, or gone before a BEGIN line
+    /// with more dashes. The specification: RFC 7468 section 2: each block
+    /// ends with its END line.
+    #[test]
+    fn a_chain_with_a_certificate_block_cut_short_is_refused_not_read_short() {
+        let (root, _, leaf, _) = chain();
+        let (first, second) = (root.to_pem().expect("PEM"), leaf.to_pem().expect("PEM"));
+        let end = b"-----END CERTIFICATE-----\n";
+        let unended = &first[..first.len() - end.len()];
+        assert!(first.ends_with(end));
+        for between in [&b"---some text between\n"[..], b"-----E", b"--"] {
+            let text = [unended, between, &second].concat();
+            let refused = X509::stack_from_pem(&text).expect_err("refused");
+            assert!(
+                matches!(refused.refusal(), Some(Refusal::Malformed(_))),
+                "{}: {}",
+                String::from_utf8_lossy(between),
+                atomos_error::said(&refused)
+            );
+        }
+        assert_eq!(
+            super::begun_certificates(&[first.clone(), second.clone()].concat()),
+            2
+        );
+        assert_eq!(
+            super::begun_certificates(
+                b"-----BEGIN X509 CERTIFICATE-----\n-----BEGIN TRUSTED CERTIFICATE-----\n \
+                  -----BEGIN CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\n"
+            ),
+            2
+        );
+        // A trusted certificate's block, whole, is passed over as OpenSSL's
+        // reader passes over it: the plain one beside it is read, the text
+        // not refused.
+        let trusted = String::from_utf8(second)
+            .expect("PEM is text")
+            .replace("CERTIFICATE-----", "TRUSTED CERTIFICATE-----");
+        let read = X509::stack_from_pem(&[&first[..], trusted.as_bytes()].concat())
+            .expect("the plain certificate");
+        assert_eq!(read.len(), 1);
+    }
+
+    /// Verifies: REQ-CRYPTO-270. Technique: syntax. Oracle: specification.
     #[test]
     fn a_certificate_block_that_is_no_certificate_is_refused() {
         let (root, _, _, _) = chain();
@@ -1732,6 +2002,7 @@ mod tests {
         found
     }
 
+    /// Verifies: REQ-CRYPTO-278, OS-3. Technique: boundary. Oracle: specification.
     #[test]
     fn a_chain_to_a_trusted_root_verifies_within_its_validity_alone() {
         let (root, _, leaf, _) = chain();
@@ -1754,6 +2025,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278, OS-3. Technique: partition. Oracle: specification.
     #[test]
     fn a_host_or_address_the_certificate_does_not_carry_fails_verification() {
         let (root, _, leaf, _) = chain();
@@ -1776,6 +2048,7 @@ mod tests {
         assert_eq!(mismatch.1, X509VerifyResult::from_raw(IP_ADDRESS_MISMATCH));
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_partial_wildcard_matches_only_where_the_flags_allow_it() {
         let root_key = key();
@@ -1798,6 +2071,7 @@ mod tests {
         assert_eq!(refused.1, X509VerifyResult::from_raw(HOSTNAME_MISMATCH));
     }
 
+    /// Verifies: REQ-CRYPTO-278, OS-4, OS-5. Technique: partition. Oracle: relation.
     #[test]
     fn a_store_shows_and_hands_out_its_certificates() {
         let (root, _, _, _) = chain();
@@ -1827,6 +2101,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-275, OS-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_verification_s_code_reads_as_openssl_s_sentence() {
         assert_eq!(X509VerifyResult::OK.to_string(), "ok");
@@ -1840,6 +2115,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn each_extension_builder_writes_the_extension_asked_for() {
         let key = key();
@@ -1901,6 +2177,7 @@ mod tests {
         assert_eq!(format!("{:?}", *unconstrained), "X509Extension { .. }");
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn an_extension_is_made_from_its_identifier_and_der() {
         let certificate = with_extension("2.5.29.19", b"\x30\x03\x01\x01\xff");
@@ -1909,6 +2186,7 @@ mod tests {
         assert!(der.windows(expected.len()).any(|window| window == expected));
     }
 
+    /// Verifies: REQ-CRYPTO-273. Technique: partition. Oracle: specification.
     #[test]
     fn a_certificate_that_cannot_be_signed_or_checked_is_refused() {
         let key = key();
@@ -1926,10 +2204,12 @@ mod tests {
         46, 99, 111, 109,
     ];
 
+    /// Verifies: REQ-CRYPTO-270, REQ-CRYPTO-278. Technique: partition, syntax. Oracle: relation.
     #[test]
     fn a_name_is_read_from_der_and_written_back_as_itself() {
         let name = X509Name::from_der(SUBJECT_DER).expect("a name");
         assert_eq!(name.to_der().expect("DER"), SUBJECT_DER);
+        assert!(X509Name::from_der(&[SUBJECT_DER, &[0x30, 0x00]].concat()).is_err());
         let mut entries = name.entries();
         assert_eq!(
             format!("{entries:?}"),
@@ -1952,6 +2232,7 @@ mod tests {
         assert!(X509Name::from_der(b"\x30").is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_name_entry_openssl_refuses_is_an_error() {
         let mut builder = X509NameBuilder::new().expect("a builder");
@@ -1963,6 +2244,8 @@ mod tests {
         );
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
+    ///
     /// Pins OS-6 for the lengths a name and an alternative name are handed
     /// over with: a value longer than an `int` counts is refused, never cut
     /// to what a cast would leave. Zeroed pages the allocator maps and

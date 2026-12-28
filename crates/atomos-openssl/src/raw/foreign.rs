@@ -30,7 +30,7 @@
 //!     borrowed = &owner;
 //! }
 //! // The owner freed its object at the end of the block above.
-//! assert_eq!(borrowed.key_length(), 32);
+//! assert_eq!(format!("{borrowed:?}"), "CipherRef { key_length: 32, iv_length: 12 }");
 //! ```
 //!
 //! While the owner lives, its borrowed form is the object:
@@ -40,7 +40,7 @@
 //!
 //! let owner = Cipher::aes_256_gcm_siv().expect("AES-256-GCM-SIV");
 //! let borrowed: &CipherRef = &owner;
-//! assert_eq!(borrowed.key_length(), 32);
+//! assert_eq!(format!("{borrowed:?}"), "CipherRef { key_length: 32, iv_length: 12 }");
 //! ```
 //!
 //! Nor is a borrowed form ever a value of its own, which could be kept
@@ -558,6 +558,10 @@ mod tests {
         (unsafe { Owner::from_ptr(pointer) }, number)
     }
 
+    /// Verifies: OS-5. Technique: state-transition. Oracle: specification.
+    ///
+    /// An owner frees its object by its type's free function when it is
+    /// dropped, once, and not before.
     #[test]
     fn an_owner_frees_its_object_once_when_it_is_dropped_and_not_before() {
         let (owner, number) = owner();
@@ -566,6 +570,7 @@ mod tests {
         assert_eq!(frees(number), 1);
     }
 
+    /// Verifies: OS-5. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_clone_owns_a_copy_and_each_owner_frees_its_own_object_once() {
         let (owner, number) = owner();
@@ -584,6 +589,7 @@ mod tests {
         );
     }
 
+    /// Verifies: OS-4. Technique: fault-injection. Oracle: specification.
     #[test]
     #[should_panic(expected = "OpenSSL could not copy an object: no memory")]
     fn a_copy_answered_as_null_is_refused_and_never_owned() {
@@ -594,6 +600,7 @@ mod tests {
         drop(owner.clone());
     }
 
+    /// Verifies: OS-4. Technique: fault-injection. Oracle: specification.
     #[test]
     #[should_panic(expected = "OpenSSL could not copy an object: no memory")]
     fn a_borrowed_form_s_copy_answered_as_null_is_refused_and_never_owned() {
@@ -604,6 +611,10 @@ mod tests {
         drop((*owner).to_owned());
     }
 
+    /// Verifies: OS-3. Technique: partition. Oracle: specification.
+    ///
+    /// The borrowed form an owner dereferences to, shared or changing, is
+    /// the owner's live object: its pointer is the owner's.
     #[test]
     fn the_borrowed_form_of_an_owner_is_its_object() {
         let (mut owner, number) = owner();
@@ -619,6 +630,7 @@ mod tests {
         assert_eq!(AsRef::<OwnerRef>::as_ref(&owner).as_ptr(), pointer);
     }
 
+    /// Verifies: OS-5, OS-3. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_generic_owner_frees_its_object_once_and_borrows_as_its_object() {
         let pointer = made();
@@ -635,6 +647,7 @@ mod tests {
         assert_eq!(frees(number), 1);
     }
 
+    /// Verifies: OS-9, OS-5. Technique: partition. Oracle: specification.
     #[test]
     fn an_owner_and_its_borrowed_form_go_to_and_are_shared_between_threads() {
         fn shared<T: Send + Sync>() {}

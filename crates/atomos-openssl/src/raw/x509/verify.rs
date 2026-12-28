@@ -8,11 +8,12 @@
 //! the peer's certificate must carry, how a wildcard in it may match, and
 //! the time the chain is verified at.
 
+use core::ffi::{c_int, c_uint};
 use std::fmt;
 use std::net::IpAddr;
 
 use bitflags::bitflags;
-use libc::{c_int, c_uint, time_t};
+use libc::time_t;
 
 use crate::error::ErrorStack;
 use crate::raw::foreign::{ForeignTypeRef, foreign_type_and_impl_send_sync};
@@ -43,12 +44,13 @@ foreign_type_and_impl_send_sync! {
 }
 
 impl X509VerifyParam {
-    /// Parameters that ask for nothing beyond the chain itself
-    /// (`X509_VERIFY_PARAM_new`).
+    /// `X509_VERIFY_PARAM_new()` (`openssl/x509_vfy.h`): parameters that ask
+    /// for nothing beyond the chain itself.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate them.
+    #[doc(alias = "X509_VERIFY_PARAM_new")]
     pub fn new() -> Result<X509VerifyParam, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2, OS-4: OpenSSL is initialised; the parameters are
@@ -72,7 +74,7 @@ impl fmt::Debug for X509VerifyParam {
 
 impl X509VerifyParamRef {
     /// How the host name is matched (`X509_VERIFY_PARAM_set_hostflags`).
-    pub fn set_hostflags(&mut self, hostflags: X509CheckFlags) {
+    pub(crate) fn set_hostflags(&mut self, hostflags: X509CheckFlags) {
         // SAFETY: OS-3: the parameters are ours through `&mut`.
         unsafe { ffi::X509_VERIFY_PARAM_set_hostflags(self.as_ptr(), hostflags.bits()) }
     }
@@ -83,7 +85,7 @@ impl X509VerifyParamRef {
     /// # Errors
     ///
     /// OpenSSL's error where `host` holds a NUL, or it cannot copy it.
-    pub fn set_host(&mut self, host: &str) -> Result<(), ErrorStack> {
+    pub(crate) fn set_host(&mut self, host: &str) -> Result<(), ErrorStack> {
         // A length of 0 makes OpenSSL measure the name with `strlen`: the
         // empty name is handed over as a string of its NUL alone.
         let name = if host.is_empty() { "\0" } else { host };
@@ -102,7 +104,7 @@ impl X509VerifyParamRef {
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy the address.
-    pub fn set_ip(&mut self, ip: IpAddr) -> Result<(), ErrorStack> {
+    pub(crate) fn set_ip(&mut self, ip: IpAddr) -> Result<(), ErrorStack> {
         let octets = match ip {
             IpAddr::V4(address) => address.octets().to_vec(),
             IpAddr::V6(address) => address.octets().to_vec(),
@@ -115,17 +117,21 @@ impl X509VerifyParamRef {
         Ok(())
     }
 
-    /// The security level a chain is held to outside TLS, as OpenSSL's
-    /// security levels count it (`X509_VERIFY_PARAM_set_auth_level`): from
-    /// 1, no signature over SHA-1 or MD5; from 2, no key weaker than 112
-    /// bits (RSA of 2048 bits). Where none is set, a chain is held to none.
+    /// `X509_VERIFY_PARAM_set_auth_level()` (`openssl/x509_vfy.h`): the
+    /// security level a chain is held to outside TLS, as OpenSSL's security
+    /// levels count it: from 1, no signature over SHA-1 or MD5; from 2, no
+    /// key weaker than 112 bits (RSA of 2048 bits). Where none is set, a
+    /// chain is held to none.
+    #[doc(alias = "X509_VERIFY_PARAM_set_auth_level")]
     pub fn set_auth_level(&mut self, level: c_int) {
         // SAFETY: OS-3: the parameters are ours through `&mut`.
         unsafe { ffi::X509_VERIFY_PARAM_set_auth_level(self.as_ptr(), level) }
     }
 
-    /// The time the chain is verified at, in seconds after the Unix epoch,
-    /// in place of the present (`X509_VERIFY_PARAM_set_time`).
+    /// `X509_VERIFY_PARAM_set_time()` (`openssl/x509_vfy.h`): the time the
+    /// chain is verified at, in seconds after the Unix epoch, in place of the
+    /// present.
+    #[doc(alias = "X509_VERIFY_PARAM_set_time")]
     pub fn set_time(&mut self, time: time_t) {
         // SAFETY: OS-3: the parameters are ours through `&mut`.
         unsafe { ffi::X509_VERIFY_PARAM_set_time(self.as_ptr(), time) }
@@ -138,6 +144,7 @@ mod tests {
 
     use super::{X509CheckFlags, X509VerifyParam};
 
+    /// Verifies: OS-3, OS-6, REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn parameters_take_a_host_an_address_a_time_a_level_and_flags() {
         let mut parameters = X509VerifyParam::new().expect("parameters");
@@ -155,6 +162,8 @@ mod tests {
         assert_eq!(format!("{parameters:?}"), "X509VerifyParam { .. }");
     }
 
+    /// Verifies: OS-6, OS-7. Technique: partition. Oracle: specification.
+    ///
     /// Pins OS-6 for `X509_VERIFY_PARAM_set1_host`: a name with a NUL inside
     /// is refused, never cut at the NUL.
     #[test]

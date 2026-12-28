@@ -27,7 +27,7 @@ use std::sync::atomic::{self, AtomicBool, AtomicI64};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use atomos_openssl::asn1::{Asn1Time, Asn1TimeRef};
-use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::ec::EcGroup;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::ssl::{
@@ -432,13 +432,13 @@ impl NtsServer {
     pub fn self_certified(name: &str) -> Result<(String, SecretString), Error> {
         let made = (|| {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
+            let key = PKey::generate_ec(&curve)?;
             let certificate = server::certified(name, &key)?.to_pem()?;
             let key = key.private_key_to_pem_pkcs8()?;
             // PEM is ASCII alone: read as text, nothing is lost.
             Ok((
                 String::from_utf8_lossy(&certificate).into_owned(),
-                SecretString::from(String::from_utf8_lossy(&key).into_owned()),
+                SecretString::from(String::from_utf8_lossy(key.expose_secret()).into_owned()),
             ))
         })();
         made.map_err(unmade)
@@ -500,14 +500,14 @@ fn builder() -> Result<SslConnectorBuilder, Error> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::io::Read;
     use std::net::TcpListener;
     use std::sync::mpsc;
 
     use atomos_openssl::asn1::Asn1Time;
     use atomos_openssl::bn::BigNum;
-    use atomos_openssl::ec::{EcGroup, EcKey};
+    use atomos_openssl::ec::EcGroup;
     use atomos_openssl::hash::MessageDigest;
     use atomos_openssl::nid::Nid;
     use atomos_openssl::pkey::{PKey, Private};
@@ -530,7 +530,7 @@ mod tests {
     /// from `from` to `until`, seconds since 1970: its own root.
     fn certified(name: &str, from: i64, until: i64) -> (X509, PKey<Private>) {
         let curve = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        let key = PKey::from_ec_key(EcKey::generate(&curve).expect("a key")).expect("a key");
+        let key = PKey::generate_ec(&curve).expect("a key");
         let mut subject = X509NameBuilder::new().expect("a name");
         subject
             .append_entry_by_nid(Nid::COMMONNAME, name)
@@ -1264,7 +1264,7 @@ mod tests {
     /// A root, and a certificate for `time.test` an intermediate authority
     /// under it issued: the root's PEM, the server's chain -- its own, then
     /// the intermediate's -- and its key's.
-    fn chain() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    pub(crate) fn chain() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
         let today = now();
         let root = certified("Time Test Root", today - DAY, today + DAY);
         let intermediate = issued(
@@ -1284,7 +1284,11 @@ mod tests {
         (
             root.0.to_pem().expect("its PEM"),
             presented,
-            leaf.1.private_key_to_pem_pkcs8().expect("its PEM"),
+            leaf.1
+                .private_key_to_pem_pkcs8()
+                .expect("its PEM")
+                .expose_secret()
+                .to_vec(),
         )
     }
 

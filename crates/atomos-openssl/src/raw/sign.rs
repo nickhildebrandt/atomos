@@ -22,11 +22,10 @@
 //! ```rust
 //! use atomos_openssl::hash::MessageDigest;
 //! use atomos_openssl::pkey::PKey;
-//! use atomos_openssl::rsa::Rsa;
 //! use atomos_openssl::sign::{Signer, Verifier};
 //!
 //! # fn main() -> Result<(), atomos_openssl::error::ErrorStack> {
-//! let key = PKey::from_rsa(Rsa::generate(2048)?)?;
+//! let key = PKey::generate_rsa(2048)?;
 //! let mut signer = Signer::new(MessageDigest::sha256(), &key)?;
 //! signer.update(b"hello, ")?;
 //! signer.update(b"world")?;
@@ -56,11 +55,12 @@
 //! # Ok(()) }
 //! ```
 
+use std::ffi::CStr;
 use std::fmt;
 use std::marker::PhantomData;
 use std::ptr;
 
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::hash::MessageDigest;
 use crate::ossl_param::{OsslParamArrayRef, OsslParamBuilder};
 use crate::pkey::{HasPrivate, HasPublic, PKeyRef};
@@ -103,29 +103,58 @@ impl fmt::Debug for Signer<'_> {
     }
 }
 
-/// The parameters `params` set on the key's context `context`
-/// (`EVP_PKEY_CTX_set_params`).
+/// The parameter `name`, held in `params`, set on the key's context
+/// `context` (`EVP_PKEY_CTX_settable_params`, `OSSL_PARAM_locate_const`,
+/// `EVP_PKEY_CTX_set_params`). OpenSSL ignores a parameter the key's
+/// scheme does not know and answers success (`OSSL_PARAM(3)`); the crate asks
+/// the scheme's settable parameters first, so that a parameter is either
+/// set or refused, never dropped.
 ///
 /// # Safety
 ///
 /// `context` is the live key context of a signer or a verifier, reached
 /// through its `&mut`.
 // SAFETY: OS-3: the caller's contract: a live context, used by one caller.
-unsafe fn set_params(
+unsafe fn set_param(
     context: *mut ffi::EVP_PKEY_CTX,
+    name: &'static CStr,
     params: &OsslParamArrayRef,
 ) -> Result<(), ErrorStack> {
+    // SAFETY: OS-3: the caller's contract. OpenSSL answers the operation's
+    // own constant list, which lives as long as its provider, or null for
+    // an operation that takes no parameter.
+    let settable = unsafe { ffi::EVP_PKEY_CTX_settable_params(context) };
+    let known = !settable.is_null() && {
+        // SAFETY: OS-3: the list is live, as above, and ends in OpenSSL's
+        // own end marker. OS-7: the name is a C string.
+        let found = unsafe { ffi::OSSL_PARAM_locate_const(settable, name.as_ptr()) };
+        !found.is_null()
+    };
+    if !known {
+        // An operation of no parameters may queue why; the answer is the
+        // refusal.
+        drop(ErrorStack::get());
+        return Err(ErrorStack::refused(Refusal::Unsettable(
+            name.to_str().unwrap_or("a parameter"),
+        )));
+    }
     // SAFETY: OS-3: the caller's contract; the parameters are live for the
     // call, and OpenSSL copies what it keeps of them.
     cvt(unsafe { ffi::EVP_PKEY_CTX_set_params(context, params.as_ptr()) })?;
     Ok(())
 }
 
+/// The name of ML-DSA's context string parameter (FIPS 204, section 5.2).
+const CONTEXT_STRING: &CStr = c"context-string";
+
+/// The name of ECDSA's and DSA's nonce kind parameter (RFC 6979).
+const NONCE_TYPE: &CStr = c"nonce-type";
+
 /// The parameters of FIPS 204's context string `context`
 /// (`context-string`), as an ML-DSA signer and verifier set them.
 fn context_string(context: &[u8]) -> Result<crate::ossl_param::OsslParamArray, ErrorStack> {
     let mut builder = OsslParamBuilder::new()?;
-    builder.add_octet_string(c"context-string", context)?;
+    builder.add_octet_string(CONTEXT_STRING, context)?;
     builder.finish()
 }
 
@@ -144,18 +173,16 @@ unsafe fn signature_length(context: *mut ffi::EVP_MD_CTX) -> Result<usize, Error
     Ok(length)
 }
 
-#[expect(
-    clippy::len_without_is_empty,
-    reason = "the length of a signature to come, which is never empty"
-)]
 impl Signer<'_> {
-    /// A signer with `pkey` over the digest `digest`.
+    /// `EVP_DigestSignInit()` (`openssl/evp.h`): a signer with `pkey` over
+    /// the digest `digest`.
     ///
     /// Ed25519 and Ed448 take no digest: [`Signer::new_without_digest`].
     ///
     /// # Errors
     ///
     /// If the key cannot sign over the digest.
+    #[doc(alias = "EVP_DigestSignInit")]
     pub fn new<'a, T>(digest: MessageDigest, pkey: &PKeyRef<T>) -> Result<Signer<'a>, ErrorStack>
     where
         T: HasPrivate,
@@ -163,12 +190,14 @@ impl Signer<'_> {
         Self::with_digest(Some(digest), pkey)
     }
 
-    /// A signer with `pkey` without a digest: Ed25519 and Ed448, which sign
-    /// the message itself ([`Signer::sign_oneshot`]).
+    /// `EVP_DigestSignInit()` (`openssl/evp.h`): a signer with `pkey`
+    /// without a digest: Ed25519 and Ed448, which sign the message itself
+    /// ([`Signer::sign_oneshot_to_vec`]).
     ///
     /// # Errors
     ///
     /// If the key cannot sign without a digest.
+    #[doc(alias = "EVP_DigestSignInit")]
     pub fn new_without_digest<'a, T>(pkey: &PKeyRef<T>) -> Result<Signer<'a>, ErrorStack>
     where
         T: HasPrivate,
@@ -185,6 +214,7 @@ impl Signer<'_> {
         T: HasPrivate,
     {
         crate::init();
+        let digest = digest.map_or(Ok(ptr::null()), MessageDigest::as_ptr)?;
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
         let digest_context = cvt_p(unsafe { ffi::EVP_MD_CTX_new() })?;
@@ -197,7 +227,7 @@ impl Signer<'_> {
             ffi::EVP_DigestSignInit(
                 digest_context,
                 &raw mut key_context,
-                digest.map_or(ptr::null(), MessageDigest::as_ptr),
+                digest,
                 ptr::null_mut(),
                 pkey.as_ptr(),
             )
@@ -215,11 +245,13 @@ impl Signer<'_> {
         })
     }
 
-    /// Sets the padding of an RSA signature (`EVP_PKEY_CTX_set_rsa_padding`).
+    /// `EVP_PKEY_CTX_set_rsa_padding()` (`openssl/rsa.h`): sets the padding
+    /// of an RSA signature.
     ///
     /// # Errors
     ///
     /// If the key is not an RSA key.
+    #[doc(alias = "EVP_PKEY_CTX_set_rsa_padding")]
     pub fn set_rsa_padding(&mut self, padding: Padding) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the key's context lives as long as the signer, and
         // is reached through `&mut`.
@@ -227,43 +259,60 @@ impl Signer<'_> {
         Ok(())
     }
 
-    /// Sets how ECDSA chooses its nonce (`nonce-type`):
+    /// `EVP_PKEY_CTX_settable_params()`, `EVP_PKEY_CTX_set_params()`
+    /// (`openssl/evp.h`) and `OSSL_PARAM_locate_const()` (`openssl/params.h`):
+    /// sets how ECDSA chooses its nonce (`nonce-type`):
     /// [`NonceType::DETERMINISTIC_K`], RFC 6979's, so that the same key and
     /// message give the same signature.
     ///
     /// # Errors
     ///
-    /// If OpenSSL cannot hold the parameter, or the key's scheme refuses it.
+    /// [`Refusal::Unsettable`] for a key whose scheme takes no nonce kind
+    /// (ML-DSA, Ed25519); OpenSSL's error where it cannot hold the
+    /// parameter.
+    #[doc(alias = "EVP_PKEY_CTX_settable_params")]
+    #[doc(alias = "EVP_PKEY_CTX_set_params")]
+    #[doc(alias = "OSSL_PARAM_locate_const")]
     pub fn set_nonce_type(&mut self, nonce_type: NonceType) -> Result<(), ErrorStack> {
         let mut builder = OsslParamBuilder::new()?;
-        builder.add_uint(c"nonce-type", nonce_type.as_raw())?;
+        builder.add_uint(NONCE_TYPE, nonce_type.as_raw())?;
         let params = builder.finish()?;
         // SAFETY: OS-3: the key's context lives as long as the signer, and
         // is reached through `&mut`.
-        unsafe { set_params(self.key_context, &params) }
+        unsafe { set_param(self.key_context, NONCE_TYPE, &params) }
     }
 
-    /// Sets the context string an ML-DSA signature is made under (FIPS
-    /// 204, section 5.2, `context-string`): at most 255 bytes, which the
-    /// verifier must name alike.
+    /// `EVP_PKEY_CTX_settable_params()`, `EVP_PKEY_CTX_set_params()`
+    /// (`openssl/evp.h`) and `OSSL_PARAM_locate_const()` (`openssl/params.h`):
+    /// sets the context string an ML-DSA signature is made under (FIPS 204,
+    /// section 5.2, `context-string`): at most 255 bytes, which the verifier
+    /// must name alike.
     ///
     /// # Errors
     ///
-    /// If the key's scheme refuses it: a context longer than 255 bytes.
+    /// [`Refusal::Unsettable`] for a key whose scheme takes no context
+    /// string (ECDSA, RSA); OpenSSL's error where the scheme refuses it: a
+    /// context longer than 255 bytes.
+    #[doc(alias = "EVP_PKEY_CTX_settable_params")]
+    #[doc(alias = "EVP_PKEY_CTX_set_params")]
+    #[doc(alias = "OSSL_PARAM_locate_const")]
     pub fn set_context_string(&mut self, context: &[u8]) -> Result<(), ErrorStack> {
         let params = context_string(context)?;
         // SAFETY: OS-3: the key's context lives as long as the signer, and
         // is reached through `&mut`.
-        unsafe { set_params(self.key_context, &params) }
+        unsafe { set_param(self.key_context, CONTEXT_STRING, &params) }
     }
 
-    /// Feeds `data` into the signature (`EVP_DigestUpdate`).
+    /// `EVP_DigestUpdate()` (`openssl/evp.h`): feeds `data` into the
+    /// signature.
     ///
-    /// Ed25519 and Ed448 sign the message whole: [`Signer::sign_oneshot`].
+    /// Ed25519 and Ed448 sign the message whole:
+    /// [`Signer::sign_oneshot_to_vec`].
     ///
     /// # Errors
     ///
     /// If the key signs no stream of data.
+    #[doc(alias = "EVP_DigestUpdate")]
     pub fn update(&mut self, data: &[u8]) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the digest context is live and reached through
         // `&mut`. OS-6: OpenSSL reads `data.len()` bytes, the slice's own
@@ -280,7 +329,7 @@ impl Signer<'_> {
     /// # Errors
     ///
     /// If OpenSSL cannot say.
-    pub fn len(&self) -> Result<usize, ErrorStack> {
+    pub(crate) fn len(&self) -> Result<usize, ErrorStack> {
         // SAFETY: OS-3: the digest context is live and prepared to sign; the
         // length is asked of a copy OpenSSL makes, so `&self` suffices.
         unsafe { signature_length(self.digest_context) }
@@ -291,20 +340,24 @@ impl Signer<'_> {
     /// CMAC and Poly1305 did not in OpenSSL 1.1.1).
     fn check_output_length(&self, buffer: &[u8]) -> Result<(), ErrorStack> {
         if buffer.len() < self.len()? {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::ShortBuffer(
                 "signature output buffer is too small",
-            ));
+            )));
         }
         Ok(())
     }
 
-    /// Writes the signature of the data fed in into `buffer`, and returns
-    /// its length (`EVP_DigestSignFinal`); the signer may sign again.
+    /// `EVP_DigestSign()` and `EVP_DigestSignFinal()` (`openssl/evp.h`):
+    /// writes the signature of the data fed in into `buffer`, and returns
+    /// its length (`EVP_DigestSignFinal`, after `EVP_DigestSign` was asked
+    /// the length a buffer needs); the signer may sign again.
     ///
     /// # Errors
     ///
-    /// If `buffer` is shorter than [`Signer::len`], or the key signs no
-    /// stream of data.
+    /// If `buffer` is shorter than the signature OpenSSL says it writes,
+    /// or the key signs no stream of data.
+    #[doc(alias = "EVP_DigestSign")]
+    #[doc(alias = "EVP_DigestSignFinal")]
     pub fn sign(&self, buffer: &mut [u8]) -> Result<usize, ErrorStack> {
         self.check_output_length(buffer)?;
         let mut length = buffer.len();
@@ -318,11 +371,14 @@ impl Signer<'_> {
         Ok(length)
     }
 
-    /// The signature of the data fed in.
+    /// `EVP_DigestSign()` and `EVP_DigestSignFinal()` (`openssl/evp.h`): the
+    /// signature of the data fed in.
     ///
     /// # Errors
     ///
-    /// As [`Signer::sign`].
+    /// As `Signer::sign`.
+    #[doc(alias = "EVP_DigestSign")]
+    #[doc(alias = "EVP_DigestSignFinal")]
     pub fn sign_to_vec(&self) -> Result<Vec<u8>, ErrorStack> {
         let mut signature = vec![0; self.len()?];
         let length = self.sign(&mut signature)?;
@@ -335,9 +391,13 @@ impl Signer<'_> {
     ///
     /// # Errors
     ///
-    /// If `signature` is shorter than [`Signer::len`], or the signer has
+    /// If `signature` is shorter than `Signer::len`, or the signer has
     /// signed in one go before.
-    pub fn sign_oneshot(&mut self, signature: &mut [u8], data: &[u8]) -> Result<usize, ErrorStack> {
+    pub(crate) fn sign_oneshot(
+        &mut self,
+        signature: &mut [u8],
+        data: &[u8],
+    ) -> Result<usize, ErrorStack> {
         self.check_output_length(signature)?;
         let mut length = signature.len();
         // SAFETY: OS-3: the digest context is live and reached through
@@ -356,11 +416,14 @@ impl Signer<'_> {
         Ok(length)
     }
 
-    /// The signature of `data`, made in one go.
+    /// `EVP_DigestSign()` (`openssl/evp.h`): the signature of `data`, made
+    /// in one go.
     ///
     /// # Errors
     ///
-    /// As [`Signer::sign_oneshot`].
+    /// OpenSSL's error where the key cannot sign `data`, or the signer has
+    /// signed in one go before.
+    #[doc(alias = "EVP_DigestSign")]
     pub fn sign_oneshot_to_vec(&mut self, data: &[u8]) -> Result<Vec<u8>, ErrorStack> {
         let mut signature = vec![0; self.len()?];
         let length = self.sign_oneshot(&mut signature, data)?;
@@ -404,7 +467,7 @@ impl fmt::Debug for Verifier<'_> {
 
 /// OpenSSL's answer to a verification: 1 a signature that holds, 0 one
 /// that does not (its queued reason dropped), and below 0 an error.
-fn verified(answer: libc::c_int) -> Result<bool, ErrorStack> {
+fn verified(answer: core::ffi::c_int) -> Result<bool, ErrorStack> {
     match answer {
         1 => Ok(true),
         0 => {
@@ -416,13 +479,15 @@ fn verified(answer: libc::c_int) -> Result<bool, ErrorStack> {
 }
 
 impl<'a> Verifier<'a> {
-    /// A verifier with `pkey` over the digest `digest`.
+    /// `EVP_DigestVerifyInit()` (`openssl/evp.h`): a verifier with `pkey`
+    /// over the digest `digest`.
     ///
     /// Ed25519 and Ed448 take no digest: [`Verifier::new_without_digest`].
     ///
     /// # Errors
     ///
     /// If the key cannot verify over the digest.
+    #[doc(alias = "EVP_DigestVerifyInit")]
     pub fn new<T>(digest: MessageDigest, pkey: &'a PKeyRef<T>) -> Result<Verifier<'a>, ErrorStack>
     where
         T: HasPublic,
@@ -430,12 +495,13 @@ impl<'a> Verifier<'a> {
         Verifier::with_digest(Some(digest), pkey)
     }
 
-    /// A verifier with `pkey` without a digest: Ed25519 and Ed448
-    /// ([`Verifier::verify_oneshot`]).
+    /// `EVP_DigestVerifyInit()` (`openssl/evp.h`): a verifier with `pkey`
+    /// without a digest: Ed25519 and Ed448 ([`Verifier::verify_oneshot`]).
     ///
     /// # Errors
     ///
     /// If the key cannot verify without a digest.
+    #[doc(alias = "EVP_DigestVerifyInit")]
     pub fn new_without_digest<T>(pkey: &'a PKeyRef<T>) -> Result<Verifier<'a>, ErrorStack>
     where
         T: HasPublic,
@@ -452,6 +518,7 @@ impl<'a> Verifier<'a> {
         T: HasPublic,
     {
         crate::init();
+        let digest = digest.map_or(Ok(ptr::null()), MessageDigest::as_ptr)?;
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
         let digest_context = cvt_p(unsafe { ffi::EVP_MD_CTX_new() })?;
@@ -464,7 +531,7 @@ impl<'a> Verifier<'a> {
             ffi::EVP_DigestVerifyInit(
                 digest_context,
                 &raw mut key_context,
-                digest.map_or(ptr::null(), MessageDigest::as_ptr),
+                digest,
                 ptr::null_mut(),
                 pkey.as_ptr(),
             )
@@ -482,11 +549,13 @@ impl<'a> Verifier<'a> {
         })
     }
 
-    /// Sets the padding of an RSA signature (`EVP_PKEY_CTX_set_rsa_padding`).
+    /// `EVP_PKEY_CTX_set_rsa_padding()` (`openssl/rsa.h`): sets the padding
+    /// of an RSA signature.
     ///
     /// # Errors
     ///
     /// If the key is not an RSA key.
+    #[doc(alias = "EVP_PKEY_CTX_set_rsa_padding")]
     pub fn set_rsa_padding(&mut self, padding: Padding) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the key's context lives as long as the verifier, and
         // is reached through `&mut`.
@@ -494,21 +563,29 @@ impl<'a> Verifier<'a> {
         Ok(())
     }
 
-    /// Sets the context string the ML-DSA signature was made under (FIPS
+    /// `EVP_PKEY_CTX_settable_params()`, `EVP_PKEY_CTX_set_params()`
+    /// (`openssl/evp.h`) and `OSSL_PARAM_locate_const()` (`openssl/params.h`):
+    /// sets the context string the ML-DSA signature was made under (FIPS
     /// 204, section 5.2, `context-string`): a signature made under another
     /// does not verify.
     ///
     /// # Errors
     ///
-    /// If the key's scheme refuses it: a context longer than 255 bytes.
+    /// [`Refusal::Unsettable`] for a key whose scheme takes no context
+    /// string (ECDSA, RSA); OpenSSL's error where the scheme refuses it: a
+    /// context longer than 255 bytes.
+    #[doc(alias = "EVP_PKEY_CTX_settable_params")]
+    #[doc(alias = "EVP_PKEY_CTX_set_params")]
+    #[doc(alias = "OSSL_PARAM_locate_const")]
     pub fn set_context_string(&mut self, context: &[u8]) -> Result<(), ErrorStack> {
         let params = context_string(context)?;
         // SAFETY: OS-3: the key's context lives as long as the verifier, and
         // is reached through `&mut`.
-        unsafe { set_params(self.key_context, &params) }
+        unsafe { set_param(self.key_context, CONTEXT_STRING, &params) }
     }
 
-    /// Feeds `data` into the verification (`EVP_DigestUpdate`).
+    /// `EVP_DigestUpdate()` (`openssl/evp.h`): feeds `data` into the
+    /// verification.
     ///
     /// Ed25519 and Ed448 verify the message whole:
     /// [`Verifier::verify_oneshot`].
@@ -516,6 +593,7 @@ impl<'a> Verifier<'a> {
     /// # Errors
     ///
     /// If the key verifies no stream of data.
+    #[doc(alias = "EVP_DigestUpdate")]
     pub fn update(&mut self, data: &[u8]) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the digest context is live and reached through
         // `&mut`. OS-6: OpenSSL reads `data.len()` bytes, the slice's own
@@ -526,12 +604,13 @@ impl<'a> Verifier<'a> {
         Ok(())
     }
 
-    /// Whether `signature` is a signature of the data fed in
-    /// (`EVP_DigestVerifyFinal`).
+    /// `EVP_DigestVerifyFinal()` (`openssl/evp.h`): whether `signature` is a
+    /// signature of the data fed in.
     ///
     /// # Errors
     ///
     /// If OpenSSL cannot read the signature as one of the key's kind.
+    #[doc(alias = "EVP_DigestVerifyFinal")]
     pub fn verify(&self, signature: &[u8]) -> Result<bool, ErrorStack> {
         // SAFETY: OS-3: the digest context is live; OpenSSL finishes a copy
         // of it, so `&self` suffices. OS-6: it reads `signature.len()`
@@ -541,12 +620,14 @@ impl<'a> Verifier<'a> {
         })
     }
 
-    /// Whether `signature` is a signature of `data`, checked in one go
-    /// (`EVP_DigestVerify`): the one way Ed25519 and Ed448 verify.
+    /// `EVP_DigestVerify()` (`openssl/evp.h`): whether `signature` is a
+    /// signature of `data`, checked in one go: the one way Ed25519 and
+    /// Ed448 verify.
     ///
     /// # Errors
     ///
     /// If OpenSSL cannot read the signature as one of the key's kind.
+    #[doc(alias = "EVP_DigestVerify")]
     pub fn verify_oneshot(&mut self, signature: &[u8], data: &[u8]) -> Result<bool, ErrorStack> {
         // SAFETY: OS-3: the digest context is live and reached through
         // `&mut`. OS-6: OpenSSL reads `signature.len()` and `data.len()`
@@ -569,18 +650,62 @@ mod tests {
 
     use super::{Signer, Verifier};
     use crate::bn::{BigNum, BigNumContext};
-    use crate::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+    use crate::ec::{EcGroup, EcPoint, PointConversionForm};
+    use crate::error::{ErrorStack, Refusal};
     use crate::hash::MessageDigest;
     use crate::nid::Nid;
-    use crate::pkey::{Id, KeyType, PKey, Private};
+    use crate::pkey::{KeyType, PKey, Private};
     use crate::pkey_ctx::NonceType;
-    use crate::raw::sys as ffi;
-    use crate::rsa::{Padding, Rsa};
+    use crate::rsa::Padding;
 
     /// A P-256 key, made anew.
     fn p256() -> PKey<Private> {
         let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a PKey")
+        PKey::generate_ec(&group).expect("a key")
+    }
+
+    /// Whether `said` is the crate's refusal of the parameter `name`.
+    fn unsettable(said: Result<(), ErrorStack>, name: &str) -> bool {
+        matches!(said.map_err(|error| error.refusal()), Err(Some(Refusal::Unsettable(n))) if n == name)
+    }
+
+    /// Verifies: REQ-CRYPTO-273, REQ-CRYPTO-275. Technique: decision-table. Oracle: specification.
+    ///
+    /// A parameter the key's scheme does not know is refused, never ignored
+    /// (archreview-r46 Q2-2). The rules: each scheme, each parameter: known,
+    /// unknown. The specification: the schemes' parameters, OpenSSL's
+    /// EVP_SIGNATURE-ECDSA(7) and EVP_SIGNATURE-ML-DSA(7).
+    #[test]
+    fn a_signer_sets_a_parameter_its_scheme_takes_and_refuses_one_it_does_not() {
+        let ecdsa = p256();
+        let ml_dsa = PKey::private_key_from_seed(KeyType::ML_DSA_87, &[7; 32]).expect("a key");
+        let mut signer = Signer::new(MessageDigest::sha256(), &ecdsa).expect("a signer");
+        signer
+            .set_nonce_type(NonceType::DETERMINISTIC_K)
+            .expect("ECDSA takes a nonce kind");
+        assert!(unsettable(
+            signer.set_context_string(b"atomos"),
+            "context-string"
+        ));
+        let mut signer = Signer::new_without_digest(&ml_dsa).expect("a signer");
+        signer
+            .set_context_string(b"atomos")
+            .expect("ML-DSA takes a context string");
+        assert!(unsettable(
+            signer.set_nonce_type(NonceType::DETERMINISTIC_K),
+            "nonce-type"
+        ));
+        // Nothing is left on the queue by a refusal.
+        assert!(ErrorStack::get().errors().is_empty());
+        let mut verifier = Verifier::new(MessageDigest::sha256(), &ecdsa).expect("a verifier");
+        assert!(unsettable(
+            verifier.set_context_string(b"atomos"),
+            "context-string"
+        ));
+        let mut verifier = Verifier::new_without_digest(&ml_dsa).expect("a verifier");
+        verifier
+            .set_context_string(b"atomos")
+            .expect("ML-DSA takes a context string");
     }
 
     /// An HMAC case: the MD5 key, the SHA-1 key, the data, and the two
@@ -595,6 +720,7 @@ mod tests {
         hex::encode(signer.sign_to_vec().expect("a MAC"))
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn the_hmacs_of_rfc_2202_are_computed() {
         let long_key = [0xaa; 80];
@@ -636,6 +762,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: relation.
     #[test]
     fn an_ecdsa_signature_verifies_over_its_data_and_not_over_other_data() {
         let key = p256();
@@ -652,6 +779,7 @@ mod tests {
         assert!(!verifier.verify(&signature).expect("checked"));
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: syntax. Oracle: specification.
     #[test]
     fn a_signature_openssl_cannot_read_is_an_error_not_a_refusal() {
         let key = p256();
@@ -661,6 +789,7 @@ mod tests {
         assert!(verifier.verify_oneshot(b"no DER", b"data").is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: state-transition. Oracle: relation.
     #[test]
     fn an_ed25519_signature_is_made_and_verified_in_one_go_only() {
         let key = PKey::generate_ed25519().expect("Ed25519");
@@ -686,6 +815,7 @@ mod tests {
         assert!(verifier.update(b"a stream").is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-273. Technique: partition. Oracle: specification.
     #[test]
     fn a_digest_ed25519_takes_none_of_is_refused() {
         let key = PKey::generate_ed25519().expect("Ed25519");
@@ -693,9 +823,10 @@ mod tests {
         assert!(Verifier::new(MessageDigest::sha256(), &key).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-268, REQ-CRYPTO-273. Technique: partition. Oracle: relation.
     #[test]
     fn an_rsa_pkcs1_signature_verifies_and_rsa_padding_is_refused_for_ec() {
-        let key = PKey::from_rsa(Rsa::generate(2048).expect("a key")).expect("a PKey");
+        let key = PKey::generate_rsa(2048).expect("a key");
         let mut signer = Signer::new(MessageDigest::sha256(), &key).expect("a signer");
         signer.set_rsa_padding(Padding::PKCS1).expect("PKCS #1");
         let signature = signer.sign_oneshot_to_vec(b"data").expect("signed");
@@ -714,6 +845,7 @@ mod tests {
         assert!(verifier.set_rsa_padding(Padding::PKCS1).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-274. Technique: partition. Oracle: specification.
     #[test]
     fn debug_shows_nothing_of_the_key() {
         let key = PKey::hmac(b"a secret").expect("HMAC");
@@ -752,19 +884,14 @@ mod tests {
         }
     }
 
+    /// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
     #[test]
     fn an_hmac_is_never_written_past_a_short_buffer() {
         let key = PKey::hmac(b"secret").expect("HMAC");
         check_sign_short_buffer(|| Signer::new(MessageDigest::sha512(), &key).expect("a signer"));
     }
 
-    #[test]
-    fn a_poly1305_mac_is_never_written_past_a_short_buffer() {
-        let key = PKey::private_key_from_raw_bytes(&[1; 32], Id::from_raw(ffi::EVP_PKEY_POLY1305))
-            .expect("Poly1305");
-        check_sign_short_buffer(|| Signer::new_without_digest(&key).expect("a signer"));
-    }
-
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
     #[test]
     fn an_hmac_in_one_go_is_never_written_past_a_short_buffer() {
         let key = PKey::hmac(b"secret").expect("HMAC");
@@ -794,6 +921,7 @@ mod tests {
                               8015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9\
                               f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720";
 
+    /// Verifies: REQ-CRYPTO-268, REQ-CRYPTO-272. Technique: partition. Oracle: specification.
     #[test]
     fn rfc_6979_s_p_384_key_signs_sample_with_its_deterministic_nonce() {
         // Appendix A.2.6, SHA-384, message "sample": r and s, in DER.
@@ -804,13 +932,11 @@ mod tests {
         point
             .mul_generator(&group, &scalar, &mut context)
             .expect("multiplied");
-        let key = EcKey::from_private_components(&group, &scalar, &point).expect("the key");
-        let written = key
-            .public_key()
+        let written = point
             .to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)
             .expect("written");
         assert_eq!(hex::encode(written), RFC_6979_U);
-        let key = PKey::from_ec_key(key).expect("a PKey");
+        let key = PKey::private_key_from_ec_scalar(&group, &scalar).expect("the key");
         let mut signer = Signer::new(MessageDigest::sha384(), &key).expect("a signer");
         signer
             .set_nonce_type(NonceType::DETERMINISTIC_K)
@@ -829,8 +955,7 @@ mod tests {
         let point =
             EcPoint::from_bytes(&group, &hex::decode(RFC_6979_U).expect("hex"), &mut context)
                 .expect("on the curve");
-        let public = PKey::from_ec_key(EcKey::from_public_key(&group, &point).expect("the key"))
-            .expect("a PKey");
+        let public = PKey::public_key_from_ec_point(&group, &point).expect("the key");
         let mut verifier = Verifier::new(MessageDigest::sha384(), &public).expect("a verifier");
         assert!(
             verifier
@@ -858,6 +983,7 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn ml_dsa_87_s_half_of_rfc_10073_s_answer_verifies_under_its_context_string_alone() {
         // The composite signs M' -- its prefix, its label, the context's

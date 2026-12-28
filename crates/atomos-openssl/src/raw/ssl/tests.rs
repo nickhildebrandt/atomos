@@ -144,7 +144,8 @@ mod context {
         ErrorStack, Path, ROOT_FILE, SslContextBuilder, SslMethod, SslOptions, SslSessionCacheMode,
         SslVersion, certificate, key,
     };
-    use crate::ec::{EcGroup, EcKey};
+    use crate::ec::EcGroup;
+    use crate::error::Refusal;
     use crate::nid::Nid;
     use crate::pkey::PKey;
 
@@ -157,6 +158,7 @@ mod context {
         stack.to_string()
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: state-transition. Oracle: specification.
     #[test]
     fn an_option_is_added_and_the_options_now_set_are_answered() {
         let mut context = client();
@@ -169,6 +171,7 @@ mod context {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn a_list_naming_nothing_openssl_has_is_refused() {
         let mut context = client();
@@ -184,14 +187,21 @@ mod context {
         assert!(context.set_groups_list("X25519:P-256").is_ok());
     }
 
+    /// Verifies: OS-7, REQ-CRYPTO-275. Technique: partition. Oracle: specification.
+    ///
+    /// A string with a NUL inside, which OpenSSL would read up to the NUL
+    /// alone, is refused before OpenSSL reads it.
     #[test]
     fn a_string_holding_a_nul_is_refused_before_openssl_reads_it() {
         let mut context = client();
-        let nul = "a string given to OpenSSL holds a NUL byte";
         let refused = context
             .set_cipher_list("DEFAULT\0:eNULL")
             .expect_err("a NUL");
-        assert!(said(&refused).contains(nul), "{}", said(&refused));
+        assert!(
+            matches!(refused.refusal(), Some(Refusal::InteriorNul(_))),
+            "{}",
+            said(&refused)
+        );
         assert!(
             context
                 .set_ciphersuites("TLS_AES_128_GCM_SHA256\0")
@@ -206,6 +216,7 @@ mod context {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn trusted_certificates_are_loaded_from_a_file_or_a_directory() {
         let mut context = client();
@@ -225,6 +236,7 @@ mod context {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_that_is_not_the_certificate_s_fails_the_check() {
         let mut context = SslContextBuilder::new(SslMethod::tls_server()).expect("a context");
@@ -232,7 +244,7 @@ mod context {
             .set_certificate(&certificate())
             .expect("the certificate");
         let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
-        let other = PKey::from_ec_key(EcKey::generate(&group).expect("a key")).expect("a key");
+        let other = PKey::generate_ec(&group).expect("a key");
         context.set_private_key(&other).expect("a key, whichever");
         assert!(context.check_private_key().is_err(), "another key");
         context
@@ -241,6 +253,7 @@ mod context {
         assert!(context.check_private_key().is_ok(), "the certificate's key");
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn a_version_bound_takes_a_version_or_none_and_refuses_a_number_that_is_none() {
         let mut context = client();
@@ -260,6 +273,7 @@ mod context {
         assert!(context.set_max_proto_version(Some(SslVersion(1))).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_session_cache_mode_set_answers_the_one_before() {
         let mut context = SslContextBuilder::new(SslMethod::tls_server()).expect("a context");
@@ -269,6 +283,7 @@ mod context {
         assert_eq!(before, SslSessionCacheMode::OFF);
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: boundary. Oracle: specification.
     #[test]
     fn the_security_level_decides_whether_a_key_is_strong_enough() {
         let mut context = SslContextBuilder::new(SslMethod::tls_server()).expect("a context");
@@ -282,6 +297,7 @@ mod context {
         assert!(context.set_num_tickets(0).is_ok());
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn a_context_and_a_method_show_what_they_are() {
         let context = client().build();
@@ -312,6 +328,7 @@ mod handshake {
         builder.build()
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: specification.
     #[test]
     fn a_client_trusting_the_root_connects_and_reads_until_the_server_closes() {
         let (socket, server) = greeting(presenting().build());
@@ -325,7 +342,6 @@ mod handshake {
         assert_eq!(said, "hello");
         let ssl = stream.ssl();
         assert_eq!(ssl.verify_result(), X509VerifyResult::OK);
-        assert_eq!(ssl.version2(), Some(SslVersion::TLS1_3));
         assert_eq!(ssl.version_str(), "TLSv1.3");
         assert!(!ssl.session_reused(), "a first connection resumes nothing");
         let cipher = ssl.current_cipher().expect("a cipher");
@@ -352,6 +368,8 @@ mod handshake {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
+    ///
     /// An error another call left on the thread's queue is not the next
     /// session call's: the server's close is read as the close, not as a
     /// refusal the stale error would make of it -- and a refusal of the
@@ -381,6 +399,7 @@ mod handshake {
         drop(server.join().expect("the server"));
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: relation.
     #[test]
     fn a_read_without_automatic_retry_goes_on_past_the_session_tickets() {
         let (socket, server) = greeting(presenting().build());
@@ -390,7 +409,9 @@ mod handshake {
         unsafe {
             ffi::SSL_CTX_ctrl(
                 context.as_ptr(),
-                ffi::SSL_CTRL_CLEAR_MODE,
+                // ssl.h's `SSL_CTRL_CLEAR_MODE`, which the binding sends
+                // nowhere else.
+                78,
                 SslMode::AUTO_RETRY.bits(),
                 std::ptr::null_mut(),
             );
@@ -408,6 +429,7 @@ mod handshake {
         let _ = server.join().expect("the server");
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: specification.
     #[test]
     fn a_server_presents_its_chain_after_its_certificate() {
         let mut context = presenting();
@@ -424,6 +446,7 @@ mod handshake {
         let _ = server.join().expect("the server");
     }
 
+    /// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn a_client_that_does_not_trust_the_server_fails_with_the_verdict() {
         let (socket, server) = greeting(presenting().build());
@@ -450,6 +473,7 @@ mod handshake {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_name_the_certificate_does_not_have_is_refused_unless_unchecked() {
         let (socket, server) = greeting(presenting().build());
@@ -484,6 +508,7 @@ mod handshake {
         drop(server);
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn an_address_is_checked_against_the_certificate_and_never_sent_as_a_name() {
         let (socket, server) = greeting(presenting().build());
@@ -504,6 +529,7 @@ mod handshake {
         drop(server);
     }
 
+    /// Verifies: OS-7, REQ-CRYPTO-275. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_name_that_cannot_be_set_fails_the_setup() {
         let (socket, _server) = greeting(presenting().build());
@@ -564,6 +590,7 @@ mod handshake {
         Ok(acceptor)
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: specification.
     #[test]
     fn a_modern_server_narrowed_to_tls_1_2_speaks_it_with_ecdhe() {
         let cipher = twelve(narrowed).expect("TLS 1.2 is spoken");
@@ -591,9 +618,10 @@ mod handshake {
         group
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn the_group_a_key_was_agreed_in_is_named_by_the_session() {
-        // Oracle: RFC 8446 4.2.7 and 4.2.8, RFC 8422 5.1.1 -- a client that
+        // Decided by: RFC 8446 4.2.7 and 4.2.8, RFC 8422 5.1.1 -- a client that
         // offers one group agrees in that one -- by the names OpenSSL's
         // table of groups gives (`openssl list -tls-groups`).
         for (groups, ciphers, newest, named) in [
@@ -623,11 +651,13 @@ mod handshake {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn the_modern_server_refuses_a_client_of_tls_1_2() {
         assert_eq!(twelve(SslAcceptor::mozilla_modern_v5), None);
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: relation.
     #[test]
     fn an_acceptor_accepts_a_client_and_names_its_context() {
         let mut acceptor =
@@ -663,6 +693,7 @@ mod handshake {
         assert!(serving.join().expect("the server"));
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_verification_callback_decides_over_openssl_s_checks() {
         let doubted = Arc::new(AtomicBool::new(false));
@@ -698,6 +729,7 @@ mod handshake {
         assert!(server.join().expect("the server").is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-278, OS-8. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_session_whose_callback_was_not_kept_refuses_every_certificate() {
         let (socket, server) = greeting(presenting().build());
@@ -718,6 +750,7 @@ mod handshake {
         assert!(server.join().expect("the server").is_err());
     }
 
+    /// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_verification_callback_s_panic_refuses_and_resumes_in_the_caller() {
         let (socket, server) = greeting(presenting().build());
@@ -732,6 +765,7 @@ mod handshake {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn a_verify_store_and_a_certificate_store_decide_what_is_trusted() {
         let mut roots = X509StoreBuilder::new().expect("a store");
@@ -786,6 +820,7 @@ mod session {
         }
     }
 
+    /// Verifies: OS-5, OS-8. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_slot_s_value_is_replaced_in_place_and_freed_with_its_session() {
         let drops = Arc::new(AtomicUsize::new(0));
@@ -812,6 +847,7 @@ mod session {
         );
     }
 
+    /// Verifies: OS-5. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_value_for_a_slot_no_session_has_is_refused_and_dropped_once() {
         let drops = Arc::new(AtomicUsize::new(0));
@@ -829,6 +865,7 @@ mod session {
         assert_eq!(drops.load(Ordering::SeqCst), 1, "and never again");
     }
 
+    /// Verifies: REQ-CRYPTO-275, OS-4. Technique: boundary. Oracle: specification.
     #[test]
     fn a_session_shows_its_state_and_verdict() {
         let session = Ssl::new(
@@ -938,6 +975,7 @@ mod stream {
         (waits, midway.into_error())
     }
 
+    /// Verifies: OS-8, REQ-CRYPTO-275. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_write_that_fails_fails_the_handshake_with_the_stream_s_error() {
         let mut stream = Scripted::reading(Act::Nothing);
@@ -948,6 +986,7 @@ mod stream {
         assert_eq!(kind(&error), Some(io::ErrorKind::BrokenPipe));
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_handshake_stopped_with_no_verdict_names_only_its_state() {
         let stream = Scripted {
@@ -962,6 +1001,7 @@ mod stream {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn a_write_that_would_block_interrupts_the_handshake_to_be_resumed() {
         for blocked in [io::ErrorKind::WouldBlock, io::ErrorKind::NotConnected] {
@@ -979,6 +1019,7 @@ mod stream {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_read_that_would_block_interrupts_the_handshake_waiting_to_read() {
         let (waits, error) = stopped(Scripted::reading(Act::Fail(io::ErrorKind::WouldBlock)));
@@ -987,6 +1028,7 @@ mod stream {
         assert_eq!(kind(&error), Some(io::ErrorKind::WouldBlock));
     }
 
+    /// Verifies: REQ-CRYPTO-277, REQ-CRYPTO-275. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_stream_that_ends_midway_fails_the_handshake_as_truncated() {
         let (waits, error) = stopped(Scripted::reading(Act::Nothing));
@@ -1002,6 +1044,7 @@ mod stream {
         );
     }
 
+    /// Verifies: OS-6. Technique: fault-injection, boundary. Oracle: specification.
     #[test]
     fn a_count_beyond_the_buffer_is_refused_rather_than_read_or_sent() {
         let (_, read) = stopped(Scripted::reading(Act::Beyond));
@@ -1013,6 +1056,7 @@ mod stream {
         assert_eq!(kind(&written), Some(io::ErrorKind::InvalidData));
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: fault-injection, boundary. Oracle: specification.
     #[test]
     fn a_write_that_takes_nothing_fails_without_a_cause() {
         let (waits, error) = stopped(Scripted {
@@ -1023,6 +1067,7 @@ mod stream {
         assert!(matches!(error, Error::Stream(None)));
     }
 
+    /// Verifies: OS-8, REQ-CRYPTO-275. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_flush_that_fails_fails_the_handshake_with_its_error() {
         let (waits, error) = stopped(Scripted {
@@ -1033,6 +1078,7 @@ mod stream {
         assert_eq!(kind(&error), Some(io::ErrorKind::TimedOut));
     }
 
+    /// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_panic_of_the_stream_resumes_in_the_caller_never_in_openssl() {
         let scripts = [
@@ -1053,6 +1099,7 @@ mod stream {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_session_before_its_handshake_refuses_to_shut_down() {
         let mut stream =
@@ -1061,6 +1108,7 @@ mod stream {
         assert!(matches!(refused, Error::Refused(_)));
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
     #[test]
     fn an_empty_buffer_is_read_and_written_without_openssl() {
         let mut stream =
@@ -1069,6 +1117,7 @@ mod stream {
         assert_eq!(stream.read(&mut []).expect("nothing read"), 0);
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_session_before_its_handshake_refuses_to_read_or_write() {
         let mut stream =
@@ -1080,6 +1129,7 @@ mod stream {
         assert_eq!(written.kind(), io::ErrorKind::Other);
     }
 
+    /// Verifies: OS-8, REQ-CRYPTO-275. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_session_s_stream_failures_come_back_as_its_io_errors() {
         let (socket, server) = greeting(presenting().build());
@@ -1195,6 +1245,7 @@ mod alpn {
         ))
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: specification.
     #[test]
     fn a_protocol_the_client_offered_is_agreed_and_said_on_both_sides() {
         let server = choosing(|offered| Ok(&offered[10..]));
@@ -1204,6 +1255,7 @@ mod alpn {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: boundary. Oracle: specification.
     #[test]
     fn a_client_that_offers_none_is_never_asked_of_and_agrees_none() {
         let asked = Arc::new(AtomicUsize::new(0));
@@ -1216,6 +1268,7 @@ mod alpn {
         assert_eq!(asked.load(Ordering::SeqCst), 0);
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn no_choice_or_one_the_client_did_not_offer_ends_the_handshake_with_the_fatal_alert() {
         // RFC 7301 section 3.2: `no_application_protocol`, never a
@@ -1230,6 +1283,7 @@ mod alpn {
         refused(choosing(|offered| Ok(&offered[..0])));
     }
 
+    /// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_choice_s_panic_ends_the_handshake_and_resumes_in_the_server() {
         let mut context = presenting();
@@ -1259,6 +1313,7 @@ mod alpn {
         assert_eq!(panic.downcast_ref::<&str>(), Some(&"the choice panics"));
     }
 
+    /// Verifies: REQ-CRYPTO-278, OS-8. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_context_whose_choice_was_not_kept_refuses_every_list() {
         let context = presenting().build();
@@ -1275,6 +1330,7 @@ mod alpn {
         assert!(why.contains("no application protocol"), "{why}");
     }
 
+    /// Verifies: OS-5, OS-8. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_choice_set_again_replaces_the_one_before_which_is_freed() {
         let first = Arc::new(AtomicUsize::new(0));
@@ -1294,6 +1350,7 @@ mod alpn {
         assert_eq!(first.load(Ordering::SeqCst), 0, "the first never asked");
     }
 
+    /// Verifies: OS-5. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_value_for_a_slot_no_context_has_is_refused_and_dropped() {
         let held = Arc::new(());
@@ -1309,6 +1366,7 @@ mod alpn {
         assert_eq!(Arc::strong_count(&held), 1, "freed with the context");
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: syntax. Oracle: specification.
     #[test]
     fn a_list_not_of_the_wire_s_form_is_refused() {
         let mut client = trusting();
@@ -1319,6 +1377,7 @@ mod alpn {
         assert!(client.set_alpn_protos(OFFERED).is_ok());
     }
 
+    /// Verifies: REQ-CRYPTO-277, OS-6. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn a_list_is_read_entry_by_entry_up_to_the_first_empty_or_cut_short() {
         let read = |list: &[u8]| -> Vec<(u8, Vec<u8>)> {
@@ -1342,7 +1401,7 @@ mod exporter {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Ssl, SslVersion, presenting, serving, thread, trusting};
+    use super::{Ssl, presenting, serving, thread, trusting};
     use crate::hash::{MessageDigest, hash};
     use crate::pkey::PKey;
     use crate::sign::Signer;
@@ -1355,6 +1414,7 @@ mod exporter {
     const C2S: [u8; 5] = [0, 0, 0, 15, 0];
     const S2C: [u8; 5] = [0, 0, 0, 15, 1];
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: relation.
     #[test]
     fn both_ends_export_the_same_keys_and_another_context_or_label_another() {
         let (socket, served) = serving(presenting().build(), |stream| {
@@ -1371,7 +1431,7 @@ mod exporter {
             .expect("a session")
             .connect(socket)
             .expect("connected");
-        assert_eq!(stream.ssl().version2(), Some(SslVersion::TLS1_3));
+        assert_eq!(stream.ssl().version_str(), "TLSv1.3");
         let exported = |label: &str, context: Option<&[u8]>| {
             let mut key = [0_u8; 32];
             stream
@@ -1390,6 +1450,7 @@ mod exporter {
         assert_ne!(exported(LABEL, None), [0; 32]);
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_session_before_its_handshake_exports_nothing() {
         let session = Ssl::new(&trusting().build()).expect("a session");
@@ -1445,6 +1506,7 @@ mod exporter {
         expand_label(digest, &derived, "exporter", &hashed, length)
     }
 
+    /// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-268. Technique: differential. Oracle: reference.
     #[test]
     fn the_keys_are_rfc_8446_s_exporter_of_the_secret_openssl_s_own_client_logged() {
         // An oracle of another implementation: OpenSSL's command-line
@@ -1527,7 +1589,7 @@ mod exporter {
 /// `UnexpectedEof`, and nothing of a record it cut is read; a reset is the
 /// stream's own error. State transition over a session of this crate's
 /// server and client on a pair of sockets, the server's bytes after its
-/// handshake cut where each row says; oracle: RFC 8446 sections 5.2 and
+/// handshake cut where each row says; decided by: RFC 8446 sections 5.2 and
 /// 6.1, and `SSL_get_error(3)` of OpenSSL 3.5.
 mod end {
     use std::fmt;
@@ -1645,6 +1707,7 @@ mod end {
         })
     }
 
+    /// Verifies: REQ-CRYPTO-277. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_peer_s_close_after_the_whole_greeting_is_the_end() {
         let (socket, server) = served(None, true);
@@ -1659,6 +1722,8 @@ mod end {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-277, REQ-CRYPTO-275. Technique: state-transition. Oracle:
+    /// specification.
     #[test]
     fn a_stream_that_ends_after_the_greeting_without_a_close_is_truncated() {
         let (socket, server) = served(None, false);
@@ -1673,6 +1738,7 @@ mod end {
         assert_eq!(server.join().expect("the server"), RECORD);
     }
 
+    /// Verifies: REQ-CRYPTO-277. Technique: state-transition, boundary. Oracle: specification.
     #[test]
     fn a_stream_cut_before_or_inside_the_greeting_s_record_reads_none_of_it() {
         for (passing, row) in [
@@ -1689,6 +1755,7 @@ mod end {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-277. Technique: state-transition, boundary. Oracle: specification.
     #[test]
     fn a_stream_cut_after_the_greeting_s_record_before_its_close_is_complete_and_truncated() {
         for (passing, row) in [
@@ -1714,6 +1781,8 @@ mod end {
                             system_default = defaults\n\n[defaults]\n\
                             Options = IgnoreUnexpectedEOF\n";
 
+    /// Verifies: REQ-CRYPTO-277. Technique: fault-injection. Oracle: specification.
+    ///
     /// A machine's configuration that has every context ignore an
     /// unexpected end (`Options = IgnoreUnexpectedEOF`) changes nothing:
     /// run again under it, a context OpenSSL makes carries the option --
@@ -1770,6 +1839,7 @@ mod end {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-277. Technique: fault-injection. Oracle: specification.
     #[test]
     fn an_option_that_would_ignore_an_unexpected_end_is_never_set() {
         // The bit OpenSSL ignores an unexpected end by, carried in options
@@ -1814,6 +1884,7 @@ mod end {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-275, REQ-CRYPTO-277. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_reset_is_the_stream_s_own_error_and_not_the_truncation() {
         let (socket, server) = served(None, false);
@@ -1831,6 +1902,7 @@ mod next_protocol {
     use super::{Arc, Ssl, pair, presenting, thread, trusting};
     use crate::ssl::select_next_proto;
 
+    /// Verifies: REQ-CRYPTO-278, OS-6. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_server_s_first_protocol_the_client_offers_is_chosen_from_the_client_s_list() {
         let offered = b"\x08http/1.1\x02h2";
@@ -1851,6 +1923,7 @@ mod next_protocol {
         assert_eq!(select_next_proto(b"\x02h2", b""), None);
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: scenario. Oracle: specification.
     #[test]
     fn a_client_offers_the_protocols_its_connection_was_given() {
         let mut context = presenting();
@@ -1876,4 +1949,23 @@ mod next_protocol {
             Some(&b"h2"[..])
         );
     }
+}
+
+/// Verifies: REQ-CRYPTO-275. Technique: exhaustive. Oracle: specification.
+#[test]
+fn a_version_and_a_refusal_show_their_names() {
+    for (version, name) in [
+        (SslVersion::TLS1, "SslVersion::TLS1"),
+        (SslVersion::TLS1_1, "SslVersion::TLS1_1"),
+        (SslVersion::TLS1_2, "SslVersion::TLS1_2"),
+        (SslVersion::TLS1_3, "SslVersion::TLS1_3"),
+    ] {
+        assert_eq!(format!("{version:?}"), name);
+    }
+    assert_eq!(format!("{:?}", SslVersion(1)), "SslVersion(1)");
+    assert_eq!(
+        format!("{:?}", Unagreed::ALERT_FATAL),
+        "Unagreed::ALERT_FATAL"
+    );
+    assert_eq!(format!("{:?}", Unagreed(0)), "Unagreed(0)");
 }

@@ -12,21 +12,19 @@
 //! `ASN1_STRING`, its type a field of it; this module wraps each as the
 //! type a certificate's builder and reader name.
 
+use core::ffi::{c_int, c_long};
 use std::cmp::Ordering;
 use std::ffi::{CStr, CString};
 use std::fmt;
 use std::ptr;
 
-use libc::{c_int, c_long, time_t};
+use libc::time_t;
 
 use crate::bio::MemBio;
 use crate::bn::{BigNum, BigNumRef};
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::nid::Nid;
-use crate::raw::foreign::{
-    ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync,
-    foreign_type_ref_and_impl_send_sync,
-};
+use crate::raw::foreign::{ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
 use crate::stack::Stackable;
 use crate::{cvt, cvt_p, util};
@@ -58,11 +56,13 @@ foreign_type_and_impl_send_sync! {
 }
 
 impl Asn1TimeRef {
-    /// How much later `compare` is than `self` (`ASN1_TIME_diff`).
+    /// `ASN1_TIME_diff()` (`openssl/asn1.h`): how much later `compare` is
+    /// than `self`.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where either time is no valid time.
+    #[doc(alias = "ASN1_TIME_diff")]
     pub fn diff(&self, compare: &Self) -> Result<TimeDiff, ErrorStack> {
         let mut days = 0;
         let mut secs = 0;
@@ -79,11 +79,13 @@ impl Asn1TimeRef {
         Ok(TimeDiff { days, secs })
     }
 
-    /// Whether `self` is earlier than, the same as or later than `other`.
+    /// `ASN1_TIME_diff()` (`openssl/asn1.h`): whether `self` is earlier
+    /// than, the same as or later than `other`.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where either time is no valid time.
+    #[doc(alias = "ASN1_TIME_diff")]
     pub fn compare(&self, other: &Self) -> Result<Ordering, ErrorStack> {
         let difference = self.diff(other)?;
         Ok((0, 0).cmp(&(difference.days, difference.secs)))
@@ -143,17 +145,20 @@ impl Asn1Time {
         Ok(unsafe { Asn1Time::from_ptr(time) })
     }
 
-    /// The time `days` days from now.
+    /// `X509_gmtime_adj()` (`openssl/x509.h`): the time `days` days from
+    /// now.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where the time falls after the year 9999, which no
     /// certificate can hold.
+    #[doc(alias = "X509_gmtime_adj")]
     pub fn days_from_now(days: u32) -> Result<Asn1Time, ErrorStack> {
         Asn1Time::from_period(c_long::from(days) * 86_400)
     }
 
-    /// The time `time` seconds after the Unix epoch (`ASN1_TIME_set`).
+    /// `ASN1_TIME_set()` (`openssl/asn1.h`): the time `time` seconds after
+    /// the Unix epoch.
     ///
     /// # Errors
     ///
@@ -161,11 +166,12 @@ impl Asn1Time {
     /// certificate can hold -- OpenSSL 3.5's `ASN1_TIME_set` would make a
     /// time of a fifth digit of year or a sign, which it then cannot read
     /// --, and OpenSSL's where it cannot allocate the time.
+    #[doc(alias = "ASN1_TIME_set")]
     pub fn from_unix(time: time_t) -> Result<Asn1Time, ErrorStack> {
         if !(EARLIEST..=LATEST).contains(&time) {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::OutOfRange(
                 "a time outside the years 0 to 9999, which no certificate can hold",
-            ));
+            )));
         }
         ffi::init();
         // SAFETY: OS-2, OS-4: OpenSSL is initialised; a null time asks for a
@@ -176,24 +182,55 @@ impl Asn1Time {
     }
 }
 
-foreign_type_ref_and_impl_send_sync! {
+foreign_type_and_impl_send_sync! {
     type CType = ffi::ASN1_STRING;
+    fn drop = ffi::ASN1_STRING_free;
 
+    /// An ASN.1 string of one of its types, made to be handed to an object
+    /// that takes it over (an alternative name's).
+    pub(crate) struct Asn1String;
     /// A borrowed ASN.1 string of any of its types -- `UTF8String`,
     /// `PrintableString`, `IA5String`, `BMPString` and the rest -- as a
     /// certificate's name or alternative name holds it.
     pub struct Asn1StringRef;
 }
 
+impl Asn1String {
+    /// A string of the ASN.1 type `kind` (`V_ASN1_IA5STRING`, ...) holding a
+    /// copy of `value` (`ASN1_STRING_type_new`, `ASN1_STRING_set`).
+    ///
+    /// # Errors
+    ///
+    /// An error where `value` is longer than OpenSSL counts (an `int`), or
+    /// OpenSSL's where it cannot allocate the string.
+    pub(crate) fn new(kind: c_int, value: &[u8]) -> Result<Self, ErrorStack> {
+        let length = c_int::try_from(value.len()).map_err(|_| {
+            ErrorStack::refused(Refusal::TooLong("a string longer than OpenSSL counts"))
+        })?;
+        ffi::init();
+        // SAFETY: OS-2, OS-4: OpenSSL is initialised; the new string is
+        // checked for null before it is owned.
+        let string = cvt_p(unsafe { ffi::ASN1_STRING_type_new(kind) })?;
+        // SAFETY: OS-4, OS-5: its one reference is ours, freed on every path
+        // from here on.
+        let string = unsafe { Self::from_ptr(string) };
+        // SAFETY: OS-3, OS-6: the string is ours; `value` is `length` bytes,
+        // which OpenSSL copies.
+        cvt(unsafe { ffi::ASN1_STRING_set(string.as_ptr(), value.as_ptr().cast(), length) })?;
+        Ok(string)
+    }
+}
+
 impl Asn1StringRef {
-    /// The string's text in UTF-8, converted from its type's encoding
-    /// (`ASN1_STRING_to_UTF8`); inner NUL bytes are kept, and what is no
-    /// UTF-8 after the conversion becomes U+FFFD.
+    /// `ASN1_STRING_to_UTF8()` (`openssl/asn1.h`): the string's text in
+    /// UTF-8, converted from its type's encoding; inner NUL bytes are kept,
+    /// and what is no UTF-8 after the conversion becomes U+FFFD.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where the string is no valid text of its type (a
     /// `BMPString` of an odd number of bytes).
+    #[doc(alias = "ASN1_STRING_to_UTF8")]
     pub fn to_string(&self) -> Result<String, ErrorStack> {
         let mut text = ptr::null_mut();
         // SAFETY: OS-3, OS-6: the string is live for the borrow; OpenSSL
@@ -212,7 +249,7 @@ impl Asn1StringRef {
 
     /// The string's bytes, in its type's own encoding.
     #[must_use]
-    pub fn as_slice(&self) -> &[u8] {
+    pub(crate) fn as_slice(&self) -> &[u8] {
         // SAFETY: OS-3: the string is live for the borrow, and with it its
         // data, which `ASN1_STRING_length` measures.
         let data = unsafe { ffi::ASN1_STRING_get0_data(self.as_ptr()) };
@@ -251,22 +288,26 @@ foreign_type_and_impl_send_sync! {
 }
 
 impl Asn1Integer {
-    /// The integer of the value `number` (`BN_to_ASN1_INTEGER`).
+    /// `BN_to_ASN1_INTEGER()` (`openssl/asn1.h`): the integer of the value
+    /// `number`.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the integer.
+    #[doc(alias = "BN_to_ASN1_INTEGER")]
     pub fn from_bn(number: &BigNumRef) -> Result<Self, ErrorStack> {
         number.to_asn1_integer()
     }
 }
 
 impl Asn1IntegerRef {
-    /// The integer as a big number (`ASN1_INTEGER_to_BN`).
+    /// `ASN1_INTEGER_to_BN()` (`openssl/asn1.h`): the integer as a big
+    /// number.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the number.
+    #[doc(alias = "ASN1_INTEGER_to_BN")]
     pub fn to_bn(&self) -> Result<BigNum, ErrorStack> {
         // SAFETY: OS-3, OS-4: the integer is live for the borrow; a null
         // number asks for a new one, checked for null before it is owned.
@@ -302,15 +343,20 @@ foreign_type_and_impl_send_sync! {
 }
 
 impl Asn1OctetString {
-    /// An octet string of a copy of `value` (`ASN1_OCTET_STRING_set`).
+    /// `ASN1_OCTET_STRING_new()` and `ASN1_OCTET_STRING_set()`
+    /// (`openssl/asn1.h`): an octet string of a copy of `value`.
     ///
     /// # Errors
     ///
     /// An error where `value` is longer than OpenSSL counts (an `int`), or
     /// OpenSSL's where it cannot allocate the string.
+    #[doc(alias = "ASN1_OCTET_STRING_new")]
+    #[doc(alias = "ASN1_OCTET_STRING_set")]
     pub fn new_from_bytes(value: &[u8]) -> Result<Self, ErrorStack> {
         let length = c_int::try_from(value.len()).map_err(|_| {
-            ErrorStack::internal_error("an octet string longer than OpenSSL counts")
+            ErrorStack::refused(Refusal::TooLong(
+                "an octet string longer than OpenSSL counts",
+            ))
         })?;
         ffi::init();
         // SAFETY: OS-2, OS-4: OpenSSL is initialised; the new string is
@@ -362,20 +408,22 @@ impl Stackable for Asn1Object {
 }
 
 impl Asn1Object {
-    /// The object a name of OpenSSL's table (`serverAuth`) or a dotted
-    /// identifier (`2.5.29.19`) names (`OBJ_txt2obj`).
+    /// `OBJ_txt2obj()` (`openssl/objects.h`): the object a name of OpenSSL's
+    /// table (`serverAuth`) or a dotted identifier (`2.5.29.19`) names.
     ///
     /// # Errors
     ///
     /// An error where `text` holds a NUL, and OpenSSL's where it is no
     /// name it knows and no dotted identifier.
+    #[doc(alias = "OBJ_txt2obj")]
     #[expect(
         clippy::should_implement_trait,
         reason = "rust-openssl's name, which atomos-cryptography calls without importing `FromStr`; the error is OpenSSL's stack, not a parse error of the text alone"
     )]
     pub fn from_str(text: &str) -> Result<Asn1Object, ErrorStack> {
-        let text = CString::new(text)
-            .map_err(|_| ErrorStack::internal_error("an object's name holds a NUL"))?;
+        let text = CString::new(text).map_err(|_| {
+            ErrorStack::refused(Refusal::InteriorNul("an object's name holds a NUL"))
+        })?;
         ffi::init();
         // SAFETY: OS-2, OS-4, OS-7: OpenSSL is initialised; `text` ends in
         // its only NUL; the object is checked for null before it is owned.
@@ -386,8 +434,9 @@ impl Asn1Object {
 }
 
 impl Asn1ObjectRef {
-    /// The identifier OpenSSL numbers this object by, or `NID_undef` for one
-    /// its table does not hold (`OBJ_obj2nid`).
+    /// `OBJ_obj2nid()` (`openssl/objects.h`): the identifier OpenSSL numbers
+    /// this object by, or `NID_undef` for one its table does not hold.
+    #[doc(alias = "OBJ_obj2nid")]
     #[must_use]
     pub fn nid(&self) -> Nid {
         // SAFETY: OS-3: the object is live for the borrow.
@@ -437,39 +486,37 @@ impl fmt::Debug for Asn1Object {
 
 #[cfg(test)]
 mod tests {
+    use core::ffi::c_int;
     use std::cmp::Ordering;
 
-    use libc::c_int;
     use proptest::prelude::*;
 
     use super::{
-        Asn1Integer, Asn1IntegerRef, Asn1Object, Asn1OctetString, Asn1StringRef, Asn1Time,
-        EARLIEST, LATEST, TimeDiff,
+        Asn1Integer, Asn1IntegerRef, Asn1Object, Asn1OctetString, Asn1String, Asn1StringRef,
+        Asn1Time, EARLIEST, LATEST, TimeDiff,
     };
     use crate::bn::BigNum;
     use crate::nid::Nid;
     use crate::raw::foreign::ForeignTypeRef;
     use crate::raw::sys as ffi;
 
+    /// ASN.1's universal tag of a `UTF8String` (X.680, 8.6), the number
+    /// OpenSSL names its string type by.
+    const UTF8_STRING: c_int = 12;
+
+    /// ASN.1's universal tag of a `BMPString` (X.680, 8.6).
+    const BMP_STRING: c_int = 30;
+
     /// Hands `check` a string of OpenSSL's of the type `kind` holding
     /// `data`, freed after.
     fn with_string(kind: c_int, data: &[u8], check: impl FnOnce(&Asn1StringRef)) {
-        // SAFETY: OS-2, OS-4: a new string of the type, checked for null.
-        let string = unsafe { ffi::ASN1_STRING_type_new(kind) };
-        assert!(!string.is_null(), "a new string");
-        let length = c_int::try_from(data.len()).expect("a short string");
-        // SAFETY: OS-3, OS-6: the string is ours; `data` is `length` bytes.
-        let set = unsafe { ffi::ASN1_STRING_set(string, data.as_ptr().cast(), length) };
-        assert_eq!(set, 1, "the string's data");
-        // SAFETY: OS-3: the string lives until it is freed below.
-        check(unsafe { Asn1StringRef::from_ptr(string) });
-        // SAFETY: OS-5: ours, freed once.
-        unsafe { ffi::ASN1_STRING_free(string) };
+        check(&Asn1String::new(kind, data).expect("a string"));
     }
 
+    /// Verifies: REQ-CRYPTO-278, OS-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_string_is_read_whole_with_its_inner_nul_bytes() {
-        with_string(ffi::V_ASN1_UTF8STRING, b"foo\0bar.com", |string| {
+        with_string(UTF8_STRING, b"foo\0bar.com", |string| {
             assert_eq!(string.as_slice(), b"foo\0bar.com");
             assert_eq!(string.to_string().expect("UTF-8"), "foo\0bar.com");
             assert_eq!(format!("{string:?}"), "\"foo\\0bar.com\"");
@@ -477,20 +524,22 @@ mod tests {
         with_string(ffi::V_ASN1_IA5STRING, b"foo\0bar.com", |string| {
             assert_eq!(string.to_string().expect("IA5"), "foo\0bar.com");
         });
-        with_string(ffi::V_ASN1_BMPSTRING, b"\0f\0\0\0o", |string| {
+        with_string(BMP_STRING, b"\0f\0\0\0o", |string| {
             assert_eq!(string.to_string().expect("BMP"), "f\0o");
         });
-        with_string(ffi::V_ASN1_UTF8STRING, b"", |string| {
+        with_string(UTF8_STRING, b"", |string| {
             assert_eq!(string.as_slice(), b"");
             assert_eq!(string.to_string().expect("empty"), "");
         });
     }
 
+    /// Verifies: OS-6, REQ-CRYPTO-278. Technique: partition. Oracle: specification.
+    ///
     /// Pins OS-6 for `ASN1_STRING_to_UTF8`: its negative answer is an
     /// error, never a length read from.
     #[test]
     fn a_string_that_is_no_text_of_its_type_is_refused() {
-        with_string(ffi::V_ASN1_BMPSTRING, b"\0f\0", |string| {
+        with_string(BMP_STRING, b"\0f\0", |string| {
             assert!(string.to_string().is_err());
             assert_eq!(
                 format!("{string:?}"),
@@ -499,6 +548,7 @@ mod tests {
         });
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn the_epoch_is_printed_as_openssl_prints_a_time() {
         let epoch = Asn1Time::from_unix(0).expect("the epoch");
@@ -507,6 +557,7 @@ mod tests {
         assert_eq!(format!("{:?}", *epoch), "Jan  1 00:00:00 1970 GMT");
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: boundary. Oracle: specification.
     #[test]
     fn times_compare_by_the_second_they_name() {
         let earlier = Asn1Time::from_unix(1_000).expect("a time");
@@ -524,6 +575,7 @@ mod tests {
         assert_eq!((&*later).partial_cmp(&earlier), Some(Ordering::Greater));
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn a_difference_is_days_and_the_seconds_beyond_them() {
         let start = Asn1Time::from_unix(0).expect("the epoch");
@@ -541,6 +593,8 @@ mod tests {
         );
     }
 
+    /// Verifies: OS-6, REQ-CRYPTO-270. Technique: boundary. Oracle: specification.
+    ///
     /// Pins OS-6 for `ASN1_TIME_set`: a second outside the years 0 to 9999
     /// is refused, never written as a time OpenSSL cannot read back.
     #[test]
@@ -568,6 +622,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CRYPTO-278. Technique: property. Oracle: relation.
+        ///
         /// A time made from any second OpenSSL holds is that second: its
         /// difference from the epoch, in days and seconds, adds back up to
         /// it.
@@ -585,6 +641,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: relation.
     #[test]
     fn an_integer_is_the_number_it_was_made_of() {
         let small = Asn1Integer::from_bn(&BigNum::from_u32(7).expect("7")).expect("an integer");
@@ -598,6 +655,8 @@ mod tests {
         assert_eq!(format!("{:?}", *large), "-123456789012345678901234567890");
     }
 
+    /// Verifies: OS-4, REQ-CRYPTO-268. Technique: partition. Oracle: specification.
+    ///
     /// An integer whose type is no INTEGER, which `ASN1_INTEGER_to_BN`
     /// refuses, is shown as one OpenSSL cannot write.
     #[test]
@@ -611,12 +670,15 @@ mod tests {
         });
     }
 
+    /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: relation.
     #[test]
     fn an_octet_string_holds_a_copy_of_its_bytes() {
         let string = Asn1OctetString::new_from_bytes(b"\x30\x03\x01\x01\xff").expect("a string");
         assert_eq!(format!("{string:?}"), "Asn1OctetString([48, 3, 1, 1, 255])");
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
+    ///
     /// Pins OS-6 for `ASN1_OCTET_STRING_set`: a value longer than its
     /// `int` length counts is refused, never cut to what the cast leaves.
     #[test]
@@ -627,6 +689,7 @@ mod tests {
         assert!(Asn1OctetString::new_from_bytes(&long).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn an_object_is_named_by_a_name_or_a_dotted_identifier() {
         let sha1 = Asn1Object::from_str("1.3.14.3.2.26").expect("SHA-1's identifier");
@@ -645,12 +708,15 @@ mod tests {
         );
     }
 
+    /// Verifies: OS-7, REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn text_that_names_no_object_is_refused() {
         assert!(Asn1Object::from_str("NOT AN OID").is_err());
         assert!(Asn1Object::from_str("1.2\0.3").is_err());
     }
 
+    /// Verifies: OS-6. Technique: boundary. Oracle: specification.
+    ///
     /// Pins OS-6 for `OBJ_obj2txt`: an identifier OpenSSL will not write
     /// (more than 586 bytes) is shown as such, never read from a buffer it
     /// left unwritten.

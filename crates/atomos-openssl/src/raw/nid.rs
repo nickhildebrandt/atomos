@@ -8,14 +8,13 @@
 //! knows an algorithm, a curve, an extension or a name's attribute by, with
 //! its short and long names from OpenSSL's table of objects.
 
+use core::ffi::c_int;
 use std::ffi::CStr;
 use std::fmt;
 use std::str;
 
-use libc::c_int;
-
 use crate::cvt_p;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::sys as ffi;
 
 /// The algorithms a signature algorithm is made of, as OpenSSL's table of
@@ -44,12 +43,14 @@ impl Nid {
 
     /// The number OpenSSL knows this identifier by.
     #[must_use]
-    pub const fn as_raw(self) -> c_int {
+    pub(crate) const fn as_raw(self) -> c_int {
         self.0
     }
 
-    /// The algorithms a signature algorithm is made of, or `None` where
-    /// this identifier is no signature algorithm (`OBJ_find_sigid_algs`).
+    /// `OBJ_find_sigid_algs()` (`openssl/objects.h`): the algorithms a
+    /// signature algorithm is made of, or `None` where this identifier is no
+    /// signature algorithm.
+    #[doc(alias = "OBJ_find_sigid_algs")]
     #[must_use]
     pub fn signature_algorithms(self) -> Option<SignatureAlgorithms> {
         let mut digest = 0;
@@ -62,26 +63,44 @@ impl Nid {
         })
     }
 
-    /// The identifier's long name in OpenSSL's table (`OBJ_nid2ln`).
+    /// `OBJ_nid2ln()` (`openssl/objects.h`): the identifier's long name in
+    /// OpenSSL's table.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where the table holds no object of this number.
+    #[doc(alias = "OBJ_nid2ln")]
     pub fn long_name(self) -> Result<&'static str, ErrorStack> {
         // SAFETY: OS-1: `OBJ_nid2ln` takes any number and answers null for
         // one it does not know, which `name` refuses.
         name(unsafe { ffi::OBJ_nid2ln(self.0) })
     }
 
-    /// The identifier's short name in OpenSSL's table (`OBJ_nid2sn`).
+    /// `OBJ_nid2sn()` (`openssl/objects.h`): the identifier's short name in
+    /// OpenSSL's table.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where the table holds no object of this number.
+    #[doc(alias = "OBJ_nid2sn")]
     pub fn short_name(self) -> Result<&'static str, ErrorStack> {
+        self.short_name_c()?
+            .to_str()
+            .map_err(|_| ErrorStack::refused(Refusal::NotUtf8(NOT_UTF8)))
+    }
+
+    /// `OBJ_nid2sn()` (`openssl/objects.h`): the identifier's short name as
+    /// OpenSSL's C string, for a parameter that names it (a provider reads
+    /// a UTF-8 parameter up to its NUL).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error where the table holds no object of this number.
+    #[doc(alias = "OBJ_nid2sn")]
+    pub(crate) fn short_name_c(self) -> Result<&'static CStr, ErrorStack> {
         // SAFETY: OS-1: `OBJ_nid2sn` takes any number and answers null for
-        // one it does not know, which `name` refuses.
-        name(unsafe { ffi::OBJ_nid2sn(self.0) })
+        // one it does not know, which `c_name` refuses.
+        c_name(unsafe { ffi::OBJ_nid2sn(self.0) })
     }
 
     /// The elliptic curve NIST P-256 (`prime256v1`, `secp256r1`).
@@ -98,29 +117,17 @@ impl Nid {
     /// A name's attribute `commonName` (CN).
     pub const COMMONNAME: Nid = Nid(ffi::NID_commonName);
     /// The certificate extension subjectKeyIdentifier.
-    pub const SUBJECT_KEY_IDENTIFIER: Nid = Nid(ffi::NID_subject_key_identifier);
+    pub(crate) const SUBJECT_KEY_IDENTIFIER: Nid = Nid(ffi::NID_subject_key_identifier);
     /// The certificate extension keyUsage.
-    pub const KEY_USAGE: Nid = Nid(ffi::NID_key_usage);
+    pub(crate) const KEY_USAGE: Nid = Nid(ffi::NID_key_usage);
     /// The certificate extension subjectAltName.
-    pub const SUBJECT_ALT_NAME: Nid = Nid(ffi::NID_subject_alt_name);
+    pub(crate) const SUBJECT_ALT_NAME: Nid = Nid(ffi::NID_subject_alt_name);
     /// The certificate extension basicConstraints.
-    pub const BASIC_CONSTRAINTS: Nid = Nid(ffi::NID_basic_constraints);
+    pub(crate) const BASIC_CONSTRAINTS: Nid = Nid(ffi::NID_basic_constraints);
     /// The certificate extension authorityKeyIdentifier.
-    pub const AUTHORITY_KEY_IDENTIFIER: Nid = Nid(ffi::NID_authority_key_identifier);
+    pub(crate) const AUTHORITY_KEY_IDENTIFIER: Nid = Nid(ffi::NID_authority_key_identifier);
     /// The certificate extension extendedKeyUsage.
-    pub const EXT_KEY_USAGE: Nid = Nid(ffi::NID_ext_key_usage);
-    /// The cipher AES-128 in CCM mode.
-    pub const AES_128_CCM: Nid = Nid(ffi::NID_aes_128_ccm);
-    /// The cipher AES-192 in CCM mode.
-    pub const AES_192_CCM: Nid = Nid(ffi::NID_aes_192_ccm);
-    /// The cipher AES-256 in CCM mode.
-    pub const AES_256_CCM: Nid = Nid(ffi::NID_aes_256_ccm);
-    /// The cipher AES-128 in OCB mode.
-    pub const AES_128_OCB: Nid = Nid(ffi::NID_aes_128_ocb);
-    /// The cipher AES-192 in OCB mode.
-    pub const AES_192_OCB: Nid = Nid(ffi::NID_aes_192_ocb);
-    /// The cipher AES-256 in OCB mode.
-    pub const AES_256_OCB: Nid = Nid(ffi::NID_aes_256_ocb);
+    pub(crate) const EXT_KEY_USAGE: Nid = Nid(ffi::NID_ext_key_usage);
 }
 
 /// The error of a name in OpenSSL's table that is no UTF-8: the table's
@@ -131,14 +138,20 @@ const NOT_UTF8: &str = "an object's name in OpenSSL's table is not UTF-8";
 
 /// A name `OBJ_nid2ln` or `OBJ_nid2sn` answered: an error where it is null,
 /// the name otherwise.
-fn name(answer: *const libc::c_char) -> Result<&'static str, ErrorStack> {
+fn name(answer: *const core::ffi::c_char) -> Result<&'static str, ErrorStack> {
+    c_name(answer)?
+        .to_str()
+        .map_err(|_| ErrorStack::refused(Refusal::NotUtf8(NOT_UTF8)))
+}
+
+/// A name `OBJ_nid2ln` or `OBJ_nid2sn` answered, as OpenSSL's C string: an
+/// error where it is null.
+fn c_name(answer: *const core::ffi::c_char) -> Result<&'static CStr, ErrorStack> {
     let name = cvt_p(answer.cast_mut())?;
     // SAFETY: OS-4, OS-7: `name` is not null (`cvt_p`), and a name of
     // OpenSSL's table of objects is a constant string of the library, ended
     // by its NUL, that lives as long as the program.
-    let name = unsafe { CStr::from_ptr(name) };
-    name.to_str()
-        .map_err(|_| ErrorStack::internal_error(NOT_UTF8))
+    Ok(unsafe { CStr::from_ptr(name) })
 }
 
 impl fmt::Debug for Nid {
@@ -155,7 +168,10 @@ impl fmt::Debug for Nid {
 #[cfg(test)]
 mod tests {
     use super::{Nid, SignatureAlgorithms};
+    use crate::error::Refusal;
 
+    /// Verifies: OS-7, REQ-CRYPTO-275. Technique: partition. Oracle: specification.
+    ///
     /// A name that is no UTF-8 is refused, never read as text: the
     /// string is a constant of the test's own, ended by its NUL, that
     /// lives as long as the program, as OS-7 asks of OpenSSL's.
@@ -163,13 +179,14 @@ mod tests {
     fn a_name_that_is_no_utf_8_is_refused() {
         let refused = super::name(c"\xff\xfe".as_ptr()).expect_err("no UTF-8");
         assert!(
-            refused.to_string().contains(super::NOT_UTF8),
+            matches!(refused.refusal(), Some(Refusal::NotUtf8(_))),
             "{}",
             atomos_error::said(&refused)
         );
         assert_eq!(super::name(c"sha1".as_ptr()).ok(), Some("sha1"));
     }
 
+    /// Verifies: REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
     fn a_known_identifier_has_its_short_and_long_names() {
         assert_eq!(Nid::SHA1.short_name().expect("SHA-1's short name"), "SHA1");
@@ -177,6 +194,8 @@ mod tests {
         assert_eq!(Nid::from_raw(Nid::SHA1.as_raw()), Nid::SHA1);
     }
 
+    /// Verifies: OS-4, REQ-CRYPTO-275. Technique: partition. Oracle: specification.
+    ///
     /// Pins OS-4 for `OBJ_nid2ln` and `OBJ_nid2sn`: the null they answer
     /// for a number they do not know is an error, never a name read from
     /// it.
@@ -195,6 +214,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_signature_algorithm_names_its_digest_and_another_object_none() {
         let SignatureAlgorithms { digest } = Nid::ECDSA_WITH_SHA384

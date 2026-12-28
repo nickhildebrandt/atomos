@@ -24,7 +24,7 @@ use std::io::{Read, Write};
 
 use atomos_openssl::asn1::Asn1Time;
 use atomos_openssl::bn::BigNum;
-use atomos_openssl::ec::{EcGroup, EcKey};
+use atomos_openssl::ec::EcGroup;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, PKeyRef, Private};
@@ -89,7 +89,7 @@ impl Server {
         let list = list.transpose().map_err(|why| Error::Unmade { why })?;
         let made = (|| {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
+            let key = PKey::generate_ec(&curve)?;
             let certificate = certified(name, &key)?;
             let mut acceptor = acceptor(&certificate, &key)?;
             if let Some(list) = list {
@@ -603,7 +603,11 @@ mod tests {
         let (authority, signer) = ed25519_certified("the world's authority", None, true);
         let (own, key) = ed25519_certified("dns.test.example", Some((&authority, &signer)), false);
         let chain = [own.to_pem().expect("PEM"), authority.to_pem().expect("PEM")].concat();
-        let key_pem = key.private_key_to_pem_pkcs8().expect("PEM");
+        let key_pem = key
+            .private_key_to_pem_pkcs8()
+            .expect("PEM")
+            .expose_secret()
+            .to_vec();
         let server = Server::presenting(&chain, &key_pem).expect("a server");
         assert_eq!(
             server.certificate().as_bytes(),
@@ -637,7 +641,11 @@ mod tests {
         assert!(serving.join().expect("the server's thread").is_err());
         // No certificate, or a key that is not the certificate's: no server.
         let (_, stranger) = ed25519_certified("a stranger", None, true);
-        let stranger = stranger.private_key_to_pem_pkcs8().expect("PEM");
+        let stranger = stranger
+            .private_key_to_pem_pkcs8()
+            .expect("PEM")
+            .expose_secret()
+            .to_vec();
         for (certificate, key) in [(&b""[..], &key_pem[..]), (&chain[..], &stranger[..])] {
             let refused = Server::presenting(certificate, key)
                 .map(|_| ())
@@ -691,7 +699,7 @@ mod tests {
         let (own, key) = ed25519_certified("localhost", Some((&server_authority, &signer)), false);
         let server = Server::presenting_and_asking(
             &pem(&[&own]),
-            &key.private_key_to_pem_pkcs8().expect("PEM"),
+            key.private_key_to_pem_pkcs8().expect("PEM").expose_secret(),
             client_roots,
         )
         .expect("a server");
@@ -733,7 +741,8 @@ mod tests {
     ) -> Certified {
         let (own, key) = ed25519_certified(name, Some(issuer), false);
         let chain = [pem(&[&own]), pem(above)].concat();
-        let key = atomos_secret::bytes(&key.private_key_to_pem_pkcs8().expect("PEM"));
+        let key =
+            atomos_secret::bytes(key.private_key_to_pem_pkcs8().expect("PEM").expose_secret());
         Certified::read(&chain, &key).expect("read")
     }
 
@@ -821,7 +830,13 @@ mod tests {
     fn a_server_asking_for_certificates_of_no_root_is_not_made() {
         let (server_root, signer) = authority("the server's authority");
         let (own, key) = ed25519_certified("localhost", Some((&server_root, &signer)), false);
-        let (own, key) = (pem(&[&own]), key.private_key_to_pem_pkcs8().expect("PEM"));
+        let (own, key) = (
+            pem(&[&own]),
+            key.private_key_to_pem_pkcs8()
+                .expect("PEM")
+                .expose_secret()
+                .to_vec(),
+        );
         let refused = Server::presenting_and_asking(&own, &key, b"")
             .map(|_| ())
             .expect_err("refused");

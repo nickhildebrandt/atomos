@@ -61,6 +61,15 @@ impl Sha256 {
     pub fn finish(self) -> [u8; SHA256] {
         self.0.finish()
     }
+
+    /// The digest of everything fed in, and the digest started again, of
+    /// nothing yet, on the state it holds: for a caller that digests many
+    /// short inputs in turn -- a verity tree's blocks -- with one state for
+    /// all, none made or freed per input.
+    #[must_use]
+    pub fn finish_reset(&mut self) -> [u8; SHA256] {
+        self.0.finish_reset()
+    }
 }
 
 /// A SHA-256 over a domain and a list of fields, each framed by its
@@ -402,6 +411,16 @@ mod tests {
             }
             assert_eq!(hex::encode(fed.finish()), expected);
         }
+    }
+
+    #[test]
+    fn a_digest_finished_and_started_again_answers_each_input_alone() {
+        let mut kept = Sha256::new();
+        for (input, expected) in KNOWN.iter().chain(KNOWN.iter().rev()) {
+            kept.update(input);
+            assert_eq!(hex::encode(kept.finish_reset()), *expected);
+        }
+        assert_eq!(kept.finish(), sha256(b""));
     }
 
     #[test]

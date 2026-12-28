@@ -77,7 +77,7 @@ pub fn wrap(recipient: &PublicKey, label: &[u8], plain: &[u8]) -> Result<Stanza,
     let wrapping = wrapping_key(&blob, label, &shared, &share, &point)?;
     let mut tag = [0u8; TAG];
     let mut body = atomos_openssl::symm::encrypt_aead(
-        Cipher::chacha20_poly1305(),
+        Cipher::chacha20_poly1305().map_err(Refused::from)?,
         wrapping.expose_secret(),
         Some(&NONCE),
         &[],
@@ -104,7 +104,7 @@ pub fn unwrap(holder: &PrivateKey, label: &[u8], stanza: &Stanza) -> Option<Secr
     let shared = own.agreed(&stanza.share).ok()?;
     let wrapping = wrapping_key(&blob, label, &shared, &stanza.share, &point).ok()?;
     let opened = atomos_openssl::symm::decrypt_aead(
-        Cipher::chacha20_poly1305(),
+        Cipher::chacha20_poly1305().ok()?,
         wrapping.expose_secret(),
         Some(&NONCE),
         &[],
@@ -133,7 +133,7 @@ fn blob(key: &PublicKey) -> Result<Vec<u8>, Error> {
 fn wrapping_key(
     blob: &[u8],
     label: &[u8],
-    shared: &SecretBox<Vec<u8>>,
+    shared: &atomos_secret::Bytes,
     share: &[u8],
     point: &[u8],
 ) -> Result<SecretBox<[u8; X25519]>, Refused> {
@@ -162,7 +162,7 @@ fn wrapping_key(
 
 #[cfg(test)]
 mod tests {
-    use atomos_openssl::ec::{EcGroup, EcKey};
+    use atomos_openssl::ec::EcGroup;
     use atomos_openssl::nid::Nid;
     use atomos_openssl::pkey::{Id, PKey};
 
@@ -280,8 +280,7 @@ mod tests {
     #[test]
     fn nothing_is_wrapped_to_a_key_of_another_kind_or_to_no_point() {
         let p384 = EcGroup::from_curve_name(Nid::SECP384R1)
-            .and_then(|group| EcKey::generate(&group))
-            .and_then(PKey::from_ec_key)
+            .and_then(|group| PKey::generate_ec(&group))
             .expect("a P-384 key");
         let p384 = PrivateKey { key: p384 };
         let refused = wrap(&public_of(&p384), LABEL, b"plain").expect_err("refused");

@@ -23,105 +23,133 @@ use std::ops::Deref;
 use std::{fmt, ptr};
 
 use crate::error::ErrorStack;
+use crate::md::Algorithm;
 use crate::raw::sys as ffi;
 use crate::{cvt, cvt_p};
 
 /// The most bytes a digest of OpenSSL's has (`EVP_MAX_MD_SIZE`).
 const MAXIMUM: usize = ffi::EVP_MAX_MD_SIZE as usize;
 
-/// A digest algorithm: one of OpenSSL's static `EVP_MD` objects, which live
-/// as long as the program and are never changed.
+/// A digest algorithm: a digest fetched once for the program
+/// ([`crate::md`]) at its first use, or OpenSSL's static `EVP_md_null`,
+/// which live as long as the program and are never changed. The fetch
+/// waits for the call that uses the algorithm, which answers OpenSSL's
+/// refusal where the library's configuration forbids the digest -- as a
+/// FIPS provider's properties forbid MD5 -- rather than panicking at a
+/// constructor.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct MessageDigest(*const ffi::EVP_MD);
+pub struct MessageDigest(Digest);
 
-// SAFETY: OS-9: the object is one of OpenSSL's static `EVP_MD`s, never
-// changed, which any thread may read, and several at once.
-unsafe impl Send for MessageDigest {}
-// SAFETY: OS-9: as for `Send`: a static object only ever read.
-unsafe impl Sync for MessageDigest {}
+/// What a [`MessageDigest`] names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Digest {
+    /// No digest (`EVP_md_null`).
+    Null,
+    /// A digest fetched by name, once.
+    Fetched(Algorithm),
+}
 
 impl MessageDigest {
-    /// No digest (`EVP_md_null`): what a signature over the message itself
-    /// names, Ed25519's (RFC 8410).
+    /// `EVP_md_null()` (`openssl/evp.h`), at its use: no digest: what a
+    /// signature over the message itself names, Ed25519's (RFC 8410).
+    #[doc(alias = "EVP_md_null")]
     #[must_use]
     pub fn null() -> MessageDigest {
-        // SAFETY: OS-1: the call takes nothing and answers a static object.
-        MessageDigest(unsafe { ffi::EVP_md_null() })
+        MessageDigest(Digest::Null)
     }
 
-    /// MD5 (`EVP_md5`), for the formats that name it, such as dpkg's
-    /// `md5sums` and CHAP; never a signature's digest.
+    /// MD5, fetched by `EVP_MD_fetch` of `MD5` once, at its first use,
+    /// for the formats that name it, such as dpkg's `md5sums` and CHAP; never a
+    /// signature's digest.
+    #[doc(alias = "EVP_MD_fetch")]
     #[must_use]
     pub fn md5() -> MessageDigest {
-        // SAFETY: OS-1: the call takes nothing and answers a static object.
-        MessageDigest(unsafe { ffi::EVP_md5() })
+        MessageDigest(Digest::Fetched(Algorithm::Md5))
     }
 
-    /// SHA-1 (`EVP_sha1`), for the formats that name it, such as an
-    /// OpenPGP v4 key's fingerprint; never a new signature's digest.
+    /// SHA-1, fetched by `EVP_MD_fetch` of `SHA1` once, at its first use,
+    /// for the formats that name it, such as an OpenPGP v4 key's
+    /// fingerprint; never a new signature's digest.
+    #[doc(alias = "EVP_MD_fetch")]
     #[must_use]
     pub fn sha1() -> MessageDigest {
-        // SAFETY: OS-1: the call takes nothing and answers a static object.
-        MessageDigest(unsafe { ffi::EVP_sha1() })
+        MessageDigest(Digest::Fetched(Algorithm::Sha1))
     }
 
-    /// SHA-224 (`EVP_sha224`).
+    /// SHA-224, fetched by `EVP_MD_fetch` of `SHA2-224` once, at its first use.
+    #[doc(alias = "EVP_MD_fetch")]
     #[must_use]
     pub fn sha224() -> MessageDigest {
-        // SAFETY: OS-1: the call takes nothing and answers a static object.
-        MessageDigest(unsafe { ffi::EVP_sha224() })
+        MessageDigest(Digest::Fetched(Algorithm::Sha224))
     }
 
-    /// SHA-256 (`EVP_sha256`).
+    /// SHA-256, fetched by `EVP_MD_fetch` of `SHA2-256` once, at its first use.
+    #[doc(alias = "EVP_MD_fetch")]
     #[must_use]
     pub fn sha256() -> MessageDigest {
-        // SAFETY: OS-1: the call takes nothing and answers a static object.
-        MessageDigest(unsafe { ffi::EVP_sha256() })
+        MessageDigest(Digest::Fetched(Algorithm::Sha256))
     }
 
-    /// SHA-384 (`EVP_sha384`).
+    /// SHA-384, fetched by `EVP_MD_fetch` of `SHA2-384` once, at its first use.
+    #[doc(alias = "EVP_MD_fetch")]
     #[must_use]
     pub fn sha384() -> MessageDigest {
-        // SAFETY: OS-1: the call takes nothing and answers a static object.
-        MessageDigest(unsafe { ffi::EVP_sha384() })
+        MessageDigest(Digest::Fetched(Algorithm::Sha384))
     }
 
-    /// SHA-512 (`EVP_sha512`).
+    /// SHA-512, fetched by `EVP_MD_fetch` of `SHA2-512` once, at its first use.
+    #[doc(alias = "EVP_MD_fetch")]
     #[must_use]
     pub fn sha512() -> MessageDigest {
-        // SAFETY: OS-1: the call takes nothing and answers a static object.
-        MessageDigest(unsafe { ffi::EVP_sha512() })
+        MessageDigest(Digest::Fetched(Algorithm::Sha512))
     }
 
-    /// The object, for a call that takes the algorithm.
-    #[must_use]
-    pub fn as_ptr(self) -> *const ffi::EVP_MD {
-        self.0
+    /// The object, for a call that takes the algorithm: fetched at its
+    /// first use (`EVP_MD_fetch`, [`crate::md`]).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error stack where it offers no such digest: one its
+    /// configuration forbids.
+    pub(crate) fn as_ptr(self) -> Result<*const ffi::EVP_MD, ErrorStack> {
+        match self.0 {
+            Digest::Null => {
+                ffi::init();
+                // SAFETY: OS-1, OS-2: initialised above; the call takes
+                // nothing and answers a static object.
+                Ok(unsafe { ffi::EVP_md_null() })
+            }
+            Digest::Fetched(algorithm) => algorithm.fetched(),
+        }
     }
 
-    /// The length of the algorithm's digest in bytes (`EVP_MD_get_size`).
+    /// The length of the algorithm's digest in bytes, as its standard
+    /// fixes it (RFC 1321, FIPS 180-4): what `EVP_MD_get_size` answers of
+    /// it, known without a fetch.
     #[must_use]
     pub fn size(self) -> usize {
-        // SAFETY: OS-3: the object is static, live for the program.
-        let size = unsafe { ffi::EVP_MD_size(self.0) };
-        // A digest's size is never negative; were it, it is none.
-        usize::try_from(size).unwrap_or(0)
-    }
-
-    /// OpenSSL's number of the algorithm (`EVP_MD_get_type`).
-    fn number(self) -> c_int {
-        // SAFETY: OS-3: the object is static, live for the program.
-        unsafe { ffi::EVP_MD_type(self.0) }
+        match self.0 {
+            Digest::Null => 0,
+            Digest::Fetched(Algorithm::Md5) => 16,
+            Digest::Fetched(Algorithm::Sha1) => 20,
+            Digest::Fetched(Algorithm::Sha224) => 28,
+            Digest::Fetched(Algorithm::Sha256) => 32,
+            Digest::Fetched(Algorithm::Sha384) => 48,
+            Digest::Fetched(Algorithm::Sha512) => 64,
+        }
     }
 }
 
 impl fmt::Debug for MessageDigest {
-    /// By OpenSSL's number of the algorithm.
+    /// By the algorithm's name.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_tuple("MessageDigest")
-            .field(&self.number())
-            .finish()
+        match self.0 {
+            Digest::Null => formatter.write_str("MessageDigest(Null)"),
+            Digest::Fetched(algorithm) => formatter
+                .debug_tuple("MessageDigest")
+                .field(&algorithm)
+                .finish(),
+        }
     }
 }
 
@@ -177,25 +205,29 @@ impl fmt::Debug for DigestBytes {
     }
 }
 
-/// The digest of `data` under `algorithm`, in one call (`EVP_Digest`).
+/// `EVP_Digest()` (`openssl/evp.h`): the digest of `data` under `algorithm`, in
+/// one call.
 ///
 /// # Errors
 ///
-/// OpenSSL's error stack where it cannot compute the digest.
+/// OpenSSL's error stack where it offers no such digest (one its
+/// configuration forbids), or cannot compute it.
+#[doc(alias = "EVP_Digest")]
 pub fn hash(algorithm: MessageDigest, data: &[u8]) -> Result<DigestBytes, ErrorStack> {
     ffi::init();
+    let algorithm = algorithm.as_ptr()?;
     DigestBytes::written(|buffer, length| {
         // SAFETY: OS-2: initialised above. OS-6: OpenSSL reads `data` as
         // its length, and writes the digest into the room `written` hands
         // over, `EVP_MAX_MD_SIZE` bytes, the most any digest has, saying how
-        // many in `length`. OS-3: the algorithm is a static object.
+        // many in `length`. OS-3: the algorithm lives as long as the program.
         cvt(unsafe {
             ffi::EVP_Digest(
                 data.as_ptr().cast(),
                 data.len(),
                 buffer,
                 length,
-                algorithm.as_ptr(),
+                algorithm,
                 ptr::null_mut(),
             )
         })
@@ -228,33 +260,37 @@ impl fmt::Debug for Hasher {
 }
 
 impl Hasher {
-    /// A digest of nothing yet under `algorithm` (`EVP_MD_CTX_new`,
-    /// `EVP_DigestInit_ex`).
+    /// `EVP_MD_CTX_new()` and `EVP_DigestInit_ex()` (`openssl/evp.h`): a digest
+    /// of nothing yet under `algorithm`.
     ///
     /// # Errors
     ///
-    /// OpenSSL's error stack where it makes no context, or will not
-    /// compute the algorithm -- MD5 under a configuration that forbids it.
+    /// OpenSSL's error stack where it offers no such digest (one its
+    /// configuration forbids), makes no context, or its provider will not
+    /// initialise the algorithm.
+    #[doc(alias = "EVP_MD_CTX_new")]
+    #[doc(alias = "EVP_DigestInit_ex")]
     pub fn new(algorithm: MessageDigest) -> Result<Hasher, ErrorStack> {
         ffi::init();
+        let algorithm = algorithm.as_ptr()?;
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference to the hasher at once,
         // which frees it on every way out (OS-5).
         let context = cvt_p(unsafe { ffi::EVP_MD_CTX_new() })?;
         let hasher = Hasher { context };
-        // SAFETY: OS-3: the context is live, made above; the algorithm is a
-        // static object; a null engine asks for the default.
-        cvt(unsafe {
-            ffi::EVP_DigestInit_ex(hasher.context, algorithm.as_ptr(), ptr::null_mut())
-        })?;
+        // SAFETY: OS-3: the context is live, made above; the algorithm lives
+        // as long as the program; a null engine asks for the default.
+        cvt(unsafe { ffi::EVP_DigestInit_ex(hasher.context, algorithm, ptr::null_mut()) })?;
         Ok(hasher)
     }
 
-    /// `data` fed in, after what was before (`EVP_DigestUpdate`).
+    /// `EVP_DigestUpdate()` (`openssl/evp.h`): `data` fed in, after what was
+    /// before.
     ///
     /// # Errors
     ///
     /// OpenSSL's error stack where it refuses the bytes.
+    #[doc(alias = "EVP_DigestUpdate")]
     pub fn update(&mut self, data: &[u8]) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the context is live and reached through `&mut`.
         // OS-6: OpenSSL reads `data.len()` bytes, the slice's own length.
@@ -262,11 +298,13 @@ impl Hasher {
         Ok(())
     }
 
-    /// The digest of everything fed in (`EVP_DigestFinal_ex`).
+    /// `EVP_DigestFinal_ex()` (`openssl/evp.h`): the digest of everything fed
+    /// in.
     ///
     /// # Errors
     ///
     /// OpenSSL's error stack where it cannot finish the digest.
+    #[doc(alias = "EVP_DigestFinal_ex")]
     pub fn finish(self) -> Result<DigestBytes, ErrorStack> {
         DigestBytes::written(|buffer, length| {
             // SAFETY: OS-3: the context is live, owned by `self`. OS-6:
@@ -283,7 +321,7 @@ mod tests {
     use std::ffi::c_uint;
 
     use super::{DigestBytes, Hasher, MAXIMUM, MessageDigest, hash};
-    use crate::error::ErrorStack;
+    use crate::error::{ErrorStack, Refusal};
 
     /// The digest of `data`, a hexadecimal text, under `algorithm`, in
     /// hexadecimal.
@@ -292,6 +330,7 @@ mod tests {
         hex::encode(&*hash(algorithm, &data).expect("a digest"))
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn md5_answers_the_nsrl_known_answers() {
         // The NIST NSRL test vectors.
@@ -312,6 +351,7 @@ mod tests {
         assert_eq!(MessageDigest::md5().size(), 16);
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn the_sha_family_answers_fips_180_s_known_answers_for_abc() {
         // FIPS 180-4's examples, the message "abc".
@@ -349,6 +389,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: boundary. Oracle: specification.
     #[test]
     fn no_digest_is_of_no_bytes() {
         assert_eq!(MessageDigest::null().size(), 0);
@@ -359,18 +400,23 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-268, REQ-CRYPTO-275. Technique: partition. Oracle: specification.
     #[test]
-    fn algorithms_are_told_apart_and_said_by_their_number() {
+    fn algorithms_are_told_apart_and_said_by_their_name() {
         assert_eq!(MessageDigest::sha256(), MessageDigest::sha256());
         assert_ne!(MessageDigest::sha256(), MessageDigest::sha384());
-        // NID_sha256 of obj_mac.h.
         assert_eq!(
             format!("{:?}", MessageDigest::sha256()),
-            "MessageDigest(672)"
+            "MessageDigest(Sha256)"
         );
-        assert!(!MessageDigest::sha256().as_ptr().is_null());
+        assert_eq!(
+            format!("{:?}", MessageDigest::null()),
+            "MessageDigest(Null)"
+        );
+        assert!(!MessageDigest::sha256().as_ptr().expect("SHA-256").is_null());
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_digest_is_said_and_copied_as_its_bytes() {
         let digest = hash(MessageDigest::sha1(), b"").expect("a digest");
@@ -379,6 +425,7 @@ mod tests {
         assert_eq!(format!("{digest:?}"), format!("{:?}", &*copy));
     }
 
+    /// Verifies: OS-6. Technique: fault-injection, boundary. Oracle: specification.
     #[test]
     fn a_written_length_beyond_the_room_is_held_to_it_and_a_refusal_passed_on() {
         let digest = DigestBytes::written(|_, length| {
@@ -388,8 +435,9 @@ mod tests {
         })
         .expect("written");
         assert_eq!(digest.len(), MAXIMUM);
-        let refused = DigestBytes::written(|_, _| Err(ErrorStack::internal_error("refused")))
-            .expect_err("refused");
+        let refused =
+            DigestBytes::written(|_, _| Err(ErrorStack::refused(Refusal::Unsupported("refused"))))
+                .expect_err("refused");
         assert!(
             refused.to_string().ends_with(":refused"),
             "{}",
@@ -397,9 +445,10 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CRYPTO-269, REQ-CRYPTO-268. Technique: metamorphic. Oracle: relation.
     #[test]
     fn a_digest_fed_piece_by_piece_is_the_digest_of_the_bytes_at_once() {
-        // Technique: known answer, then metamorphic; oracle: the NSRL
+        // Inputs: known answer, then metamorphic; decided by: the NSRL
         // vector "42F497E0" fed in two pieces, as rust-openssl's own
         // example feeds it, and for every algorithm the one-call digest of
         // the same bytes, however they are cut.
@@ -435,6 +484,7 @@ mod tests {
         }
     }
 
+    /// Verifies: OS-5. Technique: state-transition. Oracle: invariant.
     #[test]
     fn a_hasher_left_unfinished_is_freed_and_says_nothing_of_its_state() {
         let mut hasher = Hasher::new(MessageDigest::sha256()).expect("a hasher");

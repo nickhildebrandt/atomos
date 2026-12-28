@@ -12,7 +12,6 @@
 
 use atomos_openssl::derive::Deriver;
 use atomos_openssl::pkey::{Id, PKey, Private};
-use atomos_secret::SecretBox;
 
 use crate::Refused;
 
@@ -57,11 +56,11 @@ impl Agreeing {
     /// The secret it agrees with the point `theirs`, in a box that wipes
     /// it. OpenSSL refuses a point that is no 32 bytes, and one of small
     /// order, whose secret would be all zeros (RFC 7748, section 6.1).
-    pub(crate) fn agreed(&self, theirs: &[u8]) -> Result<SecretBox<Vec<u8>>, Refused> {
+    pub(crate) fn agreed(&self, theirs: &[u8]) -> Result<atomos_secret::Bytes, Refused> {
         let theirs = PKey::public_key_from_raw_bytes(theirs, Id::X25519)?;
         let mut deriver = Deriver::new(&self.key)?;
         deriver.set_peer(&theirs)?;
-        Ok(SecretBox::new(Box::new(deriver.derive_to_vec()?)))
+        Ok(deriver.derive_secret()?)
     }
 }
 

@@ -23,12 +23,11 @@
 //! let custom = Exchange::from_group(b"p", b"g");
 //! ```
 
+use core::ffi::c_int;
 use std::cmp::Ordering;
 use std::ffi::CStr;
 use std::fmt;
 use std::ptr;
-
-use libc::c_int;
 
 use crate::bn::{BigNum, BigNumContext, BigNumRef};
 use crate::derive::Deriver;
@@ -101,11 +100,16 @@ impl fmt::Debug for Exchange {
 }
 
 impl Exchange {
-    /// A fresh key pair (`EVP_PKEY_keygen` over the group's parameters).
+    /// `BN_get_rfc2409_prime_1024()` (`openssl/bn.h`), `EVP_PKEY_fromdata()`
+    /// and `EVP_PKEY_keygen()` (`openssl/evp.h`): a fresh key pair
+    /// (`EVP_PKEY_keygen` over the group's parameters).
     ///
     /// # Errors
     ///
     /// Where OpenSSL could not make one.
+    #[doc(alias = "BN_get_rfc2409_prime_1024")]
+    #[doc(alias = "EVP_PKEY_fromdata")]
+    #[doc(alias = "EVP_PKEY_keygen")]
     pub fn new() -> Result<Self, ErrorStack> {
         let group: PKey<Params> = group_key(ffi::EVP_PKEY_KEY_PARAMETERS, &[])?;
         let mut context = PkeyCtx::new(&group)?;
@@ -115,13 +119,18 @@ impl Exchange {
         })
     }
 
-    /// The key pair of the private exponent `private`, most significant
-    /// byte first, its public value `2^private mod p`: an exchange whose
-    /// answers are known, as the protocol's known answers are computed.
+    /// `BN_get_rfc2409_prime_1024()`, `BN_mod_exp()` (`openssl/bn.h`) and
+    /// `EVP_PKEY_fromdata()` (`openssl/evp.h`): the key pair of the private
+    /// exponent `private`, most significant byte first, its public value
+    /// `2^private mod p`: an exchange whose answers are known, as the
+    /// protocol's known answers are computed.
     ///
     /// # Errors
     ///
     /// Where OpenSSL could not compute or take it.
+    #[doc(alias = "BN_get_rfc2409_prime_1024")]
+    #[doc(alias = "BN_mod_exp")]
+    #[doc(alias = "EVP_PKEY_fromdata")]
     pub fn of_private(private: &[u8]) -> Result<Self, ErrorStack> {
         let exponent = BigNum::from_slice(private)?;
         let prime = prime()?;
@@ -139,12 +148,13 @@ impl Exchange {
         })
     }
 
-    /// This side's public value, written as the group's 128 bytes
-    /// (`EVP_PKEY_get_bn_param` of `pub`).
+    /// `EVP_PKEY_get_bn_param()` (`openssl/evp.h`): this side's public value,
+    /// written as the group's 128 bytes (`EVP_PKEY_get_bn_param` of `pub`).
     ///
     /// # Errors
     ///
     /// Where OpenSSL could not say or write it.
+    #[doc(alias = "EVP_PKEY_get_bn_param")]
     pub fn public(&self) -> Result<Vec<u8>, ErrorStack> {
         let mut value: *mut ffi::BIGNUM = ptr::null_mut();
         // SAFETY: OS-3: the key is live for the call. OS-7: the name is a
@@ -158,16 +168,20 @@ impl Exchange {
         value.to_vec_padded(c_int::from(GROUP_BYTES))
     }
 
-    /// Writes the secret agreed with the peer whose public value is `peer`
-    /// into `shared`, as the group's 128 bytes, leading zeros kept
-    /// (`EVP_PKEY_CTX_set_dh_pad`), and answers whether it was agreed: not
-    /// for a value longer than the group's prime or outside `2..=p-2` --
-    /// 0, 1 and `p-1` put the secret in a group of at most two elements,
-    /// which anybody watching knows.
+    /// `EVP_PKEY_derive_set_peer()`, `EVP_PKEY_CTX_set_params()` and
+    /// `EVP_PKEY_derive()` (`openssl/evp.h`): writes the secret agreed with the
+    /// peer whose public value is `peer` into `shared`, as the group's 128
+    /// bytes, leading zeros kept (the exchange's parameter `pad`), and answers
+    /// whether it was agreed: not for a value longer than the group's prime or
+    /// outside `2..=p-2` -- 0, 1 and `p-1` put the secret in a group of at most
+    /// two elements, which anybody watching knows.
     ///
     /// # Errors
     ///
     /// Where OpenSSL refused.
+    #[doc(alias = "EVP_PKEY_derive_set_peer")]
+    #[doc(alias = "EVP_PKEY_CTX_set_params")]
+    #[doc(alias = "EVP_PKEY_derive")]
     pub fn agree(&self, peer: &[u8], shared: &mut [u8; GROUP]) -> Result<bool, ErrorStack> {
         let value = BigNum::from_slice(peer)?;
         let one = BigNum::from_u32(1)?;
@@ -187,35 +201,43 @@ impl Exchange {
     }
 }
 
-/// `plain` encrypted with AES-128-CBC under `key` and `iv`, padded by
-/// PKCS #7.
+/// `EVP_EncryptInit_ex()`, `EVP_CipherUpdate()` and `EVP_CipherFinal()`
+/// (`openssl/evp.h`): `plain` encrypted with AES-128-CBC under `key` and `iv`,
+/// padded by PKCS #7.
 ///
 /// # Errors
 ///
 /// Where OpenSSL refuses.
+#[doc(alias = "EVP_EncryptInit_ex")]
+#[doc(alias = "EVP_CipherUpdate")]
+#[doc(alias = "EVP_CipherFinal")]
 pub fn encrypt(key: &[u8; KEY], iv: &[u8; IV], plain: &[u8]) -> Result<Vec<u8>, ErrorStack> {
-    let mut context = context(Cipher::aes_128_cbc(), Direction::Encrypt, key, Some(iv))?;
+    let mut context = context(Cipher::aes_128_cbc()?, Direction::Encrypt, key, Some(iv))?;
     let mut out = Vec::with_capacity(plain.len() + IV);
     context.cipher_update_vec(plain, &mut out)?;
     context.cipher_final_vec(&mut out)?;
     Ok(out)
 }
 
-/// What `sealed` was, decrypted with AES-128-CBC under `key` and `iv` and
-/// its PKCS #7 padding taken off, written after what `out` holds: the
-/// caller's buffer, room made first, so that no grown vector leaves a copy
+/// `EVP_DecryptInit_ex()`, `EVP_CipherUpdate()` and `EVP_CipherFinal()`
+/// (`openssl/evp.h`): what `sealed` was, decrypted with AES-128-CBC under `key`
+/// and `iv` and its PKCS #7 padding taken off, written after what `out` holds:
+/// the caller's buffer, room made first, so that no grown vector leaves a copy
 /// of the secret behind.
 ///
 /// # Errors
 ///
 /// Where `sealed` is no ciphertext of the key: its padding is none.
+#[doc(alias = "EVP_DecryptInit_ex")]
+#[doc(alias = "EVP_CipherUpdate")]
+#[doc(alias = "EVP_CipherFinal")]
 pub fn decrypt(
     key: &[u8; KEY],
     iv: &[u8; IV],
     sealed: &[u8],
     out: &mut Vec<u8>,
 ) -> Result<(), ErrorStack> {
-    let mut context = context(Cipher::aes_128_cbc(), Direction::Decrypt, key, Some(iv))?;
+    let mut context = context(Cipher::aes_128_cbc()?, Direction::Decrypt, key, Some(iv))?;
     context.cipher_update_vec(sealed, out)?;
     context.cipher_final_vec(out)?;
     Ok(())
@@ -225,6 +247,7 @@ pub fn decrypt(
 mod tests {
     use super::{Exchange, GROUP, IV, KEY, decrypt, encrypt, prime};
 
+    /// Verifies: REQ-CRYPTO-268. Technique: scenario. Oracle: relation.
     #[test]
     fn two_sides_agree_on_one_secret_of_the_group_s_length() {
         let one = Exchange::new().expect("a pair");
@@ -242,6 +265,7 @@ mod tests {
         assert_eq!(format!("{one:?}"), "Exchange(withheld)");
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: boundary. Oracle: specification.
     #[test]
     fn a_known_private_exponent_has_its_known_public_value() {
         // 2^1 mod p is 2, written as the group's 128 bytes.
@@ -258,11 +282,13 @@ mod tests {
                          4fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7ed\
                          ee386bfb5a899fa5ae9f24117c4b1fe649286651ece65381ffffffffffffffff";
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn the_group_is_rfc_2409_s_second_oakley_group() {
         assert_eq!(hex::encode(prime().expect("the prime").to_vec()), PRIME);
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: boundary. Oracle: specification.
     #[test]
     fn a_value_outside_two_to_p_minus_two_or_longer_than_the_prime_is_no_key() {
         let one = Exchange::new().expect("a pair");
@@ -289,6 +315,7 @@ mod tests {
         assert!(one.agree(&minus_two, &mut shared).expect("agreed"));
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: reference.
     #[test]
     fn aes_128_cbc_encrypts_a_known_answer_and_decrypts_it_again() {
         // OpenSSL's `enc` as the oracle: `printf 'correct horse battery

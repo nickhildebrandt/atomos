@@ -30,11 +30,12 @@ foreign_type_and_impl_send_sync! {
 }
 
 impl X509StoreBuilder {
-    /// An empty store (`X509_STORE_new`).
+    /// `X509_STORE_new()` (`openssl/x509_vfy.h`): an empty store.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the store.
+    #[doc(alias = "X509_STORE_new")]
     pub fn new() -> Result<X509StoreBuilder, ErrorStack> {
         ffi::init();
         // SAFETY: OS-2, OS-4: OpenSSL is initialised; the store is checked
@@ -55,12 +56,13 @@ impl X509StoreBuilder {
 }
 
 impl X509StoreBuilderRef {
-    /// Adds `certificate` to the trusted ones; the store takes a reference
-    /// of its own (`X509_STORE_add_cert`).
+    /// `X509_STORE_add_cert()` (`openssl/x509_vfy.h`): adds `certificate` to
+    /// the trusted ones; the store takes a reference of its own.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot add the certificate.
+    #[doc(alias = "X509_STORE_add_cert")]
     pub fn add_cert(&mut self, certificate: impl AsRef<X509Ref>) -> Result<(), ErrorStack> {
         // SAFETY: OS-3, OS-5: the store is ours through `&mut`, the
         // certificate live for the call; the store takes its own reference
@@ -69,12 +71,13 @@ impl X509StoreBuilderRef {
         Ok(())
     }
 
-    /// Sets the parameters a chain is verified with; the store takes a copy
-    /// (`X509_STORE_set1_param`).
+    /// `X509_STORE_set1_param()` (`openssl/x509_vfy.h`): sets the parameters
+    /// a chain is verified with; the store takes a copy.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot copy them.
+    #[doc(alias = "X509_STORE_set1_param")]
     pub fn set_param(&mut self, param: &X509VerifyParamRef) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the store is ours through `&mut`, the parameters
         // live for the call, which copies them.
@@ -106,12 +109,13 @@ foreign_type_and_impl_send_sync! {
 }
 
 impl X509StoreRef {
-    /// The certificates in the store, each with a reference of its own
-    /// (`X509_STORE_get1_all_certs`).
+    /// `X509_STORE_get1_all_certs()` (`openssl/x509_vfy.h`): the certificates
+    /// in the store, each with a reference of its own.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where it cannot allocate the stack.
+    #[doc(alias = "X509_STORE_get1_all_certs")]
     pub fn all_certificates(&self) -> Result<Stack<X509>, ErrorStack> {
         // SAFETY: OS-3, OS-4: the store is live for the borrow; the new
         // stack is checked for null before it is owned.

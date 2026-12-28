@@ -1762,6 +1762,7 @@ dependencies = [
 name = "atomos-openssl"
 version = "0.1.0"
 dependencies = [
+ "atomos-secret",
  "bitflags",
  "libc",
  "thiserror",

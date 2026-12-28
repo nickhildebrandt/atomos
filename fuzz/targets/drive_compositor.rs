@@ -130,7 +130,9 @@ use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland_protocols::WireString;
-use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::{self, AtomosDesktopShellV1};
+use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::{
+    self, AtomosDesktopShellV1,
+};
 use atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
 use atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;

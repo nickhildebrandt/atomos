@@ -4,7 +4,7 @@
 // rust-openssl contributors, under the Apache License 2.0; the notice is in
 // this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
-//! Whole encryptions in one call, over OpenSSL's static cipher objects:
+//! Whole encryptions in one call, over ciphers fetched once and kept:
 //! AES-256-CBC for PBES2's encrypted private keys (RFC 8018), and
 //! ChaCha20-Poly1305 for age's key wrapping (RFC 8439). No other cipher is
 //! offered, and AES-256-CBC, which authenticates nothing, only through
@@ -17,65 +17,77 @@
 //! let bare = encrypt(Cipher::aes_256_cbc(), &[0; 32], Some(&[0; 16]), b"data");
 //! ```
 
+use std::ffi::CStr;
 use std::fmt;
+use std::sync::OnceLock;
 
 use crate::cipher::CipherRef;
-use crate::cipher_ctx::CipherCtx;
-use crate::error::ErrorStack;
+use crate::cipher_ctx::{CipherCtx, OTHER_IV, OTHER_KEY};
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
 
-/// A cipher: one of OpenSSL's static `EVP_CIPHER` objects, which live as
-/// long as the program and are never changed.
+/// A cipher: an `EVP_CIPHER` fetched once and kept for the program, never
+/// freed and never changed.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Cipher(*const ffi::EVP_CIPHER);
 
-// SAFETY: OS-9: the object is one of OpenSSL's static `EVP_CIPHER`s, never
-// changed, which any thread may read, and several at once.
+// SAFETY: OS-9: the object is a fetched `EVP_CIPHER` kept for the program,
+// never changed, which any thread may read, and several at once.
 unsafe impl Send for Cipher {}
-// SAFETY: OS-9: as for `Send`: a static object only ever read.
+// SAFETY: OS-9: as for `Send`: a kept object only ever read.
 unsafe impl Sync for Cipher {}
 
+/// The cipher `slot` keeps for the program, fetched by `name` where it holds
+/// none yet ([`crate::cipher::Cipher::kept`]).
+fn kept(slot: &'static OnceLock<crate::cipher::Cipher>, name: &CStr) -> Result<Cipher, ErrorStack> {
+    crate::cipher::Cipher::kept(slot, name).map(|kept| Cipher(kept.as_ptr().cast_const()))
+}
+
 impl Cipher {
-    /// AES-256 in CBC mode with PKCS#7 padding (`EVP_aes_256_cbc`): only
-    /// inside a standard construction that authenticates it, PBES2's.
-    #[must_use]
-    pub fn aes_256_cbc() -> Cipher {
-        // SAFETY: OS-1: the call takes nothing and answers a static object.
-        Cipher(unsafe { ffi::EVP_aes_256_cbc() })
+    /// `EVP_CIPHER_fetch()` (`openssl/evp.h`): AES-256 in CBC mode with
+    /// PKCS#7 padding, fetched once (`AES-256-CBC`): only inside a standard
+    /// construction that authenticates it, PBES2's.
+    ///
+    /// # Errors
+    ///
+    /// Where no provider has the cipher.
+    #[doc(alias = "EVP_CIPHER_fetch")]
+    pub fn aes_256_cbc() -> Result<Cipher, ErrorStack> {
+        static FETCHED: OnceLock<crate::cipher::Cipher> = OnceLock::new();
+        kept(&FETCHED, c"AES-256-CBC")
     }
 
-    /// AES-128 in CBC mode with PKCS #7 padding (`EVP_aes_128_cbc`): the
-    /// crate's own, for the Secret Service's transfer alone
-    /// ([`crate::secret_service`]), and no caller's.
-    pub(crate) fn aes_128_cbc() -> Cipher {
-        // SAFETY: OS-1: the call takes nothing and answers a static object.
-        Cipher(unsafe { ffi::EVP_aes_128_cbc() })
+    /// AES-128 in CBC mode with PKCS #7 padding, fetched once
+    /// (`EVP_CIPHER_fetch` of `AES-128-CBC`): the crate's own, for the Secret
+    /// Service's transfer alone ([`crate::secret_service`]), and no caller's.
+    pub(crate) fn aes_128_cbc() -> Result<Cipher, ErrorStack> {
+        static FETCHED: OnceLock<crate::cipher::Cipher> = OnceLock::new();
+        kept(&FETCHED, c"AES-128-CBC")
     }
 
-    /// ChaCha20-Poly1305 (`EVP_chacha20_poly1305`), RFC 8439's AEAD.
-    #[must_use]
-    pub fn chacha20_poly1305() -> Cipher {
-        // SAFETY: OS-1: the call takes nothing and answers a static object.
-        Cipher(unsafe { ffi::EVP_chacha20_poly1305() })
+    /// `EVP_CIPHER_fetch()` (`openssl/evp.h`): ChaCha20-Poly1305, RFC 8439's
+    /// AEAD, fetched once (`ChaCha20-Poly1305`).
+    ///
+    /// # Errors
+    ///
+    /// Where no provider has the cipher.
+    #[doc(alias = "EVP_CIPHER_fetch")]
+    pub fn chacha20_poly1305() -> Result<Cipher, ErrorStack> {
+        static FETCHED: OnceLock<crate::cipher::Cipher> = OnceLock::new();
+        kept(&FETCHED, c"ChaCha20-Poly1305")
     }
 
     /// The object, for a call that takes the cipher.
     #[must_use]
-    pub fn as_ptr(self) -> *const ffi::EVP_CIPHER {
+    pub(crate) fn as_ptr(self) -> *const ffi::EVP_CIPHER {
         self.0
-    }
-
-    /// The length of the cipher's IV in bytes, or none where it takes none.
-    #[must_use]
-    pub fn iv_len(self) -> Option<usize> {
-        Some(self.borrowed().iv_length()).filter(|&length| length != 0)
     }
 
     /// The cipher's block size in bytes, 1 for a stream cipher.
     #[must_use]
-    pub fn block_size(self) -> usize {
-        // SAFETY: OS-3: the object is static, live for the program.
+    pub(crate) fn block_size(self) -> usize {
+        // SAFETY: OS-3: the object is kept, live for the program.
         let size = unsafe { ffi::EVP_CIPHER_block_size(self.0) };
         // A block size is never negative; were it, it is 1, a stream's.
         usize::try_from(size).unwrap_or(1)
@@ -83,8 +95,8 @@ impl Cipher {
 
     /// The object as the cipher context's borrowed form.
     fn borrowed(self) -> &'static CipherRef {
-        // SAFETY: OS-3: the object is static, live for the program and not
-        // null (OS-1), and the borrowed form is shared, so only reads it.
+        // SAFETY: OS-3: the object is kept, live for the program and not
+        // null (OS-4), and the borrowed form is shared, so only reads it.
         unsafe { CipherRef::from_ptr(self.0.cast_mut()) }
     }
 }
@@ -115,14 +127,10 @@ pub(crate) fn context(
 ) -> Result<CipherCtx, ErrorStack> {
     let borrowed = cipher.borrowed();
     if key.len() != borrowed.key_length() {
-        return Err(ErrorStack::internal_error(
-            "a key of another length than the cipher's",
-        ));
+        return Err(ErrorStack::refused(OTHER_KEY));
     }
     if iv.map_or(0, <[u8]>::len) != borrowed.iv_length() {
-        return Err(ErrorStack::internal_error(
-            "an IV of another length than the cipher's",
-        ));
+        return Err(ErrorStack::refused(OTHER_IV));
     }
     let mut context = CipherCtx::new()?;
     match direction {
@@ -132,16 +140,20 @@ pub(crate) fn context(
     Ok(context)
 }
 
-/// `data` encrypted with AES-256-CBC under `key` and `iv`, padded by
-/// PKCS #7: PBES2's encryption scheme (RFC 8018, section 6.2), whose key a
-/// password-based derivation makes. The cipher is fixed: no other
+/// `EVP_EncryptInit_ex()`, `EVP_CipherUpdate()` and `EVP_CipherFinal()`
+/// (`openssl/evp.h`): `data` encrypted with AES-256-CBC under `key` and `iv`,
+/// padded by PKCS #7: PBES2's encryption scheme (RFC 8018, section 6.2), whose
+/// key a password-based derivation makes. The cipher is fixed: no other
 /// encryption without an authentication tag is offered (decision 0261).
 ///
 /// # Errors
 ///
 /// Where OpenSSL refuses.
+#[doc(alias = "EVP_EncryptInit_ex")]
+#[doc(alias = "EVP_CipherUpdate")]
+#[doc(alias = "EVP_CipherFinal")]
 pub fn encrypt_pbes2(key: &[u8; 32], iv: &[u8; 16], data: &[u8]) -> Result<Vec<u8>, ErrorStack> {
-    let cipher = Cipher::aes_256_cbc();
+    let cipher = Cipher::aes_256_cbc()?;
     let mut context = context(cipher, Direction::Encrypt, key, Some(iv))?;
     let mut out = Vec::with_capacity(data.len() + cipher.block_size());
     context.cipher_update_vec(data, &mut out)?;
@@ -159,19 +171,25 @@ fn whole(tag: usize) -> Result<(), ErrorStack> {
     if tag == TAG {
         Ok(())
     } else {
-        Err(ErrorStack::internal_error(
+        Err(ErrorStack::refused(Refusal::WrongLength(
             "an authentication tag of another length than 16 bytes",
-        ))
+        )))
     }
 }
 
-/// `data` encrypted under an AEAD `cipher`, `key` and `iv`, bound to `aad`;
-/// the authentication tag, 16 bytes, is written into `tag`.
+/// `EVP_EncryptInit_ex()`, `EVP_CipherUpdate()`, `EVP_CipherFinal()` and
+/// `EVP_CIPHER_CTX_ctrl()` (`openssl/evp.h`): `data` encrypted under an AEAD
+/// `cipher`, `key` and `iv`, bound to `aad`; the authentication tag, 16 bytes,
+/// is written into `tag`.
 ///
 /// # Errors
 ///
 /// Where the key or the IV is not of a length the cipher takes, `tag` is
 /// not 16 bytes long, the cipher is no AEAD cipher, or OpenSSL refuses.
+#[doc(alias = "EVP_EncryptInit_ex")]
+#[doc(alias = "EVP_CipherUpdate")]
+#[doc(alias = "EVP_CipherFinal")]
+#[doc(alias = "EVP_CIPHER_CTX_ctrl")]
 pub fn encrypt_aead(
     cipher: Cipher,
     key: &[u8],
@@ -190,14 +208,19 @@ pub fn encrypt_aead(
     Ok(out)
 }
 
-/// `data` decrypted under an AEAD `cipher`, `key` and `iv`, checked
-/// against `aad` and `tag`.
+/// `EVP_DecryptInit_ex()`, `EVP_CipherUpdate()`, `EVP_CIPHER_CTX_ctrl()` and
+/// `EVP_CipherFinal()` (`openssl/evp.h`): `data` decrypted under an AEAD
+/// `cipher`, `key` and `iv`, checked against `aad` and `tag`.
 ///
 /// # Errors
 ///
 /// Where the data, the bound data or the tag were changed or are another
 /// key's, the tag is not 16 bytes long, the key or the IV is not of a
 /// length the cipher takes, or OpenSSL refuses.
+#[doc(alias = "EVP_DecryptInit_ex")]
+#[doc(alias = "EVP_CipherUpdate")]
+#[doc(alias = "EVP_CIPHER_CTX_ctrl")]
+#[doc(alias = "EVP_CipherFinal")]
 pub fn decrypt_aead(
     cipher: Cipher,
     key: &[u8],
@@ -219,6 +242,8 @@ pub fn decrypt_aead(
 #[cfg(test)]
 mod tests {
     use super::{Cipher, decrypt_aead, encrypt_aead, encrypt_pbes2};
+    use crate::cipher_ctx::{OTHER_IV, OTHER_KEY};
+    use crate::error::Refusal;
 
     fn bytes(text: &str) -> Vec<u8> {
         hex::decode(text).expect("hexadecimal")
@@ -240,10 +265,11 @@ mod tests {
         "1ae10b594f09e26a7e902ecbd0600691",
     ];
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn chacha20_poly1305_seals_and_opens_rfc_8439_s_example() {
         let [key, nonce, aad, plain, sealed, tag] = RFC_8439.map(bytes);
-        let cipher = Cipher::chacha20_poly1305();
+        let cipher = Cipher::chacha20_poly1305().expect("ChaCha20-Poly1305");
         let mut written = [0; 16];
         let out =
             encrypt_aead(cipher, &key, Some(&nonce), &aad, &plain, &mut written).expect("sealed");
@@ -253,10 +279,11 @@ mod tests {
         assert_eq!(opened, plain);
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn chacha20_poly1305_refuses_what_was_changed() {
         let [key, nonce, aad, _, sealed, tag] = RFC_8439.map(bytes);
-        let cipher = Cipher::chacha20_poly1305();
+        let cipher = Cipher::chacha20_poly1305().expect("ChaCha20-Poly1305");
         let mut changed = sealed.clone();
         changed[0] ^= 1;
         assert!(decrypt_aead(cipher, &key, Some(&nonce), &aad, &changed, &tag).is_err());
@@ -264,17 +291,19 @@ mod tests {
         assert!(decrypt_aead(cipher, &[0; 32], Some(&nonce), &aad, &sealed, &tag).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-271. Technique: boundary. Oracle: specification.
+    ///
     /// A tag cut short is refused, though its bytes are the true tag's:
     /// OpenSSL would check it on as many bytes alone.
     #[test]
     fn a_tag_of_another_length_than_16_bytes_is_refused() {
         let [key, nonce, aad, plain, sealed, tag] = RFC_8439.map(bytes);
-        let cipher = Cipher::chacha20_poly1305();
+        let cipher = Cipher::chacha20_poly1305().expect("ChaCha20-Poly1305");
         for short in [1, 15] {
             let refused = decrypt_aead(cipher, &key, Some(&nonce), &aad, &sealed, &tag[..short])
                 .expect_err("refused");
             assert!(
-                refused.to_string().contains("another length than 16"),
+                matches!(refused.refusal(), Some(Refusal::WrongLength(_))),
                 "{}",
                 atomos_error::said(&refused)
             );
@@ -285,6 +314,7 @@ mod tests {
         assert!(encrypt_aead(cipher, &key, Some(&nonce), &aad, &plain, &mut longer).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: reference.
     #[test]
     fn pbes2_s_aes_256_cbc_encrypts_a_known_answer_with_its_padding() {
         // OpenSSL's `enc` as the oracle: `printf 'I love turtles.' |
@@ -300,12 +330,14 @@ mod tests {
         assert_eq!(hex::encode(sealed), "4a2ee506bfcff2d7ea2db1856c93656f");
     }
 
+    /// Verifies: REQ-CRYPTO-271. Technique: partition. Oracle: specification.
+    ///
     /// AES-256-CBC through the AEAD calls: no tag is made or checked, so
     /// nothing is answered -- CBC without a MAC is reached by no call but
     /// PBES2's.
     #[test]
     fn a_cipher_without_a_tag_is_refused_by_the_aead_calls() {
-        let cbc = Cipher::aes_256_cbc();
+        let cbc = Cipher::aes_256_cbc().expect("AES-256-CBC");
         let (key, iv) = ([7; 32], [9; 16]);
         let mut tag = [0; 16];
         assert!(encrypt_aead(cbc, &key, Some(&iv), b"", b"plain", &mut tag).is_err());
@@ -313,40 +345,43 @@ mod tests {
         assert!(decrypt_aead(cbc, &key, Some(&iv), b"", &sealed, &tag).is_err());
     }
 
+    /// Verifies: REQ-CRYPTO-271. Technique: boundary. Oracle: specification.
     #[test]
     fn a_key_or_iv_of_a_length_the_cipher_does_not_take_is_refused() {
-        let cipher = Cipher::chacha20_poly1305();
+        let cipher = Cipher::chacha20_poly1305().expect("ChaCha20-Poly1305");
         let mut tag = [0; 16];
         for (key, iv, refusal) in [
-            (&[0; 16][..], Some(&[0; 12][..]), "a key of another length"),
-            (&[0; 33][..], Some(&[0; 12][..]), "a key of another length"),
-            (&[0; 32][..], None, "an IV of another length"),
-            (&[0; 32][..], Some(&[0; 8][..]), "an IV of another length"),
-            (&[0; 32][..], Some(&[0; 13][..]), "an IV of another length"),
+            (&[0; 16][..], Some(&[0; 12][..]), OTHER_KEY),
+            (&[0; 33][..], Some(&[0; 12][..]), OTHER_KEY),
+            (&[0; 32][..], None, OTHER_IV),
+            (&[0; 32][..], Some(&[0; 8][..]), OTHER_IV),
+            (&[0; 32][..], Some(&[0; 13][..]), OTHER_IV),
         ] {
             let refused =
                 encrypt_aead(cipher, key, iv, b"", b"data", &mut tag).expect_err("refused");
             assert!(
-                refused.to_string().contains(refusal),
+                refused.refusal() == Some(refusal),
                 "{}",
                 atomos_error::said(&refused)
             );
             let refused = decrypt_aead(cipher, key, iv, b"", b"data", &tag).expect_err("refused");
             assert!(
-                refused.to_string().contains(refusal),
+                refused.refusal() == Some(refusal),
                 "{}",
                 atomos_error::said(&refused)
             );
         }
     }
 
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_cipher_says_its_lengths() {
-        let cbc = Cipher::aes_256_cbc();
-        assert_eq!(cbc.iv_len(), Some(16));
+        let cbc = Cipher::aes_256_cbc().expect("AES-256-CBC");
+        assert_eq!(cbc.borrowed().iv_length(), 16);
         assert_eq!(cbc.block_size(), 16);
-        assert_eq!(Cipher::chacha20_poly1305().block_size(), 1);
-        assert_ne!(cbc, Cipher::chacha20_poly1305());
+        let chacha = Cipher::chacha20_poly1305().expect("ChaCha20-Poly1305");
+        assert_eq!(chacha.block_size(), 1);
+        assert_ne!(cbc, chacha);
         assert!(!cbc.as_ptr().is_null());
         assert_eq!(
             format!("{cbc:?}"),

@@ -30,20 +30,23 @@ foreign_type_and_impl_send_sync! {
 
 impl EcdsaSig {
     from_der! {
-        /// The signature a DER `ECDSA-Sig-Value` writes (`d2i_ECDSA_SIG`).
+        /// `d2i_ECDSA_SIG()` (`openssl/ec.h`): the signature a DER
+        /// `ECDSA-Sig-Value` writes.
         ///
         /// # Errors
         ///
         /// If `der` is no such structure.
-        from_der,
+        #[doc(alias = "d2i_ECDSA_SIG")]
+        pub from_der,
         EcdsaSig,
         ffi::d2i_ECDSA_SIG
     }
 }
 
 impl EcdsaSigRef {
-    /// Its integer `r` (`ECDSA_SIG_get0_r`), borrowed for as long as the
-    /// signature is.
+    /// `ECDSA_SIG_get0_r()` (`openssl/ec.h`): its integer `r`, borrowed for
+    /// as long as the signature is.
+    #[doc(alias = "ECDSA_SIG_get0_r")]
     #[must_use]
     pub fn r(&self) -> &BigNumRef {
         // SAFETY: OS-3: the signature is live for the call. OS-10: `r` is a
@@ -52,8 +55,9 @@ impl EcdsaSigRef {
         unsafe { BigNumRef::from_const_ptr(ffi::ECDSA_SIG_get0_r(self.as_ptr())) }
     }
 
-    /// Its integer `s` (`ECDSA_SIG_get0_s`), borrowed for as long as the
-    /// signature is.
+    /// `ECDSA_SIG_get0_s()` (`openssl/ec.h`): its integer `s`, borrowed for
+    /// as long as the signature is.
+    #[doc(alias = "ECDSA_SIG_get0_s")]
     #[must_use]
     pub fn s(&self) -> &BigNumRef {
         // SAFETY: OS-3: the signature is live for the call. OS-10: `s` is a
@@ -80,6 +84,8 @@ impl fmt::Debug for EcdsaSig {
 mod tests {
     use super::EcdsaSig;
 
+    /// Verifies: REQ-CRYPTO-268, OS-10. Technique: syntax. Oracle: specification.
+    ///
     /// A signature's integers are read as its DER writes them, the sign
     /// byte of an integer whose high bit is set left out, and a structure
     /// that is no `ECDSA-Sig-Value` is refused.

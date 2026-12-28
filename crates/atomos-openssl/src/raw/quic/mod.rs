@@ -39,24 +39,23 @@
 //! answers 0 -- a fatal error of the connection -- and leaves the panic to be
 //! resumed once OpenSSL has returned (OS-8).
 
+use core::ffi::{c_int, c_uchar, c_void};
 use std::any::Any;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::ptr::{self, NonNull};
 use std::sync::{Arc, OnceLock};
 
-use libc::{c_int, c_uchar, c_void};
-
 use crate::cipher::{Cipher, CipherRef};
 use crate::cipher_ctx::CipherCtx;
 use crate::cvt;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::ex_data::Index;
 use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
 use crate::ssl::{
     Ssl, SslContext, SslContextBuilder, SslMethod, SslOptions, SslRef, SslVerifyMode, SslVersion,
-    Unagreed, new_ex_index,
+    Unagreed, emptied_queue, new_ex_index,
 };
 
 /// The side of a connection.
@@ -242,16 +241,23 @@ impl fmt::Debug for QuicContext {
 }
 
 impl QuicContext {
-    /// The context of `role`'s handshakes: the cipher suite `suite`, the
-    /// key exchange groups `groups` (their names joined by `:`), the
-    /// application protocol `protocol`, and the pre-shared key `key` under
-    /// the identity `identity`, as long as the suite's hash.
+    /// `SSL_CTX_new()`, `SSL_CTX_set_ciphersuites()`,
+    /// `SSL_CTX_set_psk_use_session_callback()` and
+    /// `SSL_CTX_set_psk_find_session_callback()` (`openssl/ssl.h`): the context
+    /// of `role`'s handshakes: the cipher suite `suite`, the key exchange
+    /// groups `groups` (their names joined by `:`), the application protocol
+    /// `protocol`, and the pre-shared key `key` under the identity `identity`,
+    /// as long as the suite's hash.
     ///
     /// # Errors
     ///
     /// Where the key is not as long as the suite's hash, the protocol is
     /// empty or longer than 255 bytes, the identity empty, or OpenSSL
     /// refuses the suite or a group.
+    #[doc(alias = "SSL_CTX_new")]
+    #[doc(alias = "SSL_CTX_set_ciphersuites")]
+    #[doc(alias = "SSL_CTX_set_psk_use_session_callback")]
+    #[doc(alias = "SSL_CTX_set_psk_find_session_callback")]
     pub fn new(
         role: Role,
         suite: CipherSuite,
@@ -261,26 +267,26 @@ impl QuicContext {
         key: &[u8],
     ) -> Result<QuicContext, ErrorStack> {
         if c_int::try_from(key.len()).ok() != Some(suite.hash_length()) {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::WrongLength(
                 "a pre-shared key not as long as its suite's hash",
-            ));
+            )));
         }
         // RFC 7301 section 3.1: a name of one to 255 bytes, after its length.
         let named = u8::try_from(protocol.len())
             .ok()
             .filter(|length| *length > 0);
         let Some(named) = named else {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::OutOfRange(
                 "an application protocol of no bytes or of more than 255",
-            ));
+            )));
         };
         let mut protocols = Vec::with_capacity(protocol.len() + 1);
         protocols.push(named);
         protocols.extend_from_slice(protocol);
         if identity.is_empty() {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::Malformed(
                 "a pre-shared key without an identity",
-            ));
+            )));
         }
         let method = match role {
             Role::Client => SslMethod::tls_client(),
@@ -532,15 +538,21 @@ static CALLBACKS: [ffi::OSSL_DISPATCH; 7] = [
 type Untyped = unsafe extern "C" fn();
 
 impl QuicTls {
-    /// A handshake of `context`'s side, sending `parameters` as this end's
-    /// QUIC transport parameters (RFC 9000 section 18). A client's first
-    /// flight (its `ClientHello`) is written at once, and waits in
-    /// [`Self::outgoing`].
+    /// `SSL_new()`, `SSL_set_quic_tls_cbs()`,
+    /// `SSL_set_quic_tls_transport_params()` and `SSL_do_handshake()`
+    /// (`openssl/ssl.h`): a handshake of `context`'s side, sending `parameters`
+    /// as this end's QUIC transport parameters (RFC 9000 section 18). A
+    /// client's first flight (its `ClientHello`) is written at once, and waits
+    /// in [`Self::outgoing`].
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it cannot make the session or take the callbacks;
     /// [`HandshakeFailed`]'s stack where a client's first flight fails.
+    #[doc(alias = "SSL_new")]
+    #[doc(alias = "SSL_set_quic_tls_cbs")]
+    #[doc(alias = "SSL_set_quic_tls_transport_params")]
+    #[doc(alias = "SSL_do_handshake")]
     pub fn new(context: &QuicContext, parameters: Vec<u8>) -> Result<QuicTls, ErrorStack> {
         let mut ssl = Ssl::new(&context.context)?;
         ssl.set_ex_data(profile_index()?, Arc::clone(&context.profile))?;
@@ -599,13 +611,14 @@ impl QuicTls {
         unsafe { self.exchange.0.as_mut() }
     }
 
-    /// Runs the handshake on `bytes`, the peer's next CRYPTO bytes at the
-    /// level the handshake reads at: until it needs more of them, or is
-    /// complete. Once complete, it reads the messages TLS sends after a
-    /// handshake. One call takes one level's bytes, as QUIC hands them on
-    /// once it has decrypted a packet: TLS 1.3 refuses a message that spans
-    /// a change of keys (RFC 8446 section 5.1), and so does OpenSSL, as a
-    /// record it was lent across a change of level is never released.
+    /// `SSL_do_handshake()`, `SSL_read_ex()` and `SSL_get_error()`
+    /// (`openssl/ssl.h`): runs the handshake on `bytes`, the peer's next CRYPTO
+    /// bytes at the level the handshake reads at: until it needs more of them,
+    /// or is complete. Once complete, it reads the messages TLS sends after a
+    /// handshake. One call takes one level's bytes, as QUIC hands them on once
+    /// it has decrypted a packet: TLS 1.3 refuses a message that spans a change
+    /// of keys (RFC 8446 section 5.1), and so does OpenSSL, as a record it was
+    /// lent across a change of level is never released.
     ///
     /// # Errors
     ///
@@ -615,6 +628,9 @@ impl QuicTls {
     /// # Panics
     ///
     /// Where a callback panicked: resumed once OpenSSL has returned.
+    #[doc(alias = "SSL_do_handshake")]
+    #[doc(alias = "SSL_read_ex")]
+    #[doc(alias = "SSL_get_error")]
     pub fn read(&mut self, bytes: &[u8]) -> Result<Progress, HandshakeFailed> {
         self.exchange().received.extend_from_slice(bytes);
         self.advance()
@@ -622,6 +638,9 @@ impl QuicTls {
 
     /// Runs the handshake on what was received (see [`Self::read`]).
     fn advance(&mut self) -> Result<Progress, HandshakeFailed> {
+        // `SSL_get_error(3)` reads the queue below: it must be empty before
+        // the call, as every TLS call of the crate empties it.
+        emptied_queue();
         let answer = if self.complete {
             let mut read = 0;
             // SAFETY: OS-3, OS-6: the session is live and ours; a read of no
@@ -699,21 +718,22 @@ impl QuicTls {
         &self.ssl
     }
 
-    /// Fills `out` with keying material exported from the session under
-    /// `label` and `context` (RFC 8446 section 7.5,
-    /// [`SslRef::export_keying_material`]) -- once the handshake is
-    /// complete, and refused before: OpenSSL alone would export at a
-    /// server as soon as its own Finished is written, before the client's
+    /// `SSL_export_keying_material()` (`openssl/tls1.h`): fills `out` with
+    /// keying material exported from the session under `label` and `context`
+    /// (RFC 8446 section 7.5, [`SslRef::export_keying_material`]) -- once the
+    /// handshake is complete, and refused before: OpenSSL alone would export at
+    /// a server as soon as its own Finished is written, before the client's
     /// Finished was read and checked.
     ///
     /// # Errors
     ///
     /// Before the handshake is complete; OpenSSL's, where it exports none.
+    #[doc(alias = "SSL_export_keying_material")]
     pub fn export(&self, label: &str, context: &[u8], out: &mut [u8]) -> Result<(), ErrorStack> {
         if !self.complete {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::Premature(
                 "keying material exported before the handshake is complete",
-            ));
+            )));
         }
         self.ssl.export_keying_material(out, label, Some(context))
     }
@@ -934,11 +954,25 @@ unsafe extern "C" fn alert(_ssl: *mut ffi::SSL, code: c_uchar, argument: *mut c_
     }
 }
 
-/// `body`'s answer, or `refused` where it panicked: a callback of the
-/// context's has nothing that could carry a panic back past OpenSSL, so the
-/// handshake fails instead (OS-8).
-fn contained<T>(refused: T, body: impl FnOnce() -> T) -> T {
-    catch_unwind(AssertUnwindSafe(body)).unwrap_or(refused)
+#[cfg(test)]
+std::thread_local! {
+    /// The tests' breaker of the pre-shared key's callbacks: a panic in
+    /// each, on the thread that drives the handshake (OpenSSL calls them on
+    /// the caller's thread).
+    static PANIC_IN_KEY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `body`'s answer, or `refused` where it panicked, its panic kept in the
+/// session `ssl` for [`QuicTls::read`] to resume once OpenSSL has returned,
+/// as every other callback's is (OS-8).
+fn contained<T>(ssl: &mut SslRef, refused: T, body: impl FnOnce() -> T) -> T {
+    match catch_unwind(AssertUnwindSafe(body)) {
+        Ok(answer) => answer,
+        Err(panic) => {
+            ssl.keep_callback_panic(panic);
+            refused
+        }
+    }
 }
 
 /// The profile the session `ssl` keeps in its extra data.
@@ -1019,7 +1053,15 @@ unsafe extern "C" fn find_session(
     length: usize,
     session: *mut *mut ffi::SSL_SESSION,
 ) -> c_int {
-    contained(0, || {
+    // SAFETY: OS-3, OS-8: OpenSSL calls the callback with the live session
+    // whose handshake is under way, which nothing else uses while it runs.
+    let kept_in = unsafe { SslRef::from_ptr_mut(ssl) };
+    contained(kept_in, 0, || {
+        #[cfg(test)]
+        assert!(
+            !PANIC_IN_KEY.get(),
+            "a pre-shared key's panic inside OpenSSL"
+        );
         // SAFETY: OS-6: OpenSSL's `length` bytes, read during the call.
         let Some(identity) = (unsafe { borrowed(identity, length) }) else {
             return 0;
@@ -1049,7 +1091,15 @@ unsafe extern "C" fn use_session(
     length: *mut usize,
     session: *mut *mut ffi::SSL_SESSION,
 ) -> c_int {
-    contained(0, || {
+    // SAFETY: OS-3, OS-8: OpenSSL calls the callback with the live session
+    // whose handshake is under way, which nothing else uses while it runs.
+    let kept_in = unsafe { SslRef::from_ptr_mut(ssl) };
+    contained(kept_in, 0, || {
+        #[cfg(test)]
+        assert!(
+            !PANIC_IN_KEY.get(),
+            "a pre-shared key's panic inside OpenSSL"
+        );
         // SAFETY: OS-8: the function's contract.
         let Some(profile) = (unsafe { profile(ssl) }) else {
             // SAFETY: OS-8: OpenSSL's pointer to write; null is "no key".
@@ -1113,45 +1163,58 @@ pub struct HeaderProtection {
 pub const SAMPLE_LENGTH: usize = 16;
 
 impl HeaderProtection {
+    /// `EVP_CIPHER_fetch()` and `EVP_CIPHER_up_ref()` (`openssl/evp.h`):
     /// AES-128's, for AES-128-GCM packets: every Initial packet's.
     ///
     /// # Errors
     ///
     /// Where no provider has the cipher.
+    #[doc(alias = "EVP_CIPHER_fetch")]
+    #[doc(alias = "EVP_CIPHER_up_ref")]
     pub fn aes_128() -> Result<Self, ErrorStack> {
-        Cipher::fetch(c"AES-128-ECB").map(|cipher| HeaderProtection { cipher })
+        static FETCHED: OnceLock<Cipher> = OnceLock::new();
+        Cipher::fetched_once(&FETCHED, c"AES-128-ECB").map(|cipher| HeaderProtection { cipher })
     }
 
+    /// `EVP_CIPHER_fetch()` and `EVP_CIPHER_up_ref()` (`openssl/evp.h`):
     /// AES-256's, for AES-256-GCM packets.
     ///
     /// # Errors
     ///
     /// Where no provider has the cipher.
+    #[doc(alias = "EVP_CIPHER_fetch")]
+    #[doc(alias = "EVP_CIPHER_up_ref")]
     pub fn aes_256() -> Result<Self, ErrorStack> {
-        Cipher::fetch(c"AES-256-ECB").map(|cipher| HeaderProtection { cipher })
+        static FETCHED: OnceLock<Cipher> = OnceLock::new();
+        Cipher::fetched_once(&FETCHED, c"AES-256-ECB").map(|cipher| HeaderProtection { cipher })
     }
 
-    /// The length of its keys.
+    /// `EVP_CIPHER_get_key_length()` (`openssl/evp.h`): the length of its keys.
+    #[doc(alias = "EVP_CIPHER_get_key_length")]
     #[must_use]
     pub fn key_length(&self) -> usize {
         self.cipher.key_length()
     }
 
-    /// The mask of `sample` under `key`: AES of the one block (RFC 9001
-    /// section 5.4.3, `mask = AES-ECB(hp_key, sample)`).
+    /// `EVP_CIPHER_CTX_new()`, `EVP_EncryptInit_ex()` and `EVP_CipherUpdate()`
+    /// (`openssl/evp.h`): the mask of `sample` under `key`: AES of the one
+    /// block (RFC 9001 section 5.4.3, `mask = AES-ECB(hp_key, sample)`).
     ///
     /// # Errors
     ///
     /// Where `key` is not the cipher's length, or OpenSSL refuses.
+    #[doc(alias = "EVP_CIPHER_CTX_new")]
+    #[doc(alias = "EVP_EncryptInit_ex")]
+    #[doc(alias = "EVP_CipherUpdate")]
     pub fn mask(
         &self,
         key: &[u8],
         sample: &[u8; SAMPLE_LENGTH],
     ) -> Result<[u8; SAMPLE_LENGTH], ErrorStack> {
         if key.len() != self.key_length() {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::WrongLength(
                 "a header protection key not of its cipher's length",
-            ));
+            )));
         }
         let cipher: &CipherRef = &self.cipher;
         let mut context = CipherCtx::new()?;
@@ -1169,7 +1232,11 @@ impl HeaderProtection {
 fn handed_on(out: &[u8], written: usize) -> Result<[u8; SAMPLE_LENGTH], ErrorStack> {
     out.get(..written)
         .and_then(|block| <[u8; SAMPLE_LENGTH]>::try_from(block).ok())
-        .ok_or_else(|| ErrorStack::internal_error("a block cipher that did not hand its block on"))
+        .ok_or_else(|| {
+            ErrorStack::refused(Refusal::ShortBuffer(
+                "a block cipher that did not hand its block on",
+            ))
+        })
 }
 
 #[cfg(test)]

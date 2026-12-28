@@ -69,13 +69,19 @@ fn context(method: SslMethod) -> Result<SslContextBuilder, ErrorStack> {
 pub struct SslConnector(SslContext);
 
 impl SslConnector {
-    /// A builder of a connector: the shared settings, the system's trusted
-    /// certificates (`SSL_CTX_set_default_verify_paths`), the connector's
-    /// ciphers, and the peer verified.
+    /// `SSL_CTX_new()`, `SSL_CTX_set_default_verify_paths()`,
+    /// `SSL_CTX_set_cipher_list()` and `SSL_CTX_set_verify()`
+    /// (`openssl/ssl.h`): a builder of a connector: the shared settings, the
+    /// system's trusted certificates (`SSL_CTX_set_default_verify_paths`), the
+    /// connector's ciphers, and the peer verified.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses to make the context or one setting.
+    #[doc(alias = "SSL_CTX_new")]
+    #[doc(alias = "SSL_CTX_set_default_verify_paths")]
+    #[doc(alias = "SSL_CTX_set_cipher_list")]
+    #[doc(alias = "SSL_CTX_set_verify")]
     pub fn builder(method: SslMethod) -> Result<SslConnectorBuilder, ErrorStack> {
         let mut context = context(method)?;
         context.set_default_verify_paths()?;
@@ -84,13 +90,20 @@ impl SslConnector {
         Ok(SslConnectorBuilder(context))
     }
 
-    /// A client's TLS session over `stream`, its handshake made, with
-    /// `domain` the name the server is asked for and verified by.
+    /// `SSL_new()` (`openssl/ssl.h`), `SSL_set_tlsext_host_name()`
+    /// (`openssl/tls1.h`), `X509_VERIFY_PARAM_set1_host()`
+    /// (`openssl/x509_vfy.h`) and `SSL_connect()` (`openssl/ssl.h`): a client's
+    /// TLS session over `stream`, its handshake made, with `domain` the name
+    /// the server is asked for and verified by.
     ///
     /// # Errors
     ///
     /// [`Unfinished`], where the session could not be set up or its
     /// handshake did not finish.
+    #[doc(alias = "SSL_new")]
+    #[doc(alias = "SSL_set_tlsext_host_name")]
+    #[doc(alias = "X509_VERIFY_PARAM_set1_host")]
+    #[doc(alias = "SSL_connect")]
     pub fn connect<S>(&self, domain: &str, stream: S) -> Result<SslStream<S>, Unfinished<S>>
     where
         S: Read + Write,
@@ -98,11 +111,13 @@ impl SslConnector {
         self.configure()?.connect(domain, stream)
     }
 
-    /// The settings of one session before it connects.
+    /// `SSL_new()` (`openssl/ssl.h`): the settings of one session before it
+    /// connects.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses to make the session.
+    #[doc(alias = "SSL_new")]
     pub fn configure(&self) -> Result<ConnectConfiguration, ErrorStack> {
         Ssl::new(&self.0).map(|ssl| ConnectConfiguration {
             ssl,
@@ -175,14 +190,21 @@ impl ConnectConfiguration {
         self.verify_hostname = verify_hostname;
     }
 
-    /// A client's TLS session over `stream`, its handshake made, with
-    /// `domain` the name the server is asked for (where it is not an
-    /// address) and the certificate verified by, as configured.
+    /// `SSL_set_tlsext_host_name()` (`openssl/tls1.h`),
+    /// `X509_VERIFY_PARAM_set1_host()`, `X509_VERIFY_PARAM_set1_ip()`
+    /// (`openssl/x509_vfy.h`) and `SSL_connect()` (`openssl/ssl.h`): a client's
+    /// TLS session over `stream`, its handshake made, with `domain` the name
+    /// the server is asked for (where it is not an address) and the certificate
+    /// verified by, as configured.
     ///
     /// # Errors
     ///
     /// [`Unfinished`], where the name cannot be set (a NUL in it), or the
     /// handshake did not finish.
+    #[doc(alias = "SSL_set_tlsext_host_name")]
+    #[doc(alias = "X509_VERIFY_PARAM_set1_host")]
+    #[doc(alias = "X509_VERIFY_PARAM_set1_ip")]
+    #[doc(alias = "SSL_connect")]
     pub fn connect<S>(self, domain: &str, stream: S) -> Result<SslStream<S>, Unfinished<S>>
     where
         S: Read + Write,
@@ -190,13 +212,20 @@ impl ConnectConfiguration {
         self.into_ssl(domain)?.connect(stream)
     }
 
-    /// The session, configured to ask for `domain` and verify it as
-    /// configured, its handshake not begun: for a stream that does not
-    /// wait, over which [`SslStream::connect`] makes it a step at a time.
+    /// `SSL_set_tlsext_host_name()` (`openssl/tls1.h`),
+    /// `X509_VERIFY_PARAM_set_hostflags()`, `X509_VERIFY_PARAM_set1_host()` and
+    /// `X509_VERIFY_PARAM_set1_ip()` (`openssl/x509_vfy.h`): the session,
+    /// configured to ask for `domain` and verify it as configured, its
+    /// handshake not begun: for a stream that does not wait, over which
+    /// [`SslStream::connect`] makes it a step at a time.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where the name cannot be set (a NUL in it).
+    #[doc(alias = "SSL_set_tlsext_host_name")]
+    #[doc(alias = "X509_VERIFY_PARAM_set_hostflags")]
+    #[doc(alias = "X509_VERIFY_PARAM_set1_host")]
+    #[doc(alias = "X509_VERIFY_PARAM_set1_ip")]
     pub fn into_ssl(mut self, domain: &str) -> Result<Ssl, ErrorStack> {
         let address = domain.parse::<IpAddr>().ok();
         if self.indicate_name && address.is_none() {
@@ -234,12 +263,18 @@ impl DerefMut for ConnectConfiguration {
 pub struct SslAcceptor(SslContext);
 
 impl SslAcceptor {
-    /// A builder of an acceptor in the modern configuration: TLS 1.3
-    /// alone.
+    /// `SSL_CTX_new()`, `SSL_CTX_set_options()`,
+    /// `SSL_CTX_set_min_proto_version()` and `SSL_CTX_set_ciphersuites()`
+    /// (`openssl/ssl.h`): a builder of an acceptor in the modern configuration:
+    /// TLS 1.3 alone.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses to make the context or one setting.
+    #[doc(alias = "SSL_CTX_new")]
+    #[doc(alias = "SSL_CTX_set_options")]
+    #[doc(alias = "SSL_CTX_set_min_proto_version")]
+    #[doc(alias = "SSL_CTX_set_ciphersuites")]
     pub fn mozilla_modern_v5(method: SslMethod) -> Result<SslAcceptorBuilder, ErrorStack> {
         let mut context = context(method)?;
         context.set_min_proto_version(Some(SslVersion::TLS1_3))?;
@@ -247,12 +282,16 @@ impl SslAcceptor {
         Ok(SslAcceptorBuilder(context))
     }
 
-    /// A server's TLS session over `stream`, its handshake made.
+    /// `SSL_new()`, `SSL_set_bio()` and `SSL_accept()` (`openssl/ssl.h`): a
+    /// server's TLS session over `stream`, its handshake made.
     ///
     /// # Errors
     ///
     /// [`Unfinished`], where the session could not be set up or its
     /// handshake did not finish.
+    #[doc(alias = "SSL_new")]
+    #[doc(alias = "SSL_set_bio")]
+    #[doc(alias = "SSL_accept")]
     pub fn accept<S>(&self, stream: S) -> Result<SslStream<S>, Unfinished<S>>
     where
         S: Read + Write,
