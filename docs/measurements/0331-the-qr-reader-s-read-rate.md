@@ -352,6 +352,112 @@ lattice cost 38 per cent more (4 639 M), every group of it placed
 without a refinement
 spent.
 
+## Amended 2026-12-28: the threshold's work a frame cut, the same answer
+
+Block qrspeed (the adoptedoptimise study's strand qr, its rows 1 and 7;
+the owner's word of 2026-12-26 that adopted code is made fast, safe and
+stable; archreview-r85 R85-14) changed how the threshold works, not what
+it computes. The blocks' statistics -- each block's sum, pixel count,
+darkest and lightest luminance -- are taken once a frame, each pixel read
+once from its row, and read by all four readings, light on dark by the
+statistics reversed exactly (the sum 255 times the count less the sum, the
+darkest 255 less the lightest, the lightest 255 less the darkest). Each
+row of blocks lays its row of levels once, each block's neighbourhood of
+five by five taken down each column once and across five of those rather
+than block by block (25 blocks read for each, now 10). A pixel is held to
+the level of the block its column and row, divided by eight, fall in: the
+last block along a side, shifted inward over the one before it, has that
+one's neighbourhood and so its level, so that a pixel of both is dark
+where either finds it so, as before. Each row of the raster is judged in
+one pass against its row of levels and written as its labels; the frame
+of marks between threshold and raster and the reading of each pixel by
+its column and row are gone. The finder's scan
+and the flood fill, the most of what is left, are block 06-qrfinder's (the
+coordinator's ruling ao-1 of 2026-12-26: ZXing's finder studied first).
+
+The reader before (the block's base, 8e9f68344f) and after, both in one
+release program -- the workspace's release profile: level 3, fat LTO, one
+codegen unit, `panic = "abort"`, overflow checks on, x86-64-v3 -- reading
+the same frames in turn, the first of each round alternating, on one
+pinned core (`taskset`), 41 rounds; the instructions by Cachegrind
+(`--cache-sim=no`, two reads, the frames' making subtracted), which no
+load changes; allocations by a counting allocator. The frames are the
+study's: flat (all 200), a textured scene of no code (four octaves of
+value noise, sensor noise, 400 dark strokes), the scene with a version-4-M
+code of 58 bytes at four and at three pixels a module (blurred by a 3 by 3
+box), each at 1280 by 720 and 1920 by 1080, and archreview-r31's lattice in
+1920 by 1080. The instructions are atomos-build14's, 2026-12-28 09:02
+UTC, the ratio of the unrounded counts; the times are atomos-build13's
+second run, 09:09:46 UTC, its load from 76 to 106 of 64 cores, median
+[least, 10th to 90th percentile, most], and the ratios of the medians in
+four runs -- two on atomos-build14 (load 73 to 86) and two on
+atomos-build13 -- in that order. The harness is a scratch program, never
+committed, its source kept with the block's report:
+
+| Frame | Instructions before | after | Ratio | Time before, ms | after, ms | Ratio (four runs) |
+| --- | --- | --- | --- | --- | --- | --- |
+| flat, 1280 by 720 | 418 M | 186 M | 0.444 | 14.10 [13.74, 13.91-14.95, 16.35] | 5.78 [5.54, 5.65-6.39, 7.00] | 0.42, 0.46, 0.53, 0.41 |
+| scene of no code, 1280 by 720 | 536 M | 289 M | 0.539 | 36.06 [34.89, 35.34-36.44, 39.92] | 19.43 [18.79, 18.93-19.96, 20.51] | 0.57, 0.52, 0.58, 0.54 |
+| a code at 4 px, 1280 by 720 | 123 M | 77 M | 0.628 | 7.25 [7.06, 7.14-7.38, 7.45] | 4.36 [4.25, 4.28-4.47, 4.58] | 0.65, 0.60, 0.64, 0.60 |
+| a code at 3 px, 1280 by 720 | 123 M | 77 M | 0.627 | 7.27 [7.17, 7.22-7.35, 7.42] | 4.39 [4.30, 4.34-4.45, 4.50] | 0.64, 0.59, 0.59, 0.60 |
+| flat, 1920 by 1080 | 933 M | 417 M | 0.448 | 32.19 [31.38, 31.90-33.01, 34.97] | 13.03 [12.69, 12.85-13.69, 14.56] | 0.41, 0.44, 0.40, 0.41 |
+| **scene of no code, 1920 by 1080** | **1 206 M** | **660 M** | **0.547** | 104.23 [96.56, 100.96-107.72, 129.70] | 53.51 [51.65, 52.18-55.99, 62.55] | **0.52, 0.55, 0.54, 0.51** |
+| **a code at 4 px, 1920 by 1080** | **273 M** | **171 M** | **0.626** | 19.47 [18.47, 19.10-20.26, 20.62] | 10.98 [10.55, 10.83-11.26, 11.72] | **0.55, 0.63, 0.56, 0.56** |
+| a code at 3 px, 1920 by 1080 | 273 M | 171 M | 0.625 | 19.89 [19.12, 19.29-20.29, 20.57] | 11.20 [10.71, 10.78-11.38, 11.52] | 0.56, 0.62, 0.57, 0.56 |
+| the lattice, 1920 by 1080 | 1 325 M | 779 M | 0.588 | 55.10 [53.61, 54.33-55.95, 57.16] | 34.07 [33.03, 33.32-34.42, 35.05] | 0.60, 0.61, 0.62, 0.62 |
+
+The brief's bars hold by both measures: the scene of no code in 1920 by
+1080 at most 0.60 of the base (0.547 of its instructions, 0.51 to 0.55
+of its time), a frame with a code at most 0.65 (0.626, 0.55 to 0.63),
+the lattice no slower (0.588, 0.60 to 0.62). The load of the build VMs,
+more than one process a core, makes the times about 1.2 times the
+study's quiet figures (85 ms for the scene of no code on atomos-build20)
+and their ratios vary by some 0.05 from run to run; the instructions do
+not vary. Allocations a frame fall for every frame: the scene of no code
+in 1920 by 1080 13 000 allocations of 36.5 MB, from 13 003 of 45.4 MB,
+its peak 8.8 MB from 10.8. Every frame reads the same, compared by
+`Debug`, in every run, and so do the 62 photographs in their four turns,
+248 of 248 readings (all of them in 1 583 ms from 1 897). Before the
+threshold of two passes was removed, a property test held the raster of
+100 000 images of up to 64 by 64 pixels, at any stride and in all four
+readings, to its raster; its rasters of two frames of a symbol, dark on
+light and light on dark, are the test's goldens
+(`tests/golden/threshold/`). A property holds each block's level, taken
+down and across, to the level by its definition, every block of the
+neighbourhood read one by one.
+
+The instructions left in a reading of the 1920 by 1080 scene of no code,
+about 660 M, are about 29 M the threshold's own lines (the judging of
+each pixel, inlined into the raster's, besides); the most of the rest is
+the finder's scan over the raster's labels and the flood fill of each
+region it meets (06-qrfinder).
+
+The fuzzing (brief item 7, R85-14). The study measured the fuzz targets'
+replay at the dev profile's level 0; the fuzz workspace's dev profile has
+been at level 1 since measurement 0249 (commit 7d4ef3b9815, 2026-12-26),
+and `cargo afl` (0.18.2) gives every crate `-C opt-level=3` in its
+`RUSTFLAGS`, after the profile's own, so that rustc reads level 3 last
+(atomos-qr's command line in the build's log: `opt-level=1`, then
+`opt-level=3`). QA's continuous fuzzing builds the dev profile (`cargo afl
+build --locked`, `fuzz/target-afl/debug`). AFL campaigns of 300 s, each
+target from its seeds, eight side by side on atomos-build8 (load 25 to 50
+of 64 cores), 2026-12-28 07:08 UTC -- executions a second, 0 crashes and
+0 hangs in each:
+
+| Profile | `read_qr_code` | `decode_qr_symbol` |
+| --- | --- | --- |
+| dev (what QA runs) | 48.00 | 21.49 |
+| dev, atomos-qr at level 3 | 26.21 | 20.71 |
+| release | 48.18 | 20.85 |
+| release, atomos-qr at level 3 | 48.73 | 20.21 |
+
+The one outlier was the load's: `read_qr_code` again in the dev profile,
+the two side by side on atomos-build21 (load near 120 of 64), ran 14.28
+and 14.41 a second. The override changes no campaign, and was not added;
+it shortens only a replay outside AFL -- the seeds, five rounds on one
+pinned core of atomos-build21, `read_qr_code` 0.102 s a round with it
+from 0.118 without, `decode_qr_symbol` 0.256 from 0.315.
+
 ## The corpus's noise drawn from the one seeded stream (2026-12-29)
 
 Block codeonce (roadmap M0.517, M3.248) draws the corpus's noise and salt
