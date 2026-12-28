@@ -1274,3 +1274,37 @@ to libinput.
 
 Like `gestures`, the claim judges nothing of what the session did: the
 client's side is the test's, which asked it.
+
+## Amended 2026-12-28: what delay accounting costs, on the scheduler's path and a block device's (roadmap M7.93, measurement 0464)
+
+The readers of waiting (roadmap M7.93) leave the kernel's delay accounting
+(`kernel.task_delayacct`, off by default since Linux 5.14) off. What it
+would add -- each task's waits for block I/O, a swap-in, reclaim,
+thrashing and compaction -- costs, in the kernel's own words, "a small
+amount of overhead in the scheduler", and the study behind M7.93
+recommends that it stays off until that cost is known. The owner's rule
+is to know, not guess, so one claim more measures it, on hardware alone:
+a speed is never judged in QEMU. It measures the two paths a claim can
+make the switch work on at will: the scheduler's, where the kernel says
+the cost lies, and a wait for a block device in `io_schedule`, around
+which the switch's block-I/O hook times every wait
+(`delayacct_blkio_start` and `_end`). The second load reads the
+machine's own disk past the page cache (`O_DIRECT`), never writing it: a
+write would not serve, since atomos's `/var` is a layer in memory and
+ZFS's own commit waits without `io_schedule`. That the hook was reached
+is proved, not assumed: the reading thread's count of waits for block I/O
+(`delayacct_blkio_ticks`) must have grown over the rounds with delay
+accounting on. The hooks of a swap-in, of reclaim, of thrashing and of
+compaction are reached only by a machine short of memory, which no claim
+makes of a person's laptop: their cost stays unmeasured, and the record
+says so.
+
+| Claim | Asks | Requirements |
+| --- | --- | --- |
+| `delay-accounting` | its first act the setting found written again, which changes nothing and shows the kernel takes its writes; then two loads a round, both under the round's setting: two threads of the harness's own hand a byte back and forth through two pipes, each woken from a blocking read by the other, 100,000 hand-overs, started anew after each round's setting; then 500 reads of a 4 KiB block of the machine's own disk past the page cache (`O_DIRECT`, from memory aligned to the block), spread by a prime step over its first 256 MiB -- the disk the first of `/sys/block` that is no loop, RAM, compressed-RAM or optical device, holds something and is not removable, said in the record with each device passed over; never written --; the reading thread's `delayacct_blkio_ticks` (`/proc/thread-self/stat`, field 42) summed over the reads under each setting, and the run `invalid` where it did not grow with delay accounting on ("the reads never waited in io_schedule"); `task_delayacct` written `0` and `1` in turn (`0 1`, then `1 0`, so that an even drift falls on both alike) after a round of both loads unmeasured, 15 rounds a setting unless `--cycles` says otherwise, at most 60 (the exact interval's count of arrangements fits 128 bits up to 65 a side; 121 rounds at 10 us a hand-over and 6 ms a read, a spinning disk's, take some 8 minutes; 500 reads at the 20 us of the fastest solid-state disk wait a clock tick a round); for each load each setting's median time an operation and its least and most, the cost in nanoseconds and per mille of the time off (the headlines: `hand-over-*`, `block-read-*`), and as evidence every round's time, each setting's spread and the Hodges-Lehmann shift with its exact 99 % interval (atomos-statistics, decision 0343), the ticks seen under each setting, and the hooks left unmeasured; the setting found written back on every way out, a panic's among them, and said where the kernel refused it; `recorded`, never held to a bound; `unmet` where the kernel has no setting, the machine no disk to read, or the kernel refuses the first write (anyone but root), nothing written and no load made; `invalid` where a later write or either load failed, or the reads never waited | M7.93, 0464, 0263 |
+
+Its first run on the test laptop is measurement 0464's: the cost on the
+scheduler's path and around a wait for a block device in `io_schedule`,
+each by the number. Until a machine has run it, measurement 0464 recommends nothing as
+measured; what it says of the other hooks stays a recommendation, since no
+claim measures them.

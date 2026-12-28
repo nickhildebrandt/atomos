@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83)"
+description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); and what work on the machine waits for -- pressure and its triggers, threads by state and control group, a group's limit events, reclaim, listen queues, block devices' waits -- which the node's collector reads (roadmap M7.93)"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -22,10 +22,20 @@ atomos-cyclonedx-form = { workspace = true }
 # A file of the hardware's throttling that does not read, said with every
 # cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A pressure trigger and a control group's notifying file waited on as a
+# source of the one event loop, for the exceptional alone (roadmap M7.93).
+atomos-event-loop = { workspace = true }
+# A file system's room by statvfs(3), its inodes beside its blocks (roadmap
+# M7.93).
+atomos-syscall = { workspace = true }
 # The memory a machine has free: `/proc/meminfo` and a control group's
 # bound and what it holds, each read by its one reader (`meminfo`,
-# `control_group`); and in the tests a block device renamed in a test's
-# tree, by the one move (§5d rule 52).
+# `control_group`); a control group's `cpu.stat`, `memory.stat` and
+# `memory.events` taken by their one reader, a process's group by its line
+# of the unified hierarchy, and the error numbers that tell a file gone from
+# one refused (roadmap M7.93; the coordinator's rulings of 2026-12-23 and
+# 2026-12-27); and in the tests a block device renamed in a test's tree, by
+# the one move (§5d rule 52).
 atomos-syscall-process = { workspace = true }
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).
