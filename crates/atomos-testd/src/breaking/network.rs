@@ -285,6 +285,12 @@ mod tests {
             ) && breaks.ends_with("atomos-testd listen 0.0.0.0 udp/47391"),
             "{breaks}"
         );
+        // The listener the breaker starts, read by the daemon's tree.
+        let started: Vec<&str> = breaks.split(' ').collect();
+        assert_eq!(
+            crate::program::tests::reached(&started, "/usr/lib/atomos/atomos-testd"),
+            ["listen"]
+        );
         assert!(
             mends.ends_with(
                 "nft add table inet atomos_broken && nft delete table inet atomos_broken && { \
