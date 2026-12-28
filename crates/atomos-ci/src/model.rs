@@ -278,7 +278,11 @@ impl Stage {
     /// against a level of one. Every other stage reads, or builds, the
     /// whole tree whatever the change -- `coverage` too, which builds and
     /// runs every fixed test and judges the change's lines alone -- and its
-    /// moving level follows the tree's growth.
+    /// moving level follows the tree's growth. `docs` is one of them and
+    /// counts nothing (roadmap M0.532): its time follows its rules, not its
+    /// tree's size, and a count that grows with every landing would leave
+    /// the next base's run beyond the reach of the runs held, judged by
+    /// nothing, just where a rule grown dearer is the slowness to find.
     #[must_use]
     pub fn counted(self) -> Option<Unit> {
         match self {
@@ -479,6 +483,9 @@ mod tests {
         assert_eq!(unit.of(0), "0 commits");
         // Counted by nothing, and so to stay only while their time is said
         // and never failed: the precondition of roadmap M0.213.
+        // Counted by nothing, as its time is its rules' and not its tree's
+        // size (roadmap M0.532).
+        assert!(Stage::Docs.counted().is_none());
         for stage in [Stage::Affected, Stage::Flakes] {
             assert!(
                 stage.counted().is_none() && stage.compiles(),

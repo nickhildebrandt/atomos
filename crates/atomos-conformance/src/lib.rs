@@ -516,15 +516,17 @@ pub enum Set {
     /// under, every literal duration of a test a pause or its subject listed,
     /// the accuracy statement, every property test's failing cases kept beside
     /// it, a format of ours naming itself with no number, the escape ledger
-    /// in the words of a fault, and every formal model's announcements in
-    /// their form.
+    /// in the words of a fault, every formal model's announcements in their
+    /// form, and the two rules of the documentation that read every Rust
+    /// file's tokens -- the links of the code's documentation comments, and
+    /// each runtime entry and journal message raised once -- which this
+    /// stage's rules lex once for all of them (roadmap M0.532).
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
     Unsafe,
-    /// The `docs` stage's: the documentation's structure, the links of the
-    /// code's documentation comments among it, and the register of
-    /// technology choices.
+    /// The `docs` stage's: the documentation's structure, the warnings'
+    /// catalogue, and the register of technology choices.
     Docs,
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
     /// configuration, as the index holds them, the direction between the
@@ -1244,6 +1246,8 @@ mod tests {
         "C-HARDENING-2",
         "C-HARDENING-3",
         "C-HARDENING-4",
+        "C-DOCS-8",
+        "C-WARNINGS-2",
         "C-FORM-1",
         "C-FORM-2",
         "C-ERROR-1",
@@ -1294,17 +1298,16 @@ mod tests {
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
     /// The `docs` stage runs the rules CONTRIBUTING's table of the stages
-    /// names for it, the links of the code's documentation comments among
-    /// them.
+    /// names for it; the two that read every Rust file's tokens, the links
+    /// of the code's documentation comments and the runtime entries raised
+    /// once, are the lint stage's, which lexes them once (roadmap M0.532).
     #[test]
     fn the_docs_stage_s_set_is_the_rules_that_name_it() {
         assert_eq!(
             ids(Set::Docs),
             [
                 "C-DOCS-6",
-                "C-DOCS-8",
                 "C-WARNINGS-1",
-                "C-WARNINGS-2",
                 "C-WARNINGS-3",
                 "C-API-1",
                 "C-DATABASE-1",
