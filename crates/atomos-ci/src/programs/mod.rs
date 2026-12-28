@@ -28,10 +28,12 @@
 //!   binary it starts was built again since;
 //! - `run --jobs <count> --floor <seconds> --ceiling <seconds> --history
 //!   <file> --times <file> --tier <tier> --commit <commit> --results
-//!   <directory> --machine-bound <file>`, each named once, in any order:
-//!   every program of the steps its standard input names, side by side
-//!   ([`schedule`]), each in the network [`bound`] says, made as
-//!   [`network`] makes it;
+//!   <directory> --machine-bound <file> --jobserver environment|none`, each
+//!   named once, in any order: every program of the steps its standard
+//!   input names, side by side ([`schedule`]), each admitted from the run's
+//!   jobserver its environment names ([`pool`]) -- `none` where it is
+//!   started outside a run, by a test -- and run in the network [`bound`]
+//!   says, made as [`network`] makes it;
 //! - `enter <runner> own|machine <low>-<high>|- -- <program>...`: the stage
 //!   of the driver's own every program is started through, in its network
 //!   ([`network`]), which fails the program that leaves a process running
@@ -42,6 +44,7 @@
 pub mod bound;
 pub mod kept;
 pub mod network;
+pub mod pool;
 pub mod recorded;
 pub mod schedule;
 pub mod stage;
@@ -106,6 +109,19 @@ pub enum Error {
     /// The steps could not be run.
     #[error(transparent)]
     Schedule(#[from] schedule::Error),
+    /// The jobserver it was told to draw on is none it can.
+    #[error(transparent)]
+    Pool(#[from] pool::Error),
+    /// It was told to draw on the jobserver its environment names, and
+    /// none names one.
+    #[error(
+        "told to draw on the run's jobserver, and none of {} names one",
+        pool::VARIABLES.join(", ")
+    )]
+    Unpooled,
+    /// What `--jobserver` says is neither of its words.
+    #[error("--jobserver is {0:?}, neither environment nor none")]
+    Jobserver(String),
     /// The descriptors the runner was started with could not be kept from
     /// its programs.
     #[error("the descriptors the runner was started with could not be kept from its programs")]
@@ -114,7 +130,7 @@ pub enum Error {
 
 /// The names `programs run` takes, in the order [`run`] reads them: each
 /// named once, with its value.
-const RUN: [&str; 9] = [
+const RUN: [&str; 10] = [
     "--jobs",
     "--floor",
     "--ceiling",
@@ -124,6 +140,7 @@ const RUN: [&str; 9] = [
     "--commit",
     "--results",
     "--machine-bound",
+    "--jobserver",
 ];
 
 /// How `cargo xtask programs` is used.
@@ -133,7 +150,8 @@ const USAGE: &str = "usage: cargo xtask programs record <file> <program> [<argum
                      \x20      cargo xtask programs again <recorded> <handed> <to> <handing>\n\
                      \x20      cargo xtask programs run --jobs <count> --floor <seconds> \
                      --ceiling <seconds> --history <file> --times <file> --tier <tier> \
-                     --commit <commit> --results <directory> --machine-bound <file> < steps\n\
+                     --commit <commit> --results <directory> --machine-bound <file> \
+                     --jobserver environment|none < steps\n\
                      \x20      cargo xtask programs enter <runner> own|machine <low>-<high>|- -- \
                      <program> [<argument>...]\n\
                      \x20      cargo xtask programs bond <stage> -- <program> [<argument>...]";
@@ -257,12 +275,21 @@ fn run(
         commit,
         results,
         bound,
-    ]: [&String; 9],
+        jobserver,
+    ]: [&String; 10],
 ) -> Result<ExitCode, Error> {
     // What its starter left open across the exec that started it -- the
     // CI's jobserver, which ci/legacy.sh is handed (decision 0200) -- is
-    // no test program's: each starts with its standard streams alone.
+    // no test program's: each starts with its standard streams alone. The
+    // runner draws on the jobserver itself, by ends of its own.
     atomos_syscall_process::process::close_on_exec_from(3).map_err(Error::Descriptors)?;
+    // The run's jobserver, which every cargo of the run draws on too, where
+    // the stage says the runner's is one: never silently none.
+    let pool = match jobserver.as_str() {
+        "environment" => Some(pool::Pool::of_environment()?.ok_or(Error::Unpooled)?),
+        "none" => None,
+        other => return Err(Error::Jobserver(other.to_owned())),
+    };
     let jobs = counted("the programs at once", jobs, 1)?;
     let floor = counted("the least deadline", floor, 0)?;
     let ceiling = counted("the most a hang raises a deadline to", ceiling, 0)?;
@@ -283,7 +310,11 @@ fn run(
         driver: std::env::current_exe().map_err(Error::Driver)?,
         bound: bound::MachineBound::read(Path::new(bound))?,
     };
-    Ok(ExitCode::from(schedule::run(&setting, &steps)?))
+    Ok(ExitCode::from(schedule::run(
+        &setting,
+        &steps,
+        &mut pool::Admission::new(pool),
+    )?))
 }
 
 #[cfg(test)]
@@ -362,7 +393,7 @@ mod tests {
         let mut whole: Vec<&str> = Vec::new();
         for (name, value) in RUN
             .iter()
-            .zip(["4", "1", "1800", "h", "t", "feature", "c", "r", "b"])
+            .zip(["4", "1", "1800", "h", "t", "feature", "c", "r", "b", "none"])
         {
             whole.extend([name, value]);
         }
@@ -370,7 +401,7 @@ mod tests {
         let values = named(&words, &RUN).map(|values| values.map(String::as_str));
         assert_eq!(
             values,
-            Some(["4", "1", "1800", "h", "t", "feature", "c", "r", "b"])
+            Some(["4", "1", "1800", "h", "t", "feature", "c", "r", "b", "none"])
         );
         // In another order.
         let mut turned = whole.clone();

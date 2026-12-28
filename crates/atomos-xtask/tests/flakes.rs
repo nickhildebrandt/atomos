@@ -13,7 +13,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -21,9 +21,10 @@ use atomos_ci::base::Baseless;
 use atomos_ci::control_groups::Hierarchy;
 use atomos_ci::flakes::bound::{Bound, Listed};
 use atomos_ci::flakes::groups::Starving;
-use atomos_ci::flakes::rounds::{Failure, Setting, Unit, rounds};
+use atomos_ci::flakes::rounds::{Admission, Failure, Setting, Unit, rounds};
 use atomos_ci::flakes::{Error, Scope, scope};
 use atomos_ci::model::Tier;
+use atomos_conformance::obsolete::inventory::Edited;
 use atomos_testkit::run::{Kept, Run};
 use atomos_testkit::timeout::Timeout;
 
@@ -202,6 +203,7 @@ fn laid_out(directory: &Path, table: &[Fixture]) -> Vec<Unit> {
                 directory: directory.to_path_buf(),
                 krate: "fixtures".to_owned(),
                 target: format!("test/{name}"),
+                tests: None,
             }
         })
         .collect()
@@ -318,7 +320,12 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         left_out: Vec::new(),
     };
     let mut said = Vec::new();
-    let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
+    let ran = rounds(
+        &setting,
+        &mut |line| said.push(line.to_owned()),
+        &mut Admission::default(),
+    )
+    .expect("ran");
     assert_eq!(ran.whole, 7, "{said:#?}");
     assert_eq!(ran.cut, None);
     assert_eq!(said.len(), 7);
@@ -385,7 +392,12 @@ fn a_program_is_ended_by_the_bound_its_row_taught() {
         left_out: Vec::new(),
     };
     let mut said = Vec::new();
-    let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
+    let ran = rounds(
+        &setting,
+        &mut |line| said.push(line.to_owned()),
+        &mut Admission::default(),
+    )
+    .expect("ran");
     assert_eq!((ran.whole, ran.cut), (3, None), "{said:#?}");
     assert_eq!(seen(&units, &ran.failures), wanted(BOUNDED), "{said:#?}");
     for failure in &ran.failures {
@@ -417,6 +429,7 @@ fn a_program_not_entered_or_never_measured_is_said_so() {
         directory: directory.clone(),
         krate: "fixtures".to_owned(),
         target: "test/missing".to_owned(),
+        tests: None,
     };
     let hung = one(
         &directory,
@@ -442,7 +455,7 @@ fn a_program_not_entered_or_never_measured_is_said_so() {
         kept: Vec::new(),
         left_out: Vec::new(),
     };
-    let ran = rounds(&setting, &mut |_| {}).expect("ran");
+    let ran = rounds(&setting, &mut |_| {}, &mut Admission::default()).expect("ran");
     let why = |unit: usize| {
         ran.failures
             .iter()
@@ -488,6 +501,7 @@ fn no_program_starts_once_the_budget_is_spent() {
                 directory: directory.clone(),
                 krate: "fixtures".to_owned(),
                 target: format!("test/{name}"),
+                tests: None,
             }
         })
         .collect();
@@ -515,7 +529,12 @@ fn no_program_starts_once_the_budget_is_spent() {
         left_out: Vec::new(),
     };
     let mut said = Vec::new();
-    let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
+    let ran = rounds(
+        &setting,
+        &mut |line| said.push(line.to_owned()),
+        &mut Admission::default(),
+    )
+    .expect("ran");
     assert_eq!(ran.whole, 0);
     assert_eq!(ran.cut, Some((1, 1)), "{said:#?}");
     assert_eq!(ran.runs, [0, 1, 0], "{said:#?}");
@@ -537,10 +556,163 @@ fn no_program_starts_once_the_budget_is_spent() {
         ..setting
     };
     let mut said = Vec::new();
-    let ran = rounds(&spent, &mut |line| said.push(line.to_owned())).expect("ran");
+    let ran = rounds(
+        &spent,
+        &mut |line| said.push(line.to_owned()),
+        &mut Admission::default(),
+    )
+    .expect("ran");
     assert_eq!((ran.whole, ran.cut), (0, Some((1, 0))));
     assert_eq!(said, ["round 1 of 3: not begun, the budget spent"]);
     assert_eq!(ran.runs, [0, 0, 0]);
+}
+
+/// Verifies: REQ-CI-6111. Technique: scenario -- two programs that each
+/// keep two cores busy, measured, on a machine whose room holds both, the
+/// run's jobserver holding one token beside the job's own. Oracle: the
+/// rule of admission -- the first starts where none runs; the second,
+/// whose cores the tokens do not cover beside the first's, waits for the
+/// first to end rather than start beside it; every token taken goes back
+/// as it came.
+#[test]
+fn a_program_the_tokens_do_not_cover_waits_for_the_one_running() {
+    use std::io::{Read as _, Write as _};
+    use std::os::fd::AsRawFd as _;
+
+    use atomos_ci::programs::pool::{self, Named, Pool};
+    use atomos_ci::programs::schedule::Pending;
+
+    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = root.path().join("programs");
+    std::fs::create_dir_all(&directory).expect("made");
+    let marks = root.path().join("marks");
+    let marked = format!(
+        "echo start >>'{0}'; sleep 1; echo end >>'{0}'",
+        marks.display()
+    );
+    let units = [
+        one(&directory, "first", &marked, 0),
+        one(&directory, "second", &marked, 0),
+    ];
+    let setting = Setting {
+        units: &units,
+        rounds: 1,
+        rows: vec![1],
+        jobs: units.len(),
+        unmeasured: HOUR,
+        floor: Duration::from_secs(1),
+        budget: HOUR,
+        seed: "admitted".to_owned(),
+        out: root.path().join("out"),
+        bound: Listed::new(),
+        enter: PathBuf::from(PROGRAM),
+        starving: None,
+        processors: 64,
+        kept: Vec::new(),
+        left_out: Vec::new(),
+    };
+    let (mut reading, mut writing) = std::io::pipe().expect("a pipe");
+    writing.write_all(b"+").expect("one token");
+    let named = Named::Pipe {
+        read: reading.as_raw_fd(),
+        write: writing.as_raw_fd(),
+    };
+    let need = Pending {
+        need: 2.0,
+        measured: true,
+    };
+    let mut admission = Admission {
+        drawing: Some(pool::Admission::looking(
+            Some(Pool::opened(&named).expect("opened")),
+            || 0,
+        )),
+        needs: vec![need, need],
+    };
+    let ran = rounds(&setting, &mut |_| {}, &mut admission).expect("ran");
+    assert_eq!(ran.failures.len(), 0, "{:?}", ran.failures);
+    assert_eq!(ran.runs, [1, 1]);
+    assert_eq!(
+        std::fs::read_to_string(&marks).expect("marked"),
+        "start\nend\nstart\nend\n",
+        "one after the other, never side by side"
+    );
+    assert_eq!(
+        admission
+            .drawing
+            .as_ref()
+            .and_then(pool::Admission::pool)
+            .map(Pool::held),
+        Some(0)
+    );
+    drop(admission);
+    drop(writing);
+    let mut back = Vec::new();
+    reading.read_to_end(&mut back).expect("read");
+    assert_eq!(back, b"+", "the token given back as it came");
+}
+
+/// Verifies: REQ-CI-6111. Technique: scenario -- two programs the
+/// machine's history never measured, on a machine whose room and tokens
+/// hold both. Oracle: the rule of admission
+/// (`atomos_ci::programs::schedule::settled`) -- the second never measured
+/// starts only once the one never measured before it has run as long as
+/// the machine's threads are looked at, so that its threads are among
+/// them; both run.
+#[test]
+fn a_program_never_measured_waits_for_the_one_before_it_to_settle() {
+    use atomos_ci::programs::pool;
+    use atomos_ci::programs::schedule::{Pending, ROOM};
+
+    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let directory = root.path().join("programs");
+    std::fs::create_dir_all(&directory).expect("made");
+    let marks = root.path().join("marks");
+    let marked = format!("date +%s%N >>'{}'; sleep 1", marks.display());
+    let units = [
+        one(&directory, "first", &marked, 0),
+        one(&directory, "second", &marked, 0),
+    ];
+    let setting = Setting {
+        units: &units,
+        rounds: 1,
+        rows: vec![1],
+        jobs: units.len(),
+        unmeasured: HOUR,
+        floor: Duration::from_secs(1),
+        budget: HOUR,
+        seed: "settled".to_owned(),
+        out: root.path().join("out"),
+        bound: Listed::new(),
+        enter: PathBuf::from(PROGRAM),
+        starving: None,
+        processors: 64,
+        kept: Vec::new(),
+        left_out: Vec::new(),
+    };
+    let never = Pending {
+        need: 1.0,
+        measured: false,
+    };
+    let mut admission = Admission {
+        drawing: Some(pool::Admission::looking(None, || 0)),
+        needs: vec![never, never],
+    };
+    let ran = rounds(&setting, &mut |_| {}, &mut admission).expect("ran");
+    assert_eq!(ran.failures.len(), 0, "{:?}", ran.failures);
+    assert_eq!(ran.runs, [1, 1]);
+    let starts: Vec<u128> = std::fs::read_to_string(&marks)
+        .expect("marked")
+        .lines()
+        .map(|line| line.parse().expect("nanoseconds"))
+        .collect();
+    assert_eq!(starts.len(), 2);
+    // Half of it at the least, as each program says its start some
+    // moments after it began; side by side they would start together.
+    assert!(
+        starts[1] - starts[0] >= ROOM.as_nanos() / 2,
+        "the second started {} ns after the first",
+        starts[1] - starts[0]
+    );
 }
 
 /// A fixture `name` in `directory` that does `more` before it ends, with
@@ -557,6 +729,7 @@ fn one(directory: &Path, name: &str, more: &str, status: u8) -> Unit {
         directory: directory.to_path_buf(),
         krate: "fixtures".to_owned(),
         target: format!("test/{name}"),
+        tests: None,
     }
 }
 
@@ -588,7 +761,7 @@ fn a_log_that_cannot_be_kept_ends_the_rounds_naming_it() {
             kept: Vec::new(),
             left_out: Vec::new(),
         };
-        match rounds(&setting, &mut |_| {}) {
+        match rounds(&setting, &mut |_| {}, &mut Admission::default()) {
             Err(atomos_ci::flakes::rounds::Error::Log { path, .. }) => path,
             other => panic!("{other:?}"),
         }
@@ -706,17 +879,18 @@ fn a_program_starts_with_every_condition_of_its_round() {
 
 /// A probe of what a program inherits, said a line each: its descriptors,
 /// as `ls` lists them -- its own directory's among them, 3 -- and the
-/// jobserver's variables, `-` where one is not set.
+/// jobserver's variables and the driver's word that a job draws on it,
+/// `-` where one is not set.
 const INHERITED: &str = "#!/bin/bash\n\
     echo $(ls /proc/self/fd)\n\
-    echo \"${CARGO_MAKEFLAGS--} ${MAKEFLAGS--} ${MFLAGS--}\"\n";
+    echo \"${CARGO_MAKEFLAGS--} ${MAKEFLAGS--} ${MFLAGS--} ${ATOMOS_CI_JOBSERVER--}\"\n";
 
 /// Verifies: REQ-CI-6083. Technique: scenario through the driver's own
 /// program, started holding the run's jobserver open on exec, with its
-/// variables, as it inherits them from the job that starts the rounds.
-/// Oracle: specification -- the program starts with the standard streams
-/// alone and no jobserver, nothing of the driver's beside its
-/// conditions.
+/// variables and the driver's word that the job draws on it, as it
+/// inherits them from the job that starts the rounds. Oracle:
+/// specification -- the program starts with the standard streams alone
+/// and no jobserver, nothing of the driver's beside its conditions.
 #[test]
 fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
     let root = tempfile::tempdir().expect("a directory of the test's own");
@@ -728,6 +902,7 @@ fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
     let mut started = atomos_ci::process::Program::new(PROGRAM)
         .args(["flakes", "enter", "--umask", "022", "--"])
         .arg(&probe)
+        .env("ATOMOS_CI_JOBSERVER", "environment")
         .start(&log, Some(&jobserver))
         .expect("started");
     assert_eq!(
@@ -737,7 +912,7 @@ fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
         atomos_ci::process::Waited::Exited(atomos_ci::process::Exit::Code(0))
     );
     let said = std::fs::read_to_string(&path).expect("read");
-    assert_eq!(said, "0 1 2 3\n- - -\n");
+    assert_eq!(said, "0 1 2 3\n- - - -\n");
 }
 
 /// Verifies: REQ-CI-448. Technique: fault injection -- a condition that
@@ -791,8 +966,8 @@ fn ran_git(root: &Path, arguments: &[&str]) {
 
 /// A checkout as the release VM's is: three commits on a branch that is
 /// neither `main` nor `develop`, detached at its last -- the crates'
-/// manifests, then a change of `crates/atomos-alpha`, then one of
-/// `crates/atomos-beta` and `ci/`.
+/// manifests, then a test added to `crates/atomos-alpha`, then one to
+/// `crates/atomos-beta` and a change of `ci/`.
 fn detached_checkout() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
@@ -806,10 +981,18 @@ fn detached_checkout() -> tempfile::TempDir {
     ran_git(root, &["config", "user.name", "tests"]);
     ran_git(root, &["add", "-A"]);
     ran_git(root, &["commit", "-q", "-m", "the crates' manifests"]);
-    std::fs::write(root.join("crates/atomos-alpha/src/lib.rs"), "").expect("written");
+    std::fs::write(
+        root.join("crates/atomos-alpha/src/lib.rs"),
+        "#[test]\nfn alpha() {}\n",
+    )
+    .expect("written");
     ran_git(root, &["add", "-A"]);
     ran_git(root, &["commit", "-q", "-m", "one"]);
-    std::fs::write(root.join("crates/atomos-beta/src/lib.rs"), "").expect("written");
+    std::fs::write(
+        root.join("crates/atomos-beta/src/lib.rs"),
+        "#[test]\nfn beta() {}\n",
+    )
+    .expect("written");
     std::fs::write(root.join("ci/list.tsv"), "").expect("written");
     ran_git(root, &["add", "-A"]);
     ran_git(root, &["commit", "-q", "-m", "two"]);
@@ -817,13 +1000,14 @@ fn detached_checkout() -> tempfile::TempDir {
     directory
 }
 
-/// Verifies: REQ-CI-655, REQ-CI-656, REQ-CI-654 (archreview-r41 R41-4).
-/// Technique: scenario over a checkout without `main` or `develop`.
-/// Oracle: specification -- the release tier's scope is every crate,
-/// asked of no branch; another tier's is the crates the change since the
-/// driver's base touches, said with the base; a change no crate holds
-/// repeats nothing; a base named that is no commit, and none named where
-/// no `develop` is there to part from, are refused, saying why.
+/// Verifies: REQ-CI-655, REQ-CI-656, REQ-CI-654, REQ-CI-6110
+/// (archreview-r41 R41-4, archreview-r93 R93-8). Technique: scenario over
+/// a checkout without `main` or `develop`. Oracle: specification -- the
+/// release tier's scope is every crate, asked of no branch; another tier's
+/// is the tests the change since the driver's base adds or edits, said
+/// with the base; a change no crate holds, and one of no test, repeat
+/// nothing; a base named that is no commit, and none named where no
+/// `develop` is there to part from, are refused, saying why.
 #[test]
 fn a_checkout_without_main_has_its_scope_and_a_missing_base_is_named() {
     let directory = detached_checkout();
@@ -839,20 +1023,32 @@ fn a_checkout_without_main_has_its_scope_and_a_missing_base_is_named() {
         undeveloped,
         Error::Baseless(Baseless::Undeveloped)
     ));
+    let test = |krate: &str, name: &str| {
+        (
+            (krate.to_owned(), format!("lib/{}", krate.replace('-', "_"))),
+            Edited::Tests(BTreeSet::from([name.to_owned()])),
+        )
+    };
     let (changed, why) = scope(root, Tier::Feature, Some("HEAD~1")).expect("a scope");
-    assert_eq!(changed, Scope::Crates(vec!["atomos-beta".to_owned()]));
+    assert_eq!(
+        changed,
+        Scope::Tests(BTreeMap::from([test("atomos-beta", "beta")]))
+    );
     let parent = common::commit_of(root, "HEAD~1");
     assert_eq!(
         why,
         format!(
-            "the crates changed since the base ({parent}, HEAD~1 as ATOMOS_AFFECTED_BASE names \
-             it): atomos-beta"
+            "the tests added or edited since the base ({parent}, HEAD~1 as ATOMOS_AFFECTED_BASE \
+             names it): 1 test(s) of 1 program(s)"
         )
     );
     let (every, _) = scope(root, Tier::Feature, Some("HEAD~1~1")).expect("a scope");
     assert_eq!(
         every,
-        Scope::Crates(vec!["atomos-alpha".to_owned(), "atomos-beta".to_owned()])
+        Scope::Tests(BTreeMap::from([
+            test("atomos-alpha", "alpha"),
+            test("atomos-beta", "beta")
+        ]))
     );
     let missing = scope(root, Tier::Feature, Some("main")).expect_err("no main");
     assert_eq!(
@@ -871,13 +1067,37 @@ fn a_checkout_without_main_has_its_scope_and_a_missing_base_is_named() {
              crate's own: stage 3 repeats every test"
         )
     );
-    // An untracked file of a crate is the crate's change.
+    // A file of a crate that holds no test is no test's change.
     std::fs::write(root.join("crates/atomos-alpha/src/new.rs"), "").expect("written");
+    assert_eq!(
+        scope(root, Tier::Commit, Some("HEAD")).ok(),
+        Some((
+            Scope::Nothing,
+            format!(
+                "no test is added or edited since the base ({head}, HEAD as ATOMOS_AFFECTED_BASE \
+                 names it): stage 3 repeats every test"
+            )
+        ))
+    );
+    // A test in an untracked file of a crate is the change's.
+    std::fs::write(
+        root.join("crates/atomos-alpha/src/lib.rs"),
+        "mod new;\n#[test]\nfn alpha() {}\n",
+    )
+    .expect("written");
+    std::fs::write(
+        root.join("crates/atomos-alpha/src/new.rs"),
+        "#[test]\nfn fresh() {}\n",
+    )
+    .expect("written");
     assert_eq!(
         scope(root, Tier::Commit, Some("HEAD"))
             .ok()
             .map(|(scope, _)| scope),
-        Some(Scope::Crates(vec!["atomos-alpha".to_owned()]))
+        Some(Scope::Tests(BTreeMap::from([test(
+            "atomos-alpha",
+            "new::fresh"
+        )])))
     );
 }
 
@@ -885,9 +1105,10 @@ fn a_checkout_without_main_has_its_scope_and_a_missing_base_is_named() {
 const CARGO: &str = env!("CARGO");
 
 /// A workspace planted for the job: `atomos-alpha`, a library whose one
-/// test holds that the zone is UTC, and `atomos-beta`, untouched; the
+/// test fails wherever it runs, and `atomos-beta`, untouched; the
 /// machine-bound list, empty; its lock written by the real cargo, every
-/// file committed, then `atomos-alpha` changed in the tree.
+/// file committed, then a test of `atomos-alpha` added in the tree that
+/// holds that the zone is UTC ([`ZONE`]).
 fn planted_workspace() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
@@ -902,10 +1123,7 @@ fn planted_workspace() -> tempfile::TempDir {
             "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-beta\"]\n".to_owned(),
         ),
         ("crates/atomos-alpha/Cargo.toml", manifest("atomos-alpha")),
-        (
-            "crates/atomos-alpha/src/lib.rs",
-            "//! A.\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn zone() {\n        assert_eq!(std::env::var(\"TZ\").as_deref(), Ok(\"UTC\"));\n    }\n}\n".to_owned(),
-        ),
+        ("crates/atomos-alpha/src/lib.rs", UNTOUCHED.to_owned()),
         ("crates/atomos-beta/Cargo.toml", manifest("atomos-beta")),
         ("crates/atomos-beta/src/lib.rs", "//! B.\n".to_owned()),
         ("ci/machine-bound.tsv", "# columns:\tcrate\ttarget\ttest\twhy\n".to_owned()),
@@ -926,9 +1144,17 @@ fn planted_workspace() -> tempfile::TempDir {
     ran_git(root, &["config", "user.name", "tests"]);
     ran_git(root, &["add", "-A"]);
     ran_git(root, &["commit", "-q", "-m", "one"]);
-    std::fs::write(root.join("crates/atomos-alpha/src/extra.rs"), "").expect("written");
+    std::fs::write(root.join("crates/atomos-alpha/src/lib.rs"), ZONE).expect("written");
     directory
 }
+
+/// The library of `atomos-alpha` the planted workspace commits: its one
+/// test fails wherever it runs, so that a run that repeats it fails.
+const UNTOUCHED: &str = "//! A.\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn untouched() {\n        panic!(\"repeated though the change did not edit it\");\n    }\n}\n";
+
+/// The library of `atomos-alpha` the planted change writes: [`UNTOUCHED`]
+/// with a test added that holds that the zone is UTC.
+const ZONE: &str = "//! A.\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn untouched() {\n        panic!(\"repeated though the change did not edit it\");\n    }\n\n    #[test]\n    fn zone() {\n        assert_eq!(std::env::var(\"TZ\").as_deref(), Ok(\"UTC\"));\n    }\n}\n";
 
 /// The job run in `root` as a run of the feature tier starts it, with
 /// `rows` and `rounds`: its status and its log.
@@ -962,9 +1188,11 @@ fn job_in(
         .env("ATOMOS_FLAKES_ROWS", rows)
         .env("ATOMOS_FLAKES_ROUNDS", rounds)
         // None of a run's own: the stage that runs this test may be
-        // asked for a seed or programs.
+        // asked for a seed or programs, and is drawn on the run's
+        // jobserver.
         .env_remove("ATOMOS_FLAKES_SEED")
-        .env_remove("ATOMOS_FLAKES_PROGRAMS");
+        .env_remove("ATOMOS_FLAKES_PROGRAMS")
+        .env_remove("ATOMOS_CI_JOBSERVER");
     let said = more
         .iter()
         .fold(said, |run, (name, value)| run.env(name, value))
@@ -978,41 +1206,57 @@ fn job_in(
     )
 }
 
-/// Verifies: REQ-CI-655, REQ-CI-447, REQ-CI-677. Technique: scenario
-/// through the job on a workspace of the test's own. Oracle:
-/// specification -- the crates the change touches are built and repeated,
-/// the others not; the run says its numbers and adds its runs to the kept
-/// count, and a run that names no rows starts with the row least run; a
+/// Verifies: REQ-CI-655, REQ-CI-447, REQ-CI-677, REQ-CI-6110. Technique:
+/// scenario through the job on a workspace of the test's own. Oracle:
+/// specification -- the test the change adds is built and repeated, by
+/// its name, and no other test, of its program or of the crate untouched;
+/// the run says how often the test ran, which rules out no failure rate
+/// for its program, and adds no run of the program to the kept count --
+/// only whole runs count --, and a run that names no rows starts with the
+/// row the kept count holds least run; a
 /// test that holds under one row and fails under another fails the job,
 /// named with its round and its conditions; rows outside the table, and no
 /// count of rounds, are refused.
 #[test]
-fn the_job_repeats_the_tests_of_the_crates_a_change_touches() {
+fn the_job_repeats_the_tests_a_change_adds_or_edits() {
     let directory = planted_workspace();
     let root = directory.path();
     let (status, log) = job(root, "1", "2");
     assert_eq!(status, Some(0), "{log}");
-    assert!(
-        log.contains("flakes: the crates changed since the base (")
-            && log.contains(", HEAD as ATOMOS_AFFECTED_BASE names it): atomos-alpha"),
-        "{log}"
-    );
-    assert!(log.contains("flakes: 1 programs, "), "{log}");
+    for line in [
+        "flakes: the tests added or edited since the base (",
+        ", HEAD as ATOMOS_AFFECTED_BASE names it): 1 test(s) of 1 program(s)\n",
+        "flakes: atomos-alpha lib/atomos_alpha: 1 of its tests repeated: tests::zone\n",
+        "flakes: 1 programs, ",
+    ] {
+        assert!(log.contains(line), "{line}: {log}");
+    }
     assert!(
         log.contains("round 2 of 2 (row 1: threads as processors, UTC, umask 022): 0 failure(s)"),
         "{log}"
     );
     assert!(
-        log.contains("flakes: 2 of 2 round(s) of 1 programs within 20 min: each program ran 2 to 2 times, which rules out no failure rate"),
+        log.contains("flakes: 2 of 2 round(s) of 1 programs within 20 min: the 1 test(s) the change adds or edits, of 1 program(s), each ran 2 to 2 times, alone: no run of their programs, which rules out no failure rate for one"),
         "{log}"
     );
-    let kept = std::fs::read_to_string(root.join("target/flakes/runs.tsv")).expect("kept");
+    let at = root.join("target/flakes/runs.tsv");
+    let kept = std::fs::read_to_string(&at).expect("kept");
     assert!(
-        kept.lines()
-            .any(|line| line.ends_with("\tatomos-alpha\tlib/atomos_alpha\t1\t2")),
-        "{kept}"
+        !kept.contains("\tlib/atomos_alpha\t"),
+        "a named test's runs are no run of its program: {kept}"
     );
-    // Rows named by none: the least run first, row 1 last.
+    // Rows named by none: the least run first, row 1, which the kept count
+    // holds run twice by a whole run of the program, last.
+    let since = kept
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("# since: "))
+        .expect("the count's first day");
+    std::fs::write(
+        &at,
+        format!("{kept}{since}\tatomos-alpha\tlib/atomos_alpha\t1\t2\n"),
+    )
+    .expect("written");
     let (_, log) = job(root, "", "1");
     assert!(
         log.contains(" under rows 2 3 4 5 6 7 1 in turn, ")
@@ -1085,7 +1329,7 @@ fn a_run_given_its_seed_and_a_program_runs_that_program_alone() {
 /// Oracle: specification -- a target directory with no room for the
 /// logs, a row of the machine-bound list its program does not bear out
 /// and tests that do not build each fail the job, named; a change of no
-/// crate's own repeats nothing and passes.
+/// test, and one of no crate's own, repeat nothing and pass.
 #[test]
 fn the_job_names_what_kept_it_from_its_rounds() {
     let directory = planted_workspace();
@@ -1114,16 +1358,29 @@ fn the_job_names_what_kept_it_from_its_rounds() {
     assert!(!log.contains("atomos-gamma"), "{log}");
     ran_git(root, &["checkout", "--", "ci/machine-bound.tsv"]);
     let lib = root.join("crates/atomos-alpha/src/lib.rs");
-    let kept = std::fs::read_to_string(&lib).expect("read");
-    std::fs::write(&lib, "//! A.\ncompile_error!(\"planted\");\n").expect("written");
+    std::fs::write(
+        &lib,
+        "//! A.\ncompile_error!(\"planted\");\n#[test]\nfn zone() {}\n",
+    )
+    .expect("written");
     let (status, log) = job(root, "1", "1");
     assert_eq!(status, Some(1), "{log}");
     assert!(
         log.contains("the tests could not be built: cargo ended with status 101"),
         "{log}"
     );
-    std::fs::write(&lib, kept).expect("written");
-    std::fs::remove_file(root.join("crates/atomos-alpha/src/extra.rs")).expect("removed");
+    // The library as committed, and a file of the crate that holds no test.
+    std::fs::write(&lib, UNTOUCHED).expect("written");
+    let extra = root.join("crates/atomos-alpha/src/extra.rs");
+    std::fs::write(&extra, "").expect("written");
+    let (status, log) = job(root, "1", "1");
+    assert_eq!(status, Some(0), "{log}");
+    assert!(
+        log.contains("flakes: no test is added or edited since the base (")
+            && log.contains(", HEAD as ATOMOS_AFFECTED_BASE names it): stage 3 repeats every test"),
+        "{log}"
+    );
+    std::fs::remove_file(&extra).expect("removed");
     std::fs::write(root.join("ci/notes.tsv"), "a row\n").expect("written");
     let (status, log) = job(root, "1", "1");
     assert_eq!(status, Some(0), "{log}");
@@ -1212,11 +1469,11 @@ fn the_job_ends_its_programs_when_the_run_ends_it() {
             "-C".into(),
             root.as_os_str().to_owned(),
             // None of a run's own: the stage that runs this test may be
-            // asked for a seed or programs.
-            "-u".into(),
-            "ATOMOS_FLAKES_SEED".into(),
-            "-u".into(),
-            "ATOMOS_FLAKES_PROGRAMS".into(),
+            // asked for a seed or programs, and is drawn on the run's
+            // jobserver.
+            "--unset=ATOMOS_FLAKES_SEED".into(),
+            "--unset=ATOMOS_FLAKES_PROGRAMS".into(),
+            "--unset=ATOMOS_CI_JOBSERVER".into(),
             format!("CARGO={CARGO}").into(),
             format!("CARGO_TARGET_DIR={}", root.join("target").display()).into(),
             "ATOMOS_CI_TIER=feature".into(),
@@ -1260,14 +1517,22 @@ fn the_job_ends_its_programs_when_the_run_ends_it() {
             "{process} runs on: {said}"
         );
     }
-    // The runs the ended rounds made are counted all the same.
-    counted(root, &["lib/atomos_alpha", "test/deaf"]);
+    // The runs the ended rounds made are counted all the same: the whole
+    // program's; the named test's are no run of its program.
+    counted(root, &["test/deaf"]);
 }
 
 /// That the kept count of the job run in `root` holds one run of each of
-/// atomos-alpha's `targets` under row 1.
+/// atomos-alpha's `targets` under row 1, and of no other of its targets.
 fn counted(root: &Path, targets: &[&str]) {
     let kept = std::fs::read_to_string(root.join("target/flakes/runs.tsv")).expect("kept");
+    assert_eq!(
+        kept.lines()
+            .filter(|line| line.contains("\tatomos-alpha\t"))
+            .count(),
+        targets.len(),
+        "{kept}"
+    );
     for target in targets {
         assert!(
             kept.lines()
