@@ -609,3 +609,5 @@ them (Q-643). Section 5's lists gain a fourth line of their header,
 every cell of a column whose kind the header declares names a thing the
 tree has, so that the commit that takes a thing away takes its rows with
 it (the owner's weekly sweep, D-20261225-0926-6, made a check).
+
+Amended 2026-12-28 (the coordinator, D-20261228-1905): where no release exists, the version before is the pinned commit of ci/bench-base.tsv

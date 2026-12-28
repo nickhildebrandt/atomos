@@ -368,11 +368,11 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
 /// The commit that brought in the first list of `ci/` whose declaration
 /// the rules read, `ci/fuzz-regressions.tsv`'s: before it, a tree declares
 /// no list, and nothing is compared.
-const INTRODUCED: &str = "7bae8307e9c795a2b971eca30c05953aa4c8fb50";
+pub(crate) const INTRODUCED: &str = "7bae8307e9c795a2b971eca30c05953aa4c8fb50";
 
 /// Whether `tree` declares a list the rules read: what a step is compared
 /// with.
-fn declares(tree: &Tree) -> bool {
+pub(crate) fn declares(tree: &Tree) -> bool {
     !read_lists(tree).is_empty()
 }
 
