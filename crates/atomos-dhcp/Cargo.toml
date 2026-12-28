@@ -35,6 +35,9 @@ atomos-publicsuffix = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The one definition of a median the measured acquisitions are said in
+# (decision 0343).
+atomos-statistics = { workspace = true }
 # The oracle's sockets, through the kernel's interface as atomos calls it
 # (decision 0125): a datagram socket bound to the client's card
 # (`SO_BINDTODEVICE`), and a packet socket that hears what Kea answers
