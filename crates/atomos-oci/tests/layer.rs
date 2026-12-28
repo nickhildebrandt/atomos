@@ -11,6 +11,7 @@ use std::io::Write as _;
 
 use atomos_archive::name::Refusal;
 use atomos_archive::tar;
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_oci::layer::{self, Allowance, Entry, Error, Kind};
 
 /// One PAX record, prefixed by its own total length -- including the digits of
@@ -371,7 +372,7 @@ fn an_empty_layer_is_empty_rather_than_an_error() {
 }
 
 fn gzip(tar: &[u8]) -> Vec<u8> {
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut encoder = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
     encoder.write_all(tar).expect("compress");
     encoder.finish().expect("finish")
 }

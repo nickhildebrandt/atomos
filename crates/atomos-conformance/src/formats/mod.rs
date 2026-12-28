@@ -703,6 +703,50 @@ fn owned(tree: &Tree) -> Vec<Finding> {
         findings.extend(unnamed(&formats, project));
     }
     findings.extend(owed(&debts, &owners_of, &members));
+    findings.extend(fenced(&formats, &debts, &members));
+    findings
+}
+
+/// Every crate of the workspace, of `members`, that depends on a library
+/// of `formats` and is let in by nothing: none of its owners, no crate a
+/// row of the library names in `tests:` -- whose tables the row's own
+/// reading holds -- and owing no debt of `debts`. Said once a crate and
+/// library, at the first row that names the library: the fence cargo-deny
+/// builds from the table, held here to the manifests as the tree is read,
+/// so that a crate that takes a format's library is found where the
+/// table stands.
+fn fenced(formats: &[Format], debts: &[Debt], members: &BTreeMap<String, Depends>) -> Vec<Finding> {
+    let mut first: BTreeMap<&str, (usize, BTreeSet<&str>)> = BTreeMap::new();
+    for format in formats {
+        for library in &format.libraries {
+            let (_, let_in) = first
+                .entry(library.as_str())
+                .or_insert_with(|| (format.line, BTreeSet::new()));
+            let_in.insert(format.owner.as_str());
+            let_in.extend(format.tests.iter().map(String::as_str));
+        }
+    }
+    let mut findings = Vec::new();
+    for (library, (line, let_in)) in &first {
+        for (member, depends) in members {
+            let owing = debts
+                .iter()
+                .any(|debt| debt.library == *library && debt.dependent == *member);
+            if depends.on(library) && !let_in.contains(member.as_str()) && !owing {
+                findings.push(at(
+                    OWNERSHIP,
+                    TABLE,
+                    *line,
+                    format!(
+                        "names the library {library}, on which {member} depends, which is none \
+                         of its owners, no crate of its rows' `tests:` and owes no debt of \
+                         {DEPENDENTS}: {member} reads or writes the format through its owner, \
+                         as cargo-deny refuses the library to every other crate"
+                    ),
+                ));
+            }
+        }
+    }
     findings
 }
 
@@ -1092,8 +1136,9 @@ pub(crate) const OWNERS: Rule = Rule {
             in beside the owners -- a foreign \
             crate that builds on a library, a crate whose tests alone take it as a reference, \
             the fuzz project where a target of the row uses it, a debt of \
-            ci/format-dependents.tsv -- depends on it as the row says, and the fuzz project \
-            depends on no library whose row does not name it",
+            ci/format-dependents.tsv -- depends on it as the row says, no other crate of the \
+            workspace depends on it, and the fuzz project depends on no library whose row \
+            does not name it",
     // A construction (decision 0279 §2): cargo-deny refuses each library to
     // every crate but its owner over the resolved graph, from the entries
     // this table generates (§7a rule 17); this holds the table to the tree.

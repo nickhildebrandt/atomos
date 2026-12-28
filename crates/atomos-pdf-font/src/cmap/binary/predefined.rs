@@ -15,11 +15,14 @@
 //! a binary `CMap` whose header gives its own length, in the order of the
 //! predefined names ([`CMapName::PREDEFINED`](crate::cmap::CMapName::PREDEFINED)).
 //! It is decoded once a process, when a predefined `CMap` is first asked
-//! for, by the Brotli decoder the `BrotliDecode` filter takes (decision 0254
-//! section 5); it is the crate's own data, so no document's budget pays.
+//! for, by `atomos-archive-decoder`'s Brotli, the decoder the
+//! `BrotliDecode` filter takes too (decision 0254 section 5); it is the
+//! crate's own data, so no document's budget pays.
 
 use std::ops::Range;
 use std::sync::LazyLock;
+
+use atomos_archive_decoder::{Bounds, Brotli, PRESET_MEMORY, decode};
 
 use crate::cmap::binary::file_length;
 use crate::cmap::binary::huffman::{self, HuffmanTable};
@@ -27,6 +30,11 @@ use crate::cmap::binary::reader::Reader;
 
 /// The set, Brotli-compressed.
 const COMPRESSED: &[u8] = include_bytes!("../../../data/cmaps/cmaps.brotli");
+
+/// The most the set may decode to: 1 MiB. The set of `cmap-resources`
+/// compiled in decodes to 467,235 bytes; the bound holds it twice over, and
+/// the test that decodes the set holds a newer set to it.
+const DECODED_BOUND: u64 = 1 << 20;
 
 /// The set, decoded when it is first asked for; none where the data does
 /// not decode, which a test holds never to be the case.
@@ -64,9 +72,11 @@ impl Set {
 
     /// The set decoded from [`COMPRESSED`].
     fn decode() -> Option<Self> {
-        let mut compressed = COMPRESSED;
-        let mut data = Vec::new();
-        brotli_decompressor::BrotliDecompress(&mut compressed, &mut data).ok()?;
+        let bounds = Bounds {
+            expanded_bytes: DECODED_BOUND,
+            memory_bytes: PRESET_MEMORY,
+        };
+        let data = decode(Brotli, COMPRESSED, bounds).ok()?;
         let (gaps, lengths, entries) = {
             let mut reader = Reader::new(&data);
             let tables_length = usize::try_from(reader.read_u32()?).ok()?;

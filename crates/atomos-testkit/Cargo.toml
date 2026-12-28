@@ -39,10 +39,14 @@ name = "card"
 atomos-archive = { workspace = true }
 # A screen's reference picture and a feed's fixture, gzip-compressed, read
 # by the one bounded decoder (roadmap M4.80).
-atomos-archive-decoder = { workspace = true }
-# A ZFS resume token's record, compressed with zlib as OpenZFS compresses
-# it, by the workspace's one encoder.
-atomos-archive-encoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# A screen's reference picture, kept as a gzip-compressed binary PPM:
+# QEMU's own format, a twentieth of its size; the feeds a scan's tests
+# fetch, published as their publishers publish them: FIRST's scores
+# gzip-compressed; a red test's consoles and journals, kept compressed; and
+# a ZFS resume token's record, compressed with zlib as OpenZFS compresses
+# it. Written by the one encoder, which decodes nothing (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The D-Bus bus of a test's own: atomos's own broker, the one the images
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).
@@ -161,13 +165,6 @@ atomos-uri = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }
-# A screen's reference picture, kept as a gzip-compressed binary PPM:
-# QEMU's own format, a twentieth of its size; and the feeds a scan's tests
-# fetch, published as their publishers publish them: FIRST's scores
-# gzip-compressed. Written by Debian's zlib, read by the one bounded
-# decoder; and zlib's own inflater, the oracle a ZFS resume token's record
-# is read back by in this crate's tests.
-flate2 = { workspace = true }
 # The user ID a test of the test bus authenticates as, in the hexadecimal
 # D-Bus's EXTERNAL mechanism asks for, and a measurement, a key's
 # fingerprint and a policy as tpm2-tools and systemd-measure write them
@@ -201,6 +198,10 @@ thiserror = { workspace = true }
 # A stand-in machine's transcript appended to by the one leaf of the append
 # form (§5d rule 52).
 atomos-append = { workspace = true }
+# A kernel module unpacked as Debian compresses it, xz, by the one bounded
+# decoder, so that what it depends on, loads around itself and the devices
+# it is for are read out of its own `.modinfo`, as depmod reads them.
+atomos-archive-decoder = { features = ["xz"], workspace = true }
 # The firmware's event log of a machine's start read, replayed against the
 # PCRs it read and PCR 7 predicted across a Secure Boot certificate update
 # (archreview-r28, R28-3).
@@ -255,10 +256,6 @@ atomos-network-manager = { workspace = true }
 atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
-# A kernel module unpacked as Debian compresses it, by Debian's liblzma, so
-# that what it depends on, loads around itself and the devices it is for
-# are read out of its own `.modinfo`, as depmod reads them.
-liblzma = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

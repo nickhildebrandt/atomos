@@ -5,13 +5,12 @@
 //! reader reads what the writer writes -- one IDAT stream, filter 0 on
 //! every row -- and nothing else.
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Zlib, decode};
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_image_viewer_model::picture::Picture;
 use atomos_png::SIGNATURE;
-use flate2::Compression;
-use flate2::read::ZlibDecoder;
-use flate2::write::ZlibEncoder;
 
 /// A chunk of `kind` holding `data`, with its length and CRC.
 pub(crate) fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
@@ -31,7 +30,7 @@ pub(crate) fn written(picture: &Picture) -> Vec<u8> {
         raw.push(0);
         raw.extend_from_slice(line);
     }
-    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
+    let mut encoder = Encoder::new(Encoding::Zlib(9), Vec::new()).expect("an encoder");
     encoder.write_all(&raw).expect("compressed in memory");
     let data = encoder.finish().expect("compressed in memory");
     [
@@ -64,8 +63,11 @@ pub(crate) fn readable(png: &[u8]) -> Option<Picture> {
     ))
     .ok()?;
     let data = png.get(idat + 4..(idat + 4).checked_add(length)?)?;
-    let mut raw = Vec::new();
-    ZlibDecoder::new(data).read_to_end(&mut raw).ok()?;
+    let bounds = Bounds {
+        expanded_bytes: u64::MAX,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let raw = decode(Zlib, data, bounds).ok()?;
     let row = usize::try_from(width).ok()?.checked_mul(4)?;
     let pixels: Vec<u8> = raw
         .chunks(row + 1)

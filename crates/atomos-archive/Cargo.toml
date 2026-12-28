@@ -15,10 +15,11 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# Deflate, ZIP's method 8, encoded through Debian's zlib (decision 0039) by
+# the one encoder, which decodes nothing (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The one CRC-32 (decision 0234), which every ZIP entry is written with.
 atomos-checksum = { workspace = true }
-# Deflate, ZIP's method 8, encoded through Debian's zlib (decision 0039).
-flate2 = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

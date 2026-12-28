@@ -35,6 +35,11 @@ atomos-statistics = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The golden pictures are PNG files a person can look at (§5d rule 32);
+# their zlib stream written and read back by the one encoder and the one
+# decoder, as everywhere else (C-FORMATS-1).
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The decode helper's protocol, whose frames the model takes: its bounds
@@ -49,9 +54,6 @@ atomos-png = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# The golden pictures are PNG files a person can look at (§5d rule 32);
-# their zlib stream is Debian's zlib through flate2, as everywhere else.
-flate2 = { workspace = true }
 proptest = { workspace = true }
 # The folders the view's tests list pictures in (§5d rule 31).
 tempfile = { workspace = true }

@@ -21,7 +21,7 @@ atomos-archive = { workspace = true }
 # Layers arrive as gzip-compressed tar, decoded by the one bounded decoder
 # (roadmap M4.80): Debian's zlib, which every tool on the machine trusts,
 # held to the layer's ceiling and refused past it.
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # A layer's tar, read one member at a time: atomos's own reader of ustar,
 # pax and GNU's tar (decision 0135), which every crate that meets a tar
 # reads with.
@@ -75,12 +75,13 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Layers written as a registry serves them, gzip-compressed, by the one
+# encoder (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # How long a test waits before it fails: the harness's categories (§7); a
 # port held where nothing listens; and the loopback server the registry a
 # test stands for is, over TLS with a certificate of its own.
 atomos-testkit = { workspace = true }
-# Layers written as a registry serves them, gzip-compressed.
-flate2 = { workspace = true }
 # Property tests of the fetch controller and the range reader (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

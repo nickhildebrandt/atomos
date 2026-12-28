@@ -17,8 +17,11 @@
 //! is a diagnostic. A request gone stale stops the chain between filters
 //! (REQ-PDF-6).
 //!
-//! The predictors of section 7.4.4.4 follow `LZWDecode`, `FlateDecode` and
-//! `BrotliDecode`, on what they decoded, even where they stopped early.
+//! `LZWDecode`, `FlateDecode` and `BrotliDecode` are decoded by
+//! `atomos-archive-decoder`, the one decoder of every compressed stream of
+//! atomos (C-FORMATS-1), into the same budgeted output. The predictors of
+//! section 7.4.4.4 follow the three, on what they decoded, even where they
+//! stopped early.
 //!
 //! The image filters (DCT, JPX, JBIG2, CCITT fax) are recognised here and
 //! handed to an [`ImageCodec`] (`atomos-pdf-image` implements it), which
@@ -31,9 +34,8 @@
 
 mod ascii_85;
 pub(crate) mod ascii_hex;
-mod brotli;
+mod compressed;
 mod flate;
-mod lzw;
 mod output;
 mod predictor;
 mod run_length;
@@ -116,9 +118,9 @@ pub(crate) enum Fault {
     Broken,
     /// The budget refused to grow the output.
     Exhausted(Exhausted),
-    /// The budget refused the decoder's own memory -- Brotli's window, the
-    /// LZW table -- which the data asked for before it could be decoded
-    /// further.
+    /// The budget refused the decoder's own memory -- Brotli's window and
+    /// tables, the LZW table -- reserved before the decoder begins; or the
+    /// decoder asked past what was reserved.
     MemoryRefused(Exhausted),
 }
 
@@ -476,13 +478,13 @@ pub(crate) fn decode_chain(
                 run_length::decode(input, output)
             }),
             Filter::Lzw => run(budget, Some(parameters), context, place, |output| {
-                lzw::decode(input, parameters, budget, output)
+                compressed::lzw(input, parameters, budget, output)
             }),
             Filter::Flate => run(budget, Some(parameters), context, place, |output| {
                 flate::decode(input, output)
             }),
             Filter::Brotli => run(budget, Some(parameters), context, place, |output| {
-                brotli::decode(input, budget, output)
+                compressed::brotli(input, context.budget(), output)
             }),
         };
         match ran {
