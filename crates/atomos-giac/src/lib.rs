@@ -52,7 +52,14 @@ mod raw;
 
 use std::ffi::CStr;
 use std::marker::PhantomData;
-use std::sync::atomic::{AtomicBool, Ordering};
+// The seat's atomic is loom's where its model runs (CONTRIBUTING §7a
+// rule 13), the standard library's everywhere else.
+#[cfg(not(all(test, loom)))]
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+
+#[cfg(all(test, loom))]
+use loom::sync::atomic::AtomicBool;
 
 pub use input::{DEEPEST_INPUT, EQUATION_WORDS, Input, LONGEST_INPUT, Refusal, WORDS};
 
@@ -84,8 +91,33 @@ const SETTINGS: [(&CStr, &str); 4] = [
     (c"angle_radian(1)", "1"),
 ];
 
-/// Whether a [`Giac`] is open in this process.
-static OPEN: AtomicBool = AtomicBool::new(false);
+/// The place of the one [`Giac`] open in this process.
+#[cfg(not(all(test, loom)))]
+static OPEN: Seat = Seat(AtomicBool::new(false));
+#[cfg(all(test, loom))]
+loom::lazy_static! {
+    static ref OPEN: Seat = Seat(AtomicBool::new(false));
+}
+
+/// A place one session holds at a time: whether it is held.
+///
+/// Taking it acquires and giving it back releases, so that whatever a
+/// session did to Giac's context, which is the process's, happens before
+/// whatever the next session does with it, on whichever thread it opens.
+#[derive(Debug)]
+struct Seat(AtomicBool);
+
+impl Seat {
+    /// Takes the seat: whether it was free.
+    fn take(&self) -> bool {
+        !self.0.swap(true, Ordering::AcqRel)
+    }
+
+    /// Gives the seat back, what its holder did published with it.
+    fn leave(&self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
 
 /// Why Giac gave no answer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -159,7 +191,7 @@ impl Giac {
     /// A session is open already ([`Error::Open`]), or Giac answered its
     /// watchdog or a setting other than as measured.
     pub fn open() -> Result<Self, Error> {
-        if OPEN.swap(true, Ordering::AcqRel) {
+        if !OPEN.take() {
             return Err(Error::Open);
         }
         let giac = Self {
@@ -189,7 +221,7 @@ impl Giac {
 
 impl Drop for Giac {
     fn drop(&mut self) {
-        OPEN.store(false, Ordering::Release);
+        OPEN.leave();
     }
 }
 
@@ -429,5 +461,123 @@ mod tests {
             Error::NotText { length: 3 }.to_string(),
             "Giac answered 3 bytes that are not UTF-8"
         );
+    }
+
+    /// The seat of a session under every interleaving loom explores of two
+    /// threads that each open a session, change Giac's context and close
+    /// it (CONTRIBUTING §7a rule 13): compiled with `--cfg loom` alone, and
+    /// run by the `loom` jobs of the `affected` and `mechanism` stages.
+    #[cfg(loom)]
+    mod interleavings {
+        use loom::sync::Arc;
+        use loom::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        use super::super::Seat;
+
+        /// A place one session holds at a time, as the model takes it.
+        trait Place: Send + Sync + 'static {
+            /// A free place.
+            fn free() -> Self;
+            /// Takes the place: whether it was free.
+            fn take(&self) -> bool;
+            /// Gives the place back.
+            fn leave(&self);
+        }
+
+        impl Place for Seat {
+            fn free() -> Self {
+                Self(AtomicBool::new(false))
+            }
+
+            fn take(&self) -> bool {
+                Seat::take(self)
+            }
+
+            fn leave(&self) {
+                Seat::leave(self);
+            }
+        }
+
+        /// The seat with its giving back weakened to `Relaxed`, the planted
+        /// reordering: what a session did is no longer published with it.
+        struct Planted(AtomicBool);
+
+        impl Place for Planted {
+            fn free() -> Self {
+                Self(AtomicBool::new(false))
+            }
+
+            fn take(&self) -> bool {
+                !self.0.swap(true, Ordering::AcqRel)
+            }
+
+            fn leave(&self) {
+                self.0.store(false, Ordering::Relaxed);
+            }
+        }
+
+        /// Two threads, each a session that holds `P` while it reads
+        /// Giac's context and writes it changed: no two sessions hold it at
+        /// once, and none loses a change another made. The context and the
+        /// count of holders are relaxed, as plain memory is, so that the
+        /// place's own orderings alone order them.
+        fn two_sessions<P: Place>() {
+            loom::model(|| {
+                let seat = Arc::new(P::free());
+                let context = Arc::new(AtomicUsize::new(0));
+                let holders = Arc::new(AtomicUsize::new(0));
+                let sessions: Vec<_> = (0..2)
+                    .map(|_| {
+                        let seat = Arc::clone(&seat);
+                        let context = Arc::clone(&context);
+                        let holders = Arc::clone(&holders);
+                        loom::thread::spawn(move || {
+                            if !seat.take() {
+                                return 0;
+                            }
+                            let others = holders.fetch_add(1, Ordering::Relaxed);
+                            assert_eq!(others, 0, "two sessions hold Giac at once");
+                            let seen = context.load(Ordering::Relaxed);
+                            context.store(seen + 1, Ordering::Relaxed);
+                            holders.fetch_sub(1, Ordering::Relaxed);
+                            seat.leave();
+                            1
+                        })
+                    })
+                    .collect();
+                let opened: usize = sessions
+                    .into_iter()
+                    .map(|session| {
+                        session
+                            .join()
+                            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                    })
+                    .sum();
+                assert_eq!(
+                    context.load(Ordering::Relaxed),
+                    opened,
+                    "a session lost the change of the one before it"
+                );
+            });
+        }
+
+        /// Verifies: REQ-DEP-245. Technique: exhaustive. Oracle: invariant.
+        #[test]
+        fn two_sessions_never_hold_giac_at_once_and_each_sees_the_last_s_changes() {
+            two_sessions::<Seat>();
+        }
+
+        /// Verifies: REQ-DEP-245. Technique: fault-injection. Oracle: invariant.
+        #[test]
+        fn a_seat_given_back_relaxed_is_found_losing_a_session_s_change() {
+            let Err(panic) = std::panic::catch_unwind(two_sessions::<Planted>) else {
+                panic!("the model passed a seat given back without its release");
+            };
+            let said = panic.downcast_ref::<String>().map_or("", String::as_str);
+            assert!(
+                said.contains("lost the change of the one before it"),
+                "the model failed otherwise: {said}"
+            );
+        }
     }
 }

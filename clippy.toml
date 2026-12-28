@@ -618,6 +618,13 @@ disallowed-types = [
     # which makes a digest only by the constructor of what it is of (decision
     # 0159, Left).
     { path = "atomos_openssl::sha::Sha256", reason = "a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
+    # A loom model is explored whole (decision 0435): by `loom::model` alone,
+    # whose bounds the loom job holds to none by taking loom's variables out of
+    # its environment. A Builder would let a model bound itself, and a bound on
+    # permutations or time ends an exploration as a pass; the loom job's
+    # clippy, the one that compiles `cfg(loom)`, refuses it, and no place may
+    # lift it.
+    { path = "loom::model::Builder", reason = "a loom model is explored whole by loom::model, its bounds the loom job's: a Builder could end it early as a pass (decision 0435)", allow-invalid = true },
 ]
 
 disallowed-macros = [

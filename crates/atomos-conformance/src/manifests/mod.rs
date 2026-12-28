@@ -39,8 +39,10 @@ pub(crate) const DEPENDENCY_TABLES: [&str; 3] =
 
 /// The sections a member manifest may have, in the order it has them
 /// (§5d rule 2): `[[bin]]`, `[[test]]` and the origin's
-/// `[[package.metadata.atomos.origin.upstream]]` as their headers are read.
-const SECTIONS: [&str; 12] = [
+/// `[[package.metadata.atomos.origin.upstream]]` as their headers are read,
+/// and the one table for a target, the development dependency of a
+/// crate's loom models (decision 0435).
+const SECTIONS: [&str; 13] = [
     "package",
     "package.metadata.atomos",
     "package.metadata.atomos.origin",
@@ -50,6 +52,7 @@ const SECTIONS: [&str; 12] = [
     "[test]",
     "dependencies",
     "dev-dependencies",
+    "target.'cfg(loom)'.dev-dependencies",
     "build-dependencies",
     "features",
     "lints",
@@ -1277,11 +1280,30 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
             )],
             links: &[],
         },
+        Case {
+            name: "the loom models' table before the development dependencies",
+            files: &[(
+                "crates/atomos-a/Cargo.toml",
+                "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[target.'cfg(loom)'.dev-dependencies]\nloom = { workspace = true }\n\n[dev-dependencies]\n",
+            )],
+            links: &[],
+        },
     ],
     passers: &[
         Case {
             name: "a manifest of the shape, its description the table's",
             files: &[SENTENCE, SHAPED],
+            links: &[],
+        },
+        Case {
+            name: "the loom models' development dependency after the crate's own",
+            files: &[
+                SENTENCE,
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\npublish.workspace = true\ndescription = \"One\"\n\n[dev-dependencies]\nalpha = { workspace = true }\n\n[target.'cfg(loom)'.dev-dependencies]\nloom = { workspace = true }\n\n[lints]\nworkspace = true\n",
+                ),
+            ],
             links: &[],
         },
         Case {
