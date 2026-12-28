@@ -84,7 +84,8 @@ GPL-3.0-or-later with the rest.
 - Night Light, which the desktop does not have (the rulebook, R1.6):
   upstream's Displays description and keywords lose its words.
 - The development profile, the search provider, the global shortcuts
-  provider, the `--verbose` option and the `launch-panel` action.
+  provider and the `--verbose` option; upstream's `launch-panel` action is
+  the application's `app.show-panel` (decision 0262 point 5).
 - Upstream's shortcuts dialog (`shell/shortcuts-dialog.blp`), whose place
   the kit's shortcuts dialog takes, its messages kept.
 - The screenshots and the release history.
