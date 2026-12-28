@@ -1,0 +1,15 @@
+# The measured time of each of the effect stage's tests, which divides the
+# stage into parts (docs/ci.md, "The effect stage in parts"; roadmap
+# M0.306): its target, the test, and the median of the seconds of its last
+# five passed runs in the tier the history was asked for. Written by `cargo
+# xtask parts times` alone, from a machine's history; a test it does not
+# hold weighs as the longest of its target. The times only divide: a stale
+# one makes the parts unequal, never a test left out.
+# kind: data
+# columns:	target	test	seconds
+atomos-cli/qemu	a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way	355.8
+atomos-cli/qemu	a_client_kept_apart_on_a_wire_reaches_what_a_machine_opens_there_with_the_router_beside	319.2
+atomos-cli/qemu	a_configuration_becomes_a_machine_that_starts	678.8
+atomos-cli/qemu	a_configuration_becomes_a_machine_that_starts_on_the_oldest_processor_atomos_supports	681.3
+atomos-cli/qemu	a_configuration_s_recipes_alone_are_said_of_a_cache_that_holds_them_as_the_page_shows	104.8
+atomos-cli/qemu	a_desk_keeps_its_clock_through_the_router_it_goes_out_by	323.4
