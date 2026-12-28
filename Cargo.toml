@@ -252,6 +252,7 @@ members = [
     "crates/atomos-secret",
     "crates/atomos-secret-patterns",
     "crates/atomos-secret-bundle",
+    "crates/atomos-patterns",
     "crates/atomos-dns",
     "crates/atomos-unbound-control",
     "crates/atomos-trusted-list",
@@ -525,6 +526,11 @@ quote = "1.0.47"
 # form (atomos-conformance, decision 0200), in place of Python's and grep's expressions, the same
 # expressions under the same engine's guarantee of linear time.
 regex = "1.13.2"
+# The Thompson automaton and the program form beneath `regex`, which
+# atomos-patterns compiles every dialect's regular expression into and runs
+# with its own bounded runners (roadmap M5.254).
+regex-automata = { version = "0.4.19", default-features = false }
+regex-syntax = { version = "0.8.12", default-features = false }
 # rustix is no member's dependency (decision 0125): Wayland and tempfile
 # pull it in. Its floor, 1.1.6, whose fix of an unsound
 # call (RUSTSEC-2026-0486) no build may go without, is held over both locks
