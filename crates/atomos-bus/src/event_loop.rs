@@ -20,8 +20,8 @@
 //! may (`EMFILE`, `ENFILE`), it stops waiting on its listening socket and
 //! tries again every [`RETRY`] -- by then a connection may have left, or
 //! descriptors in flight been written --, and a connection whose process
-//! descriptor cannot be had then is refused alone -- not the bus, as
-//! `dbus-broker`'s CVE-2026-16730 ended it.
+//! descriptor cannot be had then is refused alone, and said -- not the
+//! bus, as `dbus-broker`'s CVE-2026-16730 ended it.
 //!
 //! **The bus never reads past its limit, and no user stops another's
 //! reads.** The bus keeps a reserve of descriptors for itself
@@ -38,7 +38,8 @@
 //! what a sender passes for want of room (decision 0240, amended 2026-12-26
 //! and 2026-12-28). A connection refused as it is accepted -- its user
 //! holds as many connections as one user may, or the room holds no reserve
-//! for it -- is closed and told to the supervisor, naming its user.
+//! for it, or the bus has no descriptor left for its process --, is told to
+//! the supervisor, naming its user, and closed ([`Unadmitted`]).
 //!
 //! **A connection's end before what others sent after it, in one
 //! round.** A connection that hung up is read to its end -- what it sent
@@ -59,10 +60,32 @@
 //! own messages unread over its budget, and one that takes nothing of an
 //! outbox over its budget for as long as the bus waits (decision 0240):
 //! the loop asks the broker after each round how long until the next of
-//! those may be, and waits no longer ([`Broker::expire`]). It closes each
-//! socket as soon as the broker has ended it, and hands each ending, with
-//! why, to whoever runs it -- the bus's program, which says it in the
-//! journal.
+//! those may be, and waits no longer ([`Broker::expire`]). It hands each
+//! ending, with why, to whoever runs it -- the bus's program, which says it
+//! in the journal -- as soon as the broker has ended it, and closes the
+//! socket once that is said: the client finds its connection's end only
+//! with the reason in the journal before it, as it finds a refusal said
+//! before its answer -- also a client that then ends the bus at once, as
+//! a failing test ends the broker it runs (the broker's trace test, whose
+//! captures of 2026-12-27 held no line of the close it failed on). One
+//! client meets its end before the line: one whose socket refused a
+//! write, whose further writes the bus refuses from the moment it shuts
+//! its reading -- before what the client sent is read to its end and its
+//! refusals said, which bounds what one connection makes the bus read
+//! (the loop's `flushed`).
+//!
+//! **Every connection closed is told, and how.** A connection the broker
+//! did not end is closed where it hung up -- its end of file read, its
+//! socket reset, or shut both ways --, and where the bus lets it go: it
+//! shut its reading while the bus had something to write it (a write
+//! refused, `EPIPE`, the socket showing no hang-up), a write or a read of
+//! it failed otherwise, or descriptors it sent were cut on the way. The
+//! loop hands the supervisor each close with its [`Departure`], so that a
+//! connection the bus let go is never closed without a word of why: the
+//! bus's program says each but a hang-up, which is the client's own end
+//! (found by the broker's trace test, 2026-12-27: a client that shut its
+//! reading before the bus wrote its welcome whole was let go, and nothing
+//! said so).
 //!
 //! **Its supervisor.** The loop is run by a [`Supervisor`], which it
 //! waits on beside the sockets and tells what concerns it: each connection
@@ -92,7 +115,7 @@ use atomos_bus_policy::Groups;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::sockopt::{socket_peercred, socket_peergroups, socket_peerpidfd};
 use atomos_syscall::net::{
-    RecvFlags, SendFlags, Waiting, accept_from, recvmsg, sendmsg, shutdown_reading,
+    Received, RecvFlags, SendFlags, Waiting, accept_from, recvmsg, sendmsg, shutdown_reading,
 };
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -131,6 +154,92 @@ pub enum Error {
     Wait(#[source] Errno),
 }
 
+/// How a connection the broker did not end came to be closed: it hung up,
+/// or the bus let it go, and why.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Departure {
+    /// It hung up: its end of file read, its socket reset by its close
+    /// (`ECONNRESET`), or shut down both ways.
+    #[error("it hung up")]
+    HungUp,
+    /// It shut its reading while the bus had something to write it: the
+    /// write refused (`EPIPE`), the socket showing no hang-up.
+    #[error("it shut its reading while the bus had something to write it")]
+    ReadingShut,
+    /// A write to it failed otherwise.
+    #[error("a write to it failed")]
+    WriteFailed(#[source] Errno),
+    /// A read of it failed otherwise.
+    #[error("a read of it failed")]
+    ReadFailed(#[source] Errno),
+    /// Descriptors it sent were cut on the way (`MSG_CTRUNC`).
+    #[error("descriptors it sent were cut on the way")]
+    DescriptorsCut,
+}
+
+impl Departure {
+    /// How a write that failed with `errno` lets its connection go: a
+    /// hang-up where the write found its peer gone (`EPIPE`, `ECONNRESET`)
+    /// and its socket shows a hang-up (`hung_up`, a wait asking for
+    /// nothing; `None` where that wait failed), so that a client that
+    /// closed with the bus's message unread is not said as one the bus let
+    /// go; any other failure is the bus's own (`ETOOMANYREFS`, `ENOBUFS`,
+    /// `ENOMEM`), and said, a hang-up beside it or not. A close under way
+    /// as the write fails -- the kernel shuts the closing end before it
+    /// marks the bus's -- can show no hang-up yet; it is told apart once
+    /// more when the close is told ([`Departure::told`]).
+    #[must_use]
+    fn of_write(errno: Errno, hung_up: Option<bool>) -> Self {
+        match (errno, hung_up) {
+            (Errno::PIPE | Errno::CONNRESET, Some(true)) => Self::HungUp,
+            (Errno::PIPE, Some(false)) => Self::ReadingShut,
+            (errno, _) => Self::WriteFailed(errno),
+        }
+    }
+
+    /// `self` as it is told, the socket now showing `shown` (`None` where
+    /// that wait failed): a reading shut whose socket shows a reset by now
+    /// (`POLLERR`: its peer closed with bytes of the bus's unread, which a
+    /// peer that only shut its reading never sets) was a close under way
+    /// when the write failed, and is the client's hang-up. Read after the
+    /// bus shut its own reading, a hang-up shown tells nothing: both ways
+    /// are shut then, whoever shut the other.
+    #[must_use]
+    fn told(self, shown: Option<PollFlags>) -> Self {
+        match (self, shown) {
+            (Self::ReadingShut, Some(shown)) if shown.contains(PollFlags::ERROR) => Self::HungUp,
+            (how, _) => how,
+        }
+    }
+
+    /// How a read that failed with `errno` lets its connection go: a reset
+    /// is its close with bytes of the bus's unread.
+    #[must_use]
+    fn of_read(errno: Errno) -> Self {
+        if errno == Errno::CONNRESET {
+            Self::HungUp
+        } else {
+            Self::ReadFailed(errno)
+        }
+    }
+
+    /// What a read received, or how it ends its connection: descriptors
+    /// cut on the way, or its end of file.
+    ///
+    /// # Errors
+    ///
+    /// [`Departure::DescriptorsCut`] or [`Departure::HungUp`].
+    fn of_received(received: Received) -> Result<Received, Self> {
+        if received.descriptors_cut {
+            Err(Self::DescriptorsCut)
+        } else if received.length == 0 {
+            Err(Self::HungUp)
+        } else {
+            Ok(received)
+        }
+    }
+}
+
 /// Who runs a bus's loop: what the loop waits on beside its sockets, and
 /// whom it tells what concerns the bus's policy and its journal.
 pub trait Supervisor {
@@ -159,8 +268,9 @@ pub trait Supervisor {
     /// `peer`, ended by the bus for `why`, closed.
     fn ended(&mut self, peer: PeerId, why: &Ending);
 
-    /// `peer` hung up, and is closed.
-    fn left(&mut self, peer: PeerId);
+    /// `peer`, which the broker did not end, closed: it hung up, or the bus
+    /// let it go, as `how` says.
+    fn left(&mut self, peer: PeerId, how: &Departure);
 
     /// A connection refused as it was accepted, for `why` -- which names
     /// its user --, and closed: said in the journal.
@@ -237,7 +347,9 @@ impl Supervisor for Local<'_> {
         (self.ended)(peer, why);
     }
 
-    fn left(&mut self, _: PeerId) {}
+    // A test's bus has no journal: a connection it let go is its test's to
+    // see as closed.
+    fn left(&mut self, _: PeerId, _: &Departure) {}
 
     // A test's bus has no journal: its refused connections are its test's
     // to see as closed.
@@ -277,9 +389,10 @@ pub struct EventLoop {
     deadline: Option<Duration>,
     /// How long until the supervisor is to be asked again.
     supervised: Option<Duration>,
-    /// The connections that hung up and were closed, until the supervisor
-    /// is told.
-    left: Vec<PeerId>,
+    /// The connections the broker did not end that were let go, each with
+    /// how and its socket, until the supervisor is told: the socket is
+    /// closed once it is.
+    left: Vec<(PeerId, Departure, Option<OwnedFd>)>,
     buffer: Vec<u8>,
 }
 
@@ -315,12 +428,19 @@ impl EventLoop {
     /// [`Error`] where waiting or the listening socket fails: the bus
     /// cannot go on then.
     pub fn run(&mut self, supervisor: &mut dyn Supervisor) -> Result<(), Error> {
-        while self.round(supervisor)?.is_continue() {}
+        let ended = loop {
+            match self.round(supervisor) {
+                Ok(ControlFlow::Continue(())) => {}
+                Ok(ControlFlow::Break(())) => break Ok(()),
+                Err(error) => break Err(error),
+            }
+        };
         // What the supervisor's last commands made -- a held call refused
-        // once its verdict came, a connection ended -- is told before the
-        // bus stops, as in every other round.
+        // once its verdict came, a connection ended or let go -- is told
+        // before the bus stops, as in every other round, also where the
+        // bus stops for a failure.
         self.reap(supervisor);
-        Ok(())
+        ended
     }
 
     /// One round of the loop: a wait, and what it found handled. Whether
@@ -349,12 +469,14 @@ impl EventLoop {
             .into_iter()
             .partition(|(_, events)| events.intersects(PollFlags::HUP | PollFlags::ERROR));
         for (peer, _) in gone {
-            self.drain(peer);
+            self.drain(peer, None);
             self.reap(supervisor);
         }
         for (peer, events) in open {
-            if events.contains(PollFlags::IN) {
-                self.read(peer);
+            if events.contains(PollFlags::IN)
+                && let Reading::Ended(how) = self.read(peer)
+            {
+                self.close(peer, how);
             }
             self.reap(supervisor);
         }
@@ -368,24 +490,36 @@ impl EventLoop {
         }
         self.reap(supervisor);
         // What the supervisor's answers queued goes out before the next
-        // wait, which wakes for an outbox only once it is not empty.
+        // wait, which wakes for an outbox only once it is not empty; a
+        // connection that refused it is told and closed now, not once the
+        // next wait ends.
         self.write();
+        self.reap(supervisor);
         Ok(ControlFlow::Continue(()))
     }
 
-    /// Every connection the broker ended closed, and told the supervisor,
-    /// as is every connection that hung up -- each after the calls the bus
-    /// refused it, which the supervisor names it in while it still knows it.
+    /// Every connection the broker ended told the supervisor, with why,
+    /// and then closed, as is every other connection let go, with how --
+    /// each after the calls the bus refused it, which the supervisor names
+    /// it in while it still knows it. Told before its socket closes, so
+    /// that what the client sees as its end comes after the journal's
+    /// reason for it.
     fn reap(&mut self, supervisor: &mut dyn Supervisor) {
         for (peer, why) in self.broker.refused() {
             supervisor.refused(peer, &why);
         }
         for (peer, why) in self.broker.ended() {
-            self.sockets.remove(&peer);
+            let socket = self.sockets.remove(&peer);
             supervisor.ended(peer, &why);
+            drop(socket);
         }
-        for peer in std::mem::take(&mut self.left) {
-            supervisor.left(peer);
+        for (peer, how, socket) in std::mem::take(&mut self.left) {
+            let how = match (&how, socket.as_ref()) {
+                (Departure::ReadingShut, Some(socket)) => how.told(shown(socket)),
+                _ => how,
+            };
+            supervisor.left(peer, &how);
+            drop(socket);
         }
     }
 
@@ -485,55 +619,54 @@ impl EventLoop {
     /// says it -- or closed, where the bus cannot tell --, handed to the
     /// supervisor to settle who it is beyond that.
     fn connect(&mut self, socket: OwnedFd, supervisor: &mut dyn Supervisor) {
-        let Some(credentials) = credentials(&socket) else {
-            return;
-        };
-        match self.broker.connect(credentials) {
+        match credentials(&socket).and_then(|credentials| self.broker.connect(credentials)) {
             Ok(peer) => {
                 self.sockets.insert(peer, socket);
                 supervisor.connected(&mut self.broker, peer);
             }
-            // Refused alone: its socket closed as it goes out of scope.
+            // Refused alone, and said: its socket closed as it goes out of
+            // scope, once it is.
             Err(why) => supervisor.unadmitted(&why),
         }
         self.reap(supervisor);
     }
 
     /// What `peer` sent, one read of it, handed to the broker, where the
-    /// broker admits a read of it ([`Broker::admits_read`]); its socket
-    /// closed where it hung up or broke the protocol. Whether it was read.
+    /// broker admits a read of it ([`Broker::admits_read`]) and its socket
+    /// is held; where the read finds the connection's end, how it ended,
+    /// for its caller to close it.
     ///
     /// The socket was said to be readable, or is being let go
     /// ([`EventLoop::drain`]), and this thread alone reads it, so a read
     /// that finds nothing (`EAGAIN`) is of a connection that sends no more;
     /// being non-blocking, it is not interrupted (`EINTR`): an error is the
-    /// socket's end.
-    fn read(&mut self, peer: PeerId) -> bool {
-        if !self.broker.admits_read(peer) {
-            return false;
-        }
-        let received = self
+    /// socket's end, and said with its number ([`Departure::of_read`]).
+    fn read(&mut self, peer: PeerId) -> Reading {
+        // A connection the broker holds a socket of only while it holds the
+        // connection: one it ended or that hung up is admitted no read.
+        let Some(socket) = self
             .sockets
             .get(&peer)
-            .map(|socket| recvmsg(socket, &mut self.buffer, RecvFlags::DONTWAIT));
-        let alive = match received {
+            .filter(|_| self.broker.admits_read(peer))
+        else {
+            return Reading::Unread;
+        };
+        match recvmsg(socket, &mut self.buffer, RecvFlags::DONTWAIT)
+            .map_err(Departure::of_read)
+            .and_then(Departure::of_received)
+        {
             // A protocol broken ends the connection in the broker, which
             // names it among those it ended.
-            Some(Ok(received)) if received.length > 0 && !received.descriptors_cut => {
+            Ok(received) => {
                 let _ = self.broker.receive(
                     peer,
                     &self.buffer[..received.length],
                     received.descriptors,
                 );
-                true
+                Reading::Read
             }
-            // Hung up, descriptors lost on the way, or the socket broke.
-            _ => false,
-        };
-        if !alive {
-            self.close(peer);
+            Err(how) => Reading::Ended(how),
         }
-        true
     }
 
     /// As much as each connection's socket takes written to it; a socket
@@ -541,15 +674,16 @@ impl EventLoop {
     fn write(&mut self) {
         let peers: Vec<PeerId> = self.sockets.keys().copied().collect();
         for peer in peers {
-            if !self.flush(peer) {
-                self.drain(peer);
+            if let Err(how) = self.flush(peer) {
+                self.drain(peer, Some(&how));
             }
         }
     }
 
-    /// `peer`, which hung up or whose socket refused a write -- its reading
-    /// shut down then ([`EventLoop::flushed`]) --, read to its end and
-    /// closed: what it sent before it went is handled. A client
+    /// `peer`, which hung up or whose socket refused a write -- `failed`
+    /// says how, its reading shut down then ([`EventLoop::flushed`]) --,
+    /// read to its end and closed, with how it went: what it sent before
+    /// it went is handled. A client
     /// that sends a signal and exits at once -- `dbus-send` -- closes its
     /// socket while the bus still has its welcome to write; the write
     /// fails (`EPIPE`) in a round whose `poll(2)` came before the close,
@@ -558,24 +692,35 @@ impl EventLoop {
     /// reads a connection's last bytes before it lets it go too -- where
     /// the broker admits a read of it: one it does not is let go with what
     /// it sent last unread.
-    fn drain(&mut self, peer: PeerId) {
+    fn drain(&mut self, peer: PeerId, failed: Option<&Departure>) {
         while self.sockets.contains_key(&peer) {
-            if !self.read(peer) {
-                self.close(peer);
+            match self.read(peer) {
+                Reading::Read => {}
+                // Ended by the broker for what it sent last -- a protocol
+                // broken --: its end is told, with why, and its socket closed
+                // with the broker's ended ([`EventLoop::reap`]), once.
+                Reading::Unread if !self.broker.is_connected(peer) => return,
+                Reading::Unread => self.close(peer, failed.cloned().unwrap_or(Departure::HungUp)),
+                Reading::Ended(how) => self.close(peer, failed.cloned().unwrap_or(how)),
             }
         }
     }
 
-    /// As much of what waits for `peer` written as its socket takes:
-    /// whether it is still connected.
+    /// As much of what waits for `peer` written as its socket takes; where
+    /// its socket refused a write, how that lets it go.
     ///
     /// Every socket the loop holds is a connection the broker holds: the
     /// loop closes each one the broker ended before it writes.
-    fn flush(&mut self, peer: PeerId) -> bool {
-        self.flushed(peer).unwrap_or(true)
+    fn flush(&mut self, peer: PeerId) -> Result<(), Departure> {
+        self.flushed(peer).unwrap_or(Ok(()))
     }
 
     /// As [`EventLoop::flush`]: `None` for a connection of no socket.
+    ///
+    /// A refused write is told apart by the socket's state then
+    /// ([`Departure::of_write`]): one that shows a hang-up is of a client
+    /// that closed with the bus's message unread; `EPIPE` without one, of
+    /// a client that shut its reading and is still there.
     ///
     /// A socket that refuses a write has its reading shut down
     /// (`shutdown(2)`, `SHUT_RD`) before it is let go: no more is read from
@@ -587,7 +732,7 @@ impl EventLoop {
     /// its own, and on a connected Unix socket the loop holds it has no
     /// failure to answer: only a descriptor that is no socket, or none, is
     /// refused.
-    fn flushed(&mut self, peer: PeerId) -> Option<bool> {
+    fn flushed(&mut self, peer: PeerId) -> Option<Result<(), Departure>> {
         let socket = self.sockets.get(&peer)?;
         let outbox = self.broker.outbox(peer)?;
         while let Some(chunk) = outbox.chunk() {
@@ -600,22 +745,55 @@ impl EventLoop {
                 SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
             ) {
                 Ok(count) => outbox.written(count),
-                Err(Errno::AGAIN) => return Some(true),
-                Err(_) => {
+                Err(Errno::AGAIN) => return Some(Ok(())),
+                Err(errno) => {
+                    let how = Departure::of_write(
+                        errno,
+                        shown(socket).map(|shown| shown.contains(PollFlags::HUP)),
+                    );
                     let _ = shutdown_reading(socket);
-                    return Some(false);
+                    return Some(Err(how));
                 }
             }
         }
-        Some(true)
+        Some(Ok(()))
     }
 
-    /// `peer` gone: told to the broker, and its socket closed.
-    fn close(&mut self, peer: PeerId) {
+    /// `peer` gone, `how`: told to the broker, and kept with its socket for
+    /// the supervisor, which is told before the socket closes
+    /// ([`EventLoop::reap`]).
+    fn close(&mut self, peer: PeerId, how: Departure) {
         self.broker.hang_up(peer);
-        self.sockets.remove(&peer);
-        self.left.push(peer);
+        let socket = self.sockets.remove(&peer);
+        self.left.push((peer, how, socket));
     }
+}
+
+/// What one read of a connection found.
+#[derive(Debug, PartialEq, Eq)]
+enum Reading {
+    /// Bytes, handed to the broker.
+    Read,
+    /// Nothing read: the broker admits no read of it, or it holds no
+    /// socket.
+    Unread,
+    /// The connection's end, and how.
+    Ended(Departure),
+}
+
+/// What `socket` shows -- a hang-up (`POLLHUP`: its peer closed, or both
+/// ways shut), a pending error (`POLLERR`) -- by a wait that asks for
+/// nothing, which `poll(2)` answers unasked, and does not wait; `None`
+/// where the wait failed.
+fn shown(socket: &OwnedFd) -> Option<PollFlags> {
+    let mut state = [PollFd::new(socket, PollFlags::empty())];
+    let now = Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    atomos_syscall::io::retry_on_intr(|| poll(&mut state, Some(&now)))
+        .ok()
+        .map(|_| state[0].revents())
 }
 
 /// Whether `errno` from `accept(2)` says the listening socket itself is
@@ -632,28 +810,28 @@ const fn listener_broken(errno: Errno) -> bool {
     )
 }
 
-/// Who is at the other end of `socket`, as the kernel says: `None` where
-/// it cannot say -- the peer gone already, or its groups unread, which no
-/// policy of groups could judge -- or the bus has no descriptor left for
-/// the process's own, which refuses that connection alone. Its groups are
+/// Who is at the other end of `socket`, as the kernel says. Its groups are
 /// its supplementary groups and its effective group, in order, each once,
 /// as `dbus-daemon` counts a connection's groups.
-fn credentials(socket: &OwnedFd) -> Option<Credentials> {
-    let peer = socket_peercred(socket).ok()?;
-    let pidfd = match socket_peerpidfd(socket) {
-        Err(Errno::MFILE | Errno::NFILE) => return None,
-        // A process gone, or a kernel without SO_PEERPIDFD: its number
-        // alone is known then.
-        answered => answered.ok().map(Rc::new),
-    };
+///
+/// # Errors
+///
+/// [`Unadmitted::Credentials`] where the kernel cannot say -- the peer
+/// gone already, or its groups unread, which no policy of groups could
+/// judge; [`Unadmitted::ProcessDescriptor`] where the bus has no
+/// descriptor left for the process's own ([`admitted`]): each refuses that
+/// connection alone, said.
+fn credentials(socket: &OwnedFd) -> Result<Credentials, Unadmitted> {
+    let peer = socket_peercred(socket).map_err(Unadmitted::Credentials)?;
+    let pidfd = admitted(socket_peerpidfd(socket), peer.uid.as_raw())?;
     let gids = Groups::of(
         socket_peergroups(socket)
-            .ok()?
+            .map_err(Unadmitted::Credentials)?
             .into_iter()
             .map(atomos_syscall::process::Gid::as_raw)
             .chain([peer.gid.as_raw()]),
     );
-    Some(Credentials {
+    Ok(Credentials {
         uid: peer.uid.as_raw(),
         gids,
         pid: peer
@@ -661,6 +839,26 @@ fn credentials(socket: &OwnedFd) -> Option<Credentials> {
             .and_then(|pid| u32::try_from(pid.as_raw_nonzero().get()).ok()),
         pidfd,
     })
+}
+
+/// The process descriptor the kernel answered for a connection of `user`,
+/// shared: `None` for a process gone, or a kernel without `SO_PEERPIDFD`,
+/// whose number alone is known then.
+///
+/// # Errors
+///
+/// [`Unadmitted::ProcessDescriptor`] where the bus has no descriptor left
+/// for it (`EMFILE`, `ENFILE`).
+fn admitted(
+    answered: Result<OwnedFd, Errno>,
+    user: u32,
+) -> Result<Option<Rc<OwnedFd>>, Unadmitted> {
+    match answered {
+        Err(errno @ (Errno::MFILE | Errno::NFILE)) => {
+            Err(Unadmitted::ProcessDescriptor { user, errno })
+        }
+        answered => Ok(answered.ok().map(Rc::new)),
+    }
 }
 
 #[cfg(test)]
@@ -676,10 +874,11 @@ mod tests {
     use atomos_dbus::message::Message;
     use atomos_dbus::specified::BUS;
     use atomos_namespace::ReverseDomainName;
+    use atomos_syscall::event::PollFlags;
     use atomos_syscall::net::{MAX_DESCRIPTORS, SendFlags, sendmsg};
     use atomos_syscall_process::Errno;
 
-    use super::{AWAITING, EventLoop, listener_broken};
+    use super::{AWAITING, Departure, EventLoop, Reading, admitted, listener_broken, shown};
     use crate::broker::{Broker, CONNECTION_DESCRIPTORS, Limits, Monitoring, Options, PeerId};
     use crate::identity::Identity;
 
@@ -745,6 +944,15 @@ mod tests {
         read(driven, peer);
         driven.write();
         (client, peer)
+    }
+
+    /// The connections `driven` closed and has not told yet, each with how.
+    fn left(driven: &EventLoop) -> Vec<(PeerId, Departure)> {
+        driven
+            .left
+            .iter()
+            .map(|(peer, how, _)| (*peer, how.clone()))
+            .collect()
     }
 
     /// One read of `peer` by `driven`, against what the bus holds now.
@@ -818,7 +1026,7 @@ mod tests {
 
         fn ended(&mut self, _: PeerId, _: &crate::broker::Ending) {}
 
-        fn left(&mut self, _: PeerId) {}
+        fn left(&mut self, _: PeerId, _: &Departure) {}
 
         fn unadmitted(&mut self, _: &crate::broker::Unadmitted) {}
 
@@ -829,6 +1037,175 @@ mod tests {
         ) -> std::ops::ControlFlow<(), Option<std::time::Duration>> {
             std::ops::ControlFlow::Continue(None)
         }
+    }
+
+    /// A supervisor that goes on, compiles the policy again as it was made
+    /// where asked, and keeps each end it is told -- whether the client's
+    /// end of the socket, where it holds one, still finds the bus's open
+    /// then: an end told before its socket closes.
+    struct Recording {
+        /// Its end of a pair whose other end it keeps too: never readable.
+        descriptor: (UnixStream, UnixStream),
+        client: Option<UnixStream>,
+        told: Vec<String>,
+    }
+
+    impl Recording {
+        /// A recording supervisor, watching `client` where one is given.
+        fn new(client: Option<&UnixStream>) -> Self {
+            Self {
+                descriptor: UnixStream::pair().expect("a pair"),
+                client: client.map(|client| client.try_clone().expect("its socket")),
+                told: Vec::new(),
+            }
+        }
+
+        /// How the client's end finds the bus's: `open` where a read finds
+        /// nothing yet, `closed` at its end of file.
+        fn seen(&mut self) -> &'static str {
+            let Some(client) = self.client.as_mut() else {
+                return "unwatched";
+            };
+            client.set_nonblocking(true).expect("non-blocking");
+            match client.read(&mut [0_u8; 1]) {
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => "open",
+                Ok(0) => "closed",
+                other => panic!("the client read {other:?}"),
+            }
+        }
+    }
+
+    impl super::Supervisor for Recording {
+        fn descriptor(&self) -> std::os::fd::BorrowedFd<'_> {
+            self.descriptor.0.as_fd()
+        }
+
+        fn pending(&self) -> bool {
+            false
+        }
+
+        fn readable(&mut self, _: &mut Broker) -> std::ops::ControlFlow<()> {
+            std::ops::ControlFlow::Break(())
+        }
+
+        fn connected(&mut self, _: &mut Broker, _: PeerId) {}
+
+        fn refused(&mut self, _: PeerId, _: &str) {}
+
+        fn ended(&mut self, peer: PeerId, _: &crate::broker::Ending) {
+            let seen = self.seen();
+            self.told
+                .push(format!("ended {} ({seen})", peer.unique_name()));
+        }
+
+        fn left(&mut self, peer: PeerId, how: &Departure) {
+            let seen = self.seen();
+            self.told
+                .push(format!("left {}: {how} ({seen})", peer.unique_name()));
+        }
+
+        fn unadmitted(&mut self, _: &crate::broker::Unadmitted) {}
+
+        fn handled(
+            &mut self,
+            broker: &mut Broker,
+            _: std::time::Instant,
+        ) -> std::ops::ControlFlow<(), Option<std::time::Duration>> {
+            if broker.reload_asked() {
+                let options = broker.options().clone();
+                broker.configure(options);
+            }
+            std::ops::ControlFlow::Continue(None)
+        }
+    }
+
+    /// Bytes no message begins with: an endianness that is none.
+    const BROKEN: [u8; 16] = *b"X\x01\x00\x01\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00";
+
+    /// Verifies: REQ-PERM-289. Technique: state-transition -- a connection
+    /// the broker ends, and one that hangs up by shutting its writing
+    /// alone, each in its round. Oracle: specification -- the supervisor
+    /// told while the client still finds the bus's socket open, which it
+    /// finds closed once the round is over.
+    #[test]
+    fn an_end_is_told_before_its_socket_closes() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        let (mut breaking, broken) = joined(&mut driven);
+        let _welcome = received(&mut breaking);
+        breaking.write_all(&BROKEN).expect("written");
+        let mut recording = Recording::new(Some(&breaking));
+        assert!(driven.round(&mut recording).expect("a round").is_continue());
+        assert_eq!(
+            recording.told,
+            [format!("ended {} (open)", broken.unique_name())]
+        );
+        assert_eq!(recording.seen(), "closed");
+        // Shut for writing alone: readable at its end of file, and no
+        // hang-up shown -- closed in the round that reads it.
+        let (mut leaving, left_peer) = joined(&mut driven);
+        let _welcome = received(&mut leaving);
+        leaving.shutdown(Shutdown::Write).expect("its writing shut");
+        let mut recording = Recording::new(Some(&leaving));
+        assert!(driven.round(&mut recording).expect("a round").is_continue());
+        assert_eq!(
+            recording.told,
+            [format!(
+                "left {}: it hung up (open)",
+                left_peer.unique_name()
+            )]
+        );
+        assert_eq!(recording.seen(), "closed");
+    }
+
+    /// Verifies: REQ-PERM-289. Technique: state-transition -- the answer
+    /// the supervisor's own command queues, written in the round's last
+    /// write, refused. Oracle: specification -- the end told, and the
+    /// socket closed, before the round is over, not once the next wait
+    /// ends.
+    #[test]
+    fn a_connection_that_refuses_the_round_s_last_write_is_told_in_that_round() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        let (mut client, peer) = joined(&mut driven);
+        let _welcome = received(&mut client);
+        sent(&mut client, &bus_call("ReloadConfig", Vec::new()), 2);
+        client.shutdown(Shutdown::Read).expect("its reading shut");
+        let mut recording = Recording::new(None);
+        assert!(driven.round(&mut recording).expect("a round").is_continue());
+        assert_eq!(
+            recording.told,
+            [format!(
+                "left {}: it shut its reading while the bus had something to write it (unwatched)",
+                peer.unique_name()
+            )]
+        );
+        assert!(driven.sockets.is_empty() && driven.left.is_empty());
+    }
+
+    /// Verifies: REQ-PERM-289. Technique: state-transition -- a connection
+    /// whose socket refused a write, read to its end, and ended by the
+    /// broker for what it sent last. Oracle: specification -- its end told
+    /// once, as the broker's, never a second time as let go.
+    #[test]
+    fn a_connection_ended_while_it_is_let_go_is_told_once() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        let (mut client, peer) = joined(&mut driven);
+        let _welcome = received(&mut client);
+        sent(&mut client, &bus_call("GetId", Vec::new()), 2);
+        driven.read(peer);
+        client.shutdown(Shutdown::Read).expect("its reading shut");
+        client.write_all(&BROKEN).expect("written");
+        driven.write();
+        assert!(left(&driven).is_empty(), "not let go: ended");
+        let mut recording = Recording::new(None);
+        driven.reap(&mut recording);
+        assert_eq!(
+            recording.told,
+            [format!("ended {} (unwatched)", peer.unique_name())]
+        );
+        assert!(driven.sockets.is_empty());
     }
 
     /// A supervisor that stops the bus after one round, and keeps what the
@@ -867,8 +1244,9 @@ mod tests {
             self.told.push(format!("ended {}", peer.unique_name()));
         }
 
-        fn left(&mut self, peer: PeerId) {
-            self.told.push(format!("left {}", peer.unique_name()));
+        fn left(&mut self, peer: PeerId, how: &Departure) {
+            self.told
+                .push(format!("left {}: {how}", peer.unique_name()));
         }
 
         fn unadmitted(&mut self, why: &crate::broker::Unadmitted) {
@@ -920,7 +1298,12 @@ mod tests {
             "{:?}",
             stopping.told
         );
-        assert_eq!(left, &format!("left {unique}"), "{:?}", stopping.told);
+        assert_eq!(
+            left,
+            &format!("left {unique}: it hung up"),
+            "{:?}",
+            stopping.told
+        );
     }
 
     /// Verifies: REQ-PERM-268. Technique: state-transition -- a call held
@@ -1072,7 +1455,7 @@ mod tests {
         for _ in 0..2 {
             assert!(driven.broker.admits_read(peer));
             sendmsg(&client, b"l", &batch, SendFlags::empty()).expect("sent");
-            assert!(driven.read(peer));
+            assert_eq!(driven.read(peer), Reading::Read);
         }
         assert_eq!(
             driven.broker.descriptors_held(),
@@ -1081,7 +1464,7 @@ mod tests {
         // Held to it: not read, nothing answered.
         assert!(!driven.broker.admits_read(peer));
         sent(&mut client, &bus_call("GetId", Vec::new()), 2);
-        assert!(!driven.read(peer));
+        assert_eq!(driven.read(peer), Reading::Unread);
         driven.write();
         let mut chunk = [0_u8; 512];
         assert_eq!(
@@ -1090,7 +1473,7 @@ mod tests {
         );
         // Hung up: let go unread, its descriptors with it.
         drop(client);
-        driven.drain(peer);
+        driven.drain(peer, None);
         assert!(driven.sockets.is_empty());
         assert_eq!(driven.broker.descriptors_held(), 0);
     }
@@ -1158,6 +1541,9 @@ mod tests {
             !driven.sockets.contains_key(&sending),
             "the sender is let go"
         );
+        // Closed with the bus's message unread: its own end, not the bus's
+        // letting it go.
+        assert_eq!(left(&driven), [(sending, Departure::HungUp)]);
         // The listener was written before the sender failed: what the
         // sender's last bytes queued for it goes in the next round, which
         // `poll(2)` wakes for the listener's outbox.
@@ -1204,14 +1590,21 @@ mod tests {
         let said = Message::signal("/a", TEST, "Said").expect("a signal");
         sent(&mut sender, &said, 2);
         sender.shutdown(Shutdown::Read).expect("its reading shut");
-        assert!(!driven.flush(sending), "the write to it fails");
+        assert_eq!(
+            driven.flush(sending),
+            Err(Departure::ReadingShut),
+            "the write to it fails"
+        );
         let more = said
             .encode(NonZeroU32::new(3).expect("not nought"))
             .expect("encoded");
         let refused = sender.write_all(&more).expect_err("no more is taken");
         assert_eq!(refused.kind(), std::io::ErrorKind::BrokenPipe);
-        driven.drain(sending);
+        driven.drain(sending, Some(&Departure::ReadingShut));
         assert!(!driven.sockets.contains_key(&sending), "let go");
+        // Let go for the write it refused, though its read ended at its end
+        // of file.
+        assert_eq!(left(&driven), [(sending, Departure::ReadingShut)]);
         driven.write();
         let heard: Vec<String> = received(&mut listener)
             .iter()
@@ -1222,6 +1615,193 @@ mod tests {
             1,
             "{heard:?}"
         );
+    }
+
+    /// Verifies: REQ-PERM-289 -- every connection the bus closes is told
+    /// with how, a client's own hang-up told apart from the bus letting it
+    /// go, and that said with why. Technique: partition -- each failure of a
+    /// write with and without a hang-up shown, and where that could not be
+    /// seen; a reset and any other failure of a read; a read of bytes, of
+    /// none, and of descriptors cut. Oracle: unix(7) and send(2): `EPIPE`
+    /// for a peer that closed or shut its reading, which only the
+    /// peer's close shows as `POLLHUP`; `ECONNRESET` for a close with bytes
+    /// unread.
+    #[test]
+    fn a_close_is_told_as_a_hang_up_or_as_the_bus_letting_go_and_why() {
+        assert_eq!(
+            Departure::of_write(Errno::PIPE, Some(true)),
+            Departure::HungUp
+        );
+        assert_eq!(
+            Departure::of_write(Errno::CONNRESET, Some(true)),
+            Departure::HungUp
+        );
+        // The bus's own failure, said though the client went too.
+        assert_eq!(
+            Departure::of_write(Errno::TOOMANYREFS, Some(true)),
+            Departure::WriteFailed(Errno::TOOMANYREFS)
+        );
+        assert_eq!(
+            Departure::of_write(Errno::PIPE, Some(false)),
+            Departure::ReadingShut
+        );
+        assert_eq!(
+            Departure::of_write(Errno::PIPE, None),
+            Departure::WriteFailed(Errno::PIPE)
+        );
+        assert_eq!(
+            Departure::of_write(Errno::TOOMANYREFS, Some(false)),
+            Departure::WriteFailed(Errno::TOOMANYREFS)
+        );
+        assert_eq!(Departure::of_read(Errno::CONNRESET), Departure::HungUp);
+        assert_eq!(
+            Departure::of_read(Errno::NOMEM),
+            Departure::ReadFailed(Errno::NOMEM)
+        );
+        let received = |length, descriptors_cut| atomos_syscall::net::Received {
+            length,
+            full_length: length,
+            data_cut: false,
+            from: None,
+            time: None,
+            descriptors: Vec::new(),
+            descriptors_cut,
+            credentials: None,
+        };
+        assert_eq!(
+            Departure::of_received(received(3, false)).map(|received| received.length),
+            Ok(3)
+        );
+        assert_eq!(
+            Departure::of_received(received(0, false)).map(|received| received.length),
+            Err(Departure::HungUp)
+        );
+        assert_eq!(
+            Departure::of_received(received(3, true)).map(|received| received.length),
+            Err(Departure::DescriptorsCut)
+        );
+        // Each said with why, a failure's number with it.
+        let said: Vec<String> = [
+            Departure::HungUp,
+            Departure::ReadingShut,
+            Departure::WriteFailed(Errno::TOOMANYREFS),
+            Departure::ReadFailed(Errno::NOMEM),
+            Departure::DescriptorsCut,
+        ]
+        .iter()
+        .map(|how| atomos_error::said(how))
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "it hung up".to_owned(),
+                "it shut its reading while the bus had something to write it".to_owned(),
+                format!(
+                    "a write to it failed: {}",
+                    atomos_error::said(&Errno::TOOMANYREFS)
+                ),
+                format!("a read of it failed: {}", atomos_error::said(&Errno::NOMEM)),
+                "descriptors it sent were cut on the way".to_owned(),
+            ]
+        );
+        // Told again: a reading shut whose socket shows a reset by then is
+        // a hang-up; a hang-up shown tells nothing, nor a wait that failed.
+        assert_eq!(
+            Departure::ReadingShut.told(Some(PollFlags::HUP | PollFlags::ERROR)),
+            Departure::HungUp
+        );
+        assert_eq!(
+            Departure::ReadingShut.told(Some(PollFlags::HUP)),
+            Departure::ReadingShut
+        );
+        assert_eq!(Departure::ReadingShut.told(None), Departure::ReadingShut);
+        assert_eq!(
+            Departure::WriteFailed(Errno::NOBUFS).told(Some(PollFlags::ERROR)),
+            Departure::WriteFailed(Errno::NOBUFS)
+        );
+    }
+
+    /// Verifies: REQ-PERM-289 -- a connection refused as it is accepted is
+    /// refused alone, and said, naming its user. Technique: partition --
+    /// the kernel's answer for the process descriptor: one, none for a
+    /// process gone, and the bus out of descriptors, its own or the
+    /// machine's. Oracle: getsockopt(2)'s `SO_PEERPIDFD`, and the errors
+    /// of a descriptor not to be had (`EMFILE`, `ENFILE`).
+    #[test]
+    fn a_connection_whose_process_descriptor_cannot_be_had_is_refused_and_said() {
+        let null = std::fs::File::open("/dev/null").expect("null");
+        assert!(matches!(admitted(Ok(OwnedFd::from(null)), 7), Ok(Some(_))));
+        assert!(matches!(admitted(Err(Errno::SRCH), 7), Ok(None)));
+        for errno in [Errno::MFILE, Errno::NFILE] {
+            let refused = admitted(Err(errno), 7).map(|_| ());
+            assert_eq!(
+                refused,
+                Err(crate::broker::Unadmitted::ProcessDescriptor { user: 7, errno })
+            );
+            assert_eq!(
+                refused.map_err(|why| atomos_error::said(&why)),
+                Err(format!(
+                    "the bus has no descriptor left for the process of its user 7: {}",
+                    atomos_error::said(&errno)
+                ))
+            );
+        }
+        assert_eq!(
+            atomos_error::said(&crate::broker::Unadmitted::Credentials(Errno::NOTCONN)),
+            format!(
+                "who is at its other end could not be read: {}",
+                atomos_error::said(&Errno::NOTCONN)
+            )
+        );
+    }
+
+    /// Verifies: REQ-PERM-289. Technique: state-transition -- two clients
+    /// that shut their reading and ask, the answer refused, both let go;
+    /// one closes, its welcome unread, before the close is told. Oracle:
+    /// unix(7) -- both ways shut once the bus shut its own reading, so a
+    /// hang-up shows for both; a close with bytes unread leaves a reset
+    /// (`POLLERR`), which a client that only shut its reading never does.
+    #[test]
+    fn a_reading_shut_is_told_as_a_hang_up_once_its_client_closed() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        let (mut staying, stays) = joined(&mut driven);
+        let (mut closing, closes) = joined(&mut driven);
+        for client in [&mut staying, &mut closing] {
+            client.shutdown(Shutdown::Read).expect("its reading shut");
+            sent(client, &bus_call("GetId", Vec::new()), 2);
+        }
+        driven.read(stays);
+        driven.read(closes);
+        driven.write();
+        assert_eq!(
+            left(&driven),
+            [
+                (stays, Departure::ReadingShut),
+                (closes, Departure::ReadingShut)
+            ]
+        );
+        assert!(driven.left.iter().all(|(_, _, socket)| {
+            socket
+                .as_ref()
+                .and_then(shown)
+                .is_some_and(|shown| shown.contains(PollFlags::HUP))
+        }));
+        drop(closing);
+        let mut recording = Recording::new(None);
+        driven.reap(&mut recording);
+        assert_eq!(
+            recording.told,
+            [
+                format!(
+                    "left {}: it shut its reading while the bus had something to write it \
+                     (unwatched)",
+                    stays.unique_name()
+                ),
+                format!("left {}: it hung up (unwatched)", closes.unique_name()),
+            ]
+        );
+        drop(staying);
     }
 
     #[test]
