@@ -33,7 +33,9 @@ use super::booted::{claim_held, every_claim_it_makes_about_itself, it_handed_ove
 use super::building::{build_from, enrolled_firmware, started_from};
 use super::desktop::its_hardware;
 use super::kept::with_ssh_forwarded;
-use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in_as, ssh_as, written_as};
+use super::login::{
+    BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in_as, output_as, ssh_as, written_as,
+};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
 
@@ -83,8 +85,11 @@ impl Desktop {
         said
     }
 
-    /// Waits until `ada` logs in again, within `patience`: after a resume.
+    /// Waits until `ada` logs in again, within `patience`: after a resume,
+    /// on a connection made anew -- one kept from before the suspend may
+    /// be cut, and would never ask whether a login is let in again.
     pub(crate) fn reachable(&self, patience: Duration) {
+        super::connection::anew(self.port, super::connection::Again::Resumed);
         let until = std::time::Instant::now() + patience;
         while !logged_in_as("ada", self.port, &self.key, "true").0 {
             assert!(
@@ -126,17 +131,13 @@ impl Desktop {
 
     /// The bytes of `ada`'s file at `path`, as they are.
     pub(crate) fn read_as_ada(&self, path: &str) -> Vec<u8> {
-        let out = self
-            .ssh_as("ada", &format!("cat {path}"))
-            .stdin(Stdio::null())
-            .output()
-            .expect("ssh runs");
-        assert!(
-            out.status.success(),
-            "{path}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        out.stdout
+        output_as(
+            "ada",
+            self.port,
+            &self.key,
+            &format!("cat {path}"),
+            Timeout::Scenario,
+        )
     }
 
     /// `bytes` written to `ada`'s file at `path`.
@@ -283,21 +284,8 @@ pub(crate) fn a_desktop_with(
         )]
         std::thread::sleep(Duration::from_secs(3));
     }
-    let session = atomos_testkit::run::command("ssh")
-        .args(["-q", "-n", "-i"])
-        .arg(&key)
-        .args([
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/dev/null",
-            "-o",
-            "BatchMode=yes",
-            "-p",
-            &port.to_string(),
-            "ada@127.0.0.1",
-            "exec sleep infinity",
-        ])
+    let session = ssh_as("ada", port, &key, "exec sleep infinity")
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
