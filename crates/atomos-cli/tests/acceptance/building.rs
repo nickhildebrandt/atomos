@@ -261,15 +261,15 @@ pub(crate) fn its_vault_opens(source: &Path) -> Option<atomos_config::schema::va
 
 /// What the flagship's machine, built in `at`, is handed for the test's
 /// stand-in for atomos Setup, its TPM opening its vault (decision 0258):
-/// the passphrase of the machine's own vault its build made, kept in a file
-/// of the test's own -- its path alone on QEMU's command line.
+/// the unlock key of the machine's own vault its build made, derived under
+/// that vault's passphrase as Setup derives it ([`staged_unlock_key`]), kept
+/// in a file of the test's own -- its path alone on QEMU's command line.
 pub(crate) fn flagship_sealed(at: &Path) -> atomos_qemu::machine::Credential {
-    atomos_qemu::machine::Credential::kept(
+    staged_unlock_key(
         &at.join("setup.credential"),
-        atomos_test_image::fitting::SETUP_CREDENTIAL,
+        &at.join("keys"),
         &super::kept::vault_secret(&at.join("office"), "passphrase_gw01"),
     )
-    .unwrap_or_else(|why| panic!("the stand-in's credential: {why}"))
 }
 
 /// What a machine said from its start after the test's stand-in for atomos
