@@ -44,6 +44,7 @@
 
 mod accuracy;
 mod attributes;
+pub mod bench_base;
 mod beneath;
 mod binaries;
 mod blessing;
@@ -488,7 +489,8 @@ pub enum Set {
     /// requirements, no conflict's marker, every type the configuration's
     /// reader reads reached from a file a person writes, an index's id naming
     /// one row, a text format's refusal naming its place, the one table of
-    /// budgets, no `unwrap` or `expect` outside the tests, an error's form, how
+    /// budgets, the bench's pinned base, no `unwrap` or `expect` outside the
+    /// tests, an error's form, how
     /// a test is written, the inventory of the tests held to the tables and
     /// lists that name it, one public path an item, no file longer than the
     /// limit and no path of the test build's directory but those listed, the
@@ -640,6 +642,7 @@ pub const RULES: &[Rule] = &[
     properties::RULE,
     catalogue::RULE,
     budgets::ROWS,
+    bench_base::RULE,
     surfaces::RULE,
     lengths::RULE,
     temporary_code::RULE,
@@ -1189,6 +1192,7 @@ mod tests {
         "C-TESTCODE-5",
         "C-BEHAVIOUR-1",
         "C-BUDGETS-1",
+        "C-BENCH-2",
         "C-SURFACE-1",
         "C-LENGTH-1",
         "C-TEMPORARY-1",
@@ -2566,6 +2570,7 @@ mod tests {
             tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
             tree.insert("crates/atomos-ci/src/bench/scenario.rs", bytes);
             tree.insert("ci/budgets.tsv", text.as_bytes());
+            tree.insert("ci/bench-base.tsv", text.as_bytes());
             tree.insert("docs/planning/roadmap.md", text.as_bytes());
             tree.insert("docs/modules/any.md", text.as_bytes());
             // The gtk-rs macros' list, which R6.5 finds absent otherwise,
@@ -2606,6 +2611,7 @@ mod tests {
                     finding.path.starts_with("crates/")
                         || finding.path.starts_with("docs/")
                         || finding.path == "ci/budgets.tsv"
+                        || finding.path == "ci/bench-base.tsv"
                         || [owners::TABLE, owners::CLIPPY, owners::DENY]
                             .contains(&finding.path.as_str())
                         || absent
