@@ -276,7 +276,9 @@ atomos-composition = { path = "../crates/atomos-composition" }
 # name, of a kernel module's object too (`find_elf_section`).
 atomos-elf = { path = "../crates/atomos-elf" }
 # An error the journal's reader refuses with, said whole as the shipper
-# says it (`read_journal_entries`, §5d rule 39).
+# says it (`read_journal_entries`, §5d rule 39), and a refusal of JSON and
+# of YAML said whole to hold what it withholds (`read_canonical_json`,
+# `read_yaml`).
 atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
 # (`read_hardware`), what an image needs of it (`read_requirements`), the
@@ -585,7 +587,9 @@ atomos-testd = { path = "../crates/atomos-testd" }
 # What two targets drive of the test kit (`drive_compositor`,
 # `hold_zfs_answers`), and a leak search and a list of open descriptors
 # memcheck answers, as what a program keeps of repeated work is judged by
-# them (`read_leak_search`, `read_open_descriptors`).
+# them (`read_leak_search`, `read_open_descriptors`); and the oracle a
+# refusal is held to, that it says nothing it read (`read_canonical_json`,
+# `read_yaml`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`, `read_threat_collection`), and

@@ -2166,6 +2166,27 @@ outputs:
     /// for the kernel's own reason. Oracle: the profile's own rule that a
     /// departure reaches the compile line (`profile.rs`), which neither a
     /// GN build nor the kernel's has.
+    /// Requirement: a recipe whose address is refused is placed -- its file,
+    /// its line -- and says no part of what the address holds that may be
+    /// a secret. Technique: an address atomos-uri cannot read, with a user,
+    /// a password and a token. Oracle: the coordinator's ruling of
+    /// 2026-12-30 (the person still finds the place).
+    #[test]
+    fn a_refused_address_is_placed_and_says_no_secret() {
+        let text = GN.replace(
+            "url: https://example.org/gnt-1.0.0.tar.xz",
+            "url: https://ada:hunter2@exa mple.org/gnt.tar.xz?key=tok3n",
+        );
+        let said = atomos_error::said(&crate::read("gnt", &text).expect_err("refused"));
+        assert!(
+            said.starts_with("gnt: ") && said.contains("line 10, column"),
+            "{said}"
+        );
+        for secret in ["ada", "hunter2", "mple", "tok3n"] {
+            assert!(!said.contains(secret), "{secret} in {said}");
+        }
+    }
+
     #[test]
     fn a_gn_recipe_changes_no_flag_of_the_profile() {
         for change in [

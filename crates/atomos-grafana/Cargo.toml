@@ -21,9 +21,6 @@ kind = "own"
 atomos-catalogue = { workspace = true }
 # The SHA-256 a uid is taken from, framed (decision 0074, §13).
 atomos-cryptography = { workspace = true }
-# An error made text with every cause under it (§5d rule 39): a file that
-# is no JSON is refused with what atomos-json said, whole.
-atomos-error = { workspace = true }
 atomos-json = { workspace = true }
 # A refused node named by its Normalized Path (RFC 9535), as atomos names
 # a node of a JSON document everywhere (decision 0288).
@@ -41,6 +38,9 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error made text with every cause under it (§5d rule 39), where a test
+# fails.
+atomos-error = { workspace = true }
 # Generated files and dashboards checked for every input (§7).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
