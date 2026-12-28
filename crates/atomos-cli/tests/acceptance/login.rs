@@ -2,7 +2,7 @@
 
 //! A machine to log in to over SSH, and what a login may hold.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Read};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
@@ -17,10 +17,12 @@ use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported,
 use super::building::{
     build_from, enrolled_firmware, its_raw_disk, on_what_it_needs, started_from,
 };
+use super::connection::{self, admitted_by_its_firewall, waited_for_the_limit};
 use super::kept::with_ssh_forwarded;
 use super::vm::changed_in_its_project;
 use crate::common::fixtures::edited;
 
+pub(crate) use super::connection::Anew;
 pub(crate) use crate::common::fixtures::EXAMPLE_KEY;
 
 /// A virtual machine somebody logs in to: one network, SSH on it, and in
@@ -40,18 +42,23 @@ pub(crate) const HELD_CONFIGURATION: &str = "data/machines/held/bounded.atomos.y
 /// it before.
 pub(crate) const SLEEPS: &str = "sleep: allowed  # lid, keys and idle time may suspend it\n";
 
-/// What `script` says, run by `ada` in a login of her own through `port`
-/// with `key`, and whether the login ended as the script did.
+/// What `script` says, run by `ada` in a login of hers through `port` with
+/// `key` on the connection kept for them ([`logged_in_as`]), and whether
+/// the login ended as the script did.
 pub(crate) fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
     logged_in_as("ada", port, key, script)
 }
 
 /// `ssh` as `user` to the machine reached through `port`, by `key`, with
-/// `script` to run, with the one set of options every login of the tests
-/// takes ([`ssh_command`]'s) -- no host key kept or asked about, the machine's being made anew with
-/// each build, no prompt, and a bound on connecting. Its input and output
-/// are the caller's to set.
+/// `script` to run, on a connection of its own -- a login its caller holds
+/// open for as long as it chooses, beside the logins of the kept connection,
+/// which has room for a few sessions at once alone -- once the machine's
+/// firewall admits it ([`admitted_by_its_firewall`]), with the one set of options every
+/// login of the tests takes ([`ssh_command`]'s) -- no host key kept or
+/// asked about, the machine's being made anew with each build, no prompt,
+/// and a bound on connecting. Its input and output are the caller's to set.
 pub(crate) fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command {
+    let _ = admitted_by_its_firewall(port);
     let mut ssh = atomos_testkit::run::command("ssh");
     ssh.args(ssh_arguments(user, port, key, script));
     ssh
@@ -73,10 +80,12 @@ const BANNER: u64 = 6;
 /// How long a client waits for a machine's banner, in seconds. The product
 /// limits new SSH connections from one address to 30 a minute with a burst
 /// of 5 (the firewall's `update @ssh.<net> { ip saddr limit rate over
-/// 30/minute burst 5 packets } drop`, one more allowed every two seconds),
-/// and a test's quick series of logins, all from 10.0.2.2, spends the
-/// burst: a SYN is dropped, and slirp sends it again six seconds later,
-/// when the limit allows it. A build host can stand still for seconds on
+/// 30/minute burst 5 packets } drop`, one more allowed every two seconds).
+/// Every connection of a test's waits its turn first
+/// ([`admitted_by_its_firewall`]), as this side reckons it; where the
+/// reckoning and the machine's clock part -- a machine that stood still
+/// counts its allowance by its own clock -- a SYN is dropped, and slirp
+/// sends it again six seconds later. A build host can stand still for seconds on
 /// top of that -- 6.5 s on two build hosts in the look on 8d0b2706f7
 /// (2026-12-28), five machines' logins on one of them ending in the same
 /// half second -- and a bound of ten seconds gave up inside six and six and
@@ -112,22 +121,37 @@ pub(crate) fn client_options(port: u16) -> Vec<String> {
 }
 
 /// SFTP, as `user` through `port` with `key`, running the commands of the
-/// file `batch`: whether it ended well, and what it said on each stream --
-/// and, where it did not end well, how it ended ([`said`]).
+/// file `batch`, on a connection of its own -- SFTP is its subject
+/// ([`Anew::Login`]) -- once the machine's firewall admits it, within
+/// [`Timeout::Scenario`]: whether it ended well, and what it said on each
+/// stream -- and, where it did not end well, how it ended ([`said`]) and
+/// why it had a connection of its own.
+///
+/// # Panics
+///
+/// Where sftp cannot be started, or has not ended within its bound.
 pub(crate) fn moved_by_sftp(user: &str, port: u16, key: &Path, batch: &Path) -> (bool, String) {
+    let waited = admitted_by_its_firewall(port);
     let began = Instant::now();
-    let out = atomos_testkit::run::command("sftp")
-        .arg("-i")
-        .arg(key)
+    let out = atomos_testkit::run::Run::new("sftp")
+        .args([OsStr::new("-i"), key.as_os_str()])
         .args(client_options(port))
-        .arg("-b")
-        .arg(batch)
-        .arg(format!("{user}@127.0.0.1"))
-        .stdin(Stdio::null())
+        .args([OsStr::new("-b"), batch.as_os_str()])
+        .args([format!("{user}@127.0.0.1")])
+        .timeout(Timeout::Scenario)
         .output()
-        .expect("sftp runs; the effect stage checks that it is installed");
+        .unwrap_or_else(|why| {
+            panic!(
+                "sftp runs, which the effect stage checks is installed, and ends: {}",
+                atomos_error::said(&why)
+            )
+        });
     let well = out.status.success();
-    (well, said("sftp", &out, well, began.elapsed()))
+    let mut told = said("sftp", &out, well, began.elapsed());
+    if !well {
+        told.push_str(&said_of_its_own(Anew::Login, waited));
+    }
+    (well, told)
 }
 
 /// What a client of a login said, its output and then its errors byte for
@@ -157,16 +181,42 @@ fn how_it_ended(client: &str, status: ExitStatus, took: Duration) -> String {
     )
 }
 
-/// [`logged_in`], as `user`.
+/// What `script` says, run by `user` in a login through `port` with `key`,
+/// and whether the login ended as the script did: a session on the
+/// connection kept for them ([`connection::kept_session`]), made where none is kept
+/// or the one kept has ended. A login that did not end well says after what
+/// it said how its client ended and how long it ran ([`said`]), and where
+/// ssh itself failed, how the connection under it stands -- or why none
+/// could be made.
 pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
-    let began = Instant::now();
-    let out = ran_as(user, port, key, script, Timeout::Scenario);
-    let well = out.status.success();
-    (well, said("ssh", &out, well, began.elapsed()))
+    let ran = ran_as(user, port, key, script, (Timeout::Scenario, None), &[]);
+    (ran.well, ran.said())
+}
+
+/// [`logged_in_as`] on a connection of its own, made for this one login
+/// once the machine's firewall admits it, for the reason `because` -- the
+/// login itself, or its session, the test's subject.
+pub(crate) fn logged_in_anew(
+    user: &str,
+    port: u16,
+    key: &Path,
+    script: &str,
+    because: Anew,
+) -> (bool, String) {
+    let ran = ran_as(
+        user,
+        port,
+        key,
+        script,
+        (Timeout::Scenario, Some(because)),
+        &[],
+    );
+    (ran.well, ran.said())
 }
 
 /// What `script` writes, as it writes it -- bytes, which need be no text --
-/// run by `user` through `port` with `key` within `within`.
+/// run by `user` through `port` with `key` within `within`, on the
+/// connection kept for them.
 ///
 /// # Panics
 ///
@@ -178,39 +228,132 @@ pub(crate) fn output_as(
     script: &str,
     within: Timeout,
 ) -> Vec<u8> {
-    let began = Instant::now();
-    let out = ran_as(user, port, key, script, within);
+    let ran = ran_as(user, port, key, script, (within, None), &[]);
     assert!(
-        out.status.success(),
+        ran.well,
         "{user}: {script}:\n{}{}",
-        String::from_utf8_lossy(&out.stderr),
-        how_it_ended("ssh", out.status, began.elapsed())
+        String::from_utf8_lossy(ran.out.as_ref().map_or(&[][..], |out| &out.stderr)),
+        ran.after
     );
-    out.stdout
+    ran.out.map_or_else(Vec::new, |out| out.stdout)
+}
+
+/// What a login run to its end came to: its client's output -- none where
+/// no connection could be kept for it -- whether it ended well, and, where
+/// it did not, what is said after its streams.
+struct LoginRan {
+    /// What the client said on each stream, and how it ended.
+    out: Option<Output>,
+    /// Whether the client and the script ended well.
+    well: bool,
+    /// How the client ended and how long it ran, how the connection under
+    /// it stands, or why none could be made: empty where it ended well.
+    after: String,
+}
+
+impl LoginRan {
+    /// Its output and then its errors, byte for byte, and what is said
+    /// after them.
+    fn said(&self) -> String {
+        let (stdout, stderr) = self
+            .out
+            .as_ref()
+            .map_or((&[][..], &[][..]), |out| (&out.stdout[..], &out.stderr[..]));
+        format!(
+            "{}{}{}",
+            String::from_utf8_lossy(stdout),
+            String::from_utf8_lossy(stderr),
+            self.after
+        )
+    }
 }
 
 /// `script` run to its end in a login of `user`'s through `port` with
-/// `key`, within `within`: how SSH ended, and what it said on each stream.
+/// `key`, within `within`, `input` typed on its standard input: on the
+/// connection kept for them, or, for a reason `anew` gives, on one of its
+/// own once the machine admits it.
 ///
 /// # Panics
 ///
 /// Where SSH cannot be started, or has not ended within `within`.
-fn ran_as(user: &str, port: u16, key: &Path, script: &str, within: Timeout) -> Output {
-    atomos_testkit::run::Run::new("ssh")
-        .args(ssh_arguments(user, port, key, script))
-        .timeout(within)
-        .output()
-        .unwrap_or_else(|why| {
-            panic!(
-                "ssh runs, which the effect stage checks is installed, and ends: {}",
-                atomos_error::said(&why)
-            )
-        })
+fn ran_as(
+    user: &str,
+    port: u16,
+    key: &Path,
+    script: &str,
+    (within, anew): (Timeout, Option<Anew>),
+    input: &[u8],
+) -> LoginRan {
+    let (directory, arguments, session, waited) = match anew {
+        Some(_) => {
+            let waited = admitted_by_its_firewall(port);
+            (None, ssh_arguments(user, port, key, script), None, waited)
+        }
+        None => match connection::kept_session(user, port, key) {
+            Ok(session) => (
+                Some(session.directory().to_owned()),
+                session.arguments(user, script),
+                Some(session),
+                Duration::ZERO,
+            ),
+            Err(unkept) => {
+                return LoginRan {
+                    out: None,
+                    well: false,
+                    after: unkept,
+                };
+            }
+        },
+    };
+    let began = Instant::now();
+    let mut ssh = atomos_testkit::run::Run::new("ssh")
+        .args(arguments)
+        .input(input);
+    if let Some(directory) = directory {
+        ssh = ssh.current_dir(directory);
+    }
+    let out = ssh.timeout(within).output().unwrap_or_else(|why| {
+        panic!(
+            "ssh runs, which the effect stage checks is installed, and ends: {}",
+            atomos_error::said(&why)
+        )
+    });
+    let well = out.status.success();
+    let mut after = String::new();
+    if !well {
+        after.push_str(&how_it_ended("ssh", out.status, began.elapsed()));
+        match (&session, anew) {
+            (Some(session), _) if failed_itself(out.status) => after.push_str(&session.told()),
+            (_, Some(because)) => after.push_str(&said_of_its_own(because, waited)),
+            _ => {}
+        }
+    }
+    LoginRan {
+        out: Some(out),
+        well,
+        after,
+    }
+}
+
+/// Whether ssh itself failed rather than the script: its own exit code,
+/// 255, or a signal.
+fn failed_itself(status: ExitStatus) -> bool {
+    status.code().is_none_or(|code| code == 255)
+}
+
+/// What a login on a connection of its own that failed says of it: why it
+/// had one, and its wait for the machine's firewall.
+fn said_of_its_own(because: Anew, waited: Duration) -> String {
+    format!(
+        "\n(on a connection of its own, as {}{})",
+        because.said(),
+        waited_for_the_limit(waited)
+    )
 }
 
 /// What SSH is given to run `script` in a login of `user`'s through `port`
-/// with `key`: the one way every login of this module's is made, its
-/// options [`client_options`].
+/// with `key` on a connection of its own: the one way every such login of
+/// this module's is made, its options [`client_options`].
 fn ssh_arguments(user: &str, port: u16, key: &Path, script: &str) -> Vec<OsString> {
     let mut arguments = connection(port, key);
     arguments.extend([format!("{user}@127.0.0.1"), script.to_owned()].map(OsString::from));
@@ -225,26 +368,15 @@ pub(crate) fn handed_as(
     script: &str,
     input: &[u8],
 ) -> (bool, String) {
-    use std::io::Write as _;
-    let began = Instant::now();
-    let mut ssh = ssh_as(user, port, key, script)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("ssh runs; the effect stage checks that it is installed");
-    let handed = ssh
-        .stdin
-        .take()
-        .map(|mut stdin| stdin.write_all(input))
-        .transpose();
-    let out = ssh.wait_with_output().expect("ssh ends");
-    let well = out.status.success() && handed.is_ok();
-    (well, said("ssh", &out, well, began.elapsed()))
+    let ran = ran_as(user, port, key, script, (Timeout::Scenario, None), input);
+    (ran.well, ran.said())
 }
 
 /// What a person sees as `user`'s interactive login through `port` with
-/// `key` begin with, on a terminal: everything sshd and the login's shell
+/// `key` begin with, on a terminal of a connection of its own -- the
+/// greeting is shown once a connection, at its session's start
+/// ([`Anew::Login`]) -- made once the machine's firewall admits it:
+/// everything sshd and the login's shell
 /// print until `shown` has appeared, when the login is ended by `exit`, and
 /// what ssh said of the login after it, `\r\n` read as `\n`. sshd shows what
 /// PAM's session modules said -- the message of the day among it -- before
@@ -253,6 +385,7 @@ pub(crate) fn handed_as(
 pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String {
     use std::io::Write as _;
     use std::sync::mpsc::RecvTimeoutError;
+    let _ = admitted_by_its_firewall(port);
     let mut ssh = ssh_command(port, key);
     // A terminal, though this side has none: sshd's login on a pty.
     ssh.args(["-tt", &format!("{user}@127.0.0.1")])
@@ -334,8 +467,9 @@ fn connection(port: u16, key: &Path) -> Vec<OsString> {
     arguments
 }
 
-/// A login of an account's held open over SSH until it is [`ended`]: what
-/// keeps the account's slice. logind removes an account's slice -- its
+/// A login of an account's held open over SSH until it is [`ended`], on a
+/// connection of its own -- its session, its scope, is its subject
+/// ([`Anew::Session`]): what keeps the account's slice. logind removes an account's slice -- its
 /// service manager, every unit of it and every counter of the kernel's for
 /// it with it -- `UserStopDelaySec=` (systemd's default, ten seconds, which
 /// atomos leaves) after the account's last login ended, whatever its
