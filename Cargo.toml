@@ -38,6 +38,7 @@ members = [
     "crates/atomos-provider-simulator",
     "crates/atomos-https",
     "crates/atomos-http",
+    "crates/atomos-intrusion-protocols",
     "crates/atomos-qemu",
     "crates/atomos-journal",
     "crates/atomos-mounts",

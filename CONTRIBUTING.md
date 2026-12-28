@@ -1740,7 +1740,8 @@ can test.
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what every program of atomos asks over, each by its policy in the register of them all |
 | `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
-| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395) |
+| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395), and a lenient reading of both directions of a connection for an observer, every reading two parties might not share said instead of refused (roadmap M5.258) |
+| `atomos-intrusion-protocols` | The own intrusion detection engine's application layer (roadmap M5.258): a flow's protocol found by its first bytes on any port, HTTP/1 read as an observer through atomos-http with its bodies decoded, DNS through atomos-dns over UDP and TCP, TLS's records and handshake with JA3's and JA4's fingerprints and its certificates read by atomos-cryptography, every ambiguity a typed event, every flow's memory and work within its budget, and the buffers the carried rules inspect |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
@@ -2920,6 +2921,15 @@ inherited from the workspace, each by the crate it is:
   ureq-proto, frame every content by one table (decision 0395). Its tests
   hold it to `httparse`, the reader hyper and `ureq` read by, which no
   crate links.
+- `atomos-intrusion-protocols` depends on `atomos-http`, `atomos-dns` and
+  `atomos-cryptography`, the one readers of HTTP/1 (decisions 0336, 0395),
+  of DNS's wire format (decision 0271) and of an X.509 certificate,
+  OpenSSL's (decisions 0040, 0074, 0261), through which it reads what a
+  flow carries; on `atomos-archive-decoder`, which decodes an HTTP body's
+  content coding within a bound (roadmap M4.80); and on `atomos-budget`,
+  the one account of a flow's memory and work (decision 0254). It does no
+  input or output: the intrusion detection engine hands it a flow's bytes
+  and reads what it saw.
 - `atomos-cryptography` depends on nothing of this project but
   `atomos-error`, a leaf whose one form it says OpenSSL's errors in (§5d
   rule 39), and `atomos-openssl`, OpenSSL's binding, which depends on

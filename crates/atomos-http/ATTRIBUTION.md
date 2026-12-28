@@ -255,5 +255,10 @@ a file the crate keeps.
 - own -> `src/authority.rs`
 - own -> `src/forwarding.rs`
 - own -> `src/grammar.rs`
+- own -> `src/observer/body.rs`
+- own -> `src/observer/head.rs`
+- own -> `src/observer/mod.rs`
+- own -> `src/observer/tests.rs`
+- own -> `src/observer/uri.rs`
 - own -> `src/request.rs`
 - own -> `src/response.rs`

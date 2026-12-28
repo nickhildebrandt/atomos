@@ -1516,6 +1516,7 @@ entered by the block that adds it.
 | M5.216 | - | in force | owed: SECRETS, CLUSTER |
 | M5.217 | - | in force | owed: SECRETS, CLUSTER |
 | M5.218 | amended 2026-12-26 | in force | owed: TEST, CLUSTER |
+| M5.258 | - | in force | REQ-IDS-22, REQ-IDS-23, REQ-IDS-24, REQ-IDS-25, REQ-IDS-26, REQ-IDS-27, REQ-IDS-28, REQ-IDS-29, REQ-IDS-30, REQ-IDS-31 |
 | M6.1 | amended 2026-12-12 | superseded by M6.5 | owed: IDENTITY, BUILD |
 | M6.2 | amended 2026-12-12 | superseded by M6.9 | owed: IDENTITY, CLUSTER |
 | M6.3 | amended 2026-12-12 | superseded by M6.14 | owed: IDENTITY |

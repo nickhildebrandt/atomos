@@ -41,6 +41,12 @@
 //! head off any stream, a byte at a time, so that what follows it -- a
 //! body, a tunnel, the next request -- is left in the stream for whoever
 //! reads it.
+//!
+//! An [`observer`] of a connection's two directions -- the intrusion
+//! detection engine -- reads what this reading refuses, as a lenient
+//! server would read it, and says each reading two parties might not share
+//! instead of refusing: what a client sent reached its server whatever a
+//! reader of the wire thinks of it.
 
 #![forbid(unsafe_code)]
 
@@ -50,6 +56,7 @@ mod content;
 pub mod forwarding;
 mod framing;
 mod grammar;
+pub mod observer;
 mod request;
 mod response;
 pub mod server;
