@@ -20,6 +20,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::continuous::tables::Second;
 use crate::machine;
 use crate::release::build::Environment;
 use crate::release::compare::Agreed;
@@ -229,8 +230,8 @@ pub struct Made {
     pub host: String,
     /// The build's own ID.
     pub invocation: String,
-    /// When it started and ended, in seconds since the epoch.
-    pub times: (u64, u64),
+    /// When it started and ended, each to its second.
+    pub times: (Second, Second),
 }
 
 impl Statement {
@@ -288,8 +289,8 @@ impl Statement {
                     },
                     metadata: Metadata {
                         invocation_id: made.invocation.clone(),
-                        started_on: rfc3339(made.times.0),
-                        finished_on: rfc3339(made.times.1),
+                        started_on: made.times.0.to_string(),
+                        finished_on: made.times.1.to_string(),
                     },
                 },
             },
@@ -625,26 +626,11 @@ fn held(
     Ok(())
 }
 
-/// `seconds` since the epoch, as RFC 3339 writes a moment in UTC, in
-/// whole seconds: `1970-01-01T00:00:00Z`. A moment beyond the calendar's
-/// last, 9999-12-30T22:00:00Z, is written as that last, as a clock before
-/// the epoch is read as the epoch (`build::now`).
-#[must_use]
-pub fn rfc3339(seconds: u64) -> String {
-    let moment = i64::try_from(seconds)
-        .ok()
-        .and_then(|seconds| jiff::Timestamp::from_second(seconds).ok())
-        .unwrap_or(jiff::Timestamp::MAX);
-    // No fraction of a second: jiff writes the date, the time and `Z`.
-    format!("{moment:.0}")
-}
-
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::prop_assert_eq;
-    use proptest::proptest;
+    use jiff::Timestamp;
 
-    use super::{BUILDER, Made, Side, Source, Statement, Unattested, attested, released, rfc3339};
+    use super::{BUILDER, Made, Second, Side, Source, Statement, Unattested, attested, released};
     use crate::release::compare::compare;
     use crate::release::sums::{Digest, Entry, Sums};
 
@@ -676,7 +662,10 @@ mod tests {
             tested_by: release.then(|| RUN.to_owned()),
             host: host.to_owned(),
             invocation: "build".to_owned(),
-            times: (0, 86_399),
+            times: (
+                Second::containing(Timestamp::UNIX_EPOCH),
+                Second::containing(Timestamp::from_second(86_399).expect("a second")),
+            ),
         }
     }
 
@@ -961,38 +950,5 @@ mod tests {
             atomos_error::said(&Unattested::Subjects { side: Side::Second }),
             "the second build's statement is not about exactly the artefacts of its list, with their sums"
         );
-    }
-
-    /// Boundary: the epoch, the leap days of the rules of 4 and 400 and
-    /// the day a century's rule of 100 ends February on, the turn of a
-    /// year, the last second the calendar holds and the seconds beyond it,
-    /// held at that last; the oracle is `date -u -d @<seconds>`.
-    #[test]
-    fn a_moment_is_written_as_rfc_3339_in_utc_at_the_calendar_s_edges() {
-        assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
-        assert_eq!(rfc3339(951_782_400), "2000-02-29T00:00:00Z");
-        assert_eq!(rfc3339(1_709_208_000), "2024-02-29T12:00:00Z");
-        assert_eq!(rfc3339(4_107_542_399), "2100-02-28T23:59:59Z");
-        assert_eq!(rfc3339(4_107_542_400), "2100-03-01T00:00:00Z");
-        assert_eq!(rfc3339(1_798_761_599), "2026-12-31T23:59:59Z");
-        assert_eq!(rfc3339(1_798_761_600), "2027-01-01T00:00:00Z");
-        assert_eq!(rfc3339(253_402_207_200), "9999-12-30T22:00:00Z");
-        assert_eq!(rfc3339(253_402_207_201), "9999-12-30T22:00:00Z");
-        assert_eq!(rfc3339(u64::MAX), "9999-12-30T22:00:00Z");
-    }
-
-    proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Property (metamorphic) over every second from the epoch to the
-        /// calendar's last: each is written in the one width, and before the
-        /// next.
-        #[test]
-        fn a_moment_written_moves_on_by_a_second_as_its_seconds_do(seconds in 0u64..253_402_207_200) {
-            // Metamorphic: the next second is the same day's next second,
-            // or the next day's first.
-            let (now, next) = (rfc3339(seconds), rfc3339(seconds + 1));
-            prop_assert_eq!(now.len(), 20);
-            prop_assert_eq!(now < next, true);
-        }
     }
 }
