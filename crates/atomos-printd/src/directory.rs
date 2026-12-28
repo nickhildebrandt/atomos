@@ -2,10 +2,10 @@
 
 //! The printers the service serves and who may print to each: two files
 //! the service reads and never writes, in a directory of root's own
-//! ([`DIRECTORY`]) that the service's unit reads and cannot change --
-//! never its own state directory, where a service that owns the directory
-//! could put a link in the place of an absent file for root to write
-//! through.
+//! ([`DIRECTORY`](atomos_printd_interface::DIRECTORY)) that the service's
+//! unit reads and cannot change -- never its own state directory, where a
+//! service that owns the directory could put a link in the place of an
+//! absent file for root to write through.
 //!
 //! - **The printers** ([`PRINTERS`]) are named by the configuration (the
 //!   owner, D-20261224-1340-2: "The configuration says where each is");
@@ -33,7 +33,7 @@ use std::str::FromStr as _;
 
 use atomos_cryptography::tls::Fingerprint;
 use atomos_ipp::client::{self, Uri};
-use atomos_printd_interface::{DIRECTORY, MOST_PRINTERS};
+use atomos_printd_interface::MOST_PRINTERS;
 
 /// Where the printers are handed to the machine.
 pub const PRINTERS: &str = "/etc/atomos-printd/printers";
