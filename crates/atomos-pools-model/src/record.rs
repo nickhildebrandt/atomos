@@ -103,7 +103,7 @@ pub fn read(text: &str) -> Result<Vec<(&str, u64)>, Malformed> {
             // nought before it.
             let guid: u64 = written.parse().ok().filter(|guid| *guid != 0)?;
             let named = !pool.is_empty()
-                && pool.len() <= crate::LONGEST_POOL
+                && pool.len() <= atomos_pool_members::LONGEST_POOL
                 && !pool.contains(':')
                 && guid.to_string() == written;
             let once = !out.iter().any(|(one, _)| *one == pool);
@@ -222,14 +222,12 @@ mod tests {
     use super::{FILE, Malformed, Unrecorded, read, record, recorded};
 
     #[test]
-    fn the_record_is_on_the_esp_beside_the_machine_s_id() {
-        let (directory, _) = atomos_init::esp::ID_FILE
+    fn the_record_is_on_the_esp_beside_the_list_of_members() {
+        // The list lies beside the machine's ID, as its own test holds.
+        let (directory, _) = atomos_pool_members::members::FILE
             .rsplit_once('/')
             .expect("a directory");
-        assert_eq!(
-            FILE,
-            format!("{}/{directory}/pools.id", atomos_init::esp::RUNNING_AT)
-        );
+        assert_eq!(FILE, format!("{directory}/pools.id"));
         let name = FILE.rsplit('/').next().expect("a name");
         let (stem, extension) = name.split_once('.').expect("eight and three");
         assert!(stem.len() <= 8 && extension.len() <= 3, "{name}");
