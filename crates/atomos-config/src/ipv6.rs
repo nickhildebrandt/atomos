@@ -64,6 +64,9 @@
 //! not drop, and A-6's "v4 = v6" decides against it.
 
 use std::net::Ipv6Addr;
+use std::sync::LazyLock;
+
+use atomos_ip_address::{Family, Prefix, Reach, number};
 
 use crate::schema::Config;
 use crate::schema::networks::{Internet, Network, Role};
@@ -169,61 +172,31 @@ pub const GLOBAL_UNICAST: (Ipv6Addr, u8) = (Ipv6Addr::new(0x2000, 0, 0, 0, 0, 0,
 /// the NAT64 prefix `64:ff9b::/96` (RFC 6052), Teredo `2001::/32` (RFC
 /// 4380), whose reach is its embedded IPv4 address's, and the anycast and
 /// service blocks carved out of `2001::/23`. Unique-local (RFC 4193) and
-/// link-local addresses are among them, multicast too. A fixed table, never
-/// a feed, as [`crate::filtering::BOGONS`]: a test holds it to a dated copy
-/// of the registry (`tests/fixtures/iana/`), refreshed with it.
-pub const BOGONS: &[(Ipv6Addr, Ipv6Addr)] = &[
-    (
-        Ipv6Addr::UNSPECIFIED,
-        Ipv6Addr::new(0x64, 0xff9a, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff),
-    ),
-    (
-        Ipv6Addr::new(0x64, 0xff9b, 0, 0, 0, 1, 0, 0),
-        Ipv6Addr::new(
-            0x1fff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
-        ),
-    ),
-    (
-        Ipv6Addr::new(0x2001, 1, 0, 0, 0, 0, 0, 0),
-        Ipv6Addr::new(0x2001, 1, 0, 0, 0, 0, 0, 0),
-    ),
-    (
-        Ipv6Addr::new(0x2001, 1, 0, 0, 0, 0, 0, 4),
-        Ipv6Addr::new(0x2001, 2, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff),
-    ),
-    (
-        Ipv6Addr::new(0x2001, 4, 0, 0, 0, 0, 0, 0),
-        Ipv6Addr::new(0x2001, 4, 0x111, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff),
-    ),
-    (
-        Ipv6Addr::new(0x2001, 4, 0x113, 0, 0, 0, 0, 0),
-        Ipv6Addr::new(0x2001, 0x1f, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff),
-    ),
-    (
-        Ipv6Addr::new(0x2001, 0x40, 0, 0, 0, 0, 0, 0),
-        Ipv6Addr::new(
-            0x2001, 0x1ff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
-        ),
-    ),
-    (
-        Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0),
-        Ipv6Addr::new(
-            0x2001, 0xdb8, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
-        ),
-    ),
-    (
-        Ipv6Addr::new(0x3fff, 0, 0, 0, 0, 0, 0, 0),
-        Ipv6Addr::new(
-            0x3fff, 0xfff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
-        ),
-    ),
-    (
-        Ipv6Addr::new(0x4000, 0, 0, 0, 0, 0, 0, 0),
-        Ipv6Addr::new(
-            0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff,
-        ),
-    ),
-];
+/// link-local addresses are among them, multicast too. Drawn from the one
+/// scope table, as [`crate::filtering::BOGONS`] is, which a test holds to
+/// dated copies of the registries (decision 0364): its blocks of neither
+/// [`Reach::Global`] nor [`Reach::NotApplicable`], adjacent ones joined.
+pub static BOGONS: LazyLock<Vec<(Ipv6Addr, Ipv6Addr)>> = LazyLock::new(|| {
+    runs(&atomos_ip_address::blocks(Family::Ipv6, |_, reach| {
+        !matches!(reach, Reach::Global | Reach::NotApplicable)
+    }))
+});
+
+/// `blocks`, in order, as runs of their first and last address: one run
+/// for blocks each beginning where the one before it ends.
+fn runs(blocks: &[Prefix]) -> Vec<(Ipv6Addr, Ipv6Addr)> {
+    let mut runs: Vec<(u128, u128)> = Vec::new();
+    for block in blocks {
+        let (first, last) = (number(block.address()), number(block.last()));
+        match runs.last_mut() {
+            Some((_, end)) if end.checked_add(1) == Some(first) => *end = last,
+            _ => runs.push((first, last)),
+        }
+    }
+    runs.into_iter()
+        .map(|(first, last)| (Ipv6Addr::from(first), Ipv6Addr::from(last)))
+        .collect()
+}
 
 /// [`BOGONS`] as nftables writes an interval set's elements: a run that is
 /// one prefix as the prefix -- an address alone where it is one -- and any
