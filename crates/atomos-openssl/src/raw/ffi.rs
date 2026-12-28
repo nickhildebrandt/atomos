@@ -45,6 +45,8 @@
 //    `// SAFETY: OS-1: a function OpenSSL calls back, typed as its header
 //    declares it.`
 
+//! atomos's own.
+//!
 //! OpenSSL's C interface as the safe layer calls it: the declarations of
 //! exactly the symbols of `bindings.list`, generated (see the header).
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The `ar` archive, read in one of its two dialects ([`Dialect`]), each
 //! caller naming the one it reads: the common format `deb(5)` has a Debian
 //! package be, as dpkg-deb and GNU `ar` write it, and a static library as

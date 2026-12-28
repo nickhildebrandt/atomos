@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; rewritten for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/seat/touch.rs`; rewritten for atomos.
+//!
 //! The touch instance a client is handed when it asks the seat for one: the
 //! seat never had a touch screen, so the client is ended by
 //! `missing_capability` as it is handed it, and no request of it is ever

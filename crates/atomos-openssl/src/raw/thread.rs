@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! OpenSSL's thread pool: `OSSL_set_max_threads()` of `<openssl/thread.h>`,
 //! OpenSSL 3.2 and later (`CRYPTO_THREAD_run_once(3)`, which documents it).
 //!

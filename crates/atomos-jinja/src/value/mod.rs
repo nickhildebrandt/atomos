@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `value` by Armin Ronacher, under the Apache License
-// 2.0 (ATTRIBUTION.md); changed for atomos: no byte values, and a value's
-// nesting bounded.
 
+//! Follows `minijinja`: `minijinja/src/value/mod.rs`; changed: no byte values,
+//! and a value's nesting bounded.
+//!
 //! What a template computes with: [`Value`], one type for every value Jinja2
 //! has -- none, undefined, truths, integers, floats, text, and objects, which
 //! are the lists, the tables and whatever a caller hands over that behaves

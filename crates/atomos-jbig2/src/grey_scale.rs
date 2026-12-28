@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `gray_scale.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); its SIMD paths replaced by the scalar ones, the
-// planes held to the budget, the fuel of every row and plane, and the
-// code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/gray_scale.rs`; its SIMD paths
+//! replaced by the scalar ones, the planes held to the budget, the fuel of
+//! every row and plane, and the code base's names are atomos's own.
+//!
 //! Grey-scale image decoding (T.88 section 6.5 and Annex C.5): a
 //! halftone region's grey values as bit planes, each a generic region,
 //! Gray-coded from the most significant plane down.

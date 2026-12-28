@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, taken from atomos-init's system calls (decision 0125).
 
+//! atomos's own.
+//!
+//! Taken from atomos-init's system calls (decision 0125).
+//!
 //! The device-mapper's requests, made through its control device
 //! (`/dev/mapper/control`): what PID 1 makes the verified root with.
 //!

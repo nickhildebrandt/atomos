@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::build` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); every list held of the budget before it grows, the
-// work spent per precinct and the precinct's record of the packets read
-// (which replaces the progression's set of packets) are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/build.rs`,
+//! `hayro-jpeg2000/src/j2c/decode.rs`; every list held of the budget before it
+//! grows, the work spent per precinct and the precinct's record of the packets
+//! read (which replaces the progression's set of packets) are atomos's own.
+//!
 //! A tile's structure (T.800 B.5 to B.7): for each component its
 //! decomposition levels, each level's sub-bands, each sub-band's
 //! precincts and each precinct's code-blocks, with the room for every

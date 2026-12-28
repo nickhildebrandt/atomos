@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `file.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the lists held to the budget, the fuel of each segment and the lenient
-// reading as the only one are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/file.rs`; the lists held to the
+//! budget, the fuel of each segment and the lenient reading as the only one are
+//! atomos's own.
+//!
 //! The two organisations of a JBIG2 file (T.88 Annex D.1 and D.2): its
 //! header, then its segments one after another or all headers first.
 

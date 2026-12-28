@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/util.rs`; the searches by
+//! `memchr`'s two-way search alone are atomos's own.
+//!
 //! Searches of a file's bytes for a keyword, forwards and backwards, by
 //! `memchr`'s two-way search: linear in the bytes searched, whatever a
 //! document holds.

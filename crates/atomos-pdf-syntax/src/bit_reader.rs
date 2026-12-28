@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `bit_reader` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the read without indexing and the reduction to what LZW reads are
-// atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/bit_reader.rs`; the read without
+//! indexing and the reduction to what LZW reads are atomos's own.
+//!
 //! A reader of fields of 1 to 32 bits from a byte slice, most significant
 //! bit first, as LZW's codes are packed (ISO 32000-2 section 7.4.4.2).
 

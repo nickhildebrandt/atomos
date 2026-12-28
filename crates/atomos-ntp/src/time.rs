@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/time_types.rs by the ntpd-rs contributors
-// (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/time_types.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! Time as NTP counts it: a moment of the protocol's own era
 //! ([`NtpTimestamp`], seconds since 1900 in 32.32 fixed point), a signed
 //! length between two of them ([`NtpDuration`]), the monotonic clock a

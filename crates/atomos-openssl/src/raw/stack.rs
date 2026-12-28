@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/stack.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! OpenSSL's stack, `STACK_OF(T)`: the list OpenSSL hands certificates,
 //! names and objects over in, as an owner that frees its elements with
 //! itself and a borrowed form for a stack OpenSSL keeps.
