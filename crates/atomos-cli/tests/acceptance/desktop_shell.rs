@@ -91,7 +91,7 @@ pub(crate) fn unit(part: &str) -> String {
 }
 
 /// One property of a unit, as systemd says it.
-fn property(port: u16, root: &Path, unit: &str, name: &str) -> String {
+pub(crate) fn property(port: u16, root: &Path, unit: &str, name: &str) -> String {
     as_root(
         port,
         root,
