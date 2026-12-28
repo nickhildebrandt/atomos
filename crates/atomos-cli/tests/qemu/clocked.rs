@@ -1789,8 +1789,10 @@ fn a_machine_whose_saved_time_is_a_day_ahead_is_raised_to_it_and_stepped_back_on
 }
 
 /// What the time service says as the kernel announces a route made while
-/// servers wait after a failure (`atomos_time::synchronise::routes`).
-const ROUTE_MADE: &str = "atomos-time: a route was made: ";
+/// servers wait after a failure (`atomos_time::synchronise::routes`), as a
+/// console shows it: after its program's name and process's number,
+/// `atomos-time[512]: `, the entry said to journald by its socket.
+const ROUTE_MADE: &str = "]: a route was made: ";
 
 /// What systemd says as the raise of the minimum ran to its end: a pass its
 /// condition let through, not one it skipped.
