@@ -14,8 +14,8 @@
 //! registry ([`crate::realisers`]), and it is asked through it.
 //!
 //! A realiser reaches the composition through one door, its [`View`]:
-//! every read a realiser can make is one method there, and each method is
-//! one [`Read`] of the vocabulary. `Realisers::realise`
+//! every read a realiser can make is a method there, and each method is
+//! one [`Read`] of the vocabulary, recorded as it. `Realisers::realise`
 //! ([`crate::realisers`]) is the one entry a realisation is asked through
 //! -- the engine's executor's (roadmap M15.79) -- and it hands the
 //! realiser a [`Recording`] of the view and
@@ -34,20 +34,22 @@
 //! so that the view is a realiser's one way to read: a crate that does
 //! input or output could not promise that.
 //!
-//! **What a realiser reaches is its epoch** (decision 0275 point 7, REQ-BUILD-728).
-//! A kind's realiser is the function `realise` of the crate's top-level
-//! module `realiser_<kind>` -- `realiser_sysctl`, `realiser_drop_in` --
-//! written against this module's types alone, and its epoch is made of
-//! the code that module reaches (`atomos-epoch`, whose unit is a crate's
-//! top-level module): a comment in the unit realiser moves the unit
-//! realiser's epoch and no other. So this module names no realiser, and
-//! the trait a registry dispatches through, `Realiser`, is
-//! [`crate::realisers`]'s, which no realiser reaches: an `impl` of a trait
-//! of this module would make this module reach every realiser back, and
-//! every realiser every other. The crate's build script refuses a
-//! realiser that reaches another kind's. `atomos-modulekit`,
-//! `atomos-modules` and the engine depend on this crate, and it on none of
-//! them; what a base module decides (§5a) stays in the base module.
+//! **What a realiser reaches is its epoch** (decision 0275 point 7,
+//! REQ-BUILD-728). A kind's realiser is the function `realise` of the
+//! crate's top-level module `realiser_<kind>` -- `realiser_sysctl`,
+//! `realiser_drop_in` -- written against this module's types alone. Where a
+//! kind's realiser refuses a form of its kind when the plan is made, that
+//! module's `makes` says so. Its epoch is made of the code that module
+//! reaches (`atomos-epoch`, whose unit is a crate's top-level module): a
+//! comment in the unit realiser moves the unit realiser's epoch and no
+//! other. So this module names no realiser, and the trait a registry
+//! dispatches through, `Realiser`, is [`crate::realisers`]'s, which no
+//! realiser reaches: an `impl` of a trait of this module would make this
+//! module reach every realiser back, and every realiser every other. The
+//! crate's build script refuses a realiser that reaches another kind's.
+//! `atomos-modulekit`, `atomos-modules` and the engine depend on this
+//! crate, and it on none of them; what a base module decides (§5a) stays in
+//! the base module.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -57,7 +59,7 @@ use atomos_objects::{Aggregate, Line, Name, NormalPath, Object, ProjectPath, Tre
 use crate::declaration::Resource;
 use crate::footprint::{Footprint, Read, Resolved};
 use crate::node::ResourceKind;
-use crate::resource::Mode;
+use crate::resource::{Mode, Owner};
 
 /// What one entry of a patch is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,9 +140,12 @@ pub struct Identifiers {
     pub gid: u32,
 }
 
-/// What a realiser may read of the composition it realises in: one method
-/// for each kind of [`Read`] a computed realisation makes, so that no read
-/// has a second door. The whole tree ([`Read::Tree`]) and a recipe
+/// What a realiser may read of the composition it realises in: each method
+/// one kind of [`Read`] a computed realisation makes, which the
+/// [`Recording`] records as it, so that no read passes unrecorded. A
+/// download's pin is read as its digest ([`View::pin`]) or as the bytes
+/// that digest names ([`View::download`]): one read, [`Read::Pin`], either
+/// way, since the digest decides the bytes. The whole tree ([`Read::Tree`]) and a recipe
 /// output's closure ([`Read::Closure`]) are read by program steps alone,
 /// in their sandbox, never by a realiser here.
 pub trait View {
@@ -171,6 +176,12 @@ pub trait View {
 
     /// The SHA-256 the lock pins a download's bytes to ([`Read::Pin`]).
     fn pin(&mut self, download: &Name) -> Option<[u8; 32]>;
+
+    /// The bytes the lock pins a download to ([`Read::Pin`] again: what
+    /// the pin's digest names, held to it on every read), or none where the
+    /// lock pins none or the bytes the build has are not the pinned ones.
+    /// The same read as [`View::pin`], since the digest decides the bytes.
+    fn download(&mut self, download: &Name) -> Option<Vec<u8>>;
 
     /// The build's `SOURCE_DATE_EPOCH` ([`Read::SourceDate`]).
     fn source_date(&mut self) -> u64;
@@ -216,6 +227,10 @@ impl View for Nothing {
     }
 
     fn pin(&mut self, _: &Name) -> Option<[u8; 32]> {
+        None
+    }
+
+    fn download(&mut self, _: &Name) -> Option<Vec<u8>> {
         None
     }
 
@@ -332,6 +347,11 @@ impl View for Recording<'_> {
         self.inner.pin(download)
     }
 
+    fn download(&mut self, download: &Name) -> Option<Vec<u8>> {
+        self.reads.insert(Read::Pin(download.clone()));
+        self.inner.download(download)
+    }
+
     fn source_date(&mut self) -> u64 {
         self.reads.insert(Read::SourceDate);
         self.inner.source_date()
@@ -381,6 +401,43 @@ pub enum Refusal {
     /// composition has no account for, say.
     #[error("{0}")]
     Unmet(String),
+    /// The kind's realiser makes no resource of this form yet: a file whose
+    /// content is a template, say, which the file's realiser makes once
+    /// roadmap M3.139's rest lands.
+    #[error("the realiser of the kind {} makes no {form}", kind.word())]
+    Form {
+        /// The kind.
+        kind: ResourceKind,
+        /// The form, in words.
+        form: &'static str,
+    },
+}
+
+/// The identifiers of `owner`, read through `view`: `root`'s are 0 by
+/// definition and read nothing; any other account's and group's are the
+/// accounts' owner's, each a read of that one object (decision 0275 point
+/// 2), so that a realisation reads exactly what the footprint derives
+/// ([`crate::Resource::footprint`]).
+///
+/// # Errors
+///
+/// [`Refusal::Unmet`] for an account or a group the composition does not
+/// have.
+pub(crate) fn owned(owner: &Owner, view: &mut dyn View) -> Result<(u32, u32), Refusal> {
+    let uid = if owner.user.text() == "root" {
+        0
+    } else {
+        view.account(&owner.user)
+            .ok_or_else(|| Refusal::Unmet(format!("no account {} owns it", owner.user.text())))?
+            .uid
+    };
+    let gid = if owner.group.text() == "root" {
+        0
+    } else {
+        view.group(&owner.group)
+            .ok_or_else(|| Refusal::Unmet(format!("no group {} owns it", owner.group.text())))?
+    };
+    Ok((uid, gid))
 }
 
 /// Reads as a refusal says them: each as its term, apart by commas.

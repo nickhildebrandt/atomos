@@ -267,8 +267,8 @@ stage of its own (`Pin downloads: <names>`):
   lock list says it was added, as it says a package.
 - **`--locked`** fetches nothing it does not pin for the image: a step whose
   download the lock list does not pin for it, or pins at an address its
-  module no longer asks for, is refused naming the step and the command
-  that pins it; and so is a download pinned for the image that no step of
+  module no longer asks for, is refused naming the step, the lock list's
+  file and the command that pins it; and so is a download pinned for the image that no step of
   it downloads any more.
 - **`atomos lock update`** fetches every download afresh, as a build with no
   pin does, and says which were repinned, added, removed or moved between
@@ -279,6 +279,12 @@ stage of its own (`Pin downloads: <names>`):
   build that keeps the lock list fetches the file again, and one held to
   it is refused, naming the hash it pins. So a lock list kept anew never
   pins, at a reviewed release's address, a file nobody reviewed.
+- **A download a module declares reviewed** (`Reviewed::Sha256`, decision
+  0275 as amended 2026-12-28) is held to its review the same way where it
+  is fetched; a pin of the lock list that names another hash is refused,
+  naming both hashes and the module, before anything is fetched -- by every
+  build, one that keeps the lock list as much as one held to it. A download
+  declared unreviewed takes the lock list's pin.
 
 As the step runs, the module takes the bytes from the build,
 `Build::downloaded(name)` -- only a download its step names. They come

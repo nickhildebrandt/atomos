@@ -5,15 +5,16 @@
 //! asked through, written in a module no realiser reaches.
 //!
 //! A kind's realiser is the function `realise` of the crate's top-level
-//! module `realiser_<kind>`, against [`crate::realise`]'s types alone
-//! ([`crate::realise`] says why). This module holds what dispatches to
-//! them -- [`Realiser`], [`SetRealiser`], [`Registered`], [`Realisers`] --
-//! and the table of their epochs, which the crate's build script works out
-//! of each such module's reach with `atomos-epoch` and SHA-256 (decision
-//! 0007): a realiser that reaches another kind's realiser stops the build,
-//! naming both, so that a change to one kind's realiser moves one epoch --
-//! the content key of every resource of that kind ([`crate::key`]), and of
-//! no other.
+//! module `realiser_<kind>` -- with that module's `makes`, where it refuses
+//! a form of its kind when the plan is made -- against [`crate::realise`]'s
+//! types alone ([`crate::realise`] says why). This module holds what
+//! dispatches to them -- [`Realiser`], [`SetRealiser`], [`Registered`],
+//! [`Realisers`] -- and the table of their epochs, which the crate's build
+//! script works out of each such module's reach with `atomos-epoch` and
+//! SHA-256 (decision 0007): a realiser that reaches another kind's realiser
+//! stops the build, naming both, so that a change to one kind's realiser
+//! moves one epoch -- the content key of every resource of that kind
+//! ([`crate::key`]), and of no other.
 //!
 //! **A kind has one entry** ([`Registered`]), and the entry says how the
 //! kind is realised (decision 0275, amended 2026-12-28): one resource at a
@@ -65,6 +66,18 @@ pub fn realised() -> Vec<&'static str> {
 pub trait Realiser: Sync {
     /// The kind it realises.
     fn kind(&self) -> ResourceKind;
+
+    /// Whether it makes `resource`, one of [`Realiser::kind`], in the form
+    /// it has: asked when the plan is made, before anything is realised,
+    /// so that a resource of a form no realiser makes is refused then. A
+    /// realiser makes every form of its kind unless it says otherwise.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Form`] for a form it does not make.
+    fn makes(&self, _resource: &Resource) -> Result<(), Refusal> {
+        Ok(())
+    }
 
     /// The entries `resource`, one of [`Realiser::kind`], adds to the tree,
     /// reading the composition through `view` alone.
@@ -193,6 +206,65 @@ pub struct Realised {
     pub reads: BTreeSet<Read>,
 }
 
+/// A realiser of this crate, registered for its kind: one match from a
+/// resource of that kind to the functions of its module `realiser_<kind>`,
+/// which reaches no other kind's (each its own epoch, decision 0275 point
+/// 7). It lives here, in the module no realiser reaches, for that reason.
+struct Built(ResourceKind);
+
+/// A resource of a kind this crate realises, as its kind's parameters.
+enum Of<'a> {
+    /// A file.
+    File(&'a crate::resource::File),
+    /// A directory.
+    Directory(&'a crate::resource::Directory),
+    /// A download.
+    Download(&'a crate::resource::Download),
+}
+
+impl Built {
+    /// `resource`'s parameters, where it is of this realiser's kind.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Unrealised`] for a resource of another kind, or of a kind
+    /// no module of this crate realises: each realiser makes its own kind
+    /// alone.
+    fn of_its_kind<'a>(&self, resource: &'a Resource) -> Result<Of<'a>, Refusal> {
+        match resource {
+            Resource::File(file) if self.0 == ResourceKind::File => Ok(Of::File(file)),
+            Resource::Directory(directory) if self.0 == ResourceKind::Directory => {
+                Ok(Of::Directory(directory))
+            }
+            Resource::Download(download) if self.0 == ResourceKind::Download => {
+                Ok(Of::Download(download))
+            }
+            other => Err(Refusal::Unrealised(other.kind())),
+        }
+    }
+}
+
+impl Realiser for Built {
+    fn kind(&self) -> ResourceKind {
+        self.0
+    }
+
+    fn makes(&self, resource: &Resource) -> Result<(), Refusal> {
+        match self.of_its_kind(resource)? {
+            Of::File(file) => crate::realiser_file::makes(file),
+            Of::Directory(_) | Of::Download(_) => Ok(()),
+        }
+    }
+
+    fn realise(&self, resource: &Resource, view: &mut dyn View) -> Result<Patch, Refusal> {
+        match self.of_its_kind(resource)? {
+            Of::File(file) => crate::realiser_file::realise(file, view),
+            Of::Directory(directory) => crate::realiser_directory::realise(directory, view),
+            Of::Download(download) => crate::realiser_download::realise(download, view),
+        }
+    }
+}
+
 impl Realisers {
     /// The realisers `entries`, one a kind.
     ///
@@ -210,25 +282,50 @@ impl Realisers {
         Ok(Self { by_kind })
     }
 
-    /// The realisers this crate holds, one a kind: the kernel's parameters'
-    /// and modules', each a set at a time (roadmap M3.138), the kind of a
-    /// module `realiser_<kind>` whose epoch the build script worked out
-    /// ([`realised`]; a test holds the two lists to each other). A module's
-    /// step realises through these until the engine's executor does
-    /// (roadmap M15.79).
+    /// The realisers this crate holds, one a kind: the file (lines and a
+    /// download's bytes), the directory and the download, each a resource
+    /// at a time (roadmap M3.139 and M3.144, their first parts), and the
+    /// kernel's parameters' and modules', each a set at a time (roadmap
+    /// M3.138) -- each the kind of a module `realiser_<kind>` whose epoch
+    /// the build script worked out ([`realised`]; a test holds the two
+    /// lists to each other). The engine's executor realises through these
+    /// a resource at a time (roadmap M15.79); a module's step realises the
+    /// kernel's sets through them.
     #[must_use]
     pub fn built() -> Self {
+        let one = [
+            ResourceKind::File,
+            ResourceKind::Directory,
+            ResourceKind::Download,
+        ]
+        .into_iter()
+        .map(|kind| Registered::One(Box::new(Built(kind))));
+        let set = [BuiltSet::Sysctl, BuiltSet::KernelModule]
+            .into_iter()
+            .map(|realiser| Registered::Set(Box::new(realiser)));
         Self {
-            by_kind: [BuiltSet::Sysctl, BuiltSet::KernelModule]
-                .into_iter()
-                .map(|realiser| (realiser.kind(), Registered::Set(Box::new(realiser))))
-                .collect(),
+            by_kind: one.chain(set).map(|entry| (entry.kind(), entry)).collect(),
         }
     }
 
     /// The kinds realised, in order.
     pub fn kinds(&self) -> impl Iterator<Item = ResourceKind> + '_ {
         self.by_kind.keys().copied()
+    }
+
+    /// Why [`Realisers::realise`] would not realise `resource`, before
+    /// anything is: no realiser makes its kind, its kind is realised a set
+    /// at a time ([`Refusal::Alone`]), or its kind's realiser makes no
+    /// resource of its form ([`Realiser::makes`]). None for a resource a
+    /// realiser makes alone.
+    #[must_use]
+    pub fn unmade(&self, resource: &Resource) -> Option<Refusal> {
+        let kind = resource.kind();
+        match self.by_kind.get(&kind) {
+            None => Some(Refusal::Unrealised(kind)),
+            Some(Registered::Set(_)) => Some(Refusal::Alone(kind)),
+            Some(Registered::One(realiser)) => realiser.makes(resource).err(),
+        }
     }
 
     /// Realise `resource` through `view`: its kind's realiser, every read
@@ -329,15 +426,77 @@ impl Realisers {
 
 #[cfg(test)]
 mod tests {
-    use super::{BuiltSet, Realisers, Registered, epoch_in, realised};
-    use crate::node::ResourceKind;
+    use atomos_objects::{Line, Name, NormalPath, SysctlKey};
 
-    /// Verifies: REQ-BUILD-728, REQ-RESOURCE-63. Technique: equivalence --
-    /// the registry the crate builds against the realisers' modules its
-    /// build script found. Oracle: decision 0275 point 7 (one kind, one
-    /// realiser, the function `realise` of its module `realiser_<kind>`,
-    /// whose reach is its epoch): every kind the crate realises has its
-    /// module and so its epoch, and every module its entry.
+    use super::{Built, BuiltSet, Realiser, Realisers, Registered, epoch_in, realised};
+    use crate::declaration::Resource;
+    use crate::node::ResourceKind;
+    use crate::realise::Refusal;
+    use crate::resource::{Directory, Mode, Owner, Sysctl};
+
+    /// A directory, root's.
+    fn directory() -> Resource {
+        Resource::Directory(Directory {
+            path: NormalPath::read("/srv/www")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            mode: Mode::new(0o755).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            owner: Owner {
+                user: Name::read("root")
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                group: Name::read("root")
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            },
+            exclusive: false,
+        })
+    }
+
+    /// Verifies: REQ-RESOURCE-39. Technique: boundary -- the crate's
+    /// realiser of one kind handed a resource of another, of a kind none of
+    /// its modules makes and of one another of them makes. Oracle: the
+    /// `Realiser` contract and `Refusal::Unrealised` (a kind no realiser
+    /// makes): each realiser makes its own kind alone, should it be asked
+    /// past `Realisers`, which hands it its own kind alone -- and says so
+    /// when the plan asks, before anything is read.
+    #[test]
+    fn the_crate_s_realiser_makes_its_own_kind_alone() {
+        let sysctl = Resource::Sysctl(Sysctl {
+            key: SysctlKey::read("net.ipv4.ip_forward")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            value: Line::read("1").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        });
+        assert_eq!(
+            Built(ResourceKind::File).makes(&sysctl),
+            Err(Refusal::Unrealised(ResourceKind::Sysctl))
+        );
+        assert_eq!(
+            Built(ResourceKind::File).makes(&directory()),
+            Err(Refusal::Unrealised(ResourceKind::Directory)),
+            "a kind another of the crate's realisers makes"
+        );
+        assert_eq!(
+            Built(ResourceKind::Sysctl).makes(&sysctl),
+            Err(Refusal::Unrealised(ResourceKind::Sysctl)),
+            "a kind the crate realises a set at a time, never a resource at a time"
+        );
+        assert_eq!(
+            Realisers::built().unmade(&sysctl),
+            Some(Refusal::Alone(ResourceKind::Sysctl)),
+            "the registry says so before the plan hands it to a realiser alone"
+        );
+        assert_eq!(
+            Built(ResourceKind::Directory).makes(&directory()),
+            Ok(()),
+            "a kind whose realiser makes every form"
+        );
+        assert_eq!(Built(ResourceKind::Sysctl).kind(), ResourceKind::Sysctl);
+    }
+
+    /// Verifies: REQ-BUILD-728, REQ-RESOURCE-39, REQ-RESOURCE-63. Technique:
+    /// equivalence -- the registry the crate builds against the realisers'
+    /// modules its build script found. Oracle: decision 0275 point 7 (one
+    /// kind, one realiser, the function `realise` of its module
+    /// `realiser_<kind>`, whose reach is its epoch): every kind the crate
+    /// realises has its module and so its epoch, and every module its entry.
     #[test]
     fn the_crate_realises_exactly_the_kinds_whose_realiser_modules_it_has() {
         let mut registered: Vec<&str> =
@@ -346,7 +505,7 @@ mod tests {
         let mut found = realised();
         found.sort_unstable();
         assert_eq!(registered, found);
-        assert_eq!(found, ["kmod", "sysctl"]);
+        assert_eq!(found, ["directory", "download", "file", "kmod", "sysctl"]);
         assert_eq!(
             format!("{:?}", Registered::Set(Box::new(BuiltSet::Sysctl))),
             "Set(Sysctl)"

@@ -33,6 +33,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
+use atomos_composition::resource::Reviewed;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
@@ -106,8 +107,132 @@ pub enum Error {
         /// The SHA-256 of what was fetched.
         sha256: String,
         /// The SHA-256 its module pins.
-        pinned: &'static str,
+        pinned: String,
     },
+    /// The lock list pins a declared download with another SHA-256 than
+    /// the one its module declares reviewed (decision 0275 as amended
+    /// 2026-12-28): refused before anything is fetched, whatever the build
+    /// is told -- `--upgrade` included.
+    #[error(
+        "the lock list pins the download {name} of {module} with the SHA-256 {locked}, where \
+         {module} declares the bytes reviewed as {reviewed}: a build takes no file the review did \
+         not see. The lock list's pin was edited, or is older than the review: drop its entry, \
+         and `atomos lock update` pins the reviewed file"
+    )]
+    Unreviewed {
+        /// The download, by its name.
+        name: String,
+        /// The module that declares it.
+        module: ModuleId,
+        /// The SHA-256 the lock list pins.
+        locked: String,
+        /// The SHA-256 its module declares reviewed.
+        reviewed: String,
+    },
+    /// A declared download, fetched to be pinned, is not the file its
+    /// module declares reviewed (decision 0275 as amended 2026-12-28).
+    #[error(
+        "the download {name} of {module}, at {url}, has the SHA-256 {sha256}, where {module} \
+         declares the bytes reviewed as {reviewed}: the publisher serves another file at that \
+         address than the one reviewed, and a build takes no file the review did not see"
+    )]
+    NotAsReviewed {
+        /// The download, by its name.
+        name: String,
+        /// The module that declares it.
+        module: ModuleId,
+        /// Where it was fetched from.
+        url: String,
+        /// The SHA-256 of what was fetched.
+        sha256: String,
+        /// The SHA-256 its module declares reviewed.
+        reviewed: String,
+    },
+}
+
+/// The most bytes a declared download is read to before the lock pins it:
+/// a declared download (`atomos_composition::resource::Download`) names its
+/// name and address, never a size, so its first fetch -- the one that pins
+/// it -- is bounded by this, and every later one by the size its pin says.
+/// More than four times the largest file a module of atomos's own declares
+/// today, Noto Serif CJK's collection of 57 MB.
+pub const DECLARED_MOST: u64 = 256 << 20;
+
+/// A download a step asks for, as the build resolves it: a legacy step's,
+/// as its module wants it ([`Wanted`]), or one a module declares, by the
+/// name the lock pins it under, its one address and its review (roadmap
+/// M15.79).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked<'a> {
+    /// A legacy step's.
+    Wanted(&'a Wanted),
+    /// A declared action's.
+    Declared(&'a atomos_composition::resource::Download),
+}
+
+impl Asked<'_> {
+    /// Its name, by which the lock pins it.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Wanted(wanted) => wanted.name,
+            Self::Declared(download) => download.name.text(),
+        }
+    }
+
+    /// Whether `url` is an address it may be pinned at.
+    fn admits(&self, url: &str) -> bool {
+        match self {
+            Self::Wanted(wanted) => wanted.admits(url),
+            Self::Declared(download) => url == download.url.text(),
+        }
+    }
+
+    /// Whether `pin` may be taken for it: at an address it admits, and for
+    /// a release its module pins, of that release's SHA-256.
+    fn takes(&self, pin: &Pin) -> bool {
+        match self {
+            Self::Wanted(wanted) => wanted.takes(pin),
+            Self::Declared(_) => self.admits(&pin.url),
+        }
+    }
+
+    /// Whether its address names the month.
+    fn monthly(&self) -> bool {
+        matches!(self, Self::Wanted(wanted) if wanted.monthly())
+    }
+
+    /// The addresses it is fetched from as of `now`, in order.
+    fn addresses(&self, now: SystemTime) -> Vec<String> {
+        match self {
+            Self::Wanted(wanted) if wanted.monthly() => crate::moment::months(now)
+                .iter()
+                .map(|month| wanted.address(month))
+                .collect(),
+            Self::Wanted(wanted) => vec![wanted.template.to_owned()],
+            Self::Declared(download) => vec![download.url.text().to_owned()],
+        }
+    }
+
+    /// The most bytes its first fetch reads.
+    fn most(&self) -> u64 {
+        match self {
+            Self::Wanted(wanted) => wanted.most,
+            Self::Declared(_) => DECLARED_MOST,
+        }
+    }
+
+    /// The SHA-256 of the release its module pins, where it pins one: for
+    /// a declared download, the one it declares reviewed.
+    fn release(&self) -> Option<String> {
+        match self {
+            Self::Wanted(wanted) => wanted.sha256.map(str::to_owned),
+            Self::Declared(download) => match download.reviewed {
+                Reviewed::Sha256(digest) => Some(hex::encode(digest)),
+                Reviewed::Unreviewed => None,
+            },
+        }
+    }
 }
 
 /// What a build gives a step that takes a pinned download, and resolves the
@@ -248,19 +373,19 @@ pub fn resolved(
     now: SystemTime,
 ) -> Result<BTreeMap<String, Pin>, crate::build::Error> {
     let mut pins = BTreeMap::new();
-    for (wanted, planned) in plan.downloads() {
-        let pin = match taken(wanted, planned, locking)? {
+    for (asked, planned) in plan.downloads() {
+        let pin = match taken(asked, planned, locking)? {
             Some(pin) => {
                 tracing::debug!(
                     "the download {}: {}, as the lock list pins it",
-                    wanted.name,
+                    asked.name(),
                     pin.url
                 );
                 pin
             }
-            None => fetched(wanted, planned.module, fetching, now)?,
+            None => fetched(asked, planned.module, fetching, now)?,
         };
-        pins.insert(wanted.name.to_owned(), pin);
+        pins.insert(asked.name().to_owned(), pin);
     }
     Ok(pins)
 }
@@ -270,23 +395,40 @@ pub fn resolved(
 /// want -- and, for a build held to it, pinned for the image. None where
 /// the build fetches it now.
 fn taken(
-    wanted: &Wanted,
+    wanted: Asked<'_>,
     planned: &Planned,
     locking: Option<&Locking>,
-) -> Result<Option<Pin>, Unlocked> {
+) -> Result<Option<Pin>, crate::build::Error> {
     let Some(locking) = locking else {
         return Ok(None);
     };
+    // A declared download's review and the lock's pin must agree, before
+    // anything is fetched (decision 0275 as amended 2026-12-28); a legacy
+    // release its module pins is passed over instead, and fetched again.
+    if let (Asked::Declared(_), Some(reviewed), Some(locked)) = (
+        wanted,
+        wanted.release(),
+        locking.lock.download(wanted.name()),
+    ) && locked.pin.sha256 != reviewed
+    {
+        return Err(Error::Unreviewed {
+            name: wanted.name().to_owned(),
+            module: planned.module,
+            locked: locked.pin.sha256.clone(),
+            reviewed,
+        }
+        .into());
+    }
     let pinned = locking
         .lock
-        .download(wanted.name)
+        .download(wanted.name())
         .filter(|pinned| wanted.takes(&pinned.pin));
     let image = &locking.image;
     match (locking.mode, pinned) {
         (Mode::Kept, pinned) => Ok(pinned.map(|pinned| pinned.pin.clone())),
         (Mode::Held, Some(pinned)) if pinned.images.contains(image) => Ok(Some(pinned.pin.clone())),
         (Mode::Held, pinned) => {
-            let how = match (pinned, locking.lock.download(wanted.name)) {
+            let how = match (pinned, locking.lock.download(wanted.name())) {
                 (Some(pinned), _) => format!(
                     "pins for {} and not for {image}",
                     pinned
@@ -306,15 +448,20 @@ fn taken(
                 ),
                 (None, None) => "does not pin".to_owned(),
             };
+            let kept = locking
+                .at
+                .as_ref()
+                .map_or_else(String::new, |at| format!(" at {}", at.display()));
             Err(Unlocked(format!(
-                "step {:?} of {}{} downloads {}, which the lock list {how}: a build held to it \
-                 (--locked) fetches nothing it does not pin for the image. `atomos build` without \
-                 --locked, or `atomos lock update`, pins it",
+                "step {:?} of {}{} downloads {}, which the lock list{kept} {how}: a build held to \
+                 it (--locked) fetches nothing it does not pin for the image. `atomos build` \
+                 without --locked, or `atomos lock update`, pins it",
                 planned.step.summary,
                 planned.module,
                 crate::plan::declared_as(planned.step.declared.as_ref()),
-                wanted.name
-            )))
+                wanted.name()
+            ))
+            .into())
         }
     }
 }
@@ -331,9 +478,9 @@ fn taken(
 /// longest, so a build that cannot have the file says the fetcher's reason,
 /// never the stage's limit -- save where this month's 404 came only after
 /// more than one request was lost, which the stage does not wait out.
-pub(crate) fn within(wanted: &Wanted) -> Duration {
+pub(crate) fn within(wanted: Asked<'_>) -> Duration {
     let settings = atomos_oci::fetch::Settings::default();
-    let whole = settings.longest(wanted.most);
+    let whole = settings.longest(wanted.most());
     if wanted.monthly() {
         whole
             .saturating_add(settings.unanswered())
@@ -347,30 +494,23 @@ pub(crate) fn within(wanted: &Wanted) -> Duration {
 /// address names the month, this month's, and the month before's where this
 /// month's is not there.
 fn fetched(
-    wanted: &Wanted,
+    wanted: Asked<'_>,
     module: ModuleId,
     fetching: &Fetching<'_>,
     now: SystemTime,
 ) -> Result<Pin, Error> {
-    let addresses = if wanted.monthly() {
-        crate::moment::months(now)
-            .iter()
-            .map(|month| wanted.address(month))
-            .collect()
-    } else {
-        vec![wanted.template.to_owned()]
-    };
+    let addresses = wanted.addresses(now);
     let mut tried = Vec::with_capacity(addresses.len());
     for url in addresses {
-        match (fetching.fetch)(&url, wanted.most) {
+        match (fetching.fetch)(&url, wanted.most()) {
             Ok(bytes) => return kept((wanted, module), fetching.cache, url, &bytes),
             Err(Unfetched::Archive(error)) if error.absent() => {
-                tracing::debug!("the download {}: {url} is not there", wanted.name);
+                tracing::debug!("the download {}: {url} is not there", wanted.name());
                 tried.push(url);
             }
             Err(source) => {
                 return Err(Error::Unfetched {
-                    name: wanted.name.to_owned(),
+                    name: wanted.name().to_owned(),
                     module,
                     url,
                     source,
@@ -379,7 +519,7 @@ fn fetched(
         }
     }
     Err(Error::Unpublished {
-        name: wanted.name.to_owned(),
+        name: wanted.name().to_owned(),
         module,
         tried,
     })
@@ -389,18 +529,18 @@ fn fetched(
 /// than its module takes -- and kept in the blob store by their SHA-256:
 /// never fatal, a download not kept is fetched again when a step needs it.
 fn kept(
-    (wanted, module): (&Wanted, ModuleId),
+    (wanted, module): (Asked<'_>, ModuleId),
     cache: &Cache,
     url: String,
     bytes: &[u8],
 ) -> Result<Pin, Error> {
     let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    if size > wanted.most {
+    if size > wanted.most() {
         return Err(Error::TooLarge {
-            name: wanted.name.to_owned(),
+            name: wanted.name().to_owned(),
             module,
             url,
-            most: wanted.most,
+            most: wanted.most(),
         });
     }
     let pin = Pin {
@@ -408,25 +548,35 @@ fn kept(
         sha256: hex::encode(atomos_cryptography::digest::content(bytes)),
         size,
     };
-    if let Some(pinned) = wanted.sha256.filter(|pinned| *pinned != pin.sha256) {
-        return Err(Error::NotTheRelease {
-            name: wanted.name.to_owned(),
-            module,
-            url: pin.url,
-            sha256: pin.sha256,
-            pinned,
+    if let Some(pinned) = wanted.release().filter(|pinned| *pinned != pin.sha256) {
+        let name = wanted.name().to_owned();
+        return Err(match wanted {
+            Asked::Wanted(_) => Error::NotTheRelease {
+                name,
+                module,
+                url: pin.url,
+                sha256: pin.sha256,
+                pinned,
+            },
+            Asked::Declared(_) => Error::NotAsReviewed {
+                name,
+                module,
+                url: pin.url,
+                sha256: pin.sha256,
+                reviewed: pinned,
+            },
         });
     }
     if let Err(Refusal(why)) = keep(cache, &pin, bytes) {
         tracing::info!(
             "the download {}, {}: not kept, so fetched again when a step needs it: {why}",
-            wanted.name,
+            wanted.name(),
             pin.url
         );
     }
     tracing::info!(
         "the download {}: {}, {size} bytes, SHA-256 {}, fetched and pinned",
-        wanted.name,
+        wanted.name(),
         pin.url,
         pin.sha256
     );
@@ -435,9 +585,89 @@ fn kept(
 
 #[cfg(test)]
 mod tests {
-    use atomos_modulekit::download::Pin;
+    use atomos_composition::resource::{Download, Reviewed};
+    use atomos_modulekit::download::{Pin, Wanted};
+    use atomos_objects::{HttpsUrl, Name};
 
-    use super::held;
+    use super::{Asked, DECLARED_MOST, held};
+
+    /// Verifies: REQ-RESOURCE-39, REQ-CONFIG-722. Technique: partition --
+    /// a declared download unreviewed and reviewed, beside a legacy one of
+    /// each form (monthly, fixed, its release pinned). Oracle: decision
+    /// 0275 as amended 2026-12-28 (a declared download's bytes held to the
+    /// digest the lock pins for that name, and that digest to the review,
+    /// where there is one) and roadmap M3.144: a declared download is had
+    /// at its one address, by any pin there, read to at most
+    /// [`DECLARED_MOST`] before it is pinned, and held to its review as a
+    /// release is; a legacy one as its module wants it.
+    #[test]
+    fn a_declared_download_is_had_at_its_one_address_by_any_pin_there() {
+        let noto = Download {
+            name: Name::read("noto-sans")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            url: HttpsUrl::read("https://example.org/NotoSans.ttf")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            reviewed: Reviewed::Unreviewed,
+        };
+        let declared = Asked::Declared(&noto);
+        let pin = |url: &str, sha256: &str| Pin {
+            url: url.to_owned(),
+            sha256: sha256.to_owned(),
+            size: 1,
+        };
+        assert_eq!(declared.name(), "noto-sans");
+        assert!(declared.admits("https://example.org/NotoSans.ttf"));
+        assert!(!declared.admits("https://example.org/NotoSerif.ttf"));
+        assert!(declared.takes(&pin("https://example.org/NotoSans.ttf", &"a".repeat(64))));
+        assert!(!declared.takes(&pin("https://example.org/other.ttf", &"a".repeat(64))));
+        assert!(!declared.monthly());
+        assert_eq!(
+            declared.addresses(std::time::SystemTime::UNIX_EPOCH),
+            ["https://example.org/NotoSans.ttf"]
+        );
+        assert_eq!(declared.most(), DECLARED_MOST);
+        assert_eq!(declared.release(), None, "unreviewed");
+        let reviewed = Download {
+            reviewed: Reviewed::Sha256([0xab; 32]),
+            ..noto.clone()
+        };
+        assert_eq!(
+            Asked::Declared(&reviewed).release(),
+            Some("ab".repeat(32)),
+            "its review, as the lock's pin names a SHA-256"
+        );
+        let release = "b".repeat(64);
+        let wanted = Wanted {
+            name: "k3s",
+            template: "https://example.org/k3s",
+            most: 7,
+            sha256: Some(Box::leak(release.clone().into_boxed_str())),
+        };
+        let legacy = Asked::Wanted(&wanted);
+        assert_eq!(legacy.name(), "k3s");
+        assert!(legacy.takes(&pin("https://example.org/k3s", &release)));
+        assert!(!legacy.takes(&pin("https://example.org/k3s", &"a".repeat(64))));
+        assert_eq!(legacy.most(), 7);
+        assert_eq!(legacy.release(), Some(release.clone()));
+        assert_eq!(
+            legacy.addresses(std::time::SystemTime::UNIX_EPOCH),
+            ["https://example.org/k3s"]
+        );
+        let monthly = Wanted {
+            template: "https://example.org/{month}.csv",
+            sha256: None,
+            ..wanted
+        };
+        let monthly = Asked::Wanted(&monthly);
+        assert!(monthly.monthly());
+        assert_eq!(
+            monthly.addresses(std::time::SystemTime::UNIX_EPOCH),
+            [
+                "https://example.org/1970-01.csv",
+                "https://example.org/1969-12.csv"
+            ]
+        );
+    }
 
     #[test]
     fn what_a_test_s_sandbox_gives_is_held_to_the_pin() {

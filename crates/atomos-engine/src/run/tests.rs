@@ -525,7 +525,10 @@ fn a_step_of_a_module_with_no_legacy_part_is_refused_and_nothing_runs() {
         &planned,
         (1, 1),
         &mut image,
-        &atomos_modulekit::sources::Sources::new(std::path::PathBuf::new()),
+        (
+            &atomos_modulekit::sources::Sources::new(std::path::PathBuf::new()),
+            &[],
+        ),
         (&answering, None),
         &atomos_modulekit::written::Written::default(),
     )
