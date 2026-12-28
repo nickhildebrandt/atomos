@@ -49,7 +49,7 @@ use crate::lists::questions::{is_question, questions};
 use crate::markdown::read;
 use crate::records::out_of_force;
 use crate::technology_register::{LOOK_DAYS, REGISTER, Row, register};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule over the register in one tree.
 const ID: &str = "C-TECHNOLOGY-1";
@@ -629,6 +629,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Docs,
     reach: Reach::Tree,
     places: &[REGISTER, ROADMAP, QUESTIONS, DECISIONS, MEASUREMENTS],
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {

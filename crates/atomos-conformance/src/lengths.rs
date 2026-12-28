@@ -17,7 +17,7 @@
 
 use crate::listed::Listed;
 use crate::syntax::is_rust;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-LENGTH-1";
@@ -70,6 +70,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[LIST],
     },
     places: PLACES,
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {

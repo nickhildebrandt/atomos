@@ -6,7 +6,7 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                                 the block's commit messages, read with git, the driver's own program: cargo xtask job commit/messages
    2  format/rustfmt            1 core, 0.50 GiB; the release tier runs it
                                 cargo fmt --all -- --check
-   3  lint/rules                1 core, 7.25 GiB; the release tier runs it
+   3  lint/rules                2 cores, 7.25 GiB; the release tier runs it
                                 the repository's rules over the index, the driver's own program: cargo xtask job lint/rules
    4  unsafe/rules              1 core, 2 GiB; the release tier runs it
                                 the repository's rules over the index, the driver's own program: cargo xtask job unsafe/rules

@@ -27,7 +27,7 @@ use std::cmp::Ordering;
 
 use crate::domains::is_crate_manifest;
 use crate::syntax::{self, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// C-FORM-1's stable id (decision 0279, in flight), which CONTRIBUTING writes beside
 /// §5d rule 2.
@@ -448,6 +448,7 @@ pub(crate) const MANIFESTS: Rule = Rule {
     places: PLACES,
     set: Set::Lint,
     reach: Reach::Tree,
+    reads: Reads::Text,
     check: manifests,
     breakers: &[
         Case {
@@ -542,6 +543,7 @@ pub(crate) const ROOTS: Rule = Rule {
     places: PLACES,
     set: Set::Lint,
     reach: Reach::Tree,
+    reads: Reads::Rust,
     check: roots,
     breakers: &[
         Case {

@@ -36,7 +36,7 @@ use atomos_tsv::list;
 use regex::Regex;
 
 use crate::domains::in_crate;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DATA-1";
@@ -375,6 +375,7 @@ pub(crate) const RULE: Rule = Rule {
     // there: a finding rests on another file.
     reach: Reach::Tree,
     places: &["crates/", LISTED],
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {

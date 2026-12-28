@@ -10,7 +10,7 @@
 //! gone is a finding: its row goes with the code.
 
 use crate::listed::Listed;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279), of §10.
 const ID: &str = "C-TEMPORARY-1";
@@ -37,6 +37,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[""],
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {
