@@ -37,7 +37,7 @@ use std::time::Duration;
 
 use atomos_wayland::compositor::{self, Pace};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::Resource as _;
+use atomos_wayland_server::Resource as _;
 
 use super::Desktop;
 

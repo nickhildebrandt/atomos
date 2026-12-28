@@ -24,11 +24,13 @@ use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_v1::{
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_output::{self, WlOutput as ServerOutput};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
+use atomos_wayland_server::DisconnectReason;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Taken,
+};
 use wayland_client::Proxy;
 use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_server::backend::DisconnectReason;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New};
 
 use common::World;
 use common::client::Event;
@@ -122,7 +124,7 @@ fn end_client<S: common::server::Served>(world: &mut World<S>) {
     world
         .handle()
         .backend_handle()
-        .kill_client(world.client.id(), DisconnectReason::ConnectionClosed);
+        .kill_client(&world.client.id(), DisconnectReason::ConnectionClosed);
     let _callback = world.connection.display().sync(&world.queue(), ());
     world.pump();
 }
@@ -267,8 +269,8 @@ impl GlobalDispatch<ServerOutput, Foreign> for Server {
         resource: New<ServerOutput>,
         _global_data: &Foreign,
         data_init: &mut DataInit<'_, Self>,
-    ) {
-        data_init.init(resource, Foreign);
+    ) -> Taken {
+        data_init.init(resource, Foreign).1
     }
 }
 
@@ -635,7 +637,7 @@ fn the_global_is_the_session_lock_manager() {
         .world
         .handle()
         .backend_handle()
-        .global_info(locking.world.server.session_lock.global())
+        .global_info(&locking.world.server.session_lock.global())
         .expect("the global");
     assert_eq!(info.interface.name, "ext_session_lock_manager_v1");
     assert_eq!(info.version, 1);
