@@ -243,7 +243,6 @@ fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<(), Error> {
 /// named or the one in the working directory; a lock confirmed by
 /// `confirming`, `--yes` and the name it was given.
 fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) -> Result<(), Error> {
-    let asking = vault::Asking::new(confirming.0);
     let (act, kind) = match what {
         Devices::Admit {
             act,
@@ -271,8 +270,7 @@ fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) ->
             return register::admit(
                 &project,
                 (&act.machine, &admitting),
-                act.rehearsal.dry_run,
-                &asking,
+                &vault::Performance::of(act.rehearsal, confirming.0),
                 output,
             );
         }
@@ -286,8 +284,8 @@ fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) ->
     register::decide(
         &project,
         (&act.machine, kind),
-        (confirming, act.rehearsal.dry_run),
-        &asking,
+        confirming,
+        &vault::Performance::of(act.rehearsal, confirming.0),
         output,
     )
 }
@@ -347,7 +345,7 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
         } => admin::recovery::confirmed(
             &reading::found(project.project.as_deref())?,
             (name, because),
-            (*rehearsal, &asking),
+            &vault::Performance::of(*rehearsal, yes),
             output,
         ),
         Administrators::Set {
@@ -360,7 +358,7 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             &reading::found(project.project.as_deref())?,
             name,
             (right, standing.external),
-            (*rehearsal, &asking),
+            &vault::Performance::of(*rehearsal, yes),
             output,
         ),
         Administrators::Remove {
