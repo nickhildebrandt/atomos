@@ -22,8 +22,8 @@
 //! - **the room kept** for the kernel and whatever is in neither slice: a
 //!   twentieth of the memory, or [`HEADROOM_LEAST`] or a quarter of it,
 //!   whichever of those is less, if that is more -- and the workload's swap
-//!   whole: what the compressed swap holds of it takes as much of the memory
-//!   as it held, where the workload chose what does not compress;
+//!   whole beside it: what the compressed swap holds of it takes as much of
+//!   the memory as it held, where the workload chose what does not compress;
 //! - **what the image's other slices keep** ([`kept`]): every floor
 //!   (`MemoryMin=`) and protection (`MemoryLow=`) the image declares for a
 //!   top-level slice beside the base and the workload, as its own drop-ins
@@ -33,10 +33,24 @@
 //!   kiosk of 1.25 GiB whose workload filled its bound lost its browser to
 //!   the kernel's killer in 18 boots of 24, and its base stalled for memory
 //!   (measurement 0412);
-//! - **the workload's bound**, `MemoryMax=`: the memory less the floor, the
-//!   room and what the other slices keep, where the kernel kills inside the
-//!   workload and nowhere else -- one rule, which on a machine whose slices
-//!   keep nothing beside the base gives what it gave before;
+//! - **what the machine holds of its own** while it runs ([`Own`]): the
+//!   rest of the machine -- the kernel and what it keeps for itself, systemd
+//!   and every unit no part counts -- and every part of the base that peaks
+//!   while it runs, as the requirements measured them, which the image
+//!   carries ([`OWN_MEMORY_TEXT`]) and this reckons within the machine's
+//!   `MemTotal`. Where it is more than the floor, the room and what the
+//!   other slices keep together, which protect it, it is what the
+//!   workload's bound leaves instead of them: on the flagship router of
+//!   1.25 GiB the floor and the room left 463 MB for all of it, which the
+//!   machine's own measured 679 MB did not fit in, and a workload that
+//!   filled `/tmp` and `/dev/shm` to its bound ran the whole machine out of
+//!   memory -- its pages no process's, so the kernel's killer killed the
+//!   base's resolver and DHCP server once the workload's processes were
+//!   gone (decision 0152 §5, amended 2026-12-27);
+//! - **the workload's bound**, `MemoryMax=`: the memory less the greater of
+//!   what the floor, the room and the other slices keep together and what
+//!   the machine holds of its own, and less the workload's swap whole, where
+//!   the kernel kills inside the workload and nowhere else;
 //! - **and its throttle**, `MemoryHigh=`: a twentieth of the memory below its
 //!   bound, so that a workload filling the memory is reclaimed and slowed
 //!   before anything is killed;
@@ -62,6 +76,12 @@ pub const BASE_MEMORY_TEXT: &str = "usr/lib/atomos/layers/base-memory.conf";
 /// The text of the drop-in over the workload's slice, under the root: its
 /// bounds left for this to fill in.
 pub const WORKLOAD_MEMORY_TEXT: &str = "usr/lib/atomos/layers/workload-memory.conf";
+
+/// What the image carries of what its own services, its system and its
+/// kernel hold of a machine's memory while it runs, under its root: the
+/// layers module writes it from the requirements (`atomos_config::layers::Own`),
+/// a line of words for each number, and comments.
+pub const OWN_MEMORY_TEXT: &str = "usr/lib/atomos/layers/own-memory";
 
 /// Where the base's floor is laid, under the root: a drop-in of this boot
 /// alone (`slot::RUNTIME_UNITS`).
@@ -119,6 +139,132 @@ pub const TASKS_OF_THE_THROTTLE: u64 = 2;
 /// Where the image declares its units and the drop-ins over them, under its
 /// root: the slices' floors and protections [`kept`] reads among them.
 pub const UNITS: &str = "etc/systemd/system";
+
+/// What a machine's own services, its system and its kernel hold of its
+/// memory while it runs, as the image carries it ([`OWN_MEMORY_TEXT`]),
+/// and reckoned within a machine's `MemTotal` here: the rule of
+/// `atomos_config::layers::Own`, which a test holds this to, number for
+/// number and to the byte.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Own {
+    /// What they hold whatever the memory, in bytes.
+    pub held: u64,
+    /// The shares of the installed memory they keep besides: one part in
+    /// the first number, and at least the second, in bytes.
+    pub kept: Vec<(u64, u64)>,
+    /// What they hold besides where the installed memory is more than the
+    /// first number: the second, in bytes.
+    pub above: (u64, u64),
+    /// What the kernel keeps of the installed memory before `MemTotal`: so
+    /// many bytes, so many 2048ths of it, and so many bytes more above
+    /// [`Own::above`]'s first number.
+    pub before: (u64, u64, u64),
+}
+
+impl Own {
+    /// Read from `text`, as the image carries it: `held <bytes>`, `kept
+    /// <parts> <least>` for each share, `above <size> <bytes>` and `before
+    /// <bytes> <parts> <bytes>`, each once but `kept`, and lines empty or
+    /// begun with `#`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unowned`], naming the line that is none of these, or the word
+    /// that is missing.
+    pub fn read(text: &str) -> Result<Self, Unowned> {
+        let (mut held, mut kept, mut above, mut before) = (None, Vec::new(), None, None);
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let mut words = line.split(' ');
+            let word = words.next().unwrap_or_default();
+            let numbers: Option<Vec<u64>> = words.map(|number| number.parse().ok()).collect();
+            let unread = || Unowned::Line(line.to_owned());
+            match (word, numbers.as_deref()) {
+                ("held", Some(&[bytes])) if held.is_none() => held = Some(bytes),
+                ("kept", Some(&[parts, least])) if parts > 0 => kept.push((parts, least)),
+                ("above", Some(&[size, bytes])) if above.is_none() => above = Some((size, bytes)),
+                ("before", Some(&[bytes, parts, bounced])) if before.is_none() && parts < 2048 => {
+                    before = Some((bytes, parts, bounced));
+                }
+                _ => return Err(unread()),
+            }
+        }
+        Ok(Self {
+            held: held.ok_or(Unowned::Missing("held"))?,
+            kept,
+            above: above.ok_or(Unowned::Missing("above"))?,
+            before: before.ok_or(Unowned::Missing("before"))?,
+        })
+    }
+
+    /// The installed memory of a machine whose `MemTotal` is `total` bytes:
+    /// what the kernel keeps before `MemTotal` added back -- of each whole
+    /// 2048 bytes installed it keeps [`Own::before`]'s second number, and of
+    /// the rest, less than 2048, nothing. Where several sizes give the
+    /// `MemTotal`, the one whose own hold the most within it: above
+    /// [`Own::above`]'s size rather than below it, and the least size
+    /// otherwise, as of each byte more installed they hold a share alone.
+    #[must_use]
+    pub fn installed(&self, total: u64) -> u64 {
+        let (bytes, parts, bounced) = self.before;
+        let parts = parts.min(2047);
+        let counted = 2048 - parts;
+        // Each size whose `MemTotal` it is, the least first: `blocks` whole
+        // 2048 bytes and the rest, or, where the rest is less than what the
+        // kernel keeps of a whole one, a whole one fewer and the rest more.
+        let back = |plus: u64| {
+            let whole = total.saturating_add(bytes).saturating_add(plus);
+            let (blocks, rest) = (whole / counted, whole % counted);
+            let installed = blocks.saturating_mul(2048).saturating_add(rest);
+            let fewer = (rest < parts && blocks > 0).then(|| installed - parts);
+            fewer.into_iter().chain([installed])
+        };
+        back(bounced)
+            .find(|installed| *installed > self.above.0)
+            .or_else(|| back(0).next())
+            .unwrap_or(total)
+    }
+
+    /// What they hold of a machine of `installed` bytes: what they hold
+    /// whatever the memory, each share of it, and what they hold above
+    /// [`Own::above`]'s size.
+    #[must_use]
+    pub fn of_installed(&self, installed: u64) -> u64 {
+        let shares = self.kept.iter().fold(0_u64, |sum, &(parts, least)| {
+            sum.saturating_add(least.max(installed.div_ceil(parts.max(1))))
+        });
+        let above = if installed > self.above.0 {
+            self.above.1
+        } else {
+            0
+        };
+        self.held.saturating_add(shares).saturating_add(above)
+    }
+
+    /// What they hold within a `MemTotal` of `total` bytes: what they hold
+    /// of the memory installed, less what the kernel keeps of it before
+    /// `MemTotal`.
+    #[must_use]
+    pub fn within(&self, total: u64) -> u64 {
+        let installed = self.installed(total);
+        self.of_installed(installed)
+            .saturating_sub(installed.saturating_sub(total))
+    }
+}
+
+/// Why what a machine holds of its own could not be read from the image.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unowned {
+    /// A line that is none of the words, or says a word twice.
+    #[error("the line `{0}` says no number of the machine's own")]
+    Line(String),
+    /// A word no line says.
+    #[error("no line says `{0}`")]
+    Missing(&'static str),
+}
 
 /// What the image's top-level slices beside the base and the workload keep
 /// of the memory, a whole percentage of it: for each such slice the greater
@@ -246,6 +392,8 @@ pub struct Memory {
     pub floor: u64,
     /// What the image's other slices keep ([`kept`]).
     pub kept: u64,
+    /// What the machine holds of its own within its memory ([`Own::within`]).
+    pub own: u64,
     /// Where the workload is throttled.
     pub high: u64,
     /// Where the workload is stopped.
@@ -271,12 +419,12 @@ pub enum Unworked {
 
 /// The memory of the layers on a machine whose `/proc/meminfo` says
 /// `meminfo`, whose image's other slices keep `kept` percent of it
-/// ([`kept`]).
+/// ([`kept`]) and whose own hold `own`.
 ///
 /// # Errors
 ///
 /// [`Unworked`]: it says no memory, or more than a byte count holds.
-pub fn memory(meminfo: &str, kept: u8) -> Result<Memory, Unworked> {
+pub fn memory(meminfo: &str, kept: u8, own: &Own) -> Result<Memory, Unworked> {
     let kilobytes = meminfo
         .lines()
         .find_map(|line| line.strip_prefix("MemTotal:"))
@@ -286,30 +434,37 @@ pub fn memory(meminfo: &str, kept: u8) -> Result<Memory, Unworked> {
     let total = kilobytes
         .checked_mul(1024)
         .ok_or(Unworked::Overflow(kilobytes))?;
-    Ok(of(total, kept))
+    Ok(of(total, kept, own.within(total)))
 }
 
 /// The memory of the layers on a machine of `total` bytes, whose image's
-/// other slices keep `kept` percent of it ([`kept`]).
+/// other slices keep `kept` percent of it ([`kept`]) and which holds `own`
+/// bytes of its own within it ([`Own::within`]): the workload's bound what
+/// the memory leaves beside the greater of what the floor, the room and the
+/// other slices keep together and what the machine holds of its own, and
+/// beside the workload's swap -- nothing where they leave nothing, which
+/// the build refuses for every size an image starts on
+/// (`atomos_config::requirements`).
 #[must_use]
-pub fn of(total: u64, kept: u8) -> Memory {
+pub fn of(total: u64, kept: u8, own: u64) -> Memory {
     let quarter = total / 4;
     let floor = (total / FLOOR_PARTS)
         .clamp(FLOOR_LEAST, FLOOR_MOST)
         .min(quarter);
     let swap = total / SWAP_PARTS;
-    let room = (total / HEADROOM_PARTS).max(HEADROOM_LEAST.min(quarter)) + swap;
+    let room = (total / HEADROOM_PARTS).max(HEADROOM_LEAST.min(quarter));
     // A hundredth of the memory at a time, so that no product overflows.
     let kept = total / 100 * u64::from(kept) + total % 100 * u64::from(kept) / 100;
-    let most = total
-        .saturating_sub(floor)
-        .saturating_sub(room)
-        .saturating_sub(kept);
+    // What the floor, the room and the other slices keep are protections of
+    // what the machine holds of its own: the greater of the two is left.
+    let reserve = floor.saturating_add(room).saturating_add(kept).max(own);
+    let most = total.saturating_sub(reserve).saturating_sub(swap);
     let high = most.saturating_sub(total / THROTTLE_PARTS);
     Memory {
         total,
         floor,
         kept,
+        own,
         high,
         most,
         swap,
@@ -360,6 +515,47 @@ impl Memory {
 #[error("{0}= says no value, and no number of the memory's is for it")]
 pub struct Unfilled(pub String);
 
+/// What the image under `root` carries of what the machine holds of its own
+/// ([`OWN_MEMORY_TEXT`]), read.
+///
+/// # Errors
+///
+/// [`Disowned`], naming the file, where it cannot be read or its text says
+/// no number of it ([`Own::read`]).
+pub fn own(root: &std::path::Path) -> Result<Own, Disowned> {
+    let path = root.join(OWN_MEMORY_TEXT);
+    let disowned = |source| Disowned {
+        path: path.display().to_string(),
+        source,
+    };
+    let text = std::fs::read_to_string(&path).map_err(|error| disowned(OwnUnread::File(error)))?;
+    Own::read(&text).map_err(|error| disowned(OwnUnread::Text(error)))
+}
+
+/// Why what the machine holds of its own could not be read from the image,
+/// naming the file.
+#[derive(Debug, thiserror::Error)]
+#[error("{path}")]
+pub struct Disowned {
+    /// Where.
+    pub path: String,
+    /// Why not.
+    #[source]
+    pub source: OwnUnread,
+}
+
+/// Why what the machine holds of its own could not be read: the file, or
+/// its text.
+#[derive(Debug, thiserror::Error)]
+pub enum OwnUnread {
+    /// The file could not be read.
+    #[error(transparent)]
+    File(std::io::Error),
+    /// Its text says no number of it.
+    #[error(transparent)]
+    Text(Unowned),
+}
+
 /// Why the layers' memory could not be laid over the slices, each naming
 /// what it is about.
 #[derive(Debug, thiserror::Error)]
@@ -373,6 +569,9 @@ pub enum Unlaid {
     /// What the image's other slices keep could not be read.
     #[error("what the slices beside the base and the workload keep")]
     Kept(#[source] Unkept),
+    /// What the machine holds of its own could not be read.
+    #[error(transparent)]
+    Own(Disowned),
     /// A drop-in's text the image carries could not be read.
     #[error("{path}")]
     Unread {
@@ -420,7 +619,8 @@ pub fn lay(
     }
     let worked = meminfo.map_err(Unlaid::Meminfo).and_then(|meminfo| {
         let kept = kept(root).map_err(Unlaid::Kept)?;
-        memory(&meminfo, kept).map_err(Unlaid::Unworked)
+        let own = own(root).map_err(Unlaid::Own)?;
+        memory(&meminfo, kept, &own).map_err(Unlaid::Unworked)
     });
     Some(worked.and_then(|memory| {
         // Both filled before either is laid, so that a text that cannot be
@@ -466,10 +666,16 @@ pub fn told(laid: &Result<Memory, Unlaid>) -> (bool, String) {
         Ok(memory) => (
             false,
             format!(
-                "atomos-init: the base keeps {} bytes of memory, the slices beside it {}, and \
-                 the workload is throttled at {} and stopped at {} of {}, and holds at most {} \
-                 tasks\n",
-                memory.floor, memory.kept, memory.high, memory.most, memory.total, memory.tasks
+                "atomos-init: the base keeps {} bytes of memory, the slices beside it {}, the \
+                 machine holds {} of its own, and the workload is throttled at {} and stopped at \
+                 {} of {}, and holds at most {} tasks\n",
+                memory.floor,
+                memory.kept,
+                memory.own,
+                memory.high,
+                memory.most,
+                memory.total,
+                memory.tasks
             ),
         ),
         Err(why) => (
@@ -485,10 +691,24 @@ pub fn told(laid: &Result<Memory, Unlaid>) -> (bool, String) {
 #[cfg(test)]
 mod tests {
     use super::{
-        BASE_MEMORY, BASE_MEMORY_TEXT, FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST, Memory, UNITS,
-        Unfilled, Unkept, Unworked, WORKLOAD_MEMORY, WORKLOAD_MEMORY_TEXT, kept, lay, memory, of,
-        told,
+        BASE_MEMORY, BASE_MEMORY_TEXT, FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST, Memory,
+        OWN_MEMORY_TEXT, Own, UNITS, Unfilled, Unkept, Unowned, Unworked, WORKLOAD_MEMORY,
+        WORKLOAD_MEMORY_TEXT, kept, lay, memory, of, told,
     };
+
+    /// A machine whose own hold nothing beyond the floor and the room: the
+    /// rule as it was before decision 0152's amendment of 2026-12-27, which
+    /// these figures were worked out by.
+    const NOTHING: Own = Own {
+        held: 0,
+        kept: Vec::new(),
+        above: (u64::MAX, 0),
+        before: (0, 0, 0),
+    };
+
+    /// [`NOTHING`] as the image carries it.
+    const NOTHING_TEXT: &str =
+        "# Nothing of its own.\nheld 0\nabove 18446744073709551615 0\nbefore 0 0 0\n";
 
     const GIB: u64 = 1 << 30;
     const MIB: u64 = 1 << 20;
@@ -504,7 +724,7 @@ mod tests {
         for gibibytes in [5_u64, 8, 12, 16, 24, 32, 64, 256] {
             let total = gibibytes * GIB / 4;
             for kept in [0, 38] {
-                let laid = of(total, kept);
+                let laid = of(total, kept, 0);
                 assert_eq!(
                     laid.tasks,
                     laid.high / super::TASKS_OF_THE_THROTTLE / super::PROCESS_COST,
@@ -519,22 +739,102 @@ mod tests {
                 );
             }
         }
-        assert_eq!(of(5 * GIB / 4, 38).tasks, 163);
-        assert_eq!(of(16 * GIB, 38).tasks, 9_586);
-        assert_eq!(of(16 * GIB, 0).tasks, 20_971);
+        assert_eq!(of(5 * GIB / 4, 38, 0).tasks, 163);
+        assert_eq!(of(16 * GIB, 38, 0).tasks, 9_586);
+        assert_eq!(of(16 * GIB, 0, 0).tasks, 20_971);
         // No floor but the one systemd needs to read a bound at all: a
         // machine whose throttle is nothing holds one task there.
-        assert_eq!(of(0, 0).tasks, 1);
-        assert_eq!(of(16 * GIB, 100).tasks, 1);
-        let filled = of(16 * GIB, 0)
+        assert_eq!(of(0, 0, 0).tasks, 1);
+        assert_eq!(of(16 * GIB, 100, 0).tasks, 1);
+        let filled = of(16 * GIB, 0, 0)
             .filled("[Slice]\nTasksMax=\n")
             .expect("filled");
         assert_eq!(filled, "[Slice]\nTasksMax=20971\n");
     }
 
+    /// Verifies: REQ-BOOT-220. Technique: boundary value, at the flagship's
+    /// `MemTotal`. Oracle: the
+    /// rule worked out apart, by hand in Python, for 700 MB held and a 39th
+    /// of the memory: 1,342,064,763 bytes installed, 627,590,162 of its own
+    /// within 1,235,243,008, a bound of 453,247,470 and 682 tasks -- where
+    /// the floor with the room alone left 617,621,504.
+    #[test]
+    fn the_workload_s_bound_leaves_what_the_machine_holds_of_its_own() {
+        let own = Own::read(
+            "# The flagship's, by the build.\n\nheld 700000000\nkept 39 0\n\
+             above 2147483648 148897792\nbefore 83886080 35 67108864\n",
+        )
+        .expect("read");
+        assert_eq!(
+            own,
+            Own {
+                held: 700_000_000,
+                kept: vec![(39, 0)],
+                above: (2 * GIB, 148_897_792),
+                before: (80 * MIB, 35, 64 * MIB),
+            }
+        );
+        let flagship = 1_235_243_008;
+        assert_eq!(own.installed(flagship), 1_342_064_763);
+        assert_eq!(own.within(flagship), 627_590_162);
+        let memory = memory("MemTotal:        1206292 kB\n", 0, &own).expect("worked out");
+        assert_eq!(memory, of(flagship, 0, 627_590_162));
+        assert_eq!(memory.own, 627_590_162);
+        assert_eq!(memory.most, 453_247_470);
+        assert_eq!(memory.tasks, 682);
+        assert_eq!(of(flagship, 0, 0).most, 617_621_504);
+        // Where it holds less than the floor and the room, the rule is as
+        // it was, and nothing held reads as nothing.
+        assert_eq!(
+            of(16 * GIB, 0, own.within(16 * GIB)).most,
+            of(16 * GIB, 0, 0).most
+        );
+        assert_eq!(NOTHING.within(flagship), 0);
+        assert_eq!(Own::read(NOTHING_TEXT), Ok(NOTHING));
+        // Shares summed, a part rounded up and its least kept.
+        let shared = Own {
+            held: 0,
+            kept: vec![(3, 0), (1 << 40, 5)],
+            above: (u64::MAX, 7),
+            before: (0, 0, 0),
+        };
+        assert_eq!(shared.of_installed(10), 4 + 5);
+        assert_eq!(shared.installed(10), 10);
+    }
+
+    /// Verifies: REQ-BOOT-220. Technique: equivalence partitioning of the
+    /// text's lines. Oracle: specification, [`Own::read`]'s words.
+    #[test]
+    fn what_the_machine_holds_of_its_own_is_read_by_its_words_alone() {
+        for (text, unowned) in [
+            ("held 1\nheld 2\n", Unowned::Line("held 2".to_owned())),
+            ("held x\n", Unowned::Line("held x".to_owned())),
+            ("held 1 2\n", Unowned::Line("held 1 2".to_owned())),
+            ("kept 0 5\n", Unowned::Line("kept 0 5".to_owned())),
+            (
+                "before 0 2048 0\n",
+                Unowned::Line("before 0 2048 0".to_owned()),
+            ),
+            (
+                "above 1 2\nabove 1 2\n",
+                Unowned::Line("above 1 2".to_owned()),
+            ),
+            ("spent 1\n", Unowned::Line("spent 1".to_owned())),
+            ("", Unowned::Missing("held")),
+            ("held 1\nbefore 0 0 0\n", Unowned::Missing("above")),
+            ("held 1\nabove 0 0\n", Unowned::Missing("before")),
+        ] {
+            assert_eq!(Own::read(text), Err(unowned), "{text}");
+        }
+        let read = Own::read("  held 1  \nkept 2 3\nkept 4 5\nabove 6 7\nbefore 8 2047 9\n")
+            .expect("read");
+        assert_eq!(read.kept, [(2, 3), (4, 5)]);
+        assert_eq!(read.before, (8, 2047, 9));
+    }
+
     #[test]
     fn a_machine_of_one_gibibyte_keeps_its_least_floor_and_a_quarter_as_room() {
-        let one = of(GIB, 0);
+        let one = of(GIB, 0, 0);
         assert_eq!(one.floor, FLOOR_LEAST);
         assert_eq!(one.swap, GIB / 8);
         assert_eq!(one.most, GIB - FLOOR_LEAST - GIB / 4 - GIB / 8);
@@ -543,28 +843,32 @@ mod tests {
 
     #[test]
     fn the_floor_is_an_eighth_between_its_least_and_its_most() {
-        assert_eq!(of(4 * GIB, 0).floor, 512 * MIB);
-        assert_eq!(of(4 * GIB, 0).most, 4 * GIB - 512 * MIB - GIB - 512 * MIB);
-        assert_eq!(of(16 * GIB, 0).floor, FLOOR_MOST);
-        assert_eq!(of(256 * GIB, 0).floor, FLOOR_MOST);
+        assert_eq!(of(4 * GIB, 0, 0).floor, 512 * MIB);
+        assert_eq!(
+            of(4 * GIB, 0, 0).most,
+            4 * GIB - 512 * MIB - GIB - 512 * MIB
+        );
+        assert_eq!(of(16 * GIB, 0, 0).floor, FLOOR_MOST);
+        assert_eq!(of(256 * GIB, 0, 0).floor, FLOOR_MOST);
         // The room is a twentieth where that is more than a gibibyte.
         assert_eq!(
-            of(256 * GIB, 0).most,
+            of(256 * GIB, 0, 0).most,
             256 * GIB - GIB - 256 * GIB / 20 - 32 * GIB
         );
     }
 
     #[test]
     fn a_machine_too_small_for_the_least_floor_gives_the_base_a_quarter() {
-        let small = of(256 * MIB, 0);
+        let small = of(256 * MIB, 0, 0);
         assert_eq!(small.floor, 64 * MIB);
         assert_eq!(small.most, 256 * MIB - 64 * MIB - 64 * MIB - 32 * MIB);
         assert_eq!(
-            of(0, 0),
+            of(0, 0, 0),
             Memory {
                 total: 0,
                 floor: 0,
                 kept: 0,
+                own: 0,
                 high: 0,
                 most: 0,
                 swap: 0,
@@ -587,7 +891,7 @@ mod tests {
             u64::MAX,
         ] {
             for kept in [0, 38, 100] {
-                let memory = of(total, kept);
+                let memory = of(total, kept, 0);
                 assert!(memory.floor <= total / 4, "{memory:?}");
                 assert!(memory.high <= memory.most, "{memory:?}");
                 assert!(memory.kept <= total, "{memory:?}");
@@ -611,7 +915,7 @@ mod tests {
 
     #[test]
     fn the_drop_ins_are_given_their_numbers_and_nothing_else() {
-        let memory = of(4 * GIB, 0);
+        let memory = of(4 * GIB, 0, 0);
         assert_eq!(
             memory.filled("# The floor.\nMemoryMin=\n"),
             Ok(format!("# The floor.\nMemoryMin={}\n", 512 * MIB))
@@ -644,12 +948,15 @@ mod tests {
     #[test]
     fn the_memory_is_read_from_the_kernel_s_account_or_refused() {
         assert_eq!(
-            memory("MemTotal:        4194304 kB\nMemFree: 1 kB\n", 0),
-            Ok(of(4 * GIB, 0))
+            memory("MemTotal:        4194304 kB\nMemFree: 1 kB\n", 0, &NOTHING),
+            Ok(of(4 * GIB, 0, 0))
         );
-        assert_eq!(memory("MemFree: 1 kB\n", 0), Err(Unworked::Memory));
         assert_eq!(
-            memory(&format!("MemTotal: {} kB\n", u64::MAX), 0),
+            memory("MemFree: 1 kB\n", 0, &NOTHING),
+            Err(Unworked::Memory)
+        );
+        assert_eq!(
+            memory(&format!("MemTotal: {} kB\n", u64::MAX), 0, &NOTHING),
             Err(Unworked::Overflow(u64::MAX))
         );
     }
@@ -662,7 +969,11 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         if let Some((base, workload)) = texts {
-            for (path, text) in [(BASE_MEMORY_TEXT, base), (WORKLOAD_MEMORY_TEXT, workload)] {
+            for (path, text) in [
+                (BASE_MEMORY_TEXT, base),
+                (WORKLOAD_MEMORY_TEXT, workload),
+                (OWN_MEMORY_TEXT, NOTHING_TEXT),
+            ] {
                 let path = root.path().join(path);
                 std::fs::create_dir_all(path.parent().expect("a directory"))
                     .and_then(|()| std::fs::write(&path, text))
@@ -685,7 +996,7 @@ mod tests {
             "MemoryMax=\nMemorySwapMax=\n",
         )));
         let laid = lay(root.path(), Ok(MEMINFO.to_owned())).expect("the image has layers");
-        let memory = of(4 << 30, 0);
+        let memory = of(4 << 30, 0, 0);
         assert_eq!(laid.as_ref().ok(), Some(&memory));
         let read = |path| std::fs::read_to_string(root.path().join(path)).expect("laid");
         assert_eq!(
@@ -701,9 +1012,9 @@ mod tests {
             (
                 false,
                 format!(
-                    "atomos-init: the base keeps {} bytes of memory, the slices beside it {}, \
-                     and the workload is throttled at {} and stopped at {} of {}, and holds at \
-                     most {} tasks\n",
+                    "atomos-init: the base keeps {} bytes of memory, the slices beside it {}, the \
+                     machine holds 0 of its own, and the workload is throttled at {} and stopped \
+                     at {} of {}, and holds at most {} tasks\n",
                     memory.floor, memory.kept, memory.high, memory.most, memory.total, memory.tasks
                 )
             )
@@ -742,7 +1053,16 @@ mod tests {
         )
         .and_then(|()| std::fs::write(blocked.parent().expect("its directory"), ""))
         .expect("blocked");
+        let unowned = root(texts);
+        std::fs::remove_file(unowned.path().join(OWN_MEMORY_TEXT)).expect("removed");
+        let misowned = root(texts);
+        std::fs::write(misowned.path().join(OWN_MEMORY_TEXT), "held 1\nheld 2\n").expect("written");
         for (laid, named) in [
+            (lay(unowned.path(), Ok(MEMINFO.to_owned())), "own-memory: "),
+            (
+                lay(misowned.path(), Ok(MEMINFO.to_owned())),
+                "own-memory: the line `held 2` says no number of the machine's own",
+            ),
             (unread, "/proc/meminfo: "),
             (unworked, "/proc/meminfo says no MemTotal in kB"),
             (
@@ -767,8 +1087,9 @@ mod tests {
             );
             assert!(said.contains(named), "{named}: {said}");
         }
-        // Neither half laid where the other could not be.
-        for machine in [&unfilled, &missing] {
+        // Neither half laid where the other could not be, nor where the
+        // machine's own could not be read.
+        for machine in [&unfilled, &missing, &unowned, &misowned] {
             for path in [BASE_MEMORY, WORKLOAD_MEMORY] {
                 assert!(!machine.path().join(path).exists(), "{path}");
             }
@@ -912,11 +1233,11 @@ mod tests {
     /// apart.
     #[test]
     fn a_kiosk_s_workload_is_bounded_below_what_its_session_and_services_keep() {
-        let kiosk = of(1_235_152_896, 38);
+        let kiosk = of(1_235_152_896, 38, 0);
         assert_eq!(kiosk.kept, 469_358_100);
         assert_eq!(kiosk.most, 617_576_448 - 469_358_100);
         assert_eq!(kiosk.high, kiosk.most - 1_235_152_896 / 20);
-        assert_eq!(of(1_235_152_896, 0).most, 617_576_448);
+        assert_eq!(of(1_235_152_896, 0, 0).most, 617_576_448);
         let image = root(Some(("MemoryMin=\n", "MemoryMax=\nMemoryHigh=\n")));
         declared(
             image.path(),
@@ -926,7 +1247,7 @@ mod tests {
             ],
         );
         let laid = lay(image.path(), Ok(MEMINFO.to_owned())).expect("the image has layers");
-        assert_eq!(laid.as_ref().ok(), Some(&of(4 << 30, 38)));
+        assert_eq!(laid.as_ref().ok(), Some(&of(4 << 30, 38, 0)));
         declared(
             image.path(),
             &[("machine.slice.d/1.conf", "MemoryMin=half\n")],
