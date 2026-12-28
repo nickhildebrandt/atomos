@@ -808,7 +808,8 @@ fn announcements_that_cannot_be_waited_for_end_the_service() {
         failing: true,
         ..Heard::default()
     };
-    let (code, journal) = ran(&mut fake, &mut heard, &mut Told::default(), 5);
+    let mut told = Told::default();
+    let (code, journal) = ran(&mut fake, &mut heard, &mut told, 5);
     assert_eq!(code, 1);
     assert!(
         journal.ends_with(
@@ -817,6 +818,14 @@ fn announcements_that_cannot_be_waited_for_end_the_service() {
              descriptor (os error 9)\n"
         ),
         "{journal}"
+    );
+    // systemd told it stops before its last line, which the process's
+    // journal then says by its stream (decision 0256 §1).
+    let states = told.states();
+    assert_eq!(
+        states.last().map(String::as_str),
+        Some("STOPPING=1"),
+        "{states:?}"
     );
 }
 

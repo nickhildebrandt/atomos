@@ -39,7 +39,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::printd::{
     PRINT_CONNECTION_TURNED_AWAY, PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST,
 };
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_peer::Refusal;
 use atomos_peer::User;
 use atomos_peer::accounts::Accounts;
@@ -311,11 +311,10 @@ pub fn ended(
     journal: &mut dyn atomos_journal::Journal,
     systemd: &mut dyn Supervisor,
 ) -> u8 {
-    match ended {
-        Ok(Ended::Idle) => {
-            systemd.tell("STOPPING=1");
-            0
-        }
+    // Every end tells systemd it stops first: its last line, where it says
+    // one, goes by its stream and keeps its unit (decision 0256 §1).
+    last_words(systemd, || match ended {
+        Ok(Ended::Idle) => 0,
         Ok(Ended::Closed) => {
             journal.say(
                 Priority::Error,
@@ -335,7 +334,7 @@ pub fn ended(
             );
             1
         }
-    }
+    })
 }
 
 /// Each request on `stream` answered for `caller`, until the caller closes
@@ -487,7 +486,11 @@ mod tests {
             ),
             1
         );
-        assert_eq!(told.states().len(), 1, "a failure tells systemd nothing");
+        assert_eq!(
+            told.states(),
+            ["STOPPING=1"; 3],
+            "every end tells systemd it stops, before its line"
+        );
         assert_eq!(journal.said(), ["print-socket-lost", "print-socket-lost"]);
         let lost = journal.of(&PRINT_SOCKET_LOST);
         assert!(

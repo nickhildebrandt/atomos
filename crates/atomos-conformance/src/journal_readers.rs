@@ -96,8 +96,11 @@
 //! outside Rust (a fixture, a shell file); and a program that ends and is
 //! not on the list -- the list is the programs known to say their lines by
 //! datagram and end, atomos-journal's `ending::ENDING`, to which a test
-//! holds [`SHORT_LIVED`]; one that says them by its stream (`keep_the_stream()`)
-//! keeps its unit, as the stream's unit is known when it is opened.
+//! holds [`SHORT_LIVED`]; a program of atomos-journal's says its entries
+//! without fields of their own by its stream from when it tells systemd it
+//! stops, as its last words do (`notify::last_words`, the one way
+//! C-JOURNAL-2 leaves), and keeps their unit, as the stream's unit is known
+//! when it is opened.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;

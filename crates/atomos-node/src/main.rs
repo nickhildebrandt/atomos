@@ -18,6 +18,8 @@
 
 use std::process::ExitCode;
 
+use atomos_journal::notify::{Systemd, last_words};
+
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
@@ -88,22 +90,32 @@ fn usage() -> ExitCode {
 /// laid down where k3s finds them.
 fn cluster_authorities() -> ExitCode {
     use atomos_node::cluster::{DATA, TOKEN, authorities};
-    exit(authorities(
-        std::env::var_os("CREDENTIALS_DIRECTORY").as_deref(),
-        (std::path::Path::new(DATA), std::path::Path::new(TOKEN)),
-        &mut atomos_journal::Process,
-    ))
+    // Its whole work is its last words, as it ends right after: each line
+    // goes by its stream, which keeps its unit (decision 0256 §1); its
+    // journal alone hears the stop, which no service manager waits for.
+    exit(last_words(&mut Systemd::default(), || {
+        authorities(
+            std::env::var_os("CREDENTIALS_DIRECTORY").as_deref(),
+            (std::path::Path::new(DATA), std::path::Path::new(TOKEN)),
+            &mut atomos_journal::Process,
+        )
+    }))
 }
 
 /// How k3s joins, as `told` says: written where k3s reads it.
 fn cluster_join(told: &atomos_node::cluster::Told) -> ExitCode {
     use atomos_node::cluster::{Places, answers, joined};
-    exit(joined(
-        told,
-        &Places::of_a_member(),
-        answers,
-        &mut atomos_journal::Process,
-    ))
+    // Its whole work is its last words, as it ends right after: each line
+    // goes by its stream, which keeps its unit (decision 0256 §1); its
+    // journal alone hears the stop, which no service manager waits for.
+    exit(last_words(&mut Systemd::default(), || {
+        joined(
+            told,
+            &Places::of_a_member(),
+            answers,
+            &mut atomos_journal::Process,
+        )
+    }))
 }
 
 /// The addresses this member's pods send from, of the pods' `range`, as

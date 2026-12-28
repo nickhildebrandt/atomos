@@ -19,24 +19,23 @@ use atomos_exchange_rates::fetch::Fetcher;
 use atomos_exchange_rates::program;
 use atomos_journal::Priority;
 use atomos_journal::message::exchange_rates::EXCHANGE_RATES_STARTED_WRONGLY;
+use atomos_journal::notify::{Systemd, last_words};
 
 /// What the program is asked, where it is asked anything else.
 const USAGE: &str = "usage: atomos-exchange-rates fetch | answer (its units run it: the timer \
                      fetch, the socket answer with a connection on standard input)";
 
 fn main() -> ExitCode {
-    // It ends when its work is done, often right after its last line:
-    // journald learns a datagram's unit from its sender's /proc, which an
-    // ended process no longer has, and a stream's as it is opened (decision
-    // 0256).
-    let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
     let mut journal = atomos_journal::Process;
     let cache = std::env::var_os("CACHE_DIRECTORY").map(PathBuf::from);
-    let status = match arguments.as_slice() {
+    // Its whole work is its last words, as it ends right after: each line
+    // goes by its stream, which keeps its unit (decision 0256 §1); its
+    // journal alone hears the stop, which no service manager waits for.
+    let status = last_words(&mut Systemd::default(), || match arguments.as_slice() {
         [run] if run == "fetch" => {
             program::fetch(cache, &Fetcher::ecb(), jiff::Timestamp::now(), &mut journal)
         }
@@ -50,6 +49,6 @@ fn main() -> ExitCode {
             atomos_journal::say(Priority::Error, &EXCHANGE_RATES_STARTED_WRONGLY, USAGE);
             2
         }
-    };
+    });
     ExitCode::from(status)
 }

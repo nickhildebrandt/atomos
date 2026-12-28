@@ -17,7 +17,10 @@
 //! ([`entry`]); it goes to journald by its native protocol where the
 //! program's standard error is journald's stream, and as `<N>` text on
 //! standard error elsewhere -- a person's terminal, a test -- each line of
-//! the source held to a [`limit`]. Only this crate writes a priority's
+//! the source held to a [`limit`]. An entry without fields of its own goes
+//! by the stream from when the program tells systemd it stops, as its last words do
+//! ([`notify::last_words`]), so that journald keeps its unit though the
+//! program ends at once. Only this crate writes a priority's
 //! digits: a [`Priority`] is a word and a level, never a prefix. A program
 //! not yet converted to the catalogue says its free text as an
 //! [`Entry::unidentified`](entry::Entry::unidentified), which Clippy
@@ -68,6 +71,7 @@ pub mod entry;
 pub mod event;
 pub mod file;
 pub mod identity;
+mod life;
 pub mod limit;
 pub mod message;
 pub mod notify;

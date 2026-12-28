@@ -107,6 +107,71 @@ fn refused(arguments: &[&str]) -> (Option<i32>, String) {
     refused_on(NO_BUS, arguments)
 }
 
+/// `run` to its end with a notification socket of the test's own, as
+/// systemd's: its exit code, its standard error, and every state it told,
+/// in order -- each in the socket's queue by the time the program ended.
+fn ended_telling_systemd(run: Run) -> (Option<i32>, String, Vec<String>) {
+    let directory = tempfile::tempdir().expect("a directory");
+    let notify = directory.path().join("notify");
+    let systemd = UnixDatagram::bind(&notify).expect("the notification socket");
+    let output = run
+        .env("NOTIFY_SOCKET", &notify)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    systemd.set_nonblocking(true).expect("not waiting");
+    let mut told = Vec::new();
+    let mut heard = [0_u8; 64];
+    while let Ok(read) = systemd.recv(&mut heard) {
+        told.push(String::from_utf8_lossy(&heard[..read]).into_owned());
+    }
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+        told,
+    )
+}
+
+/// Requirement: a compositor that ends on its error tells systemd it
+/// stops before its last line, which then goes by its stream and keeps
+/// its unit, though it ends at once (decision 0256 §1). Technique: the
+/// program's errors at its start, of its command line and of its drawing
+/// step, on a notification socket of the test's own. Oracle: what systemd
+/// was told, and the last line.
+#[test]
+fn a_compositor_that_ends_on_its_error_tells_systemd_it_stops_first() {
+    for (arguments, last) in [
+        (
+            &["--fullscreen"][..],
+            format!(
+                "{}unknown argument \"--fullscreen\"",
+                opening(Priority::Error, &COMPOSITOR_FAILED)
+            ),
+        ),
+        (
+            &["--drawing", "/nonexistent/atomos-drawing/drawing.env"][..],
+            format!(
+                "{}/nonexistent/atomos-drawing/drawing.env could not be written",
+                opening(Priority::Error, &COMPOSITOR_DRAWING_NOT_WRITTEN)
+            ),
+        ),
+    ] {
+        let (code, said, told) = ended_telling_systemd(
+            Run::new(PROGRAM)
+                .args(arguments)
+                .env("RUNTIME_DIRECTORY", NO_RUNTIME)
+                .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS),
+        );
+        assert_eq!(code, Some(1), "{arguments:?}: {said}");
+        assert!(
+            said.lines()
+                .last()
+                .is_some_and(|line| line.starts_with(&last)),
+            "{arguments:?}: {said}"
+        );
+        assert_eq!(told, ["STOPPING=1"], "{arguments:?}: {said}");
+    }
+}
+
 #[test]
 fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
     // Decision 0293, rule 2: Valgrind's memcheck answers `seccomp(2)` with
@@ -292,12 +357,12 @@ fn asked_what_the_machine_draws_with_it_writes_one_of_the_two_environments_and_s
     use atomos_compositor::drawing::SOFTWARE;
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("drawing.env");
-    let output = Run::new(PROGRAM)
-        .args([OsStr::new("--drawing"), path.as_os_str()])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let said = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "{said}");
+    let (code, said, told) =
+        ended_telling_systemd(Run::new(PROGRAM).args([OsStr::new("--drawing"), path.as_os_str()]));
+    assert_eq!(code, Some(0), "{said}");
+    // Ready once written; told it stops before its last line, which then
+    // goes by its stream and keeps its unit (decision 0256 §1).
+    assert_eq!(told, ["READY=1", "STOPPING=1"], "{said}");
     let written = std::fs::read_to_string(&path).expect("the environment written");
     let decided = opening(Priority::Info, &COMPOSITOR_DRAWING_DECIDED);
     let line = said

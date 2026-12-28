@@ -48,7 +48,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::ingress::{
     INGRESS_ASKED_WRONGLY, LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD, LEASES_NOT_WATCHED,
 };
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 
 use crate::program::{Asked, Context};
 use crate::xdp::loader;
@@ -242,15 +242,19 @@ pub fn run<T: Table, W: Watch>(
             (until, beat) => until.or(beat),
         };
         if let Err(error) = watch.wait(longest) {
-            journal.say(
-                Priority::Error,
-                &LEASES_NOT_WATCHED,
-                format_args!(
-                    "Kea's leases in {} cannot be watched any longer: {}",
-                    context.kea.display(),
-                    said(&error)
-                ),
-            );
+            // Its last words, after systemd is told it stops: they go by its
+            // stream and keep its unit, though it ends at once (decision 0256 §1).
+            last_words(supervisor, || {
+                journal.say(
+                    Priority::Error,
+                    &LEASES_NOT_WATCHED,
+                    format_args!(
+                        "Kea's leases in {} cannot be watched any longer: {}",
+                        context.kea.display(),
+                        said(&error)
+                    ),
+                );
+            });
             return 1;
         }
         if beat.is_some() {
@@ -677,6 +681,7 @@ mod tests {
 
     #[test]
     fn a_watch_that_fails_ends_the_run() {
+        let mut told = Told::default();
         let (code, journal) = ran(
             &["1:lan=dhcp@192.168.10.0"],
             &mut Stand::default(),
@@ -685,7 +690,7 @@ mod tests {
                     fails: true,
                     ..Asked::default()
                 },
-                &mut Told::default(),
+                &mut told,
             ),
             9,
         );
@@ -694,6 +699,9 @@ mod tests {
         let unwatched = journal.of(&LEASES_NOT_WATCHED);
         assert_eq!(unwatched[0].priority, Priority::Error);
         assert!(unwatched[0].text.ends_with(": no watch"), "{journal:?}");
+        // systemd told it stops before its last line, which the process's
+        // journal then says by its stream (decision 0256 §1).
+        assert_eq!(told.states(), ["READY=1", "STOPPING=1"]);
     }
 
     #[test]
