@@ -412,20 +412,22 @@ fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unenc
     assert!(!carries(SECRET), "the secret crossed the bus unencrypted");
 
     let said = provider.lines.text();
-    // Each caller named by the unit its process runs in.
+    // Each caller named by the unit its process runs in, each item by its
+    // number in its collection, never by its label (CONTRIBUTING §12d).
+    let number = item.rsplit('/').next().expect("the item's number");
     assert!(
         said.contains(&format!(
-            "gave the secret of \"Breaker\" in login to \
+            "gave the secret of item {number} in login to \
              app.slice/app-org.example.Breaker.service as {unique} on the session bus"
         )),
         "{said}"
     );
     assert!(
-        said.contains(
-            "kept the secret of \"Breaker\" in login for \
+        said.contains(&format!(
+            "kept the secret of item {number} in login for \
              app.slice/app-org.example.Breaker.service as connection 1 to the \
              provider's socket"
-        ),
+        )),
         "{said}"
     );
 }
@@ -611,12 +613,11 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
     );
     let fields = read[0].fields().expect("a secret");
     assert_eq!(byte_array(&fields[2]).expect("its value"), SECRET);
-    assert!(
-        provider
-            .lines
-            .text()
-            .contains("serves the person's 1 secrets in 1 collections")
-    );
+    assert!(provider.lines.text().contains(
+        "serves the person's 1 secrets in 1 collections, as org.freedesktop.secrets on the \
+         session bus and on its socket, atomos-secret-service/socket in the person's runtime \
+         directory"
+    ));
 }
 
 #[test]
@@ -1048,6 +1049,12 @@ fn a_connection_is_refused_to_a_stranger_and_an_untold_user() {
     assert_eq!(refusal(Ok(&caller), uid), None);
 }
 
+/// Verifies: REQ-SEC-250. Technique: partition -- a data directory below a
+/// file, a bus not there, a short key, a foreign store, a runtime directory
+/// below a file and the sockets in the way. Oracle: the journal's content
+/// rule (CONTRIBUTING §12d): each is said, the provider's own files by
+/// their roles -- its data or runtime directory, the store's key, the
+/// secrets' store --, never by a path below the person's home.
 #[test]
 fn a_start_that_cannot_be_says_why() {
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
@@ -1063,7 +1070,10 @@ fn a_start_that_cannot_be_says_why() {
         runtime: base.join("run"),
         bus: "unix:path=/nonexistent".to_owned(),
     };
-    assert!(started(&nowhere).contains("could not be made"));
+    assert!(
+        started(&nowhere)
+            .contains("atomos-secret-service: the provider's data directory could not be made: ")
+    );
 
     let unbussed = Places {
         data: base.join("data"),
@@ -1074,7 +1084,10 @@ fn a_start_that_cannot_be_says_why() {
     );
 
     std::fs::write(base.join("data/key"), "short").expect("a short key");
-    assert!(started(&unbussed).contains("key"));
+    assert!(started(&unbussed).contains(
+        "atomos-secret-service: the store's key could not be had: the store's key is 5 bytes \
+         long, not a key's 32\n"
+    ));
     std::fs::remove_file(base.join("data/key")).expect("removed");
 
     std::fs::write(base.join("data/key"), [7_u8; 32]).expect("a key");
@@ -1084,7 +1097,10 @@ fn a_start_that_cannot_be_says_why() {
     )
     .expect("the person's alone");
     std::fs::write(base.join("data").join(FILE), "no store").expect("no store");
-    assert!(started(&unbussed).contains("is no secret store of the provider's"));
+    assert!(started(&unbussed).contains(
+        "atomos-secret-service: the secrets' store could not be opened: the secrets' store is \
+         not of the provider's format\n"
+    ));
     std::fs::remove_file(base.join("data").join(FILE)).expect("removed");
 
     // Each on a bus of its own: the name an earlier start took is the
@@ -1095,7 +1111,11 @@ fn a_start_that_cannot_be_says_why() {
         bus: bus.address().to_owned(),
         ..unbussed.clone()
     };
-    assert!(started(&unrun).contains("could not be made"));
+    assert!(
+        started(&unrun).contains(
+            "atomos-secret-service: the provider's runtime directory could not be made: "
+        )
+    );
     std::fs::create_dir_all(base.join("run").join(SOCKET).join("full")).expect("a directory");
     let bus = Bus::start("secrets");
     let blocked = Places {

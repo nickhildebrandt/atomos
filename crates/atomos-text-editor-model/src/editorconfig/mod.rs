@@ -138,7 +138,10 @@ pub const MAXIMUM_DIRECTORIES: usize = 128;
 /// The longest path of a document, in bytes: Linux's `PATH_MAX`.
 pub const MAXIMUM_PATH_LENGTH: usize = 4096;
 
-/// What a file is not, or a document's path does not allow.
+/// What a file is not, or a document's path does not allow: never by the
+/// document's path or a file's, which are below the person's home and so
+/// their content, which no journal entry holds (CONTRIBUTING §12d) --
+/// the caller handed them in, and knows them.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// The file is longer than [`MAXIMUM_FILE_LENGTH`].
@@ -215,17 +218,11 @@ pub enum Error {
         source: glob::Error,
     },
     /// The document's path is not absolute.
-    #[error("the document's path {} is not absolute", path.display())]
-    NotAbsolute {
-        /// The path.
-        path: PathBuf,
-    },
+    #[error("the document's path is not absolute")]
+    NotAbsolute,
     /// The document's path names a parent directory.
-    #[error("the document's path {} names a parent directory", path.display())]
-    ParentDirectory {
-        /// The path.
-        path: PathBuf,
-    },
+    #[error("the document's path names a parent directory")]
+    ParentDirectory,
     /// The document's path is longer than [`MAXIMUM_PATH_LENGTH`].
     #[error("the document's path is {length} bytes long, longer than the {maximum} a path may be")]
     PathTooLong {
@@ -235,12 +232,12 @@ pub enum Error {
         maximum: usize,
     },
     /// A file handed in is in no directory above the document.
-    #[error("{} is in no directory above {}", file.display(), document.display())]
+    #[error(
+        "EditorConfig file {position} of those handed in is in no directory above the document"
+    )]
     Unrelated {
-        /// The file.
-        file: PathBuf,
-        /// The document.
-        document: PathBuf,
+        /// Its place among the files handed in, from 1.
+        position: usize,
     },
     /// The program cancelled the work.
     #[error("the matching of the document against its EditorConfig files was cancelled")]
@@ -458,7 +455,7 @@ pub fn properties(
 ) -> Result<Properties, Error> {
     checked(document)?;
     let mut applying = Vec::new();
-    for &(path, file) in files {
+    for (index, &(path, file)) in files.iter().enumerate() {
         if applying.len() == MAXIMUM_DIRECTORIES {
             return Err(Error::TooManyFiles {
                 maximum: MAXIMUM_DIRECTORIES,
@@ -475,9 +472,8 @@ pub fn properties(
                     .join("/")
             })
             .filter(|relative| !relative.is_empty())
-            .ok_or_else(|| Error::Unrelated {
-                file: path.to_path_buf(),
-                document: document.to_path_buf(),
+            .ok_or(Error::Unrelated {
+                position: index + 1,
             })?;
         applying.push((relative, file));
         if file.is_root() {
@@ -511,17 +507,13 @@ fn checked(document: &Path) -> Result<(), Error> {
         });
     }
     if !document.is_absolute() {
-        return Err(Error::NotAbsolute {
-            path: document.to_path_buf(),
-        });
+        return Err(Error::NotAbsolute);
     }
     if document
         .components()
         .any(|component| component == Component::ParentDir)
     {
-        return Err(Error::ParentDirectory {
-            path: document.to_path_buf(),
-        });
+        return Err(Error::ParentDirectory);
     }
     Ok(())
 }

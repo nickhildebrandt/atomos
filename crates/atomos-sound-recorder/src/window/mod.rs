@@ -298,7 +298,7 @@ impl Window {
     /// Says a failure: to the journal whole, after `what`, and to the
     /// person as a toast of `message` (the rulebook, R13.2). The one
     /// boundary of the window.
-    pub fn fail(&self, message: Message, what: &str, error: &dyn std::error::Error) {
+    pub fn fail(&self, message: Message, what: &str, error: &(dyn std::error::Error + 'static)) {
         journal::failed(Priority::Error, what, error);
         let toast = adw::Toast::builder()
             .title(translated(message))
