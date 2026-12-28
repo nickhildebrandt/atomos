@@ -632,7 +632,7 @@ fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
     assert_eq!(code, Some(4), "{said}");
     assert_eq!(
         vulnerability_row(&tables, "RUSTSEC-2024-0393"),
-        "warning high low RUSTSEC-2024-0393 cggmp21 no - 0.4.0"
+        "warning high low RUSTSEC-2024-0393 cggmp21 no \u{2014} 0.4.0"
     );
     assert_eq!(
         report_line(&tables, "cggmp21"),
@@ -830,7 +830,7 @@ fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdi
     );
     assert_eq!(
         vulnerability_row(&tables, "CVE-2026-6"),
-        "warning critical medium CVE-2026-6 zfs-linux no - 2.4.6"
+        "warning critical medium CVE-2026-6 zfs-linux no \u{2014} 2.4.6"
     );
     let (code, tables, said) = scan("other.cdx.json");
     assert_eq!(code, Some(3), "{said}");

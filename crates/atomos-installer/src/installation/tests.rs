@@ -202,7 +202,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
     let why = held_by(&declared).expect_err("short");
     assert!(
         why.starts_with("this machine does not carry the image, and nothing has been written: ")
-            && why.contains("memory: 1280 MiB at the minimum, and the machine has 1024 MiB"),
+            && why.contains("memory: 1.3\u{a0}GiB at the minimum, and the machine has 1\u{a0}GiB"),
         "{why}"
     );
     // Enough memory, one processor of the four recommended: held until the
@@ -456,7 +456,7 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
     let why = held_here().expect_err("8 GiB");
     assert!(
         why.starts_with("this machine does not carry the image, and nothing has been written")
-            && why.contains("memory: 16384 MiB at the minimum, and the machine has 8192 MiB")
+            && why.contains("memory: 16\u{a0}GiB at the minimum, and the machine has 8\u{a0}GiB")
             && why.contains("NVMe"),
         "{why}"
     );

@@ -30,6 +30,9 @@ atomos-event-loop = { workspace = true }
 # The ESP's files written whole, and the disk the shared ESP is read and
 # written in place through: the one FAT implementation's (D-20261223-0355).
 atomos-fat = { workspace = true }
+# A count of disks with its noun in its plural, by the one message type
+# (§5d rule 55, the coordinator's R9-2).
+atomos-gettext = { workspace = true }
 # What carries a disk, and the kernel's files of a device: the one
 # definition the installer, the pools and the inventory share (Q-370,
 # decision 0099).
@@ -44,6 +47,9 @@ atomos-mounts = { workspace = true }
 atomos-output = { workspace = true }
 # The rules a pool's name and a member's size are held to.
 atomos-pools-model = { workspace = true }
+# A disk's size and the room an installation needs and has, written for a
+# person by the one writer of a quantity (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The machine's settings, which name its disks by their serials.
 atomos-settings = { workspace = true }
 # A device opened by its descriptor, its sectors and its zeroing (decision

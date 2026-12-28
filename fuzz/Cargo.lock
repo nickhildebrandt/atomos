@@ -230,6 +230,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-gettext",
  "atomos-metrics",
  "atomos-namespace",
  "atomos-setting-lines",
@@ -390,6 +391,7 @@ dependencies = [
  "atomos-lexical-path",
  "atomos-output",
  "atomos-programs",
+ "atomos-quantity-notation",
  "atomos-secret-patterns",
  "atomos-statistics",
  "atomos-synthetic",
@@ -524,6 +526,7 @@ name = "atomos-concordance"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-gettext",
  "atomos-json",
  "serde",
  "thiserror",
@@ -574,6 +577,7 @@ dependencies = [
  "atomos-pppoe",
  "atomos-program-manifest",
  "atomos-programs",
+ "atomos-quantity-notation",
  "atomos-replication",
  "atomos-ruleset",
  "atomos-secret-patterns",
@@ -802,6 +806,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-gettext",
+ "atomos-quantity-notation",
  "hex",
  "png",
  "thiserror",
@@ -891,6 +896,7 @@ dependencies = [
  "atomos-elf",
  "atomos-epoch",
  "atomos-error",
+ "atomos-gettext",
  "atomos-graph",
  "atomos-hardware",
  "atomos-image",
@@ -907,6 +913,7 @@ dependencies = [
  "atomos-oci",
  "atomos-peer",
  "atomos-programs",
+ "atomos-quantity-notation",
  "atomos-recipe",
  "atomos-recipe-runner",
  "atomos-secret",
@@ -1341,6 +1348,7 @@ dependencies = [
  "atomos-pulseaudio",
  "atomos-qemu",
  "atomos-qr",
+ "atomos-quantity-notation",
  "atomos-quic",
  "atomos-realtime",
  "atomos-recipe",
@@ -1481,6 +1489,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-cyclonedx-form",
  "atomos-error",
+ "atomos-gettext",
+ "atomos-quantity-notation",
  "atomos-syscall-process",
  "hex",
  "serde",
@@ -1510,6 +1520,7 @@ dependencies = [
  "atomos-output",
  "atomos-peer",
  "atomos-programs",
+ "atomos-quantity-notation",
  "atomos-secret",
  "atomos-statistics",
  "atomos-syscall",
@@ -1626,6 +1637,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-layer-memory",
+ "atomos-quantity-notation",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -1643,12 +1655,14 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-fat",
+ "atomos-gettext",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",
  "atomos-mounts",
  "atomos-output",
  "atomos-pools-model",
+ "atomos-quantity-notation",
  "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1765,6 +1779,9 @@ dependencies = [
 [[package]]
 name = "atomos-jinja"
 version = "0.1.0"
+dependencies = [
+ "atomos-quantity-notation",
+]
 
 [[package]]
 name = "atomos-journal"
@@ -2328,6 +2345,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-error",
  "atomos-json",
+ "atomos-quantity-notation",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "serde",
@@ -2569,6 +2587,7 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-mounts",
+ "atomos-quantity-notation",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-zfs-model",
@@ -2645,6 +2664,7 @@ dependencies = [
  "atomos-journal",
  "atomos-mdns",
  "atomos-peer",
+ "atomos-quantity-notation",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2726,6 +2746,13 @@ name = "atomos-qr"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "atomos-quantity-notation"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
 ]
 
 [[package]]
@@ -3129,6 +3156,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-peer",
  "atomos-pulseaudio",
+ "atomos-quantity-notation",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -3195,6 +3223,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-json",
  "atomos-output",
+ "atomos-quantity-notation",
  "atomos-terminal-text",
  "jiff",
  "serde",
@@ -3358,6 +3387,7 @@ dependencies = [
  "atomos-pdf-font",
  "atomos-peer",
  "atomos-program-manifest",
+ "atomos-quantity-notation",
  "atomos-secret",
  "atomos-secret-patterns",
  "atomos-serving",
@@ -3572,6 +3602,7 @@ dependencies = [
  "atomos-error",
  "atomos-etcd",
  "atomos-fat",
+ "atomos-gettext",
  "atomos-hardware",
  "atomos-image",
  "atomos-image-names",
@@ -3582,6 +3613,7 @@ dependencies = [
  "atomos-monotonic",
  "atomos-namespace",
  "atomos-peer",
+ "atomos-quantity-notation",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",
@@ -3732,6 +3764,7 @@ dependencies = [
  "atomos-json",
  "atomos-matching",
  "atomos-places",
+ "atomos-quantity-notation",
  "jiff",
  "thiserror",
 ]
@@ -3749,6 +3782,7 @@ dependencies = [
 name = "atomos-yaml"
 version = "0.1.0"
 dependencies = [
+ "atomos-quantity-notation",
  "atomos-text-location",
  "serde",
  "thiserror",

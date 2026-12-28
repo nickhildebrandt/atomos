@@ -51,6 +51,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Error};
 use atomos_output::Output;
+use atomos_quantity_notation::{Memory, Notation, Rounding};
 
 /// What QEMU takes of the host's memory beside the guest's own, for each
 /// machine, with the TPM it runs beside it: its code, the firmware's flash
@@ -272,15 +273,15 @@ impl Plan {
         let why = match self.bound {
             Bound::Every => format!(
                 "they need {} of the {} free and {processors} of the {} processors idle",
-                atomos_output::size(all),
-                atomos_output::size(room.memory),
+                Memory(all).written_rounded(Rounding::Up, &Notation::ENGLISH),
+                Memory(room.memory).written_rounded(Rounding::Down, &Notation::ENGLISH),
                 room.processors.unwrap_or_default()
             ),
             Bound::Memory(more) => format!(
                 "{} at once could need {}, and {} is free",
                 width + 1,
-                atomos_output::size(more),
-                atomos_output::size(room.memory)
+                Memory(more).written_rounded(Rounding::Up, &Notation::ENGLISH),
+                Memory(room.memory).written_rounded(Rounding::Down, &Notation::ENGLISH)
             ),
             Bound::Processors(more) => format!(
                 "{} at once could need {more} processors, and {} of the {} are idle",
@@ -576,12 +577,12 @@ mod tests {
         assert_eq!(
             said(64 * GIB, 64, None),
             "The machines' tests run all at once, the longest first: router, desk and kiosk -- they \
-             need 20.0 GiB of the 64.0 GiB free and 8 of the 64 processors idle"
+             need 20\u{a0}GiB of the 64\u{a0}GiB free and 8 of the 64 processors idle"
         );
         assert_eq!(
             said(18 * GIB, 64, None),
             "The machines' tests run 2 at once, the longest first: router and desk, then kiosk as \
-             one ends -- 3 at once could need 20.0 GiB, and 18.0 GiB is free"
+             one ends -- 3 at once could need 20\u{a0}GiB, and 18\u{a0}GiB is free"
         );
         assert_eq!(
             said(64 * GIB, 7, None),

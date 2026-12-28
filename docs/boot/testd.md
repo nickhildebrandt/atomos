@@ -2710,8 +2710,8 @@ floor	17179869184	256000000000
 ```
 
 The prober reads past it. `atomos test` boots the machine in that memory,
-in whole mebibytes, where it is more than its UKI needs (`--memory` still
-says another), and hands it a blank NVMe disk of exactly those bytes after
+in whole mebibytes, where it is more than its UKI needs (`--memory`, a size
+such as `4GiB`, still says another), and hands it a blank NVMe disk of exactly those bytes after
 every other disk: a sparse file in the run's directory, `<machine>.nvme.raw`,
 answering with the serial number `atomos-test-nvme`, in the first PCI slot
 free, so that no other disk and no card bound to a slot moves. It holds

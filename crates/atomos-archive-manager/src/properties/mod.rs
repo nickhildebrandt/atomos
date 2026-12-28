@@ -14,6 +14,7 @@ use adw::subclass::prelude::*;
 use atomos_archive_manager_model::format;
 use atomos_archive_manager_model::reading::Archive;
 use atomos_journal::message::archive_manager::ARCHIVE_MANAGER_NOT_OPENED;
+use atomos_quantity_notation::{Count, Stored};
 
 use crate::clock;
 
@@ -60,17 +61,18 @@ impl Properties {
         imp.location_row.set_subtitle(&folder.display().to_string());
         imp.date_row.set_subtitle(&modified);
         imp.type_row.set_subtitle(mime);
-        imp.size_row.set_subtitle(&glib::format_size_full(
-            archive.size,
-            glib::FormatSizeFlags::LONG_FORMAT,
-        ));
-        imp.uncompressed_row.set_subtitle(&glib::format_size_full(
-            uncompressed,
-            glib::FormatSizeFlags::LONG_FORMAT,
-        ));
-        imp.ratio_row.set_subtitle(&format!("{ratio:.2}"));
-        imp.count_row
-            .set_subtitle(&archive.listing.file_count().to_string());
+        let notation = atomos_desktop_kit::numbers::notation();
+        imp.size_row
+            .set_subtitle(&Stored(archive.size).exactly(&notation));
+        imp.uncompressed_row
+            .set_subtitle(&Stored(uncompressed).exactly(&notation));
+        imp.ratio_row.set_subtitle(
+            &format!("{ratio:.2}").replace('.', &atomos_desktop_kit::numbers::radix().to_string()),
+        );
+        imp.count_row.set_subtitle(
+            &Count(u64::try_from(archive.listing.file_count()).unwrap_or(u64::MAX))
+                .written(&notation),
+        );
         imp.folder.replace(folder);
         dialog
     }

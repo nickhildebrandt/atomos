@@ -813,10 +813,10 @@ fn outgrown(host: Option<&str>, room: u64, tests: &VecDeque<(Test, u64)>) -> Opt
              gibibytes where it never ran; each runs alone, and a machine larger than the room \
              is refused",
             on(host),
-            room::gibibytes(room),
+            room::had(room),
             tests.len(),
             largest.name,
-            room::gibibytes_above(*needs)
+            room::needed(*needs)
         )
     })
 }
@@ -838,23 +838,23 @@ fn said_room(host: Option<&str>, room: u64, said: room::Said<'_>) -> String {
         room::Said::Shared(group, bound) => format!(
             "the bound of {}, which the run shares with others ({})",
             group.display(),
-            room::gibibytes(bound >> 20)
+            room::had(bound >> 20)
         ),
         room::Said::Host(kept) => format!(
             "the host's memory, {}, less what it keeps beside its guests: {} of data waiting to \
              be written, {} the kernel holds and keeps free, and {} the build's working set; no \
              control group bounds the run tighter",
-            room::gibibytes(kept.total),
-            room::gibibytes(kept.dirty),
-            room::gibibytes(kept.kernel),
-            room::gibibytes(kept.working)
+            room::had(kept.total),
+            room::had(kept.dirty),
+            room::had(kept.kernel),
+            room::had(kept.working)
         ),
     };
     format!(
         "the machines' room on {}: {}, {source}; what the host has free, and what every bounded \
          group has left, is read at every grant",
         on(host),
-        room::gibibytes(room)
+        room::had(room)
     )
 }
 

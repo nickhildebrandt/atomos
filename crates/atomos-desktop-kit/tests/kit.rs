@@ -182,7 +182,6 @@ fn main() -> ExitCode {
             "settings_open_an_installed_schema_and_say_a_missing_one",
             settings_opened,
         ),
-        Test::new("messages_are_translated_in_the_domain", messages),
         Test::new(
             "every_command_s_label_is_set_from_a_label_as_translated",
             labels_set,
@@ -229,6 +228,7 @@ fn main() -> ExitCode {
             compiled_schema,
         ),
     ];
+    tests.extend(translation_tests());
     tests.extend(watchdog_tests());
     tests.extend(decoders::decoders_tests());
     tests.extend(launch_tests());
@@ -238,6 +238,17 @@ fn main() -> ExitCode {
         .data(fixture("help/broken"))
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The tests of an app's messages, translated in its domain.
+fn translation_tests() -> Vec<Test> {
+    vec![
+        Test::new("messages_are_translated_in_the_domain", messages),
+        Test::new(
+            "a_catalogue_whose_plural_rule_does_not_read_counts_in_english_and_says_so_once",
+            unreadable_plural_rule,
+        ),
+    ]
 }
 
 /// The tests of an app's watchdog: what it hears first, that it stops with
@@ -1184,6 +1195,59 @@ fn messages() {
         );
     }
     assert_eq!(translation::text(PROGRAM.domain, "Open"), "Open");
+}
+
+/// Verifies: R9.5. Technique: error guessing -- a catalogue's
+/// `Plural-Forms` mangled. Oracle: glibc's plural-exp.c, which takes the
+/// Germanic rule where the field does not read.
+///
+/// The C library would say "%d Ergebnisse" for one: the counted messages
+/// of a catalogue whose plural rule does not read are English, those
+/// without a plural still translated, and the journal says why once for
+/// the catalogue, at warning, however often a count is said.
+fn unreadable_plural_rule() {
+    const DOMAIN: &str = "atomos-kit-test-unreadable";
+    let under = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let written = tempfile::tempdir_in(under)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let po = written.path().join("unreadable.po");
+    std::fs::write(
+        &po,
+        "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Language: de\\n\"\n\"Plural-Forms: nplurals=2; plural=n x;\\n\"\n\n\
+         msgid \"Open\"\nmsgstr \"Offen\"\n\n\
+         msgid \"%d result\"\nmsgid_plural \"%d results\"\nmsgstr[0] \"%d Ergebnis\"\nmsgstr[1] \"%d Ergebnisse\"\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let german = translations::compiled(&po, DOMAIN, under)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    translation::bind(DOMAIN, german.path())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let results = Message::counted("%d result", "%d results");
+    let read = [
+        translation::text(DOMAIN, "Open"),
+        translation::counted(DOMAIN, &results, 1),
+        translation::counted(DOMAIN, &results, 2),
+        translation::message(DOMAIN, &results),
+    ];
+    translation::bind(PROGRAM.domain, Path::new(program::LOCALE_DIRECTORY))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(read, ["Offen", "%d result", "%d results", "%d result"]);
+    let what = format!(
+        "the plural rule of the catalogue of {DOMAIN} does not read, and its counted messages are said in English"
+    );
+    let entry = journal::awaited(Sought::Failure(&what));
+    assert_eq!(
+        entry.priority,
+        Priority::Warning,
+        "{}",
+        journal::said(&entry)
+    );
+    assert!(
+        entry.text.ends_with("does not read at byte 2"),
+        "{}",
+        journal::said(&entry)
+    );
+    assert_eq!(journal::count(Sought::Failure(&what)), 1, "said once");
 }
 
 fn refused_domain() {

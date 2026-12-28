@@ -87,10 +87,12 @@ pub const UNSAVED: Message = Message::new("The scanned document has not been sav
 pub const DPI_DEFAULT: Message = Message::new("%d dpi (default)");
 /// The lowest resolution's label.
 pub const DPI_DRAFT: Message = Message::new("%d dpi (draft)");
-/// The highest resolution's label.
+/// The highest resolution's label. Any other resolution is written by
+/// the one writer of a resolution (§5d rule 55).
 pub const DPI_HIGH: Message = Message::new("%d dpi (high resolution)");
-/// Any other resolution's label.
-pub const DPI: Message = Message::new("%d dpi");
+/// The paper size of none, the whole of what the scanner scans; every
+/// other is the catalogue's (§5d rule 55).
+pub const PAPER_AUTOMATIC: Message = Message::new("Automatic");
 /// The compression scale's smallest end.
 pub const MINIMUM_SIZE: Message = Message::new("Minimum size");
 /// Its largest end.
@@ -210,7 +212,7 @@ pub fn all() -> Vec<Message> {
         DPI_DEFAULT,
         DPI_DRAFT,
         DPI_HIGH,
-        DPI,
+        PAPER_AUTOMATIC,
         MINIMUM_SIZE,
         FULL_DETAIL,
         REORDER_TITLE,
@@ -271,9 +273,7 @@ pub fn note(message: Message) -> Option<&'static str> {
         DPI_DEFAULT => Some("Preferences dialog: Label for default resolution in resolution list"),
         DPI_DRAFT => Some("Preferences dialog: Label for minimum resolution in resolution list"),
         DPI_HIGH => Some("Preferences dialog: Label for maximum resolution in resolution list"),
-        DPI => Some(
-            "Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)",
-        ),
+        PAPER_AUTOMATIC => Some("Combo box value for automatic paper size"),
         REPLACE_HEADING => Some("Translators: %s is the name of the file that would be replaced."),
         CONFIRM_BODY => Some(
             "Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.",

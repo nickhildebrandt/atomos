@@ -180,25 +180,11 @@ fn named(directory: &Path, extension: &str, numbered: bool) -> Result<usize, Err
         .count())
 }
 
-/// `number` as a page writes it: its thousands set apart by commas, as
-/// British English does.
-pub(super) fn grouped(number: usize) -> String {
-    let digits = number.to_string();
-    let mut said = String::with_capacity(digits.len() + digits.len() / 3);
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            said.push(',');
-        }
-        said.push(digit);
-    }
-    said
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use super::{Facts, counted, grouped};
+    use super::{Facts, counted};
     use crate::site::Error;
 
     /// `contents` written at `path` beneath `root`, its directories made.
@@ -331,18 +317,5 @@ mod tests {
                 ..
             })
         ));
-    }
-
-    #[test]
-    fn a_number_is_said_with_its_thousands_apart() {
-        for (number, said) in [
-            (0, "0"),
-            (999, "999"),
-            (1_000, "1,000"),
-            (761_898, "761,898"),
-            (1_234_567, "1,234,567"),
-        ] {
-            assert_eq!(grouped(number), said);
-        }
     }
 }

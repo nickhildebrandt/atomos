@@ -47,6 +47,7 @@ use atomos_files_model::versions::{self, Error, Kind, Unkept, Version, Versions}
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_journal::message::files::FILES_BACKUP_KEEPING_NOT_READ;
+use atomos_quantity_notation::Stored;
 
 use crate::format;
 use crate::messages::{self, counted, filled, translated};
@@ -253,7 +254,7 @@ impl VersionsDialog {
                 filled(messages::KEPT_AT, &[&time]),
                 format!(
                     "{} \u{b7} {}",
-                    glib::format_size(bytes),
+                    Stored(bytes).written(&atomos_desktop_kit::numbers::notation()),
                     filled(messages::CHANGED, &[&format::date(version.modified)])
                 ),
             ),

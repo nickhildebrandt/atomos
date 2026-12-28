@@ -65,7 +65,7 @@ use timeline::Timed;
 
 pub use diagnostic::{Diagnostic, Excerpt, Verbatim};
 pub use kept::Kept;
-pub use look::{Look, duration, size, span};
+pub use look::{Look, duration, span};
 pub use outcome::{Concluded, Ended, Outcome, StepOutcome};
 pub use route::{Route, Timing};
 pub use summary::{Summary, Table};
@@ -1170,6 +1170,24 @@ mod tests {
         assert_eq!(
             lines[6],
             inside(&format!("{}after", " ".repeat(15)), 44),
+            "{framed}"
+        );
+    }
+
+    #[test]
+    fn a_number_stays_on_the_line_of_its_unit_where_a_cell_wraps() {
+        let mut summary = Summary::new("Cache");
+        // "3.2" would end the first line, were the space before "GB" one
+        // to break at.
+        summary.row(["Holds", "kept, used lately 3.2\u{a0}GB"]);
+        let framed = summary.framed(crate::look::Look::new(false), 32);
+        let lines: Vec<&str> = framed.lines().collect();
+        assert_eq!(
+            lines[1..3],
+            [
+                inside("Holds  kept, used lately", 32),
+                inside("       3.2\u{a0}GB", 32),
+            ],
             "{framed}"
         );
     }

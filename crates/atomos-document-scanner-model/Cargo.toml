@@ -32,6 +32,10 @@ atomos-archive-methods = { workspace = true }
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
+# The one catalogue of paper sizes a crop is named and sized by, keyed by
+# PWG 5101.1's names (§5d rule 55): toolkit-free, so the model stays free
+# of GTK.
+atomos-quantity-notation = { workspace = true }
 # A PDF's identifier written in hexadecimal (§5d rule 28).
 hex = { workspace = true }
 # A scanned PNG decoded, and a page saved as PNG: the memory-safe decoder

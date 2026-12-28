@@ -44,6 +44,7 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::Path;
 
 use anyhow::{Context as _, Error, anyhow};
+use atomos_quantity_notation::{Memory, Notation, Rounding};
 use atomos_syscall_process::processor_time::{self, Machine};
 
 /// Where the kernel says what time the processors spent.
@@ -251,7 +252,7 @@ pub(super) fn said(room: Room, need: Need, (at_once, worlds): (NonZeroUsize, usi
         |memory| {
             format!(
                 "the host has {} available and {processors}",
-                atomos_output::size(memory)
+                Memory(memory).written_rounded(Rounding::Down, &Notation::ENGLISH)
             )
         },
     );
@@ -259,7 +260,7 @@ pub(super) fn said(room: Room, need: Need, (at_once, worlds): (NonZeroUsize, usi
         "{worlds} world{} of tests of steps, {at_once} at once at the most: {host}, and each \
          needs {} and {} processor{}{}",
         plural(u64::try_from(worlds).unwrap_or(u64::MAX)),
-        atomos_output::size(need.memory),
+        Memory(need.memory).written_rounded(Rounding::Up, &Notation::ENGLISH),
         need.processors,
         plural(need.processors),
         if room.memory.is_none() {
@@ -732,8 +733,8 @@ mod tests {
         let eight = NonZeroUsize::new(8).expect("eight");
         assert_eq!(
             said(busy, world(2496, 2), (eight, 8)),
-            "8 worlds of tests of steps, 8 at once at the most: the host has 220.0 GiB available \
-             and 40 of its 64 processors to spare for them, and each needs 4.0 GiB and 3 \
+            "8 worlds of tests of steps, 8 at once at the most: the host has 220\u{a0}GiB available \
+             and 40 of its 64 processors to spare for them, and each needs 4\u{a0}GiB and 3 \
              processors"
         );
         assert_eq!(
@@ -746,13 +747,13 @@ mod tests {
                 (eight, 8)
             ),
             "8 worlds of tests of steps, 8 at once at the most: the host has 40 of its 64 \
-             processors to spare for them, and each needs 4.0 GiB and 3 processors, its memory \
+             processors to spare for them, and each needs 4\u{a0}GiB and 3 processors, its memory \
              reserved at the run's broker as it boots"
         );
         assert_eq!(
             said(room(GIB, 1), Need::of([]), (NonZeroUsize::MIN, 1)),
-            "1 world of tests of steps, 1 at once at the most: the host has 1.0 GiB available and \
-             1 of its 1 processor to spare for them, and each needs 0 B and 0 processors"
+            "1 world of tests of steps, 1 at once at the most: the host has 1\u{a0}GiB available and \
+             1 of its 1 processor to spare for them, and each needs 0\u{a0}B and 0 processors"
         );
     }
 }

@@ -60,11 +60,30 @@ impl Message {
             _ => self.identifier,
         }
     }
+
+    /// The English form for `count` with its one placeholder filled with
+    /// the count: "1 disk", "3 disks" -- the command line's counted word,
+    /// one message per word (CONTRIBUTING §5d rule 55, coretech-r9 R9-2,
+    /// coretech-r16), where a program that translates asks its
+    /// [`Translation`](crate::Translation) for the form instead.
+    #[must_use]
+    pub fn english_counted(self, count: u64) -> String {
+        crate::filled(self.english(Some(count)), &[count.to_string()])
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::Message;
+
+    #[test]
+    fn a_counted_word_is_written_in_the_english_form_of_its_count() {
+        let disks = Message::counted("%s disk", "%s disks");
+        assert_eq!(disks.english_counted(1), "1 disk");
+        assert_eq!(disks.english_counted(0), "0 disks");
+        assert_eq!(disks.english_counted(3), "3 disks");
+        assert_eq!(Message::new("%s left").english_counted(2), "2 left");
+    }
 
     #[test]
     fn each_constructor_says_what_it_names() {

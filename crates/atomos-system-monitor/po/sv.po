@@ -46,21 +46,6 @@ msgstr "_Uppdateringsintervall i sekunder"
 msgid "_Chart Data Points"
 msgstr "_Datapunkter i diagram"
 
-msgid "Memory and Swap"
-msgstr "Minne och växlingsutrymme"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Visa minne och växlingsutrymme i IEC"
-
-msgid "Network"
-msgstr "Nätverk"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Visa nätverkshastighet i bitar"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Visa nätverks_totaler i bitar"
-
 msgid "Processes"
 msgstr "Processer"
 
@@ -72,9 +57,6 @@ msgstr "Varna innan processer avslutas eller _tvångsstoppas"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Dela processoranvändning med processorantal"
-
-msgid "Show Memory in IEC"
-msgstr "Visa minne i IEC"
 
 msgid "File Systems"
 msgstr "Filsystem"
@@ -167,8 +149,14 @@ msgstr "_Avsluta process"
 msgid "More Actions"
 msgstr "Fler åtgärder"
 
+msgid "Memory and Swap"
+msgstr "Minne och växlingsutrymme"
+
 msgid "Swap"
 msgstr "Växlingsutrymme"
+
+msgid "Network"
+msgstr "Nätverk"
 
 msgid "Receiving"
 msgstr "Mottaget"
@@ -652,10 +640,6 @@ msgstr "Objekt"
 msgid "CPU%d"
 msgstr "Processor%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Cache %s"
@@ -664,9 +648,9 @@ msgid "not available"
 msgstr "inte tillgänglig"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%1$s (%2$s %%) av %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr "%1$s (%2$s) av %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -821,13 +805,6 @@ msgstr "Solaris-läge för procentandel för processor"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Om TRUE (sant) kommer systemövervakaren att köra i ”Solaris-läge” där processoranvändningen för en process delas med det totala antalet processorer. Annars kommer det att köra i ”Irix-läge”."
 
-msgid "Show memory in IEC"
-msgstr "Visa minne i IEC"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Huruvida processernas minne skrivs i binära enheter (KiB, MiB, GiB) i stället för decimala (kB, MB, GB)."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Aktivera/Inaktivera mjuk uppdatering"
 
@@ -888,33 +865,12 @@ msgstr "Visa CPU-diagram som ett staplat ytdiagram"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Om TRUE (sant) visar systemövervakaren processordiagrammet som ett staplat ytdiagram i stället för ett linjediagram."
 
-msgid "Show memory and swap in IEC"
-msgstr "Visa minne och växlingsutrymme i IEC"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Huruvida sidan Resurser skriver minne och växlingsutrymme i binära enheter (KiB, MiB, GiB) i stället för decimala (kB, MB, GB)."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Visa minne i logaritmisk skala"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "Huruvida minnes- och växlingsutrymmesdiagrammet ritas med logaritmisk skala, så att en liten användning syns bredvid en stor helhet."
-
-msgid "Show network traffic in bits"
-msgstr "Visa nätverkstrafik i bitar"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "Huruvida nätverkets hastigheter skrivs i bitar per sekund i stället för byte."
-
-msgid "Show network totals in bits"
-msgstr "Visa nätverkstotaler i bitar"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "Huruvida nätverkets totaler för mottaget och sänt skrivs i bitar i stället för byte."
 
 msgid "CPU colors"
 msgstr "Processorfärger"

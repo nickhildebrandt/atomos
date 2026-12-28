@@ -161,9 +161,11 @@
                   <class name="property"/>
                 </style>
                 <binding name="subtitle">
-                  <lookup name="n-lines" type="AtomosTextEditorStatistics">
-                    <lookup name="statistics">properties</lookup>
-                  </lookup>
+                  <closure type="gchararray" function="counted">
+                    <lookup name="n-lines" type="AtomosTextEditorStatistics">
+                      <lookup name="statistics">properties</lookup>
+                    </lookup>
+                  </closure>
                 </binding>
               </object>
             </child>
@@ -174,9 +176,11 @@
                   <class name="property"/>
                 </style>
                 <binding name="subtitle">
-                  <lookup name="n-words" type="AtomosTextEditorStatistics">
-                    <lookup name="statistics">properties</lookup>
-                  </lookup>
+                  <closure type="gchararray" function="counted">
+                    <lookup name="n-words" type="AtomosTextEditorStatistics">
+                      <lookup name="statistics">properties</lookup>
+                    </lookup>
+                  </closure>
                 </binding>
               </object>
             </child>
@@ -187,9 +191,11 @@
                   <class name="property"/>
                 </style>
                 <binding name="subtitle">
-                  <lookup name="n-printable" type="AtomosTextEditorStatistics">
-                    <lookup name="statistics">properties</lookup>
-                  </lookup>
+                  <closure type="gchararray" function="counted">
+                    <lookup name="n-printable" type="AtomosTextEditorStatistics">
+                      <lookup name="statistics">properties</lookup>
+                    </lookup>
+                  </closure>
                 </binding>
               </object>
             </child>
@@ -200,9 +206,11 @@
                   <class name="property"/>
                 </style>
                 <binding name="subtitle">
-                  <lookup name="n-chars" type="AtomosTextEditorStatistics">
-                    <lookup name="statistics">properties</lookup>
-                  </lookup>
+                  <closure type="gchararray" function="counted">
+                    <lookup name="n-chars" type="AtomosTextEditorStatistics">
+                      <lookup name="statistics">properties</lookup>
+                    </lookup>
+                  </closure>
                 </binding>
               </object>
             </child>

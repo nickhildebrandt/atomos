@@ -191,6 +191,9 @@ atomos-program-manifest = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The bound of a file's substituted text said in the one writer's binary
+# units (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The fencing token of a replicated volume and its one reader, which a
 # copy's list of the backup's endpoint carries for each snapshot, and the
 # decisions a list read here is handed to -- whom a copy and the hub pull

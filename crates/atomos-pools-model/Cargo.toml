@@ -28,6 +28,9 @@ atomos-journal = { workspace = true }
 # where a write is refused as on a read-only file system: whether it names
 # atomos's directory on the ESP otherwise than the unit's place.
 atomos-mounts = { workspace = true }
+# The ARC's most and the machine's memory said in the journal by the one
+# writer of a quantity for a person, in binary units (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The memory the kernel counts, which the ARC's most is a share of, by
 # sysinfo(2): ProcSubset=pid shows the ARC's unit no /proc/meminfo.
 atomos-syscall = { workspace = true }

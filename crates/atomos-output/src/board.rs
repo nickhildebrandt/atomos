@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use atomos_quantity_notation::{Notation, Stored};
+
 use crate::look::{self, Look};
 
 /// How often the indicator and the times move.
@@ -273,9 +275,11 @@ fn rendered(look: Look, line: &Line, spinner: &str, width: usize) -> String {
         } => {
             let took = look::duration(since.elapsed());
             let right = match bytes {
-                Some((done, total)) => {
-                    format!("{} of {}  {took}", look::size(*done), look::size(*total))
-                }
+                Some((done, total)) => format!(
+                    "{} of {}  {took}",
+                    Stored(*done).written(&Notation::ENGLISH),
+                    Stored(*total).written(&Notation::ENGLISH)
+                ),
                 None => took,
             };
             let start = format!(" {spinner} {place} ");
@@ -481,7 +485,7 @@ pub(crate) mod tests {
             }
         });
         assert!(
-            seen(&kept)[0].contains("12.3 MiB of 40.1 MiB"),
+            seen(&kept)[0].contains("12.9\u{a0}MB of 42\u{a0}MB"),
             "{:?}",
             seen(&kept)
         );

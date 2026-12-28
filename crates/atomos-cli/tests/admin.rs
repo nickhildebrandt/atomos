@@ -1189,7 +1189,7 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
     assert!(
         ok && said.contains("the recovery key")
             && said.contains("vouched for by ada")
-            && said.contains("used 0 time(s)"),
+            && said.contains("used 0 times"),
         "{said}"
     );
 }
@@ -1392,7 +1392,7 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
     let (ok, said) = run_as(&at, &bert, &["admin", "list"], &[]);
     assert!(
         ok && said.contains("admitted by the recovery key")
-            && said.contains("used 1 time(s), 1 not confirmed"),
+            && said.contains("used 1 time, 1 not confirmed"),
         "{said}"
     );
     confirmed_only_by_another(&at, &bert);

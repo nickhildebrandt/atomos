@@ -1157,8 +1157,8 @@ fn a_host_too_small_for_a_test_is_named_once_as_the_run_starts() {
             &tests(&[("a", 4096), ("plane", room + 1), ("b", room)])
         ),
         Some(
-            "the run's room on laptop, 20.0 GiB, is too small for 1 of its 3 test(s): the \
-             largest, plane, is estimated at 20.1 GiB -- the most it held or reserved at once \
+            "the run's room on laptop, 20\u{a0}GiB, is too small for 1 of its 3 test(s): the \
+             largest, plane, is estimated at 20.1\u{a0}GiB -- the most it held or reserved at once \
              in its last runs, ten gibibytes where it never ran; each runs alone, and a \
              machine larger than the room is refused"
                 .to_owned()
@@ -1175,8 +1175,8 @@ fn a_host_too_small_for_a_test_is_named_once_as_the_run_starts() {
             ])
         ),
         Some(
-            "the run's room on this host, 20.0 GiB, is too small for 3 of its 3 test(s): the \
-             largest, plane, is estimated at 33.0 GiB -- the most it held or reserved at once \
+            "the run's room on this host, 20\u{a0}GiB, is too small for 3 of its 3 test(s): the \
+             largest, plane, is estimated at 33\u{a0}GiB -- the most it held or reserved at once \
              in its last runs, ten gibibytes where it never ran; each runs alone, and a \
              machine larger than the room is refused"
                 .to_owned()
@@ -1203,9 +1203,10 @@ fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
     };
     assert_eq!(
         super::said_room(Some("atomos-build24"), kept.room(), Said::Host(kept)),
-        "the machines' room on atomos-build24: 207.7 GiB, the host's memory, 251.6 GiB, less \
-         what it keeps beside its guests: 4.0 GiB of data waiting to be written, 19.9 GiB \
-         the kernel holds and keeps free, and 20.0 GiB the build's working set; no control \
+        "the machines' room on atomos-build24: 207\u{a0}GiB, the host's memory, 251\u{a0}GiB, \
+         less what it keeps beside its guests: 4\u{a0}GiB of data waiting to be written, \
+         19.9\u{a0}GiB the kernel holds and keeps free, and 20\u{a0}GiB the build's working \
+         set; no control \
          group bounds the run tighter; what the host has free, and what every bounded group \
          has left, is read at every grant"
     );
@@ -1213,7 +1214,7 @@ fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
     assert_eq!(
         super::said_room(None, 100 * 1024 + 100, Said::Own(&slice)),
         format!(
-            "the machines' room on this host: 100.0 GiB, what the run's own control group {} \
+            "the machines' room on this host: 100\u{a0}GiB, what the run's own control group {} \
              has left of its bound; what the host has free, and what every bounded group has \
              left, is read at every grant",
             slice.display()
@@ -1227,8 +1228,8 @@ fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
             Said::Shared(&user, 453 << 29)
         ),
         format!(
-            "the machines' room on atomos-build17: 226.5 GiB, the bound of {}, which the run \
-             shares with others (226.5 GiB); what the host has free, and what every bounded \
+            "the machines' room on atomos-build17: 226\u{a0}GiB, the bound of {}, which the \
+             run shares with others (226\u{a0}GiB); what the host has free, and what every bounded \
              group has left, is read at every grant",
             user.display()
         )

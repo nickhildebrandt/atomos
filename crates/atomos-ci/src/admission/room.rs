@@ -45,6 +45,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use atomos_quantity_notation::{Memory, Notation, Rounding};
 use atomos_syscall_process::control_group::{self, Group};
 use atomos_syscall_process::meminfo::Meminfo;
 
@@ -268,19 +269,19 @@ impl Kept {
     }
 }
 
-/// `mebibytes` in gibibytes, to a tenth, as the run and the preflight say
-/// them.
+/// `mebibytes` of memory had, as the run and the preflight say them: by
+/// the one writer of a quantity, in binary units, rounded down -- never
+/// more than there is (CONTRIBUTING §5d rule 55).
 #[must_use]
-pub fn gibibytes(mebibytes: u64) -> String {
-    format!("{}.{} GiB", mebibytes / 1024, mebibytes % 1024 * 10 / 1024)
+pub fn had(mebibytes: u64) -> String {
+    Memory(mebibytes.saturating_mul(1 << 20)).written_rounded(Rounding::Down, &Notation::ENGLISH)
 }
 
-/// `mebibytes` in gibibytes, to the tenth above: what a figure needs, said
-/// so that a need above what is had never reads as the same.
+/// `mebibytes` of memory needed, rounded up: said so that a need above
+/// what is had never reads as the same.
 #[must_use]
-pub fn gibibytes_above(mebibytes: u64) -> String {
-    let tenths = mebibytes.saturating_mul(10).div_ceil(1024);
-    format!("{}.{} GiB", tenths / 10, tenths % 10)
+pub fn needed(mebibytes: u64) -> String {
+    Memory(mebibytes.saturating_mul(1 << 20)).written_rounded(Rounding::Up, &Notation::ENGLISH)
 }
 
 /// What a run's room is said by.

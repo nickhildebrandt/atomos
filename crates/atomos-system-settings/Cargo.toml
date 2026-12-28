@@ -68,6 +68,9 @@ atomos-picture = { workspace = true }
 # The `PulseAudio` native protocol's packets (decision 0241), which the
 # sound server's connection writes and reads on the main loop.
 atomos-pulseaudio = { workspace = true }
+# The battery's level, written by the one writer of a share (§5d rule 55),
+# as the top bar writes it.
+atomos-quantity-notation = { workspace = true }
 # The search's interface, its calls read and its answers written in the
 # shell's one shape (decision 0262).
 atomos-shell-interface = { workspace = true }

@@ -18,14 +18,15 @@ use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::book::{Book, Every};
 use atomos_document_scanner_model::page::{self, CropChoice, Page};
 use atomos_document_scanner_model::pixels::Rotation;
+use atomos_quantity_notation::paper::PAPERS;
 
 use super::service::{
     PAPER_DPI, PAPER_HEIGHT, PAPER_WIDTH, PHOTO_JPEG, ScanService, Script, Shade, Step, paper,
     png_of,
 };
 use super::{
-    act, dialog_of, drained, enabled, opened, page_views, respond, said, scanned, select, selected,
-    text, until,
+    act, catalogued, descendants, dialog_of, drained, enabled, opened, page_views, respond, said,
+    scanned, select, selected, text, until,
 };
 
 /// The tests of this module.
@@ -161,7 +162,7 @@ fn told() {
     page.rotate_right();
     item.show(page.clone());
     assert_eq!(names.take(), ["rotation"]);
-    page.set_crop(CropChoice::Paper(page::PaperSize::A6));
+    page.set_crop(CropChoice::Paper(catalogued("iso_a6_105x148mm")));
     item.show(page.clone());
     assert_eq!(
         names.take(),
@@ -186,7 +187,20 @@ fn crops() {
             .and_then(|state| state.get::<String>())
     };
     assert_eq!(state().as_deref(), Some("none"));
-    for word in ["A4", "A5", "A6", "letter", "legal", "4x6", "A3", "custom"] {
+    // The menu offers None, the one catalogue's papers in its order by
+    // their names, and Custom (§5d rule 55).
+    let notation = atomos_desktop_kit::numbers::notation();
+    let choices = crop_choices(&window);
+    let targets: Vec<&str> = choices.iter().map(|(_, target)| target.as_str()).collect();
+    let mut expected = vec!["none"];
+    expected.extend(PAPERS.iter().map(|paper| paper.name));
+    expected.push("custom");
+    assert_eq!(targets, expected);
+    for (paper, (label, _)) in PAPERS.iter().zip(&choices[1..]) {
+        assert_eq!(label, &paper.titled(&notation));
+    }
+    let words = PAPERS.iter().map(|paper| paper.name).chain(["custom"]);
+    for word in words {
         act(&window, "win.crop", Some(&word.to_variant()));
         let mut expected = page_at(&window, 0);
         let choice = CropChoice::of(word).unwrap_or_else(|| panic!("{word} is a crop"));
@@ -224,7 +238,7 @@ fn crops() {
 fn crop_turned() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Green], false);
-    act(&window, "win.crop", Some(&"A5".to_variant()));
+    act(&window, "win.crop", Some(&"iso_a5_148x210mm".to_variant()));
     let mut expected = page_at(&window, 0);
     expected.rotate_crop();
     act(&window, "win.rotate-crop", None);
@@ -284,7 +298,7 @@ fn shown_size(view: &PageView) -> (f64, f64) {
 fn dragged() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Blue], false);
-    act(&window, "win.crop", Some(&"A6".to_variant()));
+    act(&window, "win.crop", Some(&"iso_a6_105x148mm".to_variant()));
     let view = page_views(&window)
         .into_iter()
         .next()
@@ -308,7 +322,7 @@ fn dragged() {
         .unwrap_or_else(|| panic!("a crop"));
     assert_eq!(
         page_at(&window, 0).crop_choice(),
-        CropChoice::Paper(page::PaperSize::A6)
+        CropChoice::Paper(catalogued("iso_a6_105x148mm"))
     );
     assert!(moved.rectangle.x < before.rectangle.x);
     assert!(moved.rectangle.y > before.rectangle.y);
@@ -356,7 +370,7 @@ fn dragged_outside() {
     assert_eq!(view.grip_at(left + 2.0, top + 2.0), None);
     drag(&view, (left + 2.0, top + 2.0), (20.0, 20.0));
     assert_eq!(page_at(&window, 0).crop(), None);
-    act(&window, "win.crop", Some(&"A6".to_variant()));
+    act(&window, "win.crop", Some(&"iso_a6_105x148mm".to_variant()));
     let before = page_at(&window, 0);
     assert_eq!(view.grip_at(left + 2.0, top + 2.0), None);
     drag(&view, (left + 2.0, top + 2.0), (20.0, 20.0));
@@ -369,7 +383,7 @@ fn dragged_outside() {
 fn dragged_page_gone() {
     let service = ScanService::serving(Script::one_scanner());
     let window = with_pages(&service, &[Shade::Blue], false);
-    act(&window, "win.crop", Some(&"A6".to_variant()));
+    act(&window, "win.crop", Some(&"iso_a6_105x148mm".to_variant()));
     let before = window.pages();
     let view = page_views(&window)
         .into_iter()
@@ -637,7 +651,7 @@ fn unselected() {
         window.action_set_enabled(action, true);
         act(&window, action, None);
     }
-    act(&window, "win.crop", Some(&"A4".to_variant()));
+    act(&window, "win.crop", Some(&"iso_a4_210x297mm".to_variant()));
     assert_eq!(window.pages(), []);
     assert!(atomos_desktop_kit::menu::shown(&super::page_menu::menu_host(&window)).is_none());
     assert!(!window.changed());
@@ -736,7 +750,7 @@ fn view_alone() {
         .decoded()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     cropped.rotate_right();
-    cropped.set_crop(CropChoice::Paper(page::PaperSize::A6));
+    cropped.set_crop(CropChoice::Paper(catalogued("iso_a6_105x148mm")));
     let turned = PageItem::new(cropped);
     turned.set_texture(Some(scanning::texture(&pixels)));
     view.show(Some(&turned));
@@ -773,4 +787,30 @@ fn view_alone() {
     assert_eq!(view.item(), None);
     holder.destroy();
     until("the view's window is gone", || !holder.is_visible());
+}
+
+/// The label and the target of each item of the crop menu's choices, its
+/// first section, as the window offers them.
+fn crop_choices(window: &Window) -> Vec<(String, String)> {
+    let attribute = |menu: &gio::MenuModel, item: i32, name: &str| {
+        menu.item_attribute_value(item, name, Some(glib::VariantTy::STRING))
+            .and_then(|value| value.get::<String>())
+    };
+    let section = descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::MenuButton>().ok())
+        .filter_map(|button| button.menu_model())
+        .filter_map(|menu| menu.item_link(0, gio::MENU_LINK_SECTION))
+        .find(|section| {
+            attribute(section, 0, gio::MENU_ATTRIBUTE_ACTION).as_deref() == Some("win.crop")
+        })
+        .unwrap_or_else(|| panic!("the window has no crop menu"));
+    (0..section.n_items())
+        .map(|item| {
+            (
+                attribute(&section, item, gio::MENU_ATTRIBUTE_LABEL).unwrap_or_default(),
+                attribute(&section, item, gio::MENU_ATTRIBUTE_TARGET).unwrap_or_default(),
+            )
+        })
+        .collect()
 }

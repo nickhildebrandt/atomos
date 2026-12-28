@@ -1133,7 +1133,10 @@ mod told {
         assert_eq!(told.len(), 1, "{told:?}");
         assert_eq!(told[0].id(), "packages-without-checksum");
         assert!(
-            told[0].text.contains("1 installed package(s)"),
+            told[0].text.contains(
+                "1 installed package is not in the archive's current indexes and is recorded \
+                 without a checksum: superseded"
+            ),
             "{}",
             told[0].text
         );

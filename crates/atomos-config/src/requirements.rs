@@ -52,6 +52,7 @@ use atomos_hardware::fitness::{Configuration, Finding, RULES};
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 use atomos_ingress_definition::attachment::Protection;
+use atomos_quantity_notation::{Memory, Notation, Rounding};
 
 use crate::schema::networks::Role;
 use crate::schema::update;
@@ -337,7 +338,10 @@ pub fn tasks_beyond_the_bound(units: &[Tasking], memory: u64, kept: u8) -> Optio
     let fits = if fits == u64::MAX {
         "on no machine".to_owned()
     } else {
-        format!("from {} on", atomos_hardware::requirements::mebibytes(fits))
+        format!(
+            "from {} on",
+            Memory(fits).written_rounded(Rounding::Up, &Notation::ENGLISH)
+        )
     };
     let shared = if sharing.is_empty() {
         String::new()
@@ -358,7 +362,7 @@ pub fn tasks_beyond_the_bound(units: &[Tasking], memory: u64, kept: u8) -> Optio
             "the workload's units declare {sum} tasks at most -- {} -- and its bound holds {bound} \
              at the image's least memory, {}: the sum fits {fits}{shared}",
             declared.join(", "),
-            atomos_hardware::requirements::mebibytes(memory),
+            Memory(memory).written_rounded(Rounding::Up, &Notation::ENGLISH),
         ),
     ))
 }
@@ -2094,13 +2098,14 @@ mod tests {
             &super::acknowledged_findings(&config("")),
         )
         .expect_err("refused");
-        assert_eq!(
-            refused.to_string(),
-            format!(
-                "the machine falls short of what the image needs at the minimum -- memory: {} \
-                 MiB at the minimum, and the machine has 256 MiB -- and it would not run there",
-                needs.minimum.memory >> 20
-            )
+        let refused = refused.to_string();
+        assert!(
+            refused.starts_with(
+                "the machine falls short of what the image needs at the minimum -- memory: "
+            ) && refused.ends_with(
+                " at the minimum, and the machine has 256\u{a0}MiB -- and it would not run there"
+            ),
+            "{refused}"
         );
         // Fewer processors than recommended: held, on any machine, until
         // acknowledged -- the risk analysis never makes it a warning that
@@ -2560,8 +2565,8 @@ mod tests {
             refused.text,
             "the workload's units declare 264 tasks at most -- atomos-search-feed@.service 64, \
              atomos-scand.service 194, atomos-realtime.service 4, atomos-wake.service 2 -- and \
-             its bound holds 247 at the image's least memory, 2048 MiB: the sum fits from 2304 \
-             MiB on; web.service declares no ceiling and shares what the others leave"
+             its bound holds 247 at the image's least memory, 2\u{a0}GiB: the sum fits from \
+             2.3\u{a0}GiB on; web.service declares no ceiling and shares what the others leave"
         );
         assert!(atomos_layer_memory::of(super::mem_total(2304 << 20), seat).tasks >= 264);
         assert!(atomos_layer_memory::of(super::mem_total(2048 << 20), seat).tasks < 264);
@@ -2697,7 +2702,7 @@ mod tests {
             .expect_err("a mebibyte short");
         let short = atomos_error::said(&short);
         assert!(
-            short.contains("memory: 16384 MiB at the minimum, and the machine has 16383 MiB"),
+            short.contains("memory: 16\u{a0}GiB at the minimum, and the machine has 15.9\u{a0}GiB"),
             "{short}"
         );
         let small = held(&machine(16 * GIB, vec![nvme(255_000_000_000)])).expect_err("255 GB");

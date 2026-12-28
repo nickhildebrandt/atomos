@@ -8,6 +8,7 @@ mod imp;
 
 use adw::subclass::prelude::*;
 use atomos_archive::name::Name;
+use atomos_quantity_notation::{Items, NOT_KNOWN, Stored};
 use glib::prelude::*;
 
 use crate::clock;
@@ -31,15 +32,33 @@ pub struct Columns {
     pub time: bool,
 }
 
+/// What a row's size column holds (CONTRIBUTING §5d rule 55).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Size {
+    /// A file's size in bytes; none where the archive names none, as a
+    /// compressed single file's member.
+    File(Option<u64>),
+    /// A folder: how many members it holds directly, which the column
+    /// shows and sorts by, as GNOME Files sorts folders by their counts.
+    Folder(u64),
+}
+
 glib::wrapper! {
     /// A file or a folder of the archive, as a row shows it.
     pub struct Item(ObjectSubclass<imp::Item>);
 }
 
 impl Item {
-    /// The row of `path`: a folder, or a file of `size` changed at `time`.
+    /// The row of `path`: a folder or a file, by `size`, changed at
+    /// `time`.
     #[must_use]
-    pub fn new(path: &Name, folder: bool, size: u64, time: Option<i64>) -> Self {
+    pub fn new(path: &Name, size: Size, time: Option<i64>) -> Self {
+        let notation = atomos_desktop_kit::numbers::notation();
+        let (folder, sorted, size_text) = match size {
+            Size::File(Some(bytes)) => (false, bytes, Stored(bytes).written(&notation)),
+            Size::File(None) => (false, 0, NOT_KNOWN.to_owned()),
+            Size::Folder(members) => (true, members, Items(members).written(&notation)),
+        };
         let name = path.file_name();
         let location = format!("/{}", path.parent());
         let (kind, icon) = if folder {
@@ -56,8 +75,8 @@ impl Item {
         };
         let item: Self = glib::Object::builder()
             .property("name", &name)
-            .property("size", size)
-            .property("size-text", glib::format_size(size).to_string())
+            .property("size", sorted)
+            .property("size-text", size_text)
             .property("kind", kind)
             .property("time", time.unwrap_or(0))
             .property("modified", time.map_or_default(clock::written))

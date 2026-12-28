@@ -1326,10 +1326,16 @@ fn preferred_mode() {
             })
     });
     assert_eq!(
-        rate_text(Rate::new(30_000, 1001).unwrap_or(thirty)),
+        rate_text(Rate::new(30_000, 1001).unwrap_or(thirty), '.'),
         "29.97"
     );
-    assert_eq!(rate_text(Rate::new(15, 2).unwrap_or(thirty)), "7.50");
+    assert_eq!(rate_text(Rate::new(15, 2).unwrap_or(thirty), '.'), "7.50");
+    // In the locale's radix: German's comma.
+    assert_eq!(
+        rate_text(Rate::new(30_000, 1001).unwrap_or(thirty), ','),
+        "29,97"
+    );
+    assert_eq!(rate_text(thirty, ','), "30");
     preferences.close();
     closed(&window);
 }

@@ -19,15 +19,6 @@ pub struct Preferences {
     /// The points a graph holds.
     #[template_child]
     pub(super) data_points: TemplateChild<gtk::Scale>,
-    /// Memory and swap in binary units.
-    #[template_child]
-    pub(super) resources_memory_in_iec: TemplateChild<adw::SwitchRow>,
-    /// The network's speeds in bits.
-    #[template_child]
-    pub(super) network_in_bits: TemplateChild<adw::SwitchRow>,
-    /// The network's totals in bits.
-    #[template_child]
-    pub(super) network_total_in_bits: TemplateChild<adw::SwitchRow>,
     /// The processes' interval, in seconds.
     #[template_child]
     pub(super) process_interval: TemplateChild<adw::SpinRow>,
@@ -40,9 +31,6 @@ pub struct Preferences {
     /// A share divided by the processors' count.
     #[template_child]
     pub(super) solaris_mode: TemplateChild<adw::SwitchRow>,
-    /// The processes' memory in binary units.
-    #[template_child]
-    pub(super) process_memory_in_iec: TemplateChild<adw::SwitchRow>,
     /// The file systems' interval, in seconds.
     #[template_child]
     pub(super) file_systems_interval: TemplateChild<adw::SpinRow>,

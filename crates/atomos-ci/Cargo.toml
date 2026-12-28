@@ -124,6 +124,10 @@ atomos-output = { workspace = true }
 # leaf that depends on nothing, so that the driver still builds while the
 # product does not.
 atomos-programs = { workspace = true }
+# The plan's memory, a sweep's sizes and a comparison's shares, written by
+# the one writer of a quantity for a person (§5d rule 55): on atomos-gettext
+# alone, so that the driver builds while the product does not.
+atomos-quantity-notation = { workspace = true }
 # The secrets stage's scan of one file and its list's rows (decision
 # 0059): the leaf's feature `scan`, its one on regex.
 atomos-secret-patterns = { features = ["scan"], workspace = true }

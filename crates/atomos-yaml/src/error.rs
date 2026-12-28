@@ -392,8 +392,9 @@ impl fmt::Display for Kind {
         match self {
             Self::TooLarge => write!(
                 formatter,
-                "the text is longer than {} MiB, which no file atomos reads comes near",
-                MOST_BYTES / 1024 / 1024
+                "the text is longer than {}, which no file atomos reads comes near",
+                atomos_quantity_notation::Memory(u64::try_from(MOST_BYTES).unwrap_or(u64::MAX))
+                    .written(&atomos_quantity_notation::Notation::ENGLISH)
             ),
             Self::TooDeep => write!(
                 formatter,

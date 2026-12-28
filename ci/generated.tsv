@@ -100,6 +100,8 @@ crates/atomos-files/po/atomos-files.pot	cargo xtask bless atomos-files translati
 crates/atomos-files/po/LINGUAS	cargo xtask bless atomos-files translations	crates/atomos-files/po/, crates/atomos-gettext/src/languages.rs	the desktop's languages, atomos_gettext::languages (R9.5)
 crates/atomos-polkit-agent/po/atomos-polkit-agent.pot	cargo xtask bless atomos-polkit-agent translations	crates/atomos-polkit-agent/	the translation template, as xgettext would make it (R9.4)
 crates/atomos-polkit-agent/po/LINGUAS	cargo xtask bless atomos-polkit-agent translations	crates/atomos-polkit-agent/po/, crates/atomos-gettext/src/languages.rs	the desktop's languages, atomos_gettext::languages (R9.5)
+crates/atomos-quantity-notation/po/atomos-quantity-notation.pot	cargo xtask bless atomos-quantity-notation translations	crates/atomos-quantity-notation/	the translation template, as xgettext would make it (R9.4)
+crates/atomos-quantity-notation/po/LINGUAS	cargo xtask bless atomos-quantity-notation translations	crates/atomos-quantity-notation/po/, crates/atomos-gettext/src/languages.rs	the desktop's languages, atomos_gettext::languages (R9.5)
 crates/atomos-shell/po/atomos-shell.pot	cargo xtask bless atomos-shell translations	crates/atomos-shell/	the translation template, as xgettext would make it (R9.4)
 crates/atomos-shell/po/LINGUAS	cargo xtask bless atomos-shell translations	crates/atomos-shell/po/, crates/atomos-gettext/src/languages.rs	the desktop's languages, atomos_gettext::languages (R9.5)
 crates/atomos-sound-recorder/po/atomos-sound-recorder.pot	cargo xtask bless atomos-sound-recorder translations	crates/atomos-sound-recorder/	the translation template, as xgettext would make it (R9.4)

@@ -34,7 +34,7 @@ use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use gio::prelude::*;
 
 use crate::clock::Local;
-use crate::item::Item;
+use crate::item::{Item, Size};
 use crate::messages::{self, translated};
 
 /// How often the progress is read while an operation runs.
@@ -334,7 +334,7 @@ impl Session {
     /// top.
     fn rooted(&self) {
         let imp = self.imp();
-        let root = Item::new(&Name::root(), true, 0, None);
+        let root = Item::new(&Name::root(), Size::Folder(0), None);
         root.set_name(self.title());
         imp.roots.splice(0, imp.roots.n_items(), &[root]);
         let folders: Vec<Item> = self.archive().map_or_default(|archive| {
@@ -510,12 +510,12 @@ fn row(listing: &Listing, item: &atomos_archive_manager_model::listing::Item) ->
         .and_then(|index| listing.entries().get(index))
         .and_then(|entry| entry.modified)
         .and_then(|modified| modified.unix(&Local));
-    Item::new(
-        &item.path,
-        item.folder,
-        listing.size(item).unwrap_or(0),
-        time,
-    )
+    let size = if item.folder {
+        Size::Folder(u64::try_from(listing.held(&item.path)).unwrap_or(u64::MAX))
+    } else {
+        Size::File(listing.size(item))
+    };
+    Item::new(&item.path, size, time)
 }
 
 /// What `look` finds, looked up off the main thread, where a file system

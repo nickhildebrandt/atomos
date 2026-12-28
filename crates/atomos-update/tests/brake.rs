@@ -1287,7 +1287,7 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
     let now = machine.updater().reading(at).now;
     let shown = braked::overview(&ledger(&machine), &Limits::default(), &now);
     let alert = format!(
-        "ALERT: 1 publications by nick blocked until approved -- `atomos approve {}`",
+        "ALERT: 1 publication by nick blocked until approved -- `atomos approve {}`",
         hex::encode(statement)
     );
     let counts = "publications: at most 5 an hour and 20 a day by one administrator, 10 and 40 \

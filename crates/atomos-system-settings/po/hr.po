@@ -142,11 +142,6 @@ msgstr "Razina baterije"
 msgid "Battery"
 msgstr "Baterija"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: This is the battery charge level percentage (e.g. 50%). This could be localized to account for local Percent sign formatting guidelines.
-msgid "%d %%"
-msgstr "%d %%"
-
 msgid "Charging"
 msgstr "Punjenje"
 

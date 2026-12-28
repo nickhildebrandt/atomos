@@ -16,11 +16,19 @@
 //! A message's placeholders are `printf`'s, as upstream's are, so that a
 //! message taken over keeps every translation; they are filled after the
 //! lookup by `atomos_gettext::filled`, the one filler of the desktop.
+//!
+//! A catalogue whose plural rule does not read is the one the C library
+//! would read with the Germanic rule in its place, which is not the
+//! language's: its counted messages are said in English, and the journal
+//! says why once for the catalogue, at warning, as it says a catalogue
+//! not bound.
 
+use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use adw::prelude::*;
-use atomos_gettext::Message;
+use atomos_gettext::{Message, Translation, plural};
 use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 
 use crate::label::Label;
@@ -303,15 +311,21 @@ pub struct Error {
 
 /// Binds `domain` to `directory` -- the directory the C library finds
 /// `<language>/LC_MESSAGES/<domain>.mo` under -- and its messages to UTF-8,
-/// whatever the locale's charset. An app calls it once, before its window is
-/// made; a test, with the directory it compiled the app's catalogues into.
+/// whatever the locale's charset; and beside it the domain of atomos's one
+/// writer of quantities, `atomos-quantity-notation`, whose catalogues are
+/// laid in the same directory (CONTRIBUTING §5d rule 55). An app calls it
+/// once, before its window is made; a test, with the directory it compiled
+/// the app's catalogues into.
 ///
 /// # Errors
 ///
 /// [`Error`] where the domain is empty, either holds a zero byte, or the C
 /// library refuses the binding for want of memory.
 pub fn bind(domain: &str, directory: &Path) -> Result<(), Error> {
-    atomos_textdomain::bind(domain, directory).map_err(|source| Error { source })
+    for bound in [domain, atomos_quantity_notation::DOMAIN] {
+        atomos_textdomain::bind(bound, directory).map_err(|source| Error { source })?;
+    }
+    Ok(())
 }
 
 /// Binds `domain` to `directory`, as [`bind`] does; where the binding is
@@ -363,13 +377,21 @@ pub fn message(domain: &str, message: &Message) -> String {
 
 /// `message` in the form the language uses for `count`, by its context
 /// where it has one; the English form `ngettext` chooses where it is not
-/// translated. A message without a plural is translated whatever the
-/// count.
+/// translated, and where the catalogue's plural rule does not read -- the
+/// journal says that once for the catalogue, at warning. A message
+/// without a plural is translated whatever the count.
 #[must_use]
 pub fn counted(domain: &str, message: &Message, count: u64) -> String {
     let Some(plural_form) = message.plural else {
         return self::message(domain, message);
     };
+    // The header is the translation of the empty message; the empty
+    // message itself where the language has no catalogue of the domain.
+    let header = text(domain, "");
+    if let Err(error) = plural_rule_of(&header) {
+        said_once(domain, header, &error);
+        return message.english(Some(count)).to_owned();
+    }
     // GLib has no lookup of a plural in a context: the key is what
     // `npgettext` looks up -- the context, EOT and the identifier -- and a
     // key that comes back untranslated is the English form.
@@ -382,6 +404,72 @@ pub fn counted(domain: &str, message: &Message, count: u64) -> String {
         message.english(Some(count)).to_owned()
     } else {
         looked_up
+    }
+}
+
+/// The catalogues whose plural rule did not read, each by its domain and
+/// its header, which the journal said once.
+static UNREADABLE: Mutex<BTreeSet<(String, String)>> = Mutex::new(BTreeSet::new());
+
+/// Whether the plural rule of the catalogue whose header is `header` reads,
+/// as the C library reads it; a header without one, or no header, leaves
+/// the C library its own.
+///
+/// # Errors
+///
+/// [`plural::Error`] where the header's `Plural-Forms` does not read.
+fn plural_rule_of(header: &str) -> Result<(), plural::Error> {
+    header
+        .lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            (name.trim() == "Plural-Forms").then(|| value.trim())
+        })
+        .map_or(Ok(()), |field| plural::Rule::read(field).map(drop))
+}
+
+/// Says to the journal, at warning, that the plural rule of `domain`'s
+/// catalogue whose header is `header` does not read: the first time it is
+/// found, as a program says its counted messages many times.
+fn said_once(domain: &str, header: String, error: &plural::Error) {
+    if first(&UNREADABLE, domain, header) {
+        atomos_journal::say(
+            atomos_journal::Priority::Warning,
+            &APP_TRANSLATIONS_NOT_BOUND,
+            atomos_journal::failure(
+                format!(
+                    "the plural rule of the catalogue of {domain} does not read, and its counted messages are said in English"
+                ),
+                error,
+            ),
+        );
+    }
+}
+
+/// Whether the catalogue of `domain` whose header is `header` is new to
+/// `said`, which keeps it from now on.
+fn first(said: &Mutex<BTreeSet<(String, String)>>, domain: &str, header: String) -> bool {
+    said.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert((domain.to_owned(), header))
+}
+
+/// A text domain as a [`Translation`]: its messages looked up in the C
+/// library's catalogue of the domain it names, by [`message`] and
+/// [`counted`] -- what a library's writer takes to speak in the person's
+/// language, as `atomos-quantity-notation`'s [`crate::numbers::notation`]
+/// does with that crate's domain (coretech-r10, ruling E-1: one adapter,
+/// the domain its parameter).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Domain(pub &'static str);
+
+impl Translation for Domain {
+    fn text(&self, message: &Message) -> String {
+        self::message(self.0, message)
+    }
+
+    fn counted(&self, message: &Message, count: u64) -> String {
+        counted(self.0, message, count)
     }
 }
 
@@ -400,12 +488,48 @@ pub fn in_app_of(widget: &impl IsA<gtk::Widget>, message: &Message) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{LABELS, MESSAGES};
+    use std::collections::BTreeSet;
+    use std::sync::Mutex;
+
+    use atomos_gettext::plural;
+
+    use super::{LABELS, MESSAGES, first, plural_rule_of};
 
     #[test]
     fn every_label_of_the_kit_is_one_of_its_messages() {
         for label in LABELS {
             assert!(MESSAGES.contains(&label.message()), "{label:?}");
         }
+    }
+
+    /// Verifies: R9.5. Technique: equivalence partitioning -- no header,
+    /// a header without a rule, one whose rule reads and one whose rule
+    /// does not. Oracle: glibc's plural-exp.c, which reads the field.
+    #[test]
+    fn a_catalogue_s_plural_rule_is_read_from_its_header() {
+        assert_eq!(plural_rule_of(""), Ok(()));
+        assert_eq!(
+            plural_rule_of("Content-Type: text/plain; charset=UTF-8\n"),
+            Ok(())
+        );
+        assert_eq!(
+            plural_rule_of(
+                "Language: ru\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            plural_rule_of("Language: de\nPlural-Forms: nplurals=2; plural=n x;\n"),
+            Err(plural::Error::Syntax { at: 2 })
+        );
+    }
+
+    #[test]
+    fn an_unreadable_rule_is_found_new_once_for_each_catalogue() {
+        let said = Mutex::new(BTreeSet::new());
+        assert!(first(&said, "atomos-files", "Language: de".to_owned()));
+        assert!(!first(&said, "atomos-files", "Language: de".to_owned()));
+        assert!(first(&said, "atomos-files", "Language: fr".to_owned()));
+        assert!(first(&said, "atomos-weather", "Language: de".to_owned()));
     }
 }

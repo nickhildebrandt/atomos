@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use atomos_journal::message::text_editor::TEXT_EDITOR_DRAFT_NOT_DELETED;
+use atomos_quantity_notation::{Rounding, Stored};
 use atomos_text_editor_model::position::Position;
 use atomos_text_editor_model::session::{
     Language as SessionLanguage, Position as SessionPosition, Selection,
@@ -52,7 +53,7 @@ pub const LARGE: u64 = 10 * 1024 * 1024;
 pub const LONG_LINE: u64 = 5_000;
 
 /// A file of more bytes than this is refused before it is read, with an
-/// error naming its size ([`refusal`]): 400 MB, as GLib writes sizes.
+/// error naming its size ([`refusal`]): 400 MB.
 /// Measurement 0202: read in under a minute (125 to 156 ms a mebibyte) and
 /// held in under 4 GiB in either shape measured, lines of 80 characters
 /// (3.7 bytes resident a byte read) and of 28 (8.6) -- read into a
@@ -76,15 +77,20 @@ pub enum LargeFileMode {
 
 /// The error a file of `size` bytes is refused with before it is read,
 /// where it is larger than [`LARGEST`]: GtkSourceView's own "too big",
-/// naming the file's size and the largest.
+/// naming the file's size, rounded up so that it reads larger than the
+/// largest it exceeds, and the largest (CONTRIBUTING §5d rule 55).
 #[must_use]
 pub fn refusal(size: u64) -> Option<glib::Error> {
     (size > LARGEST).then(|| {
+        let notation = atomos_desktop_kit::numbers::notation();
         glib::Error::new(
             sourceview5::FileLoaderError::TooBig,
             &messages::filled(
                 messages::FILE_TOO_LARGE,
-                &[&glib::format_size(size), &glib::format_size(LARGEST)],
+                &[
+                    &Stored(size).written_rounded(Rounding::Up, &notation),
+                    &Stored(LARGEST).written(&notation),
+                ],
             ),
         )
     })

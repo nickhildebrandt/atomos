@@ -1169,7 +1169,10 @@ size and state is no setting there at all: the compositor keeps it
     form, the millions French says apart), 1 does not share its form with
     a sample CLDR says as `other` (CLDR 48's `plurals.xml`, in the
     desktop's test kit as released; CLDR has a rule for every language of
-    the desktop's, and a catalogue of one it has none for is a finding).
+    the desktop's, and a catalogue of one it has none for is a finding). A
+    catalogue whose rule does not read all the same has its counted
+    messages said in English by the kit, never in the Germanic rule's
+    forms, and the journal says so once for the catalogue, at warning.
   - In English and in every shipped language, each item of a menu an app
     shows -- a menu of its interface definitions, a primary menu with the
     kit's standard group, and the items the app adds to one in code --
@@ -1205,6 +1208,26 @@ size and state is no setting there at all: the compositor keeps it
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22 | in force | maintainability.testability | minor | test: scenario |
+
+- **R9.8** *(extends §5d rule 55)* A quantity a person reads -- a size, a
+  rate, a share, a temperature, a frequency, a resolution, a count of
+  items -- is written by `atomos-quantity-notation`'s kind of it through
+  `atomos_desktop_kit::numbers::notation()`, never by GLib's
+  `g_format_size` (refused by clippy's `disallowed-methods`) nor by a
+  `printf` pattern of the app's own: memory binary ("32 GiB"), what is
+  stored or sent decimal ("512 GB"), a network's rate in bits; the
+  locale's radix and digit groups; the percent pattern, the pattern of a
+  number with its unit and the units' symbols from that crate's own
+  domain, which the kit binds beside the app's and whose catalogues are
+  laid beside the app's. An app's own pattern that writes a share in a
+  sentence ("%1$s (%2$s) of %3$s") takes the share written whole, with
+  the language's own percent pattern (`Share::written`), never a `%%` of
+  its own. A value not known is the em dash (`NOT_KNOWN`), a
+  measured nought is nought.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d rule 55; roadmap M22.628 | in force | localisation | major | test: partition, property |
 
 ## 10. Stylesheets and icons
 
@@ -4040,9 +4063,18 @@ cleared -- so that the target's later tests do not pay for it.
   24-hour format, units, language, animations, or anything else the
   system's Settings owns (the owner: no per-app colour scheme). "Units"
   are the ones the system's Settings owns -- metric or imperial, the
-  temperature's, the clock's -- so an app's own format no system setting
-  holds, such as binary (IEC) sizes or rates in bits, is a format and may
-  be a preference (the coordinator, 2026-12-22, on the System Monitor).
+  temperature's, the clock's. **Amended 2026-12-27** (CONTRIBUTING §5d
+  rule 55, block quantities): a quantity's unit is no preference either.
+  Every app writes a quantity by one fixed rule, in the base its thing is
+  sold in -- memory in binary units (GiB), disks, files and what is
+  stored or sent in decimal ones (GB), a network's rate in bits a second
+  -- without a switch (Nick, 2026-12-27 15:26, D-20261227-1526-23,
+  answering cl1-1; it replaces the coordinator's reading of 2026-12-22
+  that binary sizes and rates in bits may be a preference). The System
+  Monitor's four switches of GNOME's (memory in IEC, network rates and
+  totals in bits) are gone; a disk's rate and a file system's size are
+  decimal by the same rule (the coordinator, 2026-12-27; the brief had
+  the disk rates follow the switches).
   View state is remembered silently where it is shown, never in
   Preferences: how a view draws what it shows -- a graph's scale, its
   curves, a chart stacked -- is the view's, in its view options. The
@@ -4279,7 +4311,7 @@ cleared -- so that the target's later tests do not pay for it.
 | R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check; on the library, no GObject type |
 | R7.1-R7.5 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog; the kit's command search, every command a window offers found by its name |
 | R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle; on the library, the settings store (decision 0393) |
-| R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS the desktop's one list, each language complete; the tests' own locale |
+| R9.1-R9.6, R9.8 | §1, §6, §7, §5d rules 32 and 55 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS the desktop's one list, each language complete; the tests' own locale; every quantity by the one writer |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named, by construction on the library; roles and states; an error said in words; keyboard reach; the tree of names and roles held to a golden; announcements and R11.6 withdrawn (decision 0393) |
 | R12.1-R12.6 | §14 | async on GLib's main context in desktop crates, on the library's executor for apps on it; results matched three ways; tasks cancelled, by dropping their handle on the library; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker`, and no UI state in one on the library, as it is `!Send`; a read into a text view written aside and moved in once ended, between its frames and its layout |
