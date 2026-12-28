@@ -47,7 +47,7 @@ pub type Rates = Spanned<Vec<Spanned<Rate>>>;
 /// The block: one administrator's limits, a field for each class of the
 /// catalogue ([`atomos_brake::class::Class::ALL`]) by its word, and the
 /// project's under `project` ([`Together`]).
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Brake {
     /// Administrators added, given another key or more days, or the
@@ -323,7 +323,7 @@ impl Described for Brake {
 
 /// The project's limits, `brake.project`: every administrator's acts
 /// together, a field for each class as in [`Brake`].
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Together {
     /// Administrators added, given another key or more days, or the

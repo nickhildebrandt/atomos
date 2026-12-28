@@ -31,7 +31,7 @@ pub const GENERATE: &str = "generate";
 /// the tunnel the project's network declares, at the machine that provides
 /// the network, assembled ([`crate::project::assemble_every`]) and never read from
 /// a machine's file.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct WireGuard {
     /// The network the peers join, by its name under `networks`.
     pub network: Spanned<String>,
@@ -54,7 +54,7 @@ impl WireGuard {
 }
 
 /// One device that may join.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Peer {
     /// What it is called, in the files the build writes for it and in what
@@ -138,7 +138,7 @@ impl Described for Peer {
 }
 
 /// What a peer sends through the tunnel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Tunnel {
     /// The network it joins, and nothing else.

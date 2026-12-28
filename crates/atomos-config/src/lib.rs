@@ -16,6 +16,7 @@
 
 pub mod accounts;
 pub mod advisories;
+pub mod assembled_form;
 pub mod block;
 pub mod caveats;
 pub mod choices;

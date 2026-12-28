@@ -194,6 +194,7 @@ fn pinning(pin: &Pin, images: &[&str]) -> Lock {
     Lock::default().downloading(vec![lock::Download {
         name: "dbip-country-lite".to_owned(),
         pin: pin.clone(),
+        moment: 1_796_000_000,
         images: images.iter().map(|image| (*image).to_owned()).collect(),
     }])
 }
@@ -205,6 +206,7 @@ fn locking(lock: Lock, mode: Mode) -> Locking {
         lock,
         image: common::NAME.to_owned(),
         mode,
+        current: None,
     }
 }
 

@@ -184,16 +184,21 @@ from there; nothing is installed.
 **What they say they are.** Every program names its version and the commit
 it was built from ([decision 0068](decisions/0068-every-program-names-its-commit.md)),
 `-dirty` after it where the tree was not shown to be that commit. The build
-reads no repository: the commit and its day are stated to it in
-`ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE`, which `ci/revision.py` computes
-from the checkout with Git itself, and which the command hands cargo as
-`--config env.ATOMOS_COMMIT` and `--config env.ATOMOS_COMMIT_DATE`:
+reads no repository: the commit and its committer's time, at UTC to the
+second (RFC 3339), are stated to it in `ATOMOS_COMMIT` and
+`ATOMOS_COMMIT_DATE`, which `ci/revision.py` computes from the checkout with
+Git itself, and which the command hands cargo as `--config
+env.ATOMOS_COMMIT` and `--config env.ATOMOS_COMMIT_DATE`:
 
 ```sh
 $ python3 ci/revision.py .
 ATOMOS_COMMIT=7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf
-ATOMOS_COMMIT_DATE=2026-12-13
+ATOMOS_COMMIT_DATE=2026-12-13T14:02:51Z
 ```
+
+A program's `--version` line says the commit and its time as stated;
+`atomos_version::COMMITTED` keeps the whole time too, the moment a project's
+lock list gives the atomos it builds with, and `atomos_version::DAY` its day.
 
 A plain `cargo build`, an editor's check or a test's build states neither,
 and its programs say `(unknown)` in place of the commit; `--from-record`

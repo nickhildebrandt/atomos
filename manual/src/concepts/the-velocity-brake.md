@@ -144,13 +144,15 @@ another declaration than its image, or an image without a version, is
 refused and nothing is pushed: take the version's directory out of the
 versions kept and publish a build of the version again.
 
-A build of a version kept already whose unified kernel image is another --
-the configuration changed and was built again from the same lock list --
-is refused before it is kept: once the archive has moved on, lock the
-inputs again with `atomos lock update`, for a version of its own. A
-machine that runs the target version as another system than the one kept
-under it, installed from the configuration before it changed, is refused
-the same way, and never taken as running it already. The declaration is
+A build of a version kept already whose unified kernel image is another is
+refused before it is kept, naming the input that differs between the two
+builds' records -- two lock lists that moved apart from one -- or, where
+every input is the same, that what differs is beside them: programs given
+by path, or built from a tree that was not its commit. An input changed
+and locked gives a later version, so a configuration, a signing key or a
+secret changed alone is a version of its own. A machine that runs the
+target version as another system than the one kept under it is refused the
+same way, and never taken as running it already. The declaration is
 what the machine counts the update by, and what its updater holds the
 image it brings to.
 

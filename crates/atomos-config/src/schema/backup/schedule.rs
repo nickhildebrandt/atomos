@@ -149,6 +149,14 @@ pub struct Schedule {
     thinning: Calendar,
 }
 
+/// As the configuration writes it: `backup.every`, in days; its times
+/// follow from them ([`Schedule::every`]).
+impl serde::Serialize for Schedule {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u64(self.days)
+    }
+}
+
 impl Schedule {
     /// The schedule of a backup every `days` days: every day for one, every
     /// Monday for seven, and for any other number up to [`LONGEST_DAYS`] the

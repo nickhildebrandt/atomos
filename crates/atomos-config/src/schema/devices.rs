@@ -139,6 +139,13 @@ impl<'de> Deserialize<'de> for Device {
     }
 }
 
+/// As the configuration writes it: the word ([`Device::word`]).
+impl serde::Serialize for Device {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.word())
+    }
+}
+
 impl Shaped for Device {
     const SHAPE: Shape = {
         let (Some(

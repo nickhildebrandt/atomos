@@ -9,7 +9,7 @@
 //! is held to the revision the run stated (the driver, by
 //! `ci/revision.py`), and that revision held to Git: `ci/revision.py`,
 //! asked again now, states the same -- the tree did not change under the
-//! run -- its commit is `git rev-parse HEAD`, its day the commit's at UTC,
+//! run -- its commit is `git rev-parse HEAD`, its time the commit's at UTC,
 //! and it is `-dirty` exactly where `git status` sees anything, Git reading
 //! the repository's own configuration alone. Then the pattern itself: the
 //! line a clean build of each says matches it, and neither a dirty build's
@@ -62,13 +62,13 @@ fn asked(
 }
 
 /// The revision as Git says it: the commit, `-dirty` where the tree is not
-/// it, and the commit's day at UTC.
+/// it, and the commit's time at UTC, to the second.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stated {
     /// The commit, `-dirty` after it where the tree is not it.
     pub commit: String,
-    /// The commit's day at UTC.
-    pub day: String,
+    /// The commit's time at UTC, `2026-12-29T10:03:00Z`.
+    pub committed: String,
 }
 
 /// The executables a cargo build said it built, in its JSON messages
@@ -321,12 +321,12 @@ fn held_to_git(
     }
     let git = stated(setting, said)?;
     let version = version(&setting.root, said)?;
-    if (commit, date) != (git.commit.as_str(), git.day.as_str()) {
+    if (commit, date) != (git.commit.as_str(), git.committed.as_str()) {
         said.fail("ci/revision.py states what Git does not (decision 0068)");
         said.note(&format!("  stated: {commit} {date}"));
         said.note(&format!(
-            "  Git:    {} {} (git rev-parse HEAD, git status --porcelain, the commit's day at UTC)",
-            git.commit, git.day
+            "  Git:    {} {} (git rev-parse HEAD, git status --porcelain, the commit's time at UTC)",
+            git.commit, git.committed
         ));
         said.action(
             "find where ci/revision.py and Git part; its breakers (ci/revision.py check) show each \
@@ -462,7 +462,7 @@ fn git(setting: &Setting, said: &mut Said, arguments: &[&str]) -> Option<String>
 /// not say it. Without writing the index: what is read here is only read.
 fn stated(setting: &Setting, said: &mut Said) -> Option<Stated> {
     let commit = git(setting, said, &["rev-parse", "--verify", "--quiet", "HEAD"])?;
-    let day = git(
+    let committed = git(
         setting,
         said,
         &[
@@ -470,7 +470,7 @@ fn stated(setting: &Setting, said: &mut Said) -> Option<Stated> {
             "-1",
             "--no-show-signature",
             "--format=%cd",
-            "--date=format-local:%Y-%m-%d",
+            "--date=format-local:%Y-%m-%dT%H:%M:%SZ",
             "HEAD",
         ],
     )?;
@@ -488,7 +488,7 @@ fn stated(setting: &Setting, said: &mut Said) -> Option<Stated> {
     let dirty = if status.is_empty() { "" } else { "-dirty" };
     Some(Stated {
         commit: format!("{commit}{dirty}"),
-        day,
+        committed,
     })
 }
 
@@ -640,7 +640,7 @@ mod tests {
                 matched(
                     &setting,
                     &mut said,
-                    &format!("atomos 0.1.0 ({commit} 2026-12-29)")
+                    &format!("atomos 0.1.0 ({commit} 2026-12-29T10:03:00Z)")
                 ),
                 Some(true)
             );
@@ -648,7 +648,7 @@ mod tests {
                 matched(
                     &setting,
                     &mut said,
-                    &format!("atomos 0.1.0 ({commit}-dirty 2026-12-29)")
+                    &format!("atomos 0.1.0 ({commit}-dirty 2026-12-29T10:03:00Z)")
                 ),
                 Some(false)
             );
@@ -660,7 +660,7 @@ mod tests {
                 &setting,
                 &mut said,
                 "atomos 0.1.0",
-                (commit, "2026-12-29")
+                (commit, "2026-12-29T10:03:00Z")
             ));
             // A pattern that takes everything takes a dirty build's line.
             std::fs::write(root.join("ci/release-identity.ere"), ".*\n").expect("written");
@@ -668,7 +668,7 @@ mod tests {
                 &setting,
                 &mut said,
                 "atomos 0.1.0",
-                (commit, "2026-12-29")
+                (commit, "2026-12-29T10:03:00Z")
             ));
             std::fs::remove_file(root.join("ci/release-identity.ere")).expect("removed");
             assert_eq!(matched(&setting, &mut said, "atomos 0.1.0 (unknown)"), None);
@@ -696,7 +696,7 @@ mod tests {
             String::from_utf8_lossy(&said.output).trim().to_owned()
         }
 
-        /// Everything in `root` committed: the commit, and its day as the
+        /// Everything in `root` committed: the commit, and its time as the
         /// job reads it.
         fn committed(root: &Path) -> (String, String) {
             git(root, &["add", "-A"]);
@@ -714,18 +714,18 @@ mod tests {
                     "a fixture",
                 ],
             );
-            let day = git(
+            let time = git(
                 root,
                 &[
                     "log",
                     "-1",
                     "--no-show-signature",
                     "--format=%cd",
-                    "--date=format-local:%Y-%m-%d",
+                    "--date=format-local:%Y-%m-%dT%H:%M:%SZ",
                     "HEAD",
                 ],
             );
-            (git(root, &["rev-parse", "HEAD"]), day)
+            (git(root, &["rev-parse", "HEAD"]), time)
         }
 
         /// A repository of the test's own, of one commit, and what the
@@ -805,7 +805,7 @@ mod tests {
             }
 
             /// Everything committed, and the program made to say the
-            /// revision Git says: the commit, and its day.
+            /// revision Git says: the commit, and its time.
             fn committed(&self) -> (String, String) {
                 let (commit, date) = committed(&self.root);
                 self.says(&format!("atomos-time 0.1.0 ({commit} {date})"));
@@ -882,8 +882,8 @@ mod tests {
                     "version identity: ci/revision.py, asked again, does not state {commit} of {date}"
                 ))
             );
-            // A run that stated another day than Git says.
-            let (outcome, text) = fixture.identified(held, (&commit, "1999-01-01"));
+            // A run that stated another time than Git says.
+            let (outcome, text) = fixture.identified(held, (&commit, "1999-01-01T00:00:00Z"));
             assert_eq!(
                 outcome,
                 Outcome::Failed(
@@ -1107,7 +1107,7 @@ mod tests {
                         &cargo,
                         &[
                             ("ATOMOS_COMMIT", "0123456789abcdef0123456789abcdef01234567"),
-                            ("ATOMOS_COMMIT_DATE", "2026-12-29"),
+                            ("ATOMOS_COMMIT_DATE", "2026-12-29T10:03:00Z"),
                         ],
                     )
                 },

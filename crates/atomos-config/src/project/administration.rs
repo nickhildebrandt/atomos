@@ -71,7 +71,7 @@ pub const MOST_OWNERS: usize = 4;
 pub const SINGLE_RIGHTS_FROM: usize = 3;
 
 /// An owner of the project: a person its list admits to `full`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Owner {
     /// Their name in the project.
     pub name: String,
@@ -81,7 +81,7 @@ pub struct Owner {
 
 /// An entry of the list that no administrator admitted: a person who
 /// asked to be one, not in force (D-20261228-0305-4).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Waiting {
     /// Their name in the project.
     pub name: String,
@@ -91,7 +91,7 @@ pub struct Waiting {
 
 /// Who administers a project: its owners, counted once ([`owners`]), and
 /// the entries not in force.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Administration {
     /// The project's owners, in the list's order.
     pub owners: Vec<Owner>,

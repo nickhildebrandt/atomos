@@ -44,7 +44,7 @@ pub const SERIES_LIMIT: u32 = 20_000;
 
 /// The endpoint a workload serves its own metrics at, in Prometheus's
 /// exposition format.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metrics {
     /// The port it serves them on: a fact of the program. A port of its

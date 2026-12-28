@@ -35,7 +35,7 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 /// One network, as the machine is on it: the project's network and the
 /// machine's attachment to it, assembled ([`crate::project::assemble_every`]) --
 /// never read from text.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Network {
     /// Logical name, used everywhere else in the file to refer to this network.
     pub name: Spanned<String>,
@@ -283,7 +283,7 @@ pub const BACKEND_UNIT: &str = "NetworkManager.service";
 /// an address in `networks.address`, and a session by its `pppoe` block
 /// alone; the image's files say it as [`Addressing`]'s `Display` writes it,
 /// which [`FromStr`](std::str::FromStr) reads back.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Addressing {
     /// The network's DHCP server hands it one, and with it a router and a
     /// resolver.
@@ -343,7 +343,7 @@ impl std::str::FromStr for Addressing {
 /// network, as written. A prefix length is never longer than the address's
 /// thirty-two bits, so that the network's mask is one. Its arithmetic is
 /// the one vocabulary's ([`Prefix`], decision 0364).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Fixed {
     /// The address and its prefix length: an IPv4 address's, as only
     /// [`parse_cidr`]'s reading makes one.
@@ -471,7 +471,7 @@ impl std::str::FromStr for Fixed {
 }
 
 /// What the internet is to a network (Q-330).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Internet {
     /// It is not behind the network. The default.
@@ -524,7 +524,7 @@ impl Internet {
 }
 
 /// What a network keeps apart: whether its clients reach each other.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Isolation {
     /// Nothing: they reach each other, as the hosts on one wire do. A
@@ -557,7 +557,9 @@ impl Shaped for Isolation {
 /// run, `dhcp`, which says what is handed out, and DNS and NTP by naming
 /// them in its `without`. What follows from one left out is the readers'
 /// of [`Network::served`]; a part left out is the person's own business.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, serde::Serialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Served {
     /// Addresses handed out (RFC 2131), by atomos's DHCP server.
@@ -882,7 +884,7 @@ pub fn a_range(value: &str) -> bool {
 /// A block rather than two fields on the network, like `dhcp` and `wifi`: the
 /// two only mean anything together, and one of them is a secret — which is the
 /// same shape `wifi` already has for its passphrase.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pppoe {
     /// The account name the provider issued. Often an address-shaped thing.
@@ -1047,7 +1049,7 @@ impl Shaped for Renewal {
 }
 
 /// What this machine is on a network.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
     /// Somebody else runs this network and we are on it.
@@ -1073,14 +1075,14 @@ impl Shaped for Role {
 }
 
 /// The addresses handed out on a network we serve.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Dhcp {
     /// First and last address, inclusive: `192.168.10.100-192.168.10.200`.
     pub range: Spanned<String>,
 }
 
 /// A wireless network to join.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Wifi {
     /// The network name as it is broadcast.
