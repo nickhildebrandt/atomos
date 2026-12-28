@@ -715,6 +715,11 @@ atomos-vault = { path = "../crates/atomos-vault" }
 # (`read_ledger_checkpoint`), and its tiles' paths, hashes and entry
 # bundles (`read_ledger_tile`, decision 0307).
 atomos-ledger = { path = "../crates/atomos-ledger" }
+# The machine's revocation list, one of Mozilla's CRLite filters in it and
+# the register's table of standing, as the one reader reads them
+# (`read_crlite_filter`, `read_revocation_list`, `read_revocation_project`;
+# decision 0415).
+atomos-revocation = { path = "../crates/atomos-revocation" }
 # The admission register's acts, its log's entries and its checkpoints
 # (`read_register_act`, `read_register_checkpoint`, decision 0379).
 atomos-register = { path = "../crates/atomos-register" }
@@ -3081,3 +3086,15 @@ path = "targets/read_meminfo.rs"
 [[bin]]
 name = "read_setting_lines"
 path = "targets/read_setting_lines.rs"
+
+[[bin]]
+name = "read_crlite_filter"
+path = "targets/read_crlite_filter.rs"
+
+[[bin]]
+name = "read_revocation_list"
+path = "targets/read_revocation_list.rs"
+
+[[bin]]
+name = "read_revocation_project"
+path = "targets/read_revocation_project.rs"
