@@ -45,6 +45,7 @@ use super::stopped::serving::{self, Runs};
 use super::stopped::{self, Stopped};
 use super::units::{Ended, Held, Kea, Process, Units, machine_s_unit};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
+use crate::answer::{Failing, Outcome};
 use crate::answer::{Running, output_within, talk_to};
 use crate::probe::itself;
 
@@ -350,18 +351,19 @@ fn named(index: u32) -> Option<String> {
         .find(|name| number_of(name, "ifindex") == Some(index))
 }
 
-/// What `command` prints, asked within [`MANAGED`].
-fn printed(command: &[&str]) -> Result<String, String> {
+/// What `command` prints, asked within [`MANAGED`]: or why not -- no
+/// answer, where it did not end within it.
+fn printed(command: &[&str]) -> Result<String, Failing> {
     let ran = output_within(command, MANAGED)?;
     if ran.worked {
         Ok(ran.printed)
     } else {
-        Err(ran.said)
+        Err(Failing::new(Outcome::Otherwise, ran.said))
     }
 }
 
 /// What the service manager says of `unit`'s `properties`, by name.
-fn properties(unit: &str, properties: &[&str]) -> Result<BTreeMap<String, String>, String> {
+fn properties(unit: &str, properties: &[&str]) -> Result<BTreeMap<String, String>, Failing> {
     let mut command = vec!["systemctl", "show", unit];
     for property in properties {
         command.extend(["-p", property]);
@@ -430,11 +432,11 @@ impl Units for Machine {
         number_of(interface, "iflink")
     }
 
-    fn run(&mut self, script: &str) -> Result<(), String> {
+    fn run(&mut self, script: &str) -> Result<(), Failing> {
         printed(&["sh", "-c", script]).map(drop)
     }
 
-    fn keas(&mut self) -> Result<BTreeMap<String, Kea>, String> {
+    fn keas(&mut self) -> Result<BTreeMap<String, Kea>, Failing> {
         let listed = printed(&[
             "systemctl",
             "list-units",
@@ -486,7 +488,7 @@ impl Units for Machine {
         }
     }
 
-    fn said(&mut self) -> Result<Vec<String>, String> {
+    fn said(&mut self) -> Result<Vec<String>, Failing> {
         let field = format!(
             "_SYSTEMD_UNIT={}",
             atomos_ingress_definition::units::ASSESSMENT
@@ -495,13 +497,14 @@ impl Units for Machine {
             crate::journal::JOURNALCTL,
             &["--no-pager", "--boot", "-o", "cat", "-p", "crit", &field],
             MANAGED,
-        )?
+        )
+        .map_err(|why| Failing::new(Outcome::Otherwise, why))?
         .lines()
         .map(str::to_owned)
         .collect())
     }
 
-    fn active_since(&mut self, unit: &str) -> Result<Option<u64>, String> {
+    fn active_since(&mut self, unit: &str) -> Result<Option<u64>, Failing> {
         let shown = properties(unit, &["ActiveState", "ActiveEnterTimestampMonotonic"])?;
         if shown.get("ActiveState").map(String::as_str) != Some("active") {
             return Ok(None);

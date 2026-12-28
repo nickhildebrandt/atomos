@@ -8,16 +8,19 @@ use std::time::Duration;
 use atomos_statistics::Sample;
 
 use super::{PATIENCE, Prober, again, itself};
-use crate::answer::{Answer, content, output_within, value};
+use crate::answer::{Answer, Failing, content, output_within, value};
 
 impl Prober {
     /// Whether the machine's clock, at its address on `on`, answers a time
     /// request sent from `network` -- this daemon asking it, in the
-    /// network's namespace -- and whether it should.
+    /// network's namespace -- and whether it should. Where the asking says
+    /// how it got no answer it takes ([`Failing`]), the claim fails so: no
+    /// answer where the request went unanswered, a refusal where it was
+    /// turned away.
     pub(super) fn timed(&self, network: &str, on: &str, should: bool) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
-            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+            Err(why) => return Answer::Unasked(format!("not asked: {why}")),
         };
         let program = match itself() {
             Ok(program) => program,
@@ -30,11 +33,12 @@ impl Prober {
         );
         let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         let clock = format!("the clock at {address}");
-        let ran = output_within(&argv, PATIENCE);
+        let ran = output_within(&argv, PATIENCE).map_err(Answer::from);
         let ran = ran
             .as_ref()
-            .map(|ran| (ran.worked, ran.printed.as_str(), ran.said.as_str()));
-        time_answered(should, ran.map_err(String::as_str), &clock, network)
+            .map(|ran| (ran.worked, ran.printed.as_str(), ran.said.as_str()))
+            .map_err(Clone::clone);
+        time_answered(should, ran, &clock, network)
     }
 
     /// Whether the machine's clock, at its own address on `network`, serves
@@ -44,15 +48,16 @@ impl Prober {
     /// exchange's certificate verified for the name, its answer
     /// authenticated, and that answer judged against the prober's own
     /// clock, which is the true one within [`super::clock::KEPT_WITHIN`]
-    /// ([`crate::nts::judged`]). The asking is run by `run`, which says what
-    /// it printed or why it failed.
+    /// ([`crate::nts::judged`]) -- or failed as the asking says it got none
+    /// ([`Failing`]). The asking is run by `run`, which says what it printed
+    /// or why it failed.
     pub(super) fn served_over_nts(
         &self,
         (network, name, port): (&str, &str, &str),
         roots: &dyn Fn() -> Result<String, String>,
         run: &dyn Fn(&[&str]) -> Result<String, String>,
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let (from, address) = match self.approach(network, network) {
             Ok(approached) => approached,
             Err(why) => return unasked(why),
@@ -68,23 +73,28 @@ impl Prober {
         );
         let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         let asked = format!("the clock of {name} at {address} from {network}");
-        match run(&argv) {
-            Ok(printed) => match crate::nts::Heard::read(printed.trim()) {
-                Some(heard) => crate::nts::judged(
-                    &heard,
-                    i64::try_from(super::clock::KEPT_WITHIN.as_nanos()).unwrap_or(i64::MAX),
-                    &asked,
-                ),
-                None => Answer::Failed(format!("{asked} said {:?}", printed.trim())),
-            },
-            Err(why) => Answer::Failed(format!("{asked}: {why}")),
+        let printed = match run(&argv) {
+            Ok(printed) => printed,
+            Err(why) => return Answer::Failed(format!("{asked}: {why}")),
+        };
+        let line = printed.trim();
+        match (crate::nts::Heard::read(line), Failing::read(line)) {
+            (Some(heard), _) => crate::nts::judged(
+                &heard,
+                i64::try_from(super::clock::KEPT_WITHIN.as_nanos()).unwrap_or(i64::MAX),
+                &asked,
+            ),
+            (None, Some(failing)) => failing.after(&asked).answer(),
+            (None, None) => Answer::Failed(format!("{asked} said {line:?}")),
         }
     }
 
     /// Whether a connection to `port` at the machine's address on `on`,
     /// made from `network`, is made `within` milliseconds -- the middle of
     /// five -- and whether it should be (Q-256): timed as this daemon again
-    /// inside the namespace. One that is not made at all is neither.
+    /// inside the namespace. One that is not made at all is neither, and
+    /// fails as it was not made ([`Failing`]): no answer where it was
+    /// waited out, a refusal where it was turned away.
     pub(super) fn waited(
         &self,
         (network, on): (&str, &str),
@@ -92,7 +102,7 @@ impl Prober {
         within: &str,
         should: bool,
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
             Err(why) => return unasked(why),
@@ -112,8 +122,8 @@ impl Prober {
         let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
         let ran = match output_within(&argv, PATIENCE) {
             Ok(ran) if ran.worked => ran,
-            Ok(ran) => return Answer::Failed(ran.said.trim().to_owned()),
-            Err(why) => return Answer::Failed(why),
+            Ok(ran) => return Failing::of_program(&ran.printed, &ran.said),
+            Err(why) => return why.into(),
         };
         let Ok(micros) = ran.said.trim().parse::<u64>() else {
             return Answer::Failed(format!("no time was said: {:?}", ran.said.trim()));
@@ -134,18 +144,18 @@ impl Prober {
 /// by being refused, what `ask-time` said of it, by its digest.
 fn time_answered(
     should: bool,
-    ran: Result<(bool, &str, &str), &str>,
+    ran: Result<(bool, &str, &str), Answer>,
     clock: &str,
     network: &str,
 ) -> Answer {
     let (worked, printed, said) = match ran {
         Ok(ran) => ran,
-        Err(why) => return Answer::Failed(why.to_owned()),
+        Err(unanswered) => return unanswered,
     };
     match (should, worked) {
         (true, true) => Answer::Ok(value(printed.trim())),
         (false, false) => Answer::Ok(content(said)),
-        (true, false) => Answer::Failed(said.trim().to_owned()),
+        (true, false) => Failing::of_program(printed, said),
         (false, true) => Answer::Failed(format!("{clock} answers a time request from {network}")),
     }
 }
@@ -195,7 +205,7 @@ const CONNECTED_WITHIN: Duration = Duration::from_millis(
 
 /// `time-connections ADDRESS PORT`: how long a TCP connection to `at`
 /// takes, in microseconds, the middle of [`TIMED`] -- said on a line of its
-/// own -- or, where one is not made, why.
+/// own -- or, where one is not made, how and why ([`Failing::written`]).
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -206,26 +216,31 @@ pub(crate) fn time_connections(at: std::net::SocketAddrV4) -> std::process::Exit
             println!("{micros}");
             std::process::ExitCode::SUCCESS
         }
-        Err(why) => {
-            println!("{why}");
+        Err(failing) => {
+            println!("{}", failing.written());
             std::process::ExitCode::FAILURE
         }
     }
 }
 
 /// The middle of [`TIMED`] connections to `at`, in microseconds -- each
-/// closed before the next -- or why one was not made: their median by the
-/// one definition (`atomos_statistics::Sample::median`, decision 0343),
-/// which of an odd count is the middle one.
-fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, String> {
+/// closed before the next -- or how and why one was not made: no answer
+/// where it was not made within [`CONNECTED_WITHIN`], a refusal where it
+/// was turned away. Their median by the one definition
+/// (`atomos_statistics::Sample::median`, decision 0343), which of an odd
+/// count is the middle one.
+fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, Failing> {
     let mut times: Vec<i64> = Vec::with_capacity(TIMED);
     for _ in 0..TIMED {
         let started = std::time::Instant::now();
         let connected = std::net::TcpStream::connect_timeout(&at.into(), CONNECTED_WITHIN)
             .map_err(|error| {
-                format!(
-                    "no connection is made to {at}: {}",
-                    atomos_error::said(&error)
+                Failing::of(
+                    Some(error.kind()),
+                    format!(
+                        "no connection is made to {at}: {}",
+                        atomos_error::said(&error)
+                    ),
                 )
             })?;
         // A connection past i64's microseconds, 292,000 years, is held as
@@ -244,7 +259,7 @@ mod tests {
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Prober, Side, Stand};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, Outcome};
 
     #[test]
     fn a_time_is_judged_against_its_bound_either_way_with_both_values() {
@@ -323,7 +338,9 @@ mod tests {
             assert_eq!(
                 at(
                     should,
-                    Err("ip could not be run: No such file or directory")
+                    Err(Answer::Failed(
+                        "ip could not be run: No such file or directory".to_owned()
+                    ))
                 ),
                 Answer::Failed("ip could not be run: No such file or directory".to_owned())
             );
@@ -422,6 +439,28 @@ mod tests {
                 "the clock of gw.home.arpa at 192.0.2.1 from lan: no connection".to_owned()
             )
         );
+        // An asking that met no answer, or was turned away, says so: each
+        // its own outcome (M3.226).
+        assert_eq!(
+            asked(&printing(
+                "silent: the time request to 192.0.2.1:123: no answer: timed out\n"
+            )),
+            Answer::Silent(
+                "the clock of gw.home.arpa at 192.0.2.1 from lan: the time request to \
+                 192.0.2.1:123: no answer: timed out"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            asked(&printing(
+                "refused: no connection to 192.0.2.1:4460: Connection refused (os error 111)\n"
+            )),
+            Answer::Refused(
+                "the clock of gw.home.arpa at 192.0.2.1 from lan: no connection to \
+                 192.0.2.1:4460: Connection refused (os error 111)"
+                    .to_owned()
+            )
+        );
         // No roots to trust, and no wire on the network: not asked.
         assert_eq!(
             prober.served_over_nts(
@@ -429,13 +468,13 @@ mod tests {
                 &|| Err("no root".to_owned()),
                 &printing("")
             ),
-            Answer::Failed("not asked: no root".to_owned())
+            Answer::Unasked("not asked: no root".to_owned())
         );
         assert_eq!(
             prober.served_over_nts(("wan", "gw.home.arpa", "4460"), &roots, &printing("")),
-            Answer::Failed("not asked: no wire is on wan".to_owned())
+            Answer::Unasked("not asked: no wire is on wan".to_owned())
         );
-        assert_eq!(ran.borrow().len(), 3);
+        assert_eq!(ran.borrow().len(), 5);
     }
 
     #[test]
@@ -449,11 +488,18 @@ mod tests {
         // Port 0, which no connection is made to: a port freed here is one
         // another test may take at once.
         let nowhere = std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 0);
-        let why = super::middle_of(nowhere).expect_err("nothing listens");
+        let failing = super::middle_of(nowhere).expect_err("nothing listens");
         assert!(
-            why.starts_with("no connection is made to 127.0.0.1:0: "),
-            "{why}"
+            failing
+                .why
+                .starts_with("no connection is made to 127.0.0.1:0: "),
+            "{failing:?}"
         );
+        // A port bound and never listening, turned away by the kernel's
+        // reset: a refusal, as a latency's claim says it.
+        let (_held, refusing) = atomos_testkit::listening::refusing();
+        let refused = super::middle_of(refusing).expect_err("nothing listens");
+        assert_eq!(refused.outcome, Outcome::Refused, "{refused:?}");
         drop(listener);
     }
 

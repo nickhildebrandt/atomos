@@ -18,6 +18,7 @@ use atomos_config::reflection::TABLE;
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Protocol;
 use atomos_reflect::table::{self, Port, Table};
+use atomos_test_world::answer::Outcome;
 
 /// A project of two networks a router provides, and the one the internet
 /// reaches into.
@@ -104,9 +105,13 @@ fn table_of(config: &Config) -> Table {
 
 /// The table `claim`'s breaker lays over `table`, as the program reads it:
 /// its `sed`, up to where it writes the copy, run on the table in a
-/// directory of the test's own.
-fn broken(claim: &Expectation, table: &Table) -> Table {
-    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+/// directory of the test's own -- and the outcome the breaker says its
+/// fault makes of the claim.
+fn broken(claim: &Expectation, table: &Table) -> (Table, Outcome) {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &claim.breaker
+    else {
         panic!("{}: {:?}", claim.id, claim.breaker);
     };
     let (copying, _) = breaks.split_once(" && ").expect("the copy first");
@@ -129,13 +134,14 @@ fn broken(claim: &Expectation, table: &Table) -> Table {
         .output()
         .expect("sh runs");
     assert!(ran.status.success(), "{}: {copying}", claim.id);
-    table::read(&std::fs::read(&to).expect("the copy")).unwrap_or_else(|error| {
+    let copy = table::read(&std::fs::read(&to).expect("the copy")).unwrap_or_else(|error| {
         panic!(
             "{}: the copy is refused: {}",
             claim.id,
             atomos_error::said(&error)
         )
-    })
+    });
+    (copy, *outcome)
 }
 
 /// The claims of the reflector's of `config`.
@@ -240,7 +246,7 @@ fn each_breaker_lays_a_table_the_reflector_reads_and_that_lets_its_announcement_
                 );
                 continue;
             }
-            let copy = broken(claim, &table);
+            let (copy, outcome) = broken(claim, &table);
             match &claim.check {
                 Check::Reflected {
                     announcer,
@@ -257,6 +263,20 @@ fn each_breaker_lays_a_table_the_reflector_reads_and_that_lets_its_announcement_
                     let (port, at) = (seen.port.written(), device(&seen.host));
                     assert!(allows(&table, pair, &at, &port), "{}", claim.id);
                     assert!(!allows(&copy, pair, &at, &port), "{}", claim.id);
+                    // Another answer where the copy lets through what is to
+                    // be withheld, as the prober meets it; else nothing of
+                    // what the listener waits for comes.
+                    let withheld_passed = matches!(
+                        &claim.check,
+                        Check::Reflected { unseen: Some(unseen), .. }
+                            if allows(&copy, pair, &device(&unseen.host), &unseen.port.written())
+                    );
+                    let met = if withheld_passed {
+                        Outcome::Otherwise
+                    } else {
+                        Outcome::Silent
+                    };
+                    assert_eq!(outcome, met, "{}", claim.id);
                 }
                 Check::Reflected {
                     announcer,
@@ -269,6 +289,7 @@ fn each_breaker_lays_a_table_the_reflector_reads_and_that_lets_its_announcement_
                     let (port, at) = (unseen.port.written(), device(&unseen.host));
                     assert!(!allows(&table, pair, &at, &port), "{}", claim.id);
                     assert!(allows(&copy, pair, &at, &port), "{}", claim.id);
+                    assert_eq!(outcome, Outcome::Otherwise, "{}", claim.id);
                 }
                 other => panic!("{}: {other:?}", claim.id),
             }

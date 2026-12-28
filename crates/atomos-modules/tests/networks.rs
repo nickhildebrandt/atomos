@@ -1353,6 +1353,7 @@ fn every_breaker_of_the_resolver_leaves_a_configuration_unbound_reads() {
     use std::fmt::Write as _;
 
     use atomos_config::expectations::{Breaker, derive};
+    use atomos_test_world::answer::Outcome;
     let (project, shape) = every_served_shape();
     let unchecked = shape.replace(
         "upstream: [9.9.9.9, 149.112.112.112]\n",
@@ -1372,12 +1373,17 @@ fn every_breaker_of_the_resolver_leaves_a_configuration_unbound_reads() {
             at = at.display()
         );
         for claim in derive(&config) {
-            let Breaker::Commands { breaks, .. } = &claim.breaker else {
+            let Breaker::Commands {
+                breaks, outcome, ..
+            } = &claim.breaker
+            else {
                 continue;
             };
             if !breaks.contains("zz-atomos-broken.conf") || !breaks.contains("reload unbound") {
                 continue;
             }
+            // The resolver answers as it is told: another answer.
+            assert_eq!(*outcome, Outcome::Otherwise, "{}", claim.id);
             let (writing, _) = breaks
                 .split_once(" && chmod")
                 .unwrap_or_else(|| panic!("{}: a fragment written, then its mode", claim.id));
@@ -1780,6 +1786,7 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
     // service's own is named nothing. `systemctl` stands for Kea's unit,
     // restarting the Kea the script started.
     use atomos_config::expectations::{ASKING, Breaker, derive};
+    use atomos_test_world::answer::Outcome;
 
     let config = common::router_of(false);
     let claims = derive(&config);
@@ -1806,8 +1813,13 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
             .iter()
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("the router claims {id}"));
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
-            panic!("{id} is broken by commands: {:?}", claim.breaker);
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Otherwise,
+        } = &claim.breaker
+        else {
+            panic!("{id} is no command breaker planting another answer");
         };
         // Asked as the prober asks: a lease from the claim's own address,
         // for the label, and the name asked of the router until it is
@@ -2030,6 +2042,7 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
 #[ignore = "an oracle: needs the pinned unbound, unbound-control, nft and bwrap, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     use atomos_config::expectations::{Breaker, Check, derive};
+    use atomos_test_world::answer::Outcome;
 
     let built = common::built_assembled(common::neighbouring_router());
     let temporary = scratch("atomos-named-");
@@ -2048,9 +2061,15 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command: {:?}", claim.check);
     };
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &claim.breaker
+    else {
         panic!("broken by commands: {:?}", claim.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     let asked = argv
         .iter()
         .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
@@ -2160,7 +2179,14 @@ fn the_names_a_router_answers_fail_from_the_network_while_their_breakers_hold() 
         let Check::Resolves(asked) = &claim.check else {
             panic!("{}: a name asked: {:?}", claim.id, claim.check);
         };
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        // Broken by commands, and the name answered NXDOMAIN in the view:
+        // another answer.
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
+        } = &claim.breaker
+        else {
             panic!("{}: broken by commands: {:?}", claim.id, claim.breaker);
         };
         assert_eq!(asked.network, "lan", "{}", claim.id);

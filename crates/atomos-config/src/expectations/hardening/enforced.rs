@@ -77,7 +77,11 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
             )
         };
         out.push(Expectation {
-            breaker: Breaker::Commands { breaks, mends },
+            breaker: Breaker::Commands {
+                breaks,
+                mends,
+                outcome: atomos_test_world::answer::Outcome::Otherwise,
+            },
             id: format!("hardening:apparmor/enforced/{profile}"),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
@@ -92,6 +96,7 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                      /etc/systemd/system/{unit} > {CONTROL}/{unit} && systemctl daemon-reload"
                 ),
                 mends: format!("rm {CONTROL}/{unit} && systemctl daemon-reload"),
+                outcome: atomos_test_world::answer::Outcome::Otherwise,
             },
             id: format!("hardening:apparmor/loaded_before/{unit}"),
             level: Level::Two,
@@ -176,6 +181,7 @@ fn parser_run_by_the_loader_alone() -> Expectation {
                 &format!("Type=oneshot\nExecStart={PARSER} --version"),
             )]),
             mends: format!("rm -f {}", PARSING.file()),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
         id: PARSER_RUN_BY_THE_LOADER_ALONE.to_owned(),
         level: Level::Two,

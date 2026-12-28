@@ -452,10 +452,20 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
                 panic!("{} is `sh -c` of one script: {argv:?}", claim.id);
             };
             assert_eq!((sh.as_str(), dash_c.as_str()), ("sh", "-c"));
-            let atomos_config::expectations::Breaker::Commands { breaks, mends } = &claim.breaker
+            let atomos_config::expectations::Breaker::Commands {
+                breaks,
+                mends,
+                outcome,
+            } = &claim.breaker
             else {
                 panic!("{} is broken by commands: {:?}", claim.id, claim.breaker);
             };
+            assert_eq!(
+                *outcome,
+                atomos_test_world::answer::Outcome::Otherwise,
+                "{}",
+                claim.id
+            );
             script.push_str(&asked(&claim.id, "before", command));
             script.push_str(&asked(&claim.id, "breaking", breaks));
             script.push_str(&asked(&claim.id, "broken", command));

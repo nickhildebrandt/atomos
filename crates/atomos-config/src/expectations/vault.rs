@@ -19,7 +19,7 @@
 //! there (decision 0031, Q-115).
 
 use super::bus::BUS;
-use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why, dropped_in};
 use crate::machine::Subsystem;
 use crate::schema::secret_floor::SecretField;
 use crate::schema::vault::{
@@ -101,6 +101,7 @@ fn not_opened(
                      daemon-reload"
                 ),
                 mends: format!("mv {GATE_ASIDE} {GATE} && systemctl daemon-reload"),
+                outcome: Outcome::Otherwise,
             },
             format!(
                 "case \" $(systemctl show -P OnFailure {OPENED_UNIT}) \" in *\" {FALLBACK} \"*) ;; \
@@ -364,7 +365,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 fn asked_on_the_serial_line(origin: Origin) -> Expectation {
     let unit = format!("{}.path", super::SERIAL_PASSWORD_AGENT);
     Expectation {
-        breaker: super::stopped(unit.clone()),
+        breaker: super::stopped(unit.clone(), Outcome::Otherwise),
         id: format!(
             "vault:asked_on_the_serial_line/{}",
             Unlock::Passphrase.word()
@@ -419,6 +420,7 @@ fn sealed(origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("mv {SEALED} {SEALED}.aside"),
             mends: format!("mv {SEALED}.aside {SEALED}"),
+            outcome: Outcome::Otherwise,
         },
         id: "vault:sealed/tpm".to_owned(),
         level: Level::Three,
@@ -528,6 +530,7 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("{aside} && sed -i '/^{entry}\t/d' {CARRIED}"),
                 mends: back.clone(),
+                outcome: Outcome::Otherwise,
             },
         })
         .collect();
@@ -553,6 +556,7 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("{aside} && printf 'stranger\\tAAAA\\n' >> {CARRIED}"),
                 mends: back,
+                outcome: Outcome::Otherwise,
             },
         });
     }
