@@ -10,7 +10,7 @@
 //! name, read as `CommonMark` reads the page -- a line `## Summary` in a code
 //! fence is none.
 //! Every YAML block of those pages goes through the check step in the test
-//! suite (`crates/atomos-config/tests/documented.rs`), so an example cannot
+//! suite (`crates/atomos-config/tests/it/documented.rs`), so an example cannot
 //! go stale; that is the tests', not this rule's.
 
 use super::{missing, module, read};

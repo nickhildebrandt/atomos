@@ -82,7 +82,7 @@ pub struct Rendered {
 
 /// The fields a secret is referred to in (`vault:<entry>`): their values
 /// are shown as a secret's whatever is written there. `atomos-config`'s
-/// test `tests/schema_fields.rs` holds the list to the schema's walk: every field
+/// test `tests/it/schema_fields.rs` holds the list to the schema's walk: every field
 /// of the type [`crate::schema::VaultRef`], and no other.
 pub const SECRET_FIELDS: &[&str] = &[
     "dyndns.key",
@@ -97,7 +97,7 @@ pub const SECRET_FIELDS: &[&str] = &[
 
 /// The name a vault reference asks its deserializer for, as a newtype:
 /// what the schema's walk knows a field a secret is referred to in by
-/// (`tests/schema_fields.rs`, which holds [`SECRET_FIELDS`] to it). A
+/// (`tests/it/schema_fields.rs`, which holds [`SECRET_FIELDS`] to it). A
 /// reader that knows no such name reads the text inside, as any newtype's.
 pub const VAULT_REF: &str = "VaultRef";
 

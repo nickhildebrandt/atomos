@@ -2,9 +2,9 @@
 
 //! The table of every field, docs/schema/fields.md, read as its rows: the
 //! one statement of each field's kind and of what its absence means: held
-//! to the schema and the rules by `tests/field_kinds.rs` and
-//! `tests/defaults.rs`, and the module pages' tables of parameters held to
-//! it by `tests/parameter_tables.rs`.
+//! to the schema and the rules by `tests/it/field_kinds.rs` and
+//! `tests/it/defaults.rs`, and the module pages' tables of parameters held to
+//! it by `tests/it/parameter_tables.rs`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
