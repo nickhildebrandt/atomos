@@ -1895,6 +1895,14 @@ fn the_machine_id_is_read_from_its_own_line_and_never_from_the_host_id_line() {
     // says nothing of the machine ID's keeping.
     assert_eq!(kept_as_said(&kept, id), held);
 
+    for alone in [hostid, no_hostid] {
+        let Answer::Failed(why) = kept_as_said(alone, id) else {
+            panic!("the host ID's line alone passed: {alone}");
+        };
+        assert_eq!(why, "atomos-init said nothing of the machine ID", "{alone}");
+    }
+}
+
 /// Verifies: REQ-PERIPHERAL-133. Technique: example. Oracle:
 /// specification -- the daemon asks the machine's own filesystem and
 /// kernel, by the kinds' fields as `docs/boot/testd.md` writes them.
@@ -1918,11 +1926,4 @@ fn an_absence_and_a_missing_family_are_asked_by_their_fields() {
         about(&claim("address-family-unsupported", &["bluetooth"])),
         Answer::Failed(why) if why.starts_with("this daemon does not understand")
     ));
-}
-    for alone in [hostid, no_hostid] {
-        let Answer::Failed(why) = kept_as_said(alone, id) else {
-            panic!("the host ID's line alone passed: {alone}");
-        };
-        assert_eq!(why, "atomos-init said nothing of the machine ID", "{alone}");
-    }
 }
