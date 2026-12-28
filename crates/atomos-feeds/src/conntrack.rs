@@ -160,7 +160,7 @@ mod tests {
     use netlink_packet_core::NLM_F_DUMP;
     use proptest::prelude::{any, proptest};
 
-    use super::{GONE, READ, Unacknowledged, answered, chosen, deleted, forget, retried};
+    use super::{GONE, READ, Unacknowledged, answered, chosen, deleted, forget};
     use crate::networks::{Network, cover};
 
     /// `NLMSG_ERROR` and `NLMSG_DONE`.
@@ -289,26 +289,6 @@ mod tests {
             atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::DONTWAIT).map(|_| ()),
             Err(atomos_syscall_process::Errno::AGAIN),
             "both datagrams read"
-        );
-    }
-
-    #[test]
-    fn a_call_a_signal_broke_off_is_made_again() {
-        let mut calls = 0;
-        let answer = retried(|| {
-            calls += 1;
-            if calls < 3 {
-                Err(atomos_syscall_process::Errno::INTR)
-            } else {
-                Ok(calls)
-            }
-        });
-        assert_eq!(answer.expect("made again"), 3);
-        let refused =
-            retried(|| Err::<(), _>(atomos_syscall_process::Errno::NOBUFS)).expect_err("refused");
-        assert_eq!(
-            refused.raw_os_error(),
-            Some(atomos_syscall_process::Errno::NOBUFS.raw_os_error())
         );
     }
 

@@ -1452,7 +1452,6 @@ pub(crate) mod tests {
         Error, MARK, PLACEHOLDER, Settings, Written, built, copied, destination, digested, files,
         inputs, paragraphs, renamed, resolved, walked, write, written,
     };
-    use crate::pictures;
     use crate::site::{release, stylesheet};
 
     /// `contents` written at `path` beneath `root`, its directories made.
