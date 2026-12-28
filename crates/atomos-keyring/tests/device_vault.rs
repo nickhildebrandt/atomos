@@ -18,6 +18,7 @@ use atomos_cryptography::certificate::{self, Certificate};
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_journal::notify::Systemd;
 use atomos_keyring::credentials::Table;
 use atomos_keyring::device_vault::{self, Kept, Place};
 use atomos_keyring::early::{self, Giving};
@@ -1271,7 +1272,7 @@ fn early_unit(
         user,
         processes: processes.to_owned(),
     };
-    std::thread::spawn(move || early::serve(&listener, giving, until))
+    std::thread::spawn(move || early::serve(&listener, giving, until, &mut Systemd::default()))
 }
 
 /// Asked of the early unit as `unit` -- in no unit for none --, in the
@@ -1420,7 +1421,8 @@ fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_
         processes,
     };
     let until = std::time::Instant::now() + Timeout::Answer.duration();
-    let served = std::thread::spawn(move || early::serve(&listener, giving, until));
+    let served =
+        std::thread::spawn(move || early::serve(&listener, giving, until, &mut Systemd::default()));
     let mut given = Vec::new();
     std::io::Read::read_to_end(&mut connection, &mut given).expect("read");
     assert_eq!(given, b"");
@@ -1460,7 +1462,8 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
         early::serve(
             &UnixListener::from(end),
             giving,
-            std::time::Instant::now() + Timeout::Answer.duration()
+            std::time::Instant::now() + Timeout::Answer.duration(),
+            &mut Systemd::default()
         )
         .is_err()
     );
@@ -1473,7 +1476,15 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
         user: 0,
         processes: PathBuf::from("/nonexistent"),
     };
-    assert!(early::serve(&listener, giving, std::time::Instant::now()).is_ok());
+    assert!(
+        early::serve(
+            &listener,
+            giving,
+            std::time::Instant::now(),
+            &mut Systemd::default()
+        )
+        .is_ok()
+    );
 }
 
 #[test]

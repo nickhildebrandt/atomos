@@ -11,6 +11,7 @@ Slice=base-trust.slice
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-keyring tpm
 Restart=no
+WatchdogSec=2min
 TimeoutStartSec=infinity
 # As root (§12b): this unit opens the machine's vault and holds its keys, which are root's, and answers NetworkManager, which is root.
 User=root

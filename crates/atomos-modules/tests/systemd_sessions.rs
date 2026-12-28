@@ -235,10 +235,26 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
     assert!(!holder.contains("PrivatePIDs"), "{holder}");
     // Nothing of the seat but the console, no session of logind's, and
     // started by its session alone: `PartOf=` follows a stop or restart,
-    // never a start.
-    for absent in ["/dev/dri", "/dev/input", "PAMName=", "[Install]"] {
+    // never a start. Watched by nobody: it runs no loop that could hang,
+    // and gives no sign of life, which is a datagram to systemd's socket.
+    for absent in [
+        "/dev/dri",
+        "/dev/input",
+        "PAMName=",
+        "[Install]",
+        "WatchdogSec=",
+    ] {
         assert!(!holder.contains(absent), "{absent:?} in {holder}");
     }
+    // Its type says why: one blocking wait, by the decision that holds it
+    // to nothing else (the coordinator, 2026-12-28).
+    assert!(
+        holder.contains(
+            "\nType=exec\n# One blocking wait until it is stopped, no loop of its own (decision \
+             0293, rule 2): watched for no sign of life\n"
+        ),
+        "{holder}"
+    );
     // No getty makes way for it: no image has one (D-20261226-1715).
     assert!(!holder.contains("getty"), "{holder}");
     // What it runs is what the image's audit declares it to run.

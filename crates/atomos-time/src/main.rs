@@ -12,6 +12,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use atomos_journal::notify::Systemd;
 use atomos_time::hypervisor::{self, Device};
 use atomos_time::kernel::Clock;
 use atomos_time::program::{self, Context, Directory, Keeper, Retained};
@@ -54,7 +55,7 @@ fn main() -> ExitCode {
             &context,
             std::io::stdin().as_fd().try_clone_to_owned(),
             Clock,
-            journal,
+            (journal, &mut Systemd::of_the_process()),
         ),
         [program::RETAIN_JOURNAL, days, keeper, directories @ ..] if !directories.is_empty() => {
             // A day at least: none would remove every file of the journal.
@@ -85,7 +86,7 @@ fn main() -> ExitCode {
                 &context,
                 (atomos_cryptography::tls::NtsClient::machine(), stop),
                 &mut Device::at(Path::new(hypervisor::DEVICE), Path::new(hypervisor::CLOCKS)),
-                journal,
+                (journal, &mut Systemd::of_the_process()),
             )
         }
         ["serve"] => serve(Path::new(atomos_time_record::FILE)),
@@ -109,7 +110,12 @@ fn serve(record: &Path) -> ExitCode {
     );
     let credentials = atomos_secret::credential::directory();
     let journal = Arc::new(Journal::new(Box::new(std::io::stderr())));
-    atomos_time::serve::run(handed, credentials.as_deref(), record, &journal)
+    atomos_time::serve::run(
+        handed,
+        credentials.as_deref(),
+        record,
+        (&journal, &mut Systemd::of_the_process()),
+    )
 }
 
 /// The usage, said, and the exit code of a call that is not one.

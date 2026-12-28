@@ -30,6 +30,7 @@ use std::convert::Infallible;
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
+use atomos_journal::notify::{Supervisor, Systemd};
 use wayland_client::{ConnectError, Connection};
 
 use crate::holder::{Error, Holder};
@@ -57,7 +58,11 @@ pub fn run() -> ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, PROGRAM) {
         return ExitCode::from(status);
     }
-    let Err(refused) = served(&arguments, Connection::connect_to_env);
+    let Err(refused) = served(
+        &arguments,
+        Connection::connect_to_env,
+        &mut Systemd::of_the_process(),
+    );
     atomos_journal::say(Priority::Error, &atomos_error::said(&refused));
     ExitCode::FAILURE
 }
@@ -65,7 +70,8 @@ pub fn run() -> ExitCode {
 /// The holder served on the compositor's socket `connect` gives -- the one
 /// the environment names, as [`run`] has it --, the process made
 /// undumpable once the compositor has taken the connection and before
-/// anything copied is read, until it cannot go on.
+/// anything copied is read, until it cannot go on, telling `supervisor` it
+/// is alive at every beat of its watchdog.
 ///
 /// # Errors
 ///
@@ -74,6 +80,7 @@ pub fn run() -> ExitCode {
 pub fn served(
     arguments: &[String],
     connect: impl FnOnce() -> Result<Connection, ConnectError>,
+    supervisor: &mut dyn Supervisor,
 ) -> Result<Infallible, Refused> {
     if !arguments.is_empty() {
         return Err(Refused::Usage);
@@ -87,6 +94,6 @@ pub fn served(
         Priority::Info,
         "keeps what is copied after its program closes",
     );
-    let Err(stopped) = holder.run();
+    let Err(stopped) = holder.run(supervisor);
     Err(Refused::Holder(stopped))
 }

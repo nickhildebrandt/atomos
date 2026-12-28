@@ -34,10 +34,11 @@ use std::task::Poll;
 use std::time::Duration;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::LOCALE_DIRECTORY;
+use atomos_desktop_kit::program::{LOCALE_DIRECTORY, beating};
 use atomos_desktop_kit::{journal, translation};
 use atomos_greeter_model::conversation::Finish;
 use atomos_journal::Priority;
+use atomos_journal::notify::Systemd;
 use atomos_login_client::connection::{self, REPLY_WITHIN};
 use atomos_syscall_process::process::Signal;
 
@@ -154,7 +155,13 @@ pub fn run() -> ExitCode {
     let socket = connected(&arguments);
     translation::bind_or_warn(DOMAIN, Path::new(LOCALE_DIRECTORY));
     match socket {
-        Ok(socket) => serve(machine(), socket, ended_by_signal()),
+        Ok(socket) => {
+            // Told alive by a timer of the main loop `serve` runs, the
+            // default context's: a greeter caught in a handler falls
+            // silent, and its unit takes it for hung (D-20261224-1434-20).
+            let _beating = beating(Systemd::of_the_process(), &glib::MainContext::default());
+            serve(machine(), socket, ended_by_signal())
+        }
         Err(error) => {
             journal::failed(
                 Priority::Error,

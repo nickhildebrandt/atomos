@@ -93,7 +93,7 @@ use atomos_dbus::specified::BUS;
 use atomos_directories::Directories;
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
 use atomos_syscall_process::Errno;
@@ -318,8 +318,10 @@ pub struct Daemon {
     state: State,
     published: Published,
     notified: [Option<u32>; 2],
-    /// When systemd is next told the daemon is alive, where it watches.
-    beat_at: Option<Instant>,
+    /// How systemd is told the daemon is alive, from its first round on:
+    /// the tree's one beat (D-20261224-1434-20), none where it does not
+    /// watch.
+    heartbeat: Option<Heartbeat>,
     /// Bluetooth, where it is served.
     bluetooth: Option<Hosted>,
     /// The sound server, where the person has a runtime directory.
@@ -419,7 +421,7 @@ impl Daemon {
             state,
             published,
             notified: [None, None],
-            beat_at: None,
+            heartbeat: None,
             bluetooth,
             sound,
             sound_published: sound::Published::default(),
@@ -463,10 +465,7 @@ impl Daemon {
         supervisor: &mut dyn Supervisor,
     ) -> Result<(), Error> {
         self.read_again_if_let_go(journal)?;
-        let beat = supervisor.watchdog().map(|watchdog| watchdog / 2);
-        if let Some(beat) = beat {
-            self.beat_at.get_or_insert_with(|| Instant::now() + beat);
-        }
+        self.heartbeat_of(supervisor);
         let ready = self.wait()?;
         if ready[0] || self.system.pending() {
             self.system_messages(journal)?;
@@ -523,14 +522,15 @@ impl Daemon {
         }
         self.publish_sound()?;
         // The round went round: alive, where the watchdog's time has come.
-        let now = Instant::now();
-        if let (Some(beat), Some(at)) = (beat, self.beat_at)
-            && at <= now
-        {
-            supervisor.tell("WATCHDOG=1");
-            self.beat_at = Some(now + beat);
-        }
+        self.heartbeat_of(supervisor)
+            .beat(supervisor, Instant::now());
         Ok(())
+    }
+
+    /// The daemon's heartbeat, made from `supervisor` at its first round.
+    fn heartbeat_of(&mut self, supervisor: &dyn Supervisor) -> &mut Heartbeat {
+        self.heartbeat
+            .get_or_insert_with(|| Heartbeat::of(supervisor, Instant::now()))
     }
 
     /// Bluetooth held as locked while the session is locked or not the
@@ -667,7 +667,10 @@ impl Daemon {
             ]);
         }
         let now = Instant::now();
-        let beat = self.beat_at.map(|at| at.saturating_duration_since(now));
+        let beat = self
+            .heartbeat
+            .as_ref()
+            .and_then(|heartbeat| heartbeat.due_in(now));
         let bluetooth = self
             .bluetooth
             .as_ref()

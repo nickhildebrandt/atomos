@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_signer::admission::Admissions;
 use atomos_signer::protocol::{Answer, Operation, Request};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -74,7 +75,9 @@ impl Signer {
     }
 
     /// Connections answered one after another, each said to `journal`, until
-    /// none came for `idle`.
+    /// none came for `idle`; `supervisor` told the signer is alive at every
+    /// beat of its watchdog ([`Heartbeat`], D-20261224-1434-20), by the loop
+    /// that waits for them, which waits no longer.
     ///
     /// # Errors
     ///
@@ -88,12 +91,13 @@ impl Signer {
         &self,
         idle: Duration,
         journal: &mut dyn FnMut(Served),
+        supervisor: &mut dyn Supervisor,
     ) -> Result<(), std::io::Error> {
         self.serve_from(
             idle,
             || self.listener.accept().map(|(stream, _)| stream),
             std::thread::sleep,
-            journal,
+            (journal, supervisor),
         )
     }
 
@@ -104,11 +108,26 @@ impl Signer {
         idle: Duration,
         mut accept: impl FnMut() -> Result<UnixStream, std::io::Error>,
         mut pause: impl FnMut(Duration),
-        journal: &mut dyn FnMut(Served),
+        (journal, supervisor): (&mut dyn FnMut(Served), &mut dyn Supervisor),
     ) -> Result<(), std::io::Error> {
         let mut backoff = atomos_journal::accepting::Backoff::default();
-        while self.called_within(idle)? {
-            match accept() {
+        let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
+        // When it last took a connection, or tried to: idle from then on.
+        let mut since = Instant::now();
+        loop {
+            heartbeat.beat(supervisor, Instant::now());
+            let left = idle.saturating_sub(since.elapsed());
+            // Waited on even with nothing left, so that a socket shut down
+            // is said rather than taken for an idle one.
+            if !self.called_within(heartbeat.within(left, Instant::now()))? {
+                if left.is_zero() {
+                    return Ok(());
+                }
+                continue;
+            }
+            let accepted = accept();
+            since = Instant::now();
+            match accepted {
                 Ok(stream) => {
                     if let Some((priority, line)) = backoff.accepted(atomos_signer::SOCKET) {
                         journal(Served { priority, line });
@@ -128,7 +147,6 @@ impl Signer {
                 }
             }
         }
-        Ok(())
     }
 
     /// Whether a caller connected within `idle`: `poll(2)` on the socket,
@@ -324,9 +342,53 @@ pub fn admissions(path: &Path) -> Result<Admissions, Error> {
 mod tests {
     use std::time::Duration;
 
+    use atomos_journal::notify::{SHORTEST_BEAT, Supervisor, Systemd};
     use atomos_signer::protocol::Operation;
 
     use super::{Error, Machine, Served, Signer, admissions};
+
+    /// systemd as the test hears it, watching for `watchdog`.
+    struct Told {
+        said: Vec<String>,
+        watchdog: Option<Duration>,
+    }
+
+    impl Supervisor for Told {
+        fn tell(&mut self, state: &str) {
+            self.said.push(state.to_owned());
+        }
+
+        fn watchdog(&self) -> Option<Duration> {
+            self.watchdog
+        }
+    }
+
+    /// Requirement: D-20261224-1434-20 item 1 -- the signer, watched as
+    /// every service of atomos's own that runs until it is stopped, tells
+    /// systemd it is alive while it waits for a caller, its wait cut at
+    /// each beat, and ends idle as before. Technique: a watchdog of two
+    /// shortest beats and nobody connecting for a hundred. Oracle:
+    /// `sd_watchdog_enabled(3)` -- told every half of the watchdog's time;
+    /// a wait not cut would wait the hundred out at once, and tell nothing.
+    #[test]
+    fn the_signer_is_alive_at_every_beat_while_nobody_asks() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let listener = std::os::unix::net::UnixListener::bind(directory.path().join("socket"))
+            .expect("listening");
+        let mut told = Told {
+            said: Vec::new(),
+            watchdog: Some(SHORTEST_BEAT * 2),
+        };
+        signer(listener, directory.path())
+            .serve(SHORTEST_BEAT * 100, &mut drop::<Served>, &mut told)
+            .expect("ended idle");
+        assert_ne!(told.said, Vec::<String>::new());
+        assert!(
+            told.said.iter().all(|said| said == "WATCHDOG=1"),
+            "{:?}",
+            told.said
+        );
+    }
 
     /// Verifies: REQ-TPM-9. Technique: fault-injection. Oracle: specification.
     #[test]
@@ -393,7 +455,10 @@ mod tests {
                         .map_or_else(|| signer.listener.accept().map(|(stream, _)| stream), Err)
                 },
                 |pause| paused.push(pause),
-                &mut |served| said.push(served.line),
+                (
+                    &mut |served| said.push(served.line),
+                    &mut Systemd::default(),
+                ),
             )
             .expect("served");
         assert_eq!(paused.len(), 3, "each failure waited out: {paused:?}");
@@ -424,7 +489,7 @@ mod tests {
                 Duration::from_millis(100),
                 || Err(std::io::Error::from(std::io::ErrorKind::InvalidInput)),
                 drop::<Duration>,
-                &mut drop::<Served>,
+                (&mut drop::<Served>, &mut Systemd::default()),
             )
             .expect_err("ended");
         assert_eq!(invalid.kind(), std::io::ErrorKind::InvalidInput);
@@ -436,7 +501,11 @@ mod tests {
         )
         .expect("a socket");
         let shut = signer(unlistened.into(), directory.path())
-            .serve(Duration::from_millis(100), &mut drop::<Served>)
+            .serve(
+                Duration::from_millis(100),
+                &mut drop::<Served>,
+                &mut Systemd::default(),
+            )
             .expect_err("ended");
         assert_eq!(shut.kind(), std::io::ErrorKind::BrokenPipe);
         assert_eq!(shut.to_string(), "it was shut down");

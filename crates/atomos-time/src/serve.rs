@@ -54,6 +54,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_cryptography::tls::{self, NtsServer, Stream, Uninterrupted};
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange;
 use atomos_ntp::packet::{Answer, NtpLeapIndicator};
@@ -428,7 +429,7 @@ pub fn run(
     handed: Result<Vec<OwnedFd>, Error>,
     credentials: Option<&Path>,
     record: &Path,
-    journal: &Arc<Journal>,
+    (journal, supervisor): (&Arc<Journal>, &mut dyn Supervisor),
 ) -> ExitCode {
     let ready = handed.and_then(sorted).and_then(|sockets| {
         let server = if sockets.streams.is_empty() {
@@ -439,7 +440,7 @@ pub fn run(
         Ok((sockets, server, KeySet::new(Instant::now(), ROTATED_EVERY)?))
     });
     match ready {
-        Ok((sockets, server, keys)) => serve(sockets, server, keys, record, journal),
+        Ok((sockets, server, keys)) => serve(sockets, server, keys, record, (journal, supervisor)),
         Err(error) => {
             journal.say(Priority::Error, said(&error));
             ExitCode::FAILURE
@@ -452,13 +453,16 @@ pub fn run(
 /// where there is none --, the cookies sealed under `keys`, which are
 /// turned over as they fall due ([`ROTATED_EVERY`] on a machine): until a
 /// socket's thread ends, which ends it, said, with a failure for systemd
-/// to start it again.
+/// to start it again. `supervisor` is told at every beat of its watchdog
+/// that the loop that watches the sockets' threads and turns the keys is
+/// alive -- one that waits for the keys' lock a thread never lets go is
+/// not (D-20261224-1434-20).
 pub fn serve(
     sockets: Sockets,
     server: Option<NtsServer>,
     keys: KeySet,
     record: &Path,
-    journal: &Arc<Journal>,
+    (journal, supervisor): (&Arc<Journal>, &mut dyn Supervisor),
 ) -> ExitCode {
     let keys = Arc::new(RwLock::new(keys));
     let precision = precision();
@@ -517,8 +521,10 @@ pub fn serve(
         ),
     );
     let mut due = keys.read().unwrap_or_else(PoisonError::into_inner).due();
+    let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
     loop {
-        match ends.recv_timeout(due.saturating_duration_since(Instant::now())) {
+        let now = Instant::now();
+        match ends.recv_timeout(heartbeat.within(due.saturating_duration_since(now), now)) {
             Ok(why) => {
                 journal.say(Priority::Error, format_args!("{why}; serving ends"));
                 return ExitCode::FAILURE;
@@ -527,13 +533,16 @@ pub fn serve(
                 journal.say(Priority::Error, "systemd handed it no socket to serve");
                 return ExitCode::FAILURE;
             }
-            Err(RecvTimeoutError::Timeout) => {
+            Err(RecvTimeoutError::Timeout) if Instant::now() >= due => {
                 let mut keys = keys.write().unwrap_or_else(PoisonError::into_inner);
                 let now = Instant::now();
                 let rotated = keys.rotated(now);
                 due = turned(journal, rotated, keys.due(), now);
             }
+            // A beat, and the keys not yet due.
+            Err(RecvTimeoutError::Timeout) => {}
         }
+        heartbeat.beat(supervisor, Instant::now());
     }
 }
 

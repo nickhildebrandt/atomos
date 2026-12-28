@@ -40,7 +40,7 @@ use atomos_error::said;
 use atomos_ingress_definition::attachment::{Attachment, Protection, read};
 use atomos_ingress_definition::leases::{self, Held};
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 
 use crate::program::{Asked, Context, say};
 use crate::xdp::loader;
@@ -228,7 +228,8 @@ pub fn run<T: Table, W: Watch>(
         let until = held
             .until
             .map(|until| Duration::from_secs(until.saturating_sub(now)));
-        let beat = supervisor.watchdog().map(|watchdog| watchdog / 2);
+        // The tree's one beat of a watchdog's time (D-20261224-1434-20).
+        let beat = Heartbeat::of(supervisor, std::time::Instant::now()).every();
         let longest = match (until, beat) {
             (Some(until), Some(beat)) => Some(until.min(beat)),
             (until, beat) => until.or(beat),
@@ -387,7 +388,7 @@ mod tests {
 
     use atomos_ingress_definition::attachment::read;
     use atomos_ingress_definition::leases::Held;
-    use atomos_journal::notify::Supervisor;
+    use atomos_journal::notify::{SHORTEST_BEAT, Supervisor};
 
     use super::{Inotify, Table, Watch, held, run, serve, wanted, written};
     use crate::program::Context;
@@ -656,6 +657,22 @@ mod tests {
             Some(2),
         );
         assert_eq!(watch.longest, [None]);
+        // A watchdog far below the tree's shortest beat: beaten at the
+        // shortest beat, never a wait of nought that would turn the loop
+        // without end.
+        let mut hasty = Told {
+            watchdog: Some(SHORTEST_BEAT / 1000),
+            ..Told::default()
+        };
+        let mut watch = Asked::default();
+        run(
+            &served,
+            &context(root.path()),
+            (&mut Stand::default(), &mut watch, &mut hasty),
+            &mut Vec::new(),
+            Some(2),
+        );
+        assert_eq!(watch.longest, [Some(SHORTEST_BEAT)]);
     }
 
     #[test]

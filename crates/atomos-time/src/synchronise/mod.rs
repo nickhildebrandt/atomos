@@ -38,6 +38,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_cryptography::tls::{Dates, NtsClient, Validity};
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::notify::Supervisor;
 use atomos_ntp::algorithm::ClockAction;
 use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
 use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
@@ -959,7 +960,8 @@ pub fn frequency() -> f64 {
 /// ([`stop_signal`]), systemd's word to stop -- over `client`, the key
 /// exchange's TLS client as the machine's store made it
 /// ([`NtsClient::machine`]), the hypervisor's clock read through
-/// `hypervisor` where the configuration says there is one.
+/// `hypervisor` where the configuration says there is one; `supervisor`
+/// told at every round that it is alive.
 pub fn synchronise(
     context: &Context,
     (client, stop): (
@@ -967,7 +969,7 @@ pub fn synchronise(
         Result<OwnedFd, Errno>,
     ),
     hypervisor: &mut dyn Reads,
-    journal: &mut dyn Write,
+    (journal, supervisor): (&mut dyn Write, &mut dyn Supervisor),
 ) -> ExitCode {
     let configuration = match crate::program::configuration(&context.configuration) {
         Ok(configuration) => configuration,
@@ -1049,7 +1051,7 @@ pub fn synchronise(
         hypervisor,
         &mut saver,
         &mut atomos_time_record::waiting::synchronisation,
-        journal,
+        (journal, supervisor),
     );
     ExitCode::SUCCESS
 }
@@ -1085,6 +1087,7 @@ mod tests {
     use atomos_cryptography::tls::{
         NtsClient, Server as TlsServer, Uninterrupted, Validity, Window,
     };
+    use atomos_journal::notify::Systemd;
     use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::packet::{self, Answer, NtpLeapIndicator};
@@ -1247,8 +1250,14 @@ mod tests {
         );
         let mut journal = Vec::new();
         let done = std::thread::scope(|scope| {
-            let answering =
-                scope.spawn(|| program::steer(&listener, owner, &mut steerer, &mut journal));
+            let answering = scope.spawn(|| {
+                program::steer(
+                    &listener,
+                    owner,
+                    &mut steerer,
+                    (&mut journal, &mut Systemd::default()),
+                )
+            });
             // The steerer ended whatever `work` came to, so that a failing
             // test fails rather than waits on it for ever.
             let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
@@ -2017,7 +2026,7 @@ mod tests {
                 &context,
                 (Err(atomos_cryptography::tls::Error::Rootless), stopped()),
                 &mut Prepared(VecDeque::new()),
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::FAILURE
         );
@@ -2041,7 +2050,7 @@ mod tests {
                 &context,
                 (NtsClient::machine(), stopped()),
                 &mut hypervisor,
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::FAILURE
         );
@@ -2057,7 +2066,7 @@ mod tests {
                 &listless,
                 (NtsClient::machine(), stopped()),
                 &mut hypervisor,
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::FAILURE
         );
@@ -2079,7 +2088,7 @@ mod tests {
                 &context,
                 (NtsClient::machine(), stopped()),
                 &mut hypervisor,
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::SUCCESS
         );
@@ -2114,7 +2123,7 @@ mod tests {
                 &context,
                 (NtsClient::machine(), Ok(stop.into())),
                 &mut hypervisor,
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::SUCCESS
         );
@@ -2145,7 +2154,7 @@ mod tests {
                 &context,
                 (NtsClient::machine(), stopped()),
                 &mut Prepared(VecDeque::new()),
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::SUCCESS
         );

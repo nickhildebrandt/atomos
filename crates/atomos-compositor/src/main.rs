@@ -300,7 +300,12 @@ fn drawn_as_found(path: &Path) -> ExitCode {
         return ExitCode::FAILURE;
     }
     told("READY=1", "ready");
-    let (priority, line) = drawing::let_go(found, watch, Path::new(drawing::CARD));
+    let (priority, line) = drawing::let_go(
+        found,
+        watch,
+        Path::new(drawing::CARD),
+        &mut atomos_journal::notify::Systemd::of_the_process(),
+    );
     say(priority, &line);
     ExitCode::SUCCESS
 }

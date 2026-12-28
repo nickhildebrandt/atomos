@@ -18,16 +18,23 @@
 //! lock, a new copy, a secret's mark -- is written no further than the
 //! chunk of the turn that hears it. What cannot fail but by a fault of the
 //! machine -- a pipe not made, a pipe `poll(2)` said was readable not read
-//! -- ends the program, whose unit starts it again.
+//! -- ends the program, whose unit starts it again. Each turn waits no
+//! longer than the next beat of its watchdog (`Heartbeat`), which the loop
+//! tells; a wait a signal's handler interrupts is a turn with nothing ready,
+//! and the next waits with the time left to the beat, never the whole of it.
 
 use std::convert::Infallible;
 use std::fs::File;
 use std::io::{ErrorKind, PipeReader, Read as _, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
+use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_clipboard_history::client::atomos_clipboard_history_v1::{
     self, AtomosClipboardHistoryV1,
@@ -217,20 +224,26 @@ impl Holder {
         })
     }
 
-    /// Serves until the connection ends, or the holder cannot go on.
+    /// Serves until the connection ends, or the holder cannot go on,
+    /// telling `supervisor` it is alive at every beat of its watchdog
+    /// (D-20261224-1434-20).
     ///
     /// # Errors
     ///
     /// As [`Self::turn`]: the only way it returns.
-    pub fn run(&mut self) -> Result<Infallible, Error> {
+    pub fn run(&mut self, supervisor: &mut dyn Supervisor) -> Result<Infallible, Error> {
+        let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
         loop {
-            self.turn()?;
+            let now = Instant::now();
+            heartbeat.beat(supervisor, now);
+            self.turn(heartbeat.due_in(now))?;
         }
     }
 
     /// One turn: what was told acted on, the requests sent, and the
     /// connection and the pipes waited on until one of them can be read or
-    /// written, which is then.
+    /// written, which is then -- or `within` has passed, where it is given,
+    /// or a signal's handler interrupted the wait.
     ///
     /// # Errors
     ///
@@ -238,17 +251,18 @@ impl Holder {
     /// fails, [`Error::Finished`] where the seat went, [`Error::Pipe`] or
     /// [`Error::Copy`] where a copy's pipe cannot be made or read,
     /// [`Error::Poll`] where nothing can be waited on.
-    pub fn turn(&mut self) -> Result<(), Error> {
+    pub fn turn(&mut self, within: Option<Duration>) -> Result<(), Error> {
         self.acted()?;
         // Nothing is queued once acted on, so a read is always prepared.
         self.queue
             .prepare_read()
-            .map_or(Ok(()), |guard| self.waited(guard))
+            .map_or(Ok(()), |guard| self.waited(guard, within))
     }
 
     /// The rest of a turn: the connection, read under `guard`, and the
-    /// pipes waited on, and what is ready read or written.
-    fn waited(&mut self, guard: ReadEventsGuard) -> Result<(), Error> {
+    /// pipes waited on, `within` at most, and what is ready read or
+    /// written.
+    fn waited(&mut self, guard: ReadEventsGuard, within: Option<Duration>) -> Result<(), Error> {
         let (connection_ready, reader_ready, writable) = {
             let connection = guard.connection_fd();
             let mut wanted = PollFlags::IN;
@@ -260,7 +274,8 @@ impl Holder {
             for write in &self.state.writes {
                 asked.push(PollFd::new(&write.to, PollFlags::OUT));
             }
-            atomos_syscall::io::retry_on_intr(|| poll(&mut asked, None)).map_err(Error::Poll)?;
+            let bound = within.map(Timespec::from);
+            interrupted_as_none(poll(&mut asked, bound.as_ref())).map_err(Error::Poll)?;
             let ready: Vec<PollFlags> = asked.iter().map(PollFd::revents).collect();
             let reader = usize::from(self.state.reader.is_some());
             (
@@ -306,6 +321,17 @@ fn blocked<T>(result: Result<T, WaylandError>) -> Result<bool, Error> {
     match result {
         Ok(_) => Ok(false),
         Err(error) => would_block(&error).then_some(true).ok_or(Error::Connection),
+    }
+}
+
+/// What a wait that `polled` came to: one a signal's handler interrupted
+/// is a turn with nothing ready -- `poll(2)` is never restarted
+/// (signal(7)) --, so that the loop beats where the beat is due before it
+/// waits again, with the time left to it.
+fn interrupted_as_none(polled: Result<usize, Errno>) -> Result<usize, Errno> {
+    match polled {
+        Err(Errno::INTR) => Ok(0),
+        other => other,
     }
 }
 
@@ -587,8 +613,26 @@ mod tests {
     use std::io::Read as _;
     use std::os::fd::OwnedFd;
 
-    use super::{ATOMIC_WRITE, GIVEN_SAID, given, nonblocking, unkept, written_to};
+    use atomos_syscall_process::Errno;
+
+    use super::{
+        ATOMIC_WRITE, GIVEN_SAID, given, interrupted_as_none, nonblocking, unkept, written_to,
+    };
     use crate::keeping::Unkept;
+
+    #[test]
+    fn an_interrupted_wait_is_a_turn_with_nothing_ready() {
+        // Requirement: a wait a signal's handler interrupts puts off no beat
+        // of the watchdog: the turn ends, and the loop beats where one is
+        // due (D-20261224-1434-20; one deadline, the beat's). Technique:
+        // equivalence partitioning of what `poll(2)` answers -- ready,
+        // timed out, interrupted, failed. Oracle: signal(7) -- `poll` is
+        // never restarted after a handler; `poll(2)`'s answers.
+        assert_eq!(interrupted_as_none(Ok(2)), Ok(2));
+        assert_eq!(interrupted_as_none(Ok(0)), Ok(0));
+        assert_eq!(interrupted_as_none(Err(Errno::INTR)), Ok(0));
+        assert_eq!(interrupted_as_none(Err(Errno::BADF)), Err(Errno::BADF));
+    }
 
     /// A pipe: its reading end, and its writing end as the holder holds a
     /// paste's descriptor, a file.

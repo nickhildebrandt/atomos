@@ -85,7 +85,7 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::Waiting as Blocking;
 use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard};
@@ -939,7 +939,8 @@ pub fn serve(
         }
     };
     supervisor.tell("READY=1");
-    let beat = supervisor.watchdog().map(|watchdog| watchdog / 2);
+    // The tree's one beat of a watchdog's time (D-20261224-1434-20).
+    let beat = Heartbeat::of(supervisor, std::time::Instant::now()).every();
     let seat = Seat::at(&places.seat);
     let mut announced = false;
     loop {

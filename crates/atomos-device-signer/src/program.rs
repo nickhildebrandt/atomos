@@ -50,7 +50,11 @@ pub fn run(
         }
     };
     let signer = Signer::new(listener, admissions, PathBuf::from("/proc"), machine);
-    match signer.serve(idle, &mut |served| say(served.priority, served.line)) {
+    match signer.serve(
+        idle,
+        &mut |served| say(served.priority, served.line),
+        &mut atomos_journal::notify::Systemd::of_the_process(),
+    ) {
         Ok(()) => 0,
         Err(error) => {
             say(
@@ -144,6 +148,18 @@ mod tests {
         assert_eq!(
             ran(&admitted, Ok(listening()), Duration::ZERO),
             (0, Vec::new())
+        );
+        // A caller within the idle while whom the admissions name for
+        // nothing: its refusal said as a warning, status 0 once nobody else
+        // came.
+        std::fs::remove_file(&socket).expect("removed");
+        let listener = listening();
+        let _caller = std::os::unix::net::UnixStream::connect(&socket).expect("connected");
+        let (status, said) = ran(&admitted, Ok(listener), Duration::ZERO);
+        assert_eq!(status, 0);
+        assert!(
+            matches!(&said[..], [(Priority::Warning, line)] if line.contains("refused")),
+            "{said:?}"
         );
         // A socket shut down beneath it -- its peer gone --: said, status 1.
         let (handed, peer) = std::os::unix::net::UnixStream::pair().expect("a pair");

@@ -17,7 +17,9 @@
 //!   them as the machine suspends; the broker reads one that expired only so
 //!   that its descriptor stops being ready.
 //! - **The loop** waits in `poll(2)` for a connection, a record or a timer,
-//!   and nothing else: idle, it never wakes (rulebook R22.5). Of what one
+//!   and until systemd's watchdog is due its sign of life
+//!   (D-20261224-1434-20): idle, it wakes once a minute for that alone
+//!   (rulebook R22.5). Of what one
 //!   wait finds, the timers come first: a request read in the same wait
 //!   may arm a new timer for the same person, which the old one's expiry
 //!   must not spend.
@@ -29,11 +31,12 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_peer::{Refusal, Roots};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
@@ -47,6 +50,10 @@ use atomos_wake_interface::protocol::{Answer, REQUEST_LENGTH};
 
 use crate::peer;
 use crate::wakes::{Connection, Crowded, Effect, Table};
+
+/// How a wait is asked: `poll(2)` (`atomos_syscall::event::poll`), or a
+/// test's.
+type Polling<'a> = dyn FnMut(&mut [PollFd<'_>], Option<&Timespec>) -> Result<usize, Errno> + 'a;
 
 /// The broker: its socket, its connections, its timers and its table.
 #[derive(Debug)]
@@ -140,8 +147,48 @@ impl Broker {
         self.timers.contains_key(&uid)
     }
 
-    /// Waits for what comes next and answers it, saying what it did to
-    /// `journal`.
+    /// Serves for ever -- or for `rounds`, a test's -- telling `supervisor`
+    /// it is alive every beat of its watchdog
+    /// ([`atomos_journal::notify::Heartbeat`]): the one wake of an idle
+    /// broker is the watchdog's, once a minute.
+    ///
+    /// # Errors
+    ///
+    /// As [`Broker::serve_once`].
+    pub fn serve(
+        &mut self,
+        supervisor: &mut dyn Supervisor,
+        journal: &mut dyn atomos_journal::Journal,
+        rounds: Option<u64>,
+    ) -> Result<(), std::io::Error> {
+        self.serve_by(
+            supervisor,
+            journal,
+            rounds,
+            &mut atomos_syscall::event::poll,
+        )
+    }
+
+    /// [`Self::serve`], each wait asked of `poll`: `poll(2)` but in a test.
+    fn serve_by(
+        &mut self,
+        supervisor: &mut dyn Supervisor,
+        journal: &mut dyn atomos_journal::Journal,
+        rounds: Option<u64>,
+        poll: &mut Polling<'_>,
+    ) -> Result<(), std::io::Error> {
+        let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
+        let mut round = 0_u64;
+        while rounds.is_none_or(|rounds| round < rounds) {
+            self.serve_once_by(journal, heartbeat.due_in(Instant::now()), poll)?;
+            heartbeat.beat(supervisor, Instant::now());
+            round += 1;
+        }
+        Ok(())
+    }
+
+    /// Waits for what comes next, `longest` at most where it is given, and
+    /// answers it, saying what it did to `journal`.
     ///
     /// # Errors
     ///
@@ -152,8 +199,19 @@ impl Broker {
     pub fn serve_once(
         &mut self,
         journal: &mut dyn atomos_journal::Journal,
+        longest: Option<Duration>,
     ) -> Result<(), std::io::Error> {
-        for ready in self.wait()? {
+        self.serve_once_by(journal, longest, &mut atomos_syscall::event::poll)
+    }
+
+    /// [`Self::serve_once`], its wait asked of `poll`.
+    fn serve_once_by(
+        &mut self,
+        journal: &mut dyn atomos_journal::Journal,
+        longest: Option<Duration>,
+        poll: &mut Polling<'_>,
+    ) -> Result<(), std::io::Error> {
+        for ready in self.wait(longest, poll)? {
             match ready {
                 Ready::Listener => self.accept(journal),
                 Ready::Connection(connection) => self.receive(connection, journal),
@@ -163,8 +221,17 @@ impl Broker {
         Ok(())
     }
 
-    /// Waits until the listener, a connection or a timer is ready.
-    fn wait(&self) -> Result<Vec<Ready>, std::io::Error> {
+    /// Waits by `poll` until the listener, a connection or a timer is
+    /// ready, or `longest` has passed, or a signal's handler interrupted
+    /// the wait (`EINTR`): nothing is then. An interrupted wait goes back to
+    /// the loop, which beats where the beat is due and waits again with the
+    /// time left to it -- never the whole of it again, which a run of
+    /// signals would put the beat off by past the watchdog (coretech-r23).
+    fn wait(
+        &self,
+        longest: Option<Duration>,
+        poll: &mut Polling<'_>,
+    ) -> Result<Vec<Ready>, std::io::Error> {
         let mut watched = vec![PollFd::new(&self.listener, PollFlags::IN)];
         let connections: Vec<Connection> = self.connections.keys().copied().collect();
         watched.extend(
@@ -178,7 +245,11 @@ impl Broker {
                 .values()
                 .map(|timer| PollFd::new(timer, PollFlags::IN)),
         );
-        atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut watched, None))?;
+        let longest = longest.map(Timespec::from);
+        match poll(&mut watched, longest.as_ref()) {
+            Err(Errno::INTR) => return Ok(Vec::new()),
+            answered => answered?,
+        };
         if watched[0]
             .revents()
             .intersects(PollFlags::HUP | PollFlags::ERROR | PollFlags::NVAL)
@@ -471,4 +542,78 @@ pub fn say(
         priority,
         &format!("atomos-wake: {text}"),
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixDatagram;
+    use std::time::Instant;
+
+    use atomos_journal::notify::{SHORTEST_BEAT, Systemd};
+    use atomos_peer::Roots;
+    use atomos_syscall::time::TimerfdClockId;
+    use atomos_syscall_process::Errno;
+    use atomos_testkit::timeout::Timeout;
+
+    use super::Broker;
+
+    /// The beats `heard` holds, told since it was last read.
+    fn beats_in(heard: &UnixDatagram) -> usize {
+        let mut said = [0_u8; 64];
+        let mut beats = 0;
+        while let Ok(length) = heard.recv(&mut said) {
+            beats += usize::from(said.get(..length) == Some(&b"WATCHDOG=1"[..]));
+        }
+        beats
+    }
+
+    /// Requirement: D-20261224-1434-20 item 1 -- the broker's wait, cut by
+    /// signals, beats at every beat still (coretech-r23). Technique: fault
+    /// injection, a storm of signals -- every wait ended by a handler
+    /// (`EINTR`) at once -- until three beats were heard, or
+    /// `Timeout::Answer` passed, then a failure that ends the loop; systemd
+    /// heard on a socket of the test's own. Oracle: `signal(7)`, a `poll(2)`
+    /// a handler interrupted is never restarted; `sd_notify(3)` and
+    /// `sd_watchdog_enabled(3)`, told every half of the watchdog's time.
+    /// Asked again with the whole beat, the wait would tell nothing until
+    /// the bound.
+    #[test]
+    fn a_storm_of_signals_puts_off_no_beat_of_the_broker() {
+        let place = atomos_testkit::shallow::directory("wake").expect("a directory");
+        let notify = place.path().join("notify");
+        let heard = UnixDatagram::bind(&notify).expect("systemd's socket");
+        heard.set_nonblocking(true).expect("read without waiting");
+        let mut systemd = Systemd {
+            socket: Some(notify.display().to_string()),
+            watchdog: Some(SHORTEST_BEAT * 20),
+        };
+        // Never waited on: every wait is the storm's.
+        let (listener, _peer) = UnixDatagram::pair().expect("a socket");
+        let mut broker = Broker::new(
+            OwnedFd::from(listener),
+            Roots {
+                groups: place.path().join("groups"),
+                users: place.path().join("users"),
+                sessions: place.path().join("sessions"),
+            },
+            TimerfdClockId::Boottime,
+        );
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        let mut beats = 0;
+        let ended = broker.serve_by(&mut systemd, &mut Vec::new(), None, &mut |_, _| {
+            beats += beats_in(&heard);
+            if beats < 3 && Instant::now() < deadline {
+                Err(Errno::INTR)
+            } else {
+                Err(Errno::IO)
+            }
+        });
+        assert!(ended.is_err(), "{ended:?}");
+        assert!(
+            beats >= 3,
+            "{beats} beats within {:?}",
+            Timeout::Answer.duration()
+        );
+    }
 }

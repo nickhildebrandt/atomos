@@ -11,3 +11,4 @@
 pub(crate) mod directory;
 pub(crate) mod nts;
 pub(crate) mod steering;
+pub(crate) mod watching;
