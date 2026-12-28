@@ -33,7 +33,7 @@
 //! sets `ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE` for the build (`--config
 //! env.*`). And every build writes the paths of the machine that built it
 //! as neutral ones ([`Remaps`]): the checkout, cargo's home and rustup's
-//! home as `crates/atomos-engine/data/release-paths` names them, and the
+//! home as `crates/atomos-ci/data/release-paths` names them, and the
 //! standard library's sources as the Rust project's own build names them,
 //! `/rustc/<the compiler's commit>` -- the toolchain's `rust-src`
 //! component holds a copy, and rustc names the copy instead for the code
@@ -102,7 +102,7 @@ pub const SCHEMA_SUFFIX: &str = ".gschema.xml";
 
 /// The file of neutral paths, under the checkout, which the release
 /// programs' recipe (roadmap M2.2) is to build at too.
-pub const PLACES: &str = "crates/atomos-engine/data/release-paths";
+pub const PLACES: &str = "crates/atomos-ci/data/release-paths";
 
 /// The longest one cargo build of the set may take: the router's VM built
 /// the release programs anew in 8 min 15 s on 6 cores (decision 0115), and
@@ -150,8 +150,7 @@ pub struct Places {
     pub rustup_home: String,
 }
 
-/// What makes [`PLACES`] unreadable, as the engine's build script refuses
-/// it too.
+/// What makes [`PLACES`] unreadable.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misplaced {
     /// A line that is not a place and its path.
@@ -300,12 +299,20 @@ pub enum Error {
         what: &'static str,
     },
     /// A message of cargo's could not be read.
-    #[error("cargo's message is no JSON of its own ({why}): {line}")]
+    #[error("cargo's message {number} is no JSON of its own")]
     Message {
-        /// The line.
-        line: String,
-        /// Why, as the JSON reader says it.
-        why: String,
+        /// Its number among cargo's messages, from one.
+        number: usize,
+        /// Why, and where in it, without what it held.
+        #[source]
+        source: crate::json::Unparsed,
+    },
+    /// Cargo's metadata could not be read.
+    #[error("cargo's metadata is no JSON of its own")]
+    Metadata {
+        /// Why, and where in it, without what it held.
+        #[source]
+        source: crate::json::Unparsed,
     },
     /// Cargo's messages could not be kept.
     #[error("cargo's messages could not be kept in {}", path.display())]
@@ -466,11 +473,15 @@ pub fn configured(stated: &[(String, String)], remaps: Option<&Remaps>) -> Vec<S
 /// [`Error::Message`] for a line that is no JSON.
 pub fn anew(messages: &str) -> Result<Vec<String>, Error> {
     let mut names = Vec::new();
-    for line in messages.lines().filter(|line| !line.trim().is_empty()) {
+    for (number, line) in messages
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .enumerate()
+    {
         let message: atomos_json::Value =
             atomos_json::from_str(line).map_err(|source| Error::Message {
-                line: line.to_owned(),
-                why: atomos_error::said(&source),
+                number: number + 1,
+                source: crate::json::Unparsed::of(&source),
             })?;
         let artefact =
             message.get("reason").and_then(atomos_json::Value::as_str) == Some("compiler-artifact");
@@ -510,6 +521,10 @@ pub struct Asked<'a> {
     /// Whether the build is for measuring, and so takes the caller's
     /// compiler flags and wrappers, which instrument it ([`uninherited`]).
     pub measured: bool,
+    /// The variables set over the caller's for every program the build
+    /// starts: none for the release's own build, the surroundings changed
+    /// on purpose for its repetition ([`super::repeated`]).
+    pub surroundings: &'a [(String, String)],
 }
 
 /// The set built as [`Asked`] says, one cargo build a profile, and the
@@ -523,12 +538,15 @@ pub struct Asked<'a> {
 pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
     let inherited: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
     let cargo = || {
-        uninherited(
-            Program::cargo()
-                .current_dir(asked.root)
-                .env("CARGO_TARGET_DIR", asked.target),
-            asked.measured,
-            &inherited,
+        surrounded(
+            uninherited(
+                Program::cargo()
+                    .current_dir(asked.root)
+                    .env("CARGO_TARGET_DIR", asked.target),
+                asked.measured,
+                &inherited,
+            ),
+            asked.surroundings,
         )
     };
     let mut kept = asked
@@ -605,17 +623,27 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
         }
         let release = asked.target.join(RELEASE);
         let into = release.join("desktop");
-        let tool = Program::new(release.join(GATHERER))
-            .args(["desktop", "build", "--into"])
-            .arg(&into)
-            .env("CARGO_TARGET_DIR", asked.target)
-            .current_dir(asked.root);
+        let tool = surrounded(
+            Program::new(release.join(GATHERER))
+                .args(["desktop", "build", "--into"])
+                .arg(&into)
+                .env("CARGO_TARGET_DIR", asked.target)
+                .current_dir(asked.root),
+            asked.surroundings,
+        );
         // The Desktop carries settings schemas where one of its programs
         // declares one, which the tree then holds in one directory.
         let schemas = desktop.iter().any(|program| program.schema);
         gathered(&into, &tool, (&compiler, schemas), output)?;
     }
     Ok(())
+}
+
+/// `program` given `variables` over the caller's environment.
+fn surrounded(program: Program, variables: &[(String, String)]) -> Program {
+    variables
+        .iter()
+        .fold(program, |program, (name, value)| program.env(name, value))
 }
 
 /// `program` given none of what a caller's environment could have the
@@ -786,9 +814,8 @@ fn target_directory(cargo: &Program) -> Result<PathBuf, Error> {
             .args(["metadata", "--format-version", "1", "--no-deps", "--locked"]);
     let said = answered(&metadata)?;
     let read: atomos_json::Value =
-        atomos_json::from_str(&said).map_err(|source| Error::Message {
-            line: said.clone(),
-            why: atomos_error::said(&source),
+        atomos_json::from_str(&said).map_err(|source| Error::Metadata {
+            source: crate::json::Unparsed::of(&source),
         })?;
     read.get("target_directory")
         .and_then(atomos_json::Value::as_str)
@@ -940,6 +967,7 @@ pub fn main(
                 unchanged: request.unchanged,
                 messages: request.messages.as_deref(),
                 measured: request.measured,
+                surroundings: &[],
             },
             output,
         )?;
@@ -1040,10 +1068,7 @@ mod tests {
 
     /// The neutral paths, as the checkout this crate is in holds them
     /// ([`PLACES`]).
-    const NEUTRAL: &str = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../crates/atomos-engine/data/release-paths"
-    );
+    const NEUTRAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/release-paths");
 
     /// The command line's manifest, which says what its Debian package
     /// ships.
@@ -1362,10 +1387,9 @@ mod tests {
         );
     }
 
-    /// Requirement: the neutral paths are read as the engine's build script
-    /// reads them, and refused where it refuses them. Technique: the
-    /// repository's file, and each kind of malformed line. Oracle: the
-    /// file's own rule.
+    /// Requirement: the neutral paths are read as the file's rule says, and
+    /// refused where it refuses them. Technique: the repository's file, and
+    /// each kind of malformed line. Oracle: the file's own rule.
     #[test]
     fn the_neutral_paths_are_read_and_a_malformed_line_refused() {
         assert!(NEUTRAL.ends_with(PLACES), "the file named twice alike");
@@ -1495,7 +1519,24 @@ mod tests {
         ]
         .join("\n");
         assert_eq!(anew(&messages).expect("read"), ["beta", "zeta"]);
-        assert!(matches!(anew("not json"), Err(Error::Message { .. })));
+        // A message that is no JSON is said by its number, its fault's kind
+        // and place, and nothing it held (D-20261225-0413-6; oracle: CONTRIBUTING
+        // §6, a fault's words name nothing read).
+        let seeded = "{\"reason\":\"compiler-artifact\",\"fresh\":hunter2}";
+        let refused = anew(&[messages.as_str(), seeded].join("\n")).expect_err("no JSON");
+        assert!(
+            matches!(refused, Error::Message { number: 6, .. }),
+            "{refused:?}"
+        );
+        let said = atomos_error::said(&refused);
+        assert_eq!(
+            said,
+            "cargo's message 6 is no JSON of its own: it is no JSON, at line 1, column 39"
+        );
+        assert!(
+            !said.contains("hunter2") && !said.contains(seeded),
+            "{said}"
+        );
     }
 
     /// Requirement: the Desktop's tree is laid anew -- what an earlier run
@@ -1629,7 +1670,7 @@ mod tests {
             target_of(scratch.path(), None),
             Err(Error::Failed { .. })
         ));
-        for (answer, refused) in [("not json", "Message"), ("{}", "Unanswered")] {
+        for (answer, refused) in [("{\"hunter2\" 1}", "Metadata"), ("{}", "Unanswered")] {
             let stood_in = scratch.path().join(refused);
             atomos_testkit::executable::write(
                 &stood_in,
@@ -1640,10 +1681,12 @@ mod tests {
             assert!(
                 matches!(
                     (&said, refused),
-                    (Error::Message { .. }, "Message") | (Error::Unanswered { .. }, "Unanswered")
+                    (Error::Metadata { .. }, "Metadata") | (Error::Unanswered { .. }, "Unanswered")
                 ),
                 "{said:?}"
             );
+            // The answer is said by its fault alone, never by what it held.
+            assert!(!atomos_error::said(&said).contains("hunter2"), "{said:?}");
         }
         assert_eq!(
             target_of(scratch.path(), Some(Path::new("relative"))).expect("made absolute"),
@@ -1683,7 +1726,7 @@ mod tests {
             "fn main() {\n    let words: Vec<String> = std::env::args().collect();\n    \
              std::fs::create_dir_all(format!(\"{}/usr/bin\", words[4])).expect(\"laid\");\n}\n",
         );
-        std::fs::create_dir_all(root.join("crates/atomos-engine/data")).expect("its data");
+        std::fs::create_dir_all(root.join("crates/atomos-ci/data")).expect("its data");
         std::fs::write(
             root.join("Cargo.toml"),
             format!(
@@ -1743,6 +1786,7 @@ mod tests {
                     messages,
                     // Measuring is told by the flags: none written.
                     measured: configured.len() == stated.len() * 2,
+                    surroundings: &[],
                 },
                 &output,
             )
@@ -1785,6 +1829,7 @@ mod tests {
                 unchanged: true,
                 messages: None,
                 measured: false,
+                surroundings: &[],
             },
             &output,
         )
@@ -1921,6 +1966,7 @@ mod tests {
                 unchanged: false,
                 messages: None,
                 measured: false,
+                surroundings: &[],
             },
             &Output::kept(false).0,
         )
@@ -1943,8 +1989,7 @@ mod tests {
     fn the_machine_s_paths_are_not_written_without_the_neutral_ones() {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
         assert!(matches!(remaps(scratch.path()), Err(Error::Unread { .. })));
-        std::fs::create_dir_all(scratch.path().join("crates/atomos-engine/data"))
-            .expect("its data");
+        std::fs::create_dir_all(scratch.path().join("crates/atomos-ci/data")).expect("its data");
         std::fs::write(scratch.path().join(PLACES), "checkout /a\n").expect("misplaced");
         assert!(matches!(
             remaps(scratch.path()),

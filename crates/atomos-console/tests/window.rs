@@ -2006,7 +2006,9 @@ fn command_line() {
 }
 
 /// The program prints its version, refuses `--command` without its
-/// value, with upstream's message, and says a missing schema.
+/// value, with upstream's message, and says a missing schema; without
+/// its schema it still says its version (decision 0068), as the release
+/// step asks it in the tree it was built in.
 fn program() {
     let program = env!("CARGO_BIN_EXE_atomos-console");
     let empty = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
@@ -2017,9 +2019,17 @@ fn program() {
     let output = ran(Run::new(program).env("GSETTINGS_SCHEMA_DIR", empty.path()));
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains(settings::SCHEMA.word()));
+    let unschemed = ran(Run::new(program)
+        .env("GSETTINGS_SCHEMA_DIR", empty.path())
+        .args(["--version"]));
+    assert!(unschemed.status.success(), "{unschemed:?}");
     let output = ran(Run::new(program).args(["--version"]));
     assert!(output.status.success(), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stdout).starts_with("atomos-console "));
+    assert_eq!(
+        unschemed.stdout, output.stdout,
+        "the same line, schema or none"
+    );
     let output = ran(Run::new(program).args(["--command"]));
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(

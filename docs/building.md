@@ -211,7 +211,7 @@ added that the repository does not ignore counts.
 
 **The release's bytes.** The command writes the build machine's paths as
 neutral ones besides: the checkout's, cargo's home's and rustup's as
-`crates/atomos-engine/data/release-paths` names them, and the standard
+`crates/atomos-ci/data/release-paths` names them, and the standard
 library's sources as the Rust project's own build names them,
 `/rustc/<the compiler's commit>` -- so that no program carries the place it
 was built in or the builder's account. It states the compiler too, as
