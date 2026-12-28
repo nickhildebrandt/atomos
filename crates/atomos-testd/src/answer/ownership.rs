@@ -164,9 +164,9 @@ fn named(
     }
     match name_of(id) {
         Ok(Some(name)) if name == wanted => Answer::Ok(super::value(format!("{name} ({id})"))),
-        Ok(Some(name)) => Answer::Failed(format!("{path} is {relation} {name:?}")),
+        Ok(Some(name)) => Answer::Failed(format!("{path} is {relation} {name:?}, not {wanted:?}")),
         Ok(None) => Answer::Failed(format!(
-            "{path} is {relation} {id}, which the user database does not name"
+            "{path} is {relation} {id}, not {wanted:?}: the user database does not name {id}"
         )),
         Err(error) => Answer::Failed(format!(
             "{path} is {relation} {id}, and {}, so {wanted:?} is a guess",
@@ -415,12 +415,14 @@ mod tests {
         assert_eq!(owner(1000, "ada"), Answer::Ok(value("ada (1000)")));
         assert_eq!(
             owner(1000, "bob"),
-            Answer::Failed("/srv/x is owned by \"ada\"".to_owned())
+            Answer::Failed("/srv/x is owned by \"ada\", not \"bob\"".to_owned())
         );
         assert_eq!(
             owner(61_400, "atomos-forecasts"),
             Answer::Failed(
-                "/srv/x is owned by 61400, which the user database does not name".to_owned()
+                "/srv/x is owned by 61400, not \"atomos-forecasts\": the user database does not \
+                 name 61400"
+                    .to_owned()
             )
         );
         let group = super::named(4, "adm", ("/srv/x", "in group"), |gid| {
@@ -470,11 +472,11 @@ mod tests {
         );
         assert_eq!(
             super::owned_by(&path, "bob", &accounts),
-            Answer::Failed(format!("{path} is owned by \"ada\""))
+            Answer::Failed(format!("{path} is owned by \"ada\", not \"bob\""))
         );
         assert_eq!(
             super::in_group(&path, "wheel", &accounts),
-            Answer::Failed(format!("{path} is in group \"adm\""))
+            Answer::Failed(format!("{path} is in group \"adm\", not \"wheel\""))
         );
         let gone = format!("{}/gone", directory.path().display());
         for answer in [

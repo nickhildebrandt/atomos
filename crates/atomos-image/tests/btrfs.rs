@@ -21,12 +21,14 @@
 //!   headers and its items, the superblock past its system chunk array --
 //!   holds what `mkfs.btrfs`'s deleted items left, and zeroes in the writer's.
 //!
-//! Over sizes either side of where the metadata chunk's rule turns, and over
-//! no subvolumes to sixteen with names one to sixty-four characters long.
+//! Over sizes either side of where the metadata chunk's rule turns, over
+//! no subvolumes to sixteen with names one to sixty-four characters long,
+//! and over a subvolume and a top level closed, `0700`, as a person's home
+//! is made.
 
 use std::path::{Path, PathBuf};
 
-use atomos_image::btrfs::{self, Filesystem, Subvolume};
+use atomos_image::btrfs::{self, Filesystem, Owner, Subvolume};
 use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
 
@@ -39,6 +41,10 @@ struct Case {
     bytes: u64,
     label: &'static str,
     names: Vec<String>,
+    /// The directories made closed, `0700`, as a person's home is made
+    /// (D-20261226-1659): subvolumes by their names, and the top level as
+    /// `.`. Every other one is `0755`.
+    closed: &'static [&'static str],
 }
 
 fn cases() -> Vec<Case> {
@@ -48,47 +54,70 @@ fn cases() -> Vec<Case> {
             bytes: 128 << 20,
             label: "data",
             names: Vec::new(),
+            closed: &[],
         },
         Case {
             bytes: 256 << 20,
             label: "data",
             names: vec!["srv".to_owned(), "builds".to_owned()],
+            closed: &[],
         },
         Case {
             bytes: 700 << 20,
             label: "a_pool_with_a_longer_name_here",
             names: (0..8).map(|i| format!("v{i}")).collect(),
+            closed: &[],
         },
         Case {
             bytes: 1 << 30,
             label: "data",
             names: vec!["one".to_owned()],
+            closed: &[],
         },
         Case {
             bytes: 2 << 30,
             label: "cache",
             names: vec!["x".to_owned(), "builds".to_owned(), "srv".to_owned()],
+            closed: &[],
         },
         Case {
             bytes: 2560 << 20,
             label: "data",
             names: vec![long(1)],
+            closed: &[],
         },
         Case {
             bytes: 51 << 30,
             label: "big",
             names: (0..16).map(long).collect(),
+            closed: &[],
         },
         Case {
             bytes: 300 << 30,
             label: "huge",
             names: vec!["srv".to_owned()],
+            closed: &[],
+        },
+        // A person's home: a subvolume closed, and a top level closed, as
+        // its maker makes them.
+        Case {
+            bytes: 256 << 20,
+            label: "home",
+            names: vec!["home-ada".to_owned(), "srv".to_owned()],
+            closed: &["home-ada"],
+        },
+        Case {
+            bytes: 128 << 20,
+            label: "home",
+            names: Vec::new(),
+            closed: &["."],
         },
         // Two names of one hash, which btrfs keeps as one directory item.
         Case {
             bytes: 512 << 20,
             label: "collide",
             names: vec!["jofsdkozio".to_owned(), "yipaolackd".to_owned()],
+            closed: &[],
         },
     ]
 }
@@ -268,6 +297,12 @@ fn reference(case: &Case, at: &Path) -> Reference {
         atomos_testkit::run::command("chmod"),
         &["-R", "755", root.to_str().expect("text")],
     );
+    for closed in case.closed {
+        run(
+            atomos_testkit::run::command("chmod"),
+            &["700", root.join(closed).to_str().expect("text")],
+        );
+    }
     // The order `mkfs.btrfs` reads the directory in is the order it numbers
     // the subvolumes: the writer is given them the same way.
     let order: Vec<String> = std::fs::read_dir(&root)
@@ -320,6 +355,20 @@ fn reference(case: &Case, at: &Path) -> Reference {
     }
 }
 
+/// Whose the case's directory `name` is -- `.` the top level's: root's, as
+/// `mkfs.btrfs` copies them in a namespace where the test is root, and
+/// closed where the case closes it.
+fn owner(case: &Case, name: &str) -> Owner {
+    Owner {
+        mode: if case.closed.contains(&name) {
+            0o700
+        } else {
+            0o755
+        },
+        ..Owner::ROOT
+    }
+}
+
 /// The writer's filesystem for the case, with the UUIDs `mkfs.btrfs` drew,
 /// written to a sparse file beside the reference.
 fn our_filesystem(case: &Case, reference: &Reference, at: &Path) -> (btrfs::Written, PathBuf) {
@@ -330,6 +379,7 @@ fn our_filesystem(case: &Case, reference: &Reference, at: &Path) -> (btrfs::Writ
         .map(|(i, name)| Subvolume {
             name,
             uuid: root_uuid(&reference.trees, &(256 + i).to_string()),
+            owner: owner(case, name),
         })
         .collect();
     let filesystem = Filesystem {
@@ -339,6 +389,7 @@ fn our_filesystem(case: &Case, reference: &Reference, at: &Path) -> (btrfs::Writ
         device: uuid(after(&reference.superblock, "dev_item.uuid\t")),
         chunk_tree: uuid(after(&reference.trees, "chunk uuid ")),
         top: root_uuid(&reference.trees, "FS_TREE"),
+        owner: owner(case, "."),
         subvolumes,
         time: TIME,
     };
@@ -432,6 +483,7 @@ fn compare(case: &Case, at: &Path) {
     the_same_bytes(&reference, &written);
 }
 
+/// Verifies: REQ-PERM-277. Technique: differential. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs the pinned mkfs.btrfs and btrfs, and unshare, and the mechanism stage runs it"]
 fn mkfs_btrfs_makes_the_filesystem_the_writer_makes() {

@@ -386,7 +386,7 @@ fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
             })
             .collect();
         let aside: Vec<String> = atomos_config::expectations::wire::world_read(
-            &atomos_config::expectations::wire::world(&config),
+            &atomos_config::expectations::wire::world(&config, ""),
         )
         .expect("the world it writes")
         .tunnels

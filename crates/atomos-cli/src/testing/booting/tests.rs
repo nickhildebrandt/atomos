@@ -1053,6 +1053,7 @@ fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
         name: "atomos-work".to_owned(),
         subvolume: None,
         path: "/srv/work".to_owned(),
+        home: None,
     }];
     let switched = |name: &str, port: &str| Network::Datagram {
         local: run.join(format!("{name}-{port}.card.sock")),

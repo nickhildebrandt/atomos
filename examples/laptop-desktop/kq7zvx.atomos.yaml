@@ -57,9 +57,9 @@ acknowledge:
 # What outlives a start, on the work disk: the work disk itself, which holds
 # the release key's sealed credentials and the hardware tests' results, and
 # the person's home, a subvolume of it, so that their files, settings and
-# browser profile are there after a restart, theirs at every start. The
-# installer makes neither; the step that makes the subvolume once is the
-# plan's.
+# browser profile are there after a restart. The installer makes neither: the
+# plan's step that makes the subvolume gives it to the person, 0700, once; a
+# home not theirs is left as found and said, never given again.
 mounts:
   - path: /srv/work
     label: atomos-work

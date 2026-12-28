@@ -490,7 +490,7 @@ fn about_a_file(kind: &str, fields: &[&str], accounts: &Database) -> Option<Answ
         ("file-mode", [path, bits]) => match mode(path) {
             None => missing(path),
             Some(found) if format!("{found:o}") == *bits => Answer::Ok(value(format!("{found:o}"))),
-            Some(found) => Answer::Failed(format!("{path} is {found:o}")),
+            Some(found) => Answer::Failed(format!("{path} is {found:o}, not {bits}")),
         },
 
         ("file-owner", [path, owner]) => owned_by(path, owner, accounts),
