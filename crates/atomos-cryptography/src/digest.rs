@@ -1074,11 +1074,13 @@ mod tests {
         assert_eq!(failed, Err(Bounded::Read(std::io::ErrorKind::BrokenPipe)));
     }
 
-    /// The fastest and the median of `runs`, in milliseconds.
-    fn summary(mut runs: Vec<std::time::Duration>) -> (f64, f64) {
-        runs.sort_unstable();
-        let milliseconds = |run: std::time::Duration| run.as_secs_f64() * 1e3;
-        (milliseconds(runs[0]), milliseconds(runs[runs.len() / 2]))
+    /// The fastest and the median of `runs`, in milliseconds, the median by
+    /// the one definition (`atomos_statistics::Sample::median`, decision
+    /// 0343).
+    fn summary(runs: &[std::time::Duration]) -> (f64, f64) {
+        let milliseconds: Vec<f64> = runs.iter().map(|run| run.as_secs_f64() * 1e3).collect();
+        let sample = atomos_statistics::Sample::new(&milliseconds).expect("runs were timed");
+        (sample.least(), sample.median())
     }
 
     /// A gibibyte's SHA-256 read from a file in the page cache: through
@@ -1141,7 +1143,7 @@ mod tests {
         }
         println!("way\tfastest ms\tmedian ms");
         for (size, runs) in SIZES.iter().zip(runs) {
-            let (fastest, median) = summary(runs);
+            let (fastest, median) = summary(&runs);
             let way = if *size == SIZES[0] {
                 "std::io::copy, 8 KiB".to_owned()
             } else {
@@ -1158,7 +1160,7 @@ mod tests {
             assert_eq!(Some(content(&held)), expected);
             floor.push(started.elapsed());
         }
-        let (fastest, median) = summary(floor);
+        let (fastest, median) = summary(&floor);
         println!("in memory, no read\t{fastest:.1}\t{median:.1}");
     }
 
