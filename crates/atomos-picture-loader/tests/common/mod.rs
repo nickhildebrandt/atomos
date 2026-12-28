@@ -8,6 +8,7 @@
     reason = "every test binary compiles all of this, and only some use all of it"
 )]
 
+pub(crate) mod decodes;
 pub(crate) mod difference;
 pub(crate) mod frames;
 pub(crate) mod images;
