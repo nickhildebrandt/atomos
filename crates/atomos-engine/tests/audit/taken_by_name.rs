@@ -7,7 +7,7 @@
 //! reads the etcd credentials in, which no release image carries.
 
 use atomos_engine::audit;
-use atomos_modulekit::rootfs::{Entry, Rootfs};
+use atomos_modulekit::rootfs::Entry;
 
 use super::{SHIPPED, WRITTEN, unit_files};
 
@@ -217,29 +217,22 @@ fn no_release_image_carries_the_unit_the_etcd_credentials_are_read_in() {
     let asked = atomos_config::schema::update::CREDENTIALS_ASKED;
     let testd = atomos_programs::TESTD.path;
     let drop_in = format!("{WRITTEN}/{asked}.d/atomos-asked.conf");
-    // The finished tree with the copy, and with the test daemon where
-    // `tested`, as its parents' directories are made by every put.
+    // The finished tree with the copy, as the claim lays the unit and its
+    // drop-in, and with the test daemon where `tested`, its parents'
+    // directories made by the put.
+    let unit = format!("{WRITTEN}/{asked}");
+    let verb = format!(
+        "[Service]\nExecStart=\nExecStart={testd} read-credentials \"not made yet\" \
+         atomos.etcd-client.key\n"
+    );
     let refused = |tested: bool| {
-        let mut tree = Rootfs::new();
-        tree.put(
-            &format!("{WRITTEN}/{asked}"),
-            Entry::file(
+        let mut tree = unit_files(&[
+            (
+                unit.as_str(),
                 "[Unit]\nAfter=k3s.service\n[Service]\nType=oneshot\n",
-                0o644,
             ),
-        )
-        .expect("written");
-        tree.put(
-            &drop_in,
-            Entry::file(
-                format!(
-                    "[Service]\nExecStart=\nExecStart={testd} read-credentials \
-                     \"not made yet\" atomos.etcd-client.key\n"
-                ),
-                0o644,
-            ),
-        )
-        .expect("written");
+            (drop_in.as_str(), verb.as_str()),
+        ]);
         if tested {
             tree.put(testd, Entry::file(vec![0x7f, b'E', b'L', b'F'], 0o755))
                 .expect("written");
