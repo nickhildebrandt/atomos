@@ -23,9 +23,9 @@ atomos-brake = { workspace = true }
 # "Names"): a person's and a group's name are held to the reader the
 # configuration's accounts are.
 atomos-config = { workspace = true }
-# An identifier written as RFC 9562 writes a UUID: its bytes in hexadecimal
-# by the one writer of hexadecimal (decision 0053).
-atomos-hexadecimal = { workspace = true }
+# An identifier held and written as RFC 9562 writes a UUID, by the one UUID
+# (coretech-r5).
+atomos-uuid = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

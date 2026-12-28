@@ -33,7 +33,8 @@
 //! tells that network its host name and its DUID. That is what the plan's
 //! own lease names cost until 802.1X proves the network.
 
-use crate::message::HardwareAddress;
+use atomos_hardware_address::HardwareAddress;
+
 use crate::option;
 
 /// What proves a network is the project's own.
