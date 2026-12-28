@@ -1,0 +1,95 @@
+# MPFI 1.5.4, interval arithmetic in arbitrary precision on MPFR (TSV
+# needed_by: Giac, decision 0204, whose intervals it computes;
+# configure.ac:94-95@2.1.0-7 of Giac's release links it where it finds it).
+# The release named the latest on its project's page (Nathalie Revol's,
+# which the project's GitLab, gitlab.inria.fr/mpfi/mpfi, links for
+# releases); its project signs nothing (below).
+#
+# Its licence is the LGPL 2.1 or later, as every source file says
+# (src/mpfi.h:12-15); the COPYING.LESSER it ships beside is version 3's
+# text, which "or later" includes.
+#
+# The release's configure is GNU Autoconf 2.71's, which knows
+# --runstatedir. GMP and MPFR are its inputs (configure.ac's
+# --with-gmp/--with-mpfr only name directories the plan's inputs make
+# needless). make install lays its Texinfo manual (left out, below) and,
+# as nobase_dist_doc_DATA, AUTHORS, COPYING, COPYING.LESSER, NEWS and TODO
+# (Makefile.am:36), with no switch to leave them out: development.
+#
+# Its own test suite is not run (D-20261225-0414-8).
+name: mpfi
+version: 1.5.4
+tag: mpfi-1.5.4
+released: 2022-04-02T12:57:45Z
+licence:
+  expression: LGPL-2.1-or-later
+  verified_in: [src/mpfi.h:12-15]
+source:
+  url: https://perso.ens-lyon.fr/nathalie.revol/softwares/mpfi-1.5.4.tar.xz
+  sha256: 819e98bc7dad7cf7e67c9ddb592f44545c300de143fe30bc29ca1b422b55306a
+  size: 370932
+  unsigned:
+    reason: "MPFI publishes no signature: its project page offers mpfi-1.5.4 as .tar.bz2, .tar.gz, .tar.xz and .zip with no .asc or .sig beside them and no list of checksums, and gitlab.inria.fr/mpfi/mpfi's release names none either; the moment is the archive's Last-Modified as the project's server gives it (read 2026-12-28)"
+    announced: https://perso.ens-lyon.fr/nathalie.revol/software.html
+watch:
+  listing: https://perso.ens-lyon.fr/nathalie.revol/software.html
+  fixes_in: point
+inputs:
+  # Linked, not run: configure's one run-check (whether it cross-compiles)
+  # links neither, and the suite is not run (config.log of the plan run as
+  # printed, 2026-12-28).
+  - link: gmp
+    verified_in: [configure.ac:63-85]
+  - link: mpfr
+    verified_in: [configure.ac:87-109]
+build:
+  autotools:
+    switches:
+      # libtool keeps whether it builds a static archive in the result
+      # configure logs for its check, which the switch is held to.
+      - disable: static
+        verified_in: ["configure.ac:60"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
+profile:
+  # Tuning row (M24.55): no measurement is named for it. Its configure
+  # takes Autoconf's flags where CFLAGS is unset.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:3474"]
+outputs:
+  runtime:
+    - file: /usr/lib/libmpfi.so.0.0.0
+      mode: "0644"
+    - link: /usr/lib/libmpfi.so.0
+      target: libmpfi.so.0.0.0
+  development:
+    - file: /usr/include/mpfi.h
+      mode: "0644"
+    - file: /usr/include/mpfi_io.h
+      mode: "0644"
+    - link: /usr/lib/libmpfi.so
+      target: libmpfi.so.0.0.0
+    - file: /usr/lib/pkgconfig/mpfi.pc
+      mode: "0644"
+    # nobase_dist_doc_DATA, no switch leaves it out.
+    - directory: /usr/share/doc/mpfi
+  left_out:
+    # Its Texinfo manual (doc/Makefile.am:1), under the manual's own
+    # verbatim-copying notice (doc/mpfi.texi:38-40), not the library's
+    # licence; mpfi.h documents what Giac calls.
+    - path: /usr/share/info/mpfi.info
+      reason: {decision: D-20261223-0556-4}
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libmpfi.la
+      reason: {decision: D-20261223-0556-4}

@@ -116,7 +116,8 @@ fn the_page_s_example_of_inputs_names_recipes_of_the_line() {
 /// Verifies: REQ-BUILD-704. Technique: partition -- each way an input is
 /// written, and each way it is not. Oracle: the format's specification:
 /// an input is `link` or `run`, exactly one, cited, named once, and never
-/// the recipe itself.
+/// the recipe itself; and the line's `run` inputs are those its releases'
+/// builds load.
 #[test]
 fn an_input_is_linked_or_run_once_and_cited() {
     let recipe = xz_with(INPUTS).expect("a recipe with inputs");
@@ -135,6 +136,27 @@ fn an_input_is_linked_or_run_once_and_cited() {
     assert_eq!((Use::Link.word(), Use::Run.word()), ("link", "run"));
     assert!(recipe.inputs.of("expat").is_some() && recipe.inputs.of("pcre2").is_none());
     assert!(!text_of("xz").contains("inputs:"), "the line's xz has none");
+    // The line's inputs a build loads: Mesa runs wayland-scanner and
+    // mesa_clc, wayland-protocols runs wayland-scanner, and MPFR's
+    // configure runs a program printing libgmp's version (the review of
+    // 02-giacfamily, finding 1).
+    let line = atomos_base_line::recipes().expect("the line");
+    let loaded: Vec<(&str, &str)> = (line.iter())
+        .flat_map(|each| {
+            (each.inputs.iter())
+                .filter(|input| input.used == Use::Run)
+                .map(|input| (each.name.as_str(), input.recipe.as_str()))
+        })
+        .collect();
+    assert_eq!(
+        loaded,
+        [
+            ("mesa", "wayland"),
+            ("mesa", "mesa-clc"),
+            ("mpfr", "gmp"),
+            ("wayland-protocols", "wayland")
+        ]
+    );
     let refused = |more: &str| atomos_error::said(&xz_with(more).expect_err("refused"));
     let both = "inputs:\n  - link: zlib-rs\n    run: zlib-rs\n    verified_in: [a:1]\n";
     let neither = "inputs:\n  - verified_in: [a:1]\n";

@@ -46,8 +46,8 @@
 # leaves it out (the top Makefile.am:98 installs lib, docs, src and
 # scripts together): /usr/bin/curl (src/Makefile.am:49), wcurl
 # (scripts/Makefile.am:33, a /bin/sh script), curl-config (Makefile.am:78,
-# a /bin/sh script), libcurl.m4 (docs/libcurl/Makefile.am:36-37) and
-# libtool's .la: all declared development.
+# a /bin/sh script) and libcurl.m4 (docs/libcurl/Makefile.am:36-37): all
+# declared development; libtool's .la is left out (below).
 name: curl
 version: 8.24.0
 tag: curl-8_24_0
@@ -290,8 +290,6 @@ outputs:
     - directory: /usr/include/curl
     - link: /usr/lib/libcurl.so
       target: libcurl.so.4.8.0
-    - file: /usr/lib/libcurl.la
-      mode: "0644"
     - file: /usr/lib/pkgconfig/libcurl.pc
       mode: "0644"
     - file: /usr/share/aclocal/libcurl.m4
@@ -301,3 +299,13 @@ outputs:
     # wcurl: a /bin/sh download wrapper, laid with no switch (header).
     - file: /usr/bin/wcurl
       mode: "0755"
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libcurl.la
+      reason: {decision: D-20261223-0556-4}

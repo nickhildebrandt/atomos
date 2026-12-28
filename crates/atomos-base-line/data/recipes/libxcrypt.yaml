@@ -110,9 +110,6 @@ outputs:
       mode: "0644"
     - link: /usr/lib/libcrypt.so
       target: libcrypt.so.2.0.0
-    # libtool's archive: the install leaves it and no switch omits it.
-    - file: /usr/lib/libcrypt.la
-      mode: "0644"
     - file: /usr/lib/pkgconfig/libxcrypt.pc
       mode: "0644"
     # install-data-hook's link (Makefile.am:145-150).
@@ -140,3 +137,13 @@ outputs:
       mode: "0644"
     - file: /usr/share/man/man5/crypt.5
       mode: "0644"
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libcrypt.la
+      reason: {decision: D-20261223-0556-4}

@@ -119,11 +119,6 @@ outputs:
       target: libcap-ng.so.0.0.0
     - file: /usr/lib/pkgconfig/libcap-ng.pc
       mode: "0644"
-    # libtool's archives: installed, no switch leaves them out.
-    - file: /usr/lib/libcap-ng.la
-      mode: "0644"
-    - file: /usr/lib/libdrop_ambient.la
-      mode: "0644"
     # Installed, shipped by none (see the header).
     - file: /usr/share/aclocal/cap-ng.m4
       mode: "0644"
@@ -145,3 +140,15 @@ outputs:
       licence: GPL-2.0-or-later
     - directory: /usr/share/bash-completion
     - directory: /usr/share/man
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libcap-ng.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libdrop_ambient.la
+      reason: {decision: D-20261223-0556-4}

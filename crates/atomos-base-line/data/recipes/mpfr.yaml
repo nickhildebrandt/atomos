@@ -58,10 +58,11 @@
 #
 # --disable-static (libtool, configure.ac:452 LT_INIT) is held to the
 # result configure logs for libtool's check, `whether to build static
-# libraries`. GMP is found where the build's environment lays it, as every
-# library a recipe builds against: the evidence build gave its directory
-# by --with-gmp=<dir> (configure.ac:117-127), which the environment makes
-# needless.
+# libraries`. GMP is its input, laid where the plan lays every input: the
+# evidence build gave its directory by --with-gmp=<dir>
+# (configure.ac:117-127), which the input's place makes needless; declared
+# since block giacfamily, whose MPFI and Giac build on MPFR, and run by
+# the plan as printed with GMP laid at /inputs/gmp (2026-12-28).
 # MPFR installs its Texinfo manual and, as dist_doc_DATA, its AUTHORS,
 # BUGS, COPYING, COPYING.LESSER, NEWS, TODO, FAQ.html and examples
 # (Makefile.am:46-49, doc/Makefile.am:23-25), with no switch to leave
@@ -87,6 +88,13 @@ source:
 watch:
   listing: https://www.mpfr.org/mpfr-current/
   fixes_in: point
+inputs:
+  # Run, not only linked: configure runs programs linked against GMP --
+  # `if gmp.h version and libgmp version are the same`, which prints
+  # libgmp's gmp_version (acinclude.m4:962-980), and its checks of GMP's
+  # numbers and functions after it.
+  - run: gmp
+    verified_in: [configure.ac:117-127, acinclude.m4:962-980]
 build:
   autotools:
     switches:
@@ -142,11 +150,18 @@ outputs:
       target: libmpfr.so.6.2.2
     - file: /usr/lib/pkgconfig/mpfr.pc
       mode: "0644"
-    # libtool's archive: no switch leaves it out.
-    - file: /usr/lib/libmpfr.la
-      mode: "0644"
     - file: /usr/share/info/mpfr.info
       mode: "0644"
       licence: GFDL-1.3-or-later
     # dist_doc_DATA, no switch leaves it out.
     - directory: /usr/share/doc/mpfr
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libmpfr.la
+      reason: {decision: D-20261223-0556-4}
