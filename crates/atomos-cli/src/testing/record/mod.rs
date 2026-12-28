@@ -53,7 +53,8 @@ pub(crate) enum Outcome {
     /// claim failed while broken and held again once mended, as it should.
     Held,
     /// It does not -- in the breaking phase, the breaker is wrong: the claim
-    /// could not be broken, or did not hold again once mended.
+    /// could not be broken, failed while broken but not as its fault makes
+    /// it fail (M3.226), or did not hold again once mended.
     Failed,
     /// Nobody asked it -- left out, or no daemon answered -- and why: never
     /// a pass.
@@ -835,6 +836,11 @@ impl Subject {
         let (outcome, word, why) = match &came.broken {
             Broken::Failed(why) => (Outcome::Held, "failed while broken", why),
             Broken::Held(why) => (Outcome::HeldWhileBroken, "held while broken", why),
+            Broken::Unproven(why) => (
+                Outcome::Failed,
+                "failed while broken, but not as its breaker planted",
+                why,
+            ),
             Broken::Unmended(why) => (Outcome::Failed, "did not hold again once mended", why),
             Broken::Unheld(why) => (
                 Outcome::Failed,

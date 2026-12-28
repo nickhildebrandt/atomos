@@ -19,7 +19,7 @@ use atomos_journal::message::keyring::{KEYRING_DIAL_LET, KEYRING_NETWORK_SECRET_
 use atomos_network_plan::{pppoe_port, pppoe_vlan};
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted,
+    Breaker, Check, Expectation, Level, Origin, Outcome, Why, answers, as_nmcli_prints, quoted,
     taking_the_voter, unreachable,
 };
 use crate::machine::{NETWORK_MANAGER_UNIT, Subsystem};
@@ -51,6 +51,7 @@ fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
         let stopped = Breaker::Commands {
             breaks: format!("systemctl stop {NETWORK_MANAGER_UNIT}"),
             mends: format!("systemctl start {NETWORK_MANAGER_UNIT}"),
+            outcome: Outcome::Otherwise,
         };
         let shown = |property: &str| {
             vec![
@@ -98,25 +99,7 @@ fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
                     needle: "StatusText=the kernel holds the network plan\n".to_owned(),
                 },
             },
-            // Its model's socket its account's group's alone, which a client
-            // is given (decision 0136).
-            Expectation {
-                breaker: Breaker::Commands {
-                    breaks: format!("chmod 0666 {MODEL_SOCKET}"),
-                    mends: format!("chmod 0660 {MODEL_SOCKET}"),
-                },
-                id: "networks:model_socket".to_owned(),
-                level: Level::Three,
-                origin: origin.clone(),
-                check: Check::CommandOutputContains {
-                    argv: vec![
-                        "stat".to_owned(),
-                        "--format=%a %G".to_owned(),
-                        MODEL_SOCKET.to_owned(),
-                    ],
-                    needle: "660 atomos-network\n".to_owned(),
-                },
-            },
+            model_socket(origin.clone()),
             // Never two subsystems in one image (decision 0338, M21.27).
             Expectation {
                 breaker: Breaker::Unbreakable(
@@ -183,6 +166,7 @@ fn pods_explained(config: &Config) -> Option<Expectation> {
         breaker: Breaker::Commands {
             breaks: format!("chmod 0700 {directory}"),
             mends: format!("chmod 0755 {directory}"),
+            outcome: Outcome::Otherwise,
         },
         id: "networks:pods_explained".to_owned(),
         level: Level::Three,
@@ -204,6 +188,29 @@ fn pods_explained(config: &Config) -> Option<Expectation> {
 
 /// Where a breaker keeps the card whose driver it let go of, and the driver.
 const LET_GO: &str = "/run/atomos-broken-card";
+
+/// Its model's socket its account's group's alone, which a client is
+/// given (decision 0136).
+fn model_socket(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("chmod 0666 {MODEL_SOCKET}"),
+            mends: format!("chmod 0660 {MODEL_SOCKET}"),
+            outcome: Outcome::Otherwise,
+        },
+        id: "networks:model_socket".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "stat".to_owned(),
+                "--format=%a %G".to_owned(),
+                MODEL_SOCKET.to_owned(),
+            ],
+            needle: "660 atomos-network\n".to_owned(),
+        },
+    }
+}
 
 /// The card of the network `name` let go of by its driver while the atomos
 /// Network Manager is stopped, and the service started without it -- the
@@ -232,6 +239,7 @@ fn let_go(name: &str) -> Breaker {
              {LET_GO} && basename \"$device\" > \"$driver/bind\"",
             quoted(&format!("the card {name} is not there yet: "))
         ),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -260,7 +268,7 @@ fn held_by_networkmanager(config: &Config) -> Vec<Expectation> {
     // running. Without it every claim below is about a profile nobody read.
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
-            breaker: super::stopped(BACKEND_UNIT),
+            breaker: super::stopped(BACKEND_UNIT, Outcome::Otherwise),
             id: "networks:backend".to_owned(),
             level: Level::Three,
             origin: Origin::placed("networks.name", &first.name),
@@ -281,6 +289,7 @@ fn held_by_networkmanager(config: &Config) -> Vec<Expectation> {
                     "rm /etc/NetworkManager/conf.d/zz-atomos-broken.conf && systemctl restart \
                      {BACKEND_UNIT}"
                 ),
+                outcome: Outcome::Otherwise,
             },
             id: "networks:root_only".to_owned(),
             level: Level::Three,
@@ -353,7 +362,8 @@ fn speaks_the_cluster(config: &Config, network: &Network) -> bool {
 /// (research network-isolation §6.5, roadmap M5.74): a device that reaches
 /// this machine directly there is said as an isolation leak, the journal
 /// catalogue's `isolation-leak`, by the observer's present run. Broken by
-/// the observer stopped and held stopped, which then says nothing.
+/// the observer stopped and held stopped, which then says nothing: its
+/// claim meets a stopped unit.
 fn observed(config: &Config) -> Vec<Expectation> {
     use crate::schema::networks::OBSERVER_UNIT;
     config
@@ -367,6 +377,7 @@ fn observed(config: &Config) -> Vec<Expectation> {
                 mends: format!(
                     "systemctl unmask --runtime {OBSERVER_UNIT} && systemctl start {OBSERVER_UNIT}"
                 ),
+                outcome: Outcome::Stopped,
             },
             id: format!("isolation:leak/{}", network.name.value),
             level: Level::Three,
@@ -722,6 +733,7 @@ fn up(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expectati
         Subsystem::NetworkManager => Breaker::Commands {
             breaks: format!("nmcli device disconnect {}", quoted(name)),
             mends: format!("nmcli connection up {}", quoted(name)),
+            outcome: Outcome::Otherwise,
         },
         // A card: let go of and given back ([`let_go`]).
         Subsystem::AtomosNetworkManager if on_a_card(config, network) => let_go(name),
@@ -734,6 +746,7 @@ fn up(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expectati
                 quoted(name)
             ),
             mends: format!("systemctl start {NETWORK_MANAGER_UNIT}"),
+            outcome: Outcome::Otherwise,
         },
     };
     vec![Expectation {
@@ -786,6 +799,7 @@ fn on_its_port(config: &Config, network: &Network) -> Vec<Expectation> {
                 breaker: Breaker::Commands {
                     breaks: format!("nmcli connection down {}", quoted(name)),
                     mends: format!("nmcli connection up {}", quoted(name)),
+                    outcome: Outcome::Otherwise,
                 },
                 id: format!("networks:tagged/{own}"),
                 level: Level::Three,
@@ -840,11 +854,13 @@ fn on_its_port(config: &Config, network: &Network) -> Vec<Expectation> {
                     port.value,
                     name = quoted(name)
                 ),
+                outcome: Outcome::Otherwise,
             }
         } else if atomos_network_plan::is_hardware_address(&port.value) {
             Breaker::Commands {
                 breaks: format!("ip link set dev {} address {ANOTHER_CARD}", quoted(name)),
                 mends: format!("ip link set dev {} address {}", quoted(name), port.value),
+                outcome: Outcome::Otherwise,
             }
         } else {
             Breaker::Unbreakable(
@@ -1168,6 +1184,7 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(name)),
             mends: format!("nmcli connection up {}", quoted(name)),
+            outcome: Outcome::Otherwise,
         },
         id: format!("networks:pppoe_session/{name}"),
         level: Level::Three,
@@ -1189,6 +1206,7 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("ip address add {ANOTHER}/32 dev {}", quoted(&over)),
                 mends: format!("ip address del {ANOTHER}/32 dev {}", quoted(&over)),
+                outcome: Outcome::Otherwise,
             },
             id: format!("networks:pppoe_runs_over/{name}"),
             level: Level::Three,
@@ -1405,6 +1423,7 @@ fn congestion(network: &Network) -> Option<Expectation> {
         breaker: Breaker::Commands {
             breaks: format!("ip route change $({shown} | sed 's/ congctl [^ ]*//')"),
             mends: format!("ip route change $({shown}) congctl {control}"),
+            outcome: Outcome::Otherwise,
         },
         id: format!("networks:congestion/{}", network.name.value),
         level: Level::Three,
@@ -1454,6 +1473,7 @@ fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("nmcli device modify {name} ipv4.never-default yes"),
                 mends: format!("nmcli connection up {name}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("networks:priority/{name}"),
             level: Level::Three,
@@ -1592,6 +1612,7 @@ fn wifi(network: &Network) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("nmcli device disconnect {}", quoted(&network.name.value)),
                 mends: format!("nmcli connection up {}", quoted(&network.name.value)),
+                outcome: Outcome::Otherwise,
             },
             id: format!("networks:wifi_sae_agreed/{}", network.name.value),
             level: Level::Three,
@@ -1616,6 +1637,7 @@ fn wifi(network: &Network) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("printf 'psk=broken\\n' > {LEAKED}"),
                 mends: format!("rm {LEAKED}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("networks:wifi_secret_not_in_image/{}", network.name.value),
             level: Level::One,
@@ -1643,7 +1665,8 @@ pub(super) fn keyfile(profile: &str) -> String {
 
 /// A profile changed as `nmcli connection modify` takes `changes`, which
 /// NetworkManager writes to its keyfile -- and mended byte for byte: the
-/// keyfile as it was, read again.
+/// keyfile as it was, read again. Its claim, asked of NetworkManager or the
+/// kernel, meets another answer: what the change made.
 fn modified(profile: &str, changes: &str) -> Breaker {
     let file = quoted(&keyfile(profile));
     Breaker::Commands {
@@ -1654,6 +1677,7 @@ fn modified(profile: &str, changes: &str) -> Breaker {
         mends: format!(
             "cp -p {SAVED_PROFILE} {file} && rm {SAVED_PROFILE} && nmcli connection load {file}"
         ),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -1662,6 +1686,7 @@ fn modified(profile: &str, changes: &str) -> Breaker {
 /// letting it dial, in NetworkManager's memory (`--temporary`), as the
 /// keyring does once the password is there. The keyfile read again alone
 /// would leave a session that is not dialled again once its line is gone.
+/// Its claim meets another answer, as [`modified`]'s does.
 fn modified_session(profile: &str, changes: &str) -> Breaker {
     let file = quoted(&keyfile(profile));
     let profile = quoted(profile);
@@ -1673,6 +1698,7 @@ fn modified_session(profile: &str, changes: &str) -> Breaker {
             "cp -p {SAVED_PROFILE} {file} && rm {SAVED_PROFILE} && nmcli connection load {file} && \
              nmcli connection modify --temporary {profile} connection.autoconnect yes"
         ),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -1680,7 +1706,8 @@ fn modified_session(profile: &str, changes: &str) -> Breaker {
 /// the router's answers -- and on again. NetworkManager gives a lease back
 /// only where the settings the device runs on say so, which `device modify`
 /// changes and its profile does not: changed in the profile, the device
-/// left on what it had, and kept the lease.
+/// left on what it had, and kept the lease. Its claim, the router asked for
+/// the device's name, meets another answer: no name.
 pub(super) fn released(network: &str) -> Breaker {
     let name = quoted(network);
     Breaker::Commands {
@@ -1689,6 +1716,7 @@ pub(super) fn released(network: &str) -> Breaker {
              {name}"
         ),
         mends: format!("nmcli connection up {name}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -1713,6 +1741,9 @@ pub(super) fn released(network: &str) -> Breaker {
 /// A `PPPoE` session's profile, a `session`, does not connect by itself
 /// until the keyring lets it, once its password is there: loaded, it is let
 /// connect as the keyring does, in NetworkManager's memory (`--temporary`).
+///
+/// Its claim, asked of NetworkManager or the kernel, meets another answer:
+/// no such profile, or a network down.
 fn taken_away(profile: &str, session: bool) -> Breaker {
     let file = quoted(&keyfile(profile));
     let name = quoted(profile);
@@ -1737,6 +1768,7 @@ fn taken_away(profile: &str, session: bool) -> Breaker {
              activated; do n=$((n + 1)); test $n -lt 90 || exit 1; if [ $n -eq 20 ]; then nmcli \
              connection up {name} >/dev/null 2>&1 || true; fi; sleep 1; done"
         ),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -1845,6 +1877,7 @@ fn dispatcher_unknown(origin: Origin) -> Expectation {
             mends: format!(
                 "rm {BROKEN_SERVICES_POLICY} {file} && rmdir {BROKEN_SERVICES} && {reloaded}"
             ),
+            outcome: Outcome::Otherwise,
         },
         id: format!("networks:unknown_to_the_bus/{DISPATCHER_BUS_NAME}"),
         level: Level::Three,
@@ -2150,6 +2183,7 @@ fn reload_ignored() -> Breaker {
     Breaker::Commands {
         breaks,
         mends: format!("{mends} && systemctl restart {}", quoted(&unit)),
+        outcome: Outcome::Otherwise,
     }
 }
 
@@ -2164,7 +2198,8 @@ fn reload_ignored() -> Breaker {
 ///
 /// Each edit is held to the line it makes before Kea starts again: a `sed`
 /// that matches nothing -- a file whose format drifted -- changes nothing and
-/// says nothing, and the claim would hold while broken again.
+/// says nothing, and the claim would hold while broken again. The claim, a
+/// name asked for as a client asks, meets another answer: the name given.
 fn named_under(network: &str, leased: &str, domain: &str) -> Breaker {
     let names = quoted(&lease_names_file(network));
     let subnet = quoted(&kea_subnet_file(network));
@@ -2183,13 +2218,15 @@ fn named_under(network: &str, leased: &str, domain: &str) -> Breaker {
         mends: format!(
             "mv {KEPT_NAMES} {names} && mv {KEPT_SUBNET} {subnet} && systemctl restart {kea}"
         ),
+        outcome: Outcome::Otherwise,
     }
 }
 
 /// The consumer network `name` among the interfaces the Kea of `served`,
 /// the first network this machine serves, serves -- the edit held to the
 /// line it makes -- and that Kea started again; its configuration kept
-/// under `/run`, and put back.
+/// under `/run`, and put back. Its claim meets another answer: Kea serving
+/// there.
 fn serving_also(served: &str, name: &str) -> Breaker {
     let configuration = quoted(&kea_configuration(served));
     let kept = quoted(&format!("/run/atomos-broken-kea-{served}.conf"));
@@ -2204,22 +2241,25 @@ fn serving_also(served: &str, name: &str) -> Breaker {
             quoted(&both)
         ),
         mends: format!("mv {kept} {configuration} && systemctl restart {unit}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
 /// `network`'s file of lease names changed by `command`, the file's path after
-/// it -- and put back as it was.
+/// it -- and put back as it was. Its claim, a name asked for as a client
+/// asks, meets another answer: the name given.
 fn names_edited(network: &str, command: &str) -> Breaker {
     let file = quoted(&lease_names_file(network));
     Breaker::Commands {
         breaks: format!("cp -p {file} {KEPT_NAMES} && {command} {file}"),
         mends: format!("mv {KEPT_NAMES} {file}"),
+        outcome: Outcome::Otherwise,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Guarded, Stopped, Why};
+    use super::super::{Guarded, Outcome, Stopped, Why};
     use super::{Breaker, taking_the_voter};
 
     #[test]
@@ -2233,15 +2273,17 @@ mod tests {
         let commands = || Breaker::Commands {
             breaks: "ip link set lan0 down".to_owned(),
             mends: "ip link set lan0 up".to_owned(),
+            outcome: Outcome::Silent,
         };
         assert_eq!(
             taking_the_voter(commands()),
             Breaker::TakesAVoter(Guarded::Commands {
                 breaks: "ip link set lan0 down".to_owned(),
                 mends: "ip link set lan0 up".to_owned(),
+                outcome: Outcome::Silent,
             })
         );
-        let stopped = || Stopped::units(["NetworkManager.service"]);
+        let stopped = || Stopped::units(["NetworkManager.service"], Outcome::Otherwise);
         assert_eq!(
             taking_the_voter(Breaker::Stopped(stopped())),
             Breaker::TakesAVoter(Guarded::Stopped(stopped()))

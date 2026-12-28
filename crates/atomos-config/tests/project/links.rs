@@ -294,6 +294,7 @@ fn a_link_s_table_and_its_other_end_s_prefixes_are_claimed_and_broken_as_develop
             mends: "ip route del 192.168.20.0/24 dev ber-ham metric 50 && ip rule add priority \
                     31000 table 3000 proto static"
                 .to_owned(),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         }
     );
     let allowed = claim("links:allowed/ber-ham");
@@ -306,7 +307,7 @@ fn a_link_s_table_and_its_other_end_s_prefixes_are_claimed_and_broken_as_develop
         "{:?}",
         allowed.check
     );
-    let Breaker::Commands { breaks, mends } = &allowed.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &allowed.breaker else {
         panic!("{:?}", allowed.breaker);
     };
     let file = "/etc/NetworkManager/system-connections/ber-ham.nmconnection";

@@ -50,7 +50,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::super::tests::scratch;
-    use super::super::{ByItsKind, applied, by_its_kind};
+    use super::super::{ByItsKind, Outcome, applied, by_its_kind};
     use super::set_otherwise;
     use crate::held;
 
@@ -62,21 +62,27 @@ mod tests {
         // tree standing for /proc/sys. Oracle: the files' contents.
         assert_eq!(
             by_its_kind("kernel-setting", &["net.ipv4.conf.*.send_redirects", "0"]),
-            Ok(ByItsKind::Set {
-                root: PathBuf::from("/proc/sys"),
-                name: "net.ipv4.conf.*.send_redirects".to_owned(),
-                value: "0".to_owned(),
-                held: true,
-            })
+            Ok((
+                ByItsKind::Set {
+                    root: PathBuf::from("/proc/sys"),
+                    name: "net.ipv4.conf.*.send_redirects".to_owned(),
+                    value: "0".to_owned(),
+                    held: true,
+                },
+                Outcome::Otherwise
+            ))
         );
         assert_eq!(
             by_its_kind("kernel-setting-not", &["kernel.sysrq", "1"]),
-            Ok(ByItsKind::Set {
-                root: PathBuf::from("/proc/sys"),
-                name: "kernel.sysrq".to_owned(),
-                value: "1".to_owned(),
-                held: false,
-            })
+            Ok((
+                ByItsKind::Set {
+                    root: PathBuf::from("/proc/sys"),
+                    name: "kernel.sysrq".to_owned(),
+                    value: "1".to_owned(),
+                    held: false,
+                },
+                Outcome::Otherwise
+            ))
         );
         let root = scratch("setting");
         let card = |name: &str| {

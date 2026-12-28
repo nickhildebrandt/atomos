@@ -7,6 +7,7 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
+use super::ports::Reached;
 use super::{Address, CROSSING, Device, Joined, Network, Prober, RUN, Side, Stand, run};
 use crate::answer::{Answer, value};
 
@@ -147,7 +148,7 @@ impl Prober {
     /// its handshake with the machine made, or, `out`, the world reached
     /// through its tunnel.
     pub(super) fn as_device(&self, network: &str, name: &str, out: bool) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         match self.stood_as(network, name) {
             Ok(joined) if !out => handshaken(joined),
             Ok(joined) => match self.world() {
@@ -162,17 +163,22 @@ impl Prober {
 }
 
 /// The answer to whether the world, at `world`, answers a device through its
-/// tunnel: whether [`CROSSING`] there was `reached`, or why that could not be
-/// asked. Where it held, that it answers is its raw answer.
-fn through_the_tunnel(world: Ipv4Addr, reached: Result<bool, String>) -> Answer {
+/// tunnel: what [`CROSSING`] there `reached`, or why that could not be
+/// asked. Where it held, that it answers is its raw answer; a refusal
+/// where the asker was turned away, no answer where nothing came back.
+fn through_the_tunnel(world: Ipv4Addr, reached: Result<Reached, Answer>) -> Answer {
     match reached {
-        Ok(true) => Answer::Ok(value(format!(
+        Ok(Reached::Answered) => Answer::Ok(value(format!(
             "{CROSSING} at {world}, the world's, answers through the tunnel"
         ))),
-        Ok(false) => Answer::Failed(format!(
+        Ok(Reached::TurnedAway) => Answer::Refused(format!(
+            "{CROSSING} at {world}, the world's, does not answer through the tunnel: the asker \
+             is turned away"
+        )),
+        Ok(Reached::Unanswered) => Answer::Silent(format!(
             "{CROSSING} at {world}, the world's, does not answer through the tunnel"
         )),
-        Err(why) => Answer::Failed(why),
+        Err(unasked) => unasked,
     }
 }
 
@@ -253,6 +259,21 @@ fn tunnelled(
 /// last handshake asked of the interface for a few seconds, which is none
 /// until the machine took the device's key and the device the machine's.
 fn handshaken(joined: &Joined) -> Answer {
+    handshaken_by(joined, &run, HANDSHAKING)
+}
+
+/// How long the device's handshake is waited for: `WireGuard` sends its
+/// first at once, and again after five seconds where none came back.
+const HANDSHAKING: Duration = Duration::from_secs(10);
+
+/// [`handshaken`], each command run by `run` and the handshake waited for
+/// `patience`: none made by then is no answer -- `WireGuard` answers a key it
+/// does not take with nothing at all.
+fn handshaken_by(
+    joined: &Joined,
+    run: &dyn Fn(&[&str]) -> Result<String, String>,
+    patience: Duration,
+) -> Answer {
     let within = |argv: &[&str]| {
         let mut command = vec!["ip", "netns", "exec", &joined.namespace];
         command.extend_from_slice(argv);
@@ -280,7 +301,7 @@ fn handshaken(joined: &Joined) -> Answer {
     }
     let target = joined.device.target.to_string();
     let started = std::time::Instant::now();
-    while started.elapsed() < Duration::from_secs(10) {
+    while started.elapsed() < patience {
         let _ = within(&["busybox", "ping", "-c", "1", "-W", "1", &target]);
         if let Ok(shown) = within(&["wg", "show", interface, "latest-handshakes"])
             && let Some(made) = handshake_made(&shown)
@@ -288,8 +309,9 @@ fn handshaken(joined: &Joined) -> Answer {
             return made;
         }
     }
-    Answer::Failed(format!(
-        "no handshake is made with the machine, at {target} on the network"
+    Answer::Silent(format!(
+        "no handshake is made with the machine, at {target} on the network, within {} seconds",
+        patience.as_secs()
     ))
 }
 
@@ -308,11 +330,75 @@ fn handshake_made(shown: &str) -> Option<Answer> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::net::Ipv4Addr;
+    use std::time::Duration;
 
-    use super::{devices, handshake_made, through_the_tunnel};
+    use atomos_testkit::timeout::Timeout;
+
+    use super::super::ports::Reached;
+    use super::{devices, handshake_made, handshaken_by, through_the_tunnel};
     use crate::answer::{Answer, value};
     use crate::probe::layout::networks;
+    use crate::probe::{Device, Joined};
+
+    /// The sensor of the VPN the machine runs at 10.99.0.1, stood as in
+    /// `device0` through `join0`.
+    fn the_sensor() -> Joined {
+        Joined {
+            namespace: "device0".to_owned(),
+            interface: "join0".to_owned(),
+            endpoint: "203.0.113.1:51820".to_owned(),
+            device: Device {
+                network: "vpn".to_owned(),
+                name: "sensor-hall".to_owned(),
+                own: std::net::Ipv4Addr::new(10, 99, 0, 2),
+                target: std::net::Ipv4Addr::new(10, 99, 0, 1),
+                private: "cHJpdmF0ZQ==".to_owned(),
+                server: "c2VydmVy".to_owned(),
+                port: 51820,
+                allowed: vec!["10.99.0.0/24".to_owned()],
+            },
+        }
+    }
+
+    #[test]
+    fn a_handshake_never_made_is_no_answer_and_one_made_holds() {
+        // Technique: partition -- the machine's half of the handshake
+        // there, and never there within the wait. Oracle: the outcome
+        // rules of M3.226 -- WireGuard answers a key it does not
+        // take with nothing, which is no answer.
+        let joined = the_sensor();
+        let asked = Cell::new(0_usize);
+        let never = |argv: &[&str]| -> Result<String, String> {
+            asked.set(asked.get() + 1);
+            Ok(if argv.contains(&"latest-handshakes") {
+                "c2VydmVy\t0\n".to_owned()
+            } else {
+                String::new()
+            })
+        };
+        assert!(matches!(
+            handshaken_by(&joined, &never, Duration::from_millis(20)),
+            Answer::Silent(why)
+                if why.starts_with("no handshake is made with the machine, at 10.99.0.1 on the \
+                                    network, within ")
+        ));
+        assert!(asked.get() > 2, "the handshake was asked for while waited");
+        let made = |argv: &[&str]| -> Result<String, String> {
+            Ok(if argv.contains(&"latest-handshakes") {
+                "c2VydmVy\t1766800000\n".to_owned()
+            } else {
+                String::new()
+            })
+        };
+        assert_eq!(
+            handshaken_by(&joined, &made, Timeout::Answer.duration()),
+            Answer::Ok(value(
+                "the latest handshake at 1766800000 seconds since the epoch"
+            ))
+        );
+    }
 
     /// Verifies: M0.268 (a passing claim keeps its evidence), `joined-out`.
     /// Technique: equivalence partitions of the reaching -- answered, not
@@ -324,19 +410,32 @@ mod tests {
     fn the_world_reached_through_a_tunnel_is_said_with_its_address() {
         let world = Ipv4Addr::new(203, 0, 113, 1);
         assert_eq!(
-            through_the_tunnel(world, Ok(true)),
+            through_the_tunnel(world, Ok(Reached::Answered)),
             Answer::Ok(value(
                 "tcp/7 at 203.0.113.1, the world's, answers through the tunnel"
             ))
         );
         assert_eq!(
-            through_the_tunnel(world, Ok(false)),
-            Answer::Failed(
+            through_the_tunnel(world, Ok(Reached::Unanswered)),
+            Answer::Silent(
                 "tcp/7 at 203.0.113.1, the world's, does not answer through the tunnel".to_owned()
             )
         );
         assert_eq!(
-            through_the_tunnel(world, Err("ip: Cannot open network namespace".to_owned())),
+            through_the_tunnel(world, Ok(Reached::TurnedAway)),
+            Answer::Refused(
+                "tcp/7 at 203.0.113.1, the world's, does not answer through the tunnel: the \
+                 asker is turned away"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            through_the_tunnel(
+                world,
+                Err(Answer::Failed(
+                    "ip: Cannot open network namespace".to_owned()
+                ))
+            ),
             Answer::Failed("ip: Cannot open network namespace".to_owned())
         );
     }

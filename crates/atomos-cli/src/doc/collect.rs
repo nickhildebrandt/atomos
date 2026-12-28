@@ -1010,6 +1010,7 @@ machines:
         let taken = breaker(&Breaker::TakesAVoter(Guarded::Commands {
             breaks: "false".to_owned(),
             mends: "true".to_owned(),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         }))
         .expect("a breaker");
         let said = text(

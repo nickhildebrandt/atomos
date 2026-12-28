@@ -4,6 +4,7 @@
 //! them.
 
 use atomos_config::expectations::{Breaker, Check, Stopped};
+use atomos_test_world::answer::Outcome;
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME};
@@ -631,7 +632,7 @@ fn a_running_service_is_broken_by_stopping_it_but_never_the_keyring() {
     );
     assert_eq!(
         breaker("unbound.service"),
-        Breaker::Stopped(Stopped::units(["unbound.service"]))
+        Breaker::Stopped(Stopped::units(["unbound.service"], Outcome::Otherwise))
     );
 }
 
@@ -654,7 +655,10 @@ fn a_supplicant_the_bus_would_start_again_is_held_stopped_while_broken() {
         .clone();
     assert_eq!(
         breaker,
-        Breaker::Stopped(Stopped::units(["wpa_supplicant.service"]))
+        Breaker::Stopped(Stopped::units(
+            ["wpa_supplicant.service"],
+            Outcome::Otherwise
+        ))
     );
 }
 
@@ -876,9 +880,13 @@ fn the_resolver_s_own_unit_is_claimed_and_each_departure_from_it_fails() {
         .into_iter()
         .find(|expectation| expectation.id == "hardening:own_unit/unbound.service")
         .expect("claimed where the resolver is served");
-    let Breaker::Commands { breaks, .. } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &claim.breaker
+    else {
         panic!("broken by commands: {:?}", claim.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(breaks.contains("ExecStartPre=/usr/bin/true"), "{breaks}");
 
     let reload = "{ path=/usr/lib/atomos/atomos-unbound-reload ; \
@@ -951,6 +959,7 @@ fn debian_s_control_program_is_claimed_absent_where_the_resolver_runs() {
         Breaker::Commands {
             breaks: "ln -s /usr/bin/true /usr/sbin/unbound-control".to_owned(),
             mends: "rm /usr/sbin/unbound-control".to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     let Check::CommandSucceeds { argv } = &claim.check else {
