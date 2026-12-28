@@ -643,6 +643,13 @@ pub(super) const RAISED: Rule = Rule {
                 "crates/atomos-journal/src/system.rs",
                 "use crate::message::E;\nfn f() { g(&E); }\n",
             ),
+            // A module imported under another name, and a macro's tokens
+            // of every shape -- a mark first, words side by side, groups
+            // nested and last -- that name E's word without raising it.
+            (
+                "crates/atomos-net/src/lib.rs",
+                "use atomos_ipp::message as said;\nfn f() { m!(&x::y, (k v), [w E]); }\n",
+            ),
         ],
         links: &[],
     }],
