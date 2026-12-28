@@ -14,7 +14,8 @@ use atomos_cryptography::tls::Server;
 use atomos_etcd::answers::Transacted;
 use atomos_etcd::client::{Client, Files, Place};
 use atomos_etcd::quorum::{Standing, looked};
-use atomos_etcd::{Etcd, Expected, Keys, Then};
+use atomos_etcd::{Error, Etcd, Expected, Keys, Then};
+use atomos_secret::credential::NOT_GIVEN;
 use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
 use atomos_vault::authority::Root;
 
@@ -371,4 +372,57 @@ fn files_that_make_no_client_of_etcd_are_each_named() {
             "{why}"
         );
     }
+}
+
+#[test]
+fn files_k3s_has_not_made_yet_are_named_together_before_any_is_parsed() {
+    // Technique: partition -- one file handed as not made yet, two, and a
+    // file that holds the sentence and more. Oracle: the refusal names
+    // each file not made yet by its path, in the client's order, and no
+    // parser's word; a file that is more than the sentence is parsed.
+    let lab = lab();
+    let files = lab.files();
+    let directory = tempfile::tempdir().expect("a directory");
+    let written = |name: &str, content: &str| {
+        let path = directory.path().join(name);
+        std::fs::write(&path, content).expect("written");
+        path.to_string_lossy().into_owned()
+    };
+    let unmade_key = written("client.key", NOT_GIVEN);
+    let unmade_authority = written("server-ca.crt", NOT_GIVEN);
+    let more = written("client.crt", &format!("{NOT_GIVEN}\n"));
+    let at = lab.at();
+    let made = |files: Files<'_>| {
+        Client::at(Place {
+            client: &at,
+            port: REFUSING,
+            files,
+        })
+        .map(|_| ())
+    };
+    assert_eq!(
+        made(Files {
+            key: &unmade_key,
+            ..files
+        }),
+        Err(Error::NotMadeYet(vec![unmade_key.clone()]))
+    );
+    assert_eq!(
+        made(Files {
+            authority: &unmade_authority,
+            key: &unmade_key,
+            ..files
+        })
+        .map_err(|error| error.to_string()),
+        Err(format!(
+            "k3s has not made {unmade_authority} and {unmade_key} yet"
+        ))
+    );
+    assert!(
+        made(Files {
+            certificate: &more,
+            ..files
+        })
+        .is_err_and(|said| said.to_string().starts_with("etcd's client certificate: ")),
+    );
 }
