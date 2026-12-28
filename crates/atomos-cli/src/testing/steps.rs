@@ -1551,6 +1551,10 @@ mod tests {
                 Broken::Unmended("gone".to_owned()),
                 Broken::Unmended(of.clone()),
             ),
+            (
+                Broken::Unheld("gone".to_owned()),
+                Broken::Unheld(of.clone()),
+            ),
             (Broken::None("gone".to_owned()), Broken::None(of.clone())),
         ] {
             assert_eq!(super::last_check("tests:t/2", came), said);
