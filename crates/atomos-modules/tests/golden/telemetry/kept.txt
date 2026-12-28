@@ -121,6 +121,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=notify
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-node ship-journal
 Restart=on-failure
 RestartSec=1s
