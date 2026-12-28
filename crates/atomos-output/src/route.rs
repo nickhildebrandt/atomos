@@ -633,11 +633,24 @@ mod tests {
         assert_eq!(
             finished
                 .iter()
-                .map(|done| (done.name.as_str(), done.timed, done.how, done.outcome()))
+                .map(|done| (
+                    done.at,
+                    done.name.as_str(),
+                    done.timed,
+                    done.how,
+                    done.outcome()
+                ))
                 .collect::<Vec<_>>(),
             [
-                ("Install packages: chromium\tvim", step, Ended::Done, "ran"),
                 (
+                    ran,
+                    "Install packages: chromium\tvim",
+                    step,
+                    Ended::Done,
+                    "ran"
+                ),
+                (
+                    cached,
                     "Compress root filesystem",
                     Timed::phase("pack"),
                     Ended::Cached,

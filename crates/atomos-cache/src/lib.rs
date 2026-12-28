@@ -68,9 +68,9 @@
 
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::replacement::{Existing, Staged};
 
 use crate::usage::Usage;
 
@@ -184,12 +184,11 @@ pub struct Store {
 /// whole.
 pub(crate) const STAGING: &str = "staging";
 
-/// Temporary names only have to be unique, not unpredictable: they live for
-/// the length of one write and are renamed into place. Unique within this
-/// process by the sequence; across processes by being created only where
-/// nothing is -- two builds in two containers sharing one cache can both be
-/// process 1.
-static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+/// How the name of an entry being written begins -- in its key's folder,
+/// or in the staging folder where the file system has no unnamed file --
+/// never a dot, so that a collection takes one a killed writer left away
+/// by its age.
+const WRITING: &str = "writing-";
 
 impl Store {
     /// Open, or create, a cache at a directory.
@@ -411,8 +410,11 @@ impl Store {
 
     /// Store a payload under a key.
     ///
-    /// Written to a temporary file and renamed into place, so that nobody
-    /// reads an entry while it is being written. **Not synced to the disk**
+    /// Written to a file of its own in its key's folder and renamed within
+    /// it once whole, so that nobody reads an entry while it is being
+    /// written ([`Writing`]); never moved in from another folder, which
+    /// waits for every such move of the file system ([measurement 0459]).
+    /// **Not synced to the disk**
     /// first: a crash can leave an entry whose bytes did not all reach it.
     /// One cut short is caught by the length in its header, and every reader
     /// of a store checks what it reads against a hash -- the engine's seal on
@@ -421,16 +423,43 @@ impl Store {
     /// answer those checks already give ([measurement 0018]).
     ///
     /// [measurement 0018]: ../../../docs/measurements/0018-a-walk-per-write.md
+    /// [measurement 0459]: ../../../docs/measurements/0459-a-stage-under-six-builds-at-once.md
     ///
     /// # Errors
     ///
     /// [`Error`], naming the cache and what the system said.
     pub fn put(&self, key: &str, payload: &[u8]) -> Result<(), Error> {
-        // The key is a name before anything is written for it.
-        self.entry(key)?;
-        let mut writing = self.writing()?;
+        let (mut writing, path) = self.beside(key)?;
         let written = writing.write_all(payload);
-        writing.finish(key, written)
+        writing
+            .placed_at(key, &path, written, Placing::Over)
+            .map(|_| ())
+    }
+
+    /// An entry to be kept under `key`, made beside it: the key is a name
+    /// before anything is written for it, and the entry is made in its
+    /// key's folder, and renamed within that folder -- never moved in from
+    /// another (measurement 0459). Its folder is looked at once, here, on
+    /// every block of a build's image: made only where it is missing, never
+    /// followed where it is a link ([`Staged::beside`]). The path it is to
+    /// be named by besides.
+    fn beside(&self, key: &str) -> Result<(Writing<'_>, PathBuf), Error> {
+        let (directory, path) = self.entry(key)?;
+        let writing = match self.written(&directory, Staged::beside) {
+            Err(Error::Unusable { source, .. })
+                if source.kind() == std::io::ErrorKind::NotFound =>
+            {
+                self.folder(&directory)?;
+                self.written(&directory, Staged::beside)?
+            }
+            Err(Error::Unusable { source, .. })
+                if Errno::from_io_error(&source) == Some(Errno::NOTDIR) =>
+            {
+                return Err(self.linked(&directory));
+            }
+            made => made?,
+        };
+        Ok((writing, path))
     }
 
     /// Store a payload under a key, compressed by Zstandard at `level` --
@@ -541,9 +570,9 @@ impl Store {
         // away; a third would be a writer that breaks entries as fast as
         // they are taken.
         for _ in 0..2 {
-            let mut writing = self.writing()?;
+            let (mut writing, path) = self.beside(key)?;
             let written = writing.write_all(payload);
-            if writing.placed(key, written, Placing::Once)? == Placed::Kept {
+            if writing.placed_at(key, &path, written, Placing::Once)? == Placed::Kept {
                 return Ok(None);
             }
             if let Some((file, path)) = self.opened(key)? {
@@ -564,8 +593,9 @@ impl Store {
 
     /// An entry written as it comes -- a feed of hundreds of megabytes as it
     /// arrives, never held whole -- and kept under a key named only once it
-    /// is whole: [`Writing::keep`]. Written to a temporary file, as
-    /// [`Store::put`] writes, and taken away again where it is never kept.
+    /// is whole: [`Writing::keep`]. Written to a file with no name, made in
+    /// the staging folder, and linked under its key once kept, or gone again
+    /// where it is never kept.
     ///
     /// # Errors
     ///
@@ -574,20 +604,56 @@ impl Store {
     pub fn writing(&self) -> Result<Writing<'_>, Error> {
         let staging = self.staging();
         if !a_folder(&staging) {
-            return Err(self.unusable(std::io::Error::other(format!(
-                "{} is a link, and a store writes nothing through one",
-                staging.display()
-            ))));
+            return Err(self.linked(&staging));
         }
-        let (temporary, file) = self.temporary().map_err(|source| self.unusable(source))?;
+        self.written(&staging, Staged::in_directory)
+    }
+
+    /// An entry's file made in `directory` by `made`, to be written from
+    /// after its header.
+    fn written(
+        &self,
+        directory: &Path,
+        made: fn(&Path, u32, &str) -> Result<Staged, std::io::Error>,
+    ) -> Result<Writing<'_>, Error> {
+        let opened = || -> Result<(Staged, std::fs::File), std::io::Error> {
+            let staged = made(directory, 0o644, WRITING)?;
+            let mut file = staged.file().try_clone()?;
+            // The payload begins after the header, which is written once
+            // its length is known.
+            file.seek(std::io::SeekFrom::Start(HEADER as u64))?;
+            Ok((staged, file))
+        };
+        let (staged, file) = opened().map_err(|source| self.unusable(source))?;
         Ok(Writing {
             store: self,
-            temporary,
+            staged,
             file: std::io::BufWriter::new(file),
             length: 0,
             compressed: None,
-            kept: false,
         })
+    }
+
+    /// The folder `directory` of a key, made where it is not: an error
+    /// where it cannot be, or is a link.
+    fn folder(&self, directory: &Path) -> Result<(), Error> {
+        // Keys are spread by their first two characters, because a cache
+        // with one directory and a hundred thousand files in it is slow on
+        // every filesystem in a different way.
+        std::fs::create_dir_all(directory).map_err(|source| self.unusable(source))?;
+        if a_folder(directory) {
+            Ok(())
+        } else {
+            Err(self.linked(directory))
+        }
+    }
+
+    /// The refusal of a folder `directory` that is a link.
+    fn linked(&self, directory: &Path) -> Error {
+        self.unusable(std::io::Error::other(format!(
+            "{} is a link, and a store writes nothing through one",
+            directory.display()
+        )))
     }
 
     /// What is stored under a key, as a reader of its payload that reads no
@@ -702,35 +768,6 @@ impl Store {
         Ok(())
     }
 
-    /// A file of its own in the staging directory, made where no other is:
-    /// a name already taken -- by another process with the same number, in
-    /// another container -- is passed over rather than written into.
-    fn temporary(&self) -> Result<(PathBuf, std::fs::File), std::io::Error> {
-        loop {
-            // Ordering: Relaxed -- a sequence that makes names unique; the read-modify-write
-            // alone yields distinct values, and no other data is published through it.
-            let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-            let temporary = self
-                .staging()
-                .join(format!("{}-{sequence}", std::process::id()));
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temporary)
-            {
-                // The payload begins after the header, which is written
-                // once its length is known.
-                Ok(mut file) => {
-                    return file
-                        .seek(std::io::SeekFrom::Start(HEADER as u64))
-                        .map(|_| (temporary, file));
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(error),
-            }
-        }
-    }
-
     /// The directory a key lands in, and the file inside it.
     fn entry(&self, key: &str) -> Result<(PathBuf, PathBuf), Error> {
         let refuse = |why| {
@@ -773,21 +810,22 @@ impl Store {
 }
 
 /// An entry being written as it comes ([`Store::writing`]): kept under its
-/// key by [`Writing::keep`], and taken away, never kept, where it is
-/// dropped before.
+/// key by [`Writing::keep`], and gone, never kept, where it is dropped
+/// before -- a file with no name, which the kernel takes away with its
+/// last descriptor ([`Staged`]). [`Store::put`] writes through one too,
+/// made under a name of its own in its key's folder and renamed within it.
 #[derive(Debug)]
 pub struct Writing<'a> {
     store: &'a Store,
-    temporary: PathBuf,
+    /// The entry, until it is named.
+    staged: Staged,
+    /// The entry's file, written through as the payload comes.
     file: std::io::BufWriter<std::fs::File>,
     /// How much of the payload is written.
     length: u64,
     /// How long the bytes are that the payload holds compressed, for an
     /// entry kept compressed ([`Store::put_compressed`]).
     compressed: Option<u64>,
-    /// Whether it is kept: renamed away from its temporary name, which
-    /// another writer may take again.
-    kept: bool,
 }
 
 /// How an entry is put in place.
@@ -839,7 +877,7 @@ impl Writing<'_> {
     }
 
     /// The entry, whole, kept under `key`: its length written in its
-    /// header and the file renamed into place, so that nobody reads it
+    /// header and the file linked into place, so that nobody reads it
     /// while it is being written -- not synced, as [`Store::put`] says.
     ///
     /// # Errors
@@ -862,44 +900,54 @@ impl Writing<'_> {
     /// was `written` into it failed, which is said as a failure to keep it;
     /// and either way nothing is left behind but the entry kept.
     fn placed(
-        mut self,
+        self,
         key: &str,
         written: Result<(), std::io::Error>,
         placing: Placing,
     ) -> Result<Placed, Error> {
+        let (directory, path) = self.store.entry(key)?;
+        self.store.folder(&directory)?;
+        self.placed_at(key, &path, written, placing)
+    }
+
+    /// [`Writing::placed`] under `key` at `path`, its folder made and
+    /// looked at already.
+    fn placed_at(
+        self,
+        key: &str,
+        path: &Path,
+        written: Result<(), std::io::Error>,
+        placing: Placing,
+    ) -> Result<Placed, Error> {
         let store = self.store;
-        let (directory, path) = store.entry(key)?;
-        // Keys are spread by their first two characters, because a cache with
-        // one directory and a hundred thousand files in it is slow on every
-        // filesystem in a different way.
-        std::fs::create_dir_all(&directory).map_err(|source| store.unusable(source))?;
-        if !a_folder(&directory) {
-            return Err(store.unusable(std::io::Error::other(format!(
-                "{} is a link, and a store writes nothing through one",
-                directory.display()
-            ))));
-        }
-        let length = self.length;
-        let header = match self.compressed {
+        let Self {
+            staged,
+            mut file,
+            length,
+            compressed,
+            ..
+        } = self;
+        let header = match compressed {
             None => [&MAGIC[..], &length.to_le_bytes()].concat(),
             Some(holds) => [&COMPRESSED[..], &length.to_le_bytes(), &holds.to_le_bytes()].concat(),
         };
         let finish = || -> std::io::Result<Placed> {
             written?;
-            self.file.flush()?;
-            std::os::unix::fs::FileExt::write_all_at(self.file.get_ref(), &header, 0)?;
-            // Moved, whole, from staging to its key: the key is known only
-            // once the entry is -- a feed's digest -- so no replacement of a
-            // name known at the start can write it. Over an entry under the
-            // same key it is replaced: the key is derived over what it holds,
-            // and a crash may have left it cut short. Once, it is moved only
-            // where nothing is; its temporary name then goes as every unkept
-            // one does.
-            let moved_to =
-                |existing| moved(Name::path(&self.temporary), Name::path(&path), existing);
+            file.flush()?;
+            std::os::unix::fs::FileExt::write_all_at(file.get_ref(), &header, 0)?;
+            // Named, whole, under its key in its folder: renamed within it,
+            // or linked into it from the staging folder, never moved from
+            // one folder into another, which waits for every other such
+            // rename of the file system (measurement 0459). Over an entry
+            // under the same key it is replaced: the key is derived over
+            // what it holds, and a crash may have left it cut short. Once,
+            // it is named only where nothing is, and else goes as every
+            // entry never kept does.
             match placing {
-                Placing::Over => moved_to(Existing::Replaced).map(|()| Placed::Kept),
-                Placing::Once => match moved_to(Existing::Refused) {
+                Placing::Over => staged
+                    .named(path, Existing::Replaced)
+                    .map(|()| Placed::Kept),
+                Placing::Once => match staged.named(path, Existing::Refused) {
                     Ok(()) => Ok(Placed::Kept),
                     Err(taken) if taken.kind() == std::io::ErrorKind::AlreadyExists => {
                         Ok(Placed::Taken)
@@ -909,11 +957,10 @@ impl Writing<'_> {
             }
         };
         let placed = store.usable(finish())?;
-        if placed == Placed::Kept {
-            self.kept = placing == Placing::Over;
-            if let Some((usage, place)) = &store.noting {
-                usage.note(place, key);
-            }
+        if placed == Placed::Kept
+            && let Some((usage, place)) = &store.noting
+        {
+            usage.note(place, key);
         }
         Ok(placed)
     }
@@ -928,16 +975,6 @@ impl std::io::Write for Writing<'_> {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.file.flush()
-    }
-}
-
-impl Drop for Writing<'_> {
-    /// What was never kept goes: a file half-written stays in staging only
-    /// where the process itself did not live to take it away.
-    fn drop(&mut self) {
-        if !self.kept {
-            let _ = std::fs::remove_file(&self.temporary);
-        }
     }
 }
 
@@ -1011,6 +1048,21 @@ pub(crate) fn children(directory: &Path) -> impl Iterator<Item = (PathBuf, std::
         .into_iter()
         .flatten()
         .flatten()
+        .filter_map(|child| Some((child.path(), child.metadata().ok()?)))
+}
+
+/// [`children`] of `directory` whose names `named` takes, each looked at
+/// only once its name is taken: a walk over a store's every entry for a
+/// few of them asks the system nothing of the rest.
+pub(crate) fn children_named(
+    directory: &Path,
+    named: impl Fn(&std::ffi::OsStr) -> bool,
+) -> impl Iterator<Item = (PathBuf, std::fs::Metadata)> {
+    std::fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(move |child| named(&child.file_name()))
         .filter_map(|child| Some((child.path(), child.metadata().ok()?)))
 }
 
