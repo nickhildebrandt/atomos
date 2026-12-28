@@ -396,7 +396,7 @@ WantedBy=multi-user.target
 **Golden cases**: `services/release-page` and `services/unprivileged`, in
 `crates/atomos-modules/tests/golden/`.
 
-**The configuration** (`crates/atomos-config/tests/services.rs`): every
+**The configuration** (`crates/atomos-config/tests/it/services.rs`): every
 refusal on the block's own terms and against the file -- each field, a port
 another service, SSH, the resolver, a WireGuard access or a link
 answers on, the package said twice, a name an account has -- the openings,
