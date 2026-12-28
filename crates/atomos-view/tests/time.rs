@@ -1004,8 +1004,8 @@ impl Journal for Handlers {
             entry
                 .fields
                 .iter()
-                .find(|(field, _)| field.word() == name)
-                .map_or_else(String::new, |(_, value)| (*value).to_owned())
+                .find(|field| field.name().word() == name)
+                .map_or_else(String::new, |field| field.value().to_owned())
         };
         let _ = self
             .0

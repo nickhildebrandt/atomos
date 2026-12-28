@@ -320,7 +320,8 @@ fn due(
 /// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
 /// one of them asks the session to stop, saying each entry through
 /// `record`, and saying last the frame statistics and each output's frame
-/// record (`journal` takes the record's entries);
+/// record (`journal` takes the record's entries and the diagnosis's lines,
+/// at debug);
 /// and keeping `systemd`'s watch where it watches ([`Watch`]): from the
 /// loop itself, so that a loop that stands still while it works -- the
 /// process stopped by a signal, or caught in a turn -- falls silent, and

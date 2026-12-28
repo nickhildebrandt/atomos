@@ -14,6 +14,10 @@ use super::Error;
 /// The first day the count of days starts from.
 const EPOCH: Date = date(1970, 1, 1);
 
+/// The seconds a day has, as Unix time counts them: a day's first second
+/// is its number of them since 1970.
+const SECONDS: i64 = 24 * 60 * 60;
+
 /// Its first moment, 1970-01-01T00:00:00 in UTC, which a moment's seconds
 /// count from: civil, jiff's `civil::DateTime`, whose calendar holds
 /// 9999's last day whole, where jiff's instants end a day short of it.
@@ -82,6 +86,13 @@ impl Day {
     pub fn number(self) -> i64 {
         self.0
     }
+
+    /// Its first second, in seconds since 1970 at UTC: the moment a
+    /// program that keeps no calendar compares its clock with.
+    #[must_use]
+    pub fn first_second(self) -> i64 {
+        self.0.saturating_mul(SECONDS)
+    }
 }
 
 impl std::fmt::Display for Day {
@@ -148,11 +159,7 @@ fn civil(number: i64) -> Date {
 mod tests {
     use std::time::{Duration, SystemTime};
 
-    use super::Day;
-
-    /// The seconds a day has, as Unix time counts them: what the tests count
-    /// a moment's day by.
-    const SECONDS: i64 = 24 * 60 * 60;
+    use super::{Day, SECONDS};
 
     fn day(written: &str) -> Day {
         written.parse().expect("a date")
@@ -182,6 +189,25 @@ mod tests {
             "9999-12-31",
         ] {
             assert_eq!(day(written).to_string(), written);
+        }
+    }
+
+    /// Verifies: REQ-VAULT-200. Technique: boundary. Oracle: reference,
+    /// GNU `date -u -d <day> +%s` of the same day. A day's first second:
+    /// the epoch, a leap day, the turn of a century and of 2400, and a day
+    /// before the epoch.
+    #[test]
+    fn a_day_s_first_second_is_counted_from_1970_at_utc() {
+        for (written, seconds) in [
+            ("1970-01-01", 0),
+            ("2000-02-29", 951_782_400),
+            ("2024-03-01", 1_709_251_200),
+            ("2027-01-31", 1_801_353_600),
+            ("2100-03-01", 4_107_542_400),
+            ("2400-02-29", 13_574_563_200),
+            ("1969-12-31", -86_400),
+        ] {
+            assert_eq!(day(written).first_second(), seconds, "{written}");
         }
     }
 

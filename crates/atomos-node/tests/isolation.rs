@@ -323,12 +323,11 @@ fn the_observer_raises_and_clears_over_the_kernel_s_table() -> Result<(), Failed
         .round(&mut machine, &mut out)
         .map_err(|error| atomos_error::said(&error))?;
     let said = String::from_utf8_lossy(&out).into_owned();
-    let expected = "<4>[isolation-leak] atomos-node: isolation-leak/rounds: 192.168.10.40 \
-                    (02:00:00:00:10:17) reaches files directly on rounds, past its provider \
-                    (02:00:00:00:10:01): the switch or access point between them does not keep \
-                    its ports apart\n<5>[isolation-leak-cleared] atomos-node: \
-                    isolation-leak/rounds cleared: no neighbour on rounds reaches files directly \
-                    any more\n";
+    let expected = "<4>[isolation-leak] atomos-node: isolation-leak: a neighbour reaches files \
+                    directly on a network kept apart, past its provider: the switch or access \
+                    point between them does not keep its ports apart\n<5>[isolation-leak-cleared] \
+                    atomos-node: isolation-leak cleared: no neighbour on the network kept apart \
+                    reaches files directly any more\n";
     if said != expected {
         return Err(format!("said:\n{said}\nexpected:\n{expected}").into());
     }

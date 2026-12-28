@@ -1397,6 +1397,13 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(crate::schema::SSH_UNIT),
     unprofiled(super::bus::BUS),
     unprofiled("systemd-journald.service"),
+    // journald's instance of the diagnostic record's namespace, on a
+    // machine whose image raises detail (decision 0352): the program of the
+    // row above, granted by Q-746.
+    Debt {
+        granted: Some("Q-746"),
+        ..unprofiled("systemd-journald@atomos-record.service")
+    },
     unprofiled("systemd-logind.service"),
     unprofiled("systemd-udevd.service"),
     unprofiled("systemd-hostnamed.service"),
@@ -1558,7 +1565,11 @@ fn filled(unit: &str, names: &[Vec<String>; 3]) -> Vec<String> {
 /// it -- what could not be asked was not seen to be confined. Each process
 /// let through is said, with its program; any other fails the claim, said
 /// with its label. A unit of the test's own, in the test's slice, is passed
-/// over, as [`every_unit_held`] passes it over. Services are asked, not a
+/// over, as [`every_unit_held`] passes it over. An instance of a journald
+/// namespace, which its socket starts and which ends once idle, is started
+/// first wherever its socket listens, so that it is asked while it runs and
+/// never passed over for having ended (the coordinator's ruling of
+/// 2027-01-01 on diagnosticdetail). Services are asked, not a
 /// login's session scope or PID 1's own: a person's processes are the
 /// desktop's half. A desktop's or a kiosk's image is not asked: a kiosk
 /// runs a person's session too -- a browser under a compositor -- and its
@@ -1578,7 +1589,11 @@ fn every_process_profiled(config: &Config) -> Expectation {
             arms
         });
     let script = format!(
-        "listed=$(systemctl list-units --type=service --state=running --no-legend --plain) \
+        "for socket in $(systemctl list-units --type=socket --state=listening --no-legend \
+         --plain 'systemd-journald@*.socket' | cut -d' ' -f1); do\n\
+         \x20 systemctl start \"${{socket%.socket}}.service\" || exit 2\n\
+         done\n\
+         listed=$(systemctl list-units --type=service --state=running --no-legend --plain) \
          || exit 2\n\
          unprofiled=''; debt=''\n\
          for unit in $(printf '%s\\n' \"$listed\" | cut -d' ' -f1); do\n\

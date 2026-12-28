@@ -868,6 +868,13 @@ pub struct Changed<'a> {
     /// fixes and nothing reloads, whose package reloads it with a program
     /// the image does not carry -- smartmontools' `/bin/kill`.
     pub reload_cleared: bool,
+    /// The directory under `/var/log` systemd gives the service in place of
+    /// the package's (`LogsDirectory=`, its list emptied first) and its
+    /// mode (`LogsDirectoryMode=`, which the emptied list takes back to
+    /// systemd's `0755`): its name, one word, never a path -- a dataset's
+    /// mountpoint, which systemd mounts first and gives the unit's group.
+    /// `None` keeps the package's.
+    pub logs: Option<(&'a str, u32)>,
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -944,6 +951,7 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
             stop: &[],
             reloaded: &[],
             reload_cleared: false,
+            logs: None,
         },
     )
 }
@@ -1003,6 +1011,12 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         return Some(format!(
             "the group {group:?} is not a group's name: a lower-case letter or `_` first, then \
              lower-case letters, digits, `_` and `-`"
+        ));
+    }
+    if let Some((logs, _)) = changed.logs.filter(|(logs, _)| !group_name(logs)) {
+        return Some(format!(
+            "the directory of its logs {logs:?} is not one name under /var/log: a lower-case \
+             letter or `_` first, then lower-case letters, digits, `_` and `-`"
         ));
     }
     unloadable(changed.credentials.iter().copied())
@@ -1368,8 +1382,8 @@ fn unit_section(changed: &Changed<'_>) -> Option<Part> {
 }
 
 /// Whether `changed` says anything of the unit's `[Service]` section: a
-/// slice, a command, a stop, a credential, the environment, groups or a
-/// reload.
+/// slice, a command, a stop, a credential, the environment, groups, a
+/// reload or a directory of logs.
 fn says_of_the_service(changed: &Changed<'_>) -> bool {
     changed.slice.is_some()
         || !changed.start.is_empty()
@@ -1381,6 +1395,7 @@ fn says_of_the_service(changed: &Changed<'_>) -> bool {
         || !changed.groups.is_empty()
         || !changed.reloaded.is_empty()
         || changed.reload_cleared
+        || changed.logs.is_some()
 }
 
 /// Where [`stopped_with_the_machine`] writes for `unit`: what a step that
@@ -1507,6 +1522,12 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         for reloaded in changed.reloaded {
             service.directive("ExecReload", command(reloaded));
+        }
+        if let Some((logs, mode)) = changed.logs {
+            service
+                .directive("LogsDirectory", "")
+                .directive("LogsDirectory", logs)
+                .directive("LogsDirectoryMode", format!("{:04o}", mode & 0o7777));
         }
         if !changed.start_before.is_empty()
             || !changed.then.is_empty()
