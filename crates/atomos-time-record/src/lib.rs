@@ -25,6 +25,8 @@
 //! root-dispersion 3000000
 //! updated 1766400000123456789
 //! leap none
+//! trusted 1766400000123456789 42000000000
+//! jumped no
 //! source ptbtime1.ptb.de ptb.de agreeing 12000 300000
 //! source sth1.nts.netnod.se netnod.se unreached - - no answer to the key exchange
 //! source 192.0.2.1 - agreeing 15000 310000
@@ -36,9 +38,16 @@
 //! sixteen while the clock is not synchronised; `reference` RFC 5905's
 //! identifier of the source followed, eight hexadecimal digits; `updated`
 //! the moment the record of a synchronised clock was written, nanoseconds
-//! since 1970, at which `root-dispersion` held. A line ends at its line
-//! feed alone and holds no control character; a reason, the rest of its
-//! line, is said last.
+//! since 1970, at which `root-dispersion` held. `trusted` is this boot's
+//! last trusted moment, the wall clock (nanoseconds since 1970) and
+//! `CLOCK_BOOTTIME` (nanoseconds since the boot) read together as the
+//! record of a clock that kept time was written, `-` before the first;
+//! `jumped` whether, since then, the wall clock ran ahead of the time since
+//! the boot by more than the time service's own steering moves it -- kept
+//! for the whole boot, since the record lies in the runtime directory, which
+//! the next boot begins without. A line ends at its line feed alone and
+//! holds no control character; a reason, the rest of its line, is said
+//! last.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -99,6 +108,14 @@ pub struct Status {
     pub updated: Option<i64>,
     /// The leap second the sources agree is ahead.
     pub leap: LeapSecond,
+    /// This boot's last trusted moment: the clocks as they were read when
+    /// the record of a clock that kept time was last written, before its
+    /// clock jumped -- none before the first.
+    pub trusted: Option<BootMoment>,
+    /// Whether the wall clock jumped ahead in this boot, after it was
+    /// trusted: ran ahead of the time since the boot by more than the time
+    /// service's own steering moves it. Never taken back within the boot.
+    pub jumped: bool,
     /// Each source, in the order the configuration names them.
     pub sources: Vec<Source>,
 }
@@ -117,9 +134,22 @@ impl Default for Status {
             root_dispersion: None,
             updated: None,
             leap: LeapSecond::None,
+            trusted: None,
+            jumped: false,
             sources: Vec::new(),
         }
     }
+}
+
+/// The wall clock and the boot's clock, read one right after the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BootMoment {
+    /// `CLOCK_REALTIME`, in nanoseconds since 1970.
+    pub realtime: i64,
+    /// `CLOCK_BOOTTIME`, in nanoseconds since the boot, the time suspended
+    /// counted: what the wall clock moves by while nothing sets it, but
+    /// for its steering.
+    pub boottime: i64,
 }
 
 /// The leap second announced for the end of the day (RFC 5905 section
@@ -259,6 +289,13 @@ impl Status {
         let _ = writeln!(out, "root-dispersion {}", known(self.root_dispersion));
         let _ = writeln!(out, "updated {}", known(self.updated));
         let _ = writeln!(out, "leap {}", self.leap.word());
+        match self.trusted {
+            Some(reading) => {
+                let _ = writeln!(out, "trusted {} {}", reading.realtime, reading.boottime);
+            }
+            None => out.push_str("trusted -\n"),
+        }
+        let _ = writeln!(out, "jumped {}", if self.jumped { "yes" } else { "no" });
         for source in &self.sources {
             let _ = write!(
                 out,
@@ -316,11 +353,7 @@ impl Status {
             match key {
                 "synchronised" => {
                     once(&mut said, 0)?;
-                    status.synchronised = match value {
-                        "yes" => true,
-                        "no" => false,
-                        other => return Err(Malformed::Word(other.to_owned())),
-                    };
+                    status.synchronised = yes(value)?;
                 }
                 "offset" => {
                     once(&mut said, 1)?;
@@ -367,6 +400,14 @@ impl Status {
                     once(&mut said, 9)?;
                     status.leap = value.parse()?;
                 }
+                "trusted" => {
+                    once(&mut said, 10)?;
+                    status.trusted = reading(value)?;
+                }
+                "jumped" => {
+                    once(&mut said, 11)?;
+                    status.jumped = yes(value)?;
+                }
                 "source" => status.sources.push(source(value, number)?),
                 _ => return Err(Malformed::Unknown(number)),
             }
@@ -381,7 +422,7 @@ impl Status {
 }
 
 /// The lines the record says once each, in the order it writes them.
-const KEYS: [&str; 10] = [
+const KEYS: [&str; 12] = [
     "synchronised",
     "offset",
     "uncertainty",
@@ -392,6 +433,8 @@ const KEYS: [&str; 10] = [
     "root-dispersion",
     "updated",
     "leap",
+    "trusted",
+    "jumped",
 ];
 
 /// `status` written to `path` as a reader is never to see half of it -- its
@@ -430,6 +473,29 @@ fn nanoseconds(word: &str) -> Result<Option<i64>, Malformed> {
         .map_err(|_| Malformed::Word(word.to_owned()))
 }
 
+/// `yes` or `no`, read.
+fn yes(word: &str) -> Result<bool, Malformed> {
+    match word {
+        "yes" => Ok(true),
+        "no" => Ok(false),
+        other => Err(Malformed::Word(other.to_owned())),
+    }
+}
+
+/// The last trusted moment as the record writes it, after its key: the
+/// wall clock's nanoseconds and the boot's, or `-`.
+fn reading(value: &str) -> Result<Option<BootMoment>, Malformed> {
+    if value == "-" {
+        return Ok(None);
+    }
+    let refused = || Malformed::Word(value.to_owned());
+    let (realtime, boottime) = value.split_once(' ').ok_or_else(refused)?;
+    Ok(Some(BootMoment {
+        realtime: realtime.parse().map_err(|_| refused())?,
+        boottime: boottime.parse().map_err(|_| refused())?,
+    }))
+}
+
 /// A source's line, after its key.
 fn source(value: &str, number: usize) -> Result<Source, Malformed> {
     let mut words = value.splitn(6, ' ');
@@ -459,7 +525,7 @@ mod tests {
 
     use proptest::prelude::{prop_assert_eq, proptest};
 
-    use super::{LeapSecond, Malformed, Source, State, Status, write};
+    use super::{BootMoment, LeapSecond, Malformed, Source, State, Status, write};
 
     fn status() -> Status {
         Status {
@@ -473,6 +539,11 @@ mod tests {
             root_dispersion: Some(3_000_000),
             updated: Some(1_766_400_000_123_456_789),
             leap: LeapSecond::Insert,
+            trusted: Some(BootMoment {
+                realtime: 1_766_399_000_000_000_007,
+                boottime: 42_000_000_000,
+            }),
+            jumped: true,
             sources: vec![
                 Source {
                     name: "ptbtime1.ptb.de".to_owned(),
@@ -529,9 +600,19 @@ mod tests {
         assert!(
             written.contains(
                 "stratum 2\nreference c0000201\nroot-delay 12000000\nroot-dispersion 3000000\n\
-                 updated 1766400000123456789\nleap insert\n"
+                 updated 1766400000123456789\nleap insert\n\
+                 trusted 1766399000000000007 42000000000\njumped yes\n"
             ),
             "{written}"
+        );
+        // Nothing trusted yet in this boot, and no jump: what a record of a
+        // clock never kept writes.
+        assert!(
+            Status::default()
+                .written()
+                .ends_with("leap none\ntrusted -\njumped no\n"),
+            "{}",
+            Status::default().written()
         );
         for leap in [LeapSecond::None, LeapSecond::Insert, LeapSecond::Delete] {
             assert_eq!(leap.word().parse(), Ok(leap));
@@ -569,7 +650,8 @@ mod tests {
     #[test]
     fn what_is_no_record_is_refused_where_it_is_wrong() {
         let whole = "synchronised no\noffset -\nuncertainty -\nquorum 1\nstratum 16\n\
-                     reference 00000000\nroot-delay -\nroot-dispersion -\nupdated -\nleap none\n";
+                     reference 00000000\nroot-delay -\nroot-dispersion -\nupdated -\nleap none\n\
+                     trusted -\njumped no\n";
         for (text, refusal) in [
             ("synchronised no\r\n", Malformed::Control(1)),
             ("synchronised\n", Malformed::Unknown(1)),
@@ -605,6 +687,14 @@ mod tests {
             ),
             ("root-delay x\n", Malformed::Word("x".to_owned())),
             ("leap maybe\n", Malformed::Word("maybe".to_owned())),
+            ("trusted -\ntrusted -\n", Malformed::Twice(2)),
+            ("jumped no\njumped no\n", Malformed::Twice(2)),
+            ("trusted 12\n", Malformed::Word("12".to_owned())),
+            ("trusted - -\n", Malformed::Word("- -".to_owned())),
+            ("trusted x 12\n", Malformed::Word("x 12".to_owned())),
+            ("trusted 12 x\n", Malformed::Word("12 x".to_owned())),
+            ("trusted 1 2 3\n", Malformed::Word("1 2 3".to_owned())),
+            ("jumped maybe\n", Malformed::Word("maybe".to_owned())),
             ("source a b agreeing 1\n", Malformed::Unknown(1)),
             ("source a b lost 1 2\n", Malformed::Word("lost".to_owned())),
             ("source  b agreeing 1 2\n", Malformed::Unknown(1)),

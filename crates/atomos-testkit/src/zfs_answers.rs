@@ -196,8 +196,16 @@ pub const STEPS: &[Step] = &[
     call("list -H -o name -t snapshot -d 1 ROOT/data"),
     call("list -H -o name -t snapshot -s createtxg -r ROOT/data"),
     call("list -H -o name -t snapshot,bookmark -s createtxg -d 1 ROOT/data"),
+    // Each snapshot dated by the trusted time, the snapshots and the
+    // bookmarks listed with their creation and their date, which a bookmark
+    // holds none of.
+    call("set atomos:backup-taken=1797290000 ROOT/data@atomos-20261222T183000Z"),
     read(
-        "list -H -p -o name,creation -t snapshot -s createtxg -d 1 ROOT/data",
+        "list -H -p -o name,creation,atomos:backup-taken -t snapshot -s createtxg -d 1 ROOT/data",
+        &[Own::Time(2)],
+    ),
+    read(
+        "list -H -p -o name,creation,atomos:backup-taken -t bookmark -s createtxg -d 1 ROOT/data",
         &[Own::Time(2)],
     ),
     unordered("list -H -o name -t filesystem -d 1 ROOT", &[]),
@@ -562,7 +570,7 @@ mod tests {
 
         #[test]
         fn any_recorded_line_changed_to_any_other_text_is_named(
-            at in 0_usize..264,
+            at in 0_usize..269,
             text in "[ -~\t\r]{0,40}",
         ) {
             // Technique: property. Whatever one line of the recording is
@@ -613,7 +621,7 @@ mod tests {
         // of its places. Each fails at its own line, saying what was
         // answered and what the recording says: none is hidden by another.
         let recorded: Vec<&str> = lines(ANSWERS).collect();
-        assert_eq!(recorded.len(), 264);
+        assert_eq!(recorded.len(), 269);
         for (at, line) in recorded.iter().enumerate() {
             let changed = recorded
                 .iter()
@@ -648,18 +656,18 @@ mod tests {
         assert_eq!(
             held(&more, ANSWERS).map_err(|otherwise| otherwise.to_string()),
             Err(
-                "zfs answered otherwise at line 265:\n  exit 0\nwhere the answers recorded \
+                "zfs answered otherwise at line 270:\n  exit 0\nwhere the answers recorded \
                  say:\n  (nothing more)"
                     .to_owned()
             )
         );
         let less = lines(ANSWERS)
-            .take(263)
+            .take(268)
             .fold(String::new(), |less, line| less + line + "\n");
         assert_eq!(
             held(&less, ANSWERS).map_err(|otherwise| otherwise.to_string()),
             Err(
-                "zfs answered less than the answers recorded say, which go on at line 264:\n  \
+                "zfs answered less than the answers recorded say, which go on at line 269:\n  \
                  exit 0"
                     .to_owned()
             )

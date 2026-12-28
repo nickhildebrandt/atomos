@@ -572,8 +572,9 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
     // Q-454, the hub's keeping. Technique: state-based check of the claim's
     // script against the THIN program's rule (crates/atomos-modules,
     // programs.rs); oracle: docs/modules/backup.md -- an earlier generation
-    // past keeping is removed whole, the current one's newest stays, and
-    // nothing a machine sent is touched -- the part named as no machine can
+    // past keeping is removed whole, the current one's newest stays, one
+    // received with no time is dated and stays, and nothing a machine sent
+    // is touched -- the part named as no machine can
     // be, its name outside the endpoint's `[a-z0-9-]`; broken by a thinning
     // that runs and removes nothing.
     let keeper = keeper();
@@ -596,6 +597,12 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
         "zfs destroy -r data/atomos-backups/atomos_thinning; [ \"$ran\" = 0 ]",
         "*data/atomos-backups/atomos_thinning/pool/data/atomos-1*) echo \"the thinning left what is past keeping",
         "*data/atomos-backups/atomos_thinning/pool/data/atomos-2@atomos-2*) ;;",
+        // One the hub received with no time: dated by the thinning, by the
+        // power to set a property it is given, and kept.
+        "zfs snapshot data/atomos-backups/atomos_thinning/pool/data/atomos-2@atomos-0 && zfs snapshot",
+        "dated=$(zfs get -H -p -o value -s local atomos:backup-received \
+         data/atomos-backups/atomos_thinning/pool/data/atomos-2@atomos-0 2>/dev/null)",
+        "case $dated in ''|*[!0-9]*) echo \"the thinning dated nothing it received with no time",
     ] {
         assert!(text.contains(needle), "{needle}: {text}");
     }

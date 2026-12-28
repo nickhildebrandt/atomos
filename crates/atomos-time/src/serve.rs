@@ -29,8 +29,8 @@
 //!   [`ROTATED_EVERY`].
 //! - The record is read again at most every [`READ_EVERY`], where its file
 //!   changed. A record missing, unreadable, unsynchronised, older than
-//!   [`STALE_AFTER`], dated more than [`AHEAD_AT_MOST`] ahead of the clock,
-//!   or of a root distance beyond [`MAXDIST`] is answered
+//!   [`STALE_AFTER`](trust::STALE_AFTER), dated more than [`AHEAD_AT_MOST`](trust::AHEAD_AT_MOST) ahead of the clock,
+//!   or of a root distance beyond [`MAXDIST`](trust::MAXDIST) is answered
 //!   with the leap indicator's alarm and stratum nought, so that no client
 //!   takes the time.
 //!
@@ -69,7 +69,8 @@ use atomos_syscall_process::Errno;
 use atomos_time_record::{LeapSecond, Status};
 
 use crate::program::{self, say};
-use crate::synchronise::{LAST_RETRY, timestamp};
+use crate::synchronise::timestamp;
+use crate::trust::{self, Keeping};
 
 /// The certificate's file among systemd's credentials: the server's own,
 /// then the chain above it, PEM.
@@ -97,34 +98,6 @@ pub const EXCHANGED_WITHIN: Duration = Duration::from_secs(10);
 
 /// How often the status record is looked at again at most.
 pub const READ_EVERY: Duration = Duration::from_secs(1);
-
-/// How old a record may be and still be served: twice the longest
-/// `synchronise` waits between two records ([`LAST_RETRY`]), so that a live
-/// synchroniser is never taken for a dead one, while one that died is
-/// found within 35 minutes -- the root dispersion said meanwhile grew by
-/// [`PHI`] for every second of it, 31 ms at the most.
-pub const STALE_AFTER: Duration = Duration::from_secs(2 * LAST_RETRY.as_secs());
-
-/// How far ahead of now a record's moment may lie and still be served. A
-/// record is dated by the clock it is read against, so it lies ahead only
-/// where that clock was set back after it was written: by a correction of
-/// some hundred milliseconds, which the next record dates anew, or by more
-/// -- a clock set back an hour -- where the record says nothing of now and,
-/// were it served, would never grow older than [`STALE_AFTER`].
-pub const AHEAD_AT_MOST: Duration = Duration::from_secs(1);
-
-/// RFC 5905's frequency tolerance, PHI: 15 parts per million, by which the
-/// root dispersion grows each second after the record's moment -- as the
-/// synchroniser grows it from its estimate to the record
-/// ([`atomos_ntp::system::PHI`]).
-pub const PHI: Duration = atomos_ntp::system::PHI;
-
-/// The root distance -- half the root delay and the root dispersion -- past
-/// which a clock is no clock to follow: RFC 5905's MAXDIST, 1 s (section
-/// 7.2), the bound its clients select under, and the maximum error under
-/// which `atomos-time wait` calls the clock set. A record of a clock
-/// further off is answered with the alarm.
-pub const MAXDIST: Duration = Duration::from_secs(1);
 
 /// How long the cookies' keys are left before a turn that made no key is
 /// tried again: not at once, which would be a loop.
@@ -624,33 +597,25 @@ fn duration(nanoseconds: i64) -> NtpDuration {
 /// since 1970, its clock's `precision` (RFC 5905 section 7.3), the receive
 /// and transmit timestamps left for the caller. A clock that keeps time --
 /// synchronised, below stratum 16, its root delay and dispersion known,
-/// recorded no longer than [`STALE_AFTER`] ago and no further than
-/// [`AHEAD_AT_MOST`] ahead, and its root distance at `now` within
-/// [`MAXDIST`] -- is said as the record says it, its root dispersion grown
-/// by [`PHI`] for each second since (a record a little ahead of `now`, as a
+/// recorded no longer than [`STALE_AFTER`](trust::STALE_AFTER) ago and no further than
+/// [`AHEAD_AT_MOST`](trust::AHEAD_AT_MOST) ahead, and its root distance at `now` within
+/// [`MAXDIST`](trust::MAXDIST) -- is said as the record says it, its root dispersion grown
+/// by [`PHI`](trust::PHI) for each second since (a record a little ahead of `now`, as a
 /// clock set back by a correction finds one, by none).
 /// Any other is the alarm: leap indicator 3, stratum nought -- sixteen,
 /// unsynchronised, as the wire writes it -- and the reference `INIT`.
 #[must_use]
 pub fn answer_of(status: Option<&Status>, now: i64, precision: i8) -> Answer {
-    let stale = i64::try_from(STALE_AFTER.as_nanos()).unwrap_or(i64::MAX);
-    let ahead = i64::try_from(AHEAD_AT_MOST.as_nanos()).unwrap_or(0);
-    let farthest = i64::try_from(MAXDIST.as_nanos()).unwrap_or(i64::MAX);
-    let phi = i64::try_from(PHI.as_nanos()).unwrap_or(0);
-    let keeping = status.and_then(|status| {
-        let (root_delay, root_dispersion, updated) =
-            (status.root_delay?, status.root_dispersion?, status.updated?);
-        let since = now.saturating_sub(updated);
-        let dispersion =
-            root_dispersion.saturating_add(since.max(0).saturating_mul(phi) / NANOSECONDS);
-        let distance = (root_delay / 2).saturating_add(dispersion);
-        (status.synchronised
-            && status.stratum < 16
-            && (-ahead..=stale).contains(&since)
-            && distance <= farthest)
-            .then_some((status, root_delay, dispersion, updated))
-    });
-    let Some((status, root_delay, root_dispersion, updated)) = keeping else {
+    let keeping = status.and_then(|status| Some((status, trust::keeping(status, now)?)));
+    let Some((
+        status,
+        Keeping {
+            root_delay,
+            root_dispersion,
+            updated,
+        },
+    )) = keeping
+    else {
         return Answer {
             leap: NtpLeapIndicator::Unsynchronised,
             stratum: 0,
@@ -1098,10 +1063,11 @@ mod tests {
 
     use super::{
         Accepted, Accepting, CERTIFICATE, CONNECTIONS, Crowded, Ended, Error, Exchanges, Journal,
-        KEY, Kind, MAXDIST, NANOSECONDS, PER_PEER, ROTATION_RETRY, Recorded, Refused, SAID_EVERY,
-        Slot, answer_of, asked, credentialed, duration, handed, listening, local, ntp, precision,
+        KEY, Kind, NANOSECONDS, PER_PEER, ROTATION_RETRY, Recorded, Refused, SAID_EVERY, Slot,
+        answer_of, asked, credentialed, duration, handed, listening, local, ntp, precision,
         precision_of, sorted, told, turned,
     };
+    use crate::trust::{AHEAD_AT_MOST, MAXDIST, STALE_AFTER};
 
     /// A writer whose bytes a test reads back.
     #[derive(Clone, Default)]
@@ -1187,7 +1153,7 @@ mod tests {
 
     #[test]
     fn a_clock_that_keeps_no_time_or_a_stale_record_is_the_alarm() {
-        let stale = i64::try_from(super::STALE_AFTER.as_nanos()).expect("a while");
+        let stale = i64::try_from(STALE_AFTER.as_nanos()).expect("a while");
         assert_eq!(stale, 2048 * NANOSECONDS);
         // Exactly as old as a record may be is served still.
         assert_eq!(answer_of(Some(&keeping()), UPDATED + stale, -24).stratum, 2);
@@ -1251,7 +1217,7 @@ mod tests {
         // served still; a nanosecond more, or a clock set back an hour
         // after the record was written, is the alarm -- such a record would
         // otherwise never grow stale.
-        let ahead = i64::try_from(super::AHEAD_AT_MOST.as_nanos()).expect("a while");
+        let ahead = i64::try_from(AHEAD_AT_MOST.as_nanos()).expect("a while");
         assert_eq!(ahead, NANOSECONDS);
         assert_eq!(answer_of(Some(&keeping()), UPDATED - ahead, -24).stratum, 2);
         for now in [UPDATED - ahead - 1, UPDATED - 3600 * NANOSECONDS] {

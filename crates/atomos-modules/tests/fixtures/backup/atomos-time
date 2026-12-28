@@ -1,0 +1,14 @@
+#!/bin/sh
+# A stand-in for `atomos-time` in the tests of the backup's programs, asked
+# `trusted` alone: what the test says the time service answers,
+# "$S/trusted" -- its exit status and the time it tells, `-` for none --
+# or, where it says nothing, the machine's clock, "$S/now", trusted.
+[ "$*" = trusted ] || { echo "usage: atomos-time trusted" >&2; exit 2; }
+if [ -f "$S/trusted" ]; then
+    read -r status told < "$S/trusted"
+else
+    status=0 told=$(cat "$S/now")
+fi
+[ "$told" = - ] || echo "$told"
+[ "$status" = 0 ] || echo "<4>atomos-time: the stand-in's answer, $status" >&2
+exit "$status"

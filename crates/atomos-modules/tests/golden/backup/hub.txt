@@ -522,7 +522,7 @@ case $role in
                 echo "$machine is received as $account, below a quota of $share bytes"
             )
         done
-        zfs allow -u atomos-thin destroy,mount "$pool/atomos-backups"
+        zfs allow -u atomos-thin destroy,mount,userprop "$pool/atomos-backups"
         zfs allow -d -u atomos-backup hold,release,send:encrypted "$pool/atomos-backups"
         echo "the hub's accounts hold their powers over $pool/atomos-backups" ;;
     *) echo "<3>$role is neither machine nor hub"; exit 2 ;;
@@ -671,7 +671,13 @@ for dataset in $(printf '%s\n' "$listed" | sed -n 's/@.*//p' | sort -u); do
             { echo "<3>$here is not the snapshot $machine listed"; exit 1; }
         [ "$(zfs get -H -o value origin "$generation")" = - ] ||
             { echo "<3>$generation is a clone: $machine sent what no backup is"; exit 1; }
-        zfs set "atomos:backup-received=$(date -u +%s)" "$here"
+        trusted=0
+        now=$(/usr/lib/atomos/atomos-time trusted) || trusted=$?
+        case $trusted in
+            0|6) zfs set "atomos:backup-received=$now" "$here" ;;
+            5) ;;
+            *) echo "<3>/usr/lib/atomos/atomos-time trusted ended $trusted: $here is not dated" ;;
+        esac
         [ "$signed" = - ] || zfs set "atomos:backup-signed=$signed" "$here"
         zfs hold atomos-newest "$here"
         zfs list -H -o name,userrefs -t snapshot -r "$parent" |
@@ -967,13 +973,32 @@ for one; do
     zfs set "atomos:backup-signed=$signed" "$one"
 done
 echo "the datasets of $pool @$name are snapshotted at one moment, and each bookmarked and signed"
-now=$(date -u +%s)
+# By the time the time service trusts alone, never the clock as it stands:
+# none trusted, or the clock jumped ahead in this boot, and nothing is dated
+# or destroyed -- the time service says why.
+trusted=0
+now=$(/usr/lib/atomos/atomos-time trusted) || trusted=$?
+case $trusted in
+    0) ;;
+    5|6) exit 0 ;;
+    *) echo "<3>/usr/lib/atomos/atomos-time trusted ended $trusted: nothing is dated or destroyed"; exit 1 ;;
+esac
+for one; do zfs set "atomos:backup-taken=$now" "$one"; done
 past() {
     kind=$1 days=$2 of=$3 mark=$4
     newest=$(zfs list -H -o name -t "$kind" -s createtxg -d 1 "$of" | grep -F "${mark}atomos-" | tail -n 1 || true)
-    zfs list -H -p -o name,creation -t "$kind" -s createtxg -d 1 "$of" |
-    while read -r one created; do
+    zfs list -H -p -o name,creation,atomos:backup-taken -t "$kind" -s createtxg -d 1 "$of" |
+    while read -r one created taken; do
         case $one in *"${mark}atomos-"*) ;; *) continue ;; esac
+        if [ "$kind" = snapshot ]; then
+            case $taken in
+                ''|*[!0-9]*)
+                    zfs set "atomos:backup-taken=$now" "$one"
+                    echo "$one had no trusted time it was taken at: dated now, kept from now"
+                    continue ;;
+            esac
+            created=$taken
+        fi
         [ "$one" != "$newest" ] && [ $((now - created)) -gt $((days * 86400)) ] || continue
         if said=$(zfs destroy "$one" 2>&1); then
             echo "$one is past keeping, and destroyed"
@@ -993,7 +1018,13 @@ done < "$list"
 # Changes here are replaced on the next build; change the configuration instead.
 set -euf
 . /etc/atomos/backup/settings
-now=$(date -u +%s)
+trusted=0
+now=$(/usr/lib/atomos/atomos-time trusted) || trusted=$?
+case $trusted in
+    0) ;;
+    5|6) exit 0 ;;
+    *) echo "<3>/usr/lib/atomos/atomos-time trusted ended $trusted: nothing is dated or destroyed"; exit 1 ;;
+esac
 for parent in $(zfs list -H -o name -t filesystem -d 3 "$holding/atomos-backups"); do
     case ${parent#"$holding/atomos-backups/"} in */*/*) ;; *) continue ;; esac
     generations=$(zfs list -H -o name -t filesystem -s name -d 1 "$parent" | tail -n +2)
@@ -1004,7 +1035,10 @@ for parent in $(zfs list -H -o name -t filesystem -d 3 "$holding/atomos-backups"
             [ "$generation" != "$current" ] || [ "$snapshot" != "$newest" ] || continue
             received=$(zfs get -H -p -o value -s local atomos:backup-received "$snapshot")
             case $received in
-                ''|*[!0-9]*) echo "<4>$snapshot says no time this hub received it: it stays"; continue ;;
+                ''|*[!0-9]*)
+                    zfs set "atomos:backup-received=$now" "$snapshot"
+                    echo "$snapshot had no received time: dated now, kept from now"
+                    continue ;;
             esac
             [ $((now - received)) -gt $((keep * 86400)) ] || continue
             if said=$(zfs destroy "$snapshot" 2>&1); then

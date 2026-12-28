@@ -27,6 +27,7 @@ fn a_call_that_names_no_role_is_refused_with_its_usage() {
         &[][..],
         &["serve", "a", "b"],
         &["wait"],
+        &["trusted", "now"],
         &["wait", "soon"],
         &["check", "a", "b"],
         &["retain-journal"],
@@ -43,6 +44,29 @@ fn a_call_that_names_no_role_is_refused_with_its_usage() {
             stderr(&output).starts_with("usage: atomos-time synchronise | steer"),
             "{words:?}"
         );
+    }
+}
+
+#[test]
+fn the_trusted_time_is_read_from_the_machine_s_record() {
+    // As the host's record says: a time where one is trusted or the clock
+    // jumped, and nothing where none is trusted -- each said by its own exit
+    // status.
+    let output = called(&[atomos_time::program::TRUSTED]);
+    let told = String::from_utf8(output.stdout.clone()).expect("text");
+    match output
+        .status
+        .code()
+        .and_then(|code| u8::try_from(code).ok())
+    {
+        Some(0 | atomos_time::program::JUMPED) => {
+            assert!(told.trim_end().parse::<i64>().is_ok(), "{told}");
+        }
+        Some(atomos_time::program::UNTRUSTED) => {
+            assert_eq!(told, "");
+            assert!(stderr(&output).starts_with("<4>atomos-time: no time is trusted, as "));
+        }
+        other => panic!("{other:?}: {}", stderr(&output)),
     }
 }
 

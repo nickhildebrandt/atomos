@@ -177,6 +177,10 @@ mod resolving;
 // (Q-454).
 #[path = "qemu/backed_up.rs"]
 mod backed_up;
+// The backup destroys nothing by a clock it cannot trust: a jump inside a
+// boot, a clock ten years ahead, a start with no time source (M10.54).
+#[path = "qemu/thinned_by_trusted_time.rs"]
+mod thinned_by_trusted_time;
 // Realtime scheduling, the sound server's alone (decision 0253).
 #[path = "qemu/realtime.rs"]
 mod realtime;

@@ -1704,7 +1704,7 @@ can test.
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
-| `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers; and the one wait for the clock, which the time service's wait and the updater's check of the minimum version wait by |
+| `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status`, its server, `atomos-time trusted` -- what the backup's thinning asks -- and the synchroniser started again in a boot read, and which atomos-testd writes for the world's time servers; and the one wait for the clock, which the time service's wait and the updater's check of the minimum version wait by |
 | `atomos-node` | The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base |
 | `atomos-device-plugin` | The core of the kubelet's device plugin that hands /dev/kvm to a cluster's pods where KubeVirt does not (decision 0386, roadmap M9.54), to be a program of its own beside atomos-node: the resource's name chosen by one function, the device as the kernel has it, the devices advertised, a container's allocation of the device node alone and never a mount, and the kubelet's directory of plugins reconciled -- its messages and its gRPC transport to come on atomos-protobuf and atomos-http |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
@@ -2491,7 +2491,9 @@ inherited from the workspace, each by the crate it is:
   for the clock asks the kernel and watches the record's directory. It is
   the time service's status record's one definition -- its types, its
   place, its reader and its writer -- which the synchroniser writes,
-  `atomos-time status` and `atomos-time serve` read, and `atomos-testd`
+  `atomos-time status`, `atomos-time serve`, `atomos-time trusted` and the
+  synchroniser started again in a boot (this boot's last trusted moment
+  and whether its clock jumped) read, and `atomos-testd`
   writes for the world's time servers (decision 0132): two programs write
   it, so whoever reads or writes the record inherits nothing else through
   it. Beside it the markers the time service keeps by the record, and the

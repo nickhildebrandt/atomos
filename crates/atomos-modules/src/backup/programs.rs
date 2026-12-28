@@ -12,8 +12,9 @@ use atomos_config::schema::backup::{
     MARKED_MOMENT, MARKER_DIRECTORY, MOMENT, MOMENT_MARKER, NAMESPACE, NOTHING_TO_FETCH, ORDERED,
     ORDERS, PORT, PULLED, READ_WHOLE, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED, RESTORE_ACCOUNT,
     RESTORED, RESTORES, SENDS, SETTINGS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, STAGING,
-    THIN_ACCOUNT, THINS,
+    TAKEN_AT, THIN_ACCOUNT, THINS,
 };
+use atomos_time::program::{JUMPED, TRUSTED, UNTRUSTED};
 
 /// Where a hub keeps what it knows of each machine it pulls, a file each,
 /// named for the machine: its address, its pools and the account it is
@@ -188,9 +189,15 @@ done < "@DATASETS@/$pool"
 /// names snapshotted by one `zfs snapshot`, at one moment, under a name of
 /// the moment; each bookmarked, and signed with the machine's own key
 /// (SSHSIG, [`NAMESPACE`]) over its machine, its name and its GUID, the
-/// signature kept in [`SIGNED`]; and then, of each dataset, the snapshots
-/// older than the machine keeps and the bookmarks older than a hub keeps
-/// destroyed -- never the newest, and never one a send holds.
+/// signature kept in [`SIGNED`]; and then, by the time the time service
+/// trusts alone (`atomos-time trusted`, decision 0207) -- none where none is
+/// trusted, or where the clock jumped ahead in this boot, when nothing is
+/// destroyed -- each snapshot dated ([`TAKEN_AT`]) and, of each dataset,
+/// the snapshots older than the machine keeps and the bookmarks older than
+/// a hub keeps destroyed: never the newest, and never one a send holds. A
+/// snapshot dated by no trusted time is dated by the first trusted run, and
+/// kept from then; a bookmark, which takes no property of a user's, is aged
+/// by its creation.
 const SNAPSHOT: &str = r#"#!/bin/sh
 # Written by atomos: takes a pool's snapshots, all at one moment, bookmarks
 # and signs them, and destroys what is past keeping (Q-454).
@@ -233,13 +240,32 @@ for one; do
     zfs set "@SIGNED@=$signed" "$one"
 done
 echo "the datasets of $pool @$name @SNAPSHOTTED@, and each bookmarked and signed"
-now=$(date -u +%s)
+# By the time the time service trusts alone, never the clock as it stands:
+# none trusted, or the clock jumped ahead in this boot, and nothing is dated
+# or destroyed -- the time service says why.
+trusted=0
+now=$(@TIME@ @TRUSTED@) || trusted=$?
+case $trusted in
+    0) ;;
+    @UNTRUSTED@|@JUMPED@) exit 0 ;;
+    *) echo "<3>@TIME@ @TRUSTED@ ended $trusted: nothing is dated or destroyed"; exit 1 ;;
+esac
+for one; do zfs set "@TAKEN_AT@=$now" "$one"; done
 past() {
     kind=$1 days=$2 of=$3 mark=$4
     newest=$(zfs list -H -o name -t "$kind" -s createtxg -d 1 "$of" | grep -F "${mark}@PREFIX@" | tail -n 1 || true)
-    zfs list -H -p -o name,creation -t "$kind" -s createtxg -d 1 "$of" |
-    while read -r one created; do
+    zfs list -H -p -o name,creation,@TAKEN_AT@ -t "$kind" -s createtxg -d 1 "$of" |
+    while read -r one created taken; do
         case $one in *"${mark}@PREFIX@"*) ;; *) continue ;; esac
+        if [ "$kind" = snapshot ]; then
+            case $taken in
+                ''|*[!0-9]*)
+                    zfs set "@TAKEN_AT@=$now" "$one"
+                    echo "$one had no trusted time it was taken at: dated now, kept from now"
+                    continue ;;
+            esac
+            created=$taken
+        fi
         [ "$one" != "$newest" ] && [ $((now - created)) -gt $((days * 86400)) ] || continue
         if said=$(zfs destroy "$one" 2>&1); then
             echo "$one is past keeping, and destroyed"
@@ -373,7 +399,9 @@ esac
 /// holds neither the snapshot nor the bookmark the newest generation goes on
 /// from: a pool made anew, a restore. Each received without `-F`, held to
 /// the GUID it was listed with and to being no clone, given the time the
-/// hub received it and the signature it was listed with, and the newest
+/// hub received it -- the time its time service trusts (`atomos-time
+/// trusted`), none where none is trusted -- and the signature it was listed
+/// with, and the newest
 /// held -- every other hold of the pull's let go, so that keeping thins an
 /// earlier generation whole.
 const PULL: &str = r#"#!/bin/sh
@@ -412,7 +440,13 @@ for dataset in $(printf '%s\n' "$listed" | sed -n 's/@.*//p' | sort -u); do
             { echo "<3>$here is not the snapshot $machine listed"; exit 1; }
         [ "$(zfs get -H -o value origin "$generation")" = - ] ||
             { echo "<3>$generation is a clone: $machine sent what no backup is"; exit 1; }
-        zfs set "@RECEIVED_AT@=$(date -u +%s)" "$here"
+        trusted=0
+        now=$(@TIME@ @TRUSTED@) || trusted=$?
+        case $trusted in
+            0|@JUMPED@) zfs set "@RECEIVED_AT@=$now" "$here" ;;
+            @UNTRUSTED@) ;;
+            *) echo "<3>@TIME@ @TRUSTED@ ended $trusted: $here is not dated" ;;
+        esac
         [ "$signed" = - ] || zfs set "@SIGNED@=$signed" "$here"
         zfs hold atomos-newest "$here"
         zfs list -H -o name,userrefs -t snapshot -r "$parent" |
@@ -446,17 +480,25 @@ done
 "#;
 
 /// What thins what a hub received (Q-454): of each machine's each dataset,
-/// the snapshots the hub received longer ago than it keeps -- by its own
-/// clock, [`RECEIVED_AT`], never the machine's -- destroyed: never the
-/// newest of the newest generation, which a hold keeps besides and the next
-/// pull continues from; an earlier generation thinned whole, and destroyed
-/// once it holds nothing.
+/// the snapshots the hub received longer ago than it keeps -- by the time
+/// its time service trusts alone, [`RECEIVED_AT`], never the machine's, and
+/// nothing where none is trusted or the clock jumped ahead in this boot --
+/// destroyed: never the newest of the newest generation, which a hold keeps
+/// besides and the next pull continues from; an earlier generation thinned
+/// whole, and destroyed once it holds nothing. A snapshot received while no
+/// time was trusted is dated now, and kept from now.
 const THIN: &str = r#"#!/bin/sh
 # Written by atomos: thins what this hub received, by its keeping (Q-454).
 # Changes here are replaced on the next build; change the configuration instead.
 set -euf
 . @SETTINGS@
-now=$(date -u +%s)
+trusted=0
+now=$(@TIME@ @TRUSTED@) || trusted=$?
+case $trusted in
+    0) ;;
+    @UNTRUSTED@|@JUMPED@) exit 0 ;;
+    *) echo "<3>@TIME@ @TRUSTED@ ended $trusted: nothing is dated or destroyed"; exit 1 ;;
+esac
 for parent in $(zfs list -H -o name -t filesystem -d 3 "$holding/@RECEIVED@"); do
     case ${parent#"$holding/@RECEIVED@/"} in */*/*) ;; *) continue ;; esac
     generations=$(zfs list -H -o name -t filesystem -s name -d 1 "$parent" | tail -n +2)
@@ -467,7 +509,10 @@ for parent in $(zfs list -H -o name -t filesystem -d 3 "$holding/@RECEIVED@"); d
             [ "$generation" != "$current" ] || [ "$snapshot" != "$newest" ] || continue
             received=$(zfs get -H -p -o value -s local @RECEIVED_AT@ "$snapshot")
             case $received in
-                ''|*[!0-9]*) echo "<4>$snapshot says no time this hub received it: it stays"; continue ;;
+                ''|*[!0-9]*)
+                    zfs set "@RECEIVED_AT@=$now" "$snapshot"
+                    echo "$snapshot had no received time: dated now, kept from now"
+                    continue ;;
             esac
             [ $((now - received)) -gt $((keep * 86400)) ] || continue
             if said=$(zfs destroy "$snapshot" 2>&1); then
@@ -858,6 +903,11 @@ pub fn program(text: &str) -> String {
         .replace("@MARKED@", MARKED)
         .replace("@RELEASE_PROGRAM@", RELEASE_PROGRAM)
         .replace("@RECEIVED_AT@", RECEIVED_AT)
+        .replace("@TAKEN_AT@", TAKEN_AT)
+        .replace("@TIME@", atomos_programs::TIME.path)
+        .replace("@TRUSTED@", TRUSTED)
+        .replace("@JUMPED@", &JUMPED.to_string())
+        .replace("@UNTRUSTED@", &UNTRUSTED.to_string())
         .replace("@RECEIVED@", RECEIVED)
         .replace("@STAGING@", STAGING)
         .replace("@REPLACED@", REPLACED)
@@ -911,7 +961,7 @@ mod tests {
     use super::{PROGRAMS, program};
 
     /// The stand-ins every machine of a test runs its programs against:
-    /// `ssh`, `ssh-keygen`, `date`, `mount` and `umount`.
+    /// `ssh`, `ssh-keygen`, `date`, `mount`, `umount` and `atomos-time`.
     const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/backup");
 
     /// The model of `zfs` they run against, which the testkit holds to what
@@ -974,6 +1024,7 @@ mod tests {
                 ("date", Path::new(FIXTURES).join("date")),
                 ("mount", Path::new(FIXTURES).join("mount")),
                 ("umount", Path::new(FIXTURES).join("umount")),
+                ("atomos-time", Path::new(FIXTURES).join("atomos-time")),
             ] {
                 let text = std::fs::read(from).expect("a stand-in");
                 atomos_testkit::executable::write(at.join("bin").join(name), text, 0o755);
@@ -1020,6 +1071,14 @@ mod tests {
         fn when(&self, (seconds, moment): (u64, &str)) {
             self.write("now", &seconds.to_string());
             self.write("moment", moment);
+        }
+
+        /// What its time service answers `atomos-time trusted` with from
+        /// now on: `status`, telling `told` -- nothing where it is `None`.
+        /// Until a test says, its clock is trusted.
+        fn trusts(&self, status: u8, told: Option<u64>) {
+            let told = told.map_or_else(|| "-".to_owned(), |told| told.to_string());
+            self.write("trusted", &format!("{status} {told}\n"));
         }
 
         /// `program` of the backup's run with `arguments`, what the client
@@ -1205,7 +1264,169 @@ mod tests {
     }
 
     mod snapshots {
+        use atomos_time::program::{JUMPED, UNTRUSTED};
+
         use super::{MONDAY, days_after, files, snapshotted, told};
+
+        /// The machine's first snapshot of `srv`, taken at [`MONDAY`].
+        const FIRST: &str = "data/srv@atomos-20261215T020000Z";
+
+        /// Verifies: M10.54, decision 0207. Technique: state transition (trusted,
+        /// untrusted, jumped, trusted again). Oracle: the ruling's three sentences
+        /// and decision 0295's longer, never shorter.
+        #[test]
+        fn nothing_is_dated_or_destroyed_by_a_clock_the_time_service_does_not_trust() {
+            // The coordinator's ruling of 2026-12-27 (coretech-r22): the
+            // snapshots dated by the trusted time, and thinned by it alone.
+            // Oracle: the snapshots and bookmarks left (`zfs list`), the
+            // dates they carry, and what the run says.
+            let machine = files();
+            snapshotted(&machine, MONDAY);
+            assert_eq!(
+                machine.property(FIRST, "atomos:backup-taken"),
+                MONDAY.0.to_string()
+            );
+            // The clock ten years ahead, no time trusted: the snapshots are
+            // taken, nothing is dated, nothing destroyed, the time service's
+            // word passed on to the journal.
+            let decade = days_after(MONDAY, 3652, "20361215T020000Z");
+            machine.trusts(UNTRUSTED, None);
+            machine.when(decade);
+            let taken = machine.run("snapshot-a-pool", &["data"], None);
+            assert!(taken.status.success(), "{}", told(&taken));
+            assert!(
+                told(&taken).contains("<4>atomos-time: the stand-in's answer, 5"),
+                "{}",
+                told(&taken)
+            );
+            let untrusted = "data/srv@atomos-20361215T020000Z";
+            assert!(machine.holds(FIRST) && machine.holds(untrusted));
+            assert_eq!(machine.property(untrusted, "atomos:backup-taken"), "-");
+            assert!(!told(&taken).contains("destroyed"), "{}", told(&taken));
+            // Trusted, but the clock jumped in this boot: the same, and
+            // nothing dated by a time that jumped.
+            machine.trusts(JUMPED, Some(decade.0));
+            snapshotted(&machine, days_after(MONDAY, 3653, "20361216T020000Z"));
+            let jumped = "data/srv@atomos-20361216T020000Z";
+            assert!(machine.holds(FIRST) && machine.holds(jumped));
+            assert_eq!(machine.property(jumped, "atomos:backup-taken"), "-");
+            // A time trusted again, a day after Monday, the machine's clock
+            // still ten years ahead: what has no date is dated now and kept
+            // from now, said; the first, a day old by its date, stays.
+            let tuesday = days_after(MONDAY, 1, "20261216T020000Z").0;
+            machine.trusts(0, Some(tuesday));
+            machine.when(days_after(MONDAY, 3654, "20361217T020000Z"));
+            let taken = machine.run("snapshot-a-pool", &["data"], None);
+            assert!(taken.status.success(), "{}", told(&taken));
+            for one in [untrusted, jumped, "data/srv@atomos-20361217T020000Z"] {
+                assert_eq!(
+                    machine.property(one, "atomos:backup-taken"),
+                    tuesday.to_string(),
+                    "{one}"
+                );
+            }
+            for one in [untrusted, jumped] {
+                assert!(
+                    told(&taken).contains(&format!(
+                        "{one} had no trusted time it was taken at: dated now, kept from now\n"
+                    )),
+                    "{}",
+                    told(&taken)
+                );
+            }
+            assert!(machine.holds(FIRST));
+            // Fourteen days after that, the machine's clock set right: the
+            // first, fifteen days old by its date, is past keeping; those
+            // dated a day after it are fourteen days old, and kept.
+            machine.trusts(0, Some(tuesday + 14 * 86_400));
+            snapshotted(&machine, days_after(MONDAY, 15, "20261230T020000Z"));
+            assert!(!machine.holds(FIRST), "past keeping by its date");
+            assert!(machine.holds(untrusted) && machine.holds(jumped));
+            // Its bookmark, a hub's to continue from, is kept as long as a
+            // hub keeps a backup.
+            assert!(machine.holds("data/srv#atomos-20261215T020000Z"));
+            // The time service ending as it never answers -- not there, or
+            // killed: a fault, said and failed on; the snapshot taken,
+            // nothing dated or destroyed, however old the clock says.
+            machine.trusts(1, Some(tuesday + 400 * 86_400));
+            machine.when(days_after(MONDAY, 400, "20280119T020000Z"));
+            let taken = machine.run("snapshot-a-pool", &["data"], None);
+            assert!(!taken.status.success(), "{}", told(&taken));
+            assert!(
+                told(&taken)
+                    .contains("/atomos-time trusted ended 1: nothing is dated or destroyed"),
+                "{}",
+                told(&taken)
+            );
+            let faulted = "data/srv@atomos-20280119T020000Z";
+            assert!(machine.holds(faulted) && machine.holds(untrusted) && machine.holds(jumped));
+            assert_eq!(machine.property(faulted, "atomos:backup-taken"), "-");
+        }
+
+        /// Verifies: M10.54, decision 0207. Technique: equivalence classes (a clock
+        /// ahead, a clock behind). Oracle: the ruling: the trusted time, never the
+        /// clock as it stands.
+        #[test]
+        fn a_snapshot_is_aged_by_its_trusted_date_and_never_by_the_clock_it_was_taken_by() {
+            // The machine's clock ten years ahead as it takes a snapshot,
+            // its time service trusting the true time: ZFS's creation says
+            // 2036, its date Monday -- and fifteen days on, by the trusted
+            // time, it is past keeping, which its creation would never say.
+            let machine = files();
+            machine.trusts(0, Some(MONDAY.0));
+            snapshotted(&machine, days_after(MONDAY, 3652, "20261215T020000Z"));
+            assert_eq!(
+                machine.property(FIRST, "creation"),
+                days_after(MONDAY, 3652, "").0.to_string()
+            );
+            // The other way: the next taken by a clock set back to 2015,
+            // dated by the trusted time -- kept for its days, however old
+            // its creation -- while the first is past keeping by its date.
+            let behind = "data/srv@atomos-20261230T020000Z";
+            machine.trusts(0, Some(MONDAY.0 + 15 * 86_400));
+            snapshotted(&machine, (1_450_000_000, "20261230T020000Z"));
+            assert!(!machine.holds(FIRST), "past keeping by its date");
+            assert_eq!(machine.property(behind, "creation"), "1450000000");
+            machine.trusts(0, Some(MONDAY.0 + 16 * 86_400));
+            snapshotted(&machine, days_after(MONDAY, 16, "20261231T020000Z"));
+            assert!(machine.holds(behind));
+        }
+
+        /// Verifies: M10.54, decision 0207. Technique: state transition. Oracle:
+        /// the brief's item 2 on bookmarks.
+        #[test]
+        fn a_bookmark_holds_no_date_of_its_own_and_is_aged_by_its_creation_on_a_trusted_run_alone()
+        {
+            // A bookmark takes no user property (OpenZFS's `zfs set` opens
+            // file systems, volumes and snapshots alone): aged by its
+            // creation, and only where a time is trusted and the clock has
+            // not jumped. The first taken by a clock in 2015, its date
+            // Monday: its bookmark's creation is past a hub's longest
+            // keeping.
+            let machine = files();
+            machine.trusts(0, Some(MONDAY.0));
+            snapshotted(&machine, (1_450_000_000, "20261215T020000Z"));
+            let old = "data/srv#atomos-20261215T020000Z";
+            assert_eq!(machine.property(old, "creation"), "1450000000");
+            for (status, time, moment) in [
+                (UNTRUSTED, None, "20261216T020000Z"),
+                (JUMPED, Some(MONDAY.0 + 86_400), "20261217T020000Z"),
+            ] {
+                machine.trusts(status, time);
+                snapshotted(&machine, (MONDAY.0 + 86_400, moment));
+                assert!(machine.holds(old), "{status}");
+            }
+            machine.trusts(0, Some(MONDAY.0 + 2 * 86_400));
+            machine.when(days_after(MONDAY, 2, "20261218T020000Z"));
+            let taken = machine.run("snapshot-a-pool", &["data"], None);
+            assert!(taken.status.success(), "{}", told(&taken));
+            assert!(!machine.holds(old), "past keeping by its creation");
+            assert!(
+                told(&taken).contains(&format!("{old} is past keeping, and destroyed")),
+                "{}",
+                told(&taken)
+            );
+        }
 
         #[test]
         fn every_dataset_is_snapshotted_at_one_moment_bookmarked_signed_and_thinned_but_the_newest()
@@ -1469,6 +1690,8 @@ mod tests {
     }
 
     mod pulls {
+        use atomos_time::program::{JUMPED, UNTRUSTED};
+
         use super::{MONDAY, days_after, pulled, site, snapshotted, told};
 
         /// Where the hub keeps `files`'s `srv`.
@@ -1641,16 +1864,24 @@ mod tests {
                 hub.holds(&format!("{generation}@atomos-20261216T020000Z")),
                 "the newest"
             );
-            // A snapshot that says no time it was received stays, said.
+            // A snapshot that says no time it was received -- received
+            // while none was trusted -- dated now and kept from now, said.
             let snapshot = format!("{generation}@atomos-20261216T020000Z");
             hub.zfs(&["release", "atomos-newest", &snapshot]);
             hub.zfs(&["create", &format!("{PARENT}/atomos-20270316T020000Z")]);
             hub.zfs(&["inherit", "atomos:backup-received", &snapshot]);
             let thinned = hub.run("thin-the-backups", &[], None);
             assert!(
-                told(&thinned).contains("says no time this hub received it"),
+                told(&thinned).contains(&format!(
+                    "{snapshot} had no received time: dated now, kept from now\n"
+                )),
                 "{}",
                 told(&thinned)
+            );
+            assert!(hub.holds(&snapshot));
+            assert_eq!(
+                hub.property(&snapshot, "atomos:backup-received"),
+                days_after(MONDAY, 91, "").0.to_string()
             );
             // An earlier generation, its snapshots past keeping, destroyed whole.
             hub.zfs(&[
@@ -1667,6 +1898,90 @@ mod tests {
             );
             assert!(!hub.holds(&generation));
             assert!(told(&thinned).ends_with("is thinned to 90 days\n"));
+        }
+
+        /// Verifies: M10.54, decision 0207. Technique: state transition. Oracle:
+        /// the ruling's three sentences, item 3 of its brief.
+        #[test]
+        fn a_hub_dates_what_it_receives_by_the_trusted_time_and_thins_nothing_by_a_clock_it_does_not_trust()
+         {
+            // The coordinator's ruling of 2026-12-27 (coretech-r22), on the
+            // hub. Oracle: the snapshots left, the dates they carry and what
+            // each run says.
+            let (machine, hub) = site();
+            // Received while no time is trusted: no date.
+            snapshotted(&machine, MONDAY);
+            hub.trusts(UNTRUSTED, None);
+            pulled(&hub);
+            let generation = format!("{PARENT}/atomos-20261215T020000Z");
+            let first = format!("{generation}@atomos-20261215T020000Z");
+            assert_eq!(hub.property(&first, "atomos:backup-received"), "-");
+            // Received while the clock jumped: dated by the time trusted,
+            // as the jump holds back thinning alone.
+            snapshotted(&machine, days_after(MONDAY, 1, "20261216T020000Z"));
+            let jumped = days_after(MONDAY, 1, "").0;
+            hub.trusts(JUMPED, Some(jumped));
+            pulled(&hub);
+            let second = format!("{generation}@atomos-20261216T020000Z");
+            assert_eq!(
+                hub.property(&second, "atomos:backup-received"),
+                jumped.to_string()
+            );
+            // Ten years on, but nothing trusted, or the clock jumped: nothing
+            // destroyed, nothing dated, the time service's word said.
+            snapshotted(&machine, days_after(MONDAY, 2, "20261217T020000Z"));
+            hub.trusts(0, Some(days_after(MONDAY, 2, "").0));
+            pulled(&hub);
+            for (status, time) in [
+                (UNTRUSTED, None),
+                (JUMPED, Some(days_after(MONDAY, 3652, "").0)),
+            ] {
+                hub.trusts(status, time);
+                let thinned = hub.run("thin-the-backups", &[], None);
+                assert!(thinned.status.success(), "{}", told(&thinned));
+                assert!(
+                    told(&thinned)
+                        .contains(&format!("<4>atomos-time: the stand-in's answer, {status}")),
+                    "{}",
+                    told(&thinned)
+                );
+                assert!(!told(&thinned).contains("destroyed"));
+                assert!(hub.holds(&first) && hub.holds(&second));
+                assert_eq!(hub.property(&first, "atomos:backup-received"), "-");
+            }
+            // Trusted again, a hundred days on: the one without a date dated
+            // now and kept from now; the one dated, past keeping, destroyed.
+            let later = days_after(MONDAY, 100, "").0;
+            hub.trusts(0, Some(later));
+            let thinned = hub.run("thin-the-backups", &[], None);
+            assert!(thinned.status.success(), "{}", told(&thinned));
+            assert!(
+                told(&thinned).contains(&format!(
+                    "{first} had no received time: dated now, kept from now\n"
+                )),
+                "{}",
+                told(&thinned)
+            );
+            assert_eq!(
+                hub.property(&first, "atomos:backup-received"),
+                later.to_string()
+            );
+            assert!(hub.holds(&first));
+            assert!(!hub.holds(&second), "past keeping by its date");
+            // The time service ending as it never answers: a fault, said;
+            // what was received is kept and held, with no date.
+            snapshotted(&machine, days_after(MONDAY, 101, "20270326T020000Z"));
+            hub.trusts(1, Some(days_after(MONDAY, 101, "").0));
+            let said = pulled(&hub);
+            let faulted = format!("{generation}@atomos-20270326T020000Z");
+            assert!(
+                said.contains(&format!(
+                    "/atomos-time trusted ended 1: {faulted} is not dated"
+                )),
+                "{said}"
+            );
+            assert!(hub.holds(&faulted));
+            assert_eq!(hub.property(&faulted, "atomos:backup-received"), "-");
         }
     }
 
@@ -2288,11 +2603,22 @@ mod tests {
             for call in [
                 "zfs unallow -r -u atomos-receive-1 backups",
                 "zfs allow -u atomos-receive-1 create,hold,mount,receive:append,release,userprop backups/atomos-backups/files",
-                "zfs allow -u atomos-thin destroy,mount backups/atomos-backups",
+                "zfs allow -u atomos-thin destroy,mount,userprop backups/atomos-backups",
                 "zfs allow -d -u atomos-backup hold,release,send:encrypted backups/atomos-backups",
             ] {
                 assert!(calls.contains(call), "{call}: {calls}");
             }
+            // The thinning's powers, exactly those named and granted once
+            // (the coordinator's ruling of 2026-12-27 on `userprop`): none
+            // more beside them, none granted by another call.
+            let thinning: Vec<&str> = calls
+                .lines()
+                .filter(|call| call.starts_with("zfs allow ") && call.contains(" atomos-thin "))
+                .collect();
+            assert_eq!(
+                thinning,
+                ["zfs allow -u atomos-thin destroy,mount,userprop backups/atomos-backups"]
+            );
             let neither = Machine::new("machine=x\n");
             let said = neither.run("delegate-the-backup", &["both"], None);
             assert_eq!(said.status.code(), Some(2));

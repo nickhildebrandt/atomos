@@ -800,6 +800,7 @@ crates/atomos-time/src/saved.rs	Duration::from_secs(4)	a round bound shorter tha
 crates/atomos-time/src/serve.rs	Duration::from_secs(1)	RFC 5905's MAXDIST, the constant's value the test holds it to
 crates/atomos-time/src/serve.rs	Duration::from_secs(5)	the moment the cookies' keys fall due, which a turn that made a key hands back
 crates/atomos-time/src/serve.rs	Duration::from_millis(500)	a moment within the second in which the record is not looked at again
+crates/atomos-time/src/trust.rs	Duration::from_nanos(1)	the least duration, one nanosecond, which the conversion of the bounds to nanoseconds is held to
 crates/atomos-time/tests/serve.rs	Duration::from_millis(250)	how often the server turns its cookies' keys over, so that the test sees eight turns
 crates/atomos-time/tests/stopped.rs	Duration::from_millis(500)	the claim: the round ended no sooner than the word to stop, sent after half a second
 crates/atomos-ntp/src/system.rs	Duration::from_micros(15)	RFC 5905's PHI, the constant's value the test holds it to
