@@ -678,4 +678,31 @@ mod tests {
         assert!(!told.jumped);
         assert_eq!(told.trusted, Some(moment));
     }
+
+    /// Verifies: M10.54, decision 0207 -- what cannot be left in the
+    /// runtime directory for the next process is said, never passed over.
+    /// Technique: fault injection, the memory's place taken by a directory
+    /// that is not empty. Oracle: the journal's warning, naming the file.
+    #[test]
+    fn a_memory_that_cannot_be_left_for_the_next_process_is_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let kept = directory.path().join(trust::REMEMBERED);
+        std::fs::create_dir_all(kept.join("in the way")).expect("a directory in its place");
+        let now = trust::read().expect("the clocks");
+        let mut started = synchroniser(&[], false, directory.path());
+        // A jump found, which is to be left for the next process.
+        started.jumped = false;
+        started.trusted = Some(BootMoment {
+            realtime: now.realtime - 3660 * NANOSECONDS,
+            boottime: now.boottime - 3600 * NANOSECONDS,
+        });
+        let mut journal = Vec::new();
+        started.published(false, &mut journal);
+        let written = said(&journal);
+        assert!(
+            written.contains(&format!("{} could not be written: ", kept.display())),
+            "{written}"
+        );
+        assert!(kept.join("in the way").is_dir(), "nothing taken away");
+    }
 }
