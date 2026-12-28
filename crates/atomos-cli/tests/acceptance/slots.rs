@@ -2858,11 +2858,26 @@ impl Updated {
             .expect("the record of the newer version");
         let kept = self.kept();
         kept_as_published(&self.second.join("keys"), &image, &version);
-        let signed = atomos_update::manifest::read(
-            &std::fs::read(kept.join("manifest")).expect("the manifest pushed"),
-        )
-        .expect("it reads");
-        let mut manifest = signed.manifest;
+        // Read as the machine reads it: held to the administrator who
+        // signed it, then read (REQ-SIGN-215).
+        let pushed = std::fs::read(kept.join("manifest")).expect("the manifest pushed");
+        let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let administrators = [atomos_vault::administrator::Administrator {
+            name: "the acceptance tests' administrator".to_owned(),
+            key: administrator_key().public().expect("public"),
+            created: today,
+            expires: today.days_later(1),
+        }];
+        let verifier = atomos_update::verifier::Ed25519 {
+            administrators: &administrators,
+        };
+        let apart = atomos_update::manifest::separated(&pushed).expect("held apart");
+        let vouched = atomos_update::verifier::Verifier::signer(&verifier, &apart, today)
+            .expect("the acceptance tests' administrator's");
+        let mut manifest = atomos_update::manifest::read(&vouched)
+            .expect("it reads")
+            .manifest()
+            .clone();
         manifest.version.clone_from(&version);
         manifest.root_hash = atomos_cryptography::digest::content(version.as_bytes());
         std::fs::write(

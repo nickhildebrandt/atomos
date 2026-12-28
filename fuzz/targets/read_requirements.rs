@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What an image needs of a machine's hardware, as a machine reads it from
-//! the two lines of an update's manifest before the signature over them is
-//! checked (decision 0099, §7: every parser boundary). Whatever the text
-//! is, the reader refuses it or reads requirements whose recommended level
-//! asks at least the minimum everywhere, written again as the very text
-//! they were read from -- never a crash.
+//! the two lines of an update's manifest once the signature over them held
+//! (decision 0099, REQ-SIGN-215, §7: every parser boundary). Whatever the
+//! text is, the reader refuses it or reads requirements whose recommended
+//! level asks at least the minimum everywhere, written again as the very
+//! text they were read from -- never a crash.
 //!
-//! Checksums: none.
+//! Checksums: the update manifest's signature, which the writer holds over
+//! the lines' raw bytes before it reads one; the reader behind it called
+//! directly, `read`.
 
 use atomos_hardware::requirements::read;
 

@@ -24,7 +24,9 @@ Q-410 (2026-12-13, the cryptography standard: the manifest signed by RFC
 10073's composite of ML-DSA-87 and ECDSA P-384, not OpenSSH's Ed25519;
 roadmap M4.41, M4.16; noted 2026-12-24);
 roadmap M9.84 (2026-12-27: one model of systemd-boot's order; the rename
-to `+1` taken out)
+to `+1` taken out); the coordinator's ruling of 2026-12-27 (coretech-r30 R3: the
+manifest verified, then read) and his rulings of 2026-12-28 02:47 (one
+reader, the project's side verified first too)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -348,6 +350,34 @@ to `+1` taken out)
 > out of tries is no trial" below holds for a listing where no version
 > counts none, as one `systemd-bless-boot
 > bad` leaves.
+> **Amended 2026-12-27** (verifybeforeparse; the coordinator's ruling R3
+> of coretech-r30, REQ-SIGN-215): **the manifest is verified, then
+> read.** The writer reads it whole, at most 64 KiB, and holds its lines
+> apart from its signatures by their mark alone: the signatures begin at
+> the first line that begins `signature `, which no line of a manifest
+> begins with, and are at most 4 KiB (one Ed25519 signature is about 350
+> bytes); past it they are refused unread. The administrators the image
+> lists check the signatures over the lines' raw bytes, and only bytes a
+> signature of theirs held over reach the reader of the lines -- by
+> construction, as the reader takes only what a verifier vouched for -- so
+> that no line a stranger wrote is parsed on a machine. A refusal names
+> the check that refused (the signatures' bound, their armour, the scheme,
+> the signature, the signer), never a field of the unread lines. The
+> manifest's bytes are as before: a trailer split off by its own mark, so
+> no second file and no other writer. The project reads the manifests it
+> keeps of its own publications (`atomos publish`, `atomos approve` and its
+> `--against`, `atomos brake show`) the same way and with the same reader
+> (the coordinator's ruling of 2026-12-28 02:47, REQ-SIGN-219): held to its
+> owners by every key its file names for them -- a key renewed since
+> included (Q-389) -- whatever the day, and only then read. Owners rather
+> than every administrator admitted, as only an owner publishes (decision
+> 0096); a publication kept that an owner removed since signed is said as
+> an alert, `atomos publish` signs the version anew rather than pushing it
+> again and counts against nothing (the machine counts by its own record),
+> and `atomos approve` refuses it. The writer's judgement holds the
+> signer's key to the machine's day itself, however the manifest it judges
+> was vouched for. Below, "read, its signatures checked" is in this
+> order.
 
 ## Context
 
@@ -497,6 +527,8 @@ nothing the writer does around it moves.
 The writer, in its order:
 
 1. **The manifest first**, of 64 KiB at most: read, its signatures checked
+   (*amended 2026-12-27*: its signatures split off by their mark and
+   checked over its raw bytes first, and only then its lines read, above)
    against the administrators the build listed at `/etc/atomos/administrators`
    -- those the project's file admits -- on a day their key signs on; the
    project and the machine its own, the day no later than its expiry, the
