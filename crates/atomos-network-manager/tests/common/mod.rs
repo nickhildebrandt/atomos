@@ -31,11 +31,10 @@ use std::time::{Duration, Instant};
 
 use atomos_ip_address::{Family, Prefix};
 use atomos_json::{Map, Value};
-use atomos_netlink::OperationalState;
 use atomos_netlink::ethtool::{Bit, Bitset, Card as EthtoolCard, Features};
 use atomos_netlink::route::{
     InetConfiguration, InetSetting, KernelAddress, KernelKind, KernelLink, KernelRoute, Observed,
-    ObservedRule, UNICAST,
+    ObservedRule, OperationalState, UNICAST,
 };
 use atomos_network_manager::control::INTERFACE;
 use atomos_network_manager::engine::slot::Slot;
@@ -137,20 +136,15 @@ struct Batched {
     attributes: Vec<u8>,
 }
 
-impl atomos_netlink::NetlinkSerializable for Batched {
+impl atomos_netlink::Payload for Batched {
     fn message_type(&self) -> u16 {
         self.kind
     }
 
-    fn buffer_len(&self) -> usize {
-        4 + self.attributes.len()
-    }
-
-    fn serialize(&self, buffer: &mut [u8]) {
-        buffer[0] = self.family;
-        buffer[1] = 0;
-        buffer[2..4].copy_from_slice(&self.resource.to_be_bytes());
-        buffer[4..].copy_from_slice(&self.attributes);
+    fn write(&self, bytes: &mut atomos_netlink::Buffer) {
+        bytes.extend_from_slice(&[self.family, 0]);
+        bytes.extend_from_slice(&self.resource.to_be_bytes());
+        bytes.extend_from_slice(&self.attributes);
     }
 }
 
@@ -191,8 +185,7 @@ pub(crate) fn guarded_kernel() -> Rtnetlink {
     reason = "its tests load a table into nftables as nft does, a netlink batch (ci/raw-datagram-senders.tsv)"
 )]
 pub(crate) fn table(family: u8, named: &str, dormant: bool) {
-    use atomos_netlink::{Heard, Requests};
-    use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE};
+    use atomos_netlink::{Heard, Requests, flags};
     const SUBSYSTEM: u16 = 10;
     let socket = atomos_syscall::net::netlink::socket(
         atomos_syscall::net::netlink::NETFILTER,
@@ -213,17 +206,17 @@ pub(crate) fn table(family: u8, named: &str, dormant: bool) {
         resource: SUBSYSTEM,
         attributes: Vec::new(),
     };
-    let begin = requests.framed(batch(0x10), 0);
+    let begin = requests.framed(&batch(0x10), 0);
     let table = requests.framed(
-        Batched {
+        &Batched {
             kind: SUBSYSTEM << 8,
             family,
             resource: 0,
-            attributes: said.bytes().expect("written"),
+            attributes: said.bytes().expect("written").into_vec(),
         },
-        NLM_F_CREATE | NLM_F_ACK,
+        flags::CREATE | flags::ACKNOWLEDGE,
     );
-    let end = requests.framed(batch(0x11), 0);
+    let end = requests.framed(&batch(0x11), 0);
     let datagram = [begin.bytes(), table.bytes(), end.bytes()].concat();
     atomos_syscall::net::sendto(&socket, &datagram, &kernel).expect("sent");
     let mut answer = table.answer();
@@ -342,6 +335,9 @@ impl Fake {
             multicast: name != "lo",
             inet: Some(made_configuration()),
             port: None,
+            address: None,
+            permanent_address: None,
+            bond_address: None,
         });
         index
     }
