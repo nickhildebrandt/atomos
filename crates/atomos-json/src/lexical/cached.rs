@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/lexical/cached.rs` by Alexander Huszagh, who
-// condensed it from his rust-lexical for serde_json, under the MIT or
-// Apache-2.0 licence; adopted and changed for atomos as roadmap M3.104
-// records.
 
+//! Follows `serde_json`: `src/lexical/cached.rs`; changed for atomos in names
+//! and format.
+//!
 //! Cached powers trait for extended-precision floats.
 
 use super::cached_float80;

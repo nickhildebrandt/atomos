@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `reader.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the reads without indexing and the code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/reader.rs`; the reads without
+//! indexing and the code base's names are atomos's own.
+//!
 //! A reader of bytes, big-endian integers and bit fields, most significant
 //! bit first, as T.88 writes its segments and its Huffman-coded data.
 

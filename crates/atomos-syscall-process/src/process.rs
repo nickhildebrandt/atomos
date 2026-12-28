@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `process` by Dan Gohman and the
-// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/process/syscalls.rs`,
+//! `src/backend/libc/process/wait.rs`, `src/pid.rs`, `src/process/kill.rs`,
+//! `src/process/prctl.rs`, `src/process/umask.rs`, `src/process/wait.rs`,
+//! `src/signal.rs`; the signals noted, `wait4`, `close_range` and
+//! `kill_every_process` are atomos's own.
+//!
 //! A process's own: its ID, the signals it sends and notes, the children
 //! and the process groups it ends and waits for, the orphans it takes in,
 //! the parent whose end it hears, and its mask of permissions.

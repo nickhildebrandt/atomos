@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/rsa.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! RSA keys (`RSA`): a modulus, the product of two large primes, and a
 //! public exponent, and for a private key the private exponent and the
 //! primes; what an RSA signature is made and verified with.
@@ -27,7 +26,7 @@ use crate::{cvt, cvt_p};
 pub struct Padding(c_int);
 
 impl Padding {
-    /// PKCS #1 v1.5 (RFC 8017, section 8.2), the padding of an OpenPGP RSA
+    /// PKCS 1 v1.5 (RFC 8017, section 8.2), the padding of an OpenPGP RSA
     /// signature.
     pub const PKCS1: Padding = Padding(ffi::RSA_PKCS1_PADDING);
 

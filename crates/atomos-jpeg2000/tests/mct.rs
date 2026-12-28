@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/mct.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the names as sentences and the trace lines are
-// atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/mct.rs`; the names as
+//! sentences and the trace lines are atomos's own.
+//!
 //! The multiple component transforms of T.800 Annex G, each stream
 //! against upstream's reference picture: the reversible one over three,
 //! four and five components and signed ones, ignored for one component,

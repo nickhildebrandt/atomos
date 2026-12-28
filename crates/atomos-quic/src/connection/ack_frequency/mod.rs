@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/ack_frequency.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/ack_frequency.rs`; the sequence
+//! number saturating at `VarInt::MAX` in place of an assertion.
+//!
 //! The acknowledgement frequency extension (draft-ietf-quic-ack-frequency):
 //! the ACK delay this end asks of the peer in `ACK_FREQUENCY` frames, and the
 //! one the peer asks of this end.

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The options follow rustix 1.1.6's `net::sockopt` by Dan Gohman and the
-// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/net/sockopt.rs`, `src/net/sockopt.rs`,
+//! `src/net/types.rs`; `SO_BINDTODEVICE`, `SO_TIMESTAMPNS`, `SO_PEERGROUPS`,
+//! `SO_PEERPIDFD` and `UDP_GRO` are atomos's own.
+//!
 //! A socket's options, socket(7), ip(7) and ipv6(7): each read or set by a
 //! function of its own, with its value's own type.
 

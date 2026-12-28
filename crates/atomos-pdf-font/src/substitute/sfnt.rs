@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The facts of a face read from its file without the rest of the file.
 //!
 //! Choosing a substitute needs a face's names, its style and which
