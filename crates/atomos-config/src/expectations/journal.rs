@@ -298,8 +298,15 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
 
 /// What journald writes now goes to the kept journal (Q-287): a line of this
 /// boot's, said and synced, found there. A pool filled once left journald
-/// writing nowhere for the rest of the boot. Broken by telling journald to
-/// write to memory, mended by moving it back.
+/// writing nowhere for the rest of the boot. The line is waited for in the
+/// journal journald writes now, whichever it is -- it reads the line from
+/// its writer's stream after the writer has gone on ([`super::reading::LATE`])
+/// -- and then read once in the kept journal, where it is as soon as it is
+/// anywhere if journald writes there: a line that went to memory fails the
+/// claim as soon as it is read there, never after the whole wait for a line
+/// that cannot come (the flagship's breaking run of 2026-12-26 waited 29.4 s
+/// for it; roadmap M0.549). Broken by telling journald to write to memory,
+/// mended by moving it back.
 fn boot_kept(origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
@@ -315,14 +322,20 @@ fn boot_kept(origin: Origin) -> Expectation {
                 "-c".to_owned(),
                 format!(
                     "mark=\"kept $(cat /proc/sys/kernel/random/uuid)\"; \
-                     echo \"$mark\" | systemd-cat -t atomos-claim && journalctl --sync && {}",
+                     echo \"$mark\" | systemd-cat -t atomos-claim && journalctl --sync && {} && \
+                     {}",
+                    super::reading::says_line(
+                        "--boot --quiet --output=cat --identifier=atomos-claim",
+                        "\"$mark\"",
+                        super::reading::LATE
+                    ),
                     super::reading::says_line(
                         &format!(
                             "--directory={} --boot --quiet --output=cat --identifier=atomos-claim",
                             quoted(DIRECTORY)
                         ),
                         "\"$mark\"",
-                        super::reading::LATE
+                        0
                     )
                 ),
             ],

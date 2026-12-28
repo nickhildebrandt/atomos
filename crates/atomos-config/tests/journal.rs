@@ -331,12 +331,20 @@ fn the_retention_is_broken_by_journald_told_to_keep_the_days_itself() {
     }
 }
 
+/// Verifies: REQ-TEST-879. Technique: partition. Oracle: journalctl(1)'s
+/// `--directory`, which reads that directory's journal alone, and its
+/// default, every journal root may read.
 #[test]
 fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
     // Q-287: a line of this boot's, said and synced, read back from the
     // journal on the pool -- not from the one in memory journald falls back
     // to when the pool has no room. Broken by telling journald to write to
-    // memory, mended by moving it back.
+    // memory, mended by moving it back. The line is waited for in whichever
+    // journal journald writes, and then read once in the kept one, so that a
+    // line gone to memory fails at once rather than after the whole wait
+    // (29.4 s in the flagship's breaking run of 2026-12-26). Partitions: kept
+    // on the pool; written to memory. The claim's own script with journald's
+    // sync and the daemon's reads stood in for, each read recorded.
     use atomos_config::expectations::Breaker;
     let pooled = journal_claims(WITH_A_POOL);
     let kept = claim(&pooled, "journal:boot_kept");
@@ -357,17 +365,21 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
         let at = temporary.path();
-        // journald's sync, and the daemon's wait for the line in the
-        // journal on the pool: there where it is kept there.
+        // journald's sync, the daemon's wait for the line in any journal
+        // -- where it is once said -- and its one read of the journal on
+        // the pool: there where it is kept there.
         for (tool, script) in [
             ("systemd-cat", "cat >> \"$SAID\""),
             ("journalctl", "[ \"$*\" = --sync ]"),
             (
                 "atomos-testd",
-                "[ \"$1 $2 $3 $4\" = 'journal-says --within 30 --line' ] || exit 2; line=$5; \
-                 shift 5; [ \"$*\" = '-- --directory=/var/log/journal --boot --quiet \
-                 --output=cat --identifier=atomos-claim' ] || exit 2; \
-                 [ -n \"$KEPT\" ] && grep -qxF \"$line\" \"$SAID\"",
+                "case \"$1 $2 $3 $4\" in 'journal-says --within 30 --line') where=anywhere ;; \
+                 'journal-says --within 0 --line') where=kept ;; *) exit 2 ;; esac; line=$5; \
+                 shift 5; echo \"$where\" >> \"$ASKED\"; case \"$where $*\" in \
+                 'anywhere -- --boot --quiet --output=cat --identifier=atomos-claim') ;; \
+                 'kept -- --directory=/var/log/journal --boot --quiet --output=cat \
+                 --identifier=atomos-claim') [ -n \"$KEPT\" ] || exit 1 ;; *) exit 2 ;; esac; \
+                 grep -qxF \"$line\" \"$SAID\"",
             ),
         ] {
             atomos_testkit::executable::write(
@@ -377,7 +389,7 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
             );
         }
         let testd = at.join("atomos-testd").display().to_string();
-        atomos_testkit::run::command(&argv[0])
+        let held = atomos_testkit::run::command(&argv[0])
             .args(
                 argv[1..]
                     .iter()
@@ -386,12 +398,16 @@ fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
             .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
             .env("SAID", at.join("said"))
             .env("KEPT", if kept_on_the_pool { "1" } else { "" })
+            .env("ASKED", at.join("asked"))
             .status()
             .expect("sh runs")
-            .success()
+            .success();
+        let asked = std::fs::read_to_string(at.join("asked")).expect("what was asked");
+        (held, asked)
     };
-    assert!(holds(true));
-    assert!(!holds(false));
+    let asked = "anywhere\nkept\n".to_owned();
+    assert_eq!(holds(true), (true, asked.clone()));
+    assert_eq!(holds(false), (false, asked));
     // A machine without a pool keeps nothing to claim it of.
     assert!(
         journal_claims("")

@@ -104,7 +104,7 @@ entered by the block that adds it.
 | [0083](../decisions/0083-the-incident-assistant.md) | - | in force | REQ-FIREWALL-172, REQ-FIREWALL-173, REQ-VAULT-154, REQ-VAULT-189; owed: OBSERVE, FLEET |
 | [0084](../decisions/0084-the-continuity-model.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0127](../decisions/0127-volumes-replicated-by-atomos.md) | REQ-MIGRATIONS-64; owed: CLUSTER, BACKUP, CONFIG |
 | [0085](../decisions/0085-atomos-as-a-switch.md) | amended 2026-12-20 | in force | REQ-FIREWALL-150, REQ-FIREWALL-151, REQ-NET-11, REQ-NET-809; owed: NET, IDENTITY |
-| [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | amended 2026-12-25 | in force | REQ-FIREWALL-87, REQ-FIREWALL-98, REQ-FIREWALL-124, REQ-FIREWALL-126, REQ-FIREWALL-127, REQ-FIREWALL-128, REQ-FIREWALL-129, REQ-FIREWALL-130, REQ-FIREWALL-131, REQ-FIREWALL-132, REQ-FIREWALL-133, REQ-FIREWALL-134, REQ-FIREWALL-135, REQ-FIREWALL-136, REQ-FIREWALL-137, REQ-FIREWALL-138, REQ-FIREWALL-139, REQ-FIREWALL-140, REQ-FIREWALL-141, REQ-FIREWALL-142, REQ-FIREWALL-143, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-146, REQ-FIREWALL-147, REQ-FIREWALL-148, REQ-FIREWALL-149, REQ-FIREWALL-150, REQ-FIREWALL-152, REQ-FIREWALL-214, REQ-SYSCALL-105, REQ-TEST-869; owed: NET |
+| [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | amended 2026-12-25 | in force | REQ-FIREWALL-87, REQ-FIREWALL-98, REQ-FIREWALL-124, REQ-FIREWALL-126, REQ-FIREWALL-127, REQ-FIREWALL-128, REQ-FIREWALL-129, REQ-FIREWALL-130, REQ-FIREWALL-131, REQ-FIREWALL-132, REQ-FIREWALL-133, REQ-FIREWALL-134, REQ-FIREWALL-135, REQ-FIREWALL-136, REQ-FIREWALL-137, REQ-FIREWALL-138, REQ-FIREWALL-139, REQ-FIREWALL-140, REQ-FIREWALL-141, REQ-FIREWALL-142, REQ-FIREWALL-143, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-146, REQ-FIREWALL-147, REQ-FIREWALL-148, REQ-FIREWALL-149, REQ-FIREWALL-150, REQ-FIREWALL-152, REQ-FIREWALL-214, REQ-SYSCALL-105, REQ-TEST-869, REQ-TEST-877, REQ-TEST-878; owed: NET |
 | [0087](../decisions/0087-the-documentation-explains-the-principles.md) | amended 2026-12-21 | in force | owed: DOCS |
 | [0088](../decisions/0088-the-norms-atomos-follows.md) | amended 2026-12-20 | in force | REQ-COMPLIANCE-1, REQ-COMPLIANCE-5, REQ-COMPLIANCE-6, REQ-COMPLIANCE-9, REQ-COMPLIANCE-11, REQ-COMPLIANCE-12; owed: SEC, DOCS |
 | [0089](../decisions/0089-dns-threat-feeds.md) | amended 2026-12-20 | in force in part; superseded in part by Q-569, Q-496, [0160](../decisions/0160-three-retention-classes.md) | REQ-FIREWALL-121, REQ-TESTIMAGE-4, REQ-UNBOUND-5, REQ-UNBOUND-6; owed: NET |
@@ -483,7 +483,7 @@ entered by the block that adds it.
 | Q-227 | - | in force | none: process, how decision records are kept |
 | Q-228 | - | in force | none: repository layout, nothing to build |
 | Q-229 | amended 2026-12-22 | in force | REQ-BOOT-36, REQ-LOGIN-132; owed: MODULE, DESKTOP |
-| Q-230 | - | in force | REQ-CI-48, REQ-CI-556, REQ-CI-557, REQ-TESTIMAGE-2; owed: MODULE |
+| Q-230 | - | in force | REQ-CI-48, REQ-CI-556, REQ-CI-557, REQ-TEST-876, REQ-TESTIMAGE-2; owed: MODULE |
 | Q-231 | - | in force | owed: MODULE |
 | Q-232 | amended 2026-12-20 | superseded by Q-314 | REQ-PERM-146; owed: MODULE |
 | Q-233 | - | in force | REQ-FIREWALL-24, REQ-FIREWALL-25 |
@@ -540,7 +540,7 @@ entered by the block that adds it.
 | Q-284 | - | superseded by Q-400 | REQ-SIGN-141; owed: BUILD |
 | Q-285 | - | in force | none: deferred to the builder's re-check, no requirement stated |
 | Q-286 | - | in force | REQ-CI-392, REQ-CI-629, REQ-CI-777, REQ-CI-780; owed: TEST |
-| Q-287 | - | in force | REQ-VAULT-274; owed: STORAGE, OBSERVE |
+| Q-287 | - | in force | REQ-TEST-879, REQ-VAULT-274; owed: STORAGE, OBSERVE |
 | Q-288 | - | in force | REQ-CI-490; owed: TEST |
 | Q-289 | amended by Q-505 | in force | REQ-UPDATE-147; owed: IMAGE, INSTALL |
 | Q-290 | - | superseded by Q-370 | owed: STORAGE, INSTALL |
