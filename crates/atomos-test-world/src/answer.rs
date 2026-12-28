@@ -108,6 +108,56 @@ impl Takes {
     }
 }
 
+/// What the daemon watches an attack's attacker for while its claim is
+/// asked (decision 0152, amended 2026-12-27): the first sight of the
+/// attacker outside the reach of the bound the claim holds it to, read where
+/// the claim's own judge reads the bound -- in a group beneath none of the
+/// workload's bounds, or the workload holding more tasks than its
+/// configuration bounds it to -- while the workload counted none of its
+/// bounds met. The kernel enforces each bound beneath the workload, so that
+/// an attacker the bound holds is never seen outside it; the daemon then
+/// ends the claim's script by its `TERM`, and the claim fails saying what
+/// was seen, where its judge would have waited for an attacker that stood
+/// still or ran out of its time. A bound never laid is out of its sight: an
+/// attacker beneath a workload with no `MemoryMax=` is within the reach of
+/// none, and `layers:workload_bounded` finds that one by reading the bound
+/// laid. The claims file's second field of an [`ATTACK`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Overrun {
+    /// Nothing: an attack with no bound whose reach is seen left -- a flood
+    /// whose claim is the base's lines arriving, a kill, a pool filled --
+    /// judged by its claim's script alone.
+    Unwatched,
+    /// The attacker's units in groups outside the workload's slice, holding
+    /// a process: the workload's bounds count what is charged beneath it
+    /// alone, so that none of them holds an attacker there.
+    Slice,
+    /// The workload holding more tasks than the bound its configuration
+    /// lays over its slice for the boot, its slice having refused none.
+    Tasks,
+}
+
+impl Overrun {
+    /// Every one there is.
+    pub const ALL: [Self; 3] = [Self::Unwatched, Self::Slice, Self::Tasks];
+
+    /// The word the claims file writes it in.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Unwatched => "unwatched",
+            Self::Slice => "slice",
+            Self::Tasks => "tasks",
+        }
+    }
+
+    /// The one `word` names, where it names one.
+    #[must_use]
+    pub fn read(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|overrun| overrun.word() == word)
+    }
+}
+
 /// Why the daemon says an attack is asked elsewhere: the round that asks it
 /// is a start's attack round, which this start or this round on the
 /// daemon's line does not ask -- never where it held or failed, so that a
@@ -636,7 +686,29 @@ impl Answer {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Answer, DIGEST, Key, SHOWN, Said, Speaker, Takes, Verdict};
+    use super::{Answer, DIGEST, Key, Overrun, SHOWN, Said, Speaker, Takes, Verdict};
+
+    /// Verifies: REQ-BOOT-222. Technique: partition. Oracle: specification.
+    #[test]
+    fn what_an_attack_is_watched_for_reads_back_from_its_word_and_from_no_other() {
+        // Requirement: decision 0152, amended 2026-12-27 -- an attack says
+        // what its attacker is watched for in one word the claims file
+        // writes. Technique: round trip over every value, and equivalence
+        // partitioning of the words read: each one's own, its case changed,
+        // empty, another field's. Oracle: the specification's words,
+        // docs/boot/testd.md.
+        assert_eq!(
+            Overrun::ALL.map(Overrun::word),
+            ["unwatched", "slice", "tasks"],
+            "the specification's words"
+        );
+        for overrun in Overrun::ALL {
+            assert_eq!(Overrun::read(overrun.word()), Some(overrun));
+        }
+        for word in ["Slice", "", "workload", "attack"] {
+            assert_eq!(Overrun::read(word), None, "{word:?}");
+        }
+    }
 
     #[test]
     fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {

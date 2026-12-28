@@ -266,7 +266,11 @@ impl Machine {
     /// is-system-running --wait`, whose start-up holds this daemon's own
     /// unit, which waits for it in turn.
     fn settled(&self, sessions: &[(&str, (u32, u32))]) -> Result<String, String> {
-        let default = crate::answer::ran_once(&[&self.systemctl, "get-default"], PATIENCE)?;
+        let default = crate::answer::ran_once(
+            &[&self.systemctl, "get-default"],
+            PATIENCE,
+            &mut crate::answer::unwatched,
+        )?;
         if !default.worked {
             return Err(format!(
                 "systemctl get-default failed: {}",
@@ -279,6 +283,7 @@ impl Machine {
             let state = crate::answer::ran_once(
                 &[&self.systemctl, "show", "--property=ActiveState", &target],
                 PATIENCE,
+                &mut crate::answer::unwatched,
             )?;
             let waiting = if state.printed.trim() == "ActiveState=active" {
                 match sessions
@@ -307,6 +312,7 @@ impl Machine {
         let manager = crate::answer::ran_once(
             &[&self.systemctl, "show", &format!("--property={BOOT}")],
             PATIENCE,
+            &mut crate::answer::unwatched,
         )?;
         let mut asked = vec![
             self.systemctl.as_str(),
@@ -314,7 +320,7 @@ impl Machine {
             "--property=Id,ActiveEnterTimestampMonotonic",
         ];
         asked.extend(TARGETS);
-        let targets = crate::answer::ran_once(&asked, PATIENCE)?;
+        let targets = crate::answer::ran_once(&asked, PATIENCE, &mut crate::answer::unwatched)?;
         if !(manager.worked && targets.worked) {
             return Err(format!(
                 "systemctl show failed: {}{}",
@@ -459,7 +465,7 @@ impl Machine {
         let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
         let asked = self.as_the_person(account, &words);
         let argv: Vec<&str> = asked.iter().map(String::as_str).collect();
-        crate::answer::ran_once(&argv, PATIENCE)
+        crate::answer::ran_once(&argv, PATIENCE, &mut crate::answer::unwatched)
     }
 
     /// Whether the graphical session of `person`, of `account`, is up: its
@@ -624,13 +630,18 @@ fn started(program: &[String], round: u32, machine: &Machine) -> Result<String, 
 /// where it is not: `not stopped:` and what the manager said, `still` and
 /// the state it is in, or why its state could not be read.
 fn stopped(unit: &str, machine: &Machine) -> Result<(), String> {
-    let stop = crate::answer::ran_once(&[&machine.systemctl, "stop", unit], PATIENCE)?;
+    let stop = crate::answer::ran_once(
+        &[&machine.systemctl, "stop", unit],
+        PATIENCE,
+        &mut crate::answer::unwatched,
+    )?;
     if !stop.worked {
         return Err(format!("not stopped: {}", stop.said));
     }
     let state = crate::answer::ran_once(
         &[&machine.systemctl, "show", "--property=ActiveState", unit],
         PATIENCE,
+        &mut crate::answer::unwatched,
     )?;
     match (state.worked, state.printed.trim()) {
         (true, "ActiveState=inactive" | "ActiveState=failed") => Ok(()),

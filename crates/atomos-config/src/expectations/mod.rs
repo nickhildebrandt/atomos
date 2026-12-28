@@ -73,7 +73,7 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
-use atomos_test_world::answer::Takes;
+use atomos_test_world::answer::{Overrun, Takes};
 
 use self::unit_files::{AddedUnit, DropIn, Section};
 use crate::schema::Config;
@@ -383,6 +383,9 @@ pub enum Check {
         /// What it takes besides: on a member of a site's cluster, this
         /// server's voter, as k3s is the workload's (decision 0148).
         takes: Takes,
+        /// What the test daemon watches its attacker for while it is asked,
+        /// to end it at its first sight of it outside its bound's reach.
+        overrun: Overrun,
         /// Argument vector, without a shell.
         argv: Vec<String>,
     },

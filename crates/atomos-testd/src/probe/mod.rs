@@ -1722,6 +1722,7 @@ mod tests {
                 crate::answer::ran_once(
                     &["printf", "%s", printed],
                     atomos_testkit::timeout::Timeout::Start.duration(),
+                    &mut crate::answer::unwatched,
                 )
             };
             let answer = prober.browsed(
