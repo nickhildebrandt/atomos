@@ -88,7 +88,8 @@ impl Transcript {
     /// What a broker of no socket writes back for the client's bytes,
     /// handed in at once: the bus's half, made again.
     pub(crate) fn replayed(&self) -> Vec<u8> {
-        let mut broker = Broker::new(self.options(), atomos_bus::program::descriptor_limit());
+        // A broker of no socket: the number the product runs with.
+        let mut broker = Broker::new(self.options(), atomos_bus::program::DESCRIPTORS);
         let peer = broker
             .connect(Credentials {
                 uid: self.uid,

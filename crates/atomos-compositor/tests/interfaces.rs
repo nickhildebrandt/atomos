@@ -950,6 +950,9 @@ fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
         own_uid: own_uid(),
         own_pid: std::process::id(),
     };
+    // The bus admits its connections by this process's limit of open
+    // descriptors: room for a connection's whole read first.
+    atomos_testkit::descriptors::room_for(atomos_bus::broker::CONNECTION_DESCRIPTORS);
     let (stop, stopped) = UnixStream::pair().expect("a pair");
     let serving = std::thread::spawn(move || {
         let mut bus = atomos_bus::event_loop::EventLoop::new(

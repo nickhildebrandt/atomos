@@ -388,6 +388,9 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
     // older connection -- first in the loop's order -- then asks for the
     // name: the loop, going on, finds both in one round, and the close is
     // to come first, as it did in time.
+    // The bus admits its connections by this process's limit of open
+    // descriptors: room for a connection's whole read first.
+    atomos_testkit::descriptors::room_for(atomos_bus::broker::CONNECTION_DESCRIPTORS);
     let (directory, listener) = listening("bus");
     // Not blocking, as the broker's loop takes it from its launcher.
     listener.set_nonblocking(true).expect("not blocking");

@@ -2495,6 +2495,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/dbus_daemon.rs | minor | CONTRIBUTING §7 | `dbus-daemon`, the reader a shipped bus policy is held on until atomos's broker reads it |
+| crates/atomos-testkit/src/descriptors.rs | minor | CONTRIBUTING §7 | room for a test's open descriptors: the soft limit raised to the hard one, whatever limit the test was started with |
 | crates/atomos-testkit/src/disks.rs | minor | CONTRIBUTING §7 | a disk of the machine a test runs on, which a test is refused to write |
 | crates/atomos-testkit/src/dyndns2.rs | minor | CONTRIBUTING §7 | a dyndns2 provider a test stands up, under an authority of its own |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |

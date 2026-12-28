@@ -325,6 +325,10 @@ impl Bus {
             .set_nonblocking(true)
             .expect("the bus's socket, not blocking");
         let listener = OwnedFd::from(listener);
+        // The bus admits its connections by this process's limit of open
+        // descriptors, which its caller started it with: room for a
+        // connection's whole read first.
+        crate::descriptors::room_for(atomos_bus::broker::CONNECTION_DESCRIPTORS);
         let (stop, stopped) = UnixStream::pair().expect("a pair of sockets");
         let (said, endings) = mpsc::channel();
         let (done, ended) = mpsc::channel();
