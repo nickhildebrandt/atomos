@@ -73,7 +73,7 @@
 use std::time::{Duration, SystemTime};
 
 use atomos_archive::tar::Kind;
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, Xz, decode};
+use atomos_archive_decoder::{Bounds, Encoding, PRESET_MEMORY, decode};
 use atomos_archive_read::tar::Reader;
 use atomos_recipe::source::{Authentication, Pin, Signed, Source, Tag};
 use atomos_recipe::value::{Moment, Sha256};
@@ -516,16 +516,12 @@ fn decompressed(file: &[u8], url: &str, largest: u64) -> Result<Vec<u8>, Unverif
         expanded_bytes: largest,
         memory_bytes: PRESET_MEMORY,
     };
-    let decoded = if file.starts_with(b"\xfd7zXZ\x00") {
-        decode(Xz, file, bounds)
-    } else if file.starts_with(b"\x1f\x8b") {
-        decode(Gzip, file, bounds)
-    } else {
+    let Some(encoding @ (Encoding::Xz | Encoding::Gzip)) = Encoding::of(file) else {
         return Err(disagrees(
             "it is read decompressed, and is neither xz nor gzip".to_owned(),
         ));
     };
-    let out = match decoded {
+    let out = match decode(encoding, file, bounds) {
         Ok(out) => out,
         Err(atomos_archive_decoder::Error::Expanded { .. }) => {
             return Err(disagrees(format!(
@@ -651,6 +647,8 @@ mod tests {
     use std::io::Write as _;
     use std::time::SystemTime;
 
+    use atomos_archive_encoder::{Encoder, Encoding};
+
     use super::{LARGEST_EVIDENCE, Unverified, decompressed, listed};
     use crate::openpgp::Keyring;
 
@@ -739,7 +737,7 @@ mod tests {
     /// (a broken stream behind a good magic). Oracle: the bound itself.
     #[test]
     fn a_release_that_does_not_decompress_or_past_its_bound_disagrees() {
-        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        let mut encoder = Encoder::new(Encoding::Gzip(9), Vec::new()).expect("an encoder");
         encoder.write_all(&[0; 100]).expect("written");
         let gzip = encoder.finish().expect("compressed");
         assert_eq!(

@@ -26,11 +26,13 @@ version = "44.8"
 # record a ZIP entry is copied by as it is stored (`zip::Stored`, no read
 # methods).
 atomos-archive = { workspace = true }
-# The compressions the engine writes, encoded by Debian's libraries
-# (decision 0039) through an encoder of the crate's own: the engine depends
+# The compressions the engine writes, encoded by the libraries atomos links
+# (decision 0039 as amended by decision 0300: libbz2.so.1.0 built from
+# libbz2-rs, libz.so.1 from zlib-rs, liblzma, libzstd) through the one
+# encoder: the engine depends
 # on no compression's crate, so that it names no decoder (decision 0114 as
 # amended 2026-12-20).
-atomos-archive-encoder = { workspace = true }
+atomos-archive-encoder = { features = ["bzip2", "deflate", "xz", "zstd"], workspace = true }
 # The launcher the archive reader is started by, a helper confined before
 # it reads a byte (decision 0139).
 atomos-confinement = { workspace = true }

@@ -293,6 +293,7 @@ mod tests {
     use std::os::fd::OwnedFd;
 
     use atomos_archive::tar::{Format as TarFormat, Header, Writer};
+    use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_manager_model::protocol::{Answer, MAXIMUM_MESSAGE, Mode, Request};
     use atomos_syscall::net::{
         AddressFamily, RecvFlags, SendFlags, SocketType, recv, sendmsg, socketpair,
@@ -374,7 +375,7 @@ mod tests {
     fn zeros() -> (std::fs::File, u64, u64) {
         let zeros = 5 * DECODED_EVERY;
         let mut tar = Writer::new(
-            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()),
+            Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder"),
             TarFormat::Pax,
         );
         tar.put(

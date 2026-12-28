@@ -41,7 +41,10 @@ atomos-archive = { workspace = true }
 # A Wayland release's tarball, xz- or gzip-compressed as freedesktop.org
 # publishes it, and a screen's reference picture, decoded by the one
 # bounded decoder (roadmap M4.80).
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate", "xz"], workspace = true }
+# The website's gzip and Brotli copy of each text file (decision 0237): by
+# the one encoder, which decodes nothing (C-FORMATS-1).
+atomos-archive-encoder = { features = ["brotli", "deflate"], workspace = true }
 # A Wayland release's tarball, its XML read out of it (roadmap M22.74).
 atomos-archive-read = { workspace = true }
 # The grammar of the command line, which the manual's command reference is
@@ -136,13 +139,7 @@ atomos-wayland-scanner = { workspace = true }
 # A page's front matter and the terminology, YAML as every file of the
 # project is (decision 0070), read by the project's reader (decision 0126).
 atomos-yaml = { workspace = true }
-# The website's Brotli copy of each text file, beside its gzip one
-# (decision 0237).
-brotli = { workspace = true }
 clap = { features = ["derive"], workspace = true }
-# The site's files compressed by gzip beside them, a copy the same at
-# every build, which a browser that takes gzip loads.
-flate2 = { workspace = true }
 # The digest a laid-out environment is named by, written in hexadecimal.
 hex = { workspace = true }
 # The built manual's links and anchors, read by the HTML tokenizer mdBook
@@ -165,6 +162,8 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The website's Brotli copies read back by the one decoder.
+atomos-archive-decoder = { features = ["brotli"], workspace = true }
 # The packages laid out by the program as a person runs it, served on the
 # loopback.
 atomos-testkit = { workspace = true }

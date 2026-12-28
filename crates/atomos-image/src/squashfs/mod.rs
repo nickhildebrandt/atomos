@@ -38,6 +38,7 @@ mod inode;
 pub mod metadata;
 
 use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_encoder::{zstd_frame, zstd_version};
 
 pub use directory::Unnameable;
 pub use tables::{Attribute, Undescribable};
@@ -153,18 +154,13 @@ impl Default for Zstd {
 /// this one would have written differently (§13).
 impl std::fmt::Display for Zstd {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "zstd {} at level {}",
-            zstd::zstd_safe::version_string(),
-            self.level
-        )
+        write!(formatter, "zstd {} at level {}", zstd_version(), self.level)
     }
 }
 
 impl Compressor for Zstd {
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed> {
-        zstd::bulk::compress(data, self.level).map_err(|why| Uncompressed { why })
+        zstd_frame(self.level, data).map_err(|why| Uncompressed { why })
     }
 
     fn id(&self) -> u16 {

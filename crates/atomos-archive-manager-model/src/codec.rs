@@ -13,7 +13,7 @@
 
 use std::io::{self, Write};
 
-use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_encoder::{Encoder, Encoding, Xz};
 
 use crate::format::Compression;
 
@@ -80,7 +80,7 @@ pub(crate) fn encoder<W: Write>(
         Compression::None => Encoding::Plain,
         Compression::Gzip => Encoding::Gzip(level.deflate()),
         Compression::Bzip2 => Encoding::Bzip2(level.deflate()),
-        Compression::Xz => Encoding::Xz(level.xz()),
+        Compression::Xz => Encoding::Xz(Xz::preset(level.xz())),
         Compression::Lzma => Encoding::Lzma(level.xz()),
         Compression::Zstd => Encoding::Zstd(level.zstd()),
     };

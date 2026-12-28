@@ -31,9 +31,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-accounts | yes | yes | yes | yes |
 | atomos-acme | yes | yes | yes | yes |
 | atomos-archive | yes | yes | yes | yes |
-| atomos-archive-decoder | yes | yes | yes | yes |
+| atomos-archive-decoder | yes | no -- every format held through the decoder's public interface by its unit tests, each built with the families it reads, so that a family's own tests run with its feature and the formats left off are refused; and every reader of a compressed stream by its own integration tests | yes | yes |
 | atomos-archive-read | yes | yes | yes | yes |
-| atomos-archive-encoder | yes | no -- one type over its libraries' encoders, each stream held decoded by its unit test, and every archive the engine writes in each compression by the Archive Manager's integration tests | no -- the streams it writes are its libraries', whose round trips the Archive Manager's property tests hold | no -- it reads nothing |
+| atomos-archive-encoder | yes | no -- one type over its libraries' encoders, each stream held byte for byte to its library's own and decoded by the one decoder in its unit tests, and every archive the engine writes in each compression by the Archive Manager's integration tests | yes | no -- it reads nothing |
 | atomos-archive-manager | yes | yes | no -- an archive's bytes are atomos-archive-read's and the reader's to read, held by their property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-archive-manager-model |
 | atomos-archive-manager-model | yes | yes | yes | yes |
 | atomos-archive-reader | yes | yes | yes | yes |

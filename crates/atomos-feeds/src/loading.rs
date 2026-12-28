@@ -772,6 +772,8 @@ mod tests {
     use std::path::PathBuf;
     use std::rc::Rc;
 
+    use atomos_archive_encoder::{Encoder, Encoding};
+
     use super::{Loaded, MOST, Source, metrics};
     use crate::feed::Feed;
     use crate::kept::{self, Kept};
@@ -879,8 +881,7 @@ mod tests {
 
         /// `table` as the image's floor, made at `made`.
         fn lay_floor(&self, table: &str, made: u64) {
-            let mut packing =
-                flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+            let mut packing = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
             packing.write_all(table.as_bytes()).expect("packed");
             std::fs::write(
                 kept::packed_file(&self.floor(), Feed::Countries),

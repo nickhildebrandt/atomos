@@ -2003,7 +2003,8 @@ mod tests {
             // unpacks to read to SMALL before the selection, and whole after
             // it.
             _ => {
-                let packed = zstd::bulk::compress(&sized(LARGEST), 0).expect("compressed");
+                let packed =
+                    atomos_archive_encoder::zstd_frame(0, &sized(LARGEST)).expect("compressed");
                 let packed = data(bytes, ZSTD, &packed);
                 (SMALL + packed.len() as u64 + LARGEST, packed)
             }

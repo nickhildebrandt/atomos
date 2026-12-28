@@ -24,7 +24,7 @@ kind = "own"
 # MET's answer accepted packed with gzip, unpacked by the one bounded
 # decoder (roadmap M4.80), Debian's zlib (decision 0039), as atomos-feeds
 # unpacks DB-IP's.
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # Its interface, de.ts13.atomos.Forecasts -- the description, a forecast
@@ -74,6 +74,9 @@ serde = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An answer packed with gzip, as MET packs it, by the one encoder
+# (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The TLS server of the publisher that answers every fetch at once, so that
 # the service's memory is measured at its worst.
 atomos-cryptography = { workspace = true }
@@ -83,8 +86,6 @@ atomos-http = { workspace = true }
 # What the program is linked against, how long a test waits, the publisher
 # MET is stood for by, and the loopback server a test's MET is.
 atomos-testkit = { workspace = true }
-# An answer packed with gzip, as MET packs it.
-flate2 = { workspace = true }
 # Its readers and the cell held to any input (§7); the afl targets are
 # fuzz/targets/read_forecasts_*.rs.
 proptest = { workspace = true }

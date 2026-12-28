@@ -136,6 +136,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_output::StepOutcome;
 use atomos_output::timeline::{Timed, Timeline};
 use atomos_secret_patterns::withheld;
@@ -790,7 +791,7 @@ impl Room {
             return Ok(());
         };
         let kept = cut(&text, bounds);
-        let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        let mut compressed = Encoder::new(Encoding::Gzip(9), Vec::new()).map_err(at(into))?;
         compressed.write_all(kept.as_bytes()).map_err(at(into))?;
         let compressed = compressed.finish().map_err(at(into))?;
         let size = u64::try_from(compressed.len()).unwrap_or(u64::MAX);
@@ -813,7 +814,7 @@ impl Room {
     /// module says where they are bounded).
     fn journal(&self, export: &[u8], into: &Path) -> Result<(), Unkept> {
         let kept = journal_masked(export, &self.typed);
-        let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut compressed = Encoder::new(Encoding::Gzip(1), Vec::new()).map_err(at(into))?;
         compressed.write_all(&kept).map_err(at(into))?;
         let compressed = compressed.finish().map_err(at(into))?;
         std::fs::write(into, compressed).map_err(at(into))
@@ -1596,6 +1597,8 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime};
 
+    use atomos_archive_decoder::{Decoder, Gzip, PRESET_MEMORY};
+
     use super::{
         Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
         begin_timed, end, export_entries, heard, journal_masked, phase, placed, program, reset,
@@ -1633,12 +1636,21 @@ mod tests {
     }
 
     /// What the gzip file at `path` holds.
-    fn unpacked(path: &Path) -> String {
-        let mut text = String::new();
-        flate2::read::GzDecoder::new(std::fs::File::open(path).expect("kept"))
-            .read_to_string(&mut text)
+    fn inflated(path: &Path) -> Vec<u8> {
+        let everything = atomos_archive_decoder::Bounds {
+            expanded_bytes: u64::MAX,
+            memory_bytes: PRESET_MEMORY,
+        };
+        let mut bytes = Vec::new();
+        Decoder::new(Gzip, std::fs::File::open(path).expect("kept"), everything)
+            .read_to_end(&mut bytes)
             .expect("gzip");
-        text
+        bytes
+    }
+
+    /// What the gzip file at `path` holds, as text.
+    fn unpacked(path: &Path) -> String {
+        String::from_utf8(inflated(path)).expect("text")
     }
 
     /// A workspace and a record beside it, in a directory of the test's
@@ -2372,15 +2384,7 @@ mod tests {
                         cache/test/a1b2/gw.journal.export, kept once"),
                 "{left_out}"
             );
-            let bytes = |name: &str| {
-                let mut kept = Vec::new();
-                flate2::read::GzDecoder::new(
-                    std::fs::File::open(journals.join(name)).expect("kept"),
-                )
-                .read_to_end(&mut kept)
-                .expect("gzip");
-                kept
-            };
+            let bytes = |name: &str| inflated(&journals.join(name));
             assert_eq!(bytes("1-cache-test-a1b2-gw.journal.export.gz"), tested);
             // Its whole entries as written; the one cut short ends it.
             let whole = own.len() - b"__CURSOR=s=3\nMESSAGE\n\x40\0\0\0\0\0\0\0cut".len();

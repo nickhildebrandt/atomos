@@ -507,6 +507,7 @@ pub(crate) mod tests {
     use std::io::Write as _;
     use std::path::Path;
 
+    use atomos_archive_encoder::{Encoder, Encoding};
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{
@@ -544,7 +545,7 @@ pub(crate) mod tests {
             "crates/app/tests/golden/main/window.png",
             &encoded(&window()).expect("a PNG"),
         );
-        let mut screen = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        let mut screen = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
         screen
             .write_all(b"P6\n1 1\n255\n\x80\x80\x80")
             .expect("in memory");

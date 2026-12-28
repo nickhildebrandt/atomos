@@ -23,8 +23,7 @@ use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use flate2::Compression;
-use flate2::write::ZlibEncoder;
+use atomos_archive_encoder::{Encoder, Encoding};
 
 use crate::page::Page;
 use crate::pixels::{self, Colour, Pixels, Rotation, Undecodable};
@@ -321,7 +320,7 @@ fn image_of(
     let jpeg = encoder
         .encode(&composed, quality, scan.resolution())
         .map_err(encoding)?;
-    let mut zlib = ZlibEncoder::new(Vec::new(), Compression::default());
+    let mut zlib = Encoder::new(Encoding::Zlib(6), Vec::new()).map_err(encoding)?;
     zlib.write_all(&composed.samples).map_err(encoding)?;
     let deflated = zlib.finish().map_err(encoding)?;
     if deflated.len() <= jpeg.len() {

@@ -66,7 +66,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Xz, decode};
+use atomos_archive_decoder::{Bounds, Encoding, PRESET_MEMORY, Xz, decode};
 use atomos_config::expectations::blocklist;
 use atomos_config::schema::Config;
 use atomos_error::said;
@@ -341,9 +341,6 @@ fn module_files<'a>(
     Ok(files)
 }
 
-/// How an xz stream begins, as Kbuild compresses Debian's modules.
-const XZ: &[u8] = b"\xfd7zXZ\0";
-
 /// The modules built into the kernel of the tree under `under`, as
 /// `modules.builtin` lists them, read by the one reader of the kernel's
 /// module files. Refused: a tree of modules without the file, which every
@@ -404,7 +401,9 @@ fn needs(image: &Rootfs, path: &str) -> Result<Vec<String>, Error> {
     let file = image
         .read(&format!("/{path}"))
         .ok_or_else(|| unsupported(format!("/{path} is a module that is no regular file")))?;
-    let object = if file.starts_with(XZ) {
+    // An xz stream, as Kbuild compresses Debian's modules, told by its first
+    // bytes.
+    let object = if Encoding::of(file) == Some(Encoding::Xz) {
         let bounds = Bounds {
             expanded_bytes: LARGEST_MODULE,
             memory_bytes: PRESET_MEMORY,

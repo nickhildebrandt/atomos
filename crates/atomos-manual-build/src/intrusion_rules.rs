@@ -297,6 +297,7 @@ pub(crate) mod tests {
     use std::path::Path;
     use std::time::{Duration, SystemTime};
 
+    use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_engine::upstream::Unfetched;
 
     use super::{ADDRESS, Error, FIXTURES, PIN, VERSION, refresh};
@@ -327,7 +328,7 @@ pub(crate) mod tests {
 
     /// `bytes` compressed by gzip.
     fn gzipped(bytes: &[u8]) -> Vec<u8> {
-        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        let mut encoder = Encoder::new(Encoding::Gzip(9), Vec::new()).expect("an encoder");
         encoder.write_all(bytes).expect("compressed");
         encoder.finish().expect("finished")
     }

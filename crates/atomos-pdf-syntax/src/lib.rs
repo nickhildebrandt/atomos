@@ -35,7 +35,6 @@
 
 #![forbid(unsafe_code)]
 
-mod bit_reader;
 mod data;
 mod error;
 mod held;

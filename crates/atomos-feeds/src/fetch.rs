@@ -294,6 +294,7 @@ pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
 
@@ -371,7 +372,7 @@ mod tests {
     /// `text` packed with gzip.
     fn packed(text: &[u8]) -> Vec<u8> {
         use std::io::Write as _;
-        let mut packing = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut packing = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
         packing.write_all(text).expect("packed");
         packing.finish().expect("packed")
     }

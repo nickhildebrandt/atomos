@@ -30,7 +30,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The vendored ET Open archive's gzip, unpacked by the one bounded decoder
 # (roadmap M4.80).
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # Its tar, read by the one reader of tar (decision 0135).
 atomos-archive-read = { workspace = true }
 # The archive held to its pinned SHA-256 (decision 0074).

@@ -16,7 +16,8 @@
 //! the very table the call answers from.
 
 use std::collections::BTreeMap;
-use std::io::Read as _;
+
+use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 
 /// Where glibc's UTF-8 character map is.
 const CHARACTER_MAP: &str = "/usr/share/i18n/charmaps/UTF-8.gz";
@@ -38,9 +39,13 @@ fn glibc() -> BTreeMap<u32, usize> {
         "{CHARACTER_MAP} is there: Debian's locales package installs it (ci/tools.tsv)"
     );
     let compressed = std::fs::read(CHARACTER_MAP).expect("the map read");
-    let mut text = String::new();
-    flate2::read::GzDecoder::new(&compressed[..])
-        .read_to_string(&mut text)
+    let bounds = Bounds {
+        expanded_bytes: u64::MAX,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let text = decode(Gzip, &compressed, bounds)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
         .expect("the map is gzip of UTF-8");
     let section = |name: &str| {
         let start = text

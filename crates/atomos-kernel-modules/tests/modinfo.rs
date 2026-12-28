@@ -234,7 +234,7 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
     // Debian's pinned (decision 0077) -- over every module the build
     // machine's kernel has: the same `depends`, `softdep` and `firmware`,
     // module by module, as the build reads from the image's.
-    use std::io::Read as _;
+    use atomos_archive_decoder::{Bounds, Encoding, PRESET_MEMORY, Xz, decode};
 
     let release = String::from_utf8(
         atomos_testkit::run::command("uname")
@@ -266,12 +266,12 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
         let theirs: Vec<&[u8]> = out.stdout.split(|byte| *byte == 0).collect();
         for (at, file) in batch.iter().enumerate() {
             let bytes = std::fs::read(file).expect("the module");
-            let object = if bytes.starts_with(b"\xfd7zXZ\0") {
-                let mut object = Vec::new();
-                liblzma::read::XzDecoder::new(&bytes[..])
-                    .read_to_end(&mut object)
-                    .expect("decompressed");
-                object
+            let object = if Encoding::of(&bytes) == Some(Encoding::Xz) {
+                let bounds = Bounds {
+                    expanded_bytes: u64::MAX,
+                    memory_bytes: PRESET_MEMORY,
+                };
+                decode(Xz, &bytes, bounds).expect("decompressed")
             } else {
                 bytes
             };
