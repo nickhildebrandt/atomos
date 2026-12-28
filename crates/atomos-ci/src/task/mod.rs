@@ -188,64 +188,95 @@ pub const NO_JOURNAL_STREAM: &str = "";
 /// own ([`crate::plan::Work::is_own`]).
 pub const JOB: &str = "job";
 
-/// The task `arguments` name, run: what the process exits with.
+/// The task `arguments` name, run by [`dispatch`] through the process's one
+/// display, made here, at the entry `cargo xtask`'s program calls
+/// (CONTRIBUTING §6b). What the process exits with. The desktop's fluidity
+/// harness is handed its words before any display is made: it makes the
+/// process's one itself, since how much it says is its command line's to
+/// ask (`--verbose`) -- a second, unused, would hold a ticker awake for the
+/// harness's whole run.
 pub fn main(arguments: Vec<OsString>) -> ExitCode {
+    match harness_words(&arguments) {
+        Some(words) => crate::frametrace::main(&words),
+        None => dispatch(arguments, &Output::new(false)),
+    }
+}
+
+/// The words after `frametrace`, where `arguments` -- the program's name
+/// first -- name the fluidity harness's task, which shows what it does
+/// through a display of its own ([`main`]); none for any other.
+fn harness_words(arguments: &[OsString]) -> Option<Vec<String>> {
+    match arguments.get(1..) {
+        Some([task, rest @ ..]) if task == "frametrace" => Some(
+            rest.iter()
+                .map(|word| word.to_string_lossy().into_owned())
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// The task `arguments` name, run, showing what it does through `output`:
+/// the process's one display ([`main`]), or a test's display that keeps
+/// ([`Output::kept`]), so that nothing the task says reaches the test
+/// program's own streams. What the process exits with. `frametrace` is
+/// [`main`]'s alone, never this: it makes the display it shows through.
+pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
     let arguments: Vec<String> = arguments
         .into_iter()
         .skip(1)
         .map(|argument| argument.to_string_lossy().into_owned())
         .collect();
     let Some((task, rest)) = arguments.split_first() else {
-        usage_error("no task named");
+        usage_error(output, "no task named");
         return ExitCode::from(USAGE);
     };
     match task.as_str() {
-        "ci" => ci(rest),
-        base::TASK => base::main(rest),
-        "judge" => judge(rest),
-        "rerun" => crate::verdict::rerun::main(rest),
-        crate::verdict::program::TASK => crate::verdict::program::main(rest),
-        "recipes" => crate::recipes::main(rest),
-        "claims" => crate::claims::main(rest),
-        JOB => job(rest),
-        "gating" => gating(rest),
-        "deadlines" => deadlines(rest),
-        "stage-one" => stage_one_figure(rest),
-        "keep" => keep(rest),
-        "suites" => suites(rest),
-        "programs" => crate::programs::main(rest),
-        "control-groups" => crate::control_groups::main(rest),
-        "acceptance" => crate::admission::main(rest),
-        "adopted" => crate::adopted::main(rest),
-        "conservation" => conservation(rest),
-        "shares" => shares(rest),
-        "coverage" => crate::coverage::main(rest),
-        "withhold" => withhold(rest),
-        "setup" => setup(rest),
-        "fold" => crate::fold::task(rest),
-        "derive" => crate::derive::task(rest),
-        "bless" => crate::bless::task(rest),
-        "schedule" => crate::schedule::main(rest),
-        "continuous" => crate::continuous::main(rest),
-        "frametrace" => crate::frametrace::main(rest),
-        "hardware" => crate::hardware::main(rest),
-        "release" => crate::release::main(rest),
-        "unicode" => crate::unicode::main(rest),
-        "features" => crate::features::main(rest),
-        "flakes" => crate::flakes::main(rest),
-        "bench" => crate::bench::main(rest),
-        "generate" => crate::generate::task(rest),
-        "restructure" => crate::restructure::main(rest),
-        "parts" => crate::partition::main(rest),
-        "binding" => crate::binding::task(rest),
+        "ci" => ci(rest, output),
+        base::TASK => base::main(rest, output),
+        "judge" => judge(rest, output),
+        "rerun" => crate::verdict::rerun::main(rest, output),
+        crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
+        "recipes" => crate::recipes::main(rest, output),
+        "claims" => crate::claims::main(rest, output),
+        JOB => job(rest, output),
+        "gating" => gating(rest, output),
+        "deadlines" => deadlines(rest, output),
+        "stage-one" => stage_one_figure(rest, output),
+        "keep" => keep(rest, output),
+        "suites" => suites(rest, output),
+        "programs" => crate::programs::main(rest, output),
+        "control-groups" => crate::control_groups::main(rest, output),
+        "acceptance" => crate::admission::main(rest, output),
+        "adopted" => crate::adopted::main(rest, output),
+        "conservation" => conservation(rest, output),
+        "shares" => shares(rest, output),
+        "coverage" => crate::coverage::main(rest, output),
+        "withhold" => withhold(rest, output),
+        "setup" => setup(rest, output),
+        "fold" => crate::fold::task(rest, output),
+        "derive" => crate::derive::task(rest, output),
+        "bless" => crate::bless::task(rest, output),
+        "schedule" => crate::schedule::main(rest, output),
+        "continuous" => crate::continuous::main(rest, output),
+        "hardware" => crate::hardware::main(rest, output),
+        "release" => crate::release::main(rest, output),
+        "unicode" => crate::unicode::main(rest, output),
+        "features" => crate::features::main(rest, output),
+        "flakes" => crate::flakes::main(rest, output),
+        "bench" => crate::bench::main(rest, output),
+        "generate" => crate::generate::task(rest, output),
+        "restructure" => crate::restructure::main(rest, output),
+        "parts" => crate::partition::main(rest, output),
+        "binding" => crate::binding::task(rest, output),
         "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
-        | "rust" => manual(&arguments),
+        | "rust" => manual(&arguments, output),
         "help" | "--help" | "-h" => {
-            atomos_output::answer(&usage());
+            output.answer(&usage());
             ExitCode::SUCCESS
         }
         other => {
-            usage_error(&format!("unknown task: {other}"));
+            usage_error(output, &format!("unknown task: {other}"));
             ExitCode::from(USAGE)
         }
     }
@@ -412,9 +443,8 @@ fn usage() -> String {
     )
 }
 
-/// A usage error said, and the usage after it.
-pub(crate) fn usage_error(why: &str) {
-    let output = Output::new(false);
+/// A usage error said through `output`, and the usage after it.
+pub(crate) fn usage_error(output: &Output, why: &str) {
     output.error(why);
     output.relayed(usage());
 }
@@ -732,42 +762,41 @@ fn writes_gaps(asked: &Asked) -> bool {
 }
 
 /// `cargo xtask ci`.
-fn ci(arguments: &[String]) -> ExitCode {
+fn ci(arguments: &[String], output: &Output) -> ExitCode {
     process::fixed_mask();
     let command = match read_command(arguments) {
         Ok(command) => command,
         Err(error) => {
-            usage_error(&atomos_error::said(&error));
+            usage_error(output, &atomos_error::said(&error));
             return ExitCode::from(USAGE);
         }
     };
-    let output = Output::new(false);
     match command {
         Command::List => {
-            atomos_output::answer(&plan::listed());
+            output.answer(&plan::listed());
             ExitCode::SUCCESS
         }
         Command::Fix => match std::env::current_dir()
             .map_err(Error::Unplaced)
             .and_then(|here| Ok(crate::repository::root(&here)?))
         {
-            Ok(root) => fix(&root, &output),
-            Err(error) => failed(&output, &atomos_error::said(&error)),
+            Ok(root) => fix(&root, output),
+            Err(error) => failed(output, &atomos_error::said(&error)),
         },
-        Command::Plan(asked) => said_plan(&output, |machine, inputs| {
+        Command::Plan(asked) => said_plan(output, |machine, inputs| {
             plan::plan(&asked, machine, inputs)
         }),
         Command::WriteGaps {
             strict,
             planned: true,
-        } => said_plan(&output, |machine, inputs| {
+        } => said_plan(output, |machine, inputs| {
             plan::gaps_written(strict, machine, inputs)
         }),
         Command::Run(asked) => {
             let hook = asked.stages == [Stage::Commit] && !asked.arguments.is_empty();
             run(
                 arguments,
-                &output,
+                output,
                 |machine, inputs| plan::plan(&asked, machine, inputs),
                 hook,
             )
@@ -777,7 +806,7 @@ fn ci(arguments: &[String]) -> ExitCode {
             planned: false,
         } => run(
             arguments,
-            &output,
+            output,
             |machine, inputs| plan::gaps_written(strict, machine, inputs),
             false,
         ),
@@ -788,7 +817,7 @@ fn ci(arguments: &[String]) -> ExitCode {
 fn said_plan(output: &Output, planning: impl FnOnce(&Machine, Inputs) -> Plan) -> ExitCode {
     match planned(planning) {
         Ok((plan, _)) => {
-            atomos_output::answer(&plan.said());
+            output.answer(&plan.said());
             ExitCode::SUCCESS
         }
         Err(error) => failed(output, &atomos_error::said(&error)),
@@ -805,7 +834,7 @@ fn run(
     hook: bool,
 ) -> ExitCode {
     let Some(reaper) = std::env::var_os(process::REAPER) else {
-        return crate::reaper::reaped(arguments);
+        return crate::reaper::reaped(arguments, output);
     };
     if let Err(error) = crate::reaper::bound(&reaper.to_string_lossy()) {
         return failed(output, &atomos_error::said(&error));
@@ -1813,16 +1842,18 @@ pub(crate) const RECORDED: &str = "timeline.json";
 /// ([`Within`]). A signal that asks it to end ends what it runs, and it
 /// ends with 128 and the signal's number; 0 where it passed, 2 where it
 /// passed and skipped what it wrote to `ATOMOS_CI_SKIPS`, 1 otherwise.
-fn job(arguments: &[String]) -> ExitCode {
+fn job(arguments: &[String], output: &Output) -> ExitCode {
     let Some((id, handed)) = arguments.split_first() else {
-        usage_error("job takes the id of a job of the driver's own: job <stage>/<name>");
+        usage_error(
+            output,
+            "job takes the id of a job of the driver's own: job <stage>/<name>",
+        );
         return ExitCode::from(USAGE);
     };
     let Some(work) = plan::own(id, handed) else {
-        usage_error(&format!("{id} names no job of the driver's own"));
+        usage_error(output, &format!("{id} names no job of the driver's own"));
         return ExitCode::from(USAGE);
     };
-    let output = Output::new(false);
     // Noted, so that a wait for a program it runs ends at once and ends
     // that program's group, which the run's signal to this one's does not
     // reach (crate::process::Waited::Interrupted).
@@ -1837,13 +1868,13 @@ fn job(arguments: &[String]) -> ExitCode {
             let said_in = std::env::var_os(crate::inputs::WORK).map(PathBuf::from);
             let (outcome, did) = ran(&work, &root, log, &within);
             outcome_said(
-                &output,
+                output,
                 &outcome,
                 skips.as_deref(),
                 (did, said_in.as_deref()),
             )
         }
-        Err(error) => failed(&output, &atomos_error::said(&error)),
+        Err(error) => failed(output, &atomos_error::said(&error)),
     }
 }
 
@@ -2179,9 +2210,8 @@ fn outcome_said(
 /// --format terse` in the file `ignored` -- those not ignored, or with
 /// `--ignored` the ignored alone, and with `--module` those of the module
 /// alone, a module of none refused (the measurements stage's, §5d rule 33).
-fn gating(arguments: &[String]) -> ExitCode {
+fn gating(arguments: &[String], output: &Output) -> ExitCode {
     use crate::listing::Asked;
-    let output = Output::new(false);
     let (asked, module, ignored) = match arguments {
         // A file, never a flag: `gating --ignored` names none.
         [ignored] if !ignored.starts_with('-') => (Asked::Gating, None, ignored),
@@ -2198,6 +2228,7 @@ fn gating(arguments: &[String]) -> ExitCode {
         }
         _ => {
             usage_error(
+                output,
                 "gating takes the file of a program's ignored tests: \
                  gating [--ignored [--module <module>]] <ignored>",
             );
@@ -2208,7 +2239,7 @@ fn gating(arguments: &[String]) -> ExitCode {
         Ok(ignored) => ignored,
         Err(error) => {
             return failed(
-                &output,
+                output,
                 &format!(
                     "the ignored tests could not be read from {ignored}: {}",
                     atomos_error::said(&error)
@@ -2219,7 +2250,7 @@ fn gating(arguments: &[String]) -> ExitCode {
     let mut listed = String::new();
     if let Err(error) = std::io::Read::read_to_string(&mut std::io::stdin(), &mut listed) {
         return failed(
-            &output,
+            output,
             &format!(
                 "the program's tests could not be read: {}",
                 atomos_error::said(&error)
@@ -2238,10 +2269,10 @@ fn gating(arguments: &[String]) -> ExitCode {
                 names.push('\n');
                 names
             });
-            atomos_output::answer(&names);
+            output.answer(&names);
             ExitCode::SUCCESS
         }
-        Err(error) => failed(&output, &atomos_error::said(&error)),
+        Err(error) => failed(output, &atomos_error::said(&error)),
     }
 }
 
@@ -2252,8 +2283,7 @@ fn gating(arguments: &[String]) -> ExitCode {
 /// script read them ([`crate::suites::Inventory::listed`]). A test in no
 /// suite fails both, each said: a stage runs every target of its suite or
 /// none, never fewer than the tree has.
-fn suites(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+fn suites(arguments: &[String], output: &Output) -> ExitCode {
     let suite = match arguments {
         [list] if list == "list" => None,
         [word, ..] => {
@@ -2263,15 +2293,21 @@ fn suites(arguments: &[String]) -> ExitCode {
             {
                 Some(suite)
             } else {
-                usage_error(&format!(
-                    "suites takes list, or a suite -- network, effect, measurements or \
+                usage_error(
+                    output,
+                    &format!(
+                        "suites takes list, or a suite -- network, effect, measurements or \
                      feature-gated -- and crates: not {word}"
-                ));
+                    ),
+                );
                 return ExitCode::from(USAGE);
             }
         }
         [] => {
-            usage_error("suites takes list, or a suite and crates: suites network [<crate>...]");
+            usage_error(
+                output,
+                "suites takes list, or a suite and crates: suites network [<crate>...]",
+            );
             return ExitCode::from(USAGE);
         }
     };
@@ -2280,23 +2316,23 @@ fn suites(arguments: &[String]) -> ExitCode {
         .and_then(|here| crate::repository::root(&here).map_err(Error::from))
     {
         Ok(root) => root,
-        Err(error) => return failed(&output, &atomos_error::said(&error)),
+        Err(error) => return failed(output, &atomos_error::said(&error)),
     };
     // The tree the next commit would be, as the contract stage reads it.
     let crates = match crate::repository::index(&root, &["crates"]) {
         Ok(crates) => crates,
-        Err(error) => return failed(&output, &atomos_error::said(&error)),
+        Err(error) => return failed(output, &atomos_error::said(&error)),
     };
     let inventory = match crate::suites::asked(&root, &Program::cargo(), &crates) {
         Ok(inventory) => inventory,
-        Err(error) => return failed(&output, &atomos_error::said(&error)),
+        Err(error) => return failed(output, &atomos_error::said(&error)),
     };
     if !inventory.findings.is_empty() {
         for finding in &inventory.findings {
             output.error(finding);
         }
         return failed(
-            &output,
+            output,
             "a test is in no suite: the stages run none of a suite rather than fewer than the \
              tree has",
         );
@@ -2305,7 +2341,7 @@ fn suites(arguments: &[String]) -> ExitCode {
         None => inventory.table(),
         Some(suite) => inventory.listed(suite, &arguments[1..]),
     };
-    atomos_output::answer(&lines.iter().fold(String::new(), |mut said, line| {
+    output.answer(&lines.iter().fold(String::new(), |mut said, line| {
         said.push_str(line);
         said.push('\n');
         said
@@ -2315,31 +2351,34 @@ fn suites(arguments: &[String]) -> ExitCode {
 
 /// `cargo xtask conservation`: what the settlement found, a line each, or
 /// why it could not settle the run.
-fn conservation(arguments: &[String]) -> ExitCode {
+fn conservation(arguments: &[String], output: &Output) -> ExitCode {
     let [run] = arguments else {
-        usage_error("conservation takes a coverage run's directory");
+        usage_error(output, "conservation takes a coverage run's directory");
         return ExitCode::from(USAGE);
     };
     match crate::conservation::settle(Path::new(run)) {
         Ok(settlement) => {
-            atomos_output::answer(&settlement.said());
+            output.answer(&settlement.said());
             ExitCode::SUCCESS
         }
-        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
+        Err(error) => failed(output, &atomos_error::said(&error)),
     }
 }
 
 /// `cargo xtask withhold`: the file it names first written to the second
 /// with every secret withheld ([`withheld_into`]); nothing said where it
 /// was, why not where it was not.
-fn withhold(arguments: &[String]) -> ExitCode {
+fn withhold(arguments: &[String], output: &Output) -> ExitCode {
     let [from, to] = arguments else {
-        usage_error("withhold takes the file to read and the file to write");
+        usage_error(
+            output,
+            "withhold takes the file to read and the file to write",
+        );
         return ExitCode::from(USAGE);
     };
     match withheld_into(Path::new(from), Path::new(to)) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
+        Err(error) => failed(output, &atomos_error::said(&error)),
     }
 }
 
@@ -2357,9 +2396,12 @@ fn withheld_into(from: &Path, to: &Path) -> Result<(), Error> {
 }
 
 /// `cargo xtask shares`: how many records it read, or why it could not.
-fn shares(arguments: &[String]) -> ExitCode {
+fn shares(arguments: &[String], output: &Output) -> ExitCode {
     let [shares, run] = arguments else {
-        usage_error("shares takes the directory of the machines' shares and the run's directory");
+        usage_error(
+            output,
+            "shares takes the directory of the machines' shares and the run's directory",
+        );
         return ExitCode::from(USAGE);
     };
     match crate::shares::read(
@@ -2368,10 +2410,10 @@ fn shares(arguments: &[String]) -> ExitCode {
         Path::new(crate::shares::DEBUGFS),
     ) {
         Ok(read) => {
-            atomos_output::answer(&format!("{read} record(s) read off the machines' shares\n"));
+            output.answer(&format!("{read} record(s) read off the machines' shares\n"));
             ExitCode::SUCCESS
         }
-        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
+        Err(error) => failed(output, &atomos_error::said(&error)),
     }
 }
 
@@ -2399,12 +2441,11 @@ pub fn read_setup(arguments: &[String]) -> Result<(bool, Vec<Stage>), Misused> {
 }
 
 /// `cargo xtask setup`.
-fn setup(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+fn setup(arguments: &[String], output: &Output) -> ExitCode {
     let (check, stages) = match read_setup(arguments) {
         Ok(read) => read,
         Err(error) => {
-            usage_error(&atomos_error::said(&error));
+            usage_error(output, &atomos_error::said(&error));
             return ExitCode::from(USAGE);
         }
     };
@@ -2414,8 +2455,8 @@ fn setup(arguments: &[String]) -> ExitCode {
         .and_then(|root| {
             // The repository's merge drivers first: its own configuration,
             // which no clone carries over, and no host's tools.
-            let drivers = drivers(&root, check, &output)?;
-            let set_up = tools::setup(&root, check, &stages, &output, &tools::Host::this)?;
+            let drivers = drivers(&root, check, output)?;
+            let set_up = tools::setup(&root, check, &stages, output, &tools::Host::this)?;
             // What the list fails to declare no setup can install: said, and
             // the setup fails, so that the list is mended.
             let listed = tools::read_file(&root.join(tools::LIST))?;
@@ -2428,7 +2469,7 @@ fn setup(arguments: &[String]) -> ExitCode {
     match result {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
-        Err(error) => failed(&output, &atomos_error::said(&error)),
+        Err(error) => failed(output, &atomos_error::said(&error)),
     }
 }
 
@@ -2461,14 +2502,14 @@ pub fn drivers(root: &Path, check: bool, output: &Output) -> Result<bool, crate:
 /// `wayland ...`, `pdf-lab ...` and `compliance ...`, handed to their program in the
 /// product's own debug
 /// profile, beside the crates it links.
-fn manual(arguments: &[String]) -> ExitCode {
+fn manual(arguments: &[String], output: &Output) -> ExitCode {
     let ran = Program::cargo()
         .args(["run", "--quiet", "--package", "atomos-manual-build", "--"])
         .args(arguments)
         .run_in_place();
     match ran {
         Ok(exit) => ExitCode::from(u8::try_from(exit.status()).unwrap_or(1)),
-        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
+        Err(error) => failed(output, &atomos_error::said(&error)),
     }
 }
 

@@ -224,7 +224,9 @@ fn run_admitted(
         .collect();
     let (sender, ended) = mpsc::channel();
     let running = std::thread::spawn(move || {
-        let _ = sender.send(run(&asked, tests, |_| 1));
+        // What the run says, kept: the test reads what it wrote.
+        let (output, _kept) = atomos_output::Output::kept(false);
+        let _ = sender.send(run(&asked, tests, |_| 1, &output));
     });
     steer();
     let most = ended
