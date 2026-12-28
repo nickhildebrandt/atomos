@@ -114,7 +114,7 @@ use link::agent_over;
 use tcp::{TcpConnector, Through, deadline};
 
 pub use body::{Answer, Bound, Incoming, Reading, Unread};
-pub use client::{Address, Bodied, Bodiless, Client, Request};
+pub use client::{Address, Bodied, Bodiless, Client, Request, addresses};
 pub use closure::Incomplete;
 pub use failure::{Failure, Step};
 pub use link::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN};

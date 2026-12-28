@@ -25,13 +25,19 @@
 //! IPP Everywhere 1.0 asks only JPEG and PWG Raster of a printer -- is
 //! refused its jobs, saying why, until roadmap M12.74 renders pages for it.
 
-use std::net::{IpAddr, ToSocketAddrs as _};
+use std::net::IpAddr;
+use std::time::Duration;
 
 use atomos_cryptography::tls;
 use atomos_ipp::client::{self, Host, Printer};
 use atomos_ipp::printer::Description;
 
 use crate::directory::{Entry, Transport};
+
+/// How long a printer's name is looked up at the most: as long as a
+/// connection to it may take (`atomos_https::policy::PRINTER`), the
+/// resolver asked again within it where it says its failure is temporary.
+const LOOKUP: Duration = Duration::from_secs(30);
 
 /// The document format the service takes and sends on.
 pub const PDF: &str = "application/pdf";
@@ -140,14 +146,14 @@ pub fn reached(entry: &Entry, admits: &dyn Fn(IpAddr) -> bool) -> Result<IpAddr,
     let Transport::Ipps(uri) = &entry.transport;
     let addresses: Vec<IpAddr> = match uri.host() {
         Host::Address(address) => vec![*address],
-        Host::Name(name) => (name.as_str(), uri.port())
-            .to_socket_addrs()
+        Host::Name(name) => atomos_https::addresses(name.as_str(), uri.port(), LOOKUP)
             .map_err(|error| {
                 Standing::Unreachable(format!(
                     "its name {name} could not be resolved: {}",
                     atomos_error::said(&error)
                 ))
             })?
+            .into_iter()
             .map(|address| address.ip())
             .collect(),
     };

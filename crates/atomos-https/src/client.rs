@@ -658,6 +658,35 @@ impl Request<'_, Bodied> {
     }
 }
 
+/// The addresses `host` has on `port`: asked of the machine's resolver as
+/// every client of this crate asks it -- again where it says its failure
+/// is temporary ([`Patient`]) -- and given up after `within`. For a device
+/// reached by a name its network gives, whose addresses are judged before
+/// anything connects to one: a printer the print service admits by its
+/// network.
+///
+/// # Errors
+///
+/// [`Failure::Unfound`] where the resolver knows no address of it,
+/// [`Failure::Late`] where it gave none within `within`,
+/// [`Failure::Connection`] where it failed otherwise, and
+/// [`Failure::Other`] where `host` cannot be a host.
+#[expect(
+    clippy::disallowed_types,
+    reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+)]
+pub fn addresses(host: &str, port: u16, within: Duration) -> Result<Vec<SocketAddr>, Failure> {
+    let uri: ureq::http::Uri = format!("https://{host}:{port}/")
+        .parse()
+        .map_err(|_| Failure::Other("no host"))?;
+    let timeout = NextTimeout {
+        after: ureq::unversioned::transport::time::Duration::Exact(within),
+        reason: ureq::Timeout::Resolve,
+    };
+    let found = Patient::default().resolve(&uri, &ureq::config::Config::default(), timeout)?;
+    Ok(found.to_vec())
+}
+
 /// The resolver of a policy's client: the machine's, asked again where it
 /// says its failure is temporary ([`Patient`]), and remembering each host
 /// for as long as the client lasts where its policy says so; or one
@@ -764,7 +793,7 @@ mod tests {
     use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
     use ureq::unversioned::transport::NextTimeout;
 
-    use super::{Client, Lookup, Remembering, configuration, host_of, keeping};
+    use super::{Client, Lookup, Remembering, addresses, configuration, host_of, keeping};
     use crate::policy::{self, Family, Idle, Scheme, Steps};
     use crate::{Bound, Failure, Step};
 
@@ -1315,5 +1344,29 @@ mod tests {
             Lookup::Remembered(_)
         ));
         assert!(matches!(Lookup::of(&policy::FEEDS), Lookup::Each(_)));
+    }
+
+    /// A name is looked up by the machine's resolver within its bound, and
+    /// one that cannot be a host is refused before anything is asked.
+    /// Technique: partition (the machine's own name, a name with a space).
+    /// Oracle: RFC 6761 §6.3, `localhost` is the loopback's.
+    #[test]
+    fn a_name_is_looked_up_within_its_bound_and_no_host_is_refused() {
+        let found = addresses("localhost", 631, Timeout::Answer.duration()).expect("localhost");
+        assert!(
+            found
+                .iter()
+                .all(|address| address.ip().is_loopback() && address.port() == 631),
+            "{found:?}"
+        );
+        assert!(
+            found.contains(&SocketAddr::from(([127, 0, 0, 1], 631)))
+                || found.contains(&SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 631))),
+            "{found:?}"
+        );
+        assert!(matches!(
+            addresses("no host", 631, Timeout::Answer.duration()),
+            Err(Failure::Other(_))
+        ));
     }
 }
