@@ -5,8 +5,10 @@
 //! along an ease-out cubic curve, ever more slowly, until the maximum,
 //! which it reaches when the clamp is three times as far past the
 //! threshold; beyond, the child keeps the maximum and is centred. The
-//! curve is computed as libadwaita computes it, in double precision with
-//! the same roundings, so that a clamped page is as wide as today's.
+//! curve is the desktop's one of what moves, `atomos_motion::Curve::Move`
+//! -- libadwaita's ease-out cubic, read forwards for the child and back for
+//! the clamp -- in double precision with libadwaita's roundings, so that a
+//! clamped page is as wide as today's.
 //!
 //! The one departure: a clamp in a line read right to left centres its
 //! child from the right, so that it is the left-to-right clamp mirrored to
@@ -29,8 +31,8 @@ struct Curve {
     upper: f64,
 }
 
-/// libadwaita's ease-out cubic's tangent at its start: the clamp grows
-/// three pixels for each the child does there.
+/// The ease-out cubic's tangent at its start ([`atomos_motion::Curve::Move`]):
+/// the clamp grows three pixels for each the child does there.
 const TANGENT: f64 = 3.0;
 
 impl Curve {
@@ -57,7 +59,7 @@ impl Curve {
             self.maximum.ceil()
         } else {
             let progress = (length - self.lower) / (self.upper - self.lower);
-            let eased = 1.0 + (progress - 1.0).powi(3);
+            let eased = atomos_motion::Curve::Move.at(progress);
             (self.lower + (self.maximum - self.lower) * eased).floor()
         };
         whole(child)
@@ -72,7 +74,7 @@ impl Curve {
             self.upper.trunc()
         } else {
             let eased = (length - self.lower) / (self.maximum - self.lower);
-            let progress = 1.0 + (eased - 1.0).cbrt();
+            let progress = atomos_motion::Curve::Move.time_of(eased);
             (self.lower + (self.upper - self.lower) * progress).ceil()
         };
         whole(clamp)
