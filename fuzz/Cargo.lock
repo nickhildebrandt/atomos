@@ -1649,6 +1649,7 @@ dependencies = [
  "atomos-http-agent",
  "atomos-https",
  "atomos-json",
+ "atomos-secret",
  "jiff",
  "serde",
  "thiserror",
