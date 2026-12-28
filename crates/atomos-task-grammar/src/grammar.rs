@@ -601,6 +601,7 @@ pub static BUILD: Command = Command {
         &crate::manual::BUILD_SITE,
         &crate::manual::BUILD_SYSROOT,
         &crate::bench::BUILD_SYNTHETIC,
+        &crate::tablets::BUILD_TABLETS,
         &crate::unicode::BUILD_UNICODE,
         &crate::schedule::UNITS_BUILT,
     ],
