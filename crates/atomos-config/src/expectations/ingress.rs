@@ -98,6 +98,8 @@
 //!   sent from the hardware address of the client that holds a lease --
 //!   its source borrowed, the address asked for made up -- is held to one
 //!   newcomer's budget, and the client, asking for itself, keeps its own.
+//!   Each of the three floods has a client of its own that holds a lease,
+//!   so that the one whose source a flood borrows is no other's.
 //!   Broken as `dhcp_flood` is.
 //! - `ingress:dhcp_flood_double_tagged/<network>`, on a network that
 //!   arrives tagged: the same starvation with a priority tag within the
