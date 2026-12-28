@@ -388,7 +388,9 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 ///
 /// The readers of other crates it reads a checkout with are of it too, each
 /// held as that crate hands its source over: the register's
-/// (`atomos_conformance::origin`, the declaration in each member's manifest),
+/// (`atomos_conformance::origin`, the declaration in each member's manifest,
+/// with `atomos-cargo`'s `origin`, its reader, and the TOML statements it
+/// reads by),
 /// the pin's (`atomos-toolchain-file`, and the TOML strings of `atomos-cargo`'s
 /// `configuration` it reads the pin's with) and the register of technology
 /// choices' (`atomos_conformance::technology_register`, with the page's reader
@@ -404,7 +406,7 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// `atomos-json`, `atomos-output`, `atomos-syscall-process`, and
 /// `atomos-directories`, where a person's directories are) are not the
 /// schedule's own: a change to them renews no machine's program.
-pub const CODE: [(&str, &[u8]); 17] = [
+pub const CODE: [(&str, &[u8]); 18] = [
     (
         "crates/atomos-ci/src/schedule.rs",
         include_bytes!("schedule.rs"),
@@ -429,6 +431,7 @@ pub const CODE: [(&str, &[u8]); 17] = [
     atomos_conformance::origin::SOURCES[1],
     atomos_conformance::origin::SOURCES[2],
     atomos_conformance::origin::SOURCES[3],
+    atomos_conformance::origin::SOURCES[4],
     atomos_conformance::technology_register::SOURCES[0],
     atomos_conformance::technology_register::SOURCES[1],
     atomos_conformance::technology_register::SOURCES[2],
@@ -1588,6 +1591,9 @@ mod tests {
             "crates/atomos-conformance/src/manifests",
             "crates/atomos-conformance/src/origin/attribution",
             "crates/atomos-conformance/src/origin/cases",
+            // The root of the crate the declaration's reader lies in: its
+            // errors, as atomos-conformance's root is of the rule.
+            "crates/atomos-cargo/src/lib.rs",
             "crates/atomos-directories/",
             "crates/atomos-error/",
             "crates/atomos-json/",
@@ -1620,7 +1626,8 @@ mod tests {
         // The register's reader and the pin's are reached, and compared.
         for file in [
             "crates/atomos-conformance/src/origin/mod.rs",
-            "crates/atomos-conformance/src/origin/declaration.rs",
+            "crates/atomos-cargo/src/origin/mod.rs",
+            "crates/atomos-cargo/src/toml.rs",
             "crates/atomos-conformance/src/origin/sums.rs",
             "crates/atomos-toolchain-file/src/lib.rs",
             "crates/atomos-cargo/src/configuration.rs",

@@ -37,6 +37,7 @@ pub mod command_line;
 pub mod interface;
 pub mod link;
 pub mod location;
+pub mod origin;
 pub mod paste;
 pub mod quoting;
 pub mod search;

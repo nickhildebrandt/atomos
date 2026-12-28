@@ -191,7 +191,8 @@ atomos-exchange-rates = { path = "../crates/atomos-exchange-rates" }
 # Weather's reading is held to (`read_weather_forecast`).
 atomos-forecasts-interface = { path = "../crates/atomos-forecasts-interface" }
 # A Cargo manifest and a lock, as the cache epochs read what they link
-# (`read_cargo_manifest`, `read_cargo_lock`, decision 0159), what cargo
+# (`read_cargo_manifest`, `read_cargo_lock`, decision 0159), a crate's
+# origin as the manifest declares it (`read_cargo_origin`), what cargo
 # resolves, as they read the features (`read_resolved_features`), and the
 # workspace's `.cargo/config.toml`, read by the one reader of Cargo's
 # configuration (`read_cargo_configuration`).
@@ -1849,6 +1850,10 @@ path = "targets/analyse_graph.rs"
 [[bin]]
 name = "read_cargo_manifest"
 path = "targets/read_cargo_manifest.rs"
+
+[[bin]]
+name = "read_cargo_origin"
+path = "targets/read_cargo_origin.rs"
 
 [[bin]]
 name = "read_cargo_lock"

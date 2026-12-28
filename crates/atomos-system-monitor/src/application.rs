@@ -19,8 +19,9 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_attribution::Licence;
 use atomos_desktop_kit::journal;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Program, WindowState};
 use atomos_journal::Priority;
 use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source;
@@ -39,28 +40,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME System Monitor",
-        version: "51.1",
-        // Upstream's about dialog's (`src/interface.cpp`).
-        copyright: "Copyright \u{a9} 2001-2004 Kevin Vandersloot\nCopyright \u{a9} 2005-2007 Beno\u{ee}t Dejean\nCopyright \u{a9} 2011 Chris K\u{fc}hl",
-        // Upstream's about dialog, its developers and then its artist.
-        authors: &[
-            "Kevin Vandersloot",
-            "Erik Johnsson",
-            "Jorgen Scheibengruber",
-            "Beno\u{ee}t Dejean",
-            "Paolo Borelli",
-            "Karl Lattimer",
-            "Chris K\u{fc}hl",
-            "Robert Roth",
-            "Stefano Facchini",
-            "Jacob Barkdull",
-            "Ond\u{159}ej M\u{ed}chal",
-            "Baptiste Mille-Mathias",
-        ],
-        licence: Licence::Gpl2OrLater,
-    },
+    origin: atomos_system_monitor_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/system-monitor",
     preferences: Some(crate::preferences::present),

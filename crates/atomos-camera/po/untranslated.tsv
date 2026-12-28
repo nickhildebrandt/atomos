@@ -61,6 +61,7 @@ shortcut window	Close Tab	new in the port: the kit's one wording of a start-up o
 	Licensed under the <a href="%1$s">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href="%4$s">%5$s</a>.	new in the atomos Desktop's kit: the about dialog's notice of the upstream project's licence and of the change (GPL-3.0 section 5(a); the rulebook, R23.12)
 	Its licences and authors are named in <a href="%s">its copyright file</a>.	new in the atomos Desktop's kit: the about dialog's notice of a library the app links (the rulebook, R23.12)
 	Authors of %s	new in the atomos Desktop's kit: the heading of the upstream project's authors in the about dialog (the rulebook, R23.12)
+	%1$s, development version of %2$s	new in the atomos Desktop's kit (the rulebook, R23): the about dialog's heading of an upstream followed at a commit, named by the commit's day and never its digits (R23.12)
 	GNU General Public License, version 2 or later	new in the atomos Desktop's kit: a licence's name in the about dialog, as GTK's about dialog words it, which GNOME Camera's catalogues do not hold
 	GNU General Public License, version 3 or later	new in the atomos Desktop's kit: a licence's name in the about dialog, as GTK's about dialog words it, which GNOME Camera's catalogues do not hold
 	GNU Library General Public License, version 2 or later	new in the atomos Desktop's kit: a licence's name in the about dialog, by the licence's title, which GNOME Camera's catalogues do not hold

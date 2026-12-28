@@ -72,9 +72,32 @@ tempfile = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Every app's model: the origin the about dialog shows, built from the
+# app's manifest, which the origins test reads again by the one reader.
+atomos-archive-manager-model = { workspace = true }
+# The kit's types of a program the conformance test describes, and every
+# app's origin as its model holds it, held to its manifest (R23.12).
+atomos-attribution = { workspace = true }
+atomos-calculator-model = { workspace = true }
+atomos-camera-model = { workspace = true }
+# The one reader of a manifest's origin, which the origins test holds
+# every app's model to.
+atomos-cargo = { workspace = true }
+atomos-clocks-model = { workspace = true }
+atomos-console-model = { workspace = true }
+atomos-document-scanner-model = { workspace = true }
+atomos-files-model = { workspace = true }
 # The test programs' application identifiers, names within the namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# atomos's table of programs, whose apps the origins test finds by
+# their role.
+atomos-programs = { workspace = true }
+atomos-sound-recorder-model = { workspace = true }
+atomos-system-monitor-model = { workspace = true }
+atomos-system-settings-model = { workspace = true }
+atomos-text-editor-model = { workspace = true }
+atomos-weather-model = { workspace = true }
 # What a directory's listing decides, held the same in every order the
 # listing may come in (§5d rule 41), and any key file and command line
 # read alike by `atomos-desktop-entry` and by GLib (decision 0342).

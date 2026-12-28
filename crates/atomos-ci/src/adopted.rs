@@ -70,8 +70,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_cargo::origin::Source;
 use atomos_conformance::origin::Adoption;
-use atomos_conformance::origin::declaration::Source;
 use atomos_conformance::origin::sums::Unlike;
 use atomos_output::Output;
 use serde::Deserialize;
@@ -1215,7 +1215,7 @@ mod tests {
                     ),
                     (
                         "crates/atomos-p/Cargo.toml",
-                        "[package]\nname = \"atomos-p\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://gitlab.gnome.org/GNOME/gnome-shell\"\nversion = \"48.7\"\n",
+                        "[package]\nname = \"atomos-p\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nbinaries = [\"gnome-shell\"]\nfamily = \"GNOME\"\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://gitlab.gnome.org/GNOME/gnome-shell\"\ntitle = \"GNOME Shell\"\nversion = \"48.7\"\n",
                     ),
                     ("crates/README.md", "not a crate\n"),
                     // A crate's directory without a manifest: no member.

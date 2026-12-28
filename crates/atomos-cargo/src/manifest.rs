@@ -10,8 +10,8 @@
 //! (`atomos-programs`). The crate's origin, declared beside them in
 //! `[package.metadata.atomos.origin]` and its
 //! `[[package.metadata.atomos.origin.upstream]]` (decision 0149), is no
-//! fact of the program: it is read past here, and by the repository's rule
-//! of origins alone (`atomos-conformance`, C-ORIGIN-1).
+//! fact of the program: it is read past here, and by the one reader of the
+//! declaration, [`crate::origin`].
 //!
 //! Nothing is decided by a crate's name. A crate is the workspace's when the
 //! workspace's manifest gives it a `path` in `[workspace.dependencies]`; any

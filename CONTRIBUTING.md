@@ -1761,7 +1761,7 @@ can test.
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the image programs' build read and write with |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest, the origin it declares and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the image programs' build read and write with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and the one framed SHA-256 over every file they compile, each path and its bytes a field |
 | `atomos-tree-digest` | The content digest of a tree of files: every entry -- its path, its kind, its permission bits, its owner, its time, its extended attributes and the digest of its content -- in one canonical form under the one framed SHA-256, whatever order the tree was read in, so that one tree has one name wherever it is read |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
@@ -1803,7 +1803,7 @@ can test.
 | `atomos-clocks-alarms` | The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake |
 | `atomos-clocks` | The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita |
 | `atomos-places` | The places of the atomos Desktop: libgweather's cities and named time zones compiled into a table, each with its zone and coordinates, found by the desktop's one matching, and the sun at a place, which the Clocks and the Weather read alike (decisions 0108 and 0206) |
-| `atomos-weather-model` | The Weather's engine, without a screen: GNOME Weather 50.0's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends |
+| `atomos-weather-model` | The Weather's engine, without a screen: GNOME Weather's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends |
 | `atomos-weather` | The Weather of the atomos Desktop: GNOME Weather ported to Rust on GTK 4 and libadwaita, its forecasts from the machine's forecast service and its search provider answering from what that service holds |
 | `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
@@ -1925,6 +1925,7 @@ can test.
 | `atomos-oscal` | NIST's Open Security Controls Assessment Language (OSCAL) 1.x, the one reader of its documents: a catalogue's metadata and every control of it, its groups' and its enhancements' among them, with each control's identifier, class, title and properties (decision 0088, roadmap M14.30) |
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
+| `atomos-attribution` | What an app of the atomos Desktop says of the project it ports, without a toolkit: the upstream's own name and the point it is followed at as the app's manifest declares them, its copyright and authors, and each licence by its SPDX identifier with its text on the machine |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2284,6 +2285,16 @@ inherited from the workspace, each by the crate it is:
   draws at, so that no part of the desktop holds a scale of another kind
   (decision 0341). An Apache leaf, so that the GPL monitors' crate and
   compositor and the Apache `atomos-wayland` all reach it (§11).
+- `atomos-attribution` depends on nothing: what an app's about dialog
+  says of the project it ports -- the upstream's own name, the point
+  followed and the licences by their SPDX identifiers -- as types without
+  a toolkit, so that an app's model holds its origin as a constant, the
+  kit's about dialog shows it and the own UI library's will. The constant
+  is built from what the model's build script states of the app's
+  manifest by `atomos-cargo`'s reader of the origin, a build dependency
+  alone, so that nothing shipped links the reader (R23.12). An Apache
+  leaf, so that the GPL apps and their models and the Apache kit all reach
+  it (§11).
 - `atomos-palette` depends on nothing: the desktop's colours --
   libadwaita's nine accents, one type by their words and their bytes, the
   overview's backdrop, the background where no window is -- in the one
@@ -3430,8 +3441,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-cargo` depends on nothing of this project but `atomos-tsv`, the
   one reader of tab-separated values, and `atomos-crc`, whose FNV-1a names
   the lock and the manifests the resolved features were written from,
-  leaves too (roadmap M0.296): the workspace's one reader of a manifest and
-  of a `Cargo.lock`, the one reader and writer of the resolved features and
+  leaves too (roadmap M0.296): the workspace's one reader of a manifest -- the origin it declares
+  among it, its module `origin`, which the rule of origins, the upstream
+  watch and the build scripts of the apps' models read it with (§5d rule
+  47) -- and of a `Cargo.lock`, the one reader and writer of the resolved features and
   the one reader of `cargo tree`'s answer they are made of, which a cargo
   recipe's effective features are read with too -- what the cache epochs
   read the workspace with, and what the CI's driver, shipping nothing,
@@ -4477,7 +4490,7 @@ it.
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines beside its messages
     at the root, matching's `usage` beside its matching at the root, ecosystem's `npm` beside its pins at the root, directories' `user` beside the
-    base directories at the root -- and escl-simulator, font, https, revision, tui and version are one file each.
+    base directories at the root -- and attribution, escl-simulator, font, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,
@@ -6000,9 +6013,34 @@ review: a trait reached through an alias or another crate's re-export.
     the commit it follows, and that release's `checksum`: no advisory
     database names a commit, so the code is judged by that release, a fix
     the commit already has cleared by a row of
-    `ci/adopted-advisories.tsv`. One typed reader in `atomos-conformance`
-    reads the table: a missing table, an unknown key, a kind of another
-    name and a field a kind does not take are each its error.
+    `ci/adopted-advisories.tsv`. A ported upstream also names itself as a
+    person meets it, each name read from the upstream's own files at the
+    point followed: its `title`, derived and not chosen -- the name its app
+    shows a person (its desktop entry's `Name`), with its family's name
+    before it where that name is not the one its build gives the project
+    (meson's `project()`: `Weather`, of `gnome-weather`, is `GNOME Weather`,
+    and `Console`, of `gnome-console`, is `GNOME Console`; `File Roller`, of
+    `file-roller`, and `Vocalis`, of no family, stand alone), and for a
+    project with no app of its own the name its README gives it (`GNOME
+    Shell`, `GLib`) -- so that a title that begins with a family's name
+    declares that family, and the family is said once where the title is
+    shown; its `family`, where it belongs to one (`GNOME`); and its
+    `binaries`, the programs it installs into the path a person runs them
+    from (`["kgx"]`, `[]` where it installs none). Its point is said in one
+    of two forms: a release, by its tag, which holds no seven hexadecimal
+    digits in a row, or a commit, named in full, with the day it was
+    `committed` (UTC, `YYYY-MM-DD`) -- what an app's about dialog shows,
+    never a commit's digits (the desktop's rulebook, R23.12); and the point
+    is the declaration's alone, so a ported crate's description names no
+    release of its upstream. One typed
+    reader reads the table, `atomos-cargo`'s `origin`, on the small reading
+    of TOML the workspace's one reader of a manifest is made on: a missing
+    table, an unknown key, a kind of another name, a field a kind does not
+    take and a key written anywhere but on its own line of its own table
+    are each its error. An app's model states its upstream from the app's
+    manifest in its build script (`atomos_cargo::origin::stated`) and holds
+    it as a constant (`atomos_attribution::declared!`), which the about
+    dialog shows: the origin a person reads is never typed a second time.
 
     **The `ATTRIBUTION.md` template.** A crate of any kind but `own` has an
     `ATTRIBUTION.md` beside its manifest, which begins, after its title,

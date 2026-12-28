@@ -10,6 +10,7 @@
 # before its why.
 # kind: data
 # columns:	path	macros	why
+crates/atomos-attribution/src/lib.rs	1	repetition: the upstream every port's model declares, read from the statement its build script makes of the app's manifest, one form for every app
 crates/atomos-camera/tests/common/decoder.rs	1	repetition: the tests' decoder for each way a graphics processor's fails, one type each, since GStreamer keeps one factory per type
 crates/atomos-composition/src/name.rs	1	repetition: text() and Display for each validated name type, one body for all
 crates/atomos-composition/src/record_term.rs	1	repetition: a record's term, its kind's word and its fields in order, for each parameter type of the resource kinds and effects

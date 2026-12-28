@@ -40,5 +40,6 @@ pub mod countdown;
 pub mod mode;
 pub mod naming;
 pub mod orientation;
+pub mod origin;
 pub mod path;
 pub mod text;

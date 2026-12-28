@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Cargo's files as the workspace reads them:
-//! a manifest ([`manifest`]), the lock ([`lock`]), both on a small reading
+//! a manifest ([`manifest`]), the origin it declares ([`origin`]), the
+//! lock ([`lock`]), all on a small reading
 //! of TOML that refuses what it cannot place with one error ([`Error`], by
 //! this path alone: §5d rule 11); the workspace's members found from its
 //! manifest as Cargo finds them ([`members`]); the features cargo resolves
@@ -32,6 +33,7 @@ pub mod configuration;
 pub mod lock;
 pub mod manifest;
 pub mod members;
+pub mod origin;
 pub mod resolved;
 mod toml;
 pub mod tree;

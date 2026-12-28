@@ -26,7 +26,8 @@ use std::ops::ControlFlow;
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
+use atomos_attribution::Licence;
+use atomos_desktop_kit::program::{self, Keyboard, Program, WindowState};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 use atomos_system_settings_model::keyboard;
@@ -49,16 +50,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME Settings",
-        version: "52.alpha (6363126)",
-        // As upstream's about dialog (`shell/cc-application.c`) states it:
-        // "© 1998", and the metainfo's developer, "The GNOME Project",
-        // whom it names as its authors.
-        copyright: "Copyright 1998 The GNOME Project",
-        authors: &["The GNOME Project"],
-        licence: Licence::Gpl2OrLater,
-    },
+    origin: atomos_system_settings_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/settings",
     preferences: None,

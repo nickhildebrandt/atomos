@@ -20,10 +20,13 @@ serves = ["Clocks.Alarms"]
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-clocks"]
+family = "GNOME"
 follows = "51.0"
 licence = "GPL-2.0-or-later"
 name = "gnome-clocks"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-clocks"
+title = "GNOME Clocks"
 version = "51.0"
 
 # The service on a bus of its own, its notifications answered by a server

@@ -27,10 +27,13 @@ set = "utilities"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["kgx"]
+family = "GNOME"
 follows = "51.0"
 licence = "GPL-3.0-or-later"
 name = "console"
 source = "git+https://gitlab.gnome.org/GNOME/console"
+title = "GNOME Console"
 version = "51.0"
 
 # The window, its tabs and dialogs on a headless display: GTK on one
@@ -41,6 +44,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
 # The model: titles, working directories, links, the zoom's steps, pastes,
 # drops and the indicators, each read as the untrusted text it is.
 atomos-console-model = { workspace = true }

@@ -22,10 +22,14 @@ set = "utilities"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-system-monitor"]
+committed = "2026-12-10"
+family = "GNOME"
 follows = "d464bed88296cf219564e28a1232d151f801ab50"
 licence = "GPL-2.0-or-later"
 name = "gnome-system-monitor"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-system-monitor"
+title = "GNOME System Monitor"
 version = "d464bed88296cf219564e28a1232d151f801ab50"
 
 # The window, its pages and dialogs on a headless display, fed by a source
@@ -36,6 +40,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
 # The application's skeleton, its common actions and keys, the primary
 # menu's standard group, help, translations, settings, the window's state,
 # and the about and shortcuts dialogs every app of the atomos Desktop is
