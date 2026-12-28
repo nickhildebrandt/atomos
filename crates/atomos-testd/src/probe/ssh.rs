@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use super::{PATIENCE, Prober, RUN};
 use crate::answer::{Answer, output_within, value};
-use crate::claim::unescape;
+use crate::claim::field;
 
 impl Prober {
     /// Whether `account` logs in from `network`, with the key the build made
@@ -42,7 +42,7 @@ pub(super) fn keys(handed: &str) -> Result<BTreeMap<String, PathBuf>, String> {
             return Err(format!("logins: {line:?} is no account and key"));
         };
         let file = directory.join(account);
-        crate::restricted::file(&file, unescape(key).as_bytes())?;
+        crate::restricted::file(&file, field(key)?.as_bytes())?;
         out.insert(account.to_owned(), file);
     }
     Ok(out)

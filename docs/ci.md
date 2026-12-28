@@ -1972,8 +1972,8 @@ and why:
   row's first commit. The contract stage's job `contract/obsolete`
   (`atomos_conformance::obsolete`; a test named by
   `atomos_conformance::lists::identity::TestIdentity` and a row's debt by
-  `lists::debt::Debt`, the one identity and the one core the lists share,
-  archreview-r48 R48-6) reads
+  `atomos_roadmap::Debt`, the one identity the lists share and the debt's
+  one type, archreview-r48 R48-6) reads
   the index's tests from the
   crates' sources as the compiler resolves modules, and the base's
   tests, specification, decisions and roadmap from Git's objects, and

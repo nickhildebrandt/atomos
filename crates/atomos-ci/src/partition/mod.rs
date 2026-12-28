@@ -786,6 +786,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::fmt::Write as _;
 
+    use atomos_text_location::Location;
     use atomos_tsv::{Misfit, Refused};
     use proptest::prelude::*;
 
@@ -854,20 +855,23 @@ mod tests {
         let read = times("# a comment\natomos-cli/qemu\ta\t12.5\natomos-cli/qemu\tb\t7\n");
         assert_eq!(read.weight("atomos-cli/qemu", "a"), 125);
         assert_eq!(read.weight("atomos-cli/qemu", "b"), 70);
-        for (text, misfit) in [
-            ("atomos-cli/qemu\ta", Misfit::Missing("seconds")),
+        for (text, at, misfit) in [
+            (
+                "atomos-cli/qemu\ta",
+                17,
+                Misfit::Missing("seconds".to_owned()),
+            ),
             (
                 "atomos-cli/qemu\ta\t1\textra",
-                Misfit::Extra {
-                    count: 3,
-                    extra: "extra".to_owned(),
-                },
+                20,
+                Misfit::Extra("extra".to_owned()),
             ),
-            ("atomos-cli/qemu\t\t1", Misfit::Empty("test")),
+            ("atomos-cli/qemu\t\t1", 16, Misfit::Empty("test".to_owned())),
         ] {
+            let at = Location::new(1, u64::try_from(at).expect("a column") + 1, at);
             assert_eq!(
                 Times::read(text),
-                Err(Untimed::Form(Refused { line: 1, misfit })),
+                Err(Untimed::Form(Refused { at, misfit })),
                 "{text:?}"
             );
         }

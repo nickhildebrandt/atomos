@@ -416,7 +416,7 @@ mod tests {
         std::fs::write(&record, "emoji-data.txt\tplace\tdigest\n").expect("written");
         assert!(matches!(
             taken(&root, &fetched),
-            Err(Error::Malformed(atomos_tsv::Refused { line: 1, .. }))
+            Err(Error::Malformed(refused)) if refused.line() == 1
         ));
         std::fs::write(fetched.join("emoji-data.txt"), b"\xff").expect("written");
         std::fs::write(

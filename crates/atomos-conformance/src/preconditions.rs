@@ -519,12 +519,12 @@ fn unpinned(tree: &Tree, crates: &mut BTreeMap<&str, Crate<'_>>, found: &mut Vec
     let declaration = match list::declaration(&text, &UNPINNED_COLUMNS) {
         Ok(declaration) => declaration,
         Err(undeclared) => {
-            found.push(finding(UNPINNED, 0, 0, atomos_error::said(&undeclared)));
+            found.push(Finding::undeclared(UNPINNED, ID, &undeclared));
             return;
         }
     };
     let (rows, misread) = list::rows(&text, &declaration);
-    found.extend(misread.into_iter().map(|(line, _)| unnamed(line)));
+    found.extend(misread.iter().map(|refused| unnamed(refused.line())));
     for row in &rows {
         let said = row.named().nth(1).unwrap_or_default();
         match crates.get_mut::<str>(&row.first) {

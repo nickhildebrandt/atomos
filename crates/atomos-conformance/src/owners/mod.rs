@@ -230,8 +230,8 @@ pub struct Row {
     /// The lines of comment just above it, each as written.
     pub comments: Vec<String>,
     /// Where the row is a double's dated debt, the day and the roadmap row
-    /// that end it ([`crate::lists::debt::Debt`]); none where it stands.
-    pub debt: Option<crate::lists::debt::Debt>,
+    /// that end it ([`atomos_roadmap::Debt`]); none where it stands.
+    pub debt: Option<atomos_roadmap::Debt>,
 }
 
 /// The table: its rows, in its order.
@@ -327,13 +327,17 @@ fn row(line: &str, number: usize, listed: Option<&debt::Listed>) -> Result<Row, 
     let refused = |message: String| at_row(number, message);
     let (named, debt) = match listed {
         Some(Ok(listed)) => (
-            format!("{}\t{}", listed.subject, listed.why),
+            format!(
+                "{}\t{}",
+                listed.named().collect::<Vec<_>>().join("\t"),
+                listed.why
+            ),
             debt::read(listed).map_err(|misdated| refused(atomos_error::said(&misdated)))?,
         ),
         Some(Err(misread)) => {
             return Err(refused(format!(
                 "{}; {FORMED}",
-                atomos_error::said(misread)
+                atomos_error::said(&misread.misfit)
             )));
         }
         None => (line.to_owned(), None),
@@ -717,7 +721,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let declared = FORM.declared(&text);
     let readable = unread.is_empty() && declared.is_ok();
     if let Err(undeclared) = declared {
-        findings.push(at_row(0, atomos_error::said(&undeclared)));
+        findings.push(Finding::undeclared(TABLE, ID, &undeclared));
     }
     findings.extend(unread);
     if readable {
