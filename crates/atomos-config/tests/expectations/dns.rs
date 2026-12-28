@@ -587,3 +587,244 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
         }
     );
 }
+
+#[test]
+fn the_resolver_served_over_tls_is_audited_as_a_client_of_dns_over_tls_meets_it() {
+    // Q-634, Q-249: a router that runs `lan` under the instance's domain
+    // serves DNS over TLS on port 853 there, and what it shows a client is
+    // held as every TLS server of the machine's is, met with `dot` offered
+    // by ALPN -- broken by the port refused on its way in.
+    let router = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
+    );
+    let audited = router
+        .iter()
+        .find(|claim| claim.id == "dns:served_over_tls_audited/lan")
+        .expect("claimed");
+    assert_eq!(audited.level, atomos_config::expectations::Level::Four);
+    assert_eq!(
+        audited.breaker,
+        atomos_config::expectations::Breaker::OfItsKind
+    );
+    assert_eq!(
+        audited.check,
+        Check::TlsAudited(atomos_config::expectations::TlsFrom {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            name: "gw.home.arpa".to_owned(),
+            port: 853,
+            speaks: atomos_config::expectations::Speaks::Dot,
+        })
+    );
+    assert!(
+        router
+            .iter()
+            .any(|claim| claim.id == "dns:served_over_tls/lan"),
+        "and its certificate"
+    );
+}
+
+#[test]
+fn the_resolver_s_port_of_the_front_is_claimed_reached_by_the_front_alone() {
+    // Q-634 and the coordinator's ruling of 2026-12-28: Unbound believes
+    // the header a connection to its port of the front begins with of
+    // whoever connects, so a router that serves DNS over TLS claims that
+    // another account's connection to it is refused, the front's account's
+    // is not, and a name asked over TLS through the front is answered --
+    // broken by the firewall's rule for the port's connections taken away,
+    // and mended by atomos's table put back; and that another account's
+    // datagram there is not answered, the front's account's is (measured
+    // 2026-12-29: Unbound believes a datagram's header too). A machine that serves no network claims
+    // nothing of it. Technique: equivalence partitioning, a router and a
+    // machine of its network that serves it nothing.
+    use atomos_config::expectations::{Breaker, Level};
+    let router = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
+    );
+    let reserved = router
+        .iter()
+        .find(|claim| claim.id == "dns:proxied_for_the_front_alone")
+        .expect("claimed");
+    assert_eq!(reserved.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &reserved.check else {
+        panic!("a command: {:?}", reserved.check);
+    };
+    let asked = argv.last().expect("its script");
+    for said in [
+        "setpriv --reuid=nobody --regid=nogroup --clear-groups dig +tcp +tries=1 +time=3 -p 8853 \
+         @127.0.0.1 localhost A",
+        "case \"$other\" in *'connection refused'*) ;;",
+        "setpriv --reuid=atomos-resolver-tls --regid=atomos-resolver-tls --clear-groups dig +tcp \
+         +tries=1 +time=3 -p 8853 @127.0.0.1 localhost A",
+        "case \"$front\" in *'connection refused'*) echo",
+        "dig +tls +tries=1 +time=5 +short @192.168.10.1 localhost A | grep -qxF 127.0.0.1",
+    ] {
+        assert!(asked.contains(said), "{said:?} in {asked}");
+    }
+    let Breaker::Commands { breaks, mends } = &reserved.breaker else {
+        panic!("broken by commands: {:?}", reserved.breaker);
+    };
+    assert!(
+        breaks.contains("nft -a list chain inet atomos output | grep -F -- 'tcp dport 8853'"),
+        "{breaks}"
+    );
+    assert!(mends.contains("nft -f -"), "{mends}");
+    // Its datagrams: another account's, with a header that names a client,
+    // unanswered, the front's account's answered -- broken by the
+    // firewall's rule for them taken away.
+    let datagrams = router
+        .iter()
+        .find(|claim| claim.id == "dns:proxied_datagrams_for_the_front_alone")
+        .expect("claimed");
+    assert_eq!(datagrams.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &datagrams.check else {
+        panic!("a command: {:?}", datagrams.check);
+    };
+    let asked = argv.last().expect("its script");
+    for said in [
+        "setpriv --reuid=nobody --regid=nogroup --clear-groups dig +notcp +tries=1 +time=3 \
+         +proxy=192.168.10.1#4000-127.0.0.1#8853 -p 8853 @127.0.0.1 localhost A",
+        "case \"$other\" in *'status:'*) echo",
+        "setpriv --reuid=atomos-resolver-tls --regid=atomos-resolver-tls --clear-groups dig \
+         +notcp +tries=1 +time=3 +proxy=192.168.10.1#4000-127.0.0.1#8853 -p 8853 @127.0.0.1 \
+         localhost A",
+        "case \"$front\" in *'status:'*) ;;",
+    ] {
+        assert!(asked.contains(said), "{said:?} in {asked}");
+    }
+    let Breaker::Commands { breaks, .. } = &datagrams.breaker else {
+        panic!("broken by commands: {:?}", datagrams.breaker);
+    };
+    assert!(
+        breaks.contains("nft -a list chain inet atomos output | grep -F -- 'udp dport 8853'"),
+        "{breaks}"
+    );
+    let alone = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n    \
+         internet: none\n",
+        "networks:\n  - network: lan\n    address: 192.168.10.5\n",
+    );
+    assert!(!alone.iter().any(|claim| {
+        claim.id == "dns:proxied_for_the_front_alone"
+            || claim.id == "dns:proxied_datagrams_for_the_front_alone"
+    }));
+}
+
+#[test]
+fn what_leaves_the_front_s_port_and_what_a_frame_reaches_are_claimed_of_a_router_alone() {
+    // The coordinator's rulings of 2026-12-29 on the clientdns review: what
+    // leaves Unbound's port of the front is Unbound's alone -- with
+    // Unbound stopped and `nobody` answering on the port, the front's
+    // account connecting there is given nothing, broken by the firewall's
+    // rules for the port's answers taken away; the front sends nothing on
+    // a connection whose other end is not Unbound's account's -- with
+    // `nobody` answering and SYN cookies for every handshake, a query over
+    // TLS through the front is given back nothing, with no breaker of its
+    // own, the question being the front's program's -- and a frame a
+    // packet socket writes to the loopback is a martian, `accept_local`
+    // and `route_localnet` 0 on every interface, broken by both set on the
+    // loopback. A machine that serves no network claims none of them.
+    // Technique: equivalence partitioning, a router and a machine of its
+    // network that serves it nothing.
+    use atomos_config::expectations::{Breaker, Level};
+    let router = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
+    );
+    let answers = router
+        .iter()
+        .find(|claim| claim.id == "dns:answered_by_unbound_alone")
+        .expect("claimed");
+    assert_eq!(answers.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &answers.check else {
+        panic!("a command: {:?}", answers.check);
+    };
+    let asked = argv.last().expect("its script");
+    for said in [
+        "systemctl stop unbound.service || exit 1;",
+        "-p User=nobody -p Group=nogroup systemd-socket-activate --listen=127.0.0.1:8853 \
+         --accept --inetd printf",
+        "setpriv --reuid=atomos-resolver-tls --regid=atomos-resolver-tls --clear-groups \
+         timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/8853 && head -c 14 <&3'",
+        "systemctl start unbound.service;",
+        "[ \"$given\" = 0 ] ||",
+        "dig +tls +tries=1 +time=3 +short @192.168.10.1 localhost A | grep -qxF 127.0.0.1",
+    ] {
+        assert!(asked.contains(said), "{said:?} in {asked}");
+    }
+    assert!(!asked.contains("s_client"), "{asked}");
+    let Breaker::Commands { breaks, mends } = &answers.breaker else {
+        panic!("broken by commands: {:?}", answers.breaker);
+    };
+    assert!(
+        breaks.contains("nft -a list chain inet atomos output | grep -F -- 'sport 8853'"),
+        "{breaks}"
+    );
+    assert!(mends.contains("nft -f -"), "{mends}");
+    let proxied = router
+        .iter()
+        .find(|claim| claim.id == "dns:proxied_to_unbound_alone")
+        .expect("claimed");
+    assert_eq!(proxied.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &proxied.check else {
+        panic!("a command: {:?}", proxied.check);
+    };
+    let asked = argv.last().expect("its script");
+    for said in [
+        "was=$(cat /proc/sys/net/ipv4/tcp_syncookies) || exit 1;",
+        "systemctl stop unbound.service || exit 1;",
+        "-p User=nobody -p Group=nogroup systemd-socket-activate --listen=127.0.0.1:8853 \
+         --accept --inetd printf",
+        "echo 2 > /proc/sys/net/ipv4/tcp_syncookies;",
+        "openssl s_client -quiet -ign_eof -connect 192.168.10.1:853",
+        "echo \"$was\" > /proc/sys/net/ipv4/tcp_syncookies;",
+        "systemctl start unbound.service;",
+        "[ \"$given\" = 0 ] ||",
+    ] {
+        assert!(asked.contains(said), "{said:?} in {asked}");
+    }
+    assert!(
+        matches!(proxied.breaker, Breaker::Unbreakable(..)),
+        "{:?}",
+        proxied.breaker
+    );
+    let martian = router
+        .iter()
+        .find(|claim| claim.id == "dns:proxied_frames_martian")
+        .expect("claimed");
+    assert_eq!(martian.level, Level::Two);
+    let Check::CommandSucceeds { argv } = &martian.check else {
+        panic!("a command: {:?}", martian.check);
+    };
+    let asked = argv.last().expect("its script");
+    assert!(
+        asked.contains(
+            "for setting in accept_local route_localnet; do for file in \
+             /proc/sys/net/ipv4/conf/*/$setting;"
+        ),
+        "{asked}"
+    );
+    assert_eq!(
+        martian.breaker,
+        Breaker::Commands {
+            breaks: "sysctl -q -w 'net.ipv4.conf.lo.accept_local=1' && sysctl -q -w \
+                     'net.ipv4.conf.lo.route_localnet=1'"
+                .to_owned(),
+            mends: "sysctl -q -w 'net.ipv4.conf.lo.accept_local=0' && sysctl -q -w \
+                    'net.ipv4.conf.lo.route_localnet=0'"
+                .to_owned(),
+        }
+    );
+    let alone = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n    \
+         internet: none\n",
+        "networks:\n  - network: lan\n    address: 192.168.10.5\n",
+    );
+    assert!(!alone.iter().any(|claim| {
+        claim.id == "dns:answered_by_unbound_alone"
+            || claim.id == "dns:proxied_to_unbound_alone"
+            || claim.id == "dns:proxied_frames_martian"
+    }));
+}

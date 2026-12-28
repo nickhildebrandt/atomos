@@ -27,6 +27,14 @@ C9 lan: tcp/53 (client to the provider's own openings)
   IDS  M5.58      not built yet: roadmap row M5.58
   RL   held       the opening's limit per source, held by `firewall:limit/lan/tcp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
+C9 lan: tcp/853 (client to the provider's own openings)
+  ADM  M5.72      not built yet: roadmap row M5.72
+  NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  design     absent by design: the resolver asks nobody upstream: it answers this machine's names and the project's alone and refuses every other at once (Q-268), so no name a feed lists is ever answered
+  XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  M5.58      not built yet: roadmap row M5.58
+  RL   held       the opening's limit per source, held by `firewall:limit/lan/tcp/853`
+  HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 lan: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`

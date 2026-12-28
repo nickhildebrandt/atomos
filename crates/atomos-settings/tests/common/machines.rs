@@ -19,7 +19,6 @@ pub(crate) fn declared() -> Vec<Declared> {
             way_out: false,
             place: None,
             gateway: None,
-            resolvers: Vec::new(),
             wlan: None,
             joined: None,
         },
@@ -30,7 +29,6 @@ pub(crate) fn declared() -> Vec<Declared> {
             way_out: false,
             place: None,
             gateway: None,
-            resolvers: Vec::new(),
             wlan: None,
             joined: None,
         },
@@ -41,7 +39,6 @@ pub(crate) fn declared() -> Vec<Declared> {
             way_out: true,
             place: None,
             gateway: None,
-            resolvers: Vec::new(),
             wlan: Some(wlan("Office 5GHz")),
             joined: None,
         },
@@ -59,7 +56,6 @@ pub(crate) fn fixed() -> Vec<Declared> {
         way_out: true,
         place: None,
         gateway: Some("198.51.100.1".to_owned()),
-        resolvers: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
         wlan: None,
         joined: None,
     };
@@ -145,7 +141,6 @@ pub(crate) fn uplink(authentication: Authentication) -> Vec<Declared> {
         way_out: true,
         place: None,
         gateway: None,
-        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     };
@@ -195,7 +190,6 @@ pub(crate) fn tunnelled() -> Vec<Declared> {
         way_out: false,
         place: None,
         gateway: None,
-        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     });
@@ -241,7 +235,6 @@ pub(crate) fn linked() -> Vec<Declared> {
         way_out: false,
         place: None,
         gateway: None,
-        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     });

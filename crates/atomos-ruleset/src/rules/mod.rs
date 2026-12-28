@@ -352,6 +352,10 @@ pub enum Verdict {
     Accept,
     /// `drop`.
     Drop,
+    /// `reject with tcp reset`: refused, and a reset sent back to who began
+    /// the connection, so that a refused client knows at once; to the
+    /// packet's fate a drop.
+    Reset,
     /// `synproxy ...`: answered by the SYN proxy, which takes the packet.
     Synproxy,
 }

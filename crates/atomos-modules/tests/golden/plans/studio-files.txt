@@ -16,6 +16,7 @@ keyboard	Set keyboard layout: us
 keyring	Install the libraries atomos-keyring links
 keyring	Keep the vault's passphrase sealed to the TPM
 networks	Install NetworkManager to manage the interfaces
+networks	Configure DNS forwarding (Unbound) over TLS to the project's resolvers: router.srv.studio.example.com
 ssh	Install OpenSSH server
 hostname	Set hostname: files
 ingress	Compile the XDP ingress program and attach it: 1:servers/20=early

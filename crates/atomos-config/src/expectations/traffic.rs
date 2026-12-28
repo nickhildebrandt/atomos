@@ -27,10 +27,11 @@
 //! or, from its port, to a peer on a link the machine provides -- never by
 //! a bit of its header. A resolver upstream the configuration declares is
 //! asked over TLS and nothing else (STD-SEC-59, Q-634): no row lets a
-//! question to it pass in the clear. A resolver of the project's own -- a
-//! machine of the project that runs a network this one is on -- is asked
-//! in the clear until it is offered over TLS (Q-634, M5.132): a debt of its
-//! own row, which passes no other address. The two tables are
+//! question to it pass in the clear. Nor to a resolver of the project's own
+//! -- a machine of the project that runs a network this one is on -- which
+//! serves DNS over TLS on every network it runs and is asked so, under its
+//! name there, and nothing else (Q-634, D-20261224-0545, M5.132). The two
+//! tables are
 //! classification data: a row states what a protocol is and why it is not
 //! encrypted, the classification names the row of each frame it lets pass
 //! in the clear ([`Verdict::Clear`]), and a run keeps the verdicts it came
@@ -40,7 +41,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-use atomos_dns::name::Name;
 use atomos_mdns::link::{Datagram, Link, Way};
 
 use crate::openings::{MDNS_PORT, REFLECTOR_SEARCH_PORT, SSDP_PORT};
@@ -136,9 +136,6 @@ pub enum Clear {
     /// DNS asked of a resolver a joined network names, by DHCP or by its
     /// provider: a debt ([`Debt`]).
     DnsJoined,
-    /// DNS asked of a resolver of the project's own, which the
-    /// configuration names: a debt ([`Debt`]).
-    DnsProject,
     /// NTP answered without NTS.
     NtpServed,
 }
@@ -166,12 +163,7 @@ impl Clear {
     /// protocol: DHCP, DNS with DNSSEC, NTP with NTS"), as a machine
     /// answers them where an opening names their port, or asks them of the
     /// network it joins.
-    pub const EXEMPT: [Self; 4] = [
-        Self::DnsServed,
-        Self::DnsJoined,
-        Self::DnsProject,
-        Self::NtpServed,
-    ];
+    pub const EXEMPT: [Self; 3] = [Self::DnsServed, Self::DnsJoined, Self::NtpServed];
 
     /// Its row.
     #[must_use]
@@ -262,7 +254,6 @@ impl Clear {
                 debt: None,
             },
             Self::DnsJoined => DNS_JOINED,
-            Self::DnsProject => DNS_PROJECT,
             Self::NtpServed => Row {
                 id: "ntp-served",
                 protocol: "NTP (RFC 5905), answered on a port an opening of the clock names",
@@ -290,26 +281,6 @@ const DNS_JOINED: Row = Row {
                    DDR, then plain with a finding",
         row: "M3.196",
         until: "2027-01-31",
-    }),
-};
-
-/// The row of DNS asked of a resolver of the project's own: a debt
-/// ([`Clear::DnsProject`]).
-const DNS_PROJECT: Row = Row {
-    id: "dns-project",
-    protocol: "DNS (RFC 1035), asked of a resolver the configuration names that is \
-               the address of a machine of the same project running a network the \
-               two share (`networks.named_by`)",
-    reason: "the project's router answers its clients, and the project's names to \
-             the machines that run a resolver of their own, on port 53 alone until \
-             it offers DNS over TLS with the project's authority (Q-634); no \
-             warning of the configuration says so yet, which the owner's answer to \
-             item 11.8 asks of a resolver asked in the clear",
-    debt: Some(Debt {
-        question: "Q-634, the owner of 2026-12-20: DNS over TLS from a client to the \
-                   router, with the project's authority, before 1.0 and on by default",
-        row: "M5.132",
-        until: "2027-01-15",
     }),
 };
 
@@ -447,7 +418,9 @@ impl Speaks {
             Of::Resolver | Of::ResolverOverTcp => Self::Dns,
             Of::Dhcp => Self::Dhcp,
             Of::Clock => Self::Ntp,
-            Of::ClockKeys | Of::Receiver | Of::Failover(_) => Self::Tls,
+            // DNS over TLS is TLS on the wire (RFC 7858), its handshake
+            // first, as NTS's key exchange is.
+            Of::ResolverOverTls | Of::ClockKeys | Of::Receiver | Of::Failover(_) => Self::Tls,
             Of::Ssh | Of::Backup(_) => Self::Ssh,
             Of::WireGuard(_) | Of::Link(_) => Self::WireGuard,
             Of::Service(_) => Self::Service,
@@ -517,8 +490,10 @@ impl std::str::FromStr for NamesAsked {
 }
 
 /// What the configuration declares of the machine's traffic: what it
-/// answers on each port it opens, how it asks for names, the links it
-/// provides, and the resolvers of its project it asks.
+/// answers on each port it opens, how it asks for names, and the links it
+/// provides. The resolvers of its project it asks over TLS alone (Q-634),
+/// so that nothing of them is declared: what it says to them is judged by
+/// its bytes, as every encrypted conversation is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declared {
     /// Each port the machine answers on, and the protocol it answers in.
@@ -530,23 +505,13 @@ pub struct Declared {
     /// of, or whose address it takes by DHCP or a session, is none -- the
     /// reflector's discovery reaches no further than these (decision 0284).
     pub provides: Vec<(Ipv4Addr, u8)>,
-    /// The resolvers of the project's own it asks, as the configuration
-    /// names them: each the address of a machine of the project that runs a
-    /// network this one is on, there ([`Clear::DnsProject`]).
-    pub project_resolvers: Vec<Ipv4Addr>,
-    /// The zones of the project's names, where it runs a resolver of its own
-    /// ([`NamesAsked::OverTls`]): the names it asks the project's resolvers
-    /// for, and no other. A machine that runs none asks them every name.
-    pub project_zones: Vec<String>,
 }
 
 impl Declared {
     /// The declaration as the claim's line says it, one field: the answers
     /// as `tcp/22=ssh,udp/53=dns`, a semicolon, the way names are asked, a
-    /// semicolon, the links provided as `192.168.10.1/24`, a semicolon, the
-    /// project's resolvers as `192.168.46.1`, a semicolon, and the project's
-    /// zones as `office.example.com` -- each list `-` for none:
-    /// `tcp/22=ssh;over-tls;-;-;-`.
+    /// semicolon, and the links provided as `192.168.10.1/24` -- each list
+    /// `-` for none: `tcp/22=ssh;over-tls;-`.
     #[must_use]
     pub fn written(&self) -> String {
         let answers = listed(
@@ -559,35 +524,23 @@ impl Declared {
                 .iter()
                 .map(|(address, prefix)| format!("{address}/{prefix}")),
         );
-        let resolvers = listed(self.project_resolvers.iter().map(Ipv4Addr::to_string));
-        let zones = listed(self.project_zones.iter().cloned());
-        format!(
-            "{answers};{};{provides};{resolvers};{zones}",
-            self.names.word()
-        )
+        format!("{answers};{};{provides}", self.names.word())
     }
 
     /// The declaration as [`Declared::written`] says it, read back.
     ///
     /// # Errors
     ///
-    /// [`Error::Declared`]: a port, a protocol, a way of asking, a link, a
-    /// resolver or a zone that is none of those written, or not five
-    /// fields.
+    /// [`Error::Declared`]: a port, a protocol, a way of asking or a link
+    /// that is none of those written, or not three fields.
     pub fn read(text: &str) -> Result<Self, Error> {
         let (answers, rest) = text
             .split_once(';')
             .ok_or_else(|| Error::Declared(format!("{text:?} says no way of asking")))?;
-        let (names, rest) = rest
+        let (names, provides) = rest
             .split_once(';')
-            .ok_or_else(|| Error::Declared(format!("{text:?} says no links provided")))?;
-        let (provides, rest) = rest
-            .split_once(';')
-            .ok_or_else(|| Error::Declared(format!("{text:?} says no resolvers of the project")))?;
-        let (resolvers, zones) = rest
-            .split_once(';')
-            .filter(|(_, zones)| !zones.contains(';'))
-            .ok_or_else(|| Error::Declared(format!("{text:?} is not five fields")))?;
+            .filter(|(_, provides)| !provides.contains(';'))
+            .ok_or_else(|| Error::Declared(format!("{text:?} is not three fields")))?;
         let names: NamesAsked = names.parse()?;
         let mut out = Vec::new();
         if answers != "-" {
@@ -618,36 +571,10 @@ impl Declared {
                 );
             }
         }
-        let mut project_resolvers = Vec::new();
-        if resolvers != "-" {
-            for resolver in resolvers.split(',') {
-                // Four decimal octets alone: the standard library refuses
-                // a leading zero, a sign and every shorter form.
-                project_resolvers.push(
-                    resolver
-                        .parse::<Ipv4Addr>()
-                        .map_err(|_| Error::Declared(format!("{resolver:?} is no resolver")))?,
-                );
-            }
-        }
-        let mut project_zones = Vec::new();
-        if zones != "-" {
-            for zone in zones.split(',') {
-                // A name as DNS writes one, and never the root, which holds
-                // every name.
-                zone.parse::<Name>()
-                    .ok()
-                    .filter(|name| !name.is_root())
-                    .ok_or_else(|| Error::Declared(format!("{zone:?} is no zone")))?;
-                project_zones.push(zone.to_owned());
-            }
-        }
         Ok(Self {
             answers: out,
             names,
             provides: links,
-            project_resolvers,
-            project_zones,
         })
     }
 }
@@ -1911,17 +1838,10 @@ fn judged(
     let (word, line) = (protocol.word(), first_line(bytes));
     if !answering {
         // What the machine asks itself: encrypted; or names, of a resolver
-        // of its project the configuration names, or of one a network it
-        // joins named, where it runs none of its own.
+        // a network it joins named, where it runs none of its own. The
+        // project's resolvers it asks over TLS alone (Q-634).
         return match (encrypted(protocol, said), peer.1, declared.names) {
             (Some(name), ..) => Verdict::Encrypted(name),
-            (None, 53, asking)
-                if declared.project_resolvers.contains(&peer.0)
-                    && (asking == NamesAsked::OfTheNetwork
-                        || of_the_project(protocol, bytes, &declared.project_zones)) =>
-            {
-                Verdict::Clear(Clear::DnsProject)
-            }
             (None, 53, NamesAsked::OfTheNetwork) if named.contains(&peer.0) => {
                 Verdict::Clear(Clear::DnsJoined)
             }
@@ -1972,24 +1892,6 @@ fn judged(
             ),
         })
     })
-}
-
-/// Whether the DNS question `said` over `protocol` asks a name within one
-/// of the project's `zones` (RFC 1035 section 4.1.2: the question's name
-/// after the header's twelve bytes; over TCP, after the message's length,
-/// RFC 1035 section 4.2.2). A question unread asks none.
-fn of_the_project(protocol: Protocol, said: &[u8], zones: &[String]) -> bool {
-    let start = match protocol {
-        Protocol::Tcp => 2,
-        Protocol::Udp => 0,
-    };
-    let Ok((asked, _)) = atomos_dns::name::read(said, start + 12, start) else {
-        return false;
-    };
-    zones
-        .iter()
-        .filter_map(|zone| zone.parse::<Name>().ok())
-        .any(|zone| asked.is_within(&zone))
 }
 
 /// `said` as the encrypted protocol `name`, where it is that one.
