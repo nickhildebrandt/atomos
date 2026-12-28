@@ -16,7 +16,7 @@ use std::process::{ChildStdout, Stdio};
 
 use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::retained::{Kept, LEAST_WARM_UP, Memcheck, Retention};
+use atomos_testkit::retained::{Kept, LEAST_WARM_UP, Memcheck, Retention, WITHIN};
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
 
@@ -109,7 +109,7 @@ fn retained(keeping: &str, warm_up: u32) -> (Retention, String) {
     let mut output = BufReader::new(worker.stdout.take().expect("its output"));
     let mut sent = 0_u32;
     // The first line waits for memcheck to start the worker as well.
-    let mut within = Timeout::Start;
+    let mut within = WITHIN;
     let retention = memcheck.retention(worker.id(), warm_up, || {
         sent += 1;
         writeln!(input, "line {sent}").expect("sent");
@@ -127,7 +127,7 @@ fn retained(keeping: &str, warm_up: u32) -> (Retention, String) {
     });
     drop(input);
     assert!(
-        run::ended(&worker, Timeout::Start).expect("its end waited for"),
+        run::ended(&worker, WITHIN).expect("its end waited for"),
         "the worker did not end"
     );
     let status = worker.wait().expect("its status");
