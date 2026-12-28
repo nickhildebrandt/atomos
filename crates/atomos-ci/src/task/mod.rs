@@ -339,6 +339,7 @@ fn module_runner(path: &[&str]) -> Option<Runner> {
         }
         ["build", "binding"] => |invocation, _, output| crate::binding::run(invocation, output),
         ["build", "unicode"] => |invocation, _, output| crate::unicode::run(invocation, output),
+        ["build", "tablets"] => |invocation, _, output| crate::tablets::run(invocation, output),
         ["build" | "validate", "features"] => {
             |invocation, _, output| crate::features::run(invocation, output)
         }

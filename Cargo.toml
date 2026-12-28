@@ -395,6 +395,7 @@ members = [
     "crates/atomos-resident",
     "crates/atomos-resident-interface",
     "crates/atomos-lookup",
+    "crates/atomos-drawing-tablets",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay

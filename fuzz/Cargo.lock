@@ -955,6 +955,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-drawing-tablets"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-entry",
+ "atomos-output",
+ "atomos-version",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-drive-model"
 version = "0.1.0"
 dependencies = [
@@ -1473,6 +1483,7 @@ dependencies = [
  "atomos-document-scanner-model",
  "atomos-document-store",
  "atomos-drafts",
+ "atomos-drawing-tablets",
  "atomos-drive-model",
  "atomos-dyndns",
  "atomos-ecmascript-pattern",
