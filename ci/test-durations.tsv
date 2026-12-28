@@ -1100,3 +1100,6 @@ crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_micros(900)	
 crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_micros(3_900)	a time a test makes up, which whole milliseconds would say 23 % short
 crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(60)	the writing's limit of a test, which its bound of two mebibytes ends first
 crates/atomos-testd/src/full.rs	Duration::from_millis(100)	a limit handed to the code under test, past which a watch that never ends is said
+crates/atomos-web-model/src/moment.rs	Duration::from_secs(3)	a span added to a moment, the sum the test's subject
+crates/atomos-web-model/src/moment.rs	Duration::from_secs(15)	the span between two moments fifteen seconds apart, the difference the test's subject
+crates/atomos-web-model/src/moment.rs	Duration::from_micros(7)	a system time seven microseconds after and before the epoch, the moment it reads as the test's subject
