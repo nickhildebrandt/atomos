@@ -711,6 +711,12 @@ mod tests {
         // a window's texture freed goes back to the kernel
         // (REQ-COMPOSITOR-10, roadmap M22.636).
         "mallopt",
+        // a console switched to another and a controlling terminal given
+        // up: the test kit's console race, a process of the person's that
+        // tries to take the console and to switch from it (decision 0293,
+        // the coordinator's ruling R4 of 2026-12-27, roadmap M22.725).
+        "ioctl_vt_activate",
+        "ioctl_tiocnotty",
     ];
 
     #[test]
