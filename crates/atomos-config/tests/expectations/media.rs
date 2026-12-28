@@ -6,6 +6,7 @@
 
 use atomos_config::expectations::{Breaker, Check, Level, PathKind};
 use atomos_config::media::{CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SOUND_SOCKETS, SOUND_UNITS};
+use atomos_test_world::answer::Outcome;
 
 use super::common::claims::{claim, claims, claims_on};
 
@@ -86,6 +87,7 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
             Breaker::Commands {
                 breaks: format!("mv {drop_in} {aside}"),
                 mends: format!("mv {aside} {drop_in}"),
+                outcome: Outcome::Otherwise,
             }
         );
     }
@@ -135,6 +137,7 @@ fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
         Breaker::Commands {
             breaks: format!("mv {PLUGINS}/libgstgtk4.so /run/atomos-broken-libgstgtk4.so"),
             mends: format!("mv /run/atomos-broken-libgstgtk4.so {PLUGINS}/libgstgtk4.so"),
+            outcome: Outcome::Otherwise,
         }
     );
     // A project that takes nothing proprietary: the free plugins alone, and
@@ -352,9 +355,15 @@ fn each_breaker_takes_its_condition_out_and_puts_it_back_byte_for_byte() {
         ("nobody", "nobody", "@system"),
     ] {
         let claim = not_for(account);
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             panic!("broken by commands: {:?}", claim.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.contains(&format!("sed -i '/^ConditionUser=!{condition}$/d' ")),
             "{breaks}"

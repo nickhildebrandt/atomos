@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::claims_on;
@@ -93,9 +94,13 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
         .expect("claimed");
     assert_eq!(joined.level, Level::Four);
     // Broken by taking the device off the tunnel, by the key it was made.
-    let Breaker::Commands { breaks, .. } = &joined.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &joined.breaker
+    else {
         panic!("{joined:?}");
     };
+    assert_eq!(*outcome, Outcome::Silent);
     assert!(
         breaks.contains("peer '+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=' remove"),
         "{breaks}"
@@ -357,6 +362,7 @@ fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
         Breaker::Commands {
             breaks: "nmcli connection down 'vpn'".to_owned(),
             mends: "nmcli connection up 'vpn'".to_owned(),
+            outcome: Outcome::Otherwise,
         }
     );
     for (range, vlan) in [("10.99.0.0/30", ""), ("10.99.0.0/24", "    vlan: 10\n")] {
@@ -451,9 +457,15 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
         .iter()
         .find(|claim| claim.id == "wireguard:listens/vpn")
         .expect("claimed");
-    let Breaker::Commands { breaks, mends } = &listens.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &listens.breaker
+    else {
         panic!("commands");
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert_eq!(breaks, "wg set 'vpn' listen-port 51822");
     assert_eq!(mends, "wg set 'vpn' listen-port 51820");
 }

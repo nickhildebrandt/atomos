@@ -66,7 +66,9 @@ fn peak(showing: &[&str], unit: &str, most: &str) -> Answer {
     let shown = match output_within(&asked, PATIENCE) {
         Ok(ran) if ran.worked => ran.printed,
         Ok(ran) => return Answer::Failed(format!("{}: {}", asked.join(" "), ran.said.trim())),
-        Err(why) => return Answer::Failed(format!("{}: {why}", asked.join(" "))),
+        Err(why) => {
+            return Answer::from(why).reworded(|why| format!("{}: {why}", asked.join(" ")));
+        }
     };
     let Some(bytes) = units(&shown, "MemoryPeak")
         .into_iter()

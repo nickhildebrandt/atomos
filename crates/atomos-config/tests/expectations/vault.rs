@@ -282,6 +282,7 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
     // systemd's answer stood in for, healthy and as its own breaker leaves
     // it, and the others' breakers leaving it whole.
     use atomos_config::expectations::Breaker;
+    use atomos_test_world::answer::Outcome;
     let fallback = atomos_config::schema::update::FALLBACK;
     let healthy = [
         ("FailureAction", "none"),
@@ -353,9 +354,13 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
             panic!("{:?}", claim.check);
         };
         assert_eq!(argv[..2], ["sh", "-c"]);
-        let Breaker::Commands { breaks, .. } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &claim.breaker
+        else {
             panic!("{id}: {:?}", claim.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(breaks.contains(line), "{id}: {breaks}");
         assert_eq!(decided(&argv[2], &healthy), (true, String::new()), "{id}");
         for (other, _, (property, value), said) in &broken {

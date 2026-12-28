@@ -10,7 +10,7 @@
 //! A mount that holds a person's home is asked that the home is theirs among
 //! the storage claims, as every home a filesystem holds is.
 
-use super::{Breaker, Check, Expectation, Level, Origin, answers, covered, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, answers, covered, quoted};
 use crate::schema::{Config, mounts::Found};
 
 /// Four claims at most per mount.
@@ -26,10 +26,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // Held while it is asked, as every unit a breaker stops: a start
             // of a unit that requires it would mount it again.
             breaker: Breaker::Stopped(
-                super::Stopped::units([format!(
-                    "{}.mount",
-                    crate::schema::mounts::escaped_path(path)
-                )])
+                super::Stopped::units(
+                    [format!(
+                        "{}.mount",
+                        crate::schema::mounts::escaped_path(path)
+                    )],
+                    Outcome::Otherwise,
+                )
                 .stopped_by(format!("umount --lazy {}", quoted(path))),
             ),
             id: format!("mounts:mounted{path}"),

@@ -14,6 +14,7 @@ use atomos_config::error::Error;
 use atomos_config::expectations::{Breaker, Check, Stopped, derive};
 use atomos_config::threats::{Allowed, of};
 use atomos_feeds::feed::Feed;
+use atomos_test_world::answer::Outcome;
 
 use common::projects::{alone, machine, named, on};
 use common::refusals::expect_invalid_on;
@@ -745,7 +746,8 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
     assert_eq!(
         taken.breaker,
         Breaker::Stopped(
-            Stopped::units(["atomos-feeds-load.path"]).then(": > '/run/atomos-feeds/changed'")
+            Stopped::units(["atomos-feeds-load.path"], Outcome::Otherwise)
+                .then(": > '/run/atomos-feeds/changed'")
         )
     );
     assert_eq!(taken.origin.field, "dns");
@@ -764,9 +766,13 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
         "{}",
         argv[2]
     );
-    let Breaker::Commands { breaks, .. } = &retried.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &retried.breaker
+    else {
         panic!("{:?}", retried.breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("atomos-feeds.service.d") && breaks.contains("RestartForceExitStatus="),
         "{breaks}"
@@ -1062,10 +1068,15 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
         panic!("{:?}", claims[0].check);
     };
     assert_eq!(argv[2], "grep -rqx 'rpz:' /etc/unbound; test $? -eq 1");
-    let atomos_config::expectations::Breaker::Commands { breaks, mends } = &claims[0].breaker
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &claims[0].breaker
     else {
         panic!("{:?}", claims[0].breaker);
     };
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(breaks.contains("'rpz:'"), "{breaks}");
     assert!(mends.starts_with("rm "), "{mends}");
     // Every free feed taken, nothing is left out and the claim is not made.

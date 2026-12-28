@@ -52,7 +52,7 @@ use atomos_brake::class::Class;
 use atomos_brake::limits::Scope;
 
 use super::delivery::THE_COMMAND_LINE;
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::schema::Config;
 use crate::schema::update::{
     BRAKE, FALLBACK, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, FLOOR_READ_COUNT,
@@ -200,6 +200,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: "mv /run/systemd/volatile-root /run/atomos-broken-volatile-root".to_owned(),
                 mends: "mv /run/atomos-broken-volatile-root /run/systemd/volatile-root".to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "updates:slot".to_owned(),
             level: Level::Two,
@@ -224,6 +225,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 mends: ". /usr/lib/os-release && mv /efi/EFI/Linux/atomos_$IMAGE_VERSION+0-3.efi \
                         /efi/EFI/Linux/atomos_$IMAGE_VERSION.efi"
                     .to_owned(),
+                outcome: Outcome::Otherwise,
             },
             id: "updates:blessed".to_owned(),
             level: Level::Three,
@@ -592,6 +594,7 @@ fn floored(origin: Origin, settable: bool) -> Expectation {
         breaker: Breaker::Commands {
             breaks: RENAMED.to_owned(),
             mends: NAMED_AGAIN.to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: "updates:floor".to_owned(),
         level: Level::Three,
@@ -651,6 +654,7 @@ fn recorded(origin: Origin, settable: bool) -> Expectation {
                  {} && rm -f {RECORD_KEPT}; fi",
                 written(RECORD_KEPT)
             ),
+            outcome: Outcome::Otherwise,
         },
         id: "updates:recorded".to_owned(),
         level: Level::Three,
@@ -853,6 +857,7 @@ fn pinned_to_nothing(origin: Origin) -> Expectation {
                      echo 'default @saved' > /efi/loader/loader.conf"
                 .to_owned(),
             mends: "rm /efi/loader/loader.conf".to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: "updates:unpinned".to_owned(),
         level: Level::Two,
@@ -951,7 +956,7 @@ mod tests {
 
     use atomos_brake::class::Class;
 
-    use super::super::{Breaker, Check};
+    use super::super::{Breaker, Check, Outcome};
     use super::{
         Asked, Floored, Half, ON_THE_MACHINE, blessed, checks_fall_back_asked, floor_held,
         on_the_machine,
@@ -1749,9 +1754,16 @@ mod tests {
             atomos_testkit::executable::write(at.join(tool), script, 0o755);
         }
         let claim = super::recorded(crate::expectations::Origin::defaulted("update"), true);
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &claim.breaker
+        else {
             panic!("{:?}", claim.breaker);
         };
+        // A record lowered is another answer of the floor's script.
+        assert_eq!(*outcome, Outcome::Otherwise);
         let kept = at.join("kept");
         let renamed = at.join("renamed");
         let instead = at.join("instead");
@@ -2360,9 +2372,15 @@ mod tests {
         assert_eq!(writer.id, "updates:writer");
         assert_eq!(writer.origin.field, "administrators");
         assert_eq!(writer.origin.line, Some(7));
-        let Breaker::Commands { breaks, mends } = &writer.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &writer.breaker
+        else {
             panic!("{:?}", writer.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         // Its drop-in, written as every breaker's is, takes the namespace
         // back.
         assert!(
@@ -2416,9 +2434,13 @@ mod tests {
             "{}",
             argv[4]
         );
-        let Breaker::Commands { breaks, .. } = &falls_back.breaker else {
+        let Breaker::Commands {
+            breaks, outcome, ..
+        } = &falls_back.breaker
+        else {
             panic!("{:?}", falls_back.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         assert!(
             breaks.contains("boot-complete.target.d")
                 && breaks.contains("Requires=systemd-journald.service")
@@ -2447,9 +2469,15 @@ mod tests {
             "{}",
             argv[4]
         );
-        let Breaker::Commands { breaks, mends } = &recorded.breaker else {
+        let Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } = &recorded.breaker
+        else {
             panic!("{:?}", recorded.breaker);
         };
+        assert_eq!(*outcome, Outcome::Otherwise);
         // Where no record is there, the version's day, as `updates:floor`'s.
         assert!(
             breaks.starts_with(
@@ -2489,9 +2517,15 @@ mod tests {
         let broken: Vec<(&str, String)> = hardware
             .iter()
             .map(|claim| {
-                let Breaker::Commands { breaks, .. } = &claim.breaker else {
+                let Breaker::Commands {
+                    breaks, outcome, ..
+                } = &claim.breaker
+                else {
                     panic!("{:?}", claim.breaker);
                 };
+                // A record the machine contradicts, or none, is another
+                // answer of the reader's.
+                assert_eq!(*outcome, Outcome::Otherwise, "{}", claim.id);
                 (claim.id.as_str(), breaks.clone())
             })
             .collect();

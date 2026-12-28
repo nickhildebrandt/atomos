@@ -7,6 +7,7 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
+use super::ports::Reached;
 use super::{Address, CROSSING, Device, Joined, Network, Prober, RUN, Side, Stand, run};
 use crate::answer::Answer;
 
@@ -147,16 +148,20 @@ impl Prober {
     /// its handshake with the machine made, or, `out`, the world reached
     /// through its tunnel.
     pub(super) fn as_device(&self, network: &str, name: &str, out: bool) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         match self.stood_as(network, name) {
             Ok(joined) if !out => handshaken(joined),
             Ok(joined) => match self.world() {
                 Some(world) => match Self::reachable(&joined.namespace, world, CROSSING) {
-                    Ok(true) => Answer::Ok,
-                    Ok(false) => Answer::Failed(format!(
+                    Ok(Reached::Answered) => Answer::Ok,
+                    Ok(Reached::TurnedAway) => Answer::Refused(format!(
+                        "{CROSSING} at {world}, the world's, does not answer through the \
+                         tunnel: the asker is turned away"
+                    )),
+                    Ok(Reached::Unanswered) => Answer::Silent(format!(
                         "{CROSSING} at {world}, the world's, does not answer through the tunnel"
                     )),
-                    Err(why) => Answer::Failed(why),
+                    Err(answer) => answer,
                 },
                 None => unasked("the prober is not the world beyond the machine".to_owned()),
             },
@@ -244,6 +249,21 @@ fn tunnelled(
 /// last handshake asked of the interface for a few seconds, which is none
 /// until the machine took the device's key and the device the machine's.
 fn handshaken(joined: &Joined) -> Answer {
+    handshaken_by(joined, &run, HANDSHAKING)
+}
+
+/// How long the device's handshake is waited for: `WireGuard` sends its
+/// first at once, and again after five seconds where none came back.
+const HANDSHAKING: Duration = Duration::from_secs(10);
+
+/// [`handshaken`], each command run by `run` and the handshake waited for
+/// `patience`: none made by then is no answer -- `WireGuard` answers a key it
+/// does not take with nothing at all.
+fn handshaken_by(
+    joined: &Joined,
+    run: &dyn Fn(&[&str]) -> Result<String, String>,
+    patience: Duration,
+) -> Answer {
     let within = |argv: &[&str]| {
         let mut command = vec!["ip", "netns", "exec", &joined.namespace];
         command.extend_from_slice(argv);
@@ -271,7 +291,7 @@ fn handshaken(joined: &Joined) -> Answer {
     }
     let target = joined.device.target.to_string();
     let started = std::time::Instant::now();
-    while started.elapsed() < Duration::from_secs(10) {
+    while started.elapsed() < patience {
         let _ = within(&["busybox", "ping", "-c", "1", "-W", "1", &target]);
         if within(&["wg", "show", interface, "latest-handshakes"]).is_ok_and(|shown| {
             shown
@@ -282,15 +302,79 @@ fn handshaken(joined: &Joined) -> Answer {
             return Answer::Ok;
         }
     }
-    Answer::Failed(format!(
-        "no handshake is made with the machine, at {target} on the network"
+    Answer::Silent(format!(
+        "no handshake is made with the machine, at {target} on the network, within {} seconds",
+        patience.as_secs()
     ))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::devices;
+    use std::cell::Cell;
+    use std::time::Duration;
+
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{devices, handshaken_by};
+    use crate::answer::Answer;
     use crate::probe::layout::networks;
+    use crate::probe::{Device, Joined};
+
+    /// The sensor of the VPN the machine runs at 10.99.0.1, stood as in
+    /// `device0` through `join0`.
+    fn the_sensor() -> Joined {
+        Joined {
+            namespace: "device0".to_owned(),
+            interface: "join0".to_owned(),
+            endpoint: "203.0.113.1:51820".to_owned(),
+            device: Device {
+                network: "vpn".to_owned(),
+                name: "sensor-hall".to_owned(),
+                own: std::net::Ipv4Addr::new(10, 99, 0, 2),
+                target: std::net::Ipv4Addr::new(10, 99, 0, 1),
+                private: "cHJpdmF0ZQ==".to_owned(),
+                server: "c2VydmVy".to_owned(),
+                port: 51820,
+                allowed: vec!["10.99.0.0/24".to_owned()],
+            },
+        }
+    }
+
+    #[test]
+    fn a_handshake_never_made_is_no_answer_and_one_made_holds() {
+        // Technique: partition -- the machine's half of the handshake
+        // there, and never there within the wait. Oracle: the outcome
+        // rules of M3.226 -- WireGuard answers a key it does not
+        // take with nothing, which is no answer.
+        let joined = the_sensor();
+        let asked = Cell::new(0_usize);
+        let never = |argv: &[&str]| -> Result<String, String> {
+            asked.set(asked.get() + 1);
+            Ok(if argv.contains(&"latest-handshakes") {
+                "c2VydmVy\t0\n".to_owned()
+            } else {
+                String::new()
+            })
+        };
+        assert!(matches!(
+            handshaken_by(&joined, &never, Duration::from_millis(20)),
+            Answer::Silent(why)
+                if why.starts_with("no handshake is made with the machine, at 10.99.0.1 on the \
+                                    network, within ")
+        ));
+        assert!(asked.get() > 2, "the handshake was asked for while waited");
+        let made = |argv: &[&str]| -> Result<String, String> {
+            Ok(if argv.contains(&"latest-handshakes") {
+                "c2VydmVy\t1766800000\n".to_owned()
+            } else {
+                String::new()
+            })
+        };
+        assert_eq!(
+            handshaken_by(&joined, &made, Timeout::Answer.duration()),
+            Answer::Ok
+        );
+    }
 
     #[test]
     fn a_device_is_stood_as_at_its_network_s_address_of_the_machine_s() {

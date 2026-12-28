@@ -45,7 +45,7 @@
 //! terminal is one of them, running what it is declared to run, and each of
 //! systemd's own that every image has is there.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
 
 /// The keyring's password agent on the serial line, systemd's own program
 /// run by a unit of the keyring's where a person opens the vault by a
@@ -241,6 +241,7 @@ pub(super) fn consoles() -> Vec<Expectation> {
                     "mv /run/atomos-broken-consoles {CONSOLES_LOGIND} && systemctl reload \
                      systemd-logind"
                 ),
+                outcome: Outcome::Otherwise,
             },
             id: "hardening:consoles/logind".to_owned(),
             level: Level::Three,

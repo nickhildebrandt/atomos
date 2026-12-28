@@ -16,6 +16,7 @@ use super::late::back;
 use super::units::{PACE, Pace, Units, answered, undisturbed, within};
 use super::{Kernel, program_on};
 use crate::answer::Answer;
+use crate::answer::{Failing, Outcome};
 
 /// The kind it answers.
 pub(crate) const KIND: &str = "xdp-vlan-remade";
@@ -45,26 +46,37 @@ fn remade(
     remaking: &str,
     (kernel, units): (&mut dyn Kernel, &mut dyn Units),
     pace: &Pace,
-) -> Result<(), String> {
+) -> Result<(), Failing> {
     let Some(index) = units.index(interface) else {
-        return Err(format!("{interface} is not there: nothing is made again"));
+        return Err(Failing::new(
+            Outcome::Otherwise,
+            format!("{interface} is not there: nothing is made again"),
+        ));
     };
     let before = units.keas()?;
     if !before.contains_key(interface) {
-        return Err(format!(
-            "the Kea of {interface} does not run before it is made again"
+        return Err(Failing::new(
+            Outcome::Stopped,
+            format!("the Kea of {interface} does not run before it is made again"),
         ));
     }
     units
         .run(remaking)
-        .map_err(|why| format!("{interface} was not made again: {why}"))?;
+        .map_err(|why| why.reworded(|why| format!("{interface} was not made again: {why}")))?;
     within(pace, || {
         Ok(units.index(interface).filter(|now| *now != index).map(drop))
     })
-    .map_err(|why| format!("{interface} was not made again as another interface: {why}"))?;
+    .map_err(|why| {
+        why.reworded(|why| format!("{interface} was not made again as another interface: {why}"))
+    })?;
     back(interface, units, pace)?;
     undisturbed(units, &before, &[interface])?;
-    program_on(interface, kernel).map_err(|why| format!("once {interface} was made again, {why}"))
+    program_on(interface, kernel).map_err(|why| {
+        Failing::new(
+            Outcome::Otherwise,
+            format!("once {interface} was made again, {why}"),
+        )
+    })
 }
 
 #[cfg(test)]
@@ -73,6 +85,7 @@ mod tests {
 
     use super::{about, remade};
     use crate::answer::Answer;
+    use crate::answer::{Failing, Outcome};
     use crate::ingress::late::tests::Attached;
     use crate::ingress::units::tests::stand::{AT_ONCE, Looks, Machine, kea, running};
     use crate::ingress::units::{Kea, Pace};
@@ -94,7 +107,7 @@ mod tests {
     fn asked(machine: &mut Machine, pace: &Pace) -> String {
         match remade("guests", REMAKING, (&mut Attached(true), machine), pace) {
             Ok(()) => "held".to_owned(),
-            Err(why) => why,
+            Err(why) => why.to_string(),
         }
     }
 
@@ -163,7 +176,41 @@ mod tests {
         );
         assert_eq!(
             answer,
-            Err("once guests was made again, no XDP program runs on guests".to_owned())
+            Err(Failing::new(
+                Outcome::Otherwise,
+                "once guests was made again, no XDP program runs on guests".to_owned()
+            ))
+        );
+    }
+
+    /// Requirement: M3.226 -- the claim's own reads of the network's
+    /// Kea finding it not running are a stopped unit: before it is made
+    /// again, and at the last look of the wait once it is back -- what the
+    /// rule held aside makes of it. Technique: equivalence partitioning
+    /// over when the Kea is found not running. Oracle: the variant the
+    /// check fails with.
+    #[test]
+    fn a_kea_the_check_finds_not_running_is_a_stopped_unit() {
+        let checked = |machine: &mut Machine| {
+            remade("guests", REMAKING, (&mut Attached(true), machine), &AT_ONCE)
+        };
+        let mut unserved = machine(vec![with(Some(kea("a", 10, &[7]))), with(None)]);
+        assert_eq!(
+            checked(&mut unserved),
+            Err(Failing::new(
+                Outcome::Stopped,
+                "once guests was back at the index 12, its Kea did not start again holding a \
+                 packet socket on it: not within 0 s"
+                    .to_owned()
+            ))
+        );
+        let mut serverless = machine(vec![with(None)]);
+        assert_eq!(
+            checked(&mut serverless),
+            Err(Failing::new(
+                Outcome::Stopped,
+                "the Kea of guests does not run before it is made again".to_owned()
+            ))
         );
     }
 
