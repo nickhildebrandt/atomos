@@ -71,6 +71,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::Read as _;
+use std::os::fd::AsFd as _;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -80,6 +81,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::file::fstatfs;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall_process::process::{
     Pid, Signal, WaitId, WaitIdOptions, kill_process_group, noted_signal, wait4, waitid,
@@ -243,18 +245,29 @@ pub fn temporary() -> (PathBuf, String) {
     let directory = std::env::var_os("TMPDIR")
         .filter(|named| !named.is_empty())
         .map_or_else(|| PathBuf::from(TEMPORARY), PathBuf::from);
-    let on = File::open(&directory)
-        .map_err(|error| atomos_error::said(&error))
-        .and_then(|opened| {
-            atomos_syscall_process::file::fstatfs(std::os::fd::AsFd::as_fd(&opened))
-                .map_err(|errno| atomos_error::said(&errno))
-        })
-        .map_or_else(
-            |why| format!("which could not be opened: {why}"),
-            |status| format!("on {}", file_system_named(status.f_type)),
-        );
-    let said = format!("the run's temporary files: {}, {on}", directory.display());
+    let said = format!(
+        "the run's temporary files: {}, {}",
+        directory.display(),
+        lying(&directory)
+    );
     (directory, said)
+}
+
+/// Where `directory` lies, as the run's note says it: on which file system,
+/// or why it could not be opened.
+fn lying(directory: &Path) -> String {
+    match file_system_of(directory) {
+        Ok(magic) => format!("on {}", file_system_named(magic)),
+        Err(why) => format!("which could not be opened: {why}"),
+    }
+}
+
+/// The magic number of the file system `directory` lies on (`statfs(2)`),
+/// or why it could not be read.
+fn file_system_of(directory: &Path) -> Result<i64, String> {
+    let opened = File::open(directory).map_err(|error| atomos_error::said(&error))?;
+    let status = fstatfs(opened.as_fd()).map_err(|errno| atomos_error::said(&errno))?;
+    Ok(status.f_type)
 }
 
 /// A program to start, and how.
@@ -1292,7 +1305,7 @@ mod tests {
 
     use super::{
         Error, Exit, GRACE, Program, Started, Waited, file_system_named, fixed, fixed_descriptors,
-        fixed_mask, grown, of_the_runner, temporary,
+        fixed_mask, grown, lying, of_the_runner, temporary,
     };
 
     #[test]
@@ -2189,5 +2202,9 @@ mod tests {
         let (directory, said) = temporary();
         let head = format!("the run's temporary files: {}, on ", directory.display());
         assert!(said.starts_with(&head), "{said}");
+        // One that is not there is said so.
+        let gone = tempfile::tempdir().expect("a directory of the test's own");
+        let said = lying(&gone.path().join("gone"));
+        assert!(said.starts_with("which could not be opened: "), "{said}");
     }
 }
