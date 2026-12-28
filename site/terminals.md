@@ -108,7 +108,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  511                                                                                │
+│ Expectations  531                                                                                │
 │ Build steps   40                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
@@ -191,9 +191,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ names         on private: files as             this machine runs private, and the project's      │
 │               192.168.10.5                     other machines on it are asked for there, by      │
 │                                                their names                                       │
-│ trust         nothing of the instance's yet:   the clock of gw01 is served with a certificate of │
-│               its root is not made             the internal CA, and every machine of the project │
-│                                                may ask it                                        │
+│ trust         nothing of the instance's yet:   the clock and the resolver of gw01 are served     │
+│               its root is not made             with a certificate of the internal CA, and every  │
+│                                                machine of the project may ask them               │
 │ exposure      nothing                          the internet reaches into external, and reaches   │
 │                                                what is named for it there                        │
 │ idle timeout  7440 s for a connection out of   a translator forgets an idle connection after two │
@@ -223,15 +223,15 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ replaced      /etc/motd by ./motd              `replaces_atomos` says so at line 28, and atomos  │
 │                                                would write it otherwise                          │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
-│ Admission            20 not built (M5.72), 2 gaps (control-plane-at-the-switch)                  │
+│ Admission            22 not built (M5.72), 2 gaps (control-plane-at-the-switch)                  │
 │ Isolation            6 at run time (M5.74), 2 not built (M5.71)                                  │
-│ Firewall             21 held, 2 not built (M5.71), 2 gaps (control-plane-at-the-switch)          │
-│ Threat lists         6 held, 6 by design or another machine's                                    │
-│ Ingress program      20 held, 2 not built (M5.71), 1 by design or another machine's              │
-│ Intrusion detection  20 not built (M5.285, M5.58), 2 by design or another machine's              │
+│ Firewall             23 held, 2 not built (M5.71), 2 gaps (control-plane-at-the-switch)          │
+│ Threat lists         8 held, 6 by design or another machine's                                    │
+│ Ingress program      22 held, 2 not built (M5.71), 1 by design or another machine's              │
+│ Intrusion detection  22 not built (M5.285, M5.58), 2 by design or another machine's              │
 │ Decoys               5 not built (M5.128)                                                        │
-│ Rate limits          21 held, 2 not built (M5.71), 2 by design or another machine's              │
-│ Destination host     14 by design or another machine's                                           │
+│ Rate limits          23 held, 2 not built (M5.71), 2 by design or another machine's              │
+│ Destination host     16 by design or another machine's                                           │
 │ Each cell            atomos protection show                                                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level    medium                                                                                  │
@@ -246,7 +246,7 @@ warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept 
 warning[control-plane-at-the-switch]: "private", "admin" are served through one socket each, and the switch or access point beyond each holds the link's control plane: enable DHCP snooping with dynamic ARP inspection, RA guard (RFC 6105) and DHCPv6-Shield (RFC 7610) on its ports, this machine's port the one trusted. atomos serves IPv4 alone, so the IPv6 router and the DHCPv6 server of each are vacant, and a device that advertises itself as either becomes the router and resolver of every client keeping IPv6 on -- which DHCP snooping alone does not stop. Once its intrusion detection runs (M5.269), this machine says a rogue router advertisement or DHCPv4 server its port hears; a unicast advertisement and a DHCPv6 answer never reach it, and an advertisement whose every lifetime is nought it does not say, though a host still takes its hop limit, link MTU and the flags that send it to a DHCPv6 server; it opens the protection matrix's cells C11 admin / ADM, C11 admin / NFT, C11 private / ADM, C11 private / NFT (`atomos protection show`)
 warning[data-without-backup] acknowledged: the office has no machine that holds backups yet; /srv is mirrored on two disks
 warning[unlock-key-without-escrow] acknowledged: remove when copying: `atomos init` makes your project's recovery key
-warning[instance-root-not-made]: every machine of the project is to trust the project's CA root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
+warning[instance-root-not-made]: every machine of the project is to trust the project's CA root, as the clock and the resolver of gw01 are served with a certificate of the internal CA, and every machine of the project may ask them -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', which a build given them binds -- `--settings`, as `atomos install --settings` builds -- while the settings a medium carries for atomos Setup are not read for it until roadmap M8.2
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built; until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
@@ -328,10 +328,11 @@ Validate examples/studio/router.atomos.yaml · 6 steps
 ...
 Validate examples/studio/files.atomos.yaml · 6 steps
 ...
-│ address      192.168.20.14 on servers, from   files writes no address on servers, which router   │
-│              its name                         provides: one is derived from its name, among the  │
-│                                               range's hosts outside the run handed out, and its  │
-│                                               provider's resolver answers the name with it       │
+│ address        192.168.20.14 on servers, from   files writes no address on servers, which router │
+│                its name                         provides: one is derived from its name, among    │
+│                                                 the range's hosts outside the run handed out,    │
+│                                                 and its provider's resolver answers the name     │
+│                                                 with it                                          │
 ...
 Validate examples/studio/desk.atomos.yaml · 6 steps
 ...

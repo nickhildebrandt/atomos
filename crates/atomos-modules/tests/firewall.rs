@@ -373,11 +373,11 @@ fn the_step_says_what_the_ruleset_lets_in() {
          provider\nfirewall:\n  routes:\n    - from: lan\n      to: wan\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\n",
     );
-    // The network it serves has its resolver, its clock and the clock's NTS
-    // keys open, and the one route crosses.
+    // The network it serves has its resolver, on 53 and over TLS, its clock
+    // and the clock's NTS keys open, and the one route crosses.
     assert_eq!(
         said(&routed),
-        "Configure firewall (nftables): deny by default, 4 openings, 1 forwarding route"
+        "Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route"
     );
 }
 
@@ -511,6 +511,7 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("browse_answers", "")
         .with("walled", "")
         .with("walled_counted", "")
+        .with("reserved", "")
 }
 
 #[test]
@@ -824,11 +825,12 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     // to each other, which is the network's own and crosses to no other:
     // dropped, as they are kept apart (Q-492).
     // The resolver's wall names its way out too, on what the machine sends
-    // itself, which crosses between no networks.
+    // itself, which crosses between no networks, as the loopback does.
     let forwarded: Vec<&str> = baseline
         .lines()
         .map(str::trim)
-        .filter(|line| line.contains("oifname") && !line.starts_with("meta skuid "))
+        .filter(|line| line.contains("oifname"))
+        .filter(|line| !line.starts_with("meta skuid ") && !line.starts_with("oifname \"lo\" "))
         .collect();
     assert_eq!(
         forwarded,
@@ -1449,7 +1451,7 @@ fn the_step_says_how_many_of_each_it_wrote() {
         ),
         (
             router().config(),
-            "Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route",
+            "Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route",
         ),
     ] {
         let registry = atomos_modules::registry().expect("it registers");
@@ -2246,11 +2248,10 @@ fn what_a_link_carries_leaves_by_it_alone_sent_or_forwarded() {
     // the machine sends there reaches itself by the loopback, and a peer
     // by the tunnel alone.
     let own = tunnelled().rules();
+    let looped = fates(&own, None, ("lo", "10.99.0.1"));
     assert!(
-        fates(&own, None, ("lo", "10.99.0.1"))
-            .iter()
-            .all(|fate| *fate == Fate::Accepted),
-        "{own}"
+        looped.iter().all(|fate| *fate == Fate::Accepted),
+        "{looped:?}\n{own}"
     );
     assert!(
         fates(&own, None, ("vpn", "10.99.0.2"))
@@ -2264,7 +2265,7 @@ fn what_a_link_carries_leaves_by_it_alone_sent_or_forwarded() {
 /// `ruleset`, as `atomos_ruleset`'s evaluation says it: sent by the machine
 /// where `from` is none, else forwarded from `from`'s interface and source;
 /// every fate it may meet in any state of its conversation, below every
-/// limit.
+/// limit, sent from port 50000, which the loopback reserves to no account.
 fn fates(
     ruleset: &str,
     from: Option<(&str, &str)>,
@@ -2292,6 +2293,7 @@ fn fates(
                 (Dimension::Ipv4Source, at(source)),
                 (Dimension::Ipv4Destination, at(address)),
                 (Dimension::Protocol, Interval::of(protocols::UDP)),
+                (Dimension::SourcePort, Interval::of(50000)),
                 (Dimension::DestinationPort, Interval::of(443)),
                 (Dimension::OriginalDestinationPort, Interval::of(443)),
             ],
@@ -2335,6 +2337,8 @@ fn fates(
             Dimension::Protocol,
             &point(Dimension::Protocol, protocols::UDP),
         )
+        .expect("of one space")
+        .narrowed(Dimension::SourcePort, &point(Dimension::SourcePort, 50000))
         .expect("of one space")
         .narrowed(
             Dimension::DestinationPort,
