@@ -628,6 +628,8 @@ every cell of a column whose kind the header declares names a thing the
 tree has, so that the commit that takes a thing away takes its rows with
 it (the owner's weekly sweep, D-20261225-0926-6, made a check).
 
+Amended 2026-12-28 (the coordinator, D-20261228-1905): where no release exists, the version before is the pinned commit of ci/bench-base.tsv
+
 **Amended 2026-12-30** (block doublesset, roadmap M3.378; the
 coordinator's ruling on coretech-r71 batch 1 and his rulings on
 coretech-r72 and r73, under D-20261226-2249 and his ruling of 2026-12-28
