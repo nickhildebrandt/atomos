@@ -240,7 +240,7 @@ impl ReadOnlyFile {
     pub fn open(path: impl Argument) -> Result<Self, Error> {
         let file = fs::open(
             path,
-            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK,
+            OFlags::RDONLY | OFlags::NOCTTY | OFlags::NONBLOCK,
             Mode::empty(),
         )
         .map_err(Error::Unopened)?;
@@ -388,7 +388,7 @@ fn sealed_length(
 /// a record in memory, written whole before anything reads it, is read
 /// whole by the first.
 fn shown(path: impl Argument) -> Result<Vec<u8>, Errno> {
-    let file = fs::open(path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())?;
+    let file = fs::open(path, OFlags::RDONLY, Mode::empty())?;
     let mut bytes = vec![0; RECORD];
     let read = crate::io::read(&file, &mut bytes)?;
     bytes.truncate(read);
