@@ -5,6 +5,7 @@
 //! What every read of a document is given: its budget, its limits and the
 //! one place its diagnostics go.
 
+use std::cell::Cell;
 use std::sync::{Arc, OnceLock};
 
 use atomos_budget::{Budget, Exhausted, Stop, Store};
@@ -156,6 +157,11 @@ impl Default for Limits {
     }
 }
 
+thread_local! {
+    /// The refusals of a budget met on this thread ([`Context::refusals`]).
+    static REFUSALS: Cell<u64> = const { Cell::new(0) };
+}
+
 /// A document's budget, limits, store and diagnostics, shared by every
 /// read.
 #[derive(Debug, Clone)]
@@ -252,6 +258,17 @@ impl Context {
     /// Keeps `exhausted` where it is the first refusal of the budget.
     pub(crate) fn keep_refusal(&self, exhausted: Exhausted) {
         let _ = self.refusal.set(exhausted);
+        REFUSALS.with(|refusals| refusals.set(refusals.get().wrapping_add(1)));
+    }
+
+    /// How many times a budget has refused a walk, a read, a table or a
+    /// decode on this thread so far: a reader that found nothing where it
+    /// looked tells a refusal in between, its own, from an absence by it
+    /// -- a refusal another thread met reading the same document, while
+    /// it drew another page, is that thread's.
+    #[must_use]
+    pub fn refusals(&self) -> u64 {
+        REFUSALS.with(Cell::get)
     }
 
     /// The first refusal of the budget, of a table's bytes or a decode's.

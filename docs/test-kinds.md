@@ -264,6 +264,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pdf-lab | yes | yes | yes | yes |
 | atomos-directories | yes | yes | yes | yes |
 | atomos-pdf-image | no -- every module held through its public interface, by the tests of `tests/`, as the interpreter decodes an image through the syntax | yes | yes | yes |
+| atomos-pdf-interpret | yes | yes | yes | yes |
 | atomos-ccitt | yes | yes | yes | yes |
 | atomos-jbig2 | yes | yes | yes | yes |
 | atomos-jpeg2000 | yes | yes | yes | yes |
