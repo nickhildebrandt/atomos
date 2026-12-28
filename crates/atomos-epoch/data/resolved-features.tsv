@@ -146,6 +146,7 @@ workspace	atomos-instance-channel 0.1.0	-
 workspace	atomos-instance-listener 0.1.0	-
 workspace	atomos-intake 0.1.0	-
 workspace	atomos-intrusion-detection 0.1.0	-
+workspace	atomos-intrusion-protocols 0.1.0	-
 workspace	atomos-intrusion-rules 0.1.0	-
 workspace	atomos-ip-address 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
@@ -770,6 +771,7 @@ workspace-tests	atomos-instance-channel 0.1.0	-
 workspace-tests	atomos-instance-listener 0.1.0	-
 workspace-tests	atomos-intake 0.1.0	-
 workspace-tests	atomos-intrusion-detection 0.1.0	-
+workspace-tests	atomos-intrusion-protocols 0.1.0	-
 workspace-tests	atomos-intrusion-rules 0.1.0	-
 workspace-tests	atomos-ip-address 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
