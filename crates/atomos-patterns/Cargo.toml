@@ -1,0 +1,42 @@
+[package]
+name = "atomos-patterns"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one matcher of inspection and validation (roadmap M5.254): a set of thousands of literals found in one pass, and regular expressions read from their dialects into one program and run in bounded time, by a lazy automaton that gives up into a Pike machine whose every step the caller grants, resumable across a stream's segments"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one Thompson automaton every dialect's program is compiled to, which
+# the crate's own lazy automaton and Pike machine both run (§4, the regex
+# stack the workspace already locks beneath `regex`).
+regex-automata = { features = ["nfa-thompson", "std", "syntax"], workspace = true }
+# The one program form every dialect reader writes: the high-level
+# intermediate representation the automaton is compiled from.
+regex-syntax = { features = ["std"], workspace = true }
+# A refused literal or pattern, an error of the crate's own.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The workspace's one seeded stream, which the tests' generated keys and
+# texts are drawn from, the same in every run (§5d rule 28).
+atomos-syscall-process = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Generated literal sets, patterns and texts held to a naive reference.
+proptest = { workspace = true }
+# The regex stack's own Pike machine, the reference the crate's two
+# runners are held to on every program both read alike.
+regex-automata = { features = ["nfa-pikevm", "nfa-thompson", "std", "syntax"], workspace = true }
+
+[lints]
+workspace = true
