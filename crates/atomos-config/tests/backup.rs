@@ -584,8 +584,11 @@ fn a_hub_claims_its_pull_its_append_only_receiving_and_its_current_backups() {
     let text = script(&pulled).join(" ");
     assert!(
         text.starts_with(
-            "timeout 120 sh -c run=$(/usr/lib/atomos/atomos-testd service-manager run \
-             atomos-backup-pull-files.service 60) && run=${run##*InvocationID=} && "
+            "timeout 120 sh -c was=$(systemctl show --property=ActiveState --value \
+             atomos-backup-pull-files.service) && "
+        ) && text.contains(
+            "run=$(/usr/lib/atomos/atomos-testd service-manager run \
+             atomos-backup-pull-files.service 60) && run=${run##*InvocationID=} "
         ) && text.contains("_SYSTEMD_INVOCATION_ID=$run")
             && text.contains("--contains 'is backed up as of'"),
         "{text}"
@@ -663,7 +666,10 @@ fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_its
         let out = atomos_testkit::run::command("/bin/sh")
             .args([
                 "-c",
-                &argv[2].replace("/run/", &format!("{}/run/", at.display())),
+                &argv
+                    .last()
+                    .expect("the script")
+                    .replace("/run/", &format!("{}/run/", at.display())),
             ])
             .env(
                 "PATH",
