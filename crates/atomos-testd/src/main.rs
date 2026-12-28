@@ -498,6 +498,8 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("audit-tls") => tls::audit(rest),
         // What the machine's SSH server offers a client there.
         Some("audit-ssh") => ssh::audit(rest),
+        // How the machine's SSH server identifies itself to a client there.
+        Some("identify-ssh") => ssh::identify(rest),
         // A page read by atomos's one client beside curl, as the prober
         // asks it from a network (decision 0405's differential).
         Some("ask-page") => exited(
@@ -1528,6 +1530,7 @@ mod tests {
             "io-uring",
             "audit-tls",
             "audit-ssh",
+            "identify-ssh",
             "air",
             "time-connections",
             "vxlan",

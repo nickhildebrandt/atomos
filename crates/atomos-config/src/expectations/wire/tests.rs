@@ -2116,8 +2116,7 @@ fn met_from_outside() -> Vec<Check> {
     ]
 }
 
-/// One of every kind that is about the networks around it, or about what
-/// is beside it.
+/// One of every kind that is about the networks around it.
 fn around_it() -> Vec<Check> {
     vec![
         Check::PortReachableFrom {
@@ -2156,6 +2155,10 @@ fn around_it() -> Vec<Check> {
             network: String::new(),
             on: String::new(),
         },
+        Check::SshIdentified {
+            network: String::new(),
+            on: String::new(),
+        },
         Check::JoinedAs {
             network: String::new(),
             peer: String::new(),
@@ -2172,6 +2175,11 @@ fn around_it() -> Vec<Check> {
         Check::LogsIn {
             network: String::new(),
             account: String::new(),
+        },
+        Check::Greets {
+            network: String::new(),
+            account: String::new(),
+            greeting: String::new(),
         },
         Check::AnswersFor {
             network: String::new(),
@@ -2191,6 +2199,13 @@ fn around_it() -> Vec<Check> {
             network: String::new(),
             provider: String::new(),
         },
+    ]
+}
+
+/// One of every kind that is about what is beside it: files from their
+/// source, what the build made, the clock.
+fn beside_it() -> Vec<Check> {
+    vec![
         Check::FileMatchesSource {
             path: String::new(),
             source: String::new(),
@@ -2317,6 +2332,7 @@ fn every_kind_has_a_name_and_they_are_all_different() {
         .chain(at_its_ports())
         .chain(of_the_desktop())
         .chain(around_it())
+        .chain(beside_it())
         .chain(met_from_outside())
         .chain(asked_by_the_operator())
         .collect();

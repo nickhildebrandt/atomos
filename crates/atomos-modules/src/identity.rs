@@ -34,25 +34,41 @@
 //! amended 2026-12-23). `VERSION_ID` is atomos's, an input of the build
 //! like every program of the release.
 //!
-//! `/etc/issue` says the same by construction: `\S`, which `agetty` replaces
-//! with `PRETTY_NAME` as it reads `os-release` when it shows the login, so
-//! that the two cannot say different things. `/etc/issue.net`, which takes no
-//! such escape, says `PRETTY_NAME` itself.
-//!
 //! The **`description`**, a person's name for the machine, is the machine's
 //! and not the system's: `PRETTY_HOSTNAME` in `/etc/machine-info`
 //! (`machine-info(5)`), which `hostnamectl` shows beside the system's name.
+//!
+//! ## The greeting of a login
+//!
+//! An SSH login, the one way in by a terminal (D-20261226-1715), is greeted
+//! with `/etc/motd`, which this module writes ([`os_release::greeting`]) from
+//! what it already knows -- the machine's name, its description where it
+//! has one, and the system's name and release as `PRETTY_NAME` says them --
+//! static, at build, so that nothing runs at a login to say it
+//! (D-20261223-0745).
+//! The image's version is not in it: the build stamps that into
+//! `os-release` after every module, and a second writer of it would be a
+//! second place it could differ; the machine says it where it says how it
+//! is (roadmap M18.55). A project that greets with its own text copies it
+//! there with `replaces_atomos: true` ([the files module](crate::files)),
+//! and the claim of the greeting is then not made.
+//!
+//! No console has a login (D-20261226-1715), so nothing shows `/etc/issue`
+//! any more, and no image is told to show `/etc/issue.net`: base-files'
+//! copies of both are not unpacked ([`crate::apt`]), and this module writes
+//! neither (roadmap M4.235).
 //!
 //! ## The files this project writes on top of a package's
 //!
 //! [`crate::systemfile`]'s rule is that a configuration file is not dropped on
 //! top of a path a package owns, because the next upgrade fights over it.
-//! `os-release` and the two `issue` files are the exception, and it is narrow
-//! enough to state in one paragraph:
+//! `os-release` and `/etc/motd` are the exception, and it is narrow enough to
+//! state in one paragraph:
 //!
 //! - There is **no fragment directory** a statement of the system's name could
-//!   go into: `os-release` is one file by specification, and `issue`'s
-//!   fragments are shown beside the package's own, which names Debian.
+//!   go into: `os-release` is one file by specification, and a fragment of the
+//!   message of the day (`/etc/motd.d`) is shown beside the file base-files'
+//!   script makes, which names Debian.
 //! - They are **no longer the distribution's statement**. They answer "what
 //!   is this system", and this system is atomos.
 //! - Nothing upgrades in place. The image is replaced whole, so the fight the
@@ -199,12 +215,9 @@ pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
 /// Where the image says how it reaches its machine.
 const TARGET: &str = "/etc/atomos/target";
 
-/// What `agetty` would show above a console's login -- none since
-/// D-20261226-1715; the file leaves the image with roadmap M4.235.
-const ISSUE: &str = "/etc/issue";
-
-/// What a remote login shows before it, where its server is told to.
-const ISSUE_NET: &str = "/etc/issue.net";
+/// What an SSH login is greeted with, the message of the day
+/// (`motd(5)`).
+const MOTD: &str = "/etc/motd";
 
 /// Where a machine's name for a person is (`machine-info(5)`).
 const MACHINE_INFO: &str = "/etc/machine-info";
@@ -235,13 +248,6 @@ pub fn statement(version: &str, image: &str) -> String {
     );
     said
 }
-
-/// What `agetty` would show above a console's login -- none since
-/// D-20261226-1715, roadmap M4.235 takes the file out: the system's name, `\S`,
-/// as it reads it from `os-release` at that moment -- the one source, so
-/// that the two never differ -- then the machine's host name, `\n`, and the
-/// terminal, `\l`, as Debian's said them after its own name.
-const ISSUE_TEXT: &str = "\\S \\n \\l\n\n";
 
 /// The module.
 #[derive(Debug)]
@@ -278,8 +284,7 @@ impl Legacy for Identity {
         .reads(Place::path(DBUS_MACHINE_ID))
         .writes(Place::path(OS_RELEASE))
         .writes(Place::path(ETC_OS_RELEASE))
-        .writes(Place::path(ISSUE))
-        .writes(Place::path(ISSUE_NET))
+        .writes(Place::path(MOTD))
         .writes(Place::path(TARGET))
         .writes(Place::path(MACHINE_ID))
         .writes(Place::path(DBUS_MACHINE_ID))
@@ -357,27 +362,18 @@ impl Legacy for Identity {
             },
         )?;
 
-        // No header: `agetty` shows every line of the file, and a remote
-        // login's server every line of the other.
+        // No header: a login shows every line of the file.
+        let description = step.inputs.get("description");
         systemfile::install_value(
             build.image,
             &SystemFile {
-                path: ISSUE.to_owned(),
-                contents: ISSUE_TEXT.to_owned(),
-                because: "the system's name above a console's login, read from os-release as \
-                          it is shown"
+                path: MOTD.to_owned(),
+                contents: os_release::greeting(name, description.map(String::as_str), version),
+                because: "what an SSH login is greeted with: the machine, and the system it runs"
                     .to_owned(),
             },
         )?;
-        systemfile::install_value(
-            build.image,
-            &SystemFile {
-                path: ISSUE_NET.to_owned(),
-                contents: format!("{}\n", os_release::pretty_name(version)),
-                because: "the system's name before a remote login".to_owned(),
-            },
-        )?;
-        if let Some(description) = step.inputs.get("description") {
+        if let Some(description) = description {
             systemfile::install(
                 build.image,
                 &SystemFile {
