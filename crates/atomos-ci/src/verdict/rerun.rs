@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `cargo xtask test --record RUN --only TEST [--program KIND/NAME] [--times
-//! COUNT]`: a test of a run's record run again as its stage ran it -- its program
+//! COUNT] [--condition ROW [--seed SEED]]`: a test of a run's record run
+//! again as its stage ran it -- its program
 //! whole, as cargo started it in that run, its arguments, its directory,
 //! its whole environment and so its thread count, zone and seed
 //! ([`super::whole`]), its sibling tests beside it, under the mask
@@ -21,6 +22,22 @@
 //! target of it). Its program's start is the one the run kept
 //! (`programs/`).
 //!
+//! `--condition ROW` runs it under a row of the flakes stage's conditions
+//! ([`crate::flakes::conditions::ROWS`]) as the stage's round did -- its
+//! thread count, zone, mask, network, temporary directory's file system,
+//! soft limit of open files and its buses' delays, and what the
+//! machine-bound list holds of its program as the rounds held it -- the
+//! start the flakes stage kept of each program it failed a test of
+//! apart from the runner's (`flakes-rerun/`) found as a job's, so
+//! a run of that stage alone is rerun as well, through the driver's
+//! own program, `cargo xtask __flakes enter` ([`crate::flakes::enter`]), and
+//! `--seed SEED` the seed a failure said its row drew from, which the
+//! buses' row needs: so the one rerun a failure of the rounds names
+//! ([`crate::flakes::again`]) meets the test where it failed. The starved
+//! row's windows need the job's delegated control group, which the stage
+//! alone lays: that row is run again by the stage's own variables
+//! (`ATOMOS_FLAKES_SEED`, `ATOMOS_FLAKES_ROWS`, [`crate::flakes`]).
+//!
 //! The word `replay` is the fuzz corpora's stage's ([`crate::replay`]):
 //! one word, one sense.
 
@@ -33,6 +50,7 @@ use atomos_conformance::quarantine::MENDED_AFTER;
 use atomos_output::Output;
 
 use super::{REPETITION_WITHIN, starts, whole};
+use crate::programs::bound::Network;
 use crate::programs::recorded::Recorded;
 
 /// The runs' directory beneath the target directory, `target/ci`: the
@@ -66,6 +84,11 @@ pub struct Asked {
     pub program: Option<String>,
     /// How many times it is run.
     pub times: u32,
+    /// The row of the flakes stage's conditions it is run under, where
+    /// named, by number from one.
+    pub condition: Option<usize>,
+    /// The seed the row draws from, where named.
+    pub seed: Option<String>,
 }
 
 /// The run's directory `run` names, below `runs` where it is no path.
@@ -136,7 +159,11 @@ pub enum Unfound {
 
 /// The start of the program that ran `test` in the run at `run`, in the
 /// repository at `root`: the program its jobs' logs name it in
-/// ([`logs`]), or `program` among them, by the start the run kept.
+/// ([`logs`]), or `program` among them, by the start the run kept -- and,
+/// where a rerun under a row asks it, by what the flakes stage kept for
+/// its reruns in `kept` ([`crate::flakes::KEPT_FOR_RERUN`]): its failed
+/// rounds' logs beside the jobs', and its starts, as the rounds made them,
+/// in place of the runner's. No other reader of the run sees those.
 ///
 /// # Errors
 ///
@@ -147,9 +174,15 @@ pub fn start_of(
     run: &Path,
     root: &Path,
     test: &str,
-    program: Option<&str>,
+    (program, kept): (Option<&str>, Option<&Path>),
 ) -> Result<Recorded, Unfound> {
-    let mut files: Vec<String> = logs(run, root)?
+    let mut said = logs(run, root)?;
+    let mut starts = starts(run);
+    if let Some(kept) = kept.filter(|kept| kept.is_dir()) {
+        said.extend(logs(kept, root)?);
+        starts.extend(super::starts(kept));
+    }
+    let mut files: Vec<String> = said
         .iter()
         .map(|said| super::log::read(said))
         .flat_map(|read| {
@@ -163,7 +196,6 @@ pub fn start_of(
         .collect();
     files.sort();
     files.dedup();
-    let mut starts = starts(run);
     // Each program by its target as the runner recorded it from cargo,
     // `<kind>/<name>`; by its file where the run kept no target of it.
     let named = |file: &str| {
@@ -262,6 +294,211 @@ pub fn summary(test: &str, outcomes: &[bool]) -> String {
     )
 }
 
+/// Why a test cannot be run again under the row asked.
+#[derive(Debug, thiserror::Error)]
+pub enum Unconditioned {
+    /// The starved row, whose windows only the stage's job lays.
+    #[error(
+        "row {row} starves its program in windows of a control group the stage's job is delegated, \
+         which a rerun is not: run the stage's rounds again with the failure's seed and row \
+         (ATOMOS_FLAKES_SEED, ATOMOS_FLAKES_ROWS={row}, ATOMOS_FLAKES_PROGRAMS)"
+    )]
+    Starved {
+        /// The row.
+        row: usize,
+    },
+    /// The buses' row without the seed its delays were drawn from.
+    #[error(
+        "row {row} draws its buses' delays from a seed: name the one the failure said, --seed <seed>"
+    )]
+    Unseeded {
+        /// The row.
+        row: usize,
+    },
+    /// The row's temporary directory could not be had.
+    #[error("the row's temporary directory could not be had")]
+    Temporary(#[source] crate::flakes::Error),
+    /// The driver's own program could not be found.
+    #[error("the driver's own program, which sets a row's conditions, could not be found")]
+    Own(#[source] std::io::Error),
+    /// The machine-bound list could not be read.
+    #[error(
+        "the machine-bound list, which holds tests to the machine's network, could not be read"
+    )]
+    Listed(#[source] crate::flakes::Error),
+    /// A test the machine-bound list holds to the machine's network, asked
+    /// under a row that gives its program a network of its own.
+    #[error(
+        "{test} is held to the machine's network by {list}, which row {row} gives its program one of its own in place of: the row's rounds left it out",
+        list = crate::flakes::bound::LIST
+    )]
+    Bound {
+        /// The row.
+        row: usize,
+        /// The test.
+        test: String,
+    },
+}
+
+/// The conditions row `row` sets on a program, as the stage's round set
+/// them, its buses' delays drawn from `seed` and its temporary directory
+/// `temporary`, where the row takes them, and no network of its own where
+/// the machine-bound list holds the program whole (`bound`); with the
+/// thread count it asks.
+///
+/// # Errors
+///
+/// [`Unconditioned::Starved`] for the starved row; [`Unconditioned::Unseeded`]
+/// for the buses' row without a seed.
+pub fn conditions_of(
+    row: usize,
+    seed: Option<&str>,
+    temporary: Option<&Path>,
+    bound: Option<&crate::flakes::bound::Bound>,
+) -> Result<
+    (
+        crate::flakes::enter::Conditions,
+        crate::flakes::conditions::Threads,
+    ),
+    Unconditioned,
+> {
+    let condition = crate::flakes::conditions::ROWS[row - 1];
+    if condition.starved {
+        return Err(Unconditioned::Starved { row });
+    }
+    let own = condition.network && bound != Some(&crate::flakes::bound::Bound::Whole);
+    let bus_delays = if condition.bus_delays {
+        Some(seed.ok_or(Unconditioned::Unseeded { row })?.to_owned())
+    } else {
+        None
+    };
+    Ok((
+        crate::flakes::enter::Conditions {
+            group: None,
+            umask: Some(condition.umask),
+            network: if own { Network::Own } else { Network::Machine },
+            ports: own.then_some(crate::flakes::conditions::OWN_PORTS),
+            zone: Some(condition.zone.to_owned()),
+            temporary: temporary.map(Path::to_path_buf),
+            descriptors: condition.descriptors,
+            bus_delays,
+        },
+        condition.threads,
+    ))
+}
+
+/// `start` run whole under `conditions` by the driver's program `enter`
+/// (`cargo xtask __flakes enter`), its thread count `threads` on a machine
+/// of `processors` in place of any it was handed, its profiles written
+/// into `profiles`.
+#[must_use]
+pub fn entered(
+    start: &Recorded,
+    (enter, conditions): (&Path, &crate::flakes::enter::Conditions),
+    (threads, processors): (crate::flakes::conditions::Threads, usize),
+    profiles: &Path,
+) -> crate::process::Program {
+    let mut arguments: Vec<String> = start
+        .arguments
+        .iter()
+        .filter(|argument| !argument.starts_with("--test-threads"))
+        .cloned()
+        .collect();
+    if let Some(count) = threads.asked(processors) {
+        arguments.push(format!("--test-threads={count}"));
+    }
+    let program = start
+        .environment
+        .iter()
+        .fold(
+            crate::process::Program::new(enter),
+            |program, (key, value)| program.env(key, value),
+        )
+        .args(conditions.words())
+        .arg(&start.program)
+        .args(arguments)
+        .current_dir(&start.directory);
+    program.env("LLVM_PROFILE_FILE", profiles.join("repeated-%p-%m.profraw"))
+}
+
+/// The program each run of `asked` starts: `start` whole, or under the
+/// condition it names, in a temporary directory of the row's place it
+/// holds in `made`, and as the rounds started it where the machine-bound
+/// list `bound` holds it: on the machine's network whole, or its listed
+/// tests left out under a network of its own.
+///
+/// # Errors
+///
+/// [`Unconditioned`]: the row cannot be met here.
+fn program_of(
+    asked: &Asked,
+    (start, bound): (&Recorded, &crate::flakes::bound::Listed),
+    profiles: &Path,
+    made: &mut Option<atomos_syscall_process::temporary::TemporaryDirectory>,
+) -> Result<crate::process::Program, Unconditioned> {
+    let Some(row) = asked.condition else {
+        return Ok(whole(start, profiles));
+    };
+    let listed = start
+        .environment
+        .get("CARGO_PKG_NAME")
+        .zip(start.target.as_ref())
+        .and_then(|(krate, target)| bound.get(&(krate.clone(), target.to_string())));
+    if made.is_none() {
+        *made = crate::flakes::places::on_the_places(&[row])
+            .map_err(Unconditioned::Temporary)?
+            .pop()
+            .map(|(_, made)| made);
+    }
+    let (conditions, threads) = conditions_of(
+        row,
+        asked.seed.as_deref(),
+        made.as_ref()
+            .map(atomos_syscall_process::temporary::TemporaryDirectory::path),
+        listed,
+    )?;
+    let start = left_out(start, &conditions, listed, (&asked.test, row))?;
+    let processors = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    let enter = std::env::current_exe().map_err(Unconditioned::Own)?;
+    Ok(entered(
+        &start,
+        (&enter, &conditions),
+        (threads, processors),
+        profiles,
+    ))
+}
+
+/// `start` with the tests the machine-bound list holds of it (`listed`)
+/// left out where `conditions` give it a network of its own, as the
+/// rounds left them out ([`crate::flakes::rounds`]).
+///
+/// # Errors
+///
+/// [`Unconditioned::Bound`]: the test asked, `test` under row `row`, is
+/// one of them.
+pub fn left_out(
+    start: &Recorded,
+    conditions: &crate::flakes::enter::Conditions,
+    listed: Option<&crate::flakes::bound::Bound>,
+    (test, row): (&str, usize),
+) -> Result<Recorded, Unconditioned> {
+    let mut start = start.clone();
+    if conditions.network == Network::Own
+        && let Some(crate::flakes::bound::Bound::Tests(tests)) = listed
+    {
+        if tests.iter().any(|bound| bound == test) {
+            return Err(Unconditioned::Bound {
+                row,
+                test: test.to_owned(),
+            });
+        }
+        for bound in tests {
+            start.arguments.extend(["--skip".to_owned(), bound.clone()]);
+        }
+    }
+    Ok(start)
+}
+
 /// `cargo xtask test --record`: the test `asked` names run again as it
 /// asks, each outcome and the summary said on `output`; 0 where every run
 /// passed, 1 where one failed or the test's start is not found.
@@ -275,10 +512,28 @@ pub fn run(asked: &Asked, output: &Output) -> ExitCode {
     // stage keeps its whole run in.
     let here = std::env::current_dir().unwrap_or_default();
     let root = crate::repository::root(&here).unwrap_or(here);
-    let start = match start_of(&run, &root, &asked.test, asked.program.as_deref()) {
+    // What the flakes stage kept for a rerun under one of its rows.
+    let kept = asked
+        .condition
+        .map(|_| run.join(crate::flakes::KEPT_FOR_RERUN));
+    let start = match start_of(
+        &run,
+        &root,
+        &asked.test,
+        (asked.program.as_deref(), kept.as_deref()),
+    ) {
         Ok(start) => start,
         Err(error) => {
             output.error(&atomos_error::said(&error));
+            return ExitCode::FAILURE;
+        }
+    };
+    // The machine-bound list, which a row's network leaves out of it.
+    let bound = match asked.condition.map(|_| crate::flakes::machine_bound(&root)) {
+        None => crate::flakes::bound::Listed::new(),
+        Some(Ok(bound)) => bound,
+        Some(Err(error)) => {
+            output.error(&atomos_error::said(&Unconditioned::Listed(error)));
             return ExitCode::FAILURE;
         }
     };
@@ -286,10 +541,17 @@ pub fn run(asked: &Asked, output: &Output) -> ExitCode {
     let _ = std::fs::create_dir_all(&profiles);
     let stop = Arc::new(AtomicBool::new(false));
     let mut outcomes = Vec::new();
+    // The row's temporary directory, made once, removed at the end.
+    let mut made = None;
     for time in 1..=asked.times {
-        let said = whole(&start, &profiles)
-            .until(Arc::clone(&stop))
-            .output(REPETITION_WITHIN);
+        let program = match program_of(asked, (&start, &bound), &profiles, &mut made) {
+            Ok(program) => program,
+            Err(error) => {
+                output.error(&atomos_error::said(&error));
+                return ExitCode::FAILURE;
+            }
+        };
+        let said = program.until(Arc::clone(&stop)).output(REPETITION_WITHIN);
         let printed = said.as_ref().map_or_else(
             |_| String::new(),
             |said| String::from_utf8_lossy(&said.output).into_owned(),
@@ -321,7 +583,11 @@ pub fn run(asked: &Asked, output: &Output) -> ExitCode {
 mod tests {
     use std::path::Path;
 
-    use super::{Asked, clean_in_a_row, directory, start_of, summary};
+    use super::{
+        Asked, Recorded, Unconditioned, clean_in_a_row, conditions_of, directory, entered,
+        left_out, start_of, summary,
+    };
+    use crate::programs::bound::Network;
 
     /// Verifies: REQ-CI-605. Technique: boundary values -- no run, a
     /// failure last, passes after a failure, all passes. Oracle: the
@@ -370,7 +636,9 @@ mod tests {
         );
         // Each line read back by the driver's tree, as a person types it.
         let read = |line: &str| -> Asked {
-            use crate::task::grammar::{ONLY, PROGRAM, PROGRAM_FLAG, RECORD, TIMES};
+            use crate::task::grammar::{
+                CONDITION, ONLY, PROGRAM, PROGRAM_FLAG, RECORD, SEED, TIMES,
+            };
             let words: Vec<std::ffi::OsString> = line
                 .split(' ')
                 .skip(2)
@@ -389,6 +657,10 @@ mod tests {
                         test: crate::task::required(&invocation, &ONLY).expect("the test"),
                         program: crate::task::optional(&invocation, &PROGRAM_FLAG).expect("read"),
                         times: times.get(),
+                        condition: crate::task::optional(&invocation, &CONDITION)
+                            .expect("read")
+                            .map(std::num::NonZeroUsize::get),
+                        seed: crate::task::optional(&invocation, &SEED).expect("read"),
                     }
                 }
                 other => panic!("{line}: {other:?}"),
@@ -401,10 +673,118 @@ mod tests {
                     run: "1-2".to_owned(),
                     test: "a::b".to_owned(),
                     program,
-                    times: 1
+                    times: 1,
+                    condition: None,
+                    seed: None,
                 }
             );
         }
+    }
+
+    /// Verifies: REQ-CI-605, REQ-CI-655. Technique: decision table over the
+    /// rows. Oracle: the flakes stage's table -- each row's conditions as
+    /// its round sets them, the starved row refused for want of the job's
+    /// group, the buses' row for want of its seed; the program started by
+    /// the driver's own, under them, its thread count the row's in place of
+    /// the one it was handed.
+    #[test]
+    fn a_test_is_run_again_under_a_row_of_the_flakes_stage_s_conditions() {
+        let place = Path::new("/srv/flakes-xfs/f0");
+        let (xfs, threads) = conditions_of(8, None, Some(place), None).expect("met");
+        assert_eq!(
+            xfs,
+            crate::flakes::enter::Conditions {
+                group: None,
+                umask: Some(0o022),
+                network: Network::Machine,
+                ports: None,
+                zone: Some("UTC".to_owned()),
+                temporary: Some(place.to_path_buf()),
+                descriptors: None,
+                bus_delays: None,
+            }
+        );
+        assert_eq!(threads, crate::flakes::conditions::Threads::Own);
+        let (few, _) = conditions_of(10, None, None, None).expect("met");
+        assert_eq!(few.descriptors, Some(1_024));
+        let (network, threads) = conditions_of(6, None, None, None).expect("met");
+        assert_eq!(network.network, Network::Own);
+        assert_eq!(network.ports, Some(crate::flakes::conditions::OWN_PORTS));
+        assert_eq!(threads, crate::flakes::conditions::Threads::Own);
+        let (delayed, _) = conditions_of(11, Some("s/11.1/x test/a"), None, None).expect("met");
+        assert_eq!(delayed.bus_delays.as_deref(), Some("s/11.1/x test/a"));
+        assert!(matches!(
+            conditions_of(11, None, None, None),
+            Err(Unconditioned::Unseeded { row: 11 })
+        ));
+        let starved = conditions_of(7, Some("s"), None, None).expect_err("starved");
+        assert!(
+            atomos_error::said(&starved).contains("ATOMOS_FLAKES_ROWS=7"),
+            "{}",
+            atomos_error::said(&starved)
+        );
+        let (one, threads) = conditions_of(2, None, None, None).expect("met");
+        let start = Recorded {
+            program: "/w/window-01".to_owned(),
+            arguments: vec!["--test-threads=8".to_owned(), "--nocapture".to_owned()],
+            directory: "/w".to_owned(),
+            environment: std::collections::BTreeMap::from([("A".to_owned(), "b".to_owned())]),
+            built: std::collections::BTreeMap::new(),
+            target: None,
+        };
+        let said = entered(
+            &start,
+            (Path::new("/x/atomos-xtask"), &one),
+            (threads, 4),
+            Path::new("/p"),
+        )
+        .said();
+        assert_eq!(
+            said,
+            "/x/atomos-xtask __flakes enter --umask 002 --zone Pacific/Kiritimati -- /w/window-01 --nocapture --test-threads=1"
+        );
+    }
+
+    /// Verifies: REQ-CI-605, REQ-CI-655. Technique: decision table over
+    /// what the machine-bound list holds of the program and the row's
+    /// network. Oracle: the rounds' own rule ([`crate::flakes::rounds`]) --
+    /// a program held whole keeps the machine's network, a program's held
+    /// tests are left out under a network of its own and run on the
+    /// machine's, and a held test is not asked under a network of its own.
+    #[test]
+    fn a_rerun_leaves_the_machine_bound_tests_as_the_rounds_did() {
+        use crate::flakes::bound::Bound;
+
+        let whole = Bound::Whole;
+        let (kept, _) = conditions_of(6, None, None, Some(&whole)).expect("met");
+        assert_eq!((kept.network, kept.ports), (Network::Machine, None));
+        let tests = Bound::Tests(vec!["binds".to_owned()]);
+        let (own, _) = conditions_of(6, None, None, Some(&tests)).expect("met");
+        assert_eq!(
+            (own.network, own.ports),
+            (Network::Own, Some(crate::flakes::conditions::OWN_PORTS))
+        );
+        let start = Recorded {
+            program: "/w/net-01".to_owned(),
+            arguments: vec!["--nocapture".to_owned()],
+            directory: "/w".to_owned(),
+            environment: std::collections::BTreeMap::new(),
+            built: std::collections::BTreeMap::new(),
+            target: None,
+        };
+        let left = left_out(&start, &own, Some(&tests), ("answers", 6)).expect("left out");
+        assert_eq!(left.arguments, ["--nocapture", "--skip", "binds"]);
+        let (machine, _) = conditions_of(2, None, None, Some(&tests)).expect("met");
+        let all = left_out(&start, &machine, Some(&tests), ("binds", 2)).expect("whole");
+        assert_eq!(all.arguments, ["--nocapture"]);
+        let refused = left_out(&start, &own, Some(&tests), ("binds", 6)).expect_err("bound");
+        assert!(
+            atomos_error::said(&refused).starts_with(
+                "binds is held to the machine's network by ci/machine-bound.tsv, which row 6"
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 
     /// Verifies: REQ-CI-605. Technique: equivalence partitioning of the
@@ -448,7 +828,8 @@ mod tests {
             "     Running /w/window-01\ntest kept ... ok\n",
         )
         .expect("written");
-        let start_of = |run: &Path, test: &str, program| start_of(run, root.path(), test, program);
+        let start_of =
+            |run: &Path, test: &str, program| start_of(run, root.path(), test, (program, None));
         std::fs::create_dir(run.path().join("programs")).expect("made");
         std::fs::write(
             run.path().join("programs/1-a-0.recorded"),

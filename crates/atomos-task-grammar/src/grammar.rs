@@ -357,6 +357,18 @@ pub static TIMES: Flag = Flag::long("times", "run it again COUNT times, one afte
     .takes(Argument::new("COUNT", Kind::Number).read_as::<std::num::NonZeroU32>())
     .default("1");
 
+/// `--condition`: the row of the flakes stage's conditions a test is run
+/// again under, counted from 1.
+pub static CONDITION: Flag = Flag::long(
+    "condition",
+    "run it under the flakes stage's condition of this row, counted from 1",
+)
+.takes(Argument::new("ROW", Kind::Number).read_as::<std::num::NonZeroUsize>());
+
+/// `--seed`: the seed of a condition's draw, as the flakes stage said it.
+pub static SEED: Flag = Flag::long("seed", "the seed the failure said its row drew from")
+    .takes(Argument::new("SEED", Kind::Text).read_as::<String>());
+
 /// `--for`: the stages, or groups of them, whose tools are meant.
 pub static FOR: Flag = Flag::long(
     "for",
@@ -436,7 +448,8 @@ pub static TEST: Command = Command {
     description: "Stage 2, before a block is handed over: compiled, the tests of what changed. \
                   A stage named runs alone, in no tier, as the CI runs it, by the CI's name \
                   of it. With -n the plan is said and nothing is run. With --record and --only, \
-                  the test named is run again as its stage ran it in that run. With --first, \
+                  the test named is run again as its stage ran it in that run; with --condition, \
+                  under that row of the flakes stage's conditions. With --first, \
                   the change's first answer, in minutes: the crates it affects checked and \
                   their tests run nearest first, ended at the first red. With --after-landing, \
                   the tier after landing, which develop's runner runs after each move. The \
@@ -453,6 +466,8 @@ pub static TEST: Command = Command {
         &ONLY,
         &PROGRAM_FLAG,
         &TIMES,
+        &CONDITION,
+        &SEED,
         &FIRST,
         &AFTER_LANDING,
     ],
@@ -462,6 +477,8 @@ pub static TEST: Command = Command {
         Relation::Requires(&ONLY, &RECORD),
         Relation::Requires(&PROGRAM_FLAG, &RECORD),
         Relation::Requires(&TIMES, &RECORD),
+        Relation::Requires(&CONDITION, &RECORD),
+        Relation::Requires(&SEED, &CONDITION),
         // A test run again is no run of the tier: none of a run's flags.
         Relation::Conflicts(&RECORD, &DRY_RUN),
         Relation::Conflicts(&RECORD, &BOUND),

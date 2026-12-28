@@ -417,6 +417,12 @@ pub enum Misused {
         "--record runs one test of a run again, never a stage: test --record <RUN> --only <TEST>"
     )]
     Recorded,
+    /// `--condition` beyond the flakes stage's rows.
+    #[error(
+        "--condition names a row of the flakes stage's conditions, 1 to {rows}",
+        rows = crate::flakes::conditions::ROWS.len()
+    )]
+    Row,
     /// `--first` beside a stage: the first answer is no run of stages.
     #[error("--first answers the change's tests first, never a stage: test --first")]
     First,
@@ -602,8 +608,10 @@ fn bound_of(
 }
 
 /// What `test --record` asks: the run, the test, its program where named,
-/// and how often -- or [`Misused::Recorded`] where a stage is named beside
-/// it, which the tree cannot refuse as it refuses a run's flags.
+/// how often, and the row of the flakes stage's conditions and its seed
+/// where named -- or [`Misused::Recorded`] where a stage is named beside
+/// it, which the tree cannot refuse as it refuses a run's flags, and
+/// [`Misused::Row`] where the row is none of the stage's.
 fn rerun_of(
     invocation: &Invocation,
 ) -> Result<Result<crate::verdict::rerun::Asked, Misused>, Misread> {
@@ -611,11 +619,18 @@ fn rerun_of(
         return Ok(Err(Misused::Recorded));
     }
     let times: std::num::NonZeroU32 = required(invocation, &grammar::TIMES)?;
+    let condition: Option<std::num::NonZeroUsize> = optional(invocation, &grammar::CONDITION)?;
+    let condition = condition.map(std::num::NonZeroUsize::get);
+    if condition.is_some_and(|row| row > crate::flakes::conditions::ROWS.len()) {
+        return Ok(Err(Misused::Row));
+    }
     Ok(Ok(crate::verdict::rerun::Asked {
         run: required(invocation, &grammar::RECORD)?,
         test: required(invocation, &grammar::ONLY)?,
         program: optional(invocation, &grammar::PROGRAM_FLAG)?,
         times: times.get(),
+        condition,
+        seed: optional(invocation, &grammar::SEED)?,
     }))
 }
 
