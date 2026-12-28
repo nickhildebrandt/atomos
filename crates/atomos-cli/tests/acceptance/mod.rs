@@ -53,6 +53,7 @@ pub(crate) mod scaled;
 pub(crate) mod scanners;
 pub(crate) mod search;
 pub(crate) mod secrets;
+pub(crate) mod self_tested;
 pub(crate) mod session_scope;
 pub(crate) mod settings;
 pub(crate) mod shares;

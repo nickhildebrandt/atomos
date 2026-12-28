@@ -139,6 +139,8 @@ enable fstrim.timer
 enable nftables.service
 
 # The units the health module runs:
+enable atomos-disk-self-test-extended.timer
+enable atomos-disk-self-test-short.timer
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
 enable smartmontools.service

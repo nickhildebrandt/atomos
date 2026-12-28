@@ -16,6 +16,7 @@ atomos-connection-table	atomos-connection-table	usr/lib/atomos	release	beside
 atomos-console	atomos-console	usr/bin	release	desktop
 atomos-console-host	atomos-console-host	usr/lib/atomos	release	desktop
 atomos-device-signer	atomos-device-signer	usr/lib/atomos	release	tested
+atomos-disk-self-test	atomos-disk-self-test	usr/lib/atomos	release	beside
 atomos-document-scanner	atomos-document-scanner	usr/bin	release	none
 atomos-dyndns	atomos-dyndns	usr/lib/atomos	release	beside
 atomos-exchange-rates	atomos-exchange-rates	usr/lib/atomos	release	none

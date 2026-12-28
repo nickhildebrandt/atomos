@@ -204,7 +204,8 @@ atomos-composition = { path = "../crates/atomos-composition" }
 atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
 # (`read_hardware`), what an image needs of it (`read_requirements`), and
-# the parts it is made of (`read_hardware_parts`).
+# the parts it is made of (`read_hardware_parts`); what a disk answers the
+# program that gives it its self-test (`hold_self_test_answers`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
 # The CRC32 a GPT's header and entry array carry, taken anew over a
 # mutated table so that the fuzzer reaches what lies behind them
@@ -2664,3 +2665,7 @@ path = "targets/check_tsv_table.rs"
 [[bin]]
 name = "read_user_directories"
 path = "targets/read_user_directories.rs"
+
+[[bin]]
+name = "hold_self_test_answers"
+path = "targets/hold_self_test_answers.rs"

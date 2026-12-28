@@ -37,6 +37,7 @@ use crate::acceptance::pooled::{
     openzfs_defects_measured, reads_and_frees_what_was_cloned_before_cloning_was_off,
     withstands_the_attack_round,
 };
+use crate::acceptance::self_tested::held_disks_alone_self_tested;
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::root_logs_in;
@@ -189,6 +190,17 @@ fn a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_b
     // holding again once it is emptied. And what OpenZFS printed held to
     // the texts the host tests of the scripts run against.
     a_mirror_absent_a_member_and_back(&workspace());
+}
+
+#[test]
+fn the_disks_atomos_holds_whole_alone_are_given_their_self_test_whatever_their_names() {
+    // Roadmap M7.92 (the brief smartownonly): a mirror of a SATA and an
+    // NVMe disk, another system's disk beside them, on a bench. smartd
+    // reads every disk and changes none; the short self-test reaches the
+    // members alone, found by their partitions' GUIDs whichever names the
+    // kernel gives them -- the SATA disks swapped on their ports at the
+    // second start -- and the other system's self-test log is unchanged.
+    held_disks_alone_self_tested(&workspace());
 }
 
 #[test]

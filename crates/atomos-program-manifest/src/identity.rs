@@ -180,6 +180,15 @@ pub enum Root {
     /// for them, by them -- held to [`crate::Exception::ContainerHost`], and
     /// refused without it.
     ContainerHost,
+    /// The self-test of the disks atomos holds whole (roadmap M7.92): it reads
+    /// the list of the pools' members and the record of the partitions laid
+    /// out on the ESP, whose files are root's (`umask=0077`), the variable
+    /// in efivarfs that names the partition the machine started from, and
+    /// opens the disks' nodes, which are root's and
+    /// their group's, to hand them their self-test -- with the capabilities
+    /// passing a command through takes, never the right to override
+    /// permissions. It runs to its end and opens no socket.
+    DiskSelfTest,
     /// atomos Setup's install program (roadmap M8.29): what writes the
     /// disks its settings name, which are root's, every one's ESP and the
     /// firmware's boot entries, from the system the machine started, read
@@ -226,6 +235,7 @@ impl Root {
             | Self::Sizing
             | Self::ClusterAuthorities
             | Self::Power
+            | Self::DiskSelfTest
             | Self::Install => None,
         }
     }
@@ -248,6 +258,7 @@ impl Root {
             | Self::Sizing
             | Self::ClusterAuthorities
             | Self::ContainerHost
+            | Self::DiskSelfTest
             | Self::Install => false,
         }
     }
@@ -285,6 +296,10 @@ impl Root {
             Self::PasswordAgent => {
                 "answers a question for a passphrase of a unit of root's, on the socket the \
                  question names"
+            }
+            Self::DiskSelfTest => {
+                "gives the disks atomos holds whole their self-test: the list of the pools' members and \
+                 the record of the partitions laid out, on the ESP, and the disks' nodes are root's"
             }
             Self::Install => {
                 "installs the machine onto its disks in atomos Setup: the disks, their ESPs and \

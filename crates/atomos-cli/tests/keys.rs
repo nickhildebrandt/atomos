@@ -114,6 +114,8 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
             "atomos-time=program",
             "--program",
             "atomos-setup=program",
+            "--program",
+            "atomos-disk-self-test=program",
             "--cache",
             "cache",
         ]);

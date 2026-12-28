@@ -1661,6 +1661,13 @@ mod tests {
             "{:?}",
             read.keys()
         );
+        // The self-test of the disks atomos holds whole, which every image
+        // carries (roadmap M7.92): read for each machine too.
+        assert!(
+            read.remove(atomos_programs::DISK_SELF_TEST.name).is_some(),
+            "{:?}",
+            read.keys()
+        );
         let runs = registry.runs(config);
         read.into_keys()
             .map(|name| {
@@ -1867,6 +1874,10 @@ mod tests {
             },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::SETUP,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::DISK_SELF_TEST,
                 path: std::path::PathBuf::from("/bin/true"),
             },
         ];

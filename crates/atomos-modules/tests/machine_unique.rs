@@ -99,15 +99,19 @@ fn the_plain_package_builds() -> ExitCode {
 
     // What the build lays after the steps, before its audit: the time
     // service's program, which every image's units start (decision 0207),
-    // and atomos Setup's install program, which every image carries
-    // (roadmap M8.29). The steps alone are assembled here, so stand-ins
-    // take their places.
+    // atomos Setup's install program, which every image carries (roadmap
+    // M8.29), and the self-test of the disks atomos holds whole, which every
+    // image's health module starts (roadmap M7.92). The steps alone are
+    // assembled here, so stand-ins take their places.
     image
         .write(atomos_config::schema::time::PROGRAM, b"\x7fELF", 0o755)
         .expect("the time service's program laid");
     image
         .write(atomos_programs::SETUP.path, b"\x7fELF", 0o755)
         .expect("atomos Setup's install program laid");
+    image
+        .write(atomos_programs::DISK_SELF_TEST.path, b"\x7fELF", 0o755)
+        .expect("the disks' self-test program laid");
     let (mut passed, mut failed) = (1, 0);
     println!("ok: postgresql-17 as a plain package builds");
     for (claim, holds) in what_the_image_carries(&image) {

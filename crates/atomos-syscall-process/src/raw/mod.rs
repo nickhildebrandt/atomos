@@ -396,6 +396,12 @@ mod tests {
         // tests' own (decision 0200); `unshare` and the card's index and
         // flags read moved beneath beside it, their `unsafe` unchanged.
         "set_interface_flags",
+        // a disk's own commands passed through to it, by which the
+        // machine's held disks are given their self-tests (roadmap
+        // M7.92): a SCSI command by `SG_IO`, an ATA one wrapped in it,
+        // and an `NVMe` administrative command.
+        "SG_IO",
+        "NVME_IOCTL_ADMIN_CMD",
     ];
 
     #[test]
