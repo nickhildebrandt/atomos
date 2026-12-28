@@ -200,8 +200,10 @@ servers its configuration names for it in the clear -- the project's
 resolvers, and `dns.upstream` where `dns.tls_name: none` says so -- and
 anything else is dropped, counted in `clear.unbound` and logged
 `atomos-in-the-clear unbound.service:` (REQ-FIREWALL-217). The claim
-`firewall:resolver_walled` opens such a hole on the booted machine and
-holds that nothing passes.
+`firewall:resolver_walled` reads the wall and its counter as they stand
+and holds that the resolver sent it nothing to hold; that the wall drops
+what such a hole would send is the kernel's word in the ruleset's
+evaluation oracle.
 
 A client refused by the name it asked is told so by that flag alone, and one
 refused for an address in the answer by nothing at all: Unbound 1.26

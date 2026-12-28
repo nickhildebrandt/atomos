@@ -545,13 +545,15 @@ fn the_links_a_machine_provides_are_its_provided_networks_by_its_own_address() {
 /// its own resolver and has a way out; its claim, where the resolver
 /// forwards and so holds a zone of a policy's).
 ///
-/// The router's claim makes Unbound resolve a name beneath a zone of a
-/// policy's told it without its cover -- from the root's servers, in the
-/// clear -- and holds when the wall counted and said it and a chain of the
-/// claim's own after the wall counted nothing; broken by the wall's drop
-/// taken out. The command's parts are held here; what the kernel does with
-/// the rules, the evaluation's oracle on the output hook, and the command
-/// itself the QEMU test of a router cut off.
+/// The router's claim reads only what stands (D-20261224-1421,
+/// REQ-FIREWALL-196): the wall's rule in atomos's output chain and its
+/// counter, which counts the resolver's own questions alone, before and
+/// after Unbound is asked a name beneath each zone it holds and one of the
+/// world's -- held where every name was answered and the counter did not
+/// grow, red where the rule or its counter is missing; broken by the wall's
+/// drop taken out. The command's parts are held here; what the kernel does
+/// with the rules, the evaluation's oracle on the output hook, and the
+/// command itself the QEMU test of a router cut off.
 #[test]
 fn a_router_claims_its_resolver_asks_nobody_in_the_clear_but_whom_it_names() {
     use super::{COHERENT, HOME};
@@ -571,42 +573,30 @@ fn a_router_claims_its_resolver_asks_nobody_in_the_clear_but_whom_it_names() {
     );
     let command = &argv[5];
     for part in [
-        "trap 'nft delete table inet atomos_claimed; rm -f \
-         /etc/unbound/atomos.d/zz-atomos-broken.conf; systemctl reload unbound.service' EXIT; \
-         trap 'exit 1' TERM;",
-        // After the firewall's own output chain: what passes the wall.
-        "nft add chain inet atomos_claimed out '{ type filter hook output priority 10; }'",
-        // Of each family, nobody named: everything passing counts.
-        "nft add rule inet atomos_claimed out meta skuid unbound oifname != lo meta nfproto ipv4 \
-         meta l4proto '{ tcp, udp }' th dport 53 counter name passed drop && nft add rule inet \
-         atomos_claimed out meta skuid unbound oifname != lo meta nfproto ipv6 meta l4proto '{ \
-         tcp, udp }' th dport 53 counter name passed drop",
-        "held=$(counted atomos clear.unbound)",
-        // The kernel's lines since the claim began, none before it: a
-        // difference of two counts of the whole buffer goes wrong once the
-        // buffer lets earlier lines go.
-        // In UTC on both sides: no hour said twice when summer time ends.
-        "since=$(TZ=UTC0 date '+%Y-%m-%d %H:%M:%S.%6N')",
-        "said=$(TZ=UTC0 dmesg --since \"$since\" | grep -cF -- 'atomos-in-the-clear \
-         unbound.service: ' || :)",
-        // The mend taken out: rootleak's hole, its zone without its cover.
-        "printf '%s\\n' 'rpz:' '    name: \"uncovered.atomos.ts13.de.\"' '    zonefile: \
-         \"/run/atomos-broken.rpz\"' > /etc/unbound/atomos.d/zz-atomos-broken.conf",
-        "{ dig +time=5 +tries=1 unheld-by-any-zone.uncovered.atomos.ts13.de. > /dev/null || :; }",
-        "[ \"$held\" -gt 0 ] && [ \"$passed\" -eq 0 ] && [ \"$said\" -gt 0 ]",
+        // The wall's counter, read where it stands.
+        "counted() { nft list counter inet atomos clear.unbound |",
+        // Its rule in the chain, or the claim fails.
+        "nft list chain inet atomos output | grep -qF -- 'counter name \"clear.unbound\"' || {",
+        // A counter that is not there is no count that did not grow.
+        "before=$(counted) && [ -n \"$before\" ]",
+        "for zone in $(unbound-control list_auth_zones | cut -f1)",
+        "dig +time=5 +tries=1 \"unheld-by-any-zone.$zone\"",
+        "after=$(counted)",
+        "[ \"$asked\" = all ] && [ \"$after\" -eq \"$before\" ]",
     ] {
         assert!(command.contains(part), "{part}\nin {command}");
     }
-    assert!(!command.contains("- said"), "{command}");
-    let at = |part: &str| {
-        command
-            .find(part)
-            .unwrap_or_else(|| panic!("{part} in {command}"))
-    };
-    assert!(
-        at("since=") < at("> /etc/unbound/atomos.d/zz-atomos-broken.conf"),
-        "the start is taken before the zone is told: {command}"
-    );
+    // Nothing of its own, nothing told the resolver, nothing reloaded,
+    // restarted or flushed.
+    for taken in [
+        "add table",
+        "delete table",
+        "zz-atomos-broken",
+        "systemctl",
+        "flush",
+    ] {
+        assert!(!command.contains(taken), "{taken} in {command}");
+    }
     let Breaker::Commands { breaks, mends } = &claim.breaker else {
         panic!("{:?}", claim.breaker);
     };
@@ -618,7 +608,8 @@ fn a_router_claims_its_resolver_asks_nobody_in_the_clear_but_whom_it_names() {
     );
     assert!(mends.contains("/run/atomos-broken.nft"), "{mends}");
     // In the clear, the wall stands and lets the resolvers through: the
-    // claim stands too, and what goes to them is no leak it counts.
+    // claim stands too, the same, for what goes to them is no leak the wall
+    // counts.
     let plain = claims_on(
         HOME,
         &COHERENT.replace(
@@ -630,17 +621,7 @@ fn a_router_claims_its_resolver_asks_nobody_in_the_clear_but_whom_it_names() {
         .iter()
         .find(|claim| claim.id == "firewall:resolver_walled")
         .expect("claimed in the clear too");
-    let Check::CommandSucceeds { argv } = &walled.check else {
-        panic!("{:?}", walled.check);
-    };
-    assert!(
-        argv[5].contains(
-            "meta nfproto ipv4 ip daddr != '{ 149.112.112.112, 9.9.9.9 }' meta l4proto '{ tcp, \
-             udp }' th dport 53 counter name passed drop"
-        ),
-        "{}",
-        argv[5]
-    );
+    assert_eq!(walled.check, claim.check);
     // No way out: no wall, and no claim of it.
     let inside = claims_on(
         "domain: home.arpa\nnetworks:\n  - name: private\n    vlan: 10\n    range: \

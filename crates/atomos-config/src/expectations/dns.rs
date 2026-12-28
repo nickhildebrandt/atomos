@@ -20,7 +20,7 @@ use crate::schema::dns::{Forwarding, Resolution};
 use crate::schema::networks::Role;
 
 /// The names the world answers, by what each is for.
-const REACHED: &str = world::REACHED.0;
+pub(super) const REACHED: &str = world::REACHED.0;
 const REBINDING: &str = world::REBINDING.0;
 const FORGED: &str = world::FORGED.0;
 
@@ -503,16 +503,14 @@ fn over_tls(dns: &crate::schema::dns::Dns, project: &[String]) -> Vec<Expectatio
 }
 
 /// The table of nftables' the claim that nothing leaves in the clear counts
-/// in, for the claim's moment -- and the claim of the firewall's wall
-/// behind the resolver (`firewall:resolver_walled`).
-pub(super) const COUNTED: &str = "atomos_claimed";
+/// in, for the claim's moment.
+const COUNTED: &str = "atomos_claimed";
 
 /// A zone of a policy's told the resolver without the zone forwarded at its
 /// name that covers it: the hole of rootleak (2026-12-26), through which a
 /// name beneath it is resolved from the root's servers in the clear. What
-/// breaks the claim that nothing leaves in the clear, and what the claim of
-/// the firewall's wall makes Unbound send.
-pub(super) const UNCOVERED: [&str; 3] = [
+/// breaks the claim that nothing leaves in the clear.
+const UNCOVERED: [&str; 3] = [
     "rpz:",
     concat!(
         "    name: \"",
@@ -522,15 +520,9 @@ pub(super) const UNCOVERED: [&str; 3] = [
     "    zonefile: \"/run/atomos-broken.rpz\"",
 ];
 
-/// A name beneath [`UNCOVERED`]'s zone, which the zone does not hold.
-pub(super) const BENEATH_UNCOVERED: &str = concat!(
-    atomos_namespace::domain!("unheld-by-any-zone", "uncovered"),
-    "."
-);
-
 /// The label each name the claim asks beneath a zone begins with: a name
 /// no zone holds.
-const UNHELD: &str = "unheld-by-any-zone";
+pub(super) const UNHELD: &str = "unheld-by-any-zone";
 
 /// That with its resolvers over TLS out of reach, the machine says nothing
 /// to port 53 beyond itself but to the project's resolvers, which it asks in
