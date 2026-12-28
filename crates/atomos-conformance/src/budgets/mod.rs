@@ -12,7 +12,7 @@
 //!
 //! | Class | Admitted units | Bound | What it does |
 //! | --- | --- | --- | --- |
-//! | `count-gate` | a count: steps, bytes, packages, components, ... | `= n`, `<= n`, `level` | fails |
+//! | `count-gate` | a count: steps, bytes, packages, components, decodes, ... | `= n`, `<= n`, `level` | fails |
 //! | `cpu-gate` | processor seconds, an exponent of processor time | `<= n`, `level` | fails |
 //! | `ab-regression` | processor or wall seconds, the version before against the candidate | `+n %` | fails beyond its shift |
 //! | `measurement` | any, the wall clock among them | `-` | recorded, never a gate |
@@ -173,6 +173,8 @@ pub enum Unit {
     Files,
     /// Entries of a store, as its collection counts them.
     Entries,
+    /// Decodes of a picture, as the code that asks its decoder counts them.
+    Decodes,
     /// Seconds of the processor, user and system.
     ProcessorSeconds,
     /// Seconds of the wall clock.
@@ -186,7 +188,7 @@ pub enum Unit {
 
 impl Unit {
     /// Every unit.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Steps,
         Self::Bytes,
         Self::Packages,
@@ -195,6 +197,7 @@ impl Unit {
         Self::Calls,
         Self::Files,
         Self::Entries,
+        Self::Decodes,
         Self::ProcessorSeconds,
         Self::WallSeconds,
         Self::Exponent,
@@ -213,6 +216,7 @@ impl Unit {
             Self::Calls => "calls",
             Self::Files => "files",
             Self::Entries => "entries",
+            Self::Decodes => "decodes",
             Self::ProcessorSeconds => "processor-seconds",
             Self::WallSeconds => "wall-seconds",
             Self::Exponent => "exponent",
@@ -1740,6 +1744,7 @@ mod tests {
                 "calls",
                 "files",
                 "entries",
+                "decodes",
                 "exponent",
                 "instructions"
             ]
