@@ -37,7 +37,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_catalogue::runtime::evaluate::pod_tasks_at_bound;
 use atomos_catalogue::status::Verdict;
@@ -45,6 +45,7 @@ use atomos_event_loop::{EventLoop, FileChange, FileWatch, RegistrationToken};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::node::{POD_TASKS_BOUNDED, POD_TASKS_UNWATCHED};
+use atomos_journal::notify::{self, Supervisor};
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::Errno;
 
@@ -752,7 +753,10 @@ impl Watcher {
 /// Watches the pods' group at `root` for as long as the member runs,
 /// saying each pod refused a task at its bound in `journal`: a look at the
 /// start and after each wait that told something to read, and returns only
-/// with why it cannot go on.
+/// with why it cannot go on. `supervisor`, systemd, is told the watch is
+/// ready once its first look is done, and that it is alive at each half of
+/// its watchdog's time, by the loop that waits: each wait ends by the next
+/// beat (D-20261224-1434-20).
 ///
 /// # Errors
 ///
@@ -761,19 +765,34 @@ pub fn watch(
     root: &Path,
     logs: &Path,
     journal: &mut impl Journal,
+    supervisor: &mut (impl Supervisor + ?Sized),
 ) -> Result<std::convert::Infallible, Error> {
     let mut watcher = Watcher::of(root, logs)?;
+    watcher.look(journal)?;
+    supervisor.tell("READY=1");
+    let mut alive = notify::Watch::of(&*supervisor, Instant::now());
     loop {
-        watcher.look(journal)?;
-        while !watcher.waited(None)? {}
+        let now = Instant::now();
+        alive.alive(supervisor, now);
+        let longest = alive
+            .until(supervisor, now, None)
+            .map(|until| until.saturating_duration_since(now));
+        if watcher.waited(longest)? {
+            watcher.look(journal)?;
+        }
     }
 }
 
 /// `atomos-node cluster-tasks`: [`watch`], and why it could not go on
 /// said in `journal` at error level ([`POD_TASKS_UNWATCHED`]) -- false, as
 /// it ends with nothing else, for its unit to be started again.
-pub fn watched(root: &Path, logs: &Path, journal: &mut impl Journal) -> bool {
-    let Err(why) = watch(root, logs, journal);
+pub fn watched(
+    root: &Path,
+    logs: &Path,
+    journal: &mut impl Journal,
+    supervisor: &mut (impl Supervisor + ?Sized),
+) -> bool {
+    let Err(why) = watch(root, logs, journal, supervisor);
     let text = format!(
         "the pods' tasks are watched no more, as {}",
         atomos_error::said(&why)
@@ -1309,7 +1328,12 @@ mod tests {
         // A pod whose bound is no number ends the watch at its first look.
         let group = pod(&root, FIRST, "1", 0);
         std::fs::write(group.join("pids.max"), "many\n").expect("written");
-        assert!(!super::watched(&root, logs.path(), &mut journal));
+        assert!(!super::watched(
+            &root,
+            logs.path(),
+            &mut journal,
+            &mut atomos_journal::notify::Systemd::default()
+        ));
         let [ended] = <&[_; 1]>::try_from(journal.entries.as_slice()).expect("one entry");
         assert_eq!(ended.priority, atomos_journal::Priority::Error);
         assert_eq!(ended.message, Some(&POD_TASKS_UNWATCHED));

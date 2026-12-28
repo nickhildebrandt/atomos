@@ -360,6 +360,13 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // ... once it failed for good: a crash its restart answers passes
         // no failed state, and starts nothing.
         "RestartMode=direct\n",
+        // Ready once it serves its socket, and taken for hung after its
+        // watchdog's time without a word of its loop (R22.39).
+        "Type=notify\n",
+        &format!(
+            "WatchdogSec={}\n",
+            atomos_config::schema::desktop::compositor_watchdog_span()
+        ),
         "Environment=XDG_SESSION_CLASS=user\n",
         "Environment=XDG_SESSION_DESKTOP=atomos\n",
         "Environment=XDG_SESSION_TYPE=wayland\n",
@@ -1010,6 +1017,12 @@ fn a_desktop_machine_lays_its_login_screen_as_a_unit_bound_to_its_compositor_s()
         "Environment=XDG_SESSION_CLASS=greeter\n".to_owned(),
         format!("RuntimeDirectory={GREETER_SESSION}\n"),
         "Restart=on-failure\n".to_owned(),
+        // Its compositor's loop says it is alive, as a person's does: a
+        // hung login screen is said and started again.
+        format!(
+            "WatchdogSec={}\n",
+            atomos_config::schema::desktop::compositor_watchdog_span()
+        ),
         "OnFailure=atomos-consoles.service\n".to_owned(),
         format!("Wants={GREETER}.service\n"),
         format!("BindsTo={GREETER}.service\n"),
@@ -1034,6 +1047,9 @@ fn a_desktop_machine_lays_its_login_screen_as_a_unit_bound_to_its_compositor_s()
         "RestartSec=1s\n".to_owned(),
         "StartLimitIntervalSec=60\n".to_owned(),
         "StartLimitBurst=3\n".to_owned(),
+        // Its main loop says it is alive: a login screen caught in a
+        // handler is said and started again.
+        "WatchdogSec=2min\n".to_owned(),
         format!("BindsTo={GREETER_SESSION}.service\n"),
         format!("Environment=WAYLAND_DISPLAY={GREETER_SOCKET}\n"),
         "RestrictAddressFamilies=AF_UNIX\n".to_owned(),
@@ -2026,7 +2042,9 @@ fn a_desktop_session_s_machine_grants_realtime_scheduling_by_a_service_of_its_ow
         // A call of the bus's largest size held, and never given up on.
         "MemoryMax=96M\n",
         "StartLimitIntervalSec=0\n",
-        "Restart=on-failure\nRestartSec=1s\nRestartSteps=6\nRestartMaxDelaySec=1min\n",
+        // Started again in debug after a failure (D-20261224-1434-20).
+        "Restart=on-failure\nRestartMode=debug\nRestartSec=1s\nRestartSteps=6\nRestartMaxDelaySec=1min\n",
+        "WatchdogSec=2min\n",
         // In the base's agent layer, beside no flood of the workload's
         // (decision 0152, measurement 0424).
         "Slice=base-agent.slice\n",

@@ -20,7 +20,8 @@
 //! vault does. Started with no certificate, or none valid by the clock, it
 //! runs on and serves no connection until it holds one that is
 //! ([`atomos_resolver_tls::serve`]). What it says goes to the journal, each
-//! line with its priority.
+//! line with its priority. It tells systemd it is ready once it accepts,
+//! and that it is alive at each half of its watchdog's time.
 
 #![forbid(unsafe_code)]
 
@@ -30,6 +31,7 @@ use std::sync::Arc;
 
 use atomos_journal::Priority;
 use atomos_journal::message::resolver_tls::{DNS_OVER_TLS_SERVING, DNS_OVER_TLS_STOPPED};
+use atomos_journal::notify::Systemd;
 use atomos_resolver_tls::command_line::{COMMAND_LINE, Told, told};
 use atomos_resolver_tls::serve::{self, Front, say};
 
@@ -82,7 +84,7 @@ fn main() -> ExitCode {
             Ok(server) => front.given(server),
             Err(why) => front.ungiven(&why),
         }
-        serve::serve(listeners, &front)
+        serve::serve(listeners, &front, &mut Systemd::of_the_process())
     });
     match served {
         Ok(()) => ExitCode::SUCCESS,

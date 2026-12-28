@@ -1131,6 +1131,8 @@ fn defaults() -> String {
 #[must_use]
 pub fn broker() -> Service {
     let mut service = Service::declared(ProgramManifest {
+        // Told it is alive by its one loop, which waits no longer.
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         capabilities: vec![Capability::WakeAlarm],
         readable: vec!["/run/systemd/users".to_owned()],
         limits: atomos_program_manifest::Limits {
@@ -1191,6 +1193,9 @@ pub fn broker() -> Service {
 pub fn realtime() -> Service {
     Service::declared(ProgramManifest {
         kind: Kind::Notify,
+        // Told it is alive by the thread that answers, which waits on the
+        // bus no longer.
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         user: User::Fixed(REALTIME_SERVICE.to_owned()),
         restart: Restart::Recovering(REALTIME_RECOVERY),
         capabilities: vec![Capability::RaisePriority],
@@ -1659,6 +1664,9 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
     .reaching(Network::Unix);
     program.start = vec![own.path.to_owned()];
     program.kind = Kind::Exec;
+    // Told it is alive by its loop, each turn of which waits no longer than
+    // the next beat (`atomos_clipboard_history::holder::Holder::run`).
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     program.user = User::Fixed(person.to_owned());
     // Started again after the shell's waits whenever it ends by itself,
     // and stopped with the session.
@@ -1706,6 +1714,9 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
         .reaching(Network::Unix);
     program.start = vec![atomos_programs::SHELL.path.to_owned(), part.to_owned()];
     program.kind = Kind::Exec;
+    // Told it is alive by a timer of GLib's main loop, which a loop caught
+    // in a handler never turns to (`atomos_desktop_kit::program::beating`).
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     program.user = User::Fixed(person.to_owned());
     // Started again after its waits whenever it ends by itself -- killed,
     // crashed, or its connection ended, the compositor's crash among it --,
@@ -2014,6 +2025,10 @@ fn greeter_session() -> Service {
     // for ever before a black one -- as the person's session's is.
     program.start_patience = Some(Patience::Tried(TRIED));
     program.stopped = SESSION_STOPPED;
+    // Told it is alive by the same event loop as a person's session's, as
+    // often: a login screen whose compositor hangs is said and started
+    // again (docs/desktop/rules.md R22.39).
+    program.watchdog = Some(compositor_watchdog_span());
     program.limits.files = Some(COMPOSITOR_FILES);
     program.user = User::Fixed(GREETER.to_owned());
     program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -2067,6 +2082,9 @@ fn login_screen(uid: Option<u32>) -> Service {
         LOGIN_SOCKET.to_owned(),
     ];
     program.kind = Kind::Exec;
+    // Told it is alive by a timer of GLib's main loop, as the shell's parts
+    // are (`atomos_desktop_kit::program::beating`).
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     program.user = User::Fixed(GREETER.to_owned());
     // Started again a second after it failed: a compositor that crashed,
     // which ends it too, is started again directly after 100 ms, and the

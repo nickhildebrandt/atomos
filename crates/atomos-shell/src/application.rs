@@ -21,9 +21,10 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_arguments::Invocation;
-use atomos_desktop_kit::program::LOCALE_DIRECTORY;
+use atomos_desktop_kit::program::{LOCALE_DIRECTORY, beating};
 use atomos_desktop_kit::translation;
 use atomos_journal::message::shell::SHELL_COMPOSITOR_CONNECTION_LOST;
+use atomos_journal::notify::Systemd;
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_shell_interface::declaration;
@@ -112,7 +113,10 @@ fn invoked(invocation: &Invocation) -> glib::ExitCode {
             glib::ExitCode::FAILURE
         }
         // GApplication is given the program's name alone: the role is read.
-        Ok(socket) => ended(component(role, socket, handed).run_with_args(&["atomos-shell"])),
+        Ok(socket) => {
+            let _beating = beating(Systemd::of_the_process(), &glib::MainContext::default());
+            ended(component(role, socket, handed).run_with_args(&["atomos-shell"]))
+        }
     }
 }
 

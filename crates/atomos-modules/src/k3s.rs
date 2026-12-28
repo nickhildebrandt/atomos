@@ -614,7 +614,11 @@ fn tasks() -> systemd::Service {
             pods_group(),
             CONTAINER_LOGS.to_owned(),
         ],
-        kind: Kind::Exec,
+        // Ready once its first look is done, and watched for a sign of
+        // life, which its loop tells at each half of the watchdog's time: a
+        // hang is said and the service started again (D-20261224-1434-20).
+        kind: Kind::Notify,
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         restart: Restart::Recovering(RECOVERY),
         user: User::Dynamic,
         // Each made by the kubelet, the pods' group at its first start and

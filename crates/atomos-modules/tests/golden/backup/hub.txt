@@ -198,6 +198,7 @@ Slice=base-agent.slice
 OOMScoreAdjust=-999
 ExecStart=/usr/sbin/sshd -D -e -f /etc/atomos/backup/sshd_config
 Restart=on-failure
+RestartMode=debug
 User=atomos-backup
 Group=atomos-backup
 LoadCredential=host:/run/atomos-keyring/give

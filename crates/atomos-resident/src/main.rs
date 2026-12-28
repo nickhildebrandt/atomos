@@ -7,7 +7,8 @@
 //! waits for one thing: systemd's stop, `SIGTERM` (or `SIGINT` at a
 //! terminal), waited for through atomos-event-loop's `Signals`, the one
 //! place signals are taken (decision 0149), after which it ends of its own,
-//! letting go of what it held.
+//! letting go of what it held. Its wait ends at each half of its watchdog's
+//! time to tell systemd it is alive (D-20261224-1434-20).
 //!
 //! A disk may sleep where the kernel cannot see it: the test laptop's USB
 //! SSD answered its first read after 45 idle minutes in about 880 ms, and a
@@ -29,14 +30,15 @@
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 use atomos_error::said;
-use atomos_event_loop::Signals;
+use atomos_event_loop::{EventLoop, Signals};
 use atomos_journal::Priority;
 use atomos_journal::message::resident::{
     RESIDENT_FILE_UNHELD, RESIDENT_HELD, RESIDENT_LET_GO, RESIDENT_NOT_STARTED,
 };
-use atomos_journal::notify::{Supervisor, Systemd};
+use atomos_journal::notify::{Supervisor, Systemd, Watch};
 use atomos_quantity_notation::{Memory, Notation};
 use atomos_resident::command_line::COMMAND_LINE;
 use atomos_resident_interface::held::Held;
@@ -88,6 +90,26 @@ fn read(list: &Path) -> Result<Vec<String>, Unstarted> {
     })
 }
 
+/// The first of `signals` that arrives, waited for in a loop of its own
+/// whose wait ends at each half of the watchdog's time, so that systemd is
+/// told the program is alive ([`Watch`]).
+fn stopped(signals: Signals, supervisor: &mut Systemd) -> Result<Signal, atomos_event_loop::Error> {
+    let mut waiting = EventLoop::<Option<Signal>>::new()?;
+    waiting
+        .handle()
+        .insert_source(signals, |signal, stop| *stop = Some(signal))?;
+    let mut watch = Watch::of(&*supervisor, Instant::now());
+    let mut stop = None;
+    loop {
+        watch.alive(supervisor, Instant::now());
+        if let Some(signal) = stop {
+            return Ok(signal);
+        }
+        let until = watch.until(supervisor, Instant::now(), None);
+        waiting.dispatch_until(until, &mut stop)?;
+    }
+}
+
 fn main() -> ExitCode {
     let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
     let invocation = match atomos_output::invoked_with_refusals(
@@ -106,7 +128,7 @@ fn main() -> ExitCode {
         .and_then(|named| named.into_iter().next())
         .unwrap_or_else(|| PathBuf::from(list::PATH));
     let taken = ending().and_then(|signals| read(&list).map(|paths| (signals, paths)));
-    let (mut signals, paths) = match taken {
+    let (signals, paths) = match taken {
         Ok(taken) => taken,
         Err(why) => {
             atomos_journal::say(Priority::Error, &RESIDENT_NOT_STARTED, said(&why));
@@ -134,9 +156,10 @@ fn main() -> ExitCode {
     );
     // Told through the one reader of systemd's variables; a word systemd
     // does not take leaves the unit starting, which its start timeout ends.
-    Systemd::of_the_process().tell(&format!("READY=1\nSTATUS={status}"));
-    // Held until the stop: the one thing waited for, read once.
-    let ended = signals.waited().map_err(|error| said(&error));
+    let mut supervisor = Systemd::of_the_process();
+    supervisor.tell(&format!("READY=1\nSTATUS={status}"));
+    // Held until the stop: the one thing waited for.
+    let ended = stopped(signals, &mut supervisor).map_err(|error| said(&error));
     drop(held);
     let end = ended
         .as_ref()

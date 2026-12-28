@@ -38,7 +38,7 @@ use atomos_journal::message::lease_names::{
     LEASE_NAMES_TOLD_FORGOTTEN,
 };
 use atomos_journal::message::{PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, Watch};
 use atomos_journal::{Journal, Priority};
 use atomos_lease_names_definition::{self as names, Names};
 use atomos_syscall_process::process::Signal;
@@ -222,7 +222,11 @@ pub fn run(
     let mut served = Served::default();
     let mut unread: BTreeMap<String, String> = BTreeMap::new();
     let mut round = 0_u64;
+    // Alive at each half of its watchdog's time, told by the loop: each
+    // wait ends by the next beat (D-20261224-1434-20).
+    let mut watch = Watch::of(&*supervisor, std::time::Instant::now());
     loop {
+        watch.alive(supervisor, std::time::Instant::now());
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
@@ -282,9 +286,17 @@ pub fn run(
         if rounds.is_some_and(|rounds| round >= rounds) {
             return 0;
         }
-        let longest = source
+        let due = source
             .due()
             .map(|due| Duration::from_secs(due.saturating_sub(now)));
+        let at = std::time::Instant::now();
+        let beat = watch
+            .until(supervisor, at, None)
+            .map(|until| until.saturating_duration_since(at));
+        let longest = match (due, beat) {
+            (Some(due), Some(beat)) => Some(due.min(beat)),
+            (due, beat) => due.or(beat),
+        };
         match wait.wait(&*source, longest) {
             Ok(Woken::Leases) => {}
             Ok(Woken::Reload) => {

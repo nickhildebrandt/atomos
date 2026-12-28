@@ -137,6 +137,7 @@ impl Fixture {
                     &mut |line| {
                         let _gone = said.send(line);
                     },
+                    &mut atomos_journal::notify::Systemd::default(),
                 )
                 .expect("served");
         });
