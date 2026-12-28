@@ -9,15 +9,16 @@
 
 #![forbid(unsafe_code)]
 
+use std::os::unix::net::UnixListener;
 use std::process::ExitCode;
 
 use atomos_forecasts::accounts::PASSWD;
 use atomos_forecasts::journal::Journal;
-use atomos_forecasts::program::{SERVING, handed, run};
+use atomos_forecasts::program::{SERVING, run};
 use atomos_journal::Priority;
 
 fn main() -> ExitCode {
-    // What systemd handed, first, on the process's one thread, before any
+    // What systemd first, on the process's one thread, before any
     // library runs (`take_inherited`).
     let inherited = atomos_syscall::io::take_inherited(&[]);
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -36,7 +37,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let listener = match inherited {
-        Ok(mut inherited) => handed(inherited.listening()),
+        Ok(mut inherited) => inherited.one_listening().map(UnixListener::from),
         Err(error) => {
             journal.say(
                 Priority::Error,
