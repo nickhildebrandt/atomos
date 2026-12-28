@@ -21,8 +21,10 @@ use atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_v1::{
     self, WpAlphaModifierV1,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::{is_alive, with_inner};
 
@@ -74,7 +76,10 @@ pub struct AlphaModifierData {
 
 impl<D> GlobalDispatch<WpAlphaModifierV1, (), D> for AlphaModifierState
 where
-    D: GlobalDispatch<WpAlphaModifierV1, ()> + Dispatch<WpAlphaModifierV1, ()> + 'static,
+    D: GlobalDispatch<WpAlphaModifierV1, ()>
+        + Dispatch<WpAlphaModifierV1, ()>
+        + Make<WpAlphaModifierV1, ()>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -83,45 +88,62 @@ where
         resource: New<WpAlphaModifierV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<WpAlphaModifierV1, (), D> for AlphaModifierState
 where
-    D: Dispatch<WpAlphaModifierV1, ()>
-        + Dispatch<WpAlphaModifierSurfaceV1, AlphaModifierData>
-        + 'static,
+    D: Dispatch<WpAlphaModifierV1, ()> + 'static,
 {
     fn request(
         _state: &mut D,
         _client: &Client,
-        manager: &WpAlphaModifierV1,
+        _manager: &WpAlphaModifierV1,
         request: wp_alpha_modifier_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        if let wp_alpha_modifier_v1::Request::GetSurface { id, surface } = request {
-            let exists =
-                with_inner(&surface, |inner| inner.alpha_modifier.is_some()).unwrap_or(false);
-            if exists {
-                manager.post_error(
-                    wp_alpha_modifier_v1::Error::AlreadyConstructed,
-                    "the surface has an alpha modifier already",
-                );
-                return;
-            }
-            let modifier = data_init.init(
-                id,
-                AlphaModifierData {
-                    surface: surface.clone(),
-                },
-            );
-            with_inner(&surface, |inner| inner.alpha_modifier = Some(modifier));
+        match request {
+            // Destroy: the objects it made live on.
+            wp_alpha_modifier_v1::Request::Destroy => {}
         }
-        // Destroy: the objects it made live on.
+    }
+}
+
+impl<D> Make<WpAlphaModifierV1, (), D> for AlphaModifierState
+where
+    D: Dispatch<WpAlphaModifierSurfaceV1, AlphaModifierData> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        manager: &WpAlphaModifierV1,
+        making: wp_alpha_modifier_v1::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let wp_alpha_modifier_v1::Making::GetSurface { id, surface } = making;
+        let exists = with_inner(&surface, |inner| inner.alpha_modifier.is_some()).unwrap_or(false);
+        if exists {
+            return data_init.refuse_on(
+                id,
+                &manager.id(),
+                wp_alpha_modifier_v1::Error::AlreadyConstructed,
+                "the surface has an alpha modifier already",
+            );
+        }
+        let (modifier, taken) = data_init.init(
+            id,
+            AlphaModifierData {
+                surface: surface.clone(),
+            },
+        );
+        with_inner(&surface, |inner| inner.alpha_modifier = Some(modifier));
+        taken
     }
 }
 
@@ -174,9 +196,10 @@ where
 #[macro_export]
 macro_rules! delegate_alpha_modifier {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_v1::WpAlphaModifierV1: ()] => $crate::alpha_modifier::AlphaModifierState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_v1::WpAlphaModifierV1: ()] => $crate::alpha_modifier::AlphaModifierState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_surface_v1::WpAlphaModifierSurfaceV1: $crate::alpha_modifier::AlphaModifierData] => $crate::alpha_modifier::AlphaModifierState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_v1::WpAlphaModifierV1: ()] => $crate::alpha_modifier::AlphaModifierState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_v1::WpAlphaModifierV1: ()] => $crate::alpha_modifier::AlphaModifierState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_v1::WpAlphaModifierV1: ()] => $crate::alpha_modifier::AlphaModifierState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_surface_v1::WpAlphaModifierSurfaceV1: $crate::alpha_modifier::AlphaModifierData] => $crate::alpha_modifier::AlphaModifierState);
     };
 }
 

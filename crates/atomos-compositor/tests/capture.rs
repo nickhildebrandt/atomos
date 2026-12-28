@@ -26,8 +26,8 @@ use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_v1::Ext
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_positioner, xdg_wm_base};
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
-use wayland_server::Resource as _;
-use wayland_server::backend::ObjectId;
+use atomos_wayland_server::Resource as _;
+use atomos_wayland_server::ObjectId;
 
 use common::captures::{SCREEN, capture_refused, delivered, drawn_by, pixel_of, taken_picture};
 use common::desktop::settled;

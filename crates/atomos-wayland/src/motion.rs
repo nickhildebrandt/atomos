@@ -36,8 +36,10 @@ use atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::{
 };
 use atomos_wayland_protocols::atomos_motion::server::atomos_motion_v1::{self, AtomosMotionV1};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::ClientId;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
 
 use crate::compositor::{Role, role, with_inner};
 use crate::geometry::{Logical, Point};
@@ -243,7 +245,10 @@ pub struct MotionData {
 
 impl<D> GlobalDispatch<AtomosMotionManagerV1, (), D> for MotionState
 where
-    D: GlobalDispatch<AtomosMotionManagerV1, ()> + Dispatch<AtomosMotionManagerV1, ()> + 'static,
+    D: GlobalDispatch<AtomosMotionManagerV1, ()>
+        + Dispatch<AtomosMotionManagerV1, ()>
+        + Make<AtomosMotionManagerV1, ()>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -252,28 +257,45 @@ where
         resource: New<AtomosMotionManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<AtomosMotionManagerV1, (), D> for MotionState
 where
-    D: Dispatch<AtomosMotionManagerV1, ()>
-        + Dispatch<AtomosMotionV1, MotionData>
-        + MotionHandler
-        + 'static,
+    D: Dispatch<AtomosMotionManagerV1, ()> + 'static,
 {
     fn request(
-        state: &mut D,
-        client: &Client,
-        manager: &AtomosMotionManagerV1,
+        _state: &mut D,
+        _client: &Client,
+        _manager: &AtomosMotionManagerV1,
         request: atomos_motion_manager_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        let atomos_motion_manager_v1::Request::Run {
+        match request {
+            // Destroy: the motions it ran run on.
+            atomos_motion_manager_v1::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<AtomosMotionManagerV1, (), D> for MotionState
+where
+    D: Dispatch<AtomosMotionV1, MotionData> + MotionHandler + 'static,
+{
+    fn make(
+        state: &mut D,
+        client: &Client,
+        manager: &AtomosMotionManagerV1,
+        making: atomos_motion_manager_v1::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let atomos_motion_manager_v1::Making::Run {
             id,
             surface,
             motion,
@@ -282,35 +304,34 @@ where
             tv_nsec,
             x,
             y,
-        } = request
-        else {
-            // Destroy: the motions it ran run on.
-            return;
-        };
+        } = making;
         if role(&surface) != Some(Role::Subsurface) {
-            manager.post_error(
+            return data_init.refuse_on(
+                id,
+                &manager.id(),
                 atomos_motion_manager_v1::Error::NotSubsurface,
                 "the surface is no subsurface",
             );
-            return;
         }
         if with_inner(&surface, |inner| inner.motion.is_some()).unwrap_or(false) {
-            manager.post_error(
+            return data_init.refuse_on(
+                id,
+                &manager.id(),
                 atomos_motion_manager_v1::Error::MotionExists,
                 "the surface has a motion object already",
             );
-            return;
         }
         // The number as the client sent it, a motion of the table or none.
         let number = u32::from(motion);
         let request = match read(number, (tv_sec_hi, tv_sec_lo, tv_nsec), (x, y)) {
             Ok(request) => request,
             Err(refusal) => {
-                manager.post_error(
+                return data_init.refuse_on(
+                    id,
+                    &manager.id(),
                     atomos_motion_manager_v1::Error::from(refusal),
                     refusal.to_string(),
                 );
-                return;
             }
         };
         if state
@@ -319,11 +340,12 @@ where
             .get(&client.id())
             .is_some_and(|held| *held >= quota::MOTIONS)
         {
-            manager.post_error(
+            return data_init.refuse_on(
+                id,
+                &manager.id(),
                 atomos_motion_manager_v1::Error::TooManyMotions,
                 format!("the client holds {} motions already", quota::MOTIONS),
             );
-            return;
         }
         let repeating = request.motion.ends_us().is_none();
         if repeating {
@@ -333,19 +355,20 @@ where
                 .entry(client.id())
                 .or_default();
             if *held >= quota::REPEATING_MOTIONS {
-                manager.post_error(
+                return data_init.refuse_on(
+                    id,
+                    &manager.id(),
                     atomos_motion_manager_v1::Error::TooManyRepeating,
                     format!(
                         "the client holds {} repeating motions already",
                         quota::REPEATING_MOTIONS
                     ),
                 );
-                return;
             }
             *held += 1;
         }
         *state.motion_state().motions.entry(client.id()).or_default() += 1;
-        let object = data_init.init(
+        let (object, taken) = data_init.init(
             id,
             MotionData {
                 surface: surface.clone(),
@@ -356,6 +379,7 @@ where
             inner.motion = Some(object.clone());
             inner.pending.motion = Some(Running { object, request });
         });
+        taken
     }
 }
 
@@ -393,9 +417,10 @@ where
 #[macro_export]
 macro_rules! delegate_motion {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::AtomosMotionManagerV1: ()] => $crate::motion::MotionState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::AtomosMotionManagerV1: ()] => $crate::motion::MotionState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_motion::server::atomos_motion_v1::AtomosMotionV1: $crate::motion::MotionData] => $crate::motion::MotionState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::AtomosMotionManagerV1: ()] => $crate::motion::MotionState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::AtomosMotionManagerV1: ()] => $crate::motion::MotionState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::AtomosMotionManagerV1: ()] => $crate::motion::MotionState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_motion::server::atomos_motion_v1::AtomosMotionV1: $crate::motion::MotionData] => $crate::motion::MotionState);
     };
 }
 

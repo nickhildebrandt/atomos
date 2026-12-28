@@ -319,10 +319,11 @@ fn read_get_swipe_gesture(
     ) else {
         return None;
     };
-    let id = permit.new_object(
-        zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1::from_id(display, id)
-            .ok()?,
-    );
+    let id = permit
+        .new_object(
+            zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1::from_id(display, id)
+                .ok()?,
+        );
     let pointer = wl_pointer::WlPointer::from_id(display, pointer).ok()?;
     Some(Making::GetSwipeGesture {
         id,
@@ -342,10 +343,11 @@ fn read_get_pinch_gesture(
     ) else {
         return None;
     };
-    let id = permit.new_object(
-        zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1::from_id(display, id)
-            .ok()?,
-    );
+    let id = permit
+        .new_object(
+            zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1::from_id(display, id)
+                .ok()?,
+        );
     let pointer = wl_pointer::WlPointer::from_id(display, pointer).ok()?;
     Some(Making::GetPinchGesture {
         id,
@@ -365,9 +367,11 @@ fn read_get_hold_gesture(
     ) else {
         return None;
     };
-    let id = permit.new_object(
-        zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1::from_id(display, id).ok()?,
-    );
+    let id = permit
+        .new_object(
+            zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1::from_id(display, id)
+                .ok()?,
+        );
     let pointer = wl_pointer::WlPointer::from_id(display, pointer).ok()?;
     Some(Making::GetHoldGesture {
         id,
