@@ -914,6 +914,10 @@ atomos-resample = { path = "../crates/atomos-resample" }
 # The PDF engine's reference lab (decision 0254 section 8): the corpus's
 # manifest, read and written again by its survey (`read_pdf_lab_manifest`).
 atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }
+# The picture library's reference lab (roadmap M22.685): its tables read,
+# its corpus table written again by its survey, a run's readings held to
+# them and its targets judged (`read_picture_lab_tables`).
+atomos-picture-lab = { path = "../crates/atomos-picture-lab" }
 
 # The PDF engine's fonts (decision 0254): a font dictionary and its
 # embedded program, a CMap, and a Type 1 program read through skrifa
@@ -2924,6 +2928,10 @@ path = "targets/decode_pdf_filter.rs"
 [[bin]]
 name = "read_pdf_lab_manifest"
 path = "targets/read_pdf_lab_manifest.rs"
+
+[[bin]]
+name = "read_picture_lab_tables"
+path = "targets/read_picture_lab_tables.rs"
 
 [[bin]]
 name = "read_postscript_tokens"
