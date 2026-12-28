@@ -301,29 +301,11 @@ fn rendered(look: Look, line: &Line, spinner: &str, width: usize) -> String {
 pub(crate) mod tests {
     use std::io::Write;
     use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
-    use std::sync::{Arc, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
     use super::{Board, Line, TICK};
+    use crate::kept::Buffer;
     use crate::look::Look;
-
-    /// Bytes written, kept for the test to read.
-    #[derive(Clone, Default)]
-    pub(crate) struct Kept(pub(crate) Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Kept {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
 
     /// The screen a terminal shows after `bytes`: what is on each row, the
     /// controls the board writes carried out and colour left out.
@@ -378,8 +360,8 @@ pub(crate) mod tests {
             .collect()
     }
 
-    fn board(width: usize) -> (Board, Kept) {
-        let kept = Kept::default();
+    fn board(width: usize) -> (Board, Buffer) {
+        let kept = Buffer::default();
         let board = Board::new(
             true,
             Look::new(false),
@@ -389,10 +371,10 @@ pub(crate) mod tests {
         (board, kept)
     }
 
-    /// Bytes written, kept as [`Kept`] keeps them, each write told on a
+    /// Bytes written, kept as [`Buffer`] keeps them, each write told on a
     /// channel: what a test waits on for the board to draw.
     struct Told {
-        kept: Kept,
+        kept: Buffer,
         writes: Sender<()>,
     }
 
@@ -410,8 +392,8 @@ pub(crate) mod tests {
     }
 
     /// [`board`], each of its writes told on the channel returned.
-    fn told_board(width: usize) -> (Board, Kept, Receiver<()>) {
-        let kept = Kept::default();
+    fn told_board(width: usize) -> (Board, Buffer, Receiver<()>) {
+        let kept = Buffer::default();
         let (writes, told) = std::sync::mpsc::channel();
         let board = Board::new(
             true,
@@ -434,8 +416,8 @@ pub(crate) mod tests {
         }
     }
 
-    fn seen(kept: &Kept) -> Vec<String> {
-        screen(&kept.0.lock().unwrap_or_else(PoisonError::into_inner))
+    fn seen(kept: &Buffer) -> Vec<String> {
+        screen(&kept.bytes())
     }
 
     #[test]
@@ -543,7 +525,7 @@ pub(crate) mod tests {
 
     #[test]
     fn where_nothing_is_drawn_only_what_is_said_is_written() {
-        let kept = Kept::default();
+        let kept = Buffer::default();
         let board = Board::new(
             false,
             Look::new(false),
@@ -553,9 +535,6 @@ pub(crate) mod tests {
         board.add(step("Lay the root filesystem"), None);
         board.above("a line");
         drop(board);
-        assert_eq!(
-            String::from_utf8_lossy(&kept.0.lock().unwrap_or_else(PoisonError::into_inner)),
-            "a line\n"
-        );
+        assert_eq!(String::from_utf8_lossy(&kept.bytes()), "a line\n");
     }
 }

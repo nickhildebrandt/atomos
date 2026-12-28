@@ -109,7 +109,7 @@ fn part_ran(root: &Path, index: &str, run: &Path, part: Part, garbled: bool) -> 
             directory: run,
             environment: &environment,
             jobserver: &jobserver,
-            output: &Output::new(false),
+            output: &Output::kept(false).0,
             interrupted: &Arc::new(AtomicI32::new(0)),
             keep_going: false,
             deadline: &|job| {

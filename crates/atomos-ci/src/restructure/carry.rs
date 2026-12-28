@@ -1033,7 +1033,7 @@ mod tests {
             let seed = committed(&root, "seed");
             written(&root, WORKSPACE);
             let base = committed(&root, "the workspace");
-            let output = Output::new(false);
+            let (output, _kept) = Output::kept(false);
             assert!(carried_out(&Command::Apply(BOTH, None), &root, &output).expect("moved"));
             let moved = committed(&root, "the move");
             Self {
@@ -1087,7 +1087,7 @@ mod tests {
     /// The move of the checkout `lane` as `apply` writes it, read back.
     fn applied(lane: &Path, scratch: &Path) -> Tree {
         let into = scratch.join(format!("applied-{}", git(lane, &["write-tree"])));
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let apply = Command::Apply(BOTH, Some(into.clone()));
         assert!(carried_out(&apply, lane, &output).expect("applied"));
         Tree::read(&into).expect("read")
@@ -1192,7 +1192,7 @@ mod tests {
             at_staged,
         } = lane_of_three_steps(&repository);
         let scratch = repository.scratch();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let root = repository.root();
         let made = carried(&root, &repository.request("lane"), &scratch, &output).expect("carried");
         assert_eq!(made.reference, "refs/carried/lane");
@@ -1289,7 +1289,7 @@ mod tests {
         let repository = Repository::new();
         let made_lane = lane_of_three_steps(&repository);
         let scratch = repository.scratch();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let root = repository.root();
         let made = carried(&root, &repository.request("lane"), &scratch, &output).expect("carried");
         assert!(made_lane.worktree.is_dir());
@@ -1342,7 +1342,7 @@ mod tests {
         let other = committed(&lane, "docs: b");
         git(&lane, &["merge", "-q", "--no-edit", &side]);
         let merge = git(&lane, &["rev-parse", "HEAD"]);
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let root = repository.root();
         let made = carried(
             &root,
@@ -1389,7 +1389,7 @@ mod tests {
         let unformatted = "// SPDX-License-Identifier: Apache-2.0\n\n//! Gamma.\n\nfn main(){println!(\"{}\",atomos_alpha::one());}\n";
         written(&lane, &[("crates/atomos-gamma/src/main.rs", unformatted)]);
         committed(&lane, "fix: gamma, unformatted");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let root = repository.root();
         let scratch = repository.scratch();
         let made =
@@ -1443,7 +1443,7 @@ mod tests {
         let repository = Repository::new();
         let root = repository.root();
         let scratch = repository.scratch();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let carry = |request: &Request| carried(&root, request, &scratch, &output);
         let mut onto_base = repository.request("main");
         onto_base.onto.clone_from(&repository.seed);
@@ -1508,7 +1508,7 @@ mod tests {
         let repository = Repository::new();
         let root = repository.root();
         let scratch = repository.scratch();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let climbing = repository.lane("climbing", &repository.base);
         written(
             &climbing,
@@ -1601,7 +1601,7 @@ mod tests {
         let repository = Repository::new();
         let root = repository.root();
         let scratch = repository.scratch();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let carry = |request: &Request| carried(&root, request, &scratch, &output);
         // A crate without its place.
         let undeclared = repository.lane("undeclared", &repository.base);
@@ -1708,7 +1708,7 @@ mod tests {
         let repository = Repository::new();
         let root = repository.root();
         let scratch = repository.scratch();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let carry = |request: &Request| carried(&root, request, &scratch, &output);
         // A submodule.
         let submodule = repository.lane("submodule", &repository.base);
