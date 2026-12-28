@@ -332,9 +332,10 @@ No second timer runs for ever.
   since nothing reached it. An answer of any kind -- a version, 304, a 429
   that asks to be left alone, a status refused -- is the publisher's, and
   is never retried soon.
-- **A failure of its own is not retried.** Exit 2 -- settings that do not
+- **A failure of its own is not retried.** Exit 1 -- settings that do not
   read, a resolver that could not be told -- leaves the unit failed, as it
-  should. A count that cannot be kept is said at `error`, and the run is not
+  should; 2 is the usage status alone, for a command line its tree
+  refuses, which no unit gives. A count that cannot be kept is said at `error`, and the run is not
   started again: without a count it would retry without end.
 - **The boot does not wait, and nothing failed to start.** The fetcher is
   a batch run (`Kind::Batch`, `Type=exec`): up once its program was
