@@ -201,6 +201,29 @@ impl X509StoreContextRef {
         X509VerifyResult::from_raw(unsafe { ffi::X509_STORE_CTX_get_error(self.as_ptr()) })
     }
 
+    /// Sets the verification's result to `result`
+    /// (`X509_STORE_CTX_set_error`): what a handshake then keeps as its
+    /// session's verify result.
+    pub(crate) fn set_error(&mut self, result: X509VerifyResult) {
+        // SAFETY: OS-3: the context is live and borrowed mutably; the call
+        // writes one number of it.
+        unsafe { ffi::X509_STORE_CTX_set_error(self.as_ptr(), result.as_raw()) };
+    }
+
+    /// The certificate the verification is of (`X509_STORE_CTX_get0_cert`):
+    /// in a handshake, the peer's own -- the first it sent, whose key the
+    /// handshake's signature is checked by -- and `None` where there is
+    /// none, outside a call to [`init`](X509StoreContext::init). Unlike
+    /// [`current_cert`](Self::current_cert), it is there before any of the
+    /// chain is verified, and stays the peer's own whatever is.
+    #[must_use]
+    pub fn certificate(&self) -> Option<&X509Ref> {
+        // SAFETY: OS-3, OS-4: the context is live for the borrow, and so is
+        // the certificate it was prepared with, borrowed with it; null is
+        // `None`.
+        unsafe { X509Ref::from_const_ptr_opt(ffi::X509_STORE_CTX_get0_cert(self.as_ptr())) }
+    }
+
     /// The certificate the last error is about, or `None` where it is
     /// about none (`X509_STORE_CTX_get_current_cert`).
     #[must_use]
@@ -1168,6 +1191,13 @@ impl X509VerifyResult {
 
     /// The chain is valid.
     pub const OK: X509VerifyResult = X509VerifyResult(ffi::X509_V_OK);
+
+    /// The application's own verification refused the peer: a context's
+    /// verification in place of OpenSSL's
+    /// ([`set_cert_verify_callback`](crate::ssl::SslContextBuilder::set_cert_verify_callback))
+    /// answered no.
+    pub const APPLICATION_VERIFICATION: X509VerifyResult =
+        X509VerifyResult(ffi::X509_V_ERR_APPLICATION_VERIFICATION);
 }
 
 foreign_type_and_impl_send_sync! {
@@ -1375,8 +1405,8 @@ mod tests {
     use super::store::X509StoreBuilder;
     use super::verify::{X509CheckFlags, X509VerifyParam};
     use super::{
-        GeneralName, X509, X509Builder, X509Extension, X509Name, X509NameBuilder, X509StoreContext,
-        X509VerifyResult,
+        GeneralName, X509, X509Builder, X509Extension, X509Name, X509NameBuilder, X509Ref,
+        X509StoreContext, X509VerifyResult,
     };
     use crate::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
     use crate::bn::BigNum;
@@ -1771,7 +1801,17 @@ mod tests {
             .init(&store, leaf, &chain, |context| {
                 let index = X509StoreContext::ssl_index().expect("the slot");
                 assert!(context.ex_data(index).is_none(), "no connection");
+                let der = |certificate: &X509Ref| certificate.to_der().expect("its DER");
+                let leaf = der(leaf);
+                let own = context.certificate().map(der);
+                assert_eq!(
+                    own.as_ref(),
+                    Some(&leaf),
+                    "the leaf, before any is verified"
+                );
                 let valid = context.verify_cert()?;
+                let still = context.certificate().map(der);
+                assert_eq!(still, Some(leaf), "the leaf, whatever was verified");
                 let current = context.current_cert().map(ToOwned::to_owned);
                 Ok((valid, context.error(), context.error_depth(), current))
             })
@@ -1780,6 +1820,7 @@ mod tests {
         // certificate it borrowed.
         assert!(context.verify_cert().is_err());
         assert!(context.current_cert().is_none());
+        assert!(context.certificate().is_none());
         found
     }
 
