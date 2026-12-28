@@ -29,7 +29,7 @@ mod imp;
 
 use atomos_weather_model::hours::{Point, Scale};
 use atomos_weather_model::text;
-use atomos_weather_model::units::Units;
+use atomos_weather_model::units::{self, Units};
 use glib::subclass::prelude::*;
 use gtk::prelude::*;
 
@@ -77,11 +77,11 @@ impl Column {
     /// The column of `point`, written in `units` and `clock`.
     #[must_use]
     pub fn of(point: &Point, units: Units, clock: &text::Clock) -> Self {
-        let system = units.system;
+        let measurement = units.measurement;
         let band = point
             .temperature_percentile_10
             .zip(point.temperature_percentile_90)
-            .map(|(low, high)| (system.temperature(low), system.temperature(high)));
+            .map(|(low, high)| (measurement.degrees(low), measurement.degrees(high)));
         let chance = point
             .probability
             // A chance that rounds to none is not written.
@@ -91,12 +91,12 @@ impl Column {
             label: messages::text(&point.label(clock)),
             icon: point.symbol.icon().small(),
             condition: messages::text(&point.symbol.text()),
-            temperature: messages::text(&units.degrees(Some(point.temperature))),
-            degrees: system.temperature(point.temperature),
+            temperature: messages::text(&units.temperature(Some(point.temperature))),
+            degrees: measurement.degrees(point.temperature),
             band,
             precipitation: point
                 .precipitation
-                .map(|millimetres| system.precipitation(millimetres)),
+                .map(|millimetres| units::precipitation_in(measurement, millimetres)),
             probability: point
                 .probability
                 .map(|percent| (percent / 100.0).clamp(0.0, 1.0)),

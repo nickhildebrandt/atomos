@@ -9,13 +9,16 @@
 //! is read from its header when it is taken in.
 //!
 //! The crop is a rectangle of the page as it is shown, turned: it turns
-//! with the page, as upstream's does. A crop is a paper size centred on
-//! the page -- A3 to A6, US Letter and Legal, 4x6 inches, by the page's
-//! resolution and in the page's own orientation -- or the person's own,
+//! with the page, as upstream's does. A crop is a paper size of the one
+//! catalogue of paper sizes (`atomos_quantity_notation::paper`) centred on
+//! the page, by the page's resolution and in the page's own orientation,
+//! or the person's own,
 //! which starts at four fifths of the page, centred, as upstream's does;
 //! a crop is held within the page whatever is done to it.
 
 use std::sync::Arc;
+
+use atomos_quantity_notation::paper::Paper;
 
 use crate::pixels::{self, Header, Pixels, Rectangle, Rotation, Undecodable};
 
@@ -80,78 +83,11 @@ impl Scan {
     }
 }
 
-/// A paper size a page is cropped to (upstream's named crops).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PaperSize {
-    /// ISO A3.
-    A3,
-    /// ISO A4.
-    A4,
-    /// ISO A5.
-    A5,
-    /// ISO A6.
-    A6,
-    /// US Letter.
-    Letter,
-    /// US Legal.
-    Legal,
-    /// Four by six inches, a photograph.
-    FourBySix,
-}
-
-impl PaperSize {
-    /// Every size, in the order the crop menu lists them, upstream's.
-    pub const ALL: [Self; 7] = [
-        Self::A4,
-        Self::A5,
-        Self::A6,
-        Self::Letter,
-        Self::Legal,
-        Self::FourBySix,
-        Self::A3,
-    ];
-
-    /// The word the crop action names it by, upstream's.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::A3 => "A3",
-            Self::A4 => "A4",
-            Self::A5 => "A5",
-            Self::A6 => "A6",
-            Self::Letter => "letter",
-            Self::Legal => "legal",
-            Self::FourBySix => "4x6",
-        }
-    }
-
-    /// The size `word` names.
-    #[must_use]
-    pub fn of(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|size| size.word() == word)
-    }
-
-    /// Its width and height in thousandths of an inch, portrait, as
-    /// upstream's `set_named_crop` has them.
-    #[must_use]
-    pub fn thousandths(self) -> (u32, u32) {
-        match self {
-            Self::A3 => (11_692, 16_535),
-            Self::A4 => (8_267, 11_692),
-            Self::A5 => (5_846, 8_267),
-            Self::A6 => (4_134, 5_846),
-            Self::Letter => (8_500, 11_000),
-            Self::Legal => (8_500, 14_000),
-            Self::FourBySix => (4_000, 6_000),
-        }
-    }
-}
-
 /// A page's crop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Crop {
     /// The paper size it is, or none for the person's own.
-    pub paper: Option<PaperSize>,
+    pub paper: Option<Paper>,
     /// The part of the page kept, as the page is shown.
     pub rectangle: Rectangle,
 }
@@ -161,8 +97,8 @@ pub struct Crop {
 pub enum CropChoice {
     /// No crop.
     None,
-    /// A paper size.
-    Paper(PaperSize),
+    /// A paper size of the catalogue.
+    Paper(Paper),
     /// The person's own.
     Custom,
 }
@@ -173,7 +109,7 @@ impl CropChoice {
     pub fn word(self) -> &'static str {
         match self {
             Self::None => "none",
-            Self::Paper(size) => size.word(),
+            Self::Paper(paper) => paper.name,
             Self::Custom => "custom",
         }
     }
@@ -184,7 +120,7 @@ impl CropChoice {
         match word {
             "none" => Some(Self::None),
             "custom" => Some(Self::Custom),
-            _ => PaperSize::of(word).map(Self::Paper),
+            _ => Paper::named(word).map(Self::Paper),
         }
     }
 }
@@ -298,13 +234,14 @@ impl Page {
         self.crop = match choice {
             CropChoice::None => None,
             CropChoice::Paper(size) => {
-                let (mut across, mut down) = size.thousandths();
+                let (mut across, mut down) = size.size();
                 if width > height {
                     (across, down) = (down, across);
                 }
                 let resolution = u64::from(self.scan.resolution);
-                let pixels = |thousandths: u32, within: u32| {
-                    let length = (u64::from(thousandths) * resolution + 500) / 1000;
+                // Hundredths of a millimetre, 2540 to the inch.
+                let pixels = |hundredths: u32, within: u32| {
+                    let length = (u64::from(hundredths) * resolution + 1270) / 2540;
                     u32::try_from(length).unwrap_or(u32::MAX).clamp(1, within)
                 };
                 Some(centred(
@@ -391,11 +328,7 @@ fn four_fifths(length: u32) -> u32 {
 }
 
 /// A crop of `(width, height)` centred on a page of `(across, down)`.
-fn centred(
-    paper: Option<PaperSize>,
-    (width, height): (u32, u32),
-    (across, down): (u32, u32),
-) -> Crop {
+fn centred(paper: Option<Paper>, (width, height): (u32, u32), (across, down): (u32, u32)) -> Crop {
     Crop {
         paper,
         rectangle: Rectangle {

@@ -572,7 +572,7 @@ pub fn note(message: Message) -> Option<&'static str> {
             "translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title",
         ),
         FILE_TOO_LARGE => Some(
-            "translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as \u{201c}1.1 GB\u{201d}",
+            "translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both in decimal units with a no-break space before the unit, the file's size rounded up, such as \u{201c}401\u{a0}MB\u{201d}",
         ),
         _ => crate::print::note(message).or_else(|| crate::search_bar::note(message)),
     }

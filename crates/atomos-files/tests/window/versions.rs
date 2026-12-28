@@ -402,8 +402,8 @@ fn listed() {
     assert_eq!(
         rows(&shown),
         [
-            (local(1, "%R"), format!("21 bytes \u{b7} {modified}")),
-            (local(0, "%R"), format!("12 bytes \u{b7} {modified}")),
+            (local(1, "%R"), format!("21\u{a0}B \u{b7} {modified}")),
+            (local(0, "%R"), format!("12\u{a0}B \u{b7} {modified}")),
         ]
     );
     accessibility::compare(&tree_of(&shown, &dataset), &golden("versions", "tree.txt"))

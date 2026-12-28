@@ -333,10 +333,6 @@ msgstr ""
 msgid "No Font Set"
 msgstr ""
 
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr ""
 

@@ -77,7 +77,7 @@ Check gw01.settings.yaml · 1 step
 │ private  a4:bb:6d:00:1f:02  untagged, and the socket answers to this name                        │
 │ guests   a4:bb:6d:00:1f:02  tagged, on top of private                                            │
 ├─ Pools ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ data  2 disk(s), created here  S3Z8NB0KA12345, S3Z8NB0KA67890                                    │
+│ data  2 disks, created here  S3Z8NB0KA12345, S3Z8NB0KA67890                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

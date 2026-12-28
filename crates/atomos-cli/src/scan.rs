@@ -35,7 +35,9 @@ use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Usage;
 use atomos_config::warnings::{self, Said, Warning};
+use atomos_gettext::Message;
 use atomos_output::{Output, Summary};
+use atomos_quantity_notation::{NOT_KNOWN, Notation, Share};
 use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taken, Taking};
 use atomos_scan::finding::{Affected, Maintenance, Status, Vulnerability};
@@ -284,11 +286,7 @@ fn scanned(
 ) -> Result<(Vec<Scanned>, Report, Vec<Taken>), Error> {
     let route = output.route("Scan");
     let scanned = route.step(
-        if bills.len() == 1 {
-            "Read the bill of materials".to_owned()
-        } else {
-            format!("Read {} bills of materials", bills.len())
-        },
+        BILLS.english_counted(bills.len() as u64),
         || -> Result<Vec<Scanned>, Error> {
             bills
                 .iter()
@@ -318,9 +316,8 @@ fn scanned(
     let (wanted, years) = scanning::wanted(&found);
     let (assessments, assessing) = route.step(
         format!(
-            "{verb} NVD's assessments, {} {}",
-            years.len(),
-            plural(years.len(), "year")
+            "{verb} NVD's assessments, {}",
+            YEARS.english_counted(years.len() as u64)
         ),
         || keeper.assessments(&wanted, &years, taking),
     )?;
@@ -338,14 +335,20 @@ fn verb(taking: &Taking) -> &'static str {
     }
 }
 
-/// `word`, as many as `count` are.
-fn plural(count: usize, word: &str) -> String {
-    if count == 1 {
-        word.to_owned()
-    } else {
-        format!("{word}s")
-    }
-}
+/// The step that reads the bills of materials a scan is given.
+const BILLS: Message = Message::counted("Read the bill of materials", "Read %s bills of materials");
+
+/// A count of the years whose assessments are fetched.
+const YEARS: Message = Message::counted("%s year", "%s years");
+
+/// A count of the source packages assessed.
+const SOURCE_PACKAGES: Message = Message::counted("%s source package", "%s source packages");
+
+/// A count of the crates assessed.
+const CRATES: Message = Message::counted("%s crate", "%s crates");
+
+/// A count of a package's findings.
+const FINDINGS: Message = Message::counted("%s finding", "%s findings");
 
 /// What a scan found of `image`, as a table: the image, its counts, every
 /// finding most severe first -- each at its level and of its severity on
@@ -369,11 +372,9 @@ fn table(image: &Image, weighing: Weighing) -> Summary {
     summary.row([
         "Assessed".to_owned(),
         format!(
-            "{} source {}, {} {}",
-            assessed.source_packages,
-            plural(assessed.source_packages, "package"),
-            assessed.crates,
-            plural(assessed.crates, "crate")
+            "{}, {}",
+            SOURCE_PACKAGES.english_counted(assessed.source_packages as u64),
+            CRATES.english_counted(assessed.crates as u64)
         ),
     ]);
     let counts = image.counts;
@@ -418,7 +419,11 @@ fn table(image: &Image, weighing: Weighing) -> Summary {
             summary.row([
                 package.name.clone(),
                 version,
-                format!("{found} {}{}", plural(found, "finding"), held_by(package)),
+                format!(
+                    "{}{}",
+                    FINDINGS.english_counted(found as u64),
+                    held_by(package)
+                ),
             ]);
         }
     }
@@ -493,10 +498,12 @@ fn row(vulnerability: &Vulnerability, weighing: Weighing) -> [String; 8] {
             .as_ref()
             .map_or_else(|| "no".to_owned(), |exploited| exploited.added.clone()),
         vulnerability.epss.map_or_else(
-            || "-".to_owned(),
+            || NOT_KNOWN.to_owned(),
+            // FIRST's probability in hundred-thousandths, a share to a
+            // tenth of a percent.
             |likelihood| {
-                let tenths = (u64::from(likelihood.probability) + 50) / 100;
-                format!("{}.{}%", tenths / 10, tenths % 10)
+                Share::tenths(f64::from(likelihood.probability) / 1000.0)
+                    .written(&Notation::ENGLISH)
             },
         ),
         match (&vulnerability.fixed, vulnerability.status) {
@@ -575,8 +582,8 @@ mod tests {
     use atomos_scan::verdict::Verdict;
 
     use super::{
-        anchored, excepted, held_by, maintained, plural, reproduced, reproduction, row, taking,
-        verb, whole,
+        BILLS, YEARS, anchored, excepted, held_by, maintained, reproduced, reproduction, row,
+        taking, verb, whole,
     };
 
     fn found(status: Status, fixed: Option<&str>) -> Vulnerability {
@@ -652,7 +659,7 @@ mod tests {
         );
         let unfixed = row(&found(Status::Unfixed, None), household);
         assert_eq!(unfixed[..3], ["hint", "medium", "high"]);
-        assert_eq!(unfixed[5..], ["no", "-", "not yet"]);
+        assert_eq!(unfixed[5..], ["no", "\u{2014}", "not yet"]);
         let exposed = row(&found(Status::Unfixed, None), Weighing::UNKNOWN);
         assert_eq!(exposed[..3], ["warning", "critical", "high"]);
         assert_eq!(
@@ -784,8 +791,10 @@ mod tests {
         assert!(!whole(&Taking::Live, Verdict::Incomplete));
         assert!(!whole(&Taking::Pinned(Vec::new()), Verdict::Holds));
         assert_eq!(verb(&Taking::Pinned(Vec::new())), "Take");
-        assert_eq!(plural(1, "year"), "year");
-        assert_eq!(plural(0, "year"), "years");
+        assert_eq!(YEARS.english_counted(1), "1 year");
+        assert_eq!(YEARS.english_counted(0), "0 years");
+        assert_eq!(BILLS.english_counted(1), "Read the bill of materials");
+        assert_eq!(BILLS.english_counted(2), "Read 2 bills of materials");
     }
 
     #[test]

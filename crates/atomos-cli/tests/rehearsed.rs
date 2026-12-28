@@ -318,7 +318,13 @@ fn every_rehearsal_under_yes_at_a_terminal_refuses_where_its_run_would() {
         let before = common::every_file(at);
         let ran = common::at_a_terminal(at, &key, &arguments);
         let said = format!("{}{}", ran.said, ran.shown);
-        let refused = says_whole(&said, "and standard input is this terminal. Pipe them in");
+        // One secret asked is piped in as "it", two or more as "them".
+        let refused = ["it", "them"].iter().any(|what| {
+            says_whole(
+                &said,
+                &format!("and standard input is this terminal. Pipe {what} in"),
+            )
+        });
         assert!(
             ran.ok != rehearsal.asks && refused == rehearsal.asks,
             "{arguments:?}: {said}"

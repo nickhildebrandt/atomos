@@ -21,8 +21,26 @@ use super::{
     Asking, BuiltWith, Guard, Holder, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
     Reason, anchor_now, beside, carried, command_line_of, create, delete, held_to, key_file_from,
     locked, made_by, made_for, names, of_the_machine, opened, read_secret, secret_of, shadow,
-    strong, to_change, verify, witness, witnessed_as_kept,
+    strong, to_change, unasked, verify, witness, witnessed_as_kept,
 };
+
+#[test]
+fn yes_at_the_terminal_names_each_answer_it_would_read_in_its_number() {
+    // Requirement: §6b, a refusal says what it needed; the plural said
+    // per word (R9-2). Technique: one answer and two; oracle: the
+    // message's two forms.
+    assert_eq!(
+        unasked(&["the passphrase"]),
+        "--yes says nobody is there to ask, so the passphrase comes from standard input, on \
+         a line -- and standard input is this terminal. Pipe it in"
+    );
+    assert_eq!(
+        unasked(&["the passphrase", "its repetition"]),
+        "--yes says nobody is there to ask, so the passphrase, then its repetition come from \
+         standard input, a line each, in that order -- and standard input is this terminal. \
+         Pipe them in"
+    );
+}
 
 /// What `strong` says of `passphrase`: `None` where it is taken.
 fn judged(passphrase: &str) -> Option<String> {
@@ -1561,7 +1579,7 @@ fn under_yes_a_terminal_on_standard_input_is_refused_naming_every_answer() {
     );
     assert!(
         said.contains(
-            "so the passphrase of your key, then the secret for \"isp\" come(s) from \
+            "so the passphrase of your key, then the secret for \"isp\" come from \
              standard input"
         ) && said.ends_with("Pipe them in"),
         "{said}"
@@ -1672,7 +1690,7 @@ fn a_renamed_entry_s_references_are_said_once_for_each_file() {
     assert_eq!(
         to_change(&project, ("isp", "line")),
         [format!(
-            "vault:isp on line(s) 2, 4 of {}, which has to say vault:line",
+            "vault:isp on lines 2, 4 of {}, which has to say vault:line",
             at.path().join("edge.atomos.yaml").display()
         )]
     );

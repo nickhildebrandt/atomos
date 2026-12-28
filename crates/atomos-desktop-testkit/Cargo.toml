@@ -79,6 +79,9 @@ atomos-layout = { workspace = true }
 # accent colour of its word, and each accent's bytes held to libadwaita's
 # (decision 0267).
 atomos-palette = { workspace = true }
+# The domain of atomos's one writer of quantities, whose catalogue a test
+# in a language compiles beside the app's (§5d rule 54).
+atomos-quantity-notation = { workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # options and output, on the thread GTK was started on (decision 0104).
 atomos-test-harness = { workspace = true }

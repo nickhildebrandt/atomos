@@ -25,6 +25,9 @@ atomos-journal = { workspace = true }
 # Which partitions are a pool's members, as atomos marks and lists them,
 # and each partition's GPT entry.
 atomos-pool-members = { workspace = true }
+# The ARC's most and the machine's memory said in the journal by the one
+# writer of a quantity for a person, in binary units (§5d rule 54).
+atomos-quantity-notation = { workspace = true }
 # The memory the kernel counts, which the ARC's most is a share of, by
 # sysinfo(2): ProcSubset=pid shows the ARC's unit no /proc/meminfo.
 atomos-syscall = { workspace = true }

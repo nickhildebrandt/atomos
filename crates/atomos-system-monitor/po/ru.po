@@ -46,21 +46,6 @@ msgstr "_Интервал обновления в секундах"
 msgid "_Chart Data Points"
 msgstr "Точки данных диаграммы"
 
-msgid "Memory and Swap"
-msgstr "Память и подкачка"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Показать память и подкачку в IEC"
-
-msgid "Network"
-msgstr "Сеть"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Показать скорость сети в битах"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Показать суммарные показатели сети в битах"
-
 msgid "Processes"
 msgstr "Процессы"
 
@@ -72,9 +57,6 @@ msgstr "Предупреждение перед завершением или _�
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "Разделить использование ЦП на количество ЦП"
-
-msgid "Show Memory in IEC"
-msgstr "Показать память в IEC"
 
 msgid "File Systems"
 msgstr "Файловые системы"
@@ -166,8 +148,14 @@ msgstr "Завер_шить процесс"
 msgid "More Actions"
 msgstr "Больше действий"
 
+msgid "Memory and Swap"
+msgstr "Память и подкачка"
+
 msgid "Swap"
 msgstr "Подкачка"
+
+msgid "Network"
+msgstr "Сеть"
 
 msgid "Receiving"
 msgstr "Приём"
@@ -655,10 +643,6 @@ msgstr "Объект"
 msgid "CPU%d"
 msgstr "ЦП%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/с"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Кэш %s"
@@ -666,10 +650,9 @@ msgstr "Кэш %s"
 msgid "not available"
 msgstr "недоступно"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%1$s (%2$s%%) из %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr ""
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -824,13 +807,6 @@ msgstr "Режим Solaris для загрузки ЦП в процентах"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Если установлено, системный монитор работает в «режиме Solaris», при котором загрузка ЦП для задачи делится на общее число ЦП. В противном случае используется «режим Irix»."
 
-msgid "Show memory in IEC"
-msgstr "Показать память в IEC"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Показывать ли память процессов в двоичных единицах (КиБ, МиБ, ГиБ), а не в десятичных (кБ, МБ, ГБ)."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Включить/выключить плавное обновление"
 
@@ -891,33 +867,12 @@ msgstr "Показать динамику ЦП в виде диаграммы с
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Если установлено, то системный монитор будет показывать динамику ЦП в виде диаграммы с накоплением вместо диаграммы в виде линии."
 
-msgid "Show memory and swap in IEC"
-msgstr "Показать память и подкачку в IEC"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Показывать ли на странице «Ресурсы» память и подкачку в двоичных единицах (КиБ, МиБ, ГиБ), а не в десятичных (кБ, МБ, ГБ)."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Показать память в логарифмическом масштабе"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "Рисовать ли график памяти и подкачки в логарифмическом масштабе, чтобы небольшое использование было заметно на фоне большого общего объёма."
-
-msgid "Show network traffic in bits"
-msgstr "Показать траффик сети в битах"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "Показывать ли скорость сети в битах в секунду, а не в байтах."
-
-msgid "Show network totals in bits"
-msgstr "Показать суммарные показатели сети в битах"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "Показывать ли суммарные объёмы полученных и отправленных по сети данных в битах, а не в байтах."
 
 msgid "CPU colors"
 msgstr "Цвета ЦП"

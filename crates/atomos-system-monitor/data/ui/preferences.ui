@@ -71,34 +71,6 @@
             </child>
           </object>
         </child>
-        <child>
-          <object class="AdwPreferencesGroup">
-            <property name="title" translatable="yes">Memory and Swap</property>
-            <child>
-              <object class="AdwSwitchRow" id="resources_memory_in_iec">
-                <property name="use-underline">True</property>
-                <property name="title" translatable="yes">Show Memory and Swap in IEC</property>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="AdwPreferencesGroup">
-            <property name="title" translatable="yes">Network</property>
-            <child>
-              <object class="AdwSwitchRow" id="network_in_bits">
-                <property name="use-underline">True</property>
-                <property name="title" translatable="yes">_Show Network Speed in Bits</property>
-              </object>
-            </child>
-            <child>
-              <object class="AdwSwitchRow" id="network_total_in_bits">
-                <property name="use-underline">True</property>
-                <property name="title" translatable="yes">Show Network _Totals in Bits</property>
-              </object>
-            </child>
-          </object>
-        </child>
       </object>
     </child>
     <child>
@@ -142,12 +114,6 @@
               <object class="AdwSwitchRow" id="solaris_mode">
                 <property name="use-underline">True</property>
                 <property name="title" translatable="yes">_Divide CPU Usage by CPU Count</property>
-              </object>
-            </child>
-            <child>
-              <object class="AdwSwitchRow" id="process_memory_in_iec">
-                <property name="use-underline">True</property>
-                <property name="title" translatable="yes">Show Memory in IEC</property>
               </object>
             </child>
           </object>

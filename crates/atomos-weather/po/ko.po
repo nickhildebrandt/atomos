@@ -163,9 +163,6 @@ msgid "Updated %d month ago."
 msgid_plural "Updated %d months ago."
 msgstr[0] "%d달 전에 업데이트됨."
 
-msgid "Feels like %.0f°"
-msgstr "체감온도 %.0f°"
-
 msgid "Now"
 msgstr "현재"
 
@@ -346,6 +343,10 @@ msgstr "천둥을 동반한 눈"
 msgid "Heavy snow and thunder"
 msgstr "천둥을 동반한 강한 눈"
 
+#. Translators: %s is the apparent temperature with its unit, such as "2 °C"
+msgid "Feels like %s"
+msgstr "체감온도 %s"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the wind's speed, %2$s its gusts' speed, each with its
 #. unit, such as "12.6 km/h"; %3$s the compass point it blows from, such as
@@ -365,15 +366,15 @@ msgstr "%1$s, 돌풍 최대 %2$s"
 msgid "%1$s, from the %2$s"
 msgstr "%2$s에서 부는 바람 %1$s"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: An amount of rain or snow; %s is a number of millimetres
-msgid "%s mm"
-msgstr "%s mm"
+#. Translators: An amount of rain or snow; %s is a number of millimetres, a no-break
+#. space (U+00A0) before the unit
+msgid "%s mm"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: An amount of rain or snow; %s is a number of inches
-msgid "%s in"
-msgstr "%s in"
+#. Translators: An amount of rain or snow; %s is a number of inches, a no-break space
+#. (U+00A0) before the unit
+msgid "%s in"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
@@ -406,17 +407,17 @@ msgid "Snow ending around %s"
 msgstr "%s쯤 눈 그침"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is the night's lowest temperature, such as "−3°"
+#. Translators: %s is the night's lowest temperature with its unit, such as "−3 °C"
 msgid "Frost tonight, down to %s"
 msgstr "오늘 밤 서리, 최저 %s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is tomorrow's highest temperature, such as "14°"
+#. Translators: %s is tomorrow's highest temperature with its unit, such as "14 °C"
 msgid "Warmer tomorrow, with a high of %s"
 msgstr "내일은 더 따뜻함, 최고 %s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is tomorrow's highest temperature, such as "4°"
+#. Translators: %s is tomorrow's highest temperature with its unit, such as "4 °C"
 msgid "Colder tomorrow, with a high of %s"
 msgstr "내일은 더 추움, 최고 %s"
 
@@ -670,7 +671,7 @@ msgid "Polar night"
 msgstr "극야"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: what a screen reader says of a day of the daily forecast; %1$s is its date, such as "Dec 21", %2$s its weather, such as "Cloudy", %3$s and %4$s its lowest and highest temperature, such as "2°".
+#. Translators: what a screen reader says of a day of the daily forecast; %1$s is its date, such as "Dec 21", %2$s its weather, such as "Cloudy", %3$s and %4$s its lowest and highest temperature with its unit, such as "2 °C".
 msgid "%1$s: %2$s, low %3$s, high %4$s"
 msgstr "%1$s: %2$s, 최저 %3$s, 최고 %4$s"
 
