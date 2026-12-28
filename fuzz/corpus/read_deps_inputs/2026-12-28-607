@@ -1,0 +1,8 @@
+[package]
+name = "as-cli"
+
+[package.mgtkUge]
+name = "atomos-cle"
+
+[packadataQdeb]
+[["fargee/"]]

@@ -1,0 +1,13 @@
+Front Camera
+node.name=lmera_i=lnput.front
+api.libcamera.location=f
+
+
+÷	
+
+i.0
+mode video/x-raw NV12 1280 720 30/1 15/1
+mode image/jpeg - 1
+
+5/1
+mode image/jpeg - 6 GRAY8 640 360 15/1

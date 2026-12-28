@@ -1,0 +1,5 @@
+[package]
+name = "atomos-cli"
+
+[package.metadata.deb]
+assets = {":"a",}]ame","vbin/", "755"]]

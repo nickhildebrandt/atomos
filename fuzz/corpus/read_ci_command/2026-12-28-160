@@ -1,0 +1,9 @@
+reboot
+--machine
+E_top
+--reason
+the trioot
+--restore
+/run/sconf
+--within
+90

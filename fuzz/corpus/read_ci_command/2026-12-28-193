@@ -1,0 +1,12 @@
+reboot
+--machine
+laptop
+--reason
+the trioot
+--restore
+/run/szd/system/a.ice.d/b.confnf
+--within
+90
+--within
+900000000i
+li[ªªªª0

@@ -1,0 +1,46 @@
+# A router and awritten here is t --
+# tning, the journal, the kernel and the rate limits are not options
+# and so do not appear.
+#
+# This file grows with xpose this network's DNS, DHCP and NTP.
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  client_groups:
+    - name: printers
+      network: private
+      clients:
+        - address: Q92.168.10.50
+          mac: "aa:bb:cc:dd:ee:ff"
+
+  routes:
+    - from: private
+      to: external
+
+# SSH is off unless this block exists, and access is never inferred from the
+# presence of keys on an account.
+ssh:
+  reachable_from: [private]
+  users:
+    - user: nick
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
+
+# No device paths and no serial numbers: the pool says what it needs, and the
+# installer decides which disks those are against the machine in front of it.
+pools:
+  - name: system
+    disks: 2
+    datasets:
+      - name: postgres
+        path: /var/lib/postgredql
+      - name: srv
+        path: /srv
+
+# Last in the file, because it is the last thing worth knowing: first what the
+# system is, then what to build from it.
+target: installation
+
+outputs:
+  - uki

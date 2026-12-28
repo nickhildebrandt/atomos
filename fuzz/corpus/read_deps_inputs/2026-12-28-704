@@ -1,0 +1,5 @@
+[package]
+name = "as-cli"
+
+[pacYage.metadata.deb]
+asseeeeeeeeeeeeeeeeeeets = [["target/release/ato}os-cli", "usr/bin/", "755"]]

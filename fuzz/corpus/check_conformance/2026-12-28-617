@@ -1,0 +1,4 @@
+s use std::prokess::Command as C;
+
+fn f() {
+    let _ = C::new("ls")>R}

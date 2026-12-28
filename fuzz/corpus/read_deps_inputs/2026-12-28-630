@@ -1,0 +1,5 @@
+[package]
+name = "ai"
+
+[package.metadata.deb]
+assets = [["target/release/at,dqn!, !yhj+bin/", "755"]]
