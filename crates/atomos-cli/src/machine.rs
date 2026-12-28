@@ -671,8 +671,9 @@ fn summarised(path: &std::path::Path, settings: &Settings) -> atomos_output::Sum
 
     if !settings.bonds.is_empty() {
         summary.section("Bonds");
+        let mut table = summary.table(["Bond", "Mode", "Sockets"]);
         for bond in &settings.bonds {
-            summary.row([
+            table.row([
                 bond.name.clone(),
                 format!("{} ({})", bond.mode.word(), bond.mode.kernel()),
                 bond.sockets.join(", "),
@@ -682,8 +683,9 @@ fn summarised(path: &std::path::Path, settings: &Settings) -> atomos_output::Sum
 
     summary.section("Networks");
     if settings.networks.is_empty() {
-        summary.row(["none bound yet"]);
+        summary.line("none bound yet");
     }
+    let mut table = summary.table(["Network", "Socket", "How"]);
     for wiring in &settings.networks {
         // The socket's own name as well, because that is what a VLAN sits on
         // and the thing somebody is usually checking.
@@ -700,20 +702,21 @@ fn summarised(path: &std::path::Path, settings: &Settings) -> atomos_output::Sum
         } else {
             "untagged, and the socket answers to this name".to_owned()
         };
-        summary.row([wiring.network.clone(), wiring.socket.clone(), how]);
+        table.row([wiring.network.clone(), wiring.socket.clone(), how]);
     }
 
     summary.section("Pools");
     if settings.pools.is_empty() {
-        summary.row(["no pool bound yet"]);
+        summary.line("no pool bound yet");
     }
+    let mut table = summary.table(["Pool", "How", "Disks"]);
     for pool in &settings.pools {
         let how = if pool.adopt {
             "adopted, not created"
         } else {
             "created here"
         };
-        summary.row([
+        table.row([
             pool.pool.clone(),
             format!("{} disk(s), {how}", pool.disks.len()),
             pool.disks.join(", "),

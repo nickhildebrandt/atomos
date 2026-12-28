@@ -645,7 +645,7 @@ fn the_office_refused(line: &str, written: &str) -> Option<String> {
     let mut said = refused.to_string();
     for diagnostic in refused.diagnostics() {
         let shown = diagnostic.rendered(&source);
-        writeln!(said, "{}\n{}", shown.header, shown.body.join("\n")).expect("written");
+        writeln!(said, "{shown}").expect("written");
     }
     Some(said)
 }
@@ -759,7 +759,9 @@ proptest! {
                 location: Some(atomos_config::error::Location { line, column }),
                 note: None,
             });
-            said.rendered(&|_: &str| Some(text.to_owned())).body.join("\n")
+            said.rendered(&|_: &str| Some(text.to_owned()))
+                .laid_out(None)
+                .join("\n")
         };
         let text = written(&secret);
         let other = written(&rotated(&secret));

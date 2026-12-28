@@ -16,7 +16,7 @@
 //! answer.
 
 use anyhow::Error;
-use atomos_output::Output;
+use atomos_output::{Output, Summary};
 
 use crate::command_line::arguments::{ProtectionShowArguments, Protections};
 use crate::reading::{self, Reading};
@@ -36,7 +36,7 @@ fn show(arguments: &ProtectionShowArguments, output: &Output) -> Result<(), Erro
         places, reminders, ..
     } = reading::located(project.project.as_deref())?;
     let places = reading::chosen(places, machines)?;
-    let mut answer = String::new();
+    let mut answer = Vec::new();
     for place in &places {
         let route = output.route(format!(
             "Show the protection matrix of {}",
@@ -54,21 +54,43 @@ fn show(arguments: &ProtectionShowArguments, output: &Output) -> Result<(), Erro
             |_| Ok(()),
         )?;
         route.plan();
-        answer.push_str(&said(&display, &claimed.protection));
+        answer.push(shown(&display, &claimed.protection));
     }
     reading::remind(output, &reminders);
-    atomos_output::answer(&answer);
+    for summary in &answer {
+        output.summary(summary);
+    }
     Ok(())
 }
 
-/// One machine's matrix as the command answers it: its file, then the
-/// matrix.
-fn said(display: &str, matrix: &atomos_config::protection::matrix::Matrix) -> String {
+/// One machine's matrix as the command answers it, under its file: a table
+/// of the layers of a flow, each named in words, a flow on a line of its own
+/// above its cells in their short form; then each flow's cells said in full,
+/// a section a flow.
+fn shown(display: &str, matrix: &atomos_config::protection::matrix::Matrix) -> Summary {
+    use atomos_config::protection::Layer;
+    let mut summary = Summary::new(format!("Protection matrix of {display}"));
     if matrix.rows.is_empty() {
-        format!("# {display}\n\nNo flow passes a network of this machine's.\n\n")
-    } else {
-        format!("# {display}\n\n{}\n", matrix.said())
+        summary.line("No flow passes a network of this machine's.");
+        return summary;
     }
+    let mut table = summary.table(Layer::FLOW.map(Layer::named));
+    for row in &matrix.rows {
+        table.line(row.flow.to_string());
+        table.row(Layer::FLOW.map(|layer| {
+            row.cells
+                .iter()
+                .find(|(of, _)| *of == layer)
+                .map_or_else(|| "-".to_owned(), |(_, cell)| cell.short())
+        }));
+    }
+    for row in &matrix.rows {
+        summary.section(format!("{} ({})", row.flow, row.flow.class.named()));
+        for (layer, cell) in &row.cells {
+            summary.row([layer.named().to_owned(), cell.said()]);
+        }
+    }
+    summary
 }
 
 /// The protection matrix in a summary, the build report's view of it: for
@@ -153,18 +175,18 @@ mod tests {
     use atomos_config::protection::Layer;
     use atomos_config::protection::matrix::{Cell, Class, Flow, Matrix, Row};
 
-    use super::said;
+    use super::shown;
 
     #[test]
     fn a_machine_s_matrix_is_answered_under_its_file_and_one_without_flows_says_so() {
         // Technique: equivalence partitioning over a machine's matrix: no
         // row, a row. Oracle: research network-isolation §7.5 (the matrix
         // per machine) and the answer's documented form.
+        use atomos_output::Summary;
         let empty = Matrix { rows: Vec::new() };
-        assert_eq!(
-            said("desk.atomos.yaml", &empty),
-            "# desk.atomos.yaml\n\nNo flow passes a network of this machine's.\n\n"
-        );
+        let mut nothing = Summary::new("Protection matrix of desk.atomos.yaml");
+        nothing.line("No flow passes a network of this machine's.");
+        assert_eq!(shown("desk.atomos.yaml", &empty), nothing);
         let one = Matrix {
             rows: vec![Row {
                 flow: Flow {
@@ -175,13 +197,38 @@ mod tests {
                 cells: vec![(Layer::Isolation, Cell::AtRunTime("M5.74"))],
             }],
         };
-        let answered = said("gw.atomos.yaml", &one);
-        assert!(
-            answered.starts_with("# gw.atomos.yaml\n\nFlow"),
-            "{answered}"
-        );
-        assert!(answered.contains("C12 lan: its announcers"), "{answered}");
-        assert!(answered.contains("run M5.74"), "{answered}");
+        // Every layer of a flow a column, named in words; the flow on a
+        // line of its own above its cells; a cell the flow's class does not
+        // ask for a dash; then the flow's cells in full.
+        let mut expected = Summary::new("Protection matrix of gw.atomos.yaml");
+        expected
+            .table([
+                "Admission",
+                "Isolation",
+                "Firewall",
+                "Threat lists",
+                "Ingress program",
+                "Intrusion detection",
+                "Decoys",
+                "Rate limits",
+                "Destination host",
+            ])
+            .line("C12 lan: its announcers")
+            .row([
+                "-".to_owned(),
+                Cell::AtRunTime("M5.74").short(),
+                "-".to_owned(),
+                "-".to_owned(),
+                "-".to_owned(),
+                "-".to_owned(),
+                "-".to_owned(),
+                "-".to_owned(),
+                "-".to_owned(),
+            ]);
+        expected
+            .section("C12 lan: its announcers (discovery, mDNS and SSDP)")
+            .row(["Isolation".to_owned(), Cell::AtRunTime("M5.74").said()]);
+        assert_eq!(shown("gw.atomos.yaml", &one), expected);
     }
 
     #[test]

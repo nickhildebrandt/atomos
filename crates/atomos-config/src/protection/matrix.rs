@@ -25,7 +25,7 @@
 //! own fault, refused by [`of`] as an error, never shown as a cell.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::{self, Write as _};
+use std::fmt;
 
 use atomos_catalogue::Entry;
 
@@ -1229,41 +1229,6 @@ impl Matrix {
                     })
             })
             .collect()
-    }
-
-    /// The matrix as text: a table of every flow by the layers of a flow,
-    /// then each flow's cells said in full.
-    #[must_use]
-    pub fn said(&self) -> String {
-        const WIDTH: usize = 9;
-        let flows: Vec<String> = self.rows.iter().map(|row| row.flow.to_string()).collect();
-        let first = flows.iter().map(String::len).max().unwrap_or(0).max(4);
-        let mut out = format!("{:first$}", "Flow");
-        for layer in Layer::FLOW {
-            let _ = write!(out, " {:WIDTH$}", layer.abbreviation());
-        }
-        out = out.trim_end().to_owned();
-        out.push('\n');
-        for (row, flow) in self.rows.iter().zip(&flows) {
-            let mut line = format!("{flow:first$}");
-            for layer in Layer::FLOW {
-                let short = row
-                    .cells
-                    .iter()
-                    .find(|(of, _)| *of == layer)
-                    .map_or_else(|| "-".to_owned(), |(_, cell)| cell.short());
-                let _ = write!(line, " {short:WIDTH$}");
-            }
-            out.push_str(line.trim_end());
-            out.push('\n');
-        }
-        for (row, flow) in self.rows.iter().zip(&flows) {
-            let _ = write!(out, "\n{flow} ({})\n", row.flow.class.named());
-            for (layer, cell) in &row.cells {
-                let _ = writeln!(out, "  {:4} {}", layer.abbreviation(), cell.said());
-            }
-        }
-        out
     }
 }
 

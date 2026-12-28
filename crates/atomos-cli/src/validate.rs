@@ -30,6 +30,18 @@ fn long_limits<'a>(
         .collect()
 }
 
+/// The long limits of [`long_limits`] in their section, where there are
+/// any: a table, its columns named.
+fn long_said(summary: &mut Summary, long: Vec<[String; 4]>) {
+    if !long.is_empty() {
+        summary.section("Long limits");
+        let mut table = summary.table(["Step", "Module", "Time limit", "Why"]);
+        for row in long {
+            table.row(row);
+        }
+    }
+}
+
 /// What the project's machines in `places` need of each other, whichever of
 /// them are validated (Q-464): a need no machine meets refused before any
 /// is said valid. A machine that does not read is said by its own
@@ -328,13 +340,15 @@ pub(crate) fn validate(
 
     if show_plan {
         summary.section("Build plan");
+        let mut table =
+            summary.table(["Step", "Module", "Cache key", "Time limit", "What it does"]);
         for (index, planned) in plan.steps.iter().enumerate() {
             // The key is what the cache stores the result under, shortened to
             // its beginning: the whole thing is sixty-four characters and
             // nobody reads past the first few, while the full one is in the
             // record -- where the beginning is what finds it.
             let key = planned.key.to_string();
-            summary.row([
+            table.row([
                 format!("{}.", index + 1),
                 planned.module.to_string(),
                 key.get(..12).unwrap_or(&key).to_owned(),
@@ -353,12 +367,7 @@ pub(crate) fn validate(
             planned.step.limit,
         )
     }));
-    if !long.is_empty() {
-        summary.section("Long limits");
-        for row in long {
-            summary.row(row);
-        }
-    }
+    long_said(&mut summary, long);
 
     if show_expectations {
         listed(&mut summary, claims);
@@ -433,16 +442,13 @@ fn pulled(summary: &mut Summary, modules: &atomos_modulekit::instances::Instance
 /// from -- or the default, where the file writes none.
 fn listed(summary: &mut Summary, claims: &[expectations::Expectation]) {
     summary.section("Expectations");
+    let mut table = summary.table(["Claim", "Level", "Derived from"]);
     for claim in claims {
         let origin = match claim.origin.line {
             Some(line) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
             None => format!("{} (default)", claim.origin.field),
         };
-        summary.row([
-            claim.id.clone(),
-            format!("level {:?}", claim.level),
-            format!("from {origin}"),
-        ]);
+        table.row([claim.id.clone(), format!("{:?}", claim.level), origin]);
     }
 }
 
@@ -462,8 +468,9 @@ fn risk(summary: &mut Summary, config: &atomos_config::schema::Config) {
 /// the project file it follows from (decision 0100).
 pub(crate) fn workloads(said: &[atomos_config::workload::shown::Said]) -> Summary {
     let mut summary = Summary::new("Workloads and the entries that keep their data");
+    let mut table = summary.table(["Subject", "Aspect", "What follows"]);
     for line in said {
-        summary.row([
+        table.row([
             line.subject.clone(),
             line.aspect.clone(),
             line.from.map_or_else(
@@ -493,8 +500,9 @@ fn platform_said(platform: &crate::reading::Platform, output: &Output) {
 /// follows from (decision 0100).
 pub(crate) fn observed(said: &[atomos_config::observation::Said]) -> Summary {
     let mut summary = Summary::new("Observation of the workloads");
+    let mut table = summary.table(["Subject", "Part", "What is derived"]);
     for line in said {
-        summary.row([
+        table.row([
             line.subject.clone(),
             line.aspect.clone(),
             format!("{} ({}, line {})", line.said, line.from.0, line.from.1.line),
@@ -524,7 +532,7 @@ mod tests {
     use atomos_modulekit::limit::Limit;
     use atomos_output::Summary;
 
-    use super::{across, long_limits};
+    use super::{across, long_limits, long_said};
 
     #[test]
     fn only_a_long_limit_is_listed_with_its_reason() {
@@ -550,6 +558,18 @@ mod tests {
             long_limits(steps[..1].iter().copied()),
             Vec::<[String; 4]>::new()
         );
+        // Said in a table of their own, its columns named; none, no section.
+        let mut said = Summary::new("Configuration valid");
+        long_said(&mut said, listed.clone());
+        let mut expected = Summary::new("Configuration valid");
+        expected.section("Long limits");
+        expected
+            .table(["Step", "Module", "Time limit", "Why"])
+            .row(listed[0].clone());
+        assert_eq!(said, expected);
+        let mut none = Summary::new("Configuration valid");
+        long_said(&mut none, Vec::new());
+        assert_eq!(none, Summary::new("Configuration valid"));
     }
 
     #[test]

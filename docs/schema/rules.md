@@ -663,12 +663,13 @@ nothing is written -- does not exist: what was one is now the
 
   ```text
   error[choice-not-written]: gw01.atomos.yaml: `keyboard` is not written
-    --> gw01.atomos.yaml, after line 14
-     |
-     | keyboard: us  # the console's layout, for a passphrase typed at boot
-     |
-     = every choice is written where it applies (rules.md, D7); us is recommended
-     = or run: atomos machine set gw01 keyboard=us
+   --> gw01.atomos.yaml, after line 14
+    |
+    | keyboard: us  # the console's layout, for a passphrase typed at boot
+    |
+    = every choice is written where it applies (rules.md, D7); us is recommended
+    = or run, once the assistant is built (M3.61):
+        atomos machine set gw01 keyboard=us
   ```
 
   `atomos init` and the assistant write each choice's recommendation with
