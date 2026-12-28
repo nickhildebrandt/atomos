@@ -1,0 +1,1 @@
+{"timestamp":7,"metadata":{"signatures":[{"x5u":"https://a.test/chain","signature":"AAAA"}]},"changes":[{"id":"a","last_modified":7,"attachment":{"hash":"21e4b01d4fc682ad98ba13124fc0824f1951e5447d4283f3b54ad83cf64f69df","size":110426,"location":"security-state/a.delta"}}]}
