@@ -1044,7 +1044,6 @@ fn held(
     assembled.warnings.extend(unlogged);
 
     // What else is needed of the tree, taken before it is packed and let go.
-    let packing = std::time::Instant::now();
     let (ingredients, release, packages, placed) = progress::stage(watching, at.inventory, || {
         inventory((config, sources), &assembled, &kernel, delivery)
     })?;
@@ -1077,14 +1076,14 @@ fn held(
         (ingredients, &kernel, booting),
         (delivery, at),
     )?;
+    // Each stage's time is its route's line, and what it spent the
+    // watchdog's (crate::spent): this says what was made.
     event!(
         Info,
         &atomos_journal::message::build::IMAGE_PACKED,
-        "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \
-         {:.1?}",
+        "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes",
         root,
         bootable.len(),
-        packing.elapsed()
     );
     within_the_workload_s_tasks(config, delivery.file, &tasking, &bootable)?;
 
@@ -1138,7 +1137,6 @@ fn written(
     (at, watching): (&At, &dyn Progress),
     (system, containers): (&OwnedSystem, Option<&crate::containers::Packed>),
 ) -> Result<Vec<manifest::Output>, Error> {
-    let written = std::time::Instant::now();
     let mut files = vec![crate::outputs::write(
         bootable,
         outputs,
@@ -1147,11 +1145,10 @@ fn written(
             to: watching,
         },
     )?];
-    let took = written.elapsed();
     event!(
         Info,
         &atomos_journal::message::build::IMAGE_FILES_WRITTEN,
-        "wrote {} in {took:.1?}",
+        "wrote {}",
         what_was_written(&files)
     );
     files.extend(recorded(system));

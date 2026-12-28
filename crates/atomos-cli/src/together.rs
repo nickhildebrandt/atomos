@@ -258,6 +258,7 @@ mod tests {
                 module: Some("packages"),
                 outcome: "ran",
                 microseconds: 1_250_000,
+                spent: None,
             }],
             ..crate::slot::tests::a_record_of("gw")
         };
