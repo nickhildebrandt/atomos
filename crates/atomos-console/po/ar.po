@@ -400,16 +400,16 @@ msgid "Paste"
 msgstr "ألصق"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "كبِّر النص"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "صغِّر النص"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "صفِّر الحجم"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

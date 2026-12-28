@@ -48,9 +48,6 @@ msgstr "Sovellusten hakutulokset"
 msgid "No results"
 msgstr "Ei tuloksia"
 
-msgid "Dash"
-msgstr "Pikavalikko"
-
 msgid "Top Bar"
 msgstr "Yläpalkki"
 
@@ -76,18 +73,6 @@ msgstr "Sammutusvalikko"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Sammuta"
-
-msgid "Suspend"
-msgstr "Valmiustila"
-
-msgid "Restart…"
-msgstr "Käynnistä uudelleen…"
-
-msgid "Power Off…"
-msgstr "Sammuta…"
-
-msgid "Log Out…"
-msgstr "Kirjaudu ulos…"
 
 msgid "Volume"
 msgstr "Äänenvoimakkuus"
@@ -294,6 +279,9 @@ msgstr "Sovelluksen “%s” käynnistäminen epäonnistui"
 msgid "%d%%"
 msgstr "%d% %"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” ei vastaa"
@@ -304,7 +292,8 @@ msgstr "Vaimenna"
 msgid "Unmute"
 msgstr "Palauta ääni"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Valmiustila"
+
+msgid "_Restart"
+msgstr "Käynnistä uudelleen"
+
+msgid "_Power Off"
+msgstr "Sammuta"
+
+msgid "_Log Out"
+msgstr "Kirjaudu ulos"

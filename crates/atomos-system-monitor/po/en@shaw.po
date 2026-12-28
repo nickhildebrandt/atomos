@@ -142,7 +142,7 @@ msgstr "_𐑥𐑧𐑥𐑼𐑦 𐑥𐑨𐑐𐑕"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "𐑴𐑐𐑩𐑯 𐑓𐑲𐑤𐑟"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "𐑮𐑦𐑟𐑹𐑕𐑩𐑟"
 
 msgid "_Processes"
-msgstr ""
+msgstr "𐑐𐑮𐑴𐑕𐑧𐑕𐑩𐑟"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "𐑓𐑲𐑤 𐑕𐑦𐑕𐑑𐑩𐑥𐑟"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -659,13 +659,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "𐑐𐑮𐑴𐑕𐑧𐑕𐑩𐑟"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -673,17 +673,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "𐑥𐑧𐑥𐑼𐑦 𐑥𐑨𐑐𐑕"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "𐑴𐑐𐑩𐑯 𐑓𐑲𐑤𐑟"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

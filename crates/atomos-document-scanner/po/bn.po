@@ -164,8 +164,8 @@ msgstr "_স্ক্যান"
 msgid "Main Menu"
 msgstr ""
 
-msgid "Export"
-msgstr ""
+msgid "Save As"
+msgstr "নামে সংরক্ষণ করুন"
 
 msgid "Scanner"
 msgstr ""
@@ -478,9 +478,6 @@ msgstr ""
 msgid "Scan Multiple Pages"
 msgstr ""
 
-msgid "Save As"
-msgstr "নামে সংরক্ষণ করুন"
-
 msgid "_Save"
 msgstr "_সংরক্ষণ করুন"
 
@@ -502,8 +499,11 @@ msgstr ""
 msgid "Save current document?"
 msgstr "বর্তমান ডকুমেন্ট সংরক্ষণ করবেন?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "আপনি যদি সংরক্ষণ না করেন, পরিবর্তনগুলি স্থায়ীভাবে হারিয়ে যাবে।"
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "বন্ধ করার আগে ডকুমেন্ট সংরক্ষণ করবেন?"
@@ -518,7 +518,7 @@ msgstr "\"%s\" নামের একটি ফাইল ইতিমধ্য�
 msgid "_Replace"
 msgstr "_প্রতিস্থাপন করুন"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "সংরক্ষণ না করেই _বন্ধ করুন"
 
 msgid "_Cancel"
@@ -556,16 +556,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "পৃষ্ঠা পুনর্বিন্যাস করুন"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "দুই দিক একত্রিত করুন"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "দুই দিক একত্রিত করুন (বিপরীত)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "বিজোড় পৃষ্ঠাগুলো উল্টা করুন"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "জোড় পৃষ্ঠাগুলো উল্টা করুন"
 
 msgid "Reverse"
@@ -606,7 +606,7 @@ msgid "Scan a Single Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -638,12 +638,8 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr ""
+msgid "Save As"
+msgstr "নামে সংরক্ষণ করুন"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

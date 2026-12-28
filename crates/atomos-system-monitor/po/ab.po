@@ -141,7 +141,7 @@ msgstr "_Агәынкылара ахсаала"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "Афаил аартра"
 
 msgid "P_ause"
 msgstr ""
@@ -232,13 +232,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "Аагарҭа"
 
 msgid "_Processes"
-msgstr ""
+msgstr "Апроцессқәа"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "Афаилтә системақәа"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -421,10 +421,10 @@ msgid "Quit"
 msgstr ""
 
 msgid "_Preferences"
-msgstr ""
+msgstr "Ахышәарақәа"
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Арыдқәа реилаҵа"
 
 msgid "_Help"
 msgstr ""
@@ -659,13 +659,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Апроцессқәа"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -673,7 +673,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
@@ -683,7 +683,7 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Афаил аартра"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

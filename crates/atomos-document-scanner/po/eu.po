@@ -169,8 +169,8 @@ msgstr "E_skaneatu"
 msgid "Main Menu"
 msgstr "Menu nagusia"
 
-msgid "Export"
-msgstr "Esportatu"
+msgid "Save As"
+msgstr "Gorde honela"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -545,9 +545,6 @@ msgstr "Eskaneatu orrialde bakarra"
 msgid "Scan Multiple Pages"
 msgstr "Eskaneatu orrialde anitz"
 
-msgid "Save As"
-msgstr "Gorde honela"
-
 msgid "_Save"
 msgstr "_Gorde"
 
@@ -569,8 +566,11 @@ msgstr "Dokumentua gorde da"
 msgid "Save current document?"
 msgstr "Gorde uneko dokumentua?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Gordetzen ez baduzu, aldaketak betiko galduko dira."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Gorde dokumentua irten baino lehen?"
@@ -585,7 +585,7 @@ msgstr "“%s” izeneko fitxategia badago lehendik ere.  Hura ordeztu nahi duzu
 msgid "_Replace"
 msgstr "_Ordeztu"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Irten gorde gabe"
 
 msgid "_Cancel"
@@ -624,16 +624,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Berrordenatu orrialdeak"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Konbinatu aldeak"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Konbinatu aldeak (alderantziz)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Irauli orrialde bakoitiak goitik behera"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Irauli orrialde bikoitiak goitik behera"
 
 msgid "Reverse"
@@ -683,7 +683,7 @@ msgid "Scan a Single Page"
 msgstr "Eskaneatu orrialde bakarra"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Eskaneatu dokumentuen elikagailuko orrialde guztiak"
 
 msgctxt "shortcut window"
@@ -715,12 +715,8 @@ msgid "Delete Page"
 msgstr "Ezabatu orrialdea"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Hasi dokumentu berria"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Gorde eskaneatutako dokumentua"
+msgid "Save As"
+msgstr "Gorde honela"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

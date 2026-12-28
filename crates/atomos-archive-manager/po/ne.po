@@ -402,6 +402,9 @@ msgstr "फाइल \"%s\" मा थप्दै"
 msgid "Deleting the files from “%s”"
 msgstr "“%s” बाट फाइलहरू मेट्दै"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "%s मा फाइलहरू पुन: नामकरण गर्दै"
@@ -424,8 +427,8 @@ msgstr "फाइल सूची प्राप्त गर्दै"
 msgid "Extraction completed successfully"
 msgstr "निष्कर्षण सफलतापूर्वक सम्पन्न भयो"
 
-msgid "_Show the Files"
-msgstr "फाइलहरू देखाउनुहोस्"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -692,51 +695,47 @@ msgid "Archive"
 msgstr "संग्रह"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "नयाँ सङ्ग्रह सिर्जना गर्नुहोस्"
-
-msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "सङ्ग्रह खोल्नुहोस्"
-
-msgctxt "shortcut window"
-msgid "Extract files from the archive"
+msgid "Open"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Extract"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "अर्को नामसँग बचत गर्नुहोस्"
+msgid "Add Files to the Archive"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "सङ्ग्रह गुण हेर्नुहोस्"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "एउटा सङ्ग्रहमा फाइल वा फोल्डर पुन: नामकरण गर्नुहोस्"
+msgid "Properties"
+msgstr "गुणहरू"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "पुन: नामाकरण गर्नुहोस्"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "हेराइ"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "छेउ फलकभित्र फोल्डरको ट्री दृश्य प्रदर्शन गर्नुहोस्"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "फाइलको सूचीको रूपमा एउटा सङ्ग्रहको सामाग्री हेर्नुहोस्"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "फोल्डर संरचनाको रूपमा एउटा सङ्ग्रहको सामाग्री हेर्नुहोस्"
 
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
+msgid "Show Hidden Files"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -744,12 +743,22 @@ msgid "Refresh"
 msgstr "ताजा पार्नुहोस्"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
+msgid "Enter Location"
 msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr ""
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr ""
 
@@ -758,19 +767,19 @@ msgid "Common"
 msgstr "साझा"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "खोज्नुस्"
+msgid "Search"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "सबै चयन गर्नुहोस्"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "सबै चयनबाट हटाउनुहोस्"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "सङ्ग्रहबाट फाइलहरू वा फोल्डरहरू मेट्नुहोस्"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

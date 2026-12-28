@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "كىۋادرات(²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "كىۋادرات يىلتىز[Ctrl+R]"
-
 msgid "Square Root"
 msgstr "كىۋادرات يىلتىز"
 
@@ -129,9 +126,6 @@ msgstr "فاكتورىئال[!]"
 msgid "Factorial"
 msgstr "فاكتورىئال"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "چەمبەر تۇراقلىقى"
 
@@ -141,8 +135,8 @@ msgstr "ئېۋلېر سانى"
 msgid "Imaginary Unit"
 msgstr "مەۋھۇم سان بىرلىكى"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "كۆپەيتكۈچىلەرگە ئاجرىتىش [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2315,29 +2309,25 @@ msgstr "ئىچىدىكى ئاچقۇچلۇق سۆز"
 msgid "Defined Variables"
 msgstr "ئېنىقلانغان ئۆزگەرگۈچى"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "يېڭى كۆزنەك ئاچ"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "يېڭى بەتكۈچ ئاچ"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "يېپىلغان بەتكۈچنى قايتا ئاچ"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "كېيىنكى بەتكۈچكە ئالماشتۇر"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "ئالدىنقى بەتكۈچكە ئالماشتۇر"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2408,14 +2398,6 @@ msgid "Keyboard Entry"
 msgstr "ھەرپتاختا كىرگۈزۈش"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "كىۋادرات يىلتىز(√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "چەمبەر تۇراقلىقى(π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "گىرادۇس(°)"
 
@@ -2435,19 +2417,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "يۇقىرى ئىندېكس مىنۇس بەلگىسى كىرگۈزۈلىدۇ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "كۆچۈر"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "چاپلا"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "يېنىۋال"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "قايتىلا"
 

@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Kvadratinė šaknis (√)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Kvadratinė šaknis [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Kvadratinė pėda"
 
@@ -129,9 +126,6 @@ msgstr "Faktorialas [!]"
 msgid "Factorial"
 msgstr "Faktorialas"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Vald+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -141,8 +135,8 @@ msgstr "Oilerio skaičius"
 msgid "Imaginary Unit"
 msgstr "Menamoji dalis"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Išskaidyti [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2333,29 +2327,25 @@ msgstr "Integruoti raktažodžiai"
 msgid "Defined Variables"
 msgstr "Apibrėžti kintamieji"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Atverti naują langą"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "Atverti naują kortelę"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "Atkurti užvertą kortelę"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "Pereiti į kitą kortelę"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "Pereiti į ankstesnę kortelę"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2426,14 +2416,6 @@ msgid "Keyboard Entry"
 msgstr "Klaviatūros įvedimo laukas"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Kvadratinė šaknis (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Laipsniai (°)"
 
@@ -2453,19 +2435,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Įvesti viršutinio indekso minuso ženklą"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopijuoti"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Įdėti"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Atšaukti"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Pakartoti"
 

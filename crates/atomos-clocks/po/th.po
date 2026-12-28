@@ -114,7 +114,7 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "ลบ"
 
 msgid "Stopwatch Menu"
 msgstr ""
@@ -217,7 +217,7 @@ msgid "New Timer"
 msgstr "เวลานับถอยหลังใหม่"
 
 msgid "_Start"
-msgstr ""
+msgstr "เริ่ม"
 
 msgid "Clocks"
 msgstr "นาฬิกา"
@@ -743,6 +743,12 @@ msgstr ""
 msgid "_Undo"
 msgstr ""
 
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
+msgstr ""
+
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
 msgid_plural "%s world clocks deleted"
@@ -850,32 +856,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "เวลาทั่วโลก"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "เพิ่มเวลาทั่วโลก"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "นาฬิกาปลุก"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "เพิ่มเวลาปลุก"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "นาฬิกาจับเวลา"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "ตั้งค่าใหม่"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "พัก"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -884,10 +870,6 @@ msgstr "เวลานับถอยหลัง"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "พักทั้งหมด"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "เวลานับถอยหลังใหม่"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

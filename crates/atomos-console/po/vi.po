@@ -392,16 +392,16 @@ msgid "Paste"
 msgstr "Dán"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Phóng to Chữ"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Thu nhỏ chữ"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Đặt lại cỡ"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

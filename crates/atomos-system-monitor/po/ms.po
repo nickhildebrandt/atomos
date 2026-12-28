@@ -142,7 +142,7 @@ msgstr "Peta _Ingatan"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "Buka Fail"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "Sumber"
 
 msgid "_Processes"
-msgstr ""
+msgstr "Proses"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "Sistem Fail"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -425,7 +425,7 @@ msgid "Quit"
 msgstr "Keluar"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "Keutamaan"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -663,13 +663,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Proses"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -677,17 +677,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Peta Ingatan"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Buka Fail"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

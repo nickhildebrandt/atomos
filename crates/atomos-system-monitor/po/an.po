@@ -142,7 +142,7 @@ msgstr "_Mapas d'a memoria"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "Fichers ubiertos"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "Recursos"
 
 msgid "_Processes"
-msgstr ""
+msgstr "Procesos"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "Sistemas de fichers"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -424,7 +424,7 @@ msgid "Quit"
 msgstr "Salir"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "Preferencias"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -661,13 +661,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Procesos"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -675,17 +675,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Mapas d'a memoria"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Fichers ubiertos"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

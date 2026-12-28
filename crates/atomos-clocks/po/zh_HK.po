@@ -93,10 +93,10 @@ msgid "Try a different search"
 msgstr ""
 
 msgid "_Stop"
-msgstr ""
+msgstr "停止"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "延期"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -114,7 +114,7 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "刪除"
 
 msgid "Stopwatch Menu"
 msgstr ""
@@ -217,7 +217,7 @@ msgid "New Timer"
 msgstr ""
 
 msgid "_Start"
-msgstr ""
+msgstr "開始"
 
 msgid "Clocks"
 msgstr "時鐘"
@@ -708,7 +708,7 @@ msgid "The sound could not be played"
 msgstr ""
 
 msgid "_Pause"
-msgstr ""
+msgstr "暫停"
 
 msgid "_Lap"
 msgstr ""
@@ -717,7 +717,7 @@ msgid "R_esume"
 msgstr ""
 
 msgid "St_art"
-msgstr ""
+msgstr "開始"
 
 msgid "_Clear"
 msgstr ""
@@ -737,6 +737,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -846,32 +852,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "暫停"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -879,10 +865,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Pause All"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "New Timer"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

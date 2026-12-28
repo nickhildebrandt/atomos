@@ -455,6 +455,9 @@ msgstr "הקבצים נוספים אל „%s”"
 msgid "Deleting the files from “%s”"
 msgstr "נמחקים הקבצים מתוך „%s”"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "שמות הקבצים שבתוך „%s” משתנים"
@@ -477,8 +480,8 @@ msgstr "רשימת הקבצים מתקבלת"
 msgid "Extraction completed successfully"
 msgstr "החילוץ הסתיים בהצלחה"
 
-msgid "_Show the Files"
-msgstr "ה_צגת הקבצים"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -768,65 +771,70 @@ msgid "Archive"
 msgstr "ארכיון"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "יצירת ארכיון חדש"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "פתיחת ארכיון"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "חילוץ קבצים מהארכיון"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "הוספת קבצים לארכיון"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "שמירה בשם אחר"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "הצגת מאפייני ארכיון"
+msgid "Properties"
+msgstr "מאפיינים"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "שינוי שם קובץ או תיקיה בארכיון"
+msgid "Rename"
+msgstr "שינוי שם"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "תצוגה"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "הצגת עץ תצוגה של התיקיות בסרגל צד"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "הצגת תוכן ארכיון כרשימת קבצים"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "הצגת תוכן ארכיון כמבנה תיקיות"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "הצגה או הסתרה של קבצים נסתרים"
+msgid "Show Hidden Files"
+msgstr "הצגת קבצים נסתרים"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "רענון"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "התמקדות במיקום"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "אחורה"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "קדימה"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "למעלה"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "בית"
 
@@ -835,19 +843,19 @@ msgid "Common"
 msgstr "נפוץ"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "חיפוש"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "בחירת הכול"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "ביטול בחירת הכול"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "מחיקת קבצים או תיקיות מארכיון"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

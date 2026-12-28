@@ -112,7 +112,7 @@ pub struct Window {
     pub(super) thumbnails: Queue,
     /// The toast shown last.
     pub(super) toast: RefCell<Option<adw::Toast>>,
-    /// The tabs closed, which Restore Closed Tab opens again.
+    /// The tabs closed, which Reopen Closed Tab opens again.
     pub(super) closed: RefCell<ClosedTabs<Navigation>>,
     /// The tab whose menu is open, which the tab menu's actions act on.
     pub(super) menu_page: RefCell<Option<adw::TabPage>>,

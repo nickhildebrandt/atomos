@@ -164,8 +164,8 @@ msgstr "_Scansione"
 msgid "Main Menu"
 msgstr "Menù principâl"
 
-msgid "Export"
-msgstr "Espuarte"
+msgid "Save As"
+msgstr "Salve come"
 
 msgid "Scanner"
 msgstr ""
@@ -480,9 +480,6 @@ msgstr "Scansione une singule pagjine"
 msgid "Scan Multiple Pages"
 msgstr "Scansione plui pagjinis"
 
-msgid "Save As"
-msgstr "Salve come"
-
 msgid "_Save"
 msgstr "_Salve"
 
@@ -504,8 +501,11 @@ msgstr ""
 msgid "Save current document?"
 msgstr "Salvâ il document atuâl?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Se no si salve, lis modifichis a laran pierdudis par simpri."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Salvâ il document prime di jessî?"
@@ -520,7 +520,7 @@ msgstr "Un file clamât “%s” al esist za.  Vuelistu sostituîlu?"
 msgid "_Replace"
 msgstr "_Sostituìs"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Jes cence salvâ"
 
 msgid "_Cancel"
@@ -558,16 +558,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Torne ordene lis pagjinis"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Cumbine bandis"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Cumbine bandis (inviers)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Volte lis pagjinis dispar cui pîts par aiar"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Volte lis pagjinis pâr cui pîts par aiar"
 
 msgid "Reverse"
@@ -605,10 +605,10 @@ msgstr "Gjestion document"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "Scansione une singule pagjine"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -640,12 +640,8 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr ""
+msgid "Save As"
+msgstr "Salve come"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

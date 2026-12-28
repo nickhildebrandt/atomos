@@ -148,13 +148,13 @@ msgid "Appearance"
 msgstr "Izgled"
 
 msgid "Custom _Font"
-msgstr ""
+msgstr "Prilagođena slova"
 
 msgid "Display _Line Numbers"
 msgstr ""
 
 msgid "_Highlight Current Line"
-msgstr ""
+msgstr "Istakni trenutni redak"
 
 msgid "Display _Overview Map"
 msgstr ""
@@ -163,7 +163,7 @@ msgid "Line Wrap"
 msgstr ""
 
 msgid "Show _Right Margin"
-msgstr ""
+msgstr "Prikaži desni rub"
 
 msgid "_Margin Position"
 msgstr ""
@@ -208,7 +208,7 @@ msgid "Save documents that have a file two seconds after each change and when th
 msgstr ""
 
 msgid "_Restore Session"
-msgstr ""
+msgstr "Obnovi sesiju"
 
 msgid "Return to your previous session when Text Editor is started"
 msgstr "Vrati prijašnju sesiju kada se uređivač teksta pokrene"
@@ -313,12 +313,6 @@ msgid "Folder"
 msgstr ""
 
 msgid "Open a Document"
-msgstr ""
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
 msgstr ""
 
 msgid "_New Window"
@@ -538,6 +532,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Odbaci promjene za “%s”?"
@@ -558,9 +556,6 @@ msgstr "Neuspješno spremanje dokumenta"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Datoteka: %s"
-
-msgid "Fullscreen"
-msgstr ""
 
 msgid "Highlight Anyway"
 msgstr ""
@@ -672,7 +667,7 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "Postoje nespremljeni dokumenti"
 
-msgid "This action cannot be undone"
+msgid "This cannot be undone."
 msgstr ""
 
 msgid "Today"
@@ -684,9 +679,6 @@ msgstr ""
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
-msgid "Unsaved changes will be permanently lost."
-msgstr "Nespremljene promjene biti će trajno izgubljene."
-
 msgid "View and edit text files"
 msgstr "Pregledaj i uredi tekstne datoteke"
 
@@ -697,10 +689,10 @@ msgid "Yesterday"
 msgstr "Jučer"
 
 msgid "Zoom In"
-msgstr ""
+msgstr "Uvećaj"
 
 msgid "Zoom Out"
-msgstr ""
+msgstr "Umanji"
 
 msgid "Zoom in"
 msgstr "Uvećaj"
@@ -736,15 +728,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Otvori dokument"
-
-msgctxt "shortcut window"
-msgid "Browse to open folder"
+msgid "Copy"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Kopiraj sve u međuspremnik"
 
 msgctxt "shortcut window"
@@ -752,35 +740,31 @@ msgid "Copy and Paste"
 msgstr "Kopiraj i zalijepi"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Kopiraj odabrani tekst u međuspremnik"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Izreži odabrani tekst u međuspremnik"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Smanji broj pri pokazivaču miša"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Obriši od pokazivača do kraja odlomka"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Obriši od pokazivača do početka odlomka"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Obriši od pokazivača do kraja riječi"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Obriši od pokazivača do početka riječi"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Obriši trenutni redak"
 
 msgctxt "shortcut window"
@@ -792,7 +776,7 @@ msgid "Documents"
 msgstr "Dokumenti"
 
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -800,63 +784,59 @@ msgid "Editing"
 msgstr "Uređivanje"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Potraži dokument po nazivu"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Pretraži/Zamijeni"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Idi na redak"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Povećaj broj pri pokazivaču miša"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Umetni emotikon u dokument"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Pomakni trenutni ili odabrani redak dolje"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Pomakni trenutni ili odabrani redak gore"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Premjesti dokument u novi prozor"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Pomakni na početak dokumenta"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Pomakni na kraj dokumenta"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Pomakni na kraj sljedećeg odlomka"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Idi u sljedeću karticu"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Idi u prijašnju karticu"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Pomakni na početak prijašnjeg odlomka"
 
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -864,44 +844,60 @@ msgid "Movements"
 msgstr "Pomicanje"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Novi dokument"
-
-msgctxt "shortcut window"
-msgid "New window"
-msgstr "Novi prozor"
-
-msgctxt "shortcut window"
-msgid "Open document properties"
+msgid "New Tab"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Zalijepi sadržaj iz međuspremnika"
+msgid "New Window"
+msgstr "Novi prozor"
+
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Ponovi prijašnju naredbu"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Pomakni nakon sljedeće kartice"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Pomakni prije prijašnje kartice"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Izvorno uvećanje"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Otvori prije zatvorenu karticu"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -912,48 +908,44 @@ msgid "Save As"
 msgstr "Spremi kao"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Pretraži i zamijeni unutar dokumenta"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Pretraži unutar dokumenta"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Odaberi sve"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Odaberi trenutni redak"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Odabir"
 
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Uklj/Isklj prebrisivanje"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Uklj/Isklj vidljivost pokazivača teksta"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Poništi i ponovi"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Poništi prijašnju naredbu"
 
 msgctxt "shortcut window"
 msgid "Windows"

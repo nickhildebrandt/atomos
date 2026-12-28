@@ -333,12 +333,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "Opne eit dokument"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Lag eit nytt dokument (Ctrl+N), eller opne eit eksisterande (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Ny tom fil"
-
 msgid "_New Window"
 msgstr "_Nytt vindauge"
 
@@ -581,6 +575,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "Klarte ikkje køyre «%s»"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Vil du forkaste endringane i «%s»?"
@@ -601,9 +599,6 @@ msgstr "Klarte ikkje lagre dokumentet"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Fil: %s"
-
-msgid "Fullscreen"
-msgstr "Fullskjerm"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -731,8 +726,8 @@ msgstr "Klarte ikkje ta vare på dei ulagra endringane i «%s»: %s"
 msgid "There are unsaved documents"
 msgstr "Det finst dokument som ikkje er lagra"
 
-msgid "This action cannot be undone"
-msgstr "Denne handlinga kan ikkje gjerast om"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -744,9 +739,6 @@ msgstr "Fjern blanke teikn på slutten av linjer"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "Ulagra endringar vil gå tapt."
 
 msgid "View and edit text files"
 msgstr "Vis og rediger tekstfiler"
@@ -801,16 +793,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "Klarte ikkje lagre «%s» automatisk, og det vert lagra automatisk igjen når du har lagra det manuelt: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Bla etter dokument"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "Bla etter mappe å opne"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Kopier alt til utklippstavla"
 
 msgctxt "shortcut window"
@@ -818,35 +805,31 @@ msgid "Copy and Paste"
 msgstr "Kopier og lim inn"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Kopier valt tekst til utklippstavla"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Klipp ut valt tekst til utklippstavla"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Reduser tal ved markøren"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Slett frå markøren til slutten av avsnittet"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Slett frå markøren til starten av avsnittet"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Slett frå markøren til slutten av ordet"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Slett frå markøren til starten av ordet"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Slett gjeldande linje"
 
 msgctxt "shortcut window"
@@ -857,9 +840,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Dokument"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "Dupliser linja eller utvalet"
 
 msgctxt "shortcut window"
@@ -867,64 +849,59 @@ msgid "Editing"
 msgstr "Redigering"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Finn dokument etter namn"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Finn/Erstatt"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "Fullskjerm"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Gå til linje"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Auk tal ved markøren"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Set inn emoji i dokumentet"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Flytt linja eller utvalet nedover"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Flytt linja eller utvalet oppover"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Flytt dokument til nytt vindauge"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Gå til starten av dokumentet"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Gå til slutten av dokumentet"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Gå til slutten av neste avsnitt"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Gå til neste fane"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Gå til førre fane"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Gå til starten av førre avsnitt"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "Gå til fane etter nummeret hennar"
 
 msgctxt "shortcut window"
@@ -932,20 +909,32 @@ msgid "Movements"
 msgstr "Navigasjon"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Nytt dokument"
+msgid "New Tab"
+msgstr "Ny fane"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Nytt vindauge"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "Opne dokumenteigenskapar"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Lim inn tekst frå utklippstavla"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "Opna mappe"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
@@ -953,24 +942,28 @@ msgid "Print"
 msgstr "Skriv ut"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Gjer om førre handling"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Flytt etter neste fane"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Flytt før førre fane"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Tilbakestill forstørring"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Gjenopprett førre lukka fane"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -981,49 +974,44 @@ msgid "Save As"
 msgstr "Lagre som"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Søk og erstatt i dokumentet"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Søk i dokumentet"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Vel alt"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Vel gjeldande linje"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Utval"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "Vis eller skjul mappepanelet"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Byt mellom overskriving og innsetting"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "Byt mellom linjebryting og rullefelt"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Vis/Skjul innsetjingsmarkør"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Angre og gjer om"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Angre førre handling"
 
 msgctxt "shortcut window"
 msgid "Windows"

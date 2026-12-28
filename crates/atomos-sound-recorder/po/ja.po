@@ -99,8 +99,8 @@ msgstr "録音を削除"
 msgid "Rename"
 msgstr "名前を変更"
 
-msgid "Delete"
-msgstr "削除"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "10 秒後方へシーク"
@@ -114,8 +114,8 @@ msgstr "一時停止"
 msgid "Seek 10s Forward"
 msgstr "10 秒前方へシーク"
 
-msgid "Export"
-msgstr "エクスポート"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
@@ -387,9 +387,9 @@ msgstr "マイクからの音声を録音し、再生します"
 msgid "_About Sound Recorder"
 msgstr "“サウンドレコーダー”について(_A)"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "\"%s\" を削除しました"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "元に戻す"
@@ -407,11 +407,8 @@ msgstr "マイクが接続されていません"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "サウンドサービスが実行されていないため、マイクを検出できません"
 
-msgid "Export Recording"
-msgstr "録音をエクスポート"
-
-msgid "_Export"
-msgstr "エクスポート(_E)"
+msgid "_Save"
+msgstr "保存"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -482,8 +479,8 @@ msgid "Rename"
 msgstr "名前を変更する"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "エクスポートする"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"

@@ -46,9 +46,6 @@ msgstr ""
 msgid "No results"
 msgstr ""
 
-msgid "Dash"
-msgstr "Dash"
-
 msgid "Top Bar"
 msgstr "Barra superiore"
 
@@ -73,18 +70,6 @@ msgstr "Menù spegnimento"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Spegni"
-
-msgid "Suspend"
-msgstr "Sospendi"
-
-msgid "Restart…"
-msgstr "Riavvia…"
-
-msgid "Power Off…"
-msgstr "Spegni…"
-
-msgid "Log Out…"
-msgstr "Termina sessione…"
 
 msgid "Volume"
 msgstr "Volume"
@@ -289,6 +274,9 @@ msgstr "Avvio di «%s» non riuscito"
 msgid "%d%%"
 msgstr ""
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr ""
@@ -299,7 +287,8 @@ msgstr "Disattiva audio"
 msgid "Unmute"
 msgstr "Attiva audio"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -309,3 +298,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Sospendi"
+
+msgid "_Restart"
+msgstr "Riavvia"
+
+msgid "_Power Off"
+msgstr "Spegni"
+
+msgid "_Log Out"
+msgstr "Termina sessione"

@@ -88,8 +88,8 @@ msgstr "ჩანაწერის წაშლა"
 msgid "Rename"
 msgstr "გადარქმევა"
 
-msgid "Delete"
-msgstr "წაშლა"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "10 წამით უკან გადახვევა"
@@ -103,8 +103,8 @@ msgstr "დაპაუზება"
 msgid "Seek 10s Forward"
 msgstr "10 წამით წინ გადახვევა"
 
-msgid "Export"
-msgstr "გატანა"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -341,9 +341,9 @@ msgstr "ჩაიწერეთ ხმა მიკროფონიდან 
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "\"%s\" წაიშალა"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "დაბრუნება"
@@ -358,11 +358,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "ჩანაწერის გატანა"
-
-msgid "_Export"
-msgstr "_გატანა"
+msgid "_Save"
+msgstr "შენახვა"
 
 msgid "The recording failed"
 msgstr ""
@@ -424,8 +421,8 @@ msgid "Rename"
 msgstr "გადარქმევა"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "გატანა"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

@@ -14,7 +14,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::Inhibitor;
-use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_kit::shortcuts::{self, Shortcut};
 use atomos_microphones::Microphones;
 use atomos_sound_recorder_model::deletions::Deletions;
 use atomos_sound_recorder_model::recorder::Command;
@@ -210,19 +210,22 @@ impl AdwApplicationWindowImpl for Window {}
 /// What the window does with one of its own keys, and whether it did.
 type Handler = fn(&super::Window) -> bool;
 
-/// The window's own keys, [`keys::PLAY_PAUSE`] and [`keys::DELETE`], each
+/// The window's own keys, [`keys::RECORD`], [`keys::PLAY_PAUSE`] and
+/// [`keys::DELETE`], each
 /// carried out by the window: before any widget sees the key, as the
 /// application's keys are, and passed on to the focused widget where the
 /// window does nothing with it.
 fn keyed() -> gtk::ShortcutController {
     let controller = gtk::ShortcutController::new();
     controller.set_propagation_phase(gtk::PropagationPhase::Capture);
-    let handlers: [(Shortcut, Handler); 2] = [
+    let handlers: [(Shortcut, Handler); 3] = [
+        (keys::RECORD, super::Window::record_pressed),
         (keys::PLAY_PAUSE, super::Window::play_pause),
         (keys::DELETE, super::Window::delete_pressed),
     ];
     for (shortcut, handler) in handlers {
-        let trigger = gtk::ShortcutTrigger::parse_string(&shortcut.keys.join("|"));
+        let trigger =
+            gtk::ShortcutTrigger::parse_string(&shortcuts::accelerators(shortcut.keys).join("|"));
         let action = gtk::CallbackAction::new(move |widget, _| {
             glib::Propagation::from(widget.downcast_ref().is_some_and(handler))
         });

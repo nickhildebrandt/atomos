@@ -229,10 +229,10 @@ msgid "_Date &amp; Time"
 msgstr ""
 
 msgid "_Users"
-msgstr ""
+msgstr "ব্যবহারকারী"
 
 msgid "_About"
-msgstr ""
+msgstr "সম্পর্কিত"
 
 msgid "Software Information"
 msgstr ""
@@ -294,7 +294,7 @@ msgid "Output"
 msgstr "আউটপুট"
 
 msgid "_Output Device"
-msgstr ""
+msgstr "আউটপুট ডিভাইস"
 
 msgid "_Configuration"
 msgstr ""
@@ -303,13 +303,13 @@ msgid "O_utput Volume"
 msgstr ""
 
 msgid "_Balance"
-msgstr ""
+msgstr "ব্যালেন্স"
 
 msgid "Fad_e"
-msgstr ""
+msgstr "বিলীন"
 
 msgid "_Subwoofer"
-msgstr ""
+msgstr "Subwoofer"
 
 msgid "Balance"
 msgstr "ব্যালেন্স"
@@ -339,7 +339,7 @@ msgid "Input"
 msgstr "ইনপুট"
 
 msgid "_Input Device"
-msgstr ""
+msgstr "প্রেরণকারী যন্ত্র"
 
 msgid "Con_figuration"
 msgstr ""
@@ -493,7 +493,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "কি-বোর্ড শর্টকাট"
 
 msgid "_Help"
 msgstr "সাহায্য (_H)"
@@ -624,15 +624,19 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "অনুসন্ধান"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgid "Cancel Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "অনুসন্ধান"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

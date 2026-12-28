@@ -226,13 +226,13 @@ msgid "Connection failed"
 msgstr "Tenging mistókst"
 
 msgid "_Date &amp; Time"
-msgstr ""
+msgstr "Dagsetning og _tími"
 
 msgid "_Users"
-msgstr ""
+msgstr "Notendur"
 
 msgid "_About"
-msgstr ""
+msgstr "Um hugbúnaðinn"
 
 msgid "Software Information"
 msgstr ""
@@ -294,7 +294,7 @@ msgid "Output"
 msgstr "Úttak"
 
 msgid "_Output Device"
-msgstr ""
+msgstr "Úttakstæki"
 
 msgid "_Configuration"
 msgstr ""
@@ -303,13 +303,13 @@ msgid "O_utput Volume"
 msgstr ""
 
 msgid "_Balance"
-msgstr ""
+msgstr "Jafnvægi"
 
 msgid "Fad_e"
-msgstr ""
+msgstr "Deyfa út"
 
 msgid "_Subwoofer"
-msgstr ""
+msgstr "Bassabox"
 
 msgid "Balance"
 msgstr "Jafnvægi"
@@ -339,7 +339,7 @@ msgid "Input"
 msgstr "Inntak"
 
 msgid "_Input Device"
-msgstr ""
+msgstr "Inntakstæki"
 
 msgid "Con_figuration"
 msgstr ""
@@ -493,7 +493,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Flýtilyklar"
 
 msgid "_Help"
 msgstr ""
@@ -625,15 +625,19 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "Leita"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgid "Cancel Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Leita"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

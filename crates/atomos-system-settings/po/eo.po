@@ -638,13 +638,17 @@ msgctxt "shortcuts dialog"
 msgid "Search"
 msgstr "Serĉi"
 
-msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
-msgstr "Reiri al antaŭa panelo"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Cancel search"
+msgid "Cancel Search"
 msgstr "Nuligi serĉon"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Serĉo"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

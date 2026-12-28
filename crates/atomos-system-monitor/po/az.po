@@ -421,7 +421,7 @@ msgid "Quit"
 msgstr "Çıx"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "Seçimlər"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -662,11 +662,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -674,13 +674,13 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Yaddaş Xəritələri"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"

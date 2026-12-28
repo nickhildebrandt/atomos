@@ -715,11 +715,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Prosessit"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Etsi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Päivitä"
 
@@ -727,7 +727,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Riippuvuudet"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Ominaisuudet"
 

@@ -628,6 +628,14 @@ msgstr "Weather;Forecast;天氣;氣象;預報;"
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr "天氣資料來自 MET Norway（挪威氣象研究所），以<a href=\"%s\">創用 CC 姓名標示 4.0 國際</a>授權條款授權。"
 
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "重新整理"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "搜尋"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr "預報服務並未執行，無法顯示預報"

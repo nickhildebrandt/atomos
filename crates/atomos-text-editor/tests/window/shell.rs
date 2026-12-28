@@ -30,6 +30,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request as SessionRequest, Services};
 use atomos_desktop_testkit::wait::completed;
 use atomos_desktop_testkit::{accessibility, activation, emitted, picture};
+use atomos_desktop_vocabulary::key::Key;
 use atomos_gettext::Message;
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
@@ -556,9 +557,12 @@ fn offered_as_upstream() {
 /// action whose name it does not; each other key triggers its action with
 /// the action's target.
 fn unreadable_keys() {
-    const TABLE: [(&str, &[&str]); 2] = [
-        ("search.move-next(false)", &["<Control>g", "not a key"]),
-        ("search.move-next(", &["<Control>h"]),
+    const TABLE: [(&str, &[Key]); 2] = [
+        (
+            "search.move-next(false)",
+            &[Key::named("g").control(), Key::named("NoSuchKey")],
+        ),
+        ("search.move-next(", &[Key::named("h").control()]),
     ];
     registered();
     let made = keys::shortcuts(TABLE);

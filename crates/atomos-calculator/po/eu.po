@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Karratua (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Erro karratua [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Erro karratua"
 
@@ -129,9 +126,6 @@ msgstr "Faktoriala [!]"
 msgid "Factorial"
 msgstr "Faktoriala"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -141,8 +135,8 @@ msgstr "Euler-en zenbakia"
 msgid "Imaginary Unit"
 msgstr "Unitate irudikaria"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Faktorizatu [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2320,29 +2314,25 @@ msgstr "Integratutako gako-hitzak"
 msgid "Defined Variables"
 msgstr "Definitutako aldagaiak"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Ireki leiho berria"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "Ireki fitxa berria"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "Ireki berriro itxitako fitxa"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "Joan hurrengo fitxara"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "Joan aurreko fitxara"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2413,14 +2403,6 @@ msgid "Keyboard Entry"
 msgstr "Teklatuaren sarrera"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Erro karratua (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Gradua (°)"
 
@@ -2440,19 +2422,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Sartu minus ikurra goi-indize moduan"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopiatu"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Itsatsi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Desegin"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Berregin"
 

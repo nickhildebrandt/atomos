@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Kvadrat (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Kvadratrot [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Kvadratrot"
 
@@ -129,9 +126,6 @@ msgstr "Fakultet [!]"
 msgid "Factorial"
 msgstr "Fakultet"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl + P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -141,8 +135,8 @@ msgstr "Eulers tal"
 msgid "Imaginary Unit"
 msgstr "Imaginæreining"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Faktoriser [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2319,29 +2313,25 @@ msgstr "Innebygde nykelord"
 msgid "Defined Variables"
 msgstr "Definerte variablar"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Opne eit nytt vindauge"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "Opne ei ny fane"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "Opne att den lukka fana"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "Byt til neste fane"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "Byt til førre fane"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2412,14 +2402,6 @@ msgid "Keyboard Entry"
 msgstr "Tastaturinndata"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Kvadratrot (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Grader (°)"
 
@@ -2439,19 +2421,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Skriv inn opphøgd minusteikn"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Kopier"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Lim inn"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr "Angre"
+msgstr "Angra"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Gjer om"
 

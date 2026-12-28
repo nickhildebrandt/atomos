@@ -168,8 +168,8 @@ msgstr "_Сканаваць"
 msgid "Main Menu"
 msgstr "Галоўнае меню"
 
-msgid "Export"
-msgstr "Экспартаваць"
+msgid "Save As"
+msgstr "Захаваць як"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -548,9 +548,6 @@ msgstr "Сканаваць адну старонку"
 msgid "Scan Multiple Pages"
 msgstr "Сканаваць некалькі старонак"
 
-msgid "Save As"
-msgstr "Захаваць як"
-
 msgid "_Save"
 msgstr "_Захаваць"
 
@@ -572,8 +569,11 @@ msgstr "Дакумент захаваны"
 msgid "Save current document?"
 msgstr "Захаваць бягучы дакумент?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Калі не захаваць, змены будуць страчаны назаўсёды."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Захаваць дакумент перад выхадам з праграмы?"
@@ -588,7 +588,7 @@ msgstr "Файл з назвай «%s» ужо існуе. Хочаце яго �
 msgid "_Replace"
 msgstr "_Замяніць"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Выйсці без захавання"
 
 msgid "_Cancel"
@@ -627,16 +627,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Пераўпарадкаваць старонкі"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Аб'яднаць бакі"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Аб'яднаць бакі (у адваротным парадку)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Перакуліць няцотныя старонкі"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Перакуліць цотныя старонкі"
 
 msgid "Reverse"
@@ -686,7 +686,7 @@ msgid "Scan a Single Page"
 msgstr "Сканаваць адну старонку"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Сканаванне ўсіх старонак з прылады падачы дакументаў"
 
 msgctxt "shortcut window"
@@ -718,12 +718,8 @@ msgid "Delete Page"
 msgstr "Выдаліць старонку"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Стварыць новы дакумент"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Захаваць адсканаваны дакумент"
+msgid "Save As"
+msgstr "Захаваць як"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

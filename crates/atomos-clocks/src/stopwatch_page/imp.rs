@@ -65,6 +65,9 @@ pub struct StopwatchPage {
     /// The stopwatch shown; said to have changed only where it did.
     #[property(get, set = Self::set_item, nullable, explicit_notify)]
     pub(super) item: RefCell<Option<StopwatchItem>>,
+    /// The toast of the last Reset, whose Undo goes once the stopwatch
+    /// starts or is reset again.
+    pub(super) reset_toast: RefCell<Option<adw::Toast>>,
     /// Whether the time is drawn smaller, as the window's compact
     /// breakpoint sets it.
     #[property(get, set)]

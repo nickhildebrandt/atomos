@@ -99,8 +99,8 @@ msgstr "Suprimir l'enregistrament"
 msgid "Rename"
 msgstr "Renomenar"
 
-msgid "Delete"
-msgstr "Suprimir"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Anar 10s enrèire"
@@ -114,8 +114,8 @@ msgstr "Pausa"
 msgid "Seek 10s Forward"
 msgstr "Anar 10s en avant"
 
-msgid "Export"
-msgstr "Exportar"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
@@ -393,9 +393,9 @@ msgstr "Enregistrar lo son amb un microfòn e lo restituir"
 msgid "_About Sound Recorder"
 msgstr "_A prepaus d'Enregistrador de son"
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "« %s » suprimit"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Anullar"
@@ -413,11 +413,8 @@ msgstr "Cap de microfòn es pas connectat"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Cap de servici de son es pas en cors d'execucion, doncas cap de microfòn pòt pas èsser trobat"
 
-msgid "Export Recording"
-msgstr "Exportar l'enregistrament"
-
-msgid "_Export"
-msgstr "_Exportar"
+msgid "_Save"
+msgstr "Enregistrar"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
@@ -488,8 +485,8 @@ msgid "Rename"
 msgstr "Renomenar"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Exportar"
+msgid "Save As"
+msgstr ""
 
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"

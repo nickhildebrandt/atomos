@@ -141,7 +141,7 @@ msgstr ""
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "Pelên vekirî"
 
 msgid "P_ause"
 msgstr ""
@@ -235,7 +235,7 @@ msgid "_Resources"
 msgstr ""
 
 msgid "_Processes"
-msgstr ""
+msgstr "Pêvajo"
 
 msgid "_File Systems"
 msgstr ""
@@ -658,13 +658,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Pêvajo"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -672,7 +672,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
@@ -682,7 +682,7 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Pelên vekirî"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

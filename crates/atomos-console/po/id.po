@@ -430,16 +430,16 @@ msgid "Paste"
 msgstr "Tempel"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Memperbesar Teks"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Memperkecil Teks"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Mengatur Ulang Ukuran"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

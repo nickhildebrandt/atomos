@@ -398,16 +398,16 @@ msgid "Paste"
 msgstr "Alglui"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Pligrandigi tekston"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Malgrandigi tekston"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Restarigi grandecon"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

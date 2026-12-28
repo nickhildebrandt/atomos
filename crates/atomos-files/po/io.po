@@ -80,7 +80,7 @@ msgid "_First Modified"
 msgstr ""
 
 msgid "_Size"
-msgstr ""
+msgstr "Grandeso"
 
 msgid "_Type"
 msgstr ""
@@ -531,16 +531,19 @@ msgstr[1] ""
 msgid "The others cannot be restored."
 msgstr ""
 
+msgid "This cannot be undone."
+msgstr ""
+
 msgid "_Delete"
 msgstr "_Efacez"
 
 msgid "_Cancel"
-msgstr ""
+msgstr "Abrogez"
 
 msgid "Empty Trash?"
 msgstr ""
 
-msgid "All items in the Trash will be permanently deleted"
+msgid "All items in the Trash will be permanently deleted."
 msgstr ""
 
 msgid "Emptying Trash"
@@ -722,13 +725,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Serchez"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
 msgstr ""
 
@@ -736,35 +739,35 @@ msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
+msgctxt "shortcut window"
+msgid "New Folder"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
 msgstr ""
 
@@ -776,39 +779,39 @@ msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
+msgctxt "shortcut window"
+msgid "Forward"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Up"
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
+msgctxt "shortcut window"
+msgid "Home"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -820,11 +823,11 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Serchez"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
 msgstr ""
 
@@ -836,7 +839,7 @@ msgctxt "shortcuts dialog"
 msgid "Open in New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr ""
 
@@ -844,16 +847,16 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"

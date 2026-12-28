@@ -48,9 +48,6 @@ msgstr "Programų paieškos rezultatai"
 msgid "No results"
 msgstr "Nerasta atitikmenų"
 
-msgid "Dash"
-msgstr "Paleidimo sritis"
-
 msgid "Top Bar"
 msgstr "Viršutinė juosta"
 
@@ -76,18 +73,6 @@ msgstr "Išjungimo meniu"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Išjungti"
-
-msgid "Suspend"
-msgstr "Pristabdyti"
-
-msgid "Restart…"
-msgstr "Perleisti…"
-
-msgid "Power Off…"
-msgstr "Išjungti…"
-
-msgid "Log Out…"
-msgstr "Atsijungti…"
 
 msgid "Volume"
 msgstr "Garsumas"
@@ -294,6 +279,9 @@ msgstr "Nepavyko paleisti „%s“"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "„%s“ neatsiliepia"
@@ -304,7 +292,8 @@ msgstr "Nutildyti"
 msgid "Unmute"
 msgstr "Įjungti garsą"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Pristabdyti"
+
+msgid "_Restart"
+msgstr "Perleisti"
+
+msgid "_Power Off"
+msgstr "Išjungti"
+
+msgid "_Log Out"
+msgstr "Atsijungti"

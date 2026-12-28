@@ -720,11 +720,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Процеси"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Пошук"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Освіжити"
 
@@ -732,7 +732,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Залежності"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Властивості"
 

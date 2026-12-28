@@ -395,15 +395,15 @@ msgid "Paste"
 msgstr "Whakapiri"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
+msgid "Zoom In"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
+msgid "Zoom Out"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
+msgid "Reset Zoom"
 msgstr ""
 
 msgctxt "shortcut window"

@@ -94,10 +94,10 @@ msgid "Try a different search"
 msgstr ""
 
 msgid "_Stop"
-msgstr ""
+msgstr "Apturēt"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "Iesnaudināt"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -115,7 +115,7 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "Dzēst"
 
 msgid "Stopwatch Menu"
 msgstr ""
@@ -218,7 +218,7 @@ msgid "New Timer"
 msgstr "Jauns taimeris"
 
 msgid "_Start"
-msgstr ""
+msgstr "Sākt"
 
 msgid "Clocks"
 msgstr "Pulksteņi"
@@ -730,7 +730,7 @@ msgid "The sound could not be played"
 msgstr ""
 
 msgid "_Pause"
-msgstr ""
+msgstr "Pauzēt"
 
 msgid "_Lap"
 msgstr ""
@@ -761,6 +761,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -880,32 +886,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Pasaules pulksteņi"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Pievienot pasaules pulksteni"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Signāls"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Pievienot signālu"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Hronometrs"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Atstatīt"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "Pauzēt"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -914,10 +900,6 @@ msgstr "Taimeris"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Pauzēt visus"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Jauns taimeris"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

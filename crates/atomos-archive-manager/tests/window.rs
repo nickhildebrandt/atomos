@@ -798,10 +798,7 @@ fn shortcuts() {
                     .iter()
                     .map(ToString::to_string)
                     .collect::<Vec<_>>(),
-                row.keys
-                    .iter()
-                    .map(|key| (*key).to_owned())
-                    .collect::<Vec<_>>(),
+                atomos_desktop_kit::shortcuts::accelerators(row.keys),
                 "{action}"
             );
         }
@@ -809,8 +806,8 @@ fn shortcuts() {
             .keys
             .first()
             .unwrap_or_else(|| panic!("a row without keys"));
-        let (key, modifiers) =
-            gtk::accelerator_parse(*first).unwrap_or_else(|| panic!("{first} is no accelerator"));
+        let (key, modifiers) = gtk::accelerator_parse(first.to_string())
+            .unwrap_or_else(|| panic!("{first} is no accelerator"));
         let label = gtk::accelerator_get_label(key, modifiers);
         assert!(
             tree.contains(&label.escape_default().to_string()),

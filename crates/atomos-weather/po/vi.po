@@ -625,6 +625,14 @@ msgstr "Weather;Forecast;Thời tiết;thoi tiet;Dự báo;du bao;"
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr "Dữ liệu thời tiết từ MET Norway (Viện Khí tượng Na Uy), theo giấy phép <a href=\"%s\">Creative Commons Attribution 4.0 International</a>."
 
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Làm mới"
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Tìm kiếm"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr "Dịch vụ dự báo không chạy, nên không thể hiển thị dự báo nào"

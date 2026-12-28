@@ -171,8 +171,8 @@ msgstr "_Skan"
 msgid "Main Menu"
 msgstr "Əsas menyu"
 
-msgid "Export"
-msgstr "İxrac"
+msgid "Save As"
+msgstr "Fərqli saxla"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -550,9 +550,6 @@ msgstr "Tək səhifə skan elə"
 msgid "Scan Multiple Pages"
 msgstr "Birdən çox səhifə skan elə"
 
-msgid "Save As"
-msgstr "Fərqli saxla"
-
 msgid "_Save"
 msgstr "_Saxla"
 
@@ -574,8 +571,11 @@ msgstr "Sənəd saxlanıldı"
 msgid "Save current document?"
 msgstr "Hazırki sənəd saxlanılsın?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Əgər yadda saxlamasanız, dəyişikliklər birdəfəlik itəcək."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Çıxmadan öncə sənəd saxlanılsın?"
@@ -590,7 +590,7 @@ msgstr "\"%s\" adlı fayl artıq mövcuddur. Onu əvəzləmək istəyirsiniz?"
 msgid "_Replace"
 msgstr "_Əvəz et"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "Saxlamadan _çıx"
 
 msgid "_Cancel"
@@ -629,16 +629,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Səhifələri yenidən sırala"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Tərəfləri birləşdir"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Tərəfləri birləşdir (tərsinə)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Tək səhifələri başı aşağı çevir."
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Cüt səhifələri başı aşağı çevir."
 
 msgid "Reverse"
@@ -688,7 +688,7 @@ msgid "Scan a Single Page"
 msgstr "Tək səhifə skan elə"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Sənəd lentindən bütün səhifələri skan edin"
 
 msgctxt "shortcut window"
@@ -720,12 +720,8 @@ msgid "Delete Page"
 msgstr "Səhifəni sil"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Yeni sənədə başla"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Skan olunmuş sənədi saxla"
+msgid "Save As"
+msgstr "Fərqli saxla"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

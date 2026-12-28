@@ -207,7 +207,7 @@ fn new_tab() {
 }
 
 /// A tab closed with Ctrl+W's action, and the tab menu's Close and Close
-/// Other Tabs, each kept: Restore Closed Tab opens the newest first, at
+/// Other Tabs, each kept: Reopen Closed Tab opens the newest first, at
 /// its place with its history, beside the tab shown; offered while one
 /// is kept.
 fn restored() {

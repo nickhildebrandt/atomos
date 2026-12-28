@@ -169,8 +169,8 @@ msgstr "_Скенирај"
 msgid "Main Menu"
 msgstr "Главни мени"
 
-msgid "Export"
-msgstr "Извези"
+msgid "Save As"
+msgstr "Сачувај као"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -565,9 +565,6 @@ msgstr "Скенирај једну страницу"
 msgid "Scan Multiple Pages"
 msgstr "Скенирање више страница"
 
-msgid "Save As"
-msgstr "Сачувај као"
-
 msgid "_Save"
 msgstr "_Сачувај"
 
@@ -589,8 +586,11 @@ msgstr "Документ је сачуван"
 msgid "Save current document?"
 msgstr "Сачувати тренутни документ?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Ако не сачувате, измене ће бити трајно изгубљене."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Да сачувам документ пре него што изађем?"
@@ -605,7 +605,7 @@ msgstr "Датотека са називом „%s“ већ постоји.  Д
 msgid "_Replace"
 msgstr "_Замени"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Изађи без чувања"
 
 msgid "_Cancel"
@@ -644,16 +644,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Промена распореда страница"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Комбинуј странице"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Комбинуј странице (уназад)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Изврни непарне странице наглавачке"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Изврни парне странице наглавачке"
 
 msgid "Reverse"
@@ -703,7 +703,7 @@ msgid "Scan a Single Page"
 msgstr "Скенирај једну страницу"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Скенирај све странице из увлачивача папира"
 
 msgctxt "shortcut window"
@@ -735,12 +735,8 @@ msgid "Delete Page"
 msgstr "Обриши страницу"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Започни нови документ"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Сачувај скенирани документ"
+msgid "Save As"
+msgstr "Сачувај као"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

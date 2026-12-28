@@ -334,12 +334,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "Отвори документ"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Прави нови документ (Ctrl+N) или отвара постојећи (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Нова празна датотека"
-
 msgid "_New Window"
 msgstr "_Нови прозор"
 
@@ -594,6 +588,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "Не могу да покренем „%s“"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Одбацити измене у документу „%s“?"
@@ -614,9 +612,6 @@ msgstr "Нисам успео да сачувам документ"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Датотека: %s"
-
-msgid "Fullscreen"
-msgstr "Преко целог екрана"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -744,8 +739,8 @@ msgstr "Несачуване измене документа „%s“ се не 
 msgid "There are unsaved documents"
 msgstr "Имате несачуваних докумената"
 
-msgid "This action cannot be undone"
-msgstr "Нећете моћи да опозовете ову радњу"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -757,9 +752,6 @@ msgstr "Уклони пратеће празнине"
 
 msgid "Unix/Linux (LF)"
 msgstr "Уникс/Линукс (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "Несачуване измене биће трајно изгубљене."
 
 msgid "View and edit text files"
 msgstr "Погледајте и уређујте текстуалне датотеке"
@@ -813,16 +805,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "„%s“ није могао бити самостално сачуван, а самостално чување се наставља када га сачувате ручно: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Отвори нови документ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "Потражи фасциклу за отварање"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Копирај све у оставу"
 
 msgctxt "shortcut window"
@@ -830,35 +817,31 @@ msgid "Copy and Paste"
 msgstr "Копирај и убаци"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Копирај изабрани текст у оставу"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Исеци изабрани текст у оставу"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Смањи број на показивачу"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Обриши од показивача од краја пасуса"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Обриши од показивача од почетка пасуса"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Обриши од показивача до краја речи"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Обриши од показивача до почетка речи"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Обриши тренутни ред"
 
 msgctxt "shortcut window"
@@ -869,9 +852,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Документи"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "Удвостручи тренутне или изабране редове"
 
 msgctxt "shortcut window"
@@ -879,64 +861,59 @@ msgid "Editing"
 msgstr "Уређивање"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Пронађи документ по називу"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Нађи и замени"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "Преко целог екрана"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Иди на ред"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Повећај број на показивачу"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Убаци емотивка у документ"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Помери тренутну или изабране редове надоле"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Помери тренутну или изабране редове нагоре"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Премести у нови прозор"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Помери на почетак документа"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Помери на крај документа"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Помери на крај наредног пасуса"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Премести у следећи језичак"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Премести у претходни језичак"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Помери на почетак наредног пасуса"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "Пређи на језичак по његовом броју"
 
 msgctxt "shortcut window"
@@ -944,20 +921,32 @@ msgid "Movements"
 msgstr "Кретања"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Нови документ"
+msgid "New Tab"
+msgstr "Нови језичак"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Нови прозор"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "Отвара подешавања својства документа"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Убаци текст из оставе"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "Отвори фасциклу"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
@@ -965,24 +954,28 @@ msgid "Print"
 msgstr "Штампајте"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Понови претходну наредбу"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Помери иза следећег језичка"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Помери испред претходног језичка"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Враћање увеличавања"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Обнови претходно затворени језичак"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -993,49 +986,44 @@ msgid "Save As"
 msgstr "Сачувај као"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Претражи и замени унутар документа"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Претражи унутар документа"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Изабери све"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Изабери тренутни ред"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Одабири"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "Прикажи или сакриј окно фасцикле"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Укључи преписивање"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "Омогући прелом текста"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Промени стање видљивости знака куцања"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Опозови и понови"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Опозови претходну наредбу"
 
 msgctxt "shortcut window"
 msgid "Windows"

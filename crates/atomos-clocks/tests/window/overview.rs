@@ -598,7 +598,7 @@ fn alarm_coloured() {
 
 /// With a dialog over the lists, Select All (Ctrl+A) and Delete are the
 /// dialog's keys, not the lists': nothing behind it is selected or
-/// deleted. While a face selects, "+" (Ctrl+N) opens no dialog.
+/// deleted. While a face selects, "+" opens no dialog.
 fn dialog_over_lists() {
     let window = filled(Panel::Alarm);
     let before = listed_rows(&window, Panel::Alarm).len();

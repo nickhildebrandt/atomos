@@ -229,7 +229,7 @@ msgid "_Date &amp; Time"
 msgstr ""
 
 msgid "_Users"
-msgstr ""
+msgstr "Usuarios"
 
 msgid "_About"
 msgstr ""
@@ -309,7 +309,7 @@ msgid "Fad_e"
 msgstr ""
 
 msgid "_Subwoofer"
-msgstr ""
+msgstr "Subwoofer"
 
 msgid "Balance"
 msgstr ""
@@ -493,7 +493,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Alcorces de teclau"
 
 msgid "_Help"
 msgstr "_Aduya"
@@ -623,15 +623,19 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "Buscar"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgid "Cancel Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Buscar"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

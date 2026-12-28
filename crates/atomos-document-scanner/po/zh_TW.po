@@ -164,8 +164,8 @@ msgstr "掃描(_S)"
 msgid "Main Menu"
 msgstr "主選單"
 
-msgid "Export"
-msgstr "匯出"
+msgid "Save As"
+msgstr "另存為"
 
 msgid "Scanner"
 msgstr ""
@@ -485,9 +485,6 @@ msgstr "掃描單一頁面"
 msgid "Scan Multiple Pages"
 msgstr "掃描多個頁面"
 
-msgid "Save As"
-msgstr "另存為"
-
 msgid "_Save"
 msgstr "儲存(_S)"
 
@@ -509,8 +506,11 @@ msgstr ""
 msgid "Save current document?"
 msgstr "是否儲存目前文件？"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "如果您不儲存，所做變更將會永遠失去。"
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "在結束前要儲存文件嗎？"
@@ -525,7 +525,7 @@ msgstr "「%s」檔名已經存在。您是否希望取代該檔案？"
 msgid "_Replace"
 msgstr "取代(_R)"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "直接退出而不儲存(_Q)"
 
 msgid "_Cancel"
@@ -563,16 +563,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "重新排列頁面"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "合併邊緣"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "合併邊緣 (相反次序)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "將奇數頁面倒置"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "將偶數頁面倒置"
 
 msgid "Reverse"
@@ -610,10 +610,10 @@ msgstr "文件管理"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "掃描單一頁面"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -645,12 +645,8 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr ""
+msgid "Save As"
+msgstr "另存為"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

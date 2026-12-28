@@ -171,8 +171,8 @@ msgstr "_Skenuoti"
 msgid "Main Menu"
 msgstr "Pagrindinis meniu"
 
-msgid "Export"
-msgstr "Eksportuoti"
+msgid "Save As"
+msgstr "Įrašyti taip"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -560,9 +560,6 @@ msgstr "Skenuoti vieną puslapį"
 msgid "Scan Multiple Pages"
 msgstr "Skenuoti daugelį puslapių"
 
-msgid "Save As"
-msgstr "Įrašyti taip"
-
 msgid "_Save"
 msgstr "Į_rašyti"
 
@@ -584,8 +581,11 @@ msgstr "Dokumentas įrašytas"
 msgid "Save current document?"
 msgstr "Įrašyti šį dokumentą?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Jeigu neįrašysite, pakeitimai bus negrįžtamai prarasti."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Įrašyti dokumentą prieš baigiant programos darbą?"
@@ -600,7 +600,7 @@ msgstr "Failas pavadinimu „%s“ jau yra.  Ar norite jį perrašyti?"
 msgid "_Replace"
 msgstr "Per_rašyti"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "Iš_eiti neįrašant"
 
 msgid "_Cancel"
@@ -639,16 +639,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Pakeisti puslapių tvarką"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Suskirstyti puses"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Suskirstyti puses (atvirkščiai)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Apversti nelyginius puslapius aukštyn kojomis"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Apversti lyginius puslapius aukštyn kojomis"
 
 msgid "Reverse"
@@ -698,7 +698,7 @@ msgid "Scan a Single Page"
 msgstr "Skenuoti vieną puslapį"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Skenuoti visus puslapius iš dokumento dėklo"
 
 msgctxt "shortcut window"
@@ -730,12 +730,8 @@ msgid "Delete Page"
 msgstr "Ištrinti puslapį"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Pradėti naują dokumentą"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Įrašyti nuskenuotą dokumentą"
+msgid "Save As"
+msgstr "Įrašyti taip"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

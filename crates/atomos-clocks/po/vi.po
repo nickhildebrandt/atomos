@@ -94,10 +94,10 @@ msgid "Try a different search"
 msgstr ""
 
 msgid "_Stop"
-msgstr ""
+msgstr "Dừng"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "Ngủ thêm"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -115,7 +115,7 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "Xóa"
 
 msgid "Stopwatch Menu"
 msgstr ""
@@ -218,7 +218,7 @@ msgid "New Timer"
 msgstr "Thêm đồng hồ đếm ngược"
 
 msgid "_Start"
-msgstr ""
+msgstr "Bắt đầu"
 
 msgid "Clocks"
 msgstr "Đồng hồ"
@@ -254,7 +254,7 @@ msgid "No World Clocks"
 msgstr ""
 
 msgid "_Add World Clock"
-msgstr ""
+msgstr "Thêm đồng hồ thế giới"
 
 msgid "Sunrise"
 msgstr "Bình minh"
@@ -710,7 +710,7 @@ msgid "The sound could not be played"
 msgstr ""
 
 msgid "_Pause"
-msgstr ""
+msgstr "Tạm dừng"
 
 msgid "_Lap"
 msgstr ""
@@ -719,7 +719,7 @@ msgid "R_esume"
 msgstr ""
 
 msgid "St_art"
-msgstr ""
+msgstr "Bắt đầu"
 
 msgid "_Clear"
 msgstr ""
@@ -739,6 +739,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -848,32 +854,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Đồng hồ thế giới"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Báo thức"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Đồng hồ bấm giờ"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Đặt lại"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "Tạm dừng"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -882,10 +868,6 @@ msgstr "Đồng hồ đếm ngược"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Thêm đồng hồ đếm ngược"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

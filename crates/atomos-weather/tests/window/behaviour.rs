@@ -578,10 +578,7 @@ fn shortcuts_dialog() {
                     .iter()
                     .map(ToString::to_string)
                     .collect::<Vec<_>>(),
-                row.keys
-                    .iter()
-                    .map(|key| (*key).to_owned())
-                    .collect::<Vec<_>>(),
+                atomos_desktop_kit::shortcuts::accelerators(row.keys),
                 "{action}"
             );
         }

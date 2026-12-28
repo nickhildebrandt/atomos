@@ -237,10 +237,10 @@ msgid "_Date &amp; Time"
 msgstr ""
 
 msgid "_Users"
-msgstr ""
+msgstr "Cleachdaichean"
 
 msgid "_About"
-msgstr ""
+msgstr "Mu dhèidhinn"
 
 msgid "Software Information"
 msgstr ""
@@ -318,7 +318,7 @@ msgid "Fad_e"
 msgstr ""
 
 msgid "_Subwoofer"
-msgstr ""
+msgstr "Subwoofer"
 
 #, fuzzy
 msgid "Balance"
@@ -505,7 +505,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Ath-ghoiridean a’ mheur-chlàir"
 
 msgid "_Help"
 msgstr ""
@@ -644,15 +644,19 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "Lorg"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgid "Cancel Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Lorg"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

@@ -94,10 +94,10 @@ msgid "Try a different search"
 msgstr ""
 
 msgid "_Stop"
-msgstr ""
+msgstr "Stad"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "Dèan dùsal"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -115,7 +115,7 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "Sguab às"
 
 msgid "Stopwatch Menu"
 msgstr ""
@@ -218,7 +218,7 @@ msgid "New Timer"
 msgstr ""
 
 msgid "_Start"
-msgstr ""
+msgstr "Tòisich"
 
 msgid "Clocks"
 msgstr "Uaireadairean"
@@ -736,7 +736,7 @@ msgid "The sound could not be played"
 msgstr ""
 
 msgid "_Pause"
-msgstr ""
+msgstr "’Na stad"
 
 msgid "_Lap"
 msgstr ""
@@ -745,7 +745,7 @@ msgid "R_esume"
 msgstr ""
 
 msgid "St_art"
-msgstr ""
+msgstr "Tòisich"
 
 msgid "_Clear"
 msgstr ""
@@ -768,6 +768,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -892,32 +898,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Uaireadairean an t-saoghail"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Caismeachd"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Stad-uaireadair"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Ath-shuidhich"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "’Na stad"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -925,10 +911,6 @@ msgstr "Tìmear"
 
 msgctxt "shortcut window"
 msgid "Pause All"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "New Timer"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

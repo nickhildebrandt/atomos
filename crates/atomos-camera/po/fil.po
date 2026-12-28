@@ -34,7 +34,7 @@ msgid "Pictures"
 msgstr ""
 
 msgid "_Picture Format"
-msgstr ""
+msgstr "Format ng larawan"
 
 msgid "Picture _Quality"
 msgstr ""
@@ -485,15 +485,15 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Camera"
-msgstr ""
+msgstr "Kamera"
 
 msgctxt "shortcut window"
 msgid "Picture Mode"
-msgstr ""
+msgstr "Mode Panlarawan"
 
 msgctxt "shortcut window"
 msgid "Recording Mode"
-msgstr ""
+msgstr "Mode Pangrekord"
 
 msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"

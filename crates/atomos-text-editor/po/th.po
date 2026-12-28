@@ -334,12 +334,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "เปิดเอกสาร"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "สร้างเอกสารใหม่ (Ctrl+N) หรือเปิดเอกสารที่มีอยู่แล้ว (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "ไฟล์เปล่าใ_หม่"
-
 msgid "_New Window"
 msgstr "หน้าต่า_งใหม่"
 
@@ -575,6 +569,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "ไม่สามารถเรียกใช้ “%s” ได้"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "ทิ้งการเปลี่ยนแปลงที่ทำกับ “%s” หรือไม่?"
@@ -595,9 +593,6 @@ msgstr "บันทึกเอกสารไม่สำเร็จ"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "ไฟล์: %s"
-
-msgid "Fullscreen"
-msgstr "เต็มจอ"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -725,8 +720,8 @@ msgstr "ไม่สามารถเก็บการเปลี่ยนแ
 msgid "There are unsaved documents"
 msgstr "มีเอกสารที่ยังไม่ได้บันทึก"
 
-msgid "This action cannot be undone"
-msgstr "การกระทำนี้ไม่สามารถเรียกกลับคืนได้"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -738,9 +733,6 @@ msgstr "ตัดช่องว่างท้ายบรรทัด"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "การเปลี่ยนแปลงที่ไม่ได้บันทึกไว้จะสูญหายไปถาวร"
 
 msgid "View and edit text files"
 msgstr "ดูและแก้ไขไฟล์ข้อความ"
@@ -795,16 +787,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "ไม่สามารถบันทึก “%s” โดยอัตโนมัติได้ และจะบันทึกอัตโนมัติอีกครั้งเมื่อบันทึกด้วยตัวเองแล้ว: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "เรียกดูเพื่อเปิดเอกสาร"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "เรียกดูเพื่อเปิดโฟลเดอร์"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "คัดลอกทั้งหมดลงคลิปบอร์ด"
 
 msgctxt "shortcut window"
@@ -812,35 +799,31 @@ msgid "Copy and Paste"
 msgstr "คัดลอกและแปะ"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "คัดลอกข้อความที่เลือกลงคลิปบอร์ด"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "ตัดข้อความที่เลือกลงคลิปบอร์ด"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "ลดค่าเลขตำแหน่งเคอร์เซอร์"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "ลบจากเคอร์เซอร์ถึงท้ายย่อหน้า"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "ลบจากเคอร์เซอร์ถึงต้นย่อหน้า"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "ลบจากเคอร์เซอร์ถึงท้ายคำ"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "ลบจากเคอร์เซอร์ถึงต้นคำ"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "ลบบรรทัดปัจจุบัน"
 
 msgctxt "shortcut window"
@@ -851,9 +834,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "เอกสาร"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "ทำสำเนาบรรทัดปัจจุบันหรือที่เลือก"
 
 msgctxt "shortcut window"
@@ -861,64 +843,59 @@ msgid "Editing"
 msgstr "การแก้ไข"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "หาเอกสารด้วยชื่อ"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "หา/แทนที่"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "เต็มจอ"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "ไปที่บรรทัด"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "เพิ่มค่าเลขตำแหน่งเคอร์เซอร์"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "แทรกอีโมจิลงในเอกสาร"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "ย้ายบรรทัดปัจจุบันหรือที่เลือกลง"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "ย้ายบรรทัดปัจจุบันหรือที่เลือกขึ้น"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "ย้ายเอกสารไปหน้าต่างใหม่"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "ย้ายไปต้นเอกสาร"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "ย้ายไปท้ายเอกสาร"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "ย้ายไปท้ายย่อหน้าถัดไป"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "ย้ายไปแท็บถัดไป"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "ย้ายไปแท็บก่อนหน้า"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "ย้ายไปต้นย่อหน้าที่แล้ว"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "ย้ายไปแท็บตามหมายเลข"
 
 msgctxt "shortcut window"
@@ -926,20 +903,32 @@ msgid "Movements"
 msgstr "การย้าย"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "เอกสารใหม่"
+msgid "New Tab"
+msgstr "แท็บใหม่"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "หน้าต่างใหม่"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "เปิดคุณสมบัติเอกสาร"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "แปะข้อความจากคลิปบอร์ด"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "เปิดโฟลเดอร์"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
@@ -947,24 +936,28 @@ msgid "Print"
 msgstr "พิมพ์"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "ทำซ้ำคำสั่งที่แล้ว"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "จัดลำดับใหม่หลังจากแท็บถัดไป"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "จัดลำดับใหม่ก่อนแท็บที่แล้ว"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "คืนกำลังขยายเดิม"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "เรียกคืนแท็บที่ปิดไปก่อนหน้านี้"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -975,49 +968,44 @@ msgid "Save As"
 msgstr "บันทึกเป็น"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "ค้นหาและแทนที่ภายในเอกสาร"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "ค้นหาภายในเอกสาร"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "เลือกทั้งหมด"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "เลือกบรรทัดปัจจุบัน"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "การเลือก"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "เปิด/ปิดช่องโฟลเดอร์"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "เปิด/ปิดการเขียนทับ"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "เปิด/ปิดการตัดข้อความ"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "เปิด/ปิดการแสดงสัญลักษณ์ระบุตำแหน่งแทรก"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "เรียกคืนและทำซ้ำ"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "เรียกคืนคำสั่งที่แล้ว"
 
 msgctxt "shortcut window"
 msgid "Windows"

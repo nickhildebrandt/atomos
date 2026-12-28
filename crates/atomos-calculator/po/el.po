@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Τετράγωνο (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Τετραγωνική Ρίζα [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Τετραγωνική Ρίζα"
 
@@ -129,9 +126,6 @@ msgstr "Παραγοντικό [!]"
 msgid "Factorial"
 msgstr "Παραγοντικό"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Πι [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Πι"
 
@@ -141,8 +135,8 @@ msgstr "Αριθμός του Euler"
 msgid "Imaginary Unit"
 msgstr "Φανταστική Μονάδα"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Παραγοντοποίηση [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2334,29 +2328,25 @@ msgstr "Ενσωματωμένες Λέξεις-Κλειδιά"
 msgid "Defined Variables"
 msgstr "Καθορισμένες Μεταβλητές"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Άνοιγμα Νέου Παραθύρου"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "Άνοιγμα Νέας Καρτέλας"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "Επανάνοιγμα Κλεισμένης Καρτέλας"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "Εναλλαγή στην Επόμενη Καρτέλα"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "Εναλλαγή στην Προηγούμενη Καρτέλα"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2427,14 +2417,6 @@ msgid "Keyboard Entry"
 msgstr "Καταχώριση Πληκτρολογίου"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Τετραγωνική Ρίζα (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Πι (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Μοίρα (°)"
 
@@ -2454,19 +2436,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Εισάγετε Πρόσημο Μείον σε Εκθέτη"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Αντιγραφή"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Επικόλληση"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Αναίρεση"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Επανάληψη"
 

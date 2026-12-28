@@ -545,7 +545,10 @@ fn new_changed() {
         dialog.heading().as_deref(),
         Some(text(messages::SAVE_CURRENT).as_str())
     );
-    assert_eq!(dialog.body(), text(messages::CHANGES_LOST));
+    assert_eq!(
+        dialog.body(),
+        "Unsaved changes are lost. This cannot be undone."
+    );
     assert_eq!(dialog.default_response().as_deref(), Some("save"));
     respond(&window, &text(messages::CANCEL.message()));
     assert_eq!(window.pages().len(), 1);

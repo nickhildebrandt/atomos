@@ -152,7 +152,7 @@ msgid "Stop"
 msgstr "Ndalo"
 
 msgid "S_top"
-msgstr ""
+msgstr "Ndalo"
 
 msgid "Scan Options"
 msgstr ""
@@ -163,7 +163,7 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-msgid "Export"
+msgid "Save As"
 msgstr ""
 
 msgid "Scanner"
@@ -482,9 +482,6 @@ msgstr ""
 msgid "Scan Multiple Pages"
 msgstr ""
 
-msgid "Save As"
-msgstr ""
-
 msgid "_Save"
 msgstr "_Ruaje"
 
@@ -506,7 +503,10 @@ msgstr ""
 msgid "Save current document?"
 msgstr "Ta ruaj dokumentin e tanishëm?"
 
-msgid "If you don’t save, changes will be permanently lost."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
 msgstr ""
 
 msgid "Save document before quitting?"
@@ -522,7 +522,7 @@ msgstr ""
 msgid "_Replace"
 msgstr ""
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr ""
 
 msgid "_Cancel"
@@ -560,16 +560,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr ""
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Kombino anët"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Kombino anët (mbrapsht)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr ""
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr ""
 
 msgid "Reverse"
@@ -610,7 +610,7 @@ msgid "Scan a Single Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -642,11 +642,7 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
+msgid "Save As"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

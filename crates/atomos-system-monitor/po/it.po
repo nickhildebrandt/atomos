@@ -667,11 +667,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Processi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Cerca"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Aggiorna"
 
@@ -679,7 +679,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Dipendenze"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Proprietà"
 

@@ -404,16 +404,16 @@ msgid "Paste"
 msgstr "Zalijepi"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Uvećaj tekst"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Smanji tekst"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Izvorna veličina"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

@@ -142,7 +142,7 @@ msgstr "記憶對映(_M)"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "開啟檔案"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "資源"
 
 msgid "_Processes"
-msgstr ""
+msgstr "程序"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "檔案系統"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -423,7 +423,7 @@ msgid "Quit"
 msgstr "結束"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "偏好設定"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -656,13 +656,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "程序"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -670,17 +670,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "記憶對映"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "開啟檔案"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

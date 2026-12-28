@@ -226,7 +226,7 @@ msgid "Open in File Manager"
 msgstr "फाइल प्रबंधक में खोलें"
 
 msgid "_Document Type"
-msgstr ""
+msgstr "दस्तावेज़ का प्रकार"
 
 msgid "Change Document Type"
 msgstr ""
@@ -315,17 +315,11 @@ msgstr ""
 msgid "Open a Document"
 msgstr ""
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr ""
-
 msgid "_New Window"
 msgstr "नई विंडो (_N)"
 
 msgid "New _Tab"
-msgstr ""
+msgstr "नया टैब"
 
 msgid "_Discard Changes"
 msgstr ""
@@ -531,6 +525,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "“%s” में परिवर्तन त्यागें?"
@@ -551,9 +549,6 @@ msgstr "दस्तावेज़ सहेजने में विफल"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "फाइल: %s"
-
-msgid "Fullscreen"
-msgstr ""
 
 msgid "Highlight Anyway"
 msgstr ""
@@ -665,7 +660,7 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "सहेजे न गए दस्तावेज़ हैं"
 
-msgid "This action cannot be undone"
+msgid "This cannot be undone."
 msgstr ""
 
 msgid "Today"
@@ -676,9 +671,6 @@ msgstr ""
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "सहेजे न गए परिवर्तन स्थायी रूप से खो जाएंगे।"
 
 msgid "View and edit text files"
 msgstr "पाठ फाइलें देखें और संपादित करें"
@@ -729,15 +721,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "दस्तावेज़ खोलने के लिए ब्राउज़ करें"
-
-msgctxt "shortcut window"
-msgid "Browse to open folder"
+msgid "Copy"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "सभी को क्लिपबोर्ड पर कॉपी करें"
 
 msgctxt "shortcut window"
@@ -745,35 +733,31 @@ msgid "Copy and Paste"
 msgstr "कॉपी और पेस्ट"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "चयनित पाठ को क्लिपबोर्ड पर कॉपी करें"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "चयनित पाठ को क्लिपबोर्ड पर काटें"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "कर्सर पर संख्या घटायें"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "कर्सर से पैराग्राफ के अंत तक मिटाएं"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "कर्सर से पैराग्राफ प्रारंभ तक मिटाएं"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "कर्सर से शब्द के अंत तक मिटाएं"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "कर्सर से शब्द प्रारंभ तक मिटाएं"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "वर्तमान पंक्ति मिटाएं"
 
 msgctxt "shortcut window"
@@ -785,7 +769,7 @@ msgid "Documents"
 msgstr "दस्तावेज़"
 
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -793,63 +777,59 @@ msgid "Editing"
 msgstr "संपादन"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "नाम से दस्तावेज़ खोजें"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "खोजें/बदलें"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
-msgstr "पंक्ति पर जायें"
+msgid "Fullscreen"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Go to Line"
+msgstr "पंक्ति पर जाएं"
+
+msgctxt "shortcut window"
+msgid "Increment Number at Cursor"
 msgstr "कर्सर पर संख्या बढ़ायें"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "दस्तावेज़ में इमोजी सम्मिलित करें"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "वर्तमान या चयनित पंक्तियों को नीचे ले जाएं"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "वर्तमान या चयनित पंक्तियों को ऊपर ले जाएं"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "दस्तावेज़ को नई विंडो पर ले जाएं"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "दस्तावेज़ के प्रारंभ में जाएं"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "दस्तावेज़ के अंत में जाएं"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "अगले पैराग्राफ के अंत में जाएं"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "अगले टैब पर जाएं"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "पिछले टैब पर जाएं"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "पिछले पैराग्राफ की शुरुआत में जाएं"
 
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -857,44 +837,60 @@ msgid "Movements"
 msgstr "हलचल"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "नया दस्तावेज़"
+msgid "New Tab"
+msgstr "नया टैब"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "नई विंडो"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "क्लिपबोर्ड से पाठ पेस्ट करें"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "पिछला कमांड पुनः करें"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "अगले टैब के बाद पुनः क्रमित करें"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "पिछले टैब से पहले पुनः व्यवस्थित करें"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "ज़ूम रीसेट"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "पहले से बंद टैब को पुनर्स्थापित करें"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -905,48 +901,44 @@ msgid "Save As"
 msgstr "ऐसे सहेजें"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "दस्तावेज़ के भीतर खोजें और बदलें"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "दस्तावेज़ में खोजें"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "सभी चुनें"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "वर्तमान पंक्ति का चयन करें"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "चयन"
 
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "अधिलेखित टॉगल करें"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "सम्मिलन कैरेट की दृश्यता टॉगल करें"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "पूर्ववत और पुनः करें"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "पिछली कमांड को पूर्ववत करें"
 
 msgctxt "shortcut window"
 msgid "Windows"

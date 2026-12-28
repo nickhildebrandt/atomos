@@ -167,8 +167,8 @@ msgstr "スキャン(_S)"
 msgid "Main Menu"
 msgstr "メインメニュー"
 
-msgid "Export"
-msgstr "エクスポート"
+msgid "Save As"
+msgstr "名前を付けて保存"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -561,9 +561,6 @@ msgstr "1 ページをスキャン"
 msgid "Scan Multiple Pages"
 msgstr "複数ページをスキャン"
 
-msgid "Save As"
-msgstr "名前を付けて保存"
-
 msgid "_Save"
 msgstr "保存(_S)"
 
@@ -585,8 +582,11 @@ msgstr "ドキュメントを保存しました"
 msgid "Save current document?"
 msgstr "現在のドキュメントを保存しますか?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "保存しない場合、変更内容は完全に失われます。"
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "終了する前にドキュメントを保存しますか?"
@@ -601,7 +601,7 @@ msgstr "“%s”はすでに存在します。上書きしますか?"
 msgid "_Replace"
 msgstr "上書き(_R)"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "保存せずに終了(_Q)"
 
 msgid "_Cancel"
@@ -640,16 +640,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "ページを再整列"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "面を結合"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "面を結合 (逆順)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "奇数ページを上下反転"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "偶数ページを上下反転"
 
 msgid "Reverse"
@@ -699,7 +699,7 @@ msgid "Scan a Single Page"
 msgstr "1 ページをスキャン"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "ドキュメントフィーダーからすべてのページをスキャンする"
 
 msgctxt "shortcut window"
@@ -731,12 +731,8 @@ msgid "Delete Page"
 msgstr "ページを削除する"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "新しいドキュメントをスキャンする"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "スキャンしたドキュメントを保存する"
+msgid "Save As"
+msgstr "名前を付けて保存"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

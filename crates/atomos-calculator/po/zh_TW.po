@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "平方 (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "平方根 [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "平方根"
 
@@ -126,9 +123,6 @@ msgstr "階乘 [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "圓周率 [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -138,8 +132,8 @@ msgstr "歐拉數"
 msgid "Imaginary Unit"
 msgstr "虛數單位"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "因數分解 [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2239,24 +2233,24 @@ msgstr "內建關鍵字"
 msgid "Defined Variables"
 msgstr "定義的變數"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "開啟新視窗"
-
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2320,14 +2314,6 @@ msgid "Keyboard Entry"
 msgstr "鍵盤項目"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "平方根 (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "圓周率(π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "度 (°)"
 
@@ -2347,19 +2333,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "輸入上標減號"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "複製"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "貼上"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "還原"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "重做"
 

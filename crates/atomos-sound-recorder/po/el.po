@@ -88,8 +88,8 @@ msgstr ""
 msgid "Rename"
 msgstr "Μετονομασία"
 
-msgid "Delete"
-msgstr "Διαγραφή"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Αναζήτηση 10δ προς τα πίσω"
@@ -103,8 +103,8 @@ msgstr "Παύση"
 msgid "Seek 10s Forward"
 msgstr "Αναζήτηση 10δ προς τα εμπρός"
 
-msgid "Export"
-msgstr "Εισαγωγή"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -347,9 +347,9 @@ msgstr "Εγγραφή ήχου μέσα από το μικρόφωνο και �
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "«%s» διαγράφηκε"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Aναίρεση"
@@ -364,11 +364,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Εξαγωγή εγγραφής"
-
-msgid "_Export"
-msgstr "_Εξαγωγή"
+msgid "_Save"
+msgstr "Αποθήκευση"
 
 msgid "The recording failed"
 msgstr ""
@@ -399,11 +396,11 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Record"
-msgstr ""
+msgstr "Ηχογράφηση"
 
 msgctxt "shortcut window"
 msgid "Stop Recording"
-msgstr ""
+msgstr "Διακοπή εγγραφής"
 
 msgctxt "shortcut window"
 msgid "Play / Pause / Resume"
@@ -411,7 +408,7 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Delete"
-msgstr ""
+msgstr "Διαγραφή"
 
 msgctxt "shortcut window"
 msgid "Recording"
@@ -427,10 +424,10 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Rename"
-msgstr ""
+msgstr "Μετονομασία"
 
 msgctxt "shortcut window"
-msgid "Export"
+msgid "Save As"
 msgstr ""
 
 msgctxt "shortcut window"

@@ -168,8 +168,8 @@ msgstr "E_scanear"
 msgid "Main Menu"
 msgstr "Menú principal"
 
-msgid "Export"
-msgstr "Exportar"
+msgid "Save As"
+msgstr "Guardar como"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -573,9 +573,6 @@ msgstr "Escanear una sola página"
 msgid "Scan Multiple Pages"
 msgstr "Escanear varias páginas"
 
-msgid "Save As"
-msgstr "Guardar como"
-
 msgid "_Save"
 msgstr "_Guardar"
 
@@ -597,8 +594,11 @@ msgstr "Documento guardado"
 msgid "Save current document?"
 msgstr "¿Guardar el documento actual?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Los cambios se perderán permanentemente si no los guarda."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "¿Guardar el documento antes de salir?"
@@ -613,7 +613,7 @@ msgstr "Ya existe un archivo llamado «%s». ¿Quiere reemplazarlo?"
 msgid "_Replace"
 msgstr "_Reemplazar"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Salir sin guardar"
 
 msgid "_Cancel"
@@ -652,16 +652,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Reordenar las páginas"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Combinar lados"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Combinar lados (invertido)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Voltear las páginas impares"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Voltear las páginas pares"
 
 msgid "Reverse"
@@ -711,7 +711,7 @@ msgid "Scan a Single Page"
 msgstr "Escanear una sola página"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Escanear todas las páginas desde el alimentador de documentos"
 
 msgctxt "shortcut window"
@@ -743,12 +743,8 @@ msgid "Delete Page"
 msgstr "Eliminar página"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Iniciar un documento nuevo"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Guardar documento escaneado"
+msgid "Save As"
+msgstr "Guardar como"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

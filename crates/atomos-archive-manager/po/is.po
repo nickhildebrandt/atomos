@@ -404,6 +404,9 @@ msgstr "Bæti skránum við \"%s\""
 msgid "Deleting the files from “%s”"
 msgstr "Eyði skrám úr \"%s\""
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Endurnefni skrárnar í \"%s\""
@@ -426,8 +429,8 @@ msgstr "Sæki skráalista"
 msgid "Extraction completed successfully"
 msgstr "Afþjöppun er lokið"
 
-msgid "_Show the Files"
-msgstr "_Sýna skrárnar"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -694,51 +697,47 @@ msgid "Archive"
 msgstr "Safnskrá"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Búa til nýja safnskrá"
-
-msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Opna safnskrá"
-
-msgctxt "shortcut window"
-msgid "Extract files from the archive"
+msgid "Open"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Extract"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Vista með öðru heiti"
+msgid "Add Files to the Archive"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Skoða eiginleika safnskrár"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Endurnefna skrá eða möppu í safnskrá"
+msgid "Properties"
+msgstr "Eiginleikar"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Endurnefna"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Skoða"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Birta greinasýn á möppur á hliðarspjaldi"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Skoða innihald safnskrár sem skráalista"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Skoða innihald safnskrár sem möppugreinar"
 
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
+msgid "Show Hidden Files"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -746,12 +745,22 @@ msgid "Refresh"
 msgstr "Endurlesa"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
+msgid "Enter Location"
 msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr ""
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr ""
 
@@ -760,19 +769,19 @@ msgid "Common"
 msgstr "Almennt"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "Finna"
+msgid "Search"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Velja allt"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Afvelja allt"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Eyða skrám eða möppum úr safnskrá"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

@@ -168,8 +168,8 @@ msgstr "_Σάρωση"
 msgid "Main Menu"
 msgstr "Κυρίως μενού"
 
-msgid "Export"
-msgstr "Εξαγωγή"
+msgid "Save As"
+msgstr "Αποθήκευση ως"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -566,9 +566,6 @@ msgstr "Σάρωση μίας μεμονωμένης σελίδας"
 msgid "Scan Multiple Pages"
 msgstr "Σάρωση πολλαπλών σελίδων"
 
-msgid "Save As"
-msgstr "Αποθήκευση ως"
-
 msgid "_Save"
 msgstr "Απο_θήκευση"
 
@@ -590,8 +587,11 @@ msgstr "Το έγγραφο αποθηκεύτηκε"
 msgid "Save current document?"
 msgstr "Αποθήκευση του τρέχοντος εγγράφου;"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Αν δεν αποθηκεύσετε, οι αλλαγές θα χαθούν μόνιμα."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Αποθήκευση του εγγράφου πριν την έξοδο;"
@@ -606,7 +606,7 @@ msgstr "Υπάρχει ήδη αρχείο με το όνομα «%s». Θέλε
 msgid "_Replace"
 msgstr "_Αντικατάσταση"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "Έ_ξοδος χωρίς αποθήκευση"
 
 msgid "_Cancel"
@@ -645,16 +645,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Επαναδιάταξη σελίδων"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Συνδυασμός πλευρών"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Συνδυασμός πλευρών (αντιστροφή)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Γυρίστε τις μονές σελίδες ανάποδα"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Γυρίστε τις ζυγές σελίδες ανάποδα"
 
 msgid "Reverse"
@@ -704,7 +704,7 @@ msgid "Scan a Single Page"
 msgstr "Σάρωση μίας σελίδας"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Σάρωση όλων των σελίδων από την τροφοδοσία εγγράφων"
 
 msgctxt "shortcut window"
@@ -736,12 +736,8 @@ msgid "Delete Page"
 msgstr "Διαγραφή σελίδας"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Δημιουργία νέου εγγράφου"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Αποθήκευση σαρωμένου εγγράφου"
+msgid "Save As"
+msgstr "Αποθήκευση ως"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

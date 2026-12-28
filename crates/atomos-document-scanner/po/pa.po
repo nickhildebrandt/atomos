@@ -164,8 +164,8 @@ msgstr "ਸਕੈਨ(_S)"
 msgid "Main Menu"
 msgstr "ਮੁੱਖ ਮੇਨੂ"
 
-msgid "Export"
-msgstr "ਐਕਸਪੋਰਟ"
+msgid "Save As"
+msgstr "…ਵਜੋਂ ਸੰਭਾਲੋ"
 
 msgid "Scanner"
 msgstr ""
@@ -482,9 +482,6 @@ msgstr "ਇਕੱਲੇ ਸਫ਼ੇ ਨੂੰ ਸਕੈਨ ਕਰੋ"
 msgid "Scan Multiple Pages"
 msgstr "ਕਈ ਸਫ਼ਿਆਂ ਨੂੰ ਸਕੈਨ ਕਰੋ"
 
-msgid "Save As"
-msgstr "…ਵਜੋਂ ਸੰਭਾਲੋ"
-
 msgid "_Save"
 msgstr "ਸੰਭਾਲੋ(_S)"
 
@@ -506,8 +503,11 @@ msgstr ""
 msgid "Save current document?"
 msgstr "ਮੌਜੂਦਾ ਡੌਕੂਮੈਂਟ ਸੰਭਾਲਣਾ ਹੈ?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "ਜੇ ਤੁਸੀਂ ਨਾ ਸੰਭਾਲਿਆ ਤਾਂ ਸਭ ਬਦਲਾਅ ਪੱਕੇ ਤੌਰ 'ਤੇ ਖਤਮ ਹੋ ਜਾਣਗੇ।"
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "ਕੀ ਬੰਦ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਦਸਤਾਵੇਜ਼ ਨੂੰ ਸੰਭਾਲਣਾ ਹੈ?"
@@ -522,7 +522,7 @@ msgstr "ਇੱਕ ਫਾਇਲ ਨਾਂ “%s” ਪਹਿਲਾਂ ਹੀ ਮ�
 msgid "_Replace"
 msgstr "ਬਦਲੋ(_R)"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "ਬਿਨਾਂ ਸੰਭਾਲੇ ਬੰਦ ਕਰਨਾ ਹੈ(_Q)"
 
 msgid "_Cancel"
@@ -560,16 +560,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "ਸਫ਼ਿਆਂ ਦੀ ਲੜੀ ਬਦਲੋ"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "ਪਾਸਿਓ ਨੂੰ ਜੋੜੋ"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "ਪਾਸਿਓ ਨੂੰ ਜੋੜੋ (ਉਲਟ)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "ਟਾਂਕ ਸਫ਼ਿਆਂ ਨੂੰ ਉੱਤੇ ਤੋਂ ਹੇਠਾਂ ਵੱਲ ਪਲਟੋ"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "ਜਿਸਟ ਸਫ਼ਿਆਂ ਨੂੰ ਉੱਤੇ ਤੋਂ ਹੇਠਾਂ ਵੱਲ ਪਲਟੋ"
 
 msgid "Reverse"
@@ -607,10 +607,10 @@ msgstr "ਡੌਕੂਮੈਂਟ ਪਰਬੰਧ"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "ਇਕੱਲੇ ਸਫ਼ੇ ਨੂੰ ਸਕੈਨ ਕਰੋ"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -642,12 +642,8 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr ""
+msgid "Save As"
+msgstr "…ਵਜੋਂ ਸੰਭਾਲੋ"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

@@ -138,7 +138,7 @@ impl ObjectSubclass for Window {
         // name (upstream's `add_binding_action`).
         for (key, page) in keys::FACES {
             let shortcut = gtk::Shortcut::with_arguments(
-                gtk::ShortcutTrigger::parse_string(key),
+                gtk::ShortcutTrigger::parse_string(&key.to_string()),
                 Some(gtk::NamedAction::new("win.set-page")),
                 &page.to_variant(),
             );

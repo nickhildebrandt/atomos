@@ -333,12 +333,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "پۈتۈك ئاچ"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "يېڭى پۈتۈك قۇرىدۇ (Ctrl+N) ياكى مەۋجۇت بىرىنى ئاچىدۇ (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "يېڭى بوش ھۆججەت(_N)"
-
 msgid "_New Window"
 msgstr "يېڭى كۆزنەك(_N)"
 
@@ -583,6 +577,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "«%s» نى ئىجرا قىلالمىدى"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "«%s» نىڭ ئۆزگىرىشىنى تاشلىۋېتەمدۇ؟"
@@ -603,9 +601,6 @@ msgstr "پۈتۈكنى ساقلىيالمىدى"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "ھۆججەت:%s"
-
-msgid "Fullscreen"
-msgstr "پۈتۈن ئېكران"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -733,8 +728,8 @@ msgstr "«%s» نىڭ ساقلانمىغان ئۆزگەرتىشلىرىنى سا
 msgid "There are unsaved documents"
 msgstr "ساقلانمىغان پۈتۈكلەر بار"
 
-msgid "This action cannot be undone"
-msgstr "بۇ مەشغۇلاتتىن يېنىۋالغىلى بولمايدۇ"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -746,9 +741,6 @@ msgstr "قۇر ئاخىرىدىكى بوشلۇقنى چىقىرىۋەت"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "ساقلانمىغان ئۆزگەرتىش مەڭگۈلۈك يوقىلىدۇ."
 
 msgid "View and edit text files"
 msgstr "تېكىست ھۆججىتىنى كۆرسىتىپ ۋە تەھرىرلەيدۇ"
@@ -803,16 +795,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "«%s» نى ئۆزلۈكىدىن ساقلىيالمىدى، قولدا ساقلانغاندىن كېيىن قايتا ئۆزلۈكىدىن ساقلىنىدۇ: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "ئوچۇق پۈتۈككە كۆز يۈگۈرت"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "ئاچىدىغان قىسقۇچنى كۆرۈپ تاللا"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "ھەممىنى چاپلاش تاختىسىغا كۆچۈر"
 
 msgctxt "shortcut window"
@@ -820,35 +807,31 @@ msgid "Copy and Paste"
 msgstr "كۆچۈر ۋە چاپلا"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "تاللىغان تېكىستنى چاپلاش تاختىسىغا كۆچۈر"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "تاللىغان تېكىستنى كېسىپ چاپلاش تاختىسىغا كەس"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "نۇر بەلگىسىنىڭ يېنىدىكى كېمەيگۈچى سان"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "نۇر بەلگىسىدىن ئابزاس ئاخىرىغىچە ئۆچۈر"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "نۇر بەلگىسىدىن ئابزاس بېشىغىچە ئۆچۈر"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "نۇر بەلگىسىدىن سۆز ئاخىرىغىچە ئۆچۈر"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "نۇر بەلگىسىدىن سۆز بېشىغىچە ئۆچۈر"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "نۆۋەتتىكى قۇرنى ئۆچۈر"
 
 msgctxt "shortcut window"
@@ -859,9 +842,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "پۈتۈك"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "نۆۋەتتىكى ياكى تاللانغان قۇرلارنى كۆپەيت"
 
 msgctxt "shortcut window"
@@ -869,64 +851,59 @@ msgid "Editing"
 msgstr "تەھرىرلەش"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "پۈتۈكنى ئاتى بويىچە ئىزدە"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "ئىزدە/ئالماشتۇر"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "پۈتۈن ئېكران"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "قۇرغا يۆتكەل"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "نۇر بەلگىسىنىڭ يېنىدىكى ئۆسكۈچى سان"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "پۈتۈككە چىراي ئىپادە قىستۇر"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "نۆۋەتتىكى ياكى تاللانغان قۇرنى ئاستىغا يۆتكە"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "نۆۋەتتىكى ياكى تاللانغان قۇرنى ئۈستىگە يۆتكە"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "پۈتۈكنى يېڭى كۆزنەككە يۆتكە"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "پۈتۈك باشىغا يۆتكە"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "پۈتۈك ئاخىرىغا يۆتكە"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "كېيىنكى ئابزاسنىڭ ئاخىرىغا يۆتكە"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "كېيىنكى بەتكۈچكە يۆتكە"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "ئالدىنقى بەتكۈچكە يۆتكە"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "ئالدىنقى ئابزاسنىڭ بېشىغا يۆتكە"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "نومۇرى بويىچە بەتكۈچكە ئالماشتۇر"
 
 msgctxt "shortcut window"
@@ -934,20 +911,32 @@ msgid "Movements"
 msgstr "يۆتكىلىش"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "يېڭى پۈتۈك"
+msgid "New Tab"
+msgstr "يېڭى بەتكۈچ"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "يېڭى كۆزنەك"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "پۈتۈك خاسلىقىنى ئاچ"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "تېكىستنى چاپلاش تاختىسىدىن چاپلا"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "قىسقۇچ ئاچ"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
@@ -955,24 +944,28 @@ msgid "Print"
 msgstr "باس"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "ئالدىنقى بۇيرۇقنى قايتىلا"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "كېيىنكى بەتكۈچتىن كېيىن قايتا تەرتىپلە"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "ئالدىنقى بەتكۈچتىن ئىلگىرى قايتا تەرتىپلە"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "چوڭلۇقىنى ئەسلىگە قايتۇر"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "ياپقان ئالدىنقى بەتكۈچنى ئەسلىگە قايتۇر"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -983,49 +976,44 @@ msgid "Save As"
 msgstr "باشقا ئاتتا ساقلا"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "پۈتۈكتىن ئىزدە ۋە ئالماشتۇر"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "پۈتۈكتىن ئىزدە"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "ھەممىنى تاللا"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "نۆۋەتتىكى قۇرنى تاللا"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "تاللاش"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "قىسقۇچ تاختىسىنى ئالماشتۇر"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "قاپلاش ھالىتىنى ئالماشتۇر"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "تېكىست قاتلاشنى ئالماشتۇر"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "نۇر بەلگە قىستۇرۇشنىڭ كۆرۈنۈشچانلىقىنى ئالماشتۇر"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "يېنىۋال ۋە قايتىلا"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "ئالدىنقى بۇيرۇقتىن يېنىۋال"
 
 msgctxt "shortcut window"
 msgid "Windows"

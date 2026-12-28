@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr ""
 
-msgid "Square Root [Ctrl+R]"
-msgstr ""
-
 msgid "Square Root"
 msgstr ""
 
@@ -126,9 +123,6 @@ msgstr "ਫੈਕਟੋਰੀਅਲ [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "ਪਾਈ [Ctrl+P]"
-
 msgid "Pi"
 msgstr ""
 
@@ -138,8 +132,8 @@ msgstr "ਈਉਲਰ ਨੰਬਰ"
 msgid "Imaginary Unit"
 msgstr "ਇੰਮੈਜ਼ਨਰੀ ਭਾਗ"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "ਗੁਣਨਖੰਡ [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2014,7 +2008,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
 
 msgid "_Help"
 msgstr "ਮਦਦ(_H)"
@@ -2243,24 +2237,24 @@ msgstr ""
 msgid "Defined Variables"
 msgstr "ਪਰਿਭਾਸ਼ਿਤ ਵੇਰੀਬਲ"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2324,14 +2318,6 @@ msgid "Keyboard Entry"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr ""
 
@@ -2351,19 +2337,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "ਵਾਪਸ ਲਵੋ"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr ""
 

@@ -167,8 +167,8 @@ msgstr "_Szkennelés"
 msgid "Main Menu"
 msgstr "Főmenü"
 
-msgid "Export"
-msgstr "Exportálás"
+msgid "Save As"
+msgstr "Mentés másként"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -557,9 +557,6 @@ msgstr "Egy oldal szkennelése"
 msgid "Scan Multiple Pages"
 msgstr "Több oldal szkennelése"
 
-msgid "Save As"
-msgstr "Mentés másként"
-
 msgid "_Save"
 msgstr "_Mentés"
 
@@ -581,8 +578,11 @@ msgstr "Dokumentum elmentve"
 msgid "Save current document?"
 msgstr "Menti a jelenlegi dokumentumot?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Ha nem menti, akkor a változtatások véglegesen elvesznek."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Menti a dokumentumot kilépés előtt?"
@@ -597,7 +597,7 @@ msgstr "Már létezik „%s” nevű fájl. Le akarja cserélni?"
 msgid "_Replace"
 msgstr "_Csere"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Kilépés mentés nélkül"
 
 msgid "_Cancel"
@@ -636,16 +636,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Oldalak újrarendezése"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Oldalak egyesítése"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Oldalak egyesítése (fordított)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Páratlan oldalak fejjel lefelé fordítása"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Páros oldalak fejjel lefelé fordítása"
 
 msgid "Reverse"
@@ -695,7 +695,7 @@ msgid "Scan a Single Page"
 msgstr "Egy oldal szkennelése"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Minden oldal szkennelése az adagolóból"
 
 msgctxt "shortcut window"
@@ -727,12 +727,8 @@ msgid "Delete Page"
 msgstr "Oldal törlése"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Új dokumentum létrehozása"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Beszkennelt dokumentum mentése"
+msgid "Save As"
+msgstr "Mentés másként"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

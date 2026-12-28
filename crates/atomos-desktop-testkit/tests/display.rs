@@ -996,7 +996,7 @@ fn presented_dialog() -> (adw::Window, adw::Dialog) {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let dialog = adw::Dialog::builder()
         .title("atomos")
-        .child(&labelled_button("atomos"))
+        .child(&labelled_button("Open"))
         .build();
     dialog.present(Some(&window));
     (window, dialog)

@@ -168,8 +168,8 @@ msgstr "_Сканиране"
 msgid "Main Menu"
 msgstr "Основно меню"
 
-msgid "Export"
-msgstr "Изнасяне"
+msgid "Save As"
+msgstr "Запазване като"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -560,9 +560,6 @@ msgstr "Сканиране на единична страница със ске�
 msgid "Scan Multiple Pages"
 msgstr "Сканиране на множество страници със скенера"
 
-msgid "Save As"
-msgstr "Запазване като"
-
 msgid "_Save"
 msgstr "_Запазване"
 
@@ -584,8 +581,11 @@ msgstr "Документът е запазен"
 msgid "Save current document?"
 msgstr "Да се запази ли текущият документ?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Ако не запазите, промените ще бъдат изгубени."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Да се запази ли документът преди спирането на програмата?"
@@ -600,7 +600,7 @@ msgstr "Вече има файл с име „%s“. Искате ли да го
 msgid "_Replace"
 msgstr "_Замяна"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "Спиране _без запазване"
 
 msgid "_Cancel"
@@ -639,16 +639,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Преподреждане на страниците"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Сглобяване на страниците"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Сглобяване на страниците (обратно)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Завъртане на нечетните страници обратно"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Завъртане на четните страници обратно"
 
 msgid "Reverse"
@@ -698,7 +698,7 @@ msgid "Scan a Single Page"
 msgstr "Сканиране на единична страница със скенера"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Сканиране на всички страници в листоподаващото устройство"
 
 msgctxt "shortcut window"
@@ -730,12 +730,8 @@ msgid "Delete Page"
 msgstr "Изтриване на страница"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Създаване на нов документ"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Запазване на сканиран документ"
+msgid "Save As"
+msgstr "Запазване като"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

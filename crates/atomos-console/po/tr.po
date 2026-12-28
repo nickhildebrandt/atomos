@@ -426,16 +426,16 @@ msgid "Paste"
 msgstr "Yapıştır"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Metni Genişlet"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Metni Daralt"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Boyutu Sıfırla"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

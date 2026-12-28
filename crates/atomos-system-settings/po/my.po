@@ -226,13 +226,13 @@ msgid "Connection failed"
 msgstr "ချိတ်ဆက်မူမအောင်မြင်ပါ"
 
 msgid "_Date &amp; Time"
-msgstr ""
+msgstr "ရက်စွဲ &amp; _T အချိန်"
 
 msgid "_Users"
-msgstr ""
+msgstr "အသုံးပြုသူများ"
 
 msgid "_About"
-msgstr ""
+msgstr "အကြောင်း"
 
 msgid "Software Information"
 msgstr "ဆော့ဖ်ဝဲရ်အချက်အလက်"
@@ -294,7 +294,7 @@ msgid "Output"
 msgstr "ရလဒ်"
 
 msgid "_Output Device"
-msgstr ""
+msgstr "အထုတ်စက်"
 
 msgid "_Configuration"
 msgstr ""
@@ -303,13 +303,13 @@ msgid "O_utput Volume"
 msgstr ""
 
 msgid "_Balance"
-msgstr ""
+msgstr "ညီမျှ"
 
 msgid "Fad_e"
-msgstr ""
+msgstr "အရောင်မှိန်ခြင်း"
 
 msgid "_Subwoofer"
-msgstr ""
+msgstr "Subwoofer"
 
 msgid "Balance"
 msgstr "ညီမျှ"
@@ -339,7 +339,7 @@ msgid "Input"
 msgstr "အသွင်း"
 
 msgid "_Input Device"
-msgstr ""
+msgstr "အသွင်းစက်"
 
 msgid "Con_figuration"
 msgstr ""
@@ -493,7 +493,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "ကီးဘုတ် အမြန်ခလုတ်"
 
 msgid "_Help"
 msgstr ""
@@ -620,15 +620,19 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
+msgstr "ရှာမည်"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgid "Cancel Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "ရှာမည်"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

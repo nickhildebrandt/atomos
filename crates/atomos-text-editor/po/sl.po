@@ -333,12 +333,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "Odprite dokument"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Ustvarite nov dokument (krmilka+N) ali odprite obstoječega (krmilka+O)"
-
-msgid "_New Empty File"
-msgstr "_Nova prazna datoteka"
-
 msgid "_New Window"
 msgstr "No_vo okno"
 
@@ -593,6 +587,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "Dejanja »%s« ni bilo mogoče izvesti"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Ali želite zavreči spremembe v »%s«?"
@@ -613,9 +611,6 @@ msgstr "Shranjevanje dokumenta je spodletelo."
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "Datoteka: %s"
-
-msgid "Fullscreen"
-msgstr "Celozaslonsko"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -743,8 +738,8 @@ msgstr "Neshranjenih sprememb dokumenta »%s« ni bilo mogoče ohraniti: %s"
 msgid "There are unsaved documents"
 msgstr "Odprti so neshranjeni dokumenti"
 
-msgid "This action cannot be undone"
-msgstr "Tega dejanja ni mogoče razveljaviti"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -756,9 +751,6 @@ msgstr "Odstrani presledke na koncu vrstic"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "Neshranjene spremembe bodo trajno izgubljene."
 
 msgid "View and edit text files"
 msgstr "Pregledovanje in urejanje besedilnih datotek"
@@ -812,16 +804,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "Dokumenta »%s« ni bilo mogoče samodejno shraniti; samodejno shranjevanje se znova vklopi, ko ga shranite ročno: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Omogoči brskanje med dokumenti"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "Omogoči brskanje za odpiranje mape"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Kopira celotno vsebino v odložišče"
 
 msgctxt "shortcut window"
@@ -829,35 +816,31 @@ msgid "Copy and Paste"
 msgstr "Kopira in prilepi"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Kopira izbrano besedilo v odložišče"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Izreže izbrano besedilo v odložišče"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Zmanjša številko ob kazalki"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Izbriše od kazalke do konca odstavka"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Izbriše od kazalke do začetka odstavka"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Izbriše od kazalke do konca besede"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Izbriše od kazalke do začetka besede"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Izbriše trenutno vrstico"
 
 msgctxt "shortcut window"
@@ -868,9 +851,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Dokumenti"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "Podvoji trenutno ali izbrane vrstice"
 
 msgctxt "shortcut window"
@@ -878,64 +860,59 @@ msgid "Editing"
 msgstr "Urejanje"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Poišče dokument po imenu"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Začne iskanje / zamenjavo"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "Celozaslonsko"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "Skoči v vrstico"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "Poveča številko ob kazalki"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Vstavi izrazno ikono v besedilo"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Premakne trenutno ali izbrane vrstice navzdol"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Premakne trenutno ali izbrane vrstice navzgor"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Prestavi dokument v novo okno"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Premakne na začetek dokumenta"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Premakne na konec dokumenta"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Premakne na naslednji odstavek"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Premakne na naslednji zavihek"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Premakne na predhodni zavihek"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Premakne na predhodni odstavek"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "Premakne na zavihek z določeno številko"
 
 msgctxt "shortcut window"
@@ -943,20 +920,32 @@ msgid "Movements"
 msgstr "Premikanje"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Ustvari nov dokument"
+msgid "New Tab"
+msgstr "Nov zavihek"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Odpre novo okno"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "Odpri lastnosti dokumenta"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Prilepi besedilo iz odložišča"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "Odpri mapo"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
@@ -964,24 +953,28 @@ msgid "Print"
 msgstr "Natisne prikazano"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Ponovno uveljavi predhodni ukaz"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Premesti za naslednji zavihek"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Premesti pred predhodni zavihek"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Ponastavi približanje"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Obnovi predhodno zaprt zavihek"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -992,49 +985,44 @@ msgid "Save As"
 msgstr "Shrani dokument kot"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Odpre iskalnik/zamenjevalnik v dokumentu"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Omogoči iskanje znotraj dokumenta"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Izbere vse predmete"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Izbere trenutno vrstico"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Izbori"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "Preklopi prikaz podokna mape"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Preklopi prepisovanje med vnosom"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "Preklopi ovijanje/prelom besedila"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Preklopi vidnost kazalke vstavljanja"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Razveljavi in ponovno uveljavi"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Razveljavi predhodni ukaz"
 
 msgctxt "shortcut window"
 msgid "Windows"

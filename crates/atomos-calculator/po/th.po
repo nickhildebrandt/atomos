@@ -59,9 +59,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "กำลังสอง (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "รากที่สอง [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "รากที่สอง"
 
@@ -126,9 +123,6 @@ msgstr "แฟกทอเรียล [!]"
 msgid "Factorial"
 msgstr ""
 
-msgid "Pi [Ctrl+P]"
-msgstr "พาย [Ctrl+P]"
-
 msgid "Pi"
 msgstr "ไพ"
 
@@ -138,8 +132,8 @@ msgstr "ค่าคงที่ของออยเลอร์"
 msgid "Imaginary Unit"
 msgstr "ส่วนจินตภาพ"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "แยกตัวประกอบ [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2241,24 +2235,24 @@ msgstr "คำสำคัญในตัว"
 msgid "Defined Variables"
 msgstr "ตัวแปรที่กำหนด"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "เปิดหน้าต่างใหม่"
-
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
+msgctxt "shortcut window"
+msgid "New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
+msgctxt "shortcut window"
+msgid "New Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2322,14 +2316,6 @@ msgid "Keyboard Entry"
 msgstr "ป้อนด้วยแป้นพิมพ์"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "รากที่สอง (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "พาย (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "องศา (°)"
 
@@ -2349,19 +2335,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "ใส่เครื่องหมายลบตัวยก"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "คัดลอก"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "วาง"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "เรียกคืน"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "ทำซ้ำ"
 

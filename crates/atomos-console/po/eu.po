@@ -434,16 +434,16 @@ msgid "Paste"
 msgstr "Itsatsi"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Handiagotu testua"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Txikiagotu testua"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Berrezarri tamaina"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

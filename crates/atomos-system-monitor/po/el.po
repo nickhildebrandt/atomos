@@ -710,11 +710,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Διεργασίες"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Αναζήτηση"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Ανανέωση"
 
@@ -722,7 +722,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Εξαρτήσεις"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Ιδιότητες"
 

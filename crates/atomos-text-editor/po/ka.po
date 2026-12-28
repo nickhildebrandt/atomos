@@ -335,12 +335,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "დოკუმენტის გახსნა"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "ახალი დოკუმენტის შექმნა (Ctrl+N), ან არებულის გახსნა (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_ახალი ცარიელი ფაილი"
-
 msgid "_New Window"
 msgstr "_ახალი ფანჯარა"
 
@@ -583,6 +577,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "\"%s\"-ის გაშვება შეუძლებელია"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "მოვაცილო ცვლილებები \"%s\"-ს?"
@@ -603,9 +601,6 @@ msgstr "დოკუმენტის შენახვის შეცდო�
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "ფაილი: %s"
-
-msgid "Fullscreen"
-msgstr "სრულ ეკრანზე"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -733,8 +728,8 @@ msgstr "\"%s\"-ის შეუნახავი ცვლილებები
 msgid "There are unsaved documents"
 msgstr "არსებობს არ-შენახული დოკუმენტები"
 
-msgid "This action cannot be undone"
-msgstr "ეს ქმედება შეუქცევადია"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -746,9 +741,6 @@ msgstr "ხაზის ბოლოს არსებული გამოტ
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "შეუნახავი ცვლილებები სამუდამოდ დაიკარგება."
 
 msgid "View and edit text files"
 msgstr "დაათვალიერეთ და ჩაასწორეთ ტექსტური ფაილები"
@@ -802,16 +794,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "\"%s\"-ის ავტომატურად შენახვა შეუძლებელია და ის ავტომატურად ისევ შეინახება, როგორც კი მას ხელით შეინახავთ: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "დოკუმენტის გახსნა"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "გასახსნელი საქაღალდის მოძებნა"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "ყველაფრის ბუფერში კოპირება"
 
 msgctxt "shortcut window"
@@ -819,35 +806,31 @@ msgid "Copy and Paste"
 msgstr "კოპირება და ჩასმა"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "მონიშნული ტექსტის გაცვლის ბუფერში კოპირება"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "მონიშნული ტექსტის გაცვლის ბუფერში ამოჭრა"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "კურსორთან მყოფი რიცხვის დაპატარავება"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "კურსორიდან პარაგრაფის ბოლომდე წაშლა"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "კურსორიდან პარაგრაფის დასაწყისამდე წაშლა"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "კურსორამდე სიტყვის დასაწყისიდან წაშლა"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "კურსორიდან სიტყვის დასასრულამდე წაშლა"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "მიმდინარე ხაზის წაშლა"
 
 msgctxt "shortcut window"
@@ -858,9 +841,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "დოკუმენტები"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "მიმდინარე ან მონიშნული ხაზების დუბლირება"
 
 msgctxt "shortcut window"
@@ -868,64 +850,59 @@ msgid "Editing"
 msgstr "ჩასწორება"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "დოკუმენტის სახელით ძებნა"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "ძებნა/ჩანაცვლება"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
+msgid "Fullscreen"
+msgstr "სრულ ეკრანზე"
+
+msgctxt "shortcut window"
+msgid "Go to Line"
 msgstr "ხაზზე გადასვლა"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Increment Number at Cursor"
 msgstr "კურსორთან მყოფი რიცხვის გადიდება"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "დოკუმენტში ემოჯის ჩასმა"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "მონიშნული ხაზების დაბლა ჩამოტანა"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "მონიშნული ხაზების მაღლა ატანა"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "დოკუმენტის ახალ ფანჯარაში გადატანა"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "დოკუმენტის დასაწყისში გადასვლა"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "დოკუმენტის ბოლოში გადასვლა"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "შემდეგ პარაგრაფის ბოლოში გადასვლა"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "შემდეგი ჩანართზე გადასვლა"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "წინა ჩანართზე გადასვლა"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "წინა პარაგრაფის დასაწყისში გადასვლა"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "ჩანართზე გადასვლა მისი ნომრით"
 
 msgctxt "shortcut window"
@@ -933,20 +910,32 @@ msgid "Movements"
 msgstr "გადატანები"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "ახალი დოკუმენტი"
+msgid "New Tab"
+msgstr "ახალი ჩანართი"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "ახალი ფანჯარა"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "დოკუმენტის თვისებების გახსნა"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "გაცვლის ბუფერიდან ტექსტის ჩასმა"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "საქაღალდის გახსნა"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
@@ -954,24 +943,28 @@ msgid "Print"
 msgstr "ბეჭდვა"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "წინა ბრძანების დაბრუნება"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "გადალაგება შემდეგი ჩანართის შემდეგ"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "გადალაგება წინა ჩანართამდე"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "გადიდების საწყისი პარამეტრები"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "დახურული ჩანართის აღდგენა"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -982,49 +975,44 @@ msgid "Save As"
 msgstr "შენახვა"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "დოკუმენტში ძებნა და ჩანაცვლება"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "დოკუმენტში ძებნა"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "ყველას მონიშვნა"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "მიმდინარე ხაზის არჩევა"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "მონიშნულები"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "საქაღალდის პანელის ჩვენება/დამალვა"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "გადაწერის გადართვა"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "ტექსტის გადატანის გადართვა"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "ჩასმის კარეტის ხილვადობის გადართვა"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "გაუქმება/გამეორება"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "წინა ბრძანების გაუქმება"
 
 msgctxt "shortcut window"
 msgid "Windows"

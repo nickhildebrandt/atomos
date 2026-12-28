@@ -442,6 +442,9 @@ msgstr "正在將檔案加入「%s」"
 msgid "Deleting the files from “%s”"
 msgstr "正從「%s」中刪除檔案"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "正在重新命名「%s」中的檔案"
@@ -464,8 +467,8 @@ msgstr "正在取得檔案清單"
 msgid "Extraction completed successfully"
 msgstr "成功取出檔案"
 
-msgid "_Show the Files"
-msgstr "顯示檔案(_S)"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -749,65 +752,70 @@ msgid "Archive"
 msgstr "封存"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "建立新的封存檔"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "開啟封存檔"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "從封存檔中取出檔案"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "將檔案加入封存檔"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "以另一個名稱儲存"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "檢視封存檔屬性"
+msgid "Properties"
+msgstr "屬性"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "重新命名封存檔中的檔案或資料夾"
+msgid "Rename"
+msgstr "重新命名"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "檢視"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "在側窗格中以樹狀檢視顯示資料夾"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "以檔案列表方式檢視封存檔的內容"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "以資料夾結構方式檢視封存檔的內容"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "顯示或隱藏隱藏檔"
+msgid "Show Hidden Files"
+msgstr "顯示隱藏檔案"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "重新整理"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "聚焦資料夾位置"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "返回"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "前進"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "上層"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "家資料夾"
 
@@ -816,19 +824,19 @@ msgid "Common"
 msgstr "常用"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "尋找"
+msgid "Search"
+msgstr "搜尋"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "全選"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "全部取消選取"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "刪除封存檔中的檔案或資料夾"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

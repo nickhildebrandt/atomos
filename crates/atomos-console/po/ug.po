@@ -433,16 +433,16 @@ msgid "Paste"
 msgstr "چاپلا"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "تېكىستنى چوڭايت"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "تېكىستنى كىچىكلەت"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "چوڭلۇقىنى ئەسلىگە قايتۇر"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

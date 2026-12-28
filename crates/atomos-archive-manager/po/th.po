@@ -446,6 +446,9 @@ msgstr "กำลังเพิ่มไฟล์ลงใน “%s”"
 msgid "Deleting the files from “%s”"
 msgstr "กำลังลบไฟล์ออกจาก “%s”"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "กำลังเปลี่ยนชื่อไฟล์ต่างๆ ใน “%s”"
@@ -468,8 +471,8 @@ msgstr "กำลังเรียบเรียงรายการไฟล
 msgid "Extraction completed successfully"
 msgstr "แตกไฟล์เสร็จสมบูรณ์แล้ว"
 
-msgid "_Show the Files"
-msgstr "แ_สดงไฟล์ต่างๆ"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -753,65 +756,70 @@ msgid "Archive"
 msgstr "ไฟล์จัดเก็บ"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "สร้างไฟล์จัดเก็บใหม่"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "เปิดไฟล์จัดเก็บ"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "แตกไฟล์ออกจากไฟล์จัดเก็บ"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "เพิ่มไฟล์ลงในไฟล์จัดเก็บ"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "บันทึกด้วยชื่ออื่น"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "ดูคุณสมบัติของไฟล์จัดเก็บ"
+msgid "Properties"
+msgstr "คุณสมบัติ"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "เปลี่ยนชื่อไฟล์หรือโฟลเดอร์ที่อยู่ในไฟล์จัดเก็บ"
+msgid "Rename"
+msgstr "เปลี่ยนชื่อ"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "มุมมอง"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "แสดงมุมมองต้นไม้ของโฟลเดอร์ในช่องด้านข้าง"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "ดูเนื้อหาของไฟล์จัดเก็บแบบเป็นรายชื่อไฟล์"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "ดูเนื้อหาของไฟล์จัดเก็บแบบเป็นโครงสร้างโฟลเดอร์"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "แสดงหรือซ่อนไฟล์ซ่อน"
+msgid "Show Hidden Files"
+msgstr "แสดงแฟ้มซ่อน"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "เรียกข้อมูลใหม่"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "โฟกัสตำแหน่ง"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "ถอยกลับ"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "เดินหน้า"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "ขึ้นไป"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "บ้าน"
 
@@ -820,19 +828,19 @@ msgid "Common"
 msgstr "พบบ่อย"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "หา"
+msgid "Search"
+msgstr "ค้นหา"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "เลือกทั้งหมด"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "ไม่เลือกเลย"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "ลบไฟล์หรือโฟลเดอร์ออกจากไฟล์จัดเก็บ"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

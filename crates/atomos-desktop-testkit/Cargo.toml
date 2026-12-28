@@ -55,6 +55,9 @@ atomos-desktop-entry = { workspace = true }
 # What an app is, and the keys the rulebook gives every app, which the
 # conformance check holds an app to (§23).
 atomos-desktop-kit = { workspace = true }
+# The desktop's one vocabulary of acts: the check every key table is held
+# to without a toolkit, which the key check runs beside GTK's own.
+atomos-desktop-vocabulary = { workspace = true }
 # The scale a variant of the look's references is drawn at, and the test
 # world's output's scale (`world`): the desktop's one type of it
 # (decision 0341).

@@ -335,7 +335,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "Atzera"
 
 msgid "Search"
 msgstr "Bilatu"
@@ -402,6 +402,9 @@ msgstr "Fitxategiak ”%s”(r)i gehitzen"
 msgid "Deleting the files from “%s”"
 msgstr "”%s”(e)tik fitxategiak ezabatzen"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "”%s”(e)ko fitxategien izenak aldatzen"
@@ -424,8 +427,8 @@ msgstr "Fitxategi-zerrenda lortzen"
 msgid "Extraction completed successfully"
 msgstr "Erauzketa ongi burutu da"
 
-msgid "_Show the Files"
-msgstr "_Erakutsi fitxategiak"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -692,51 +695,47 @@ msgid "Archive"
 msgstr "Artxiboa"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Sortu artxibo berria"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Ireki artxiboa"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Erauzi fitxategiak artxibotik"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Gehitu fitxategiak artxiboari"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Gorde beste izen batekin"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Bistaratu artxiboen propietateak"
+msgid "Properties"
+msgstr "Propietateak"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Aldatu izena artxibo bateko fitxategiari edo karpetari"
+msgid "Rename"
+msgstr "Aldatu izena"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Ikusi"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Bistaratu karpeten zuhaitz-bista alboko panelean"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Bistaratu artxibo baten edukia fitxategien zerrenda gisa"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Bistaratu artxibo baten edukia karpeten egitura gisa"
 
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
+msgid "Show Hidden Files"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -744,12 +743,22 @@ msgid "Refresh"
 msgstr "Freskatu"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Fokuratu kokalekua"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Atzera"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Aurrera"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Gora"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Karpeta nagusia"
 
@@ -758,19 +767,19 @@ msgid "Common"
 msgstr "Arrunta"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "Bilatu"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Hautatu dena"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Desautatu dena"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Ezabatu artxibo bateko fitxategiak edo karpetak"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

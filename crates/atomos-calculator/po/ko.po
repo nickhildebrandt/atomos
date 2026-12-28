@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "제곱 (²)"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "제곱근 [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "제곱근"
 
@@ -129,9 +126,6 @@ msgstr "팩토리얼 [!]"
 msgid "Factorial"
 msgstr "팩토리얼"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -141,8 +135,8 @@ msgstr "오일러 수"
 msgid "Imaginary Unit"
 msgstr "허수 단위"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "소인수 분해 [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2316,29 +2310,25 @@ msgstr "내장 키워드"
 msgid "Defined Variables"
 msgstr "정의된 변수"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "새 창 열기"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "새 탭 열기"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "닫은 탭 다시 열기"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "다음 탭으로 전환"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "이전 탭으로 전환"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2409,14 +2399,6 @@ msgid "Keyboard Entry"
 msgstr "키보드 항목"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "제곱근 (√)"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "파이 (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "육십분도 (°)"
 
@@ -2436,19 +2418,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "위 첨자 마이너스 입력"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "복사"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "붙여넣기"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "실행 취소"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "다시 실행"
 

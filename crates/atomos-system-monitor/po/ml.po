@@ -142,7 +142,7 @@ msgstr "_മെമ്മറി മാപ്പുകള്‍"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "ഫയലുകള്‍ തുറക്കുക"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "വിഭവങ്ങള്‍"
 
 msgid "_Processes"
-msgstr ""
+msgstr "പ്രക്രിയകള്‍"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "ഫയല്‍ സിസ്റ്റങ്ങള്‍"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -425,7 +425,7 @@ msgid "Quit"
 msgstr "പുറത്തു കടക്കുക"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "മുന്‍ഗണനകള്‍"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -662,13 +662,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "പ്രക്രിയകള്‍"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -676,17 +676,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "മെമ്മറി മാപ്പുകള്‍"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "ഫയലുകള്‍ തുറക്കുക"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"

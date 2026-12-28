@@ -398,16 +398,16 @@ msgid "Paste"
 msgstr "Tache"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Slargje il test"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Scurte il test"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Ripristine dimension"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

@@ -153,7 +153,7 @@ msgid "Stop"
 msgstr "STOP"
 
 msgid "S_top"
-msgstr ""
+msgstr "STOP"
 
 msgid "Scan Options"
 msgstr "Skanerlash parametrlari"
@@ -164,8 +164,8 @@ msgstr "_Skanlash"
 msgid "Main Menu"
 msgstr "Asosiy menyu"
 
-msgid "Export"
-msgstr "Eksport"
+msgid "Save As"
+msgstr "Boshqacha saqlash"
 
 msgid "Scanner"
 msgstr ""
@@ -481,9 +481,6 @@ msgstr "Bitta sahifani skanerlang"
 msgid "Scan Multiple Pages"
 msgstr "Bir nechta sahifalarni skanerlash"
 
-msgid "Save As"
-msgstr "Boshqacha saqlash"
-
 msgid "_Save"
 msgstr "_Saqlash"
 
@@ -505,8 +502,11 @@ msgstr ""
 msgid "Save current document?"
 msgstr "Joriy hujjat saqlansinmi?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Agar saqlamasangiz, oʼzgarishlar butunlay yoʼqoladi."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Chiqishdan oldin hujjat saqlansinmi?"
@@ -521,7 +521,7 @@ msgstr "“%s” nomli fayl allaqachon mavjud. Uni almashtirmoqchimisiz?"
 msgid "_Replace"
 msgstr "_Almashtirish"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Saqlamasdan chiqing"
 
 msgid "_Cancel"
@@ -559,16 +559,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Sahifalarni qayta tartiblash"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Yon tomonlarini birlashtirish"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Yon tomonlarini birlashtirish (teskari)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Toq raqamli sahifalarni teskari aylantiring"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Juft raqamli sahifalarni teskari aylantiring"
 
 msgid "Reverse"
@@ -606,10 +606,10 @@ msgstr "Hujjatlarni boshqarish"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "Bitta sahifani skanerlang"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -641,12 +641,8 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr ""
+msgid "Save As"
+msgstr "Boshqacha saqlash"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

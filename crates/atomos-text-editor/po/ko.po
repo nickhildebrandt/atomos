@@ -333,12 +333,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "문서 열기"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "새 문서 만들기 (Ctrl+N) 또는 기존 문서를 엽니다 (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "새로운 빈 파일(_N)"
-
 msgid "_New Window"
 msgstr "새 창(_N)"
 
@@ -576,6 +570,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "“%s”을(를) 실행할 수 없습니다"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "“%s”의 바뀐 내용을 버리시겠습니까?"
@@ -596,9 +594,6 @@ msgstr "문서 저장에 실패했습니다"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "파일: %s"
-
-msgid "Fullscreen"
-msgstr "전체화면"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -726,8 +721,8 @@ msgstr "“%s”의 저장하지 않은 바뀐 내용을 보관할 수 없습니
 msgid "There are unsaved documents"
 msgstr "저장하지 않은 문서가 있습니다"
 
-msgid "This action cannot be undone"
-msgstr "이 작업은 취소할 수 없습니다"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -739,9 +734,6 @@ msgstr "행 끝 공백 제거"
 
 msgid "Unix/Linux (LF)"
 msgstr "유닉스/리눅스 (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "저장하지 않은 내용은 완전히 잃게 됩니다."
 
 msgid "View and edit text files"
 msgstr "텍스트 파일을 보고 편집합니다"
@@ -796,16 +788,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "“%s”을(를) 자동으로 저장할 수 없습니다. 직접 저장하면 다시 자동으로 저장합니다: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "문서 열기 탐색"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "폴더 열기 탐색"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "모든 내용을 클립보드에 복사"
 
 msgctxt "shortcut window"
@@ -813,35 +800,31 @@ msgid "Copy and Paste"
 msgstr "복사 및 붙여넣기"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "선택한 텍스트를 클립보드에 복사"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "선택한 텍스트를 클립보드에 잘라내기"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "커서 위치 숫자 감소"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "커서 지점부터 문단 끝 부분까지 삭제"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "커서 지점부터 문단 시작 부분까지 삭제"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "커서 지점부터 단어 끝 부분까지 삭제"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "커서 지점부터 단어 시작 부분까지 삭제"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "현재 행 삭제"
 
 msgctxt "shortcut window"
@@ -852,9 +835,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "문서"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "현재 또는 선택한 행 복제"
 
 msgctxt "shortcut window"
@@ -862,64 +844,59 @@ msgid "Editing"
 msgstr "편집"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "이름으로 문서 찾기"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "찾기/바꾸기"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
-msgstr "지정 행으로 이동"
+msgid "Fullscreen"
+msgstr "전체화면"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Go to Line"
+msgstr "행으로 이동"
+
+msgctxt "shortcut window"
+msgid "Increment Number at Cursor"
 msgstr "커서 위치 숫자 증가"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "문서에 에모지 넣기"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "현재 또는 선택한 행 아래로 이동"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "현재 또는 선택한 행 위로 이동"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "새 창으로 문서 이동"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "문서 시작 부분으로 이동"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "문서 종결 부분으로 이동"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "다음 문단 종결 부분으로 이동"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "새 탭으로 이동"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "이전 탭으로 이동"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "이전 문단 시작 부분으로 이동"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "번호로 탭 이동"
 
 msgctxt "shortcut window"
@@ -927,20 +904,32 @@ msgid "Movements"
 msgstr "이동"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "새 문서"
+msgid "New Tab"
+msgstr "새 탭"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "새 창"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "문서 속성 열기"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "클립보드 텍스트 붙여넣기"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "폴더 열기"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
@@ -948,24 +937,28 @@ msgid "Print"
 msgstr "인쇄"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "이전 명령 다시 실행"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "다음 탭 다음으로 재정렬"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "이전 탭 이전으로 재정렬"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "원래 크기"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "이전에 닫은 탭 복원"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -976,49 +969,44 @@ msgid "Save As"
 msgstr "다른 이름으로 저장"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "문서 내용 검색 및 바꾸기"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "문서 내용 검색"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "모두 선택"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "현재 행 선택"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "선택"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "폴더 창 보이기/숨기기"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "덮어쓰기 전환"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "텍스트 줄 바꿈 전환"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "삽입 캐럿 가시성 전환"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "실행 취소 및 다시 실행"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "이전 명령 실행 취소"
 
 msgctxt "shortcut window"
 msgid "Windows"

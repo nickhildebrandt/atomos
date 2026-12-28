@@ -88,8 +88,8 @@ msgstr "Remover li registration"
 msgid "Rename"
 msgstr "Renominar"
 
-msgid "Delete"
-msgstr "Remover"
+msgid "Move to Trash"
+msgstr ""
 
 msgid "Seek 10s Backward"
 msgstr "Saltar 10s retro"
@@ -103,8 +103,8 @@ msgstr "Pausar"
 msgid "Seek 10s Forward"
 msgstr "Saltar 10s avan"
 
-msgid "Export"
-msgstr "Exportar"
+msgid "Save As"
+msgstr ""
 
 msgid "More Options"
 msgstr ""
@@ -341,9 +341,9 @@ msgstr "Registrar son med vor microfon e reproducter it"
 msgid "_About Sound Recorder"
 msgstr ""
 
-#. Translators: %s is the name of the recording that was deleted.
-msgid "\"%s\" deleted"
-msgstr "«%s» sta removet"
+#. Translators: %s is the name of the recording moved to the trash.
+msgid "“%s” moved to trash"
+msgstr ""
 
 msgid "Undo"
 msgstr "Defar"
@@ -358,11 +358,8 @@ msgstr ""
 msgid "No sound service is running, so no microphone can be found"
 msgstr ""
 
-msgid "Export Recording"
-msgstr "Exportar li registration"
-
-msgid "_Export"
-msgstr "_Exportar"
+msgid "_Save"
+msgstr "Gardar"
 
 msgid "The recording failed"
 msgstr ""
@@ -424,8 +421,8 @@ msgid "Rename"
 msgstr "Renominar"
 
 msgctxt "shortcut window"
-msgid "Export"
-msgstr "Exportar"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Search"

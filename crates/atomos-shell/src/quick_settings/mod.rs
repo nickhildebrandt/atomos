@@ -735,7 +735,10 @@ impl QuickSettings {
                 );
                 return;
             };
-            let why = messages::text(&messages::KEPT_AWAKE);
+            let why = filled(
+                &messages::text(&messages::KEPT_AWAKE),
+                &[messages::text(&messages::SYSTEM)],
+            );
             let held = Inhibitor::hold(&application, None::<&gtk::Window>, Reason::KeptAwake, &why);
             imp.awake.replace(Some(held));
         } else {

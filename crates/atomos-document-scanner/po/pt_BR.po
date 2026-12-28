@@ -168,8 +168,8 @@ msgstr "_Digitalizar"
 msgid "Main Menu"
 msgstr "Menu principal"
 
-msgid "Export"
-msgstr "Exportar"
+msgid "Save As"
+msgstr "Salvar como"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -575,9 +575,6 @@ msgstr "Digitaliza uma única página"
 msgid "Scan Multiple Pages"
 msgstr "Digitaliza múltiplas páginas"
 
-msgid "Save As"
-msgstr "Salvar como"
-
 msgid "_Save"
 msgstr "_Salvar"
 
@@ -599,8 +596,11 @@ msgstr "Documento salvo"
 msgid "Save current document?"
 msgstr "Salvar o documento atual?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Se você não salvar, as alterações serão permanentemente perdidas."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Salvar o documento antes de sair?"
@@ -615,7 +615,7 @@ msgstr "Já existe um arquivo com o nome “%s”. Você deseja substituí-lo?"
 msgid "_Replace"
 msgstr "Subs_tituir"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Sair sem salvar"
 
 msgid "_Cancel"
@@ -654,16 +654,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Reordenar páginas"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Combinar os lados"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Combinar os lados (reverso)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Virar as páginas ímpares de cabeça para baixo"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Virar as páginas pares de cabeça para baixo"
 
 msgid "Reverse"
@@ -713,7 +713,7 @@ msgid "Scan a Single Page"
 msgstr "Digitaliza uma única página"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Digitaliza todas as páginas pelo alimentador de documentos"
 
 msgctxt "shortcut window"
@@ -745,12 +745,8 @@ msgid "Delete Page"
 msgstr "Exclui a página"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Inicia um novo documento"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Salva o documento digitalizado"
+msgid "Save As"
+msgstr "Salvar como"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

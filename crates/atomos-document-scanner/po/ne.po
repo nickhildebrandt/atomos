@@ -164,8 +164,8 @@ msgstr "स्क्यान"
 msgid "Main Menu"
 msgstr "मुख्य मेनु"
 
-msgid "Export"
-msgstr "निर्यात गर्नुहोस्"
+msgid "Save As"
+msgstr "यस रुपमा बचत गर्नुहोस्"
 
 msgid "Scanner"
 msgstr ""
@@ -480,9 +480,6 @@ msgstr "एकल पृष्ठ स्क्यान"
 msgid "Scan Multiple Pages"
 msgstr "बहु पृष्ठ स्क्यान"
 
-msgid "Save As"
-msgstr "यस रुपमा बचत गर्नुहोस्"
-
 msgid "_Save"
 msgstr "बचत गर्नुहोस्"
 
@@ -504,8 +501,11 @@ msgstr ""
 msgid "Save current document?"
 msgstr "हालको कागजात बचत गर्नुहुन्छ?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "यदि तपाईँले बचत गर्नुभएन भने, परिवर्तनहरू स्थायी रूपमा हराउनेछन् ।."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "छोड्नु अघि कागजात बचत गर्नुहुन्छ?"
@@ -520,7 +520,7 @@ msgstr "\"%s\" नाम गरिएको फाइल पहिले नै 
 msgid "_Replace"
 msgstr "प्रतिस्थापन गर्नुहोस्"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "बचत नगरी छोड्नुहोस्"
 
 msgid "_Cancel"
@@ -558,16 +558,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "पृष्ठहरू पुन: क्रमबद्ध गर्नुहोस्"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "किनाराहरू संयोजन गर्नुहोस्"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "किनाराहरू संयोजन गर्नुहोस् (उल्टो)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "बिजोडी पृष्ठहरू उल्टो-तल फ्लिप गर्नुहोस्"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "जोडी पृष्ठहरू पनि उल्टो-तल फ्लिप गर्नुहोस्"
 
 msgid "Reverse"
@@ -605,10 +605,10 @@ msgstr "कागजात प्रबन्ध"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "एकल पृष्ठ स्क्यान"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -640,12 +640,8 @@ msgid "Delete Page"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr ""
+msgid "Save As"
+msgstr "यस रुपमा बचत गर्नुहोस्"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

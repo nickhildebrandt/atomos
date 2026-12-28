@@ -167,8 +167,8 @@ msgstr "扫描(_S)"
 msgid "Main Menu"
 msgstr "主菜单"
 
-msgid "Export"
-msgstr "导出"
+msgid "Save As"
+msgstr "另存为"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -560,9 +560,6 @@ msgstr "扫描单页"
 msgid "Scan Multiple Pages"
 msgstr "扫描多页"
 
-msgid "Save As"
-msgstr "另存为"
-
 msgid "_Save"
 msgstr "保存(_S)"
 
@@ -584,8 +581,11 @@ msgstr "文档已保存"
 msgid "Save current document?"
 msgstr "保存当前文档？"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "如果您不保存，变更将永久丢失。"
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "退出前保存文档？"
@@ -600,7 +600,7 @@ msgstr "文件“%s”已存在。要替换该文件吗？"
 msgid "_Replace"
 msgstr "替换(_R)"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "退出且不保存(_Q)"
 
 msgid "_Cancel"
@@ -639,16 +639,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "页面重新排序"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "合并页"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "合并页（反向）"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "上下颠倒奇数页面"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "上下颠倒偶数页面"
 
 msgid "Reverse"
@@ -698,7 +698,7 @@ msgid "Scan a Single Page"
 msgstr "扫描单页"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "从文档进纸器扫描所有页面"
 
 msgctxt "shortcut window"
@@ -730,12 +730,8 @@ msgid "Delete Page"
 msgstr "删除页面"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "开始新文档"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "保存已扫描文档"
+msgid "Save As"
+msgstr "另存为"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

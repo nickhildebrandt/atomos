@@ -629,14 +629,17 @@ msgctxt "shortcuts dialog"
 msgid "Search"
 msgstr "Leita"
 
-msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
-#, fuzzy
 msgctxt "shortcuts dialog"
-msgid "Cancel search"
-msgstr "Brót leiting av"
+msgid "Cancel Search"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Leita"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

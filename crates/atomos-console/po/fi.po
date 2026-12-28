@@ -400,16 +400,16 @@ msgid "Paste"
 msgstr "Liitä"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Suurenna teksti"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Kutista teksti"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Palauta koko"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

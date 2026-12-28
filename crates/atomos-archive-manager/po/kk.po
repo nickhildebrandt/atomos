@@ -439,6 +439,9 @@ msgstr "\"%s\" ішіне файлдарды қосу"
 msgid "Deleting the files from “%s”"
 msgstr "\"%s\" ішінен файлдарды өшіру"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "\"%s\" ішінде файлдар аттарын ауыстыру"
@@ -461,8 +464,8 @@ msgstr "Файлдар тізімін алу"
 msgid "Extraction completed successfully"
 msgstr "Тарқату сәтті аяқталды"
 
-msgid "_Show the Files"
-msgstr "Ф_айлдарды көрсету"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -746,65 +749,70 @@ msgid "Archive"
 msgstr "Архив"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Жаңа архивті жасау"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Архивті ашу"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Архивтен файлдарды тарқату"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Архивке файлдарды қосу"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Басқа атаумен сақтау"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Архив баптауларын көрсету"
+msgid "Properties"
+msgstr "Қасиеттері"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Архивте сақталған бумаларды қайта жасау"
+msgid "Rename"
+msgstr "Атын өзгерту"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Қарау"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Бүйір панелінде бумалардың ағаш тектес көрінісін көрсету"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Архив мазмұнын файлдар тізімі ретінде қарау"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Архив мазмұнын бумалар құрылысы ретінде қарау"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Жасырын файлдарды көрсету немесе жасыру"
+msgid "Show Hidden Files"
+msgstr "Жасырын файлдарды көрсету"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Жаңарту"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Орналасуға фокус орнату"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Артқа"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Алға"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Жоғары"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Үйге"
 
@@ -813,19 +821,19 @@ msgid "Common"
 msgstr "Жалпы"
 
 msgctxt "shortcut window"
-msgid "Find"
+msgid "Search"
 msgstr "Іздеу"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Барлығын таңдау"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Таңдауды алып тастау"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Архивтен файлдар немесе бумаларды өшіру"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

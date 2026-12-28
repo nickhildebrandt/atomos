@@ -450,6 +450,9 @@ msgstr "“%s”にファイルを追加中"
 msgid "Deleting the files from “%s”"
 msgstr "“%s”からファイルを削除中"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "“%s”内のファイル名を変更中"
@@ -472,8 +475,8 @@ msgstr "ファイルの一覧を取得中"
 msgid "Extraction completed successfully"
 msgstr "アーカイブの展開が完了しました"
 
-msgid "_Show the Files"
-msgstr "ファイルを表示(_S)"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -757,65 +760,70 @@ msgid "Archive"
 msgstr "アーカイブ"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "新しいアーカイブを作成する"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "アーカイブを開く"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "アーカイブからファイルを展開"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "アーカイブにファイルを追加する"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "名前を付けて保存する"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "アーカイブのプロパティを表示する"
+msgid "Properties"
+msgstr "プロパティ"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "アーカイブ内のファイル/フォルダーの名前を変更する"
+msgid "Rename"
+msgstr "名前を変更"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "表示"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "サイドペインにフォルダーをツリー表示する"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "アーカイブ内のファイルを一覧表示する"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "アーカイブ内のファイルをフォルダー形式で表示する"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "隠しファイルの表示/非表示を切り替える"
+msgid "Show Hidden Files"
+msgstr "隠しファイルを表示する"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "表示を更新する"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "場所にフォーカスする"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "戻る"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "進む"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "上へ"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "ホーム"
 
@@ -824,19 +832,19 @@ msgid "Common"
 msgstr "一般"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "検索する"
+msgid "Search"
+msgstr "検索"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "すべて選択する"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "すべて選択解除する"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "アーカイブからファイル/フォルダーを削除する"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

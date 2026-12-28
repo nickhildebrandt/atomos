@@ -5,4 +5,24 @@
 	Folder	new in the port: the accessible name of the folder's utility pane, the region that holds the tree (roadmap M12.22, M22.184), the pane being new
 shortcut window	Close Window	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
 	Could be read only in part and is gone: only the part that was read is saved	new in the port (roadmap M12.96): the question at closing says of a remnant that only the part read is saved; translated by the next release
+	Create a new document (%1$s), or open an existing one (%2$s)	new in the port: the empty page's hint, its keys read from the key table (the rulebook's R23.9: no key in prose)
+	This cannot be undone.	new in the port: the desktop's one sentence of a final act (atomos_desktop_vocabulary::finality), under the questions before a discard and before the history is cleared
 	“%s” could be read only in part and is gone: this is the part that was read	new in the port (roadmap M12.96): the banner over a remnant; translated by the next release
+shortcut window	Copy	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Cut	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Duplicate Current or Selected Lines	new in the port: the shortcuts dialog row for Shift+Ctrl+D (roadmap M12.22), in place of upstream's row for copying the line down
+shortcut window	Find	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Find and Replace	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Insert Emoji	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Move to Tab by Its Number	new in the port: the shortcuts dialog row for Alt+1 to Alt+9, which upstream's dialog did not list
+shortcut window	Next Tab	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Open	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Open Folder	new in the port: the shortcuts dialog row for Shift+Ctrl+O (roadmap M12.22), in title case
+shortcut window	Paste	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Previous Tab	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Properties	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Redo	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Reopen Closed Tab	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Select None	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context
+shortcut window	Toggle Folder Pane	new in the port: the shortcuts dialog row for F9 (roadmap M12.22), F9 being the properties' key upstream
+shortcut window	Undo	the desktop's name of the act (atomos_desktop_vocabulary::acts, the rulebook's R23.6), which upstream's catalogue does not have in this context

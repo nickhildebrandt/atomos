@@ -334,12 +334,6 @@ msgstr ""
 msgid "Open a Document"
 msgstr "Apri documento"
 
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Creare un nuovo documento (Ctrl+N) o aprirne uno esistente (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nuovo file vuoto"
-
 msgid "_New Window"
 msgstr "_Nuova finestra"
 
@@ -586,6 +580,10 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr "Impossibile eseguire «%s»"
 
+#. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
+msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
 msgstr "Scartare le modifiche a «%s»?"
@@ -606,9 +604,6 @@ msgstr "Salvataggio del documento fallito"
 #. translators: %s is replaced with the name of the file
 msgid "File: %s"
 msgstr "File: %s"
-
-msgid "Fullscreen"
-msgstr "Schermo intero"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
@@ -736,8 +731,8 @@ msgstr "Impossibile conservare le modifiche non salvate di «%s»: %s"
 msgid "There are unsaved documents"
 msgstr "Ci sono documenti non salvati"
 
-msgid "This action cannot be undone"
-msgstr "Questa azione non può essere annullata"
+msgid "This cannot be undone."
+msgstr ""
 
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
@@ -749,9 +744,6 @@ msgstr "Rimuovi spazi finali"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
-
-msgid "Unsaved changes will be permanently lost."
-msgstr "Le modifiche non salvate saranno perse definitivamente."
 
 msgid "View and edit text files"
 msgstr "Visualizza e modifica file di testo"
@@ -806,16 +798,11 @@ msgid "“%s” could not be saved automatically, and is saved automatically aga
 msgstr "Impossibile salvare automaticamente «%s»; il salvataggio automatico riprenderà dopo un salvataggio manuale: %s"
 
 msgctxt "shortcut window"
-msgid "Browse to open document"
-msgstr "Esplora e apre un documento"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcut window"
-msgid "Browse to open folder"
-msgstr "Esplora e apre una cartella"
+msgid "Copy"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Copy all to clipboard"
+msgid "Copy All to Clipboard"
 msgstr "Copia tutto negli appunti"
 
 msgctxt "shortcut window"
@@ -823,35 +810,31 @@ msgid "Copy and Paste"
 msgstr "Copia e incolla"
 
 msgctxt "shortcut window"
-msgid "Copy selected text to clipboard"
-msgstr "Copia negli appunti il testo selezionato"
+msgid "Cut"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Cut selected text to clipboard"
-msgstr "Taglia negli appunti il testo selezionato"
-
-msgctxt "shortcut window"
-msgid "Decrement number at cursor"
+msgid "Decrement Number at Cursor"
 msgstr "Decrementa il numero sotto al cursore"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph end"
+msgid "Delete From Cursor to Paragraph End"
 msgstr "Elimina dal cursore alla fine del paragrafo"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to paragraph start"
+msgid "Delete From Cursor to Paragraph Start"
 msgstr "Elimina dal cursore all'inizio del paragrafo"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word end"
+msgid "Delete From Cursor to Word End"
 msgstr "Elimina dal cursore alla fine della parola"
 
 msgctxt "shortcut window"
-msgid "Delete from cursor to word start"
+msgid "Delete From Cursor to Word Start"
 msgstr "Elimina dal cursore all'inizio della parola"
 
 msgctxt "shortcut window"
-msgid "Delete the current line"
+msgid "Delete the Current Line"
 msgstr "Elimina la riga corrente"
 
 msgctxt "shortcut window"
@@ -862,9 +845,8 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Documenti"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Duplicate current or selected lines"
+msgid "Duplicate Current or Selected Lines"
 msgstr "Duplica le righe correnti o selezionate"
 
 msgctxt "shortcut window"
@@ -872,64 +854,59 @@ msgid "Editing"
 msgstr "Modifica"
 
 msgctxt "shortcut window"
-msgid "Find document by name"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find Document by Name"
 msgstr "Cerca documento per nome"
 
 msgctxt "shortcut window"
-msgid "Find/Replace"
-msgstr "Trova e sostituisce"
+msgid "Find and Replace"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Go to line"
-msgstr "Va alla riga"
+msgid "Fullscreen"
+msgstr "Schermo intero"
 
 msgctxt "shortcut window"
-msgid "Increment number at cursor"
+msgid "Go to Line"
+msgstr "Vai alla riga"
+
+msgctxt "shortcut window"
+msgid "Increment Number at Cursor"
 msgstr "Incrementa il numero sotto al cursore"
 
 msgctxt "shortcut window"
-msgid "Insert emoji into document"
-msgstr "Inserisce emoji nel documento"
+msgid "Insert Emoji"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines down"
+msgid "Move Current or Selected Lines Down"
 msgstr "Sposta in giù le righe correnti o selezionate"
 
 msgctxt "shortcut window"
-msgid "Move current or selected lines up"
+msgid "Move Current or Selected Lines Up"
 msgstr "Sposta in su le righe correnti o selezionate"
 
 msgctxt "shortcut window"
-msgid "Move document to new window"
-msgstr "Sposta documento in una nuova finestra"
-
-msgctxt "shortcut window"
-msgid "Move to beginning of document"
+msgid "Move to Beginning of Document"
 msgstr "Sposta all'inizio del documento"
 
 msgctxt "shortcut window"
-msgid "Move to end of document"
+msgid "Move to End of Document"
 msgstr "Sposta alla fine del documento"
 
 msgctxt "shortcut window"
-msgid "Move to end of next paragraph"
+msgid "Move to End of Next Paragraph"
 msgstr "Sposta alla fine del paragrafo successivo"
 
 msgctxt "shortcut window"
-msgid "Move to next tab"
-msgstr "Passa alla scheda a destra"
-
-msgctxt "shortcut window"
-msgid "Move to previous tab"
-msgstr "Passa alla scheda a sinistra"
-
-msgctxt "shortcut window"
-msgid "Move to start of previous paragraph"
+msgid "Move to Start of Previous Paragraph"
 msgstr "Sposta all'inizio del paragrafo precedente"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Move to tab by its number"
+msgid "Move to Tab by Its Number"
 msgstr "Passa a una scheda tramite il suo numero"
 
 msgctxt "shortcut window"
@@ -937,20 +914,32 @@ msgid "Movements"
 msgstr "Spostamenti"
 
 msgctxt "shortcut window"
-msgid "New document"
-msgstr "Nuovo documento"
+msgid "New Tab"
+msgstr "Nuova scheda"
 
 msgctxt "shortcut window"
-msgid "New window"
+msgid "New Window"
 msgstr "Nuova finestra"
 
 msgctxt "shortcut window"
-msgid "Open document properties"
-msgstr "Apre le proprietà del documento"
+msgid "Next Tab"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Paste text from clipboard"
-msgstr "Incolla testo dagli appunti"
+msgid "Open"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Folder"
+msgstr "Apri cartella"
+
+msgctxt "shortcut window"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
@@ -958,24 +947,28 @@ msgid "Print"
 msgstr "Stampa"
 
 msgctxt "shortcut window"
-msgid "Redo previous command"
-msgstr "Ripete il comando precedente"
+msgid "Properties"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reorder after next tab"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Reorder After Next Tab"
 msgstr "Sposta scheda a destra"
 
 msgctxt "shortcut window"
-msgid "Reorder before previous tab"
+msgid "Reorder Before Previous Tab"
 msgstr "Sposta scheda a sinistra"
 
 msgctxt "shortcut window"
 msgid "Reset Zoom"
 msgstr "Reimposta l'ingrandimento"
-
-msgctxt "shortcut window"
-msgid "Restore previously closed tab"
-msgstr "Ripristina la scheda chiusa precedentemente"
 
 msgctxt "shortcut window"
 msgid "Save"
@@ -986,49 +979,44 @@ msgid "Save As"
 msgstr "Salva con nome"
 
 msgctxt "shortcut window"
-msgid "Search and replace within the document"
-msgstr "Trova e sostituisce all'interno del documento"
-
-msgctxt "shortcut window"
-msgid "Search within the document"
-msgstr "Trova all'interno del documento"
-
-msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Seleziona tutto"
 
 msgctxt "shortcut window"
-msgid "Select current line"
+msgid "Select Current Line"
 msgstr "Seleziona la riga corrente"
+
+msgctxt "shortcut window"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selezione"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Toggle folder pane"
+msgid "Toggle Folder Pane"
 msgstr "Mostra o nasconde il riquadro della cartella"
 
 msgctxt "shortcut window"
-msgid "Toggle overwrite"
+msgid "Toggle Overwrite"
 msgstr "Abilita o disabilita la modalità sovrascrittura"
 
 msgctxt "shortcut window"
-msgid "Toggle text wrapping"
+msgid "Toggle Text Wrapping"
 msgstr "Attiva/disattiva il ritorno a capo automatico"
 
 msgctxt "shortcut window"
-msgid "Toggle visibility of insertion caret"
+msgid "Toggle Visibility of Insertion Caret"
 msgstr "Mostra o nasconde il cursore di inserimento"
+
+msgctxt "shortcut window"
+msgid "Undo"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Undo and Redo"
 msgstr "Annulla e ripeti"
-
-msgctxt "shortcut window"
-msgid "Undo previous command"
-msgstr "Annulla il comando precedente"
 
 msgctxt "shortcut window"
 msgid "Windows"

@@ -394,16 +394,16 @@ msgid "Paste"
 msgstr "Collar"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Aggrandir le texto"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Diminuer le texto"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Reinitialisar dimension"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

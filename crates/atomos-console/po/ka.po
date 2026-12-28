@@ -435,16 +435,16 @@ msgid "Paste"
 msgstr "ჩასმა"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "ტექსტის გადიდება"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "ტექსტის დაპატარავება"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "ზომის საწყის მნიშვნელობაზე დაბრუნება"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"

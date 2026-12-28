@@ -490,7 +490,7 @@ msgid "_Preferences"
 msgstr ""
 
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "የፊደል ሠሌዳው አቋራጭ"
 
 msgid "_Help"
 msgstr ""
@@ -622,12 +622,16 @@ msgctxt "shortcuts dialog"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go back to previous panel"
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Cancel search"
+msgid "Cancel Search"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Search"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

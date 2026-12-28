@@ -155,7 +155,7 @@ msgid "Stop"
 msgstr "Pasang"
 
 msgid "S_top"
-msgstr ""
+msgstr "Pasang"
 
 #, fuzzy
 msgid "Scan Options"
@@ -167,7 +167,7 @@ msgstr "_Scan"
 msgid "Main Menu"
 msgstr ""
 
-msgid "Export"
+msgid "Save As"
 msgstr ""
 
 msgid "Scanner"
@@ -490,9 +490,6 @@ msgstr "Isi page scan"
 msgid "Scan Multiple Pages"
 msgstr "Isi page scan"
 
-msgid "Save As"
-msgstr ""
-
 msgid "_Save"
 msgstr ""
 
@@ -516,7 +513,10 @@ msgstr "Document Scanner"
 msgid "Save current document?"
 msgstr ""
 
-msgid "If you don’t save, changes will be permanently lost."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
 msgstr ""
 
 msgid "Save document before quitting?"
@@ -532,7 +532,7 @@ msgstr ""
 msgid "_Replace"
 msgstr ""
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr ""
 
 msgid "_Cancel"
@@ -570,16 +570,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr ""
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr ""
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr ""
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr ""
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr ""
 
 msgid "Reverse"
@@ -620,10 +620,9 @@ msgctxt "shortcut window"
 msgid "Scan a Single Page"
 msgstr "Isi page scan"
 
-#, fuzzy
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
-msgstr "Kado-kawe pages documents feeder pen scan lap noi"
+msgid "Scan All Pages From Document Feeder"
+msgstr ""
 
 #, fuzzy
 msgctxt "shortcut window"
@@ -660,15 +659,9 @@ msgctxt "shortcut window"
 msgid "Delete Page"
 msgstr "Page I_si"
 
-#, fuzzy
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Scan Documents"
-
-#, fuzzy
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Scan-tang-document.pdf"
+msgid "Save As"
+msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

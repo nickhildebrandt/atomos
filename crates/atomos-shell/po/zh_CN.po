@@ -48,9 +48,6 @@ msgstr "应用的搜索结果"
 msgid "No results"
 msgstr "无结果"
 
-msgid "Dash"
-msgstr "Dash"
-
 msgid "Top Bar"
 msgstr "顶栏"
 
@@ -76,18 +73,6 @@ msgstr "关机菜单"
 msgctxt "title"
 msgid "Power Off"
 msgstr "关机"
-
-msgid "Suspend"
-msgstr "挂起"
-
-msgid "Restart…"
-msgstr "重启…"
-
-msgid "Power Off…"
-msgstr "关机…"
-
-msgid "Log Out…"
-msgstr "登出…"
 
 msgid "Volume"
 msgstr "音量"
@@ -294,6 +279,9 @@ msgstr "启动“%s”失败"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s”无响应"
@@ -304,7 +292,8 @@ msgstr "静音"
 msgid "Unmute"
 msgstr "取消静音"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "挂起"
+
+msgid "_Restart"
+msgstr "重启"
+
+msgid "_Power Off"
+msgstr "关机"
+
+msgid "_Log Out"
+msgstr "登出"

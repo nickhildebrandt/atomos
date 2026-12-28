@@ -167,8 +167,8 @@ msgstr "_Skann"
 msgid "Main Menu"
 msgstr "Hovudmeny"
 
-msgid "Export"
-msgstr "Eksporter"
+msgid "Save As"
+msgstr "Lagre som"
 
 # Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
@@ -544,9 +544,6 @@ msgstr "Skann ei enkelt side"
 msgid "Scan Multiple Pages"
 msgstr "Skann fleire sider"
 
-msgid "Save As"
-msgstr "Lagre som"
-
 msgid "_Save"
 msgstr "_Lagre"
 
@@ -568,8 +565,11 @@ msgstr "Dokumentet lagra"
 msgid "Save current document?"
 msgstr "Vil du lagre dokumentet?"
 
-msgid "If you don’t save, changes will be permanently lost."
-msgstr "Viss du ikkje lagrar, vil endringar gå tapt for alltid."
+msgid "Unsaved changes are lost."
+msgstr ""
+
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "Save document before quitting?"
 msgstr "Vil du lagre dokumentet før du avsluttar?"
@@ -584,7 +584,7 @@ msgstr "Ei fil med namn «%s» finst allereie.  Vil du erstatte ho?"
 msgid "_Replace"
 msgstr "_Erstatt"
 
-msgid "_Quit without Saving"
+msgid "_Quit Without Saving"
 msgstr "_Avslutt utan å lagre"
 
 msgid "_Cancel"
@@ -623,16 +623,16 @@ msgctxt "dialog title"
 msgid "Reorder Pages"
 msgstr "Endre rekkjefølgje på sider"
 
-msgid "Combine sides"
+msgid "Combine Sides"
 msgstr "Kombiner sider"
 
-msgid "Combine sides (reverse)"
+msgid "Combine Sides (Reverse)"
 msgstr "Kombiner sider (omvendt)"
 
-msgid "Flip odd pages upside-down"
+msgid "Flip Odd Pages Upside-Down"
 msgstr "Snu oddetals sider opp-ned"
 
-msgid "Flip even pages upside-down"
+msgid "Flip Even Pages Upside-Down"
 msgstr "Snu partalsider opp-ned"
 
 msgid "Reverse"
@@ -682,7 +682,7 @@ msgid "Scan a Single Page"
 msgstr "Skann ei enkelt side"
 
 msgctxt "shortcut window"
-msgid "Scan all Pages From Document Feeder"
+msgid "Scan All Pages From Document Feeder"
 msgstr "Skann alle sider frå dokumentmatar"
 
 msgctxt "shortcut window"
@@ -714,12 +714,8 @@ msgid "Delete Page"
 msgstr "Slett side"
 
 msgctxt "shortcut window"
-msgid "Start new Document"
-msgstr "Start nytt dokument"
-
-msgctxt "shortcut window"
-msgid "Save Scanned Document"
-msgstr "Lagre skanna dokument"
+msgid "Save As"
+msgstr "Lagre som"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

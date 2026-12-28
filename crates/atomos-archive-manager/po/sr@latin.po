@@ -458,6 +458,9 @@ msgstr "Dodajem datoteke u „%s“"
 msgid "Deleting the files from “%s”"
 msgstr "Brišem datoteke iz „%s“"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "Preimenujem datoteke u „%s“"
@@ -480,8 +483,8 @@ msgstr "Dobavljam spisak datoteka"
 msgid "Extraction completed successfully"
 msgstr "Raspakivanje je uspešno završeno"
 
-msgid "_Show the Files"
-msgstr "Prikaži _datoteke"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -771,65 +774,70 @@ msgid "Archive"
 msgstr "Arhiva"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "Pravi novu arhivu"
+msgid "Open"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "Otvara arhivu"
+msgid "Extract"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Extract files from the archive"
-msgstr "Raspakuj datoteke iz arhive"
-
-msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Add Files to the Archive"
 msgstr "Dodaj datoteke u arhivu"
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "Čuva pod drugim nazivom"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "Prikazuje osobine arhive"
+msgid "Properties"
+msgstr "Svojstva"
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "Preimenuje datoteku ili fasciklu unutar arhive"
+msgid "Rename"
+msgstr "Preimenuj"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "Pregled"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "Prikazuje pregled stablom sa fascikle u bočnoj površi"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "Prikazuje sadržaj arhive kao spisak datoteka"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "Prikazuje sadržaj arhive kao fasciklu"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
-msgstr "Prikazuje ili skriva skrivene datoteke"
+msgid "Show Hidden Files"
+msgstr "Prikazuje skrivene datoteke"
 
 msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Osvežava"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
-msgstr "Fokus na lokaciju"
+msgid "Enter Location"
+msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Nazad"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Napred"
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr "Gore"
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr "Kuća"
 
@@ -838,19 +846,19 @@ msgid "Common"
 msgstr "Opšte"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "Pronalaženje"
+msgid "Search"
+msgstr "Pretraži"
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "Bira sve"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "Poništava izbor svega"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "Briše datoteke ili fascikle iz arhive"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

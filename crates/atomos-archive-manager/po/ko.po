@@ -404,6 +404,9 @@ msgstr "“%s”에 파일을 추가중"
 msgid "Deleting the files from “%s”"
 msgstr "“%s”의 파일 삭제중"
 
+msgid "This cannot be undone."
+msgstr ""
+
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Renaming the files in “%s”"
 msgstr "“%s”의 파일 이름을 바꾸는 중"
@@ -426,8 +429,8 @@ msgstr "파일 목록 가져오는 중"
 msgid "Extraction completed successfully"
 msgstr "압축 풀기를 성공적으로 마쳤습니다"
 
-msgid "_Show the Files"
-msgstr "파일 보이기(_S)"
+msgid "_Show in Files"
+msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "“%s” created successfully"
@@ -692,51 +695,47 @@ msgid "Archive"
 msgstr "압축 파일"
 
 msgctxt "shortcut window"
-msgid "Create new archive"
-msgstr "새 압축 파일 만들기"
-
-msgctxt "shortcut window"
-msgid "Open an archive"
-msgstr "압축 파일 열기"
-
-msgctxt "shortcut window"
-msgid "Extract files from the archive"
+msgid "Open"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Add files to the archive"
+msgid "Extract"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Save with another name"
-msgstr "다른 이름으로 저장"
+msgid "Add Files to the Archive"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "View archive properties"
-msgstr "압축 파일 속성 보기"
+msgid "Save As"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Rename file or folder in an archive"
-msgstr "압축 파일 안의 파일 또는 폴더 이름 바꾸기"
+msgid "Properties"
+msgstr "속성"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "이름 바꾸기"
 
 msgctxt "shortcut window"
 msgid "View"
 msgstr "보기"
 
 msgctxt "shortcut window"
-msgid "Display the tree view of the folders in the side pane"
+msgid "Display the Tree View of the Folders in the Side Pane"
 msgstr "가장자리 창에 폴더 트리 보기 표시"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a list of files"
+msgid "View the Content of an Archive as a List of Files"
 msgstr "압축 파일 내용을 파일 목록으로 보기"
 
 msgctxt "shortcut window"
-msgid "View the content of an archive as a folder structure"
+msgid "View the Content of an Archive as a Folder Structure"
 msgstr "압축 파일 내용을 폴더 구조로 보기"
 
 msgctxt "shortcut window"
-msgid "Show or hide hidden files"
+msgid "Show Hidden Files"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -744,12 +743,22 @@ msgid "Refresh"
 msgstr "새로 고침"
 
 msgctxt "shortcut window"
-msgid "Focus the location"
+msgid "Enter Location"
 msgstr ""
 
+msgctxt "shortcut window"
+msgid "Back"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Up"
 msgstr ""
 
+msgctxt "shortcut window"
 msgid "Home"
 msgstr ""
 
@@ -758,19 +767,19 @@ msgid "Common"
 msgstr "공통"
 
 msgctxt "shortcut window"
-msgid "Find"
-msgstr "찾기"
+msgid "Search"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Select all"
+msgid "Select All"
 msgstr "모두 선택"
 
 msgctxt "shortcut window"
-msgid "Deselect all"
-msgstr "모두 선택 해제"
+msgid "Select None"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Delete files or folders from an archive"
+msgid "Delete Files or Folders From an Archive"
 msgstr "압축 파일에서 파일 또는 폴더 삭제"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

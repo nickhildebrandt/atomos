@@ -60,9 +60,6 @@ msgctxt "shortcuts dialog"
 msgid "Square (²)"
 msgstr "Raíz cadrada [√]"
 
-msgid "Square Root [Ctrl+R]"
-msgstr "Raíz cadrada [Ctrl+R]"
-
 msgid "Square Root"
 msgstr "Raíz cadrada"
 
@@ -129,9 +126,6 @@ msgstr "Factorial [!]"
 msgid "Factorial"
 msgstr "Factorial"
 
-msgid "Pi [Ctrl+P]"
-msgstr "Pi [Ctrl+P]"
-
 msgid "Pi"
 msgstr "Pi"
 
@@ -141,8 +135,8 @@ msgstr "Número de Euler"
 msgid "Imaginary Unit"
 msgstr "Unidade imaxinaria"
 
-msgid "Factorize [Ctrl+F]"
-msgstr "Factorizar [Ctrl+F]"
+msgid "Factorize"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Factorize"
@@ -2326,29 +2320,25 @@ msgstr "Palabras chave integradas"
 msgid "Defined Variables"
 msgstr "Variábeis definidas"
 
-msgctxt "shortcuts dialog"
-msgid "Open a New Window"
-msgstr "Abrir unha nova xanela"
+msgctxt "shortcut window"
+msgid "New Window"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Open a New Tab"
-msgstr "Abrir unha nova lapela"
+msgctxt "shortcut window"
+msgid "New Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Reopen the Closed Tab"
-msgstr "Reabrir a lapela pechada"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Next Tab"
-msgstr "Cambiar á seguinte lapela"
+msgctxt "shortcut window"
+msgid "Next Tab"
+msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "shortcuts dialog"
-msgid "Switch to the Previous Tab"
-msgstr "Cambiar á lapela anterior"
+msgctxt "shortcut window"
+msgid "Previous Tab"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
@@ -2419,14 +2409,6 @@ msgid "Keyboard Entry"
 msgstr "Entrada de teclado"
 
 msgctxt "shortcuts dialog"
-msgid "Square Root (√)"
-msgstr "Raíz cadrada [√]"
-
-msgctxt "shortcuts dialog"
-msgid "Pi (π)"
-msgstr "Pi (π)"
-
-msgctxt "shortcuts dialog"
 msgid "Degree (°)"
 msgstr "Graos"
 
@@ -2446,19 +2428,19 @@ msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
 msgstr "Introduza o superíndice menos o signo"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr "Copiar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr "Pegar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
 msgstr "Desfacer"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr "Refacer"
 

@@ -142,7 +142,7 @@ msgstr "_Mäluplaan"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr ""
+msgstr "Avatud failid"
 
 msgid "P_ause"
 msgstr ""
@@ -233,13 +233,13 @@ msgid "Search"
 msgstr ""
 
 msgid "_Resources"
-msgstr ""
+msgstr "Vahendid"
 
 msgid "_Processes"
-msgstr ""
+msgstr "Protsessid"
 
 msgid "_File Systems"
-msgstr ""
+msgstr "Failisüsteemid"
 
 msgid "Cannot Kill Process"
 msgstr ""
@@ -425,7 +425,7 @@ msgid "Quit"
 msgstr "Lõpeta"
 
 msgid "_Preferences"
-msgstr ""
+msgstr "Eelistused"
 
 msgid "_Keyboard Shortcuts"
 msgstr ""
@@ -662,13 +662,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
-msgstr ""
+msgstr "Protsessid"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
@@ -676,17 +676,17 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Memory Maps"
-msgstr ""
+msgstr "Mälu jaotumine"
 
 msgctxt "shortcuts dialog"
 msgid "Open Files"
-msgstr ""
+msgstr "Avatud failid"
 
 msgctxt "shortcuts dialog"
 msgid "Send Stop (Pause) Signal"
