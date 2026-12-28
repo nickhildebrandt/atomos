@@ -156,8 +156,25 @@ pub fn run(machine: &Machine, settings: &Settings) -> Record {
         .chain([format!("/sys/fs/cgroup/{WORKLOAD}")])
         .filter(|path| !machine.path(path).exists())
         .collect();
-    match stormable(&missing, machine.root(), std::env::current_exe(), seconds) {
-        Ok(mut on_the_machine) => asked(&mut on_the_machine, &mut Wall, storms, seconds),
+    carried(
+        stormable(&missing, machine.root(), std::env::current_exe(), seconds),
+        &mut Wall,
+        storms,
+        seconds,
+    )
+}
+
+/// The claim carried out where the machine is `ready` to be stormed --
+/// asked through it, paced by `pace`, `storms` storms of `seconds` each --
+/// and recorded as not asked, with why, where it is not.
+fn carried<S: Storming>(
+    ready: Result<S, Unasked>,
+    pace: &mut dyn Pace,
+    storms: u32,
+    seconds: u32,
+) -> Record {
+    match ready {
+        Ok(mut machine) => asked(&mut machine, pace, storms, seconds),
         Err(why) => unasked(&why),
     }
 }
@@ -693,9 +710,10 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        ASKED_EVERY, Error, OnTheMachine, PATIENCE, REST, Refused, Start, Storming, again, asked,
-        base_started, bomb, bombed, bombs_started, bombs_stopped, concluded, ended_well, fed_by,
-        held_in_the_workload, judged, run, started, stormable, tree_fed, tried_again, waited,
+        ASKED_EVERY, Error, OnTheMachine, PATIENCE, REST, Refused, Start, Storming, Unasked, again,
+        asked, base_started, bomb, bombed, bombs_started, bombs_stopped, carried, concluded,
+        ended_well, fed_by, held_in_the_workload, judged, run, started, stormable, tree_fed,
+        tried_again, waited,
     };
     use crate::command::{Settings, WRONG};
     use crate::machine::Machine;
@@ -770,6 +788,46 @@ mod tests {
             *self.clock.borrow_mut() += i64::try_from(duration.as_nanos()).expect("in range");
             self.paused.push(duration);
         }
+    }
+
+    /// Verifies: M4.222. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_machine_ready_is_stormed_and_one_not_ready_is_recorded_unasked_and_untouched() {
+        // Partitions: a machine ready to be stormed -- asked, its storm
+        // begun and ended; one that is not -- recorded as not asked, with
+        // why, and nothing done to it.
+        let clock = std::cell::RefCell::new(0);
+        let mut pace = Shared {
+            clock: &clock,
+            paused: Vec::new(),
+        };
+        let stood = Stood {
+            clock: &clock,
+            took: Vec::new(),
+            refused: None,
+            unstopped: None,
+            done: Vec::new(),
+        };
+        let record = carried(Ok(stood), &mut pace, 1, 5);
+        assert_eq!(record.verdict, Verdict::Recorded, "{:?}", record.evidence);
+        let paced = pace.paused.len();
+
+        let record = carried::<Stood<'_>>(
+            Err(Unasked::Missing(vec!["/usr/bin/true".to_owned()])),
+            &mut pace,
+            1,
+            5,
+        );
+        assert_eq!(record.verdict, Verdict::Unmet);
+        assert_eq!(
+            record.evidence,
+            vec!["not asked: the machine has no /usr/bin/true, which a storm needs".to_owned()]
+        );
+        assert_eq!(
+            pace.paused.len(),
+            paced,
+            "nothing paced where nothing was asked"
+        );
     }
 
     /// Verifies: M4.222. Technique: state-transition, boundary. Oracle:
