@@ -13,6 +13,7 @@ use std::io::Write;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_forecasts::accounts::Accounts;
 use atomos_forecasts::cache::Cache;
 use atomos_forecasts::cell::Cell;
@@ -107,7 +108,7 @@ pub(crate) fn oslo_answer() -> Vec<u8> {
 
 /// `bytes` packed with gzip.
 pub(crate) fn packed(bytes: &[u8]) -> Vec<u8> {
-    let mut packing = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut packing = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
     packing.write_all(bytes).expect("packed");
     packing.finish().expect("packed")
 }

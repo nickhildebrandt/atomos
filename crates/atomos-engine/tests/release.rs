@@ -12,6 +12,7 @@ mod common;
 
 use std::time::{Duration, SystemTime};
 
+use atomos_archive_encoder::{Encoder, Encoding, Xz};
 use atomos_engine::openpgp::Keyring;
 use atomos_engine::release::{Evidence, NOTICE, Unverified, Verified, admit, verify};
 use atomos_recipe::source::{Authentication, Source};
@@ -686,9 +687,9 @@ fn a_stream_appended_to_a_release_signed_decompressed_is_refused() {
     let signer = fixture("signer.asc");
     let signature = fixture("release-1.0.tar.sign");
     let decompressed = "signature:\n  url: https://example.org/a.sign\n  over: decompressed\n  key:\n    file: signer.asc\n    sha256: PIN\n";
-    let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 6);
+    let mut xz = Encoder::new(Encoding::Xz(Xz::preset(6)), Vec::new()).expect("an encoder");
     std::io::Write::write_all(&mut xz, b"unsigned").expect("compressed");
-    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut gz = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
     std::io::Write::write_all(&mut gz, b"unsigned").expect("compressed");
     for (file, stream) in [
         ("release-1.0.tar.xz", xz.finish().expect("an xz stream")),
@@ -1116,10 +1117,11 @@ fn git_archive_with(global: &[&str], executable: u32, after_top: &[u8]) -> Vec<u
     .concat()
 }
 
-/// `bytes` compressed by gzip, as a forge serves its archive.
+/// `bytes` compressed by gzip, as a forge serves its archive, by the one
+/// encoder (C-FORMATS-1).
 fn gzipped(bytes: &[u8]) -> Vec<u8> {
     use std::io::Write as _;
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut encoder = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
     encoder.write_all(bytes).expect("written");
     encoder.finish().expect("compressed")
 }

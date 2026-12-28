@@ -16,6 +16,7 @@
 use std::io::Write as _;
 
 use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, Zlib, decode};
+use atomos_archive_encoder::{Encoder, Encoding};
 
 /// The widest and tallest picture read: more is no screenshot of a page.
 const LARGEST: u32 = 8_192;
@@ -178,8 +179,9 @@ pub(super) fn decoded(file: &[u8]) -> Result<Pixels, String> {
 
 /// `pixels` as a PNG file: without opacity where every pixel is opaque,
 /// each row by the filter whose bytes, read as signed, sum to the least,
-/// the whole compressed by zlib at its best, every chunk with its CRC.
-pub(super) fn encoded(pixels: &Pixels) -> Vec<u8> {
+/// the whole compressed by zlib at its best, every chunk with its CRC; or
+/// what the encoder said where it could not compress.
+pub(super) fn encoded(pixels: &Pixels) -> Result<Vec<u8>, std::io::Error> {
     let opaque = pixels.rgba.chunks(4).all(|pixel| pixel[3] == u8::MAX);
     let channels = if opaque { 3 } else { 4 };
     let raw: Vec<u8> = if opaque {
@@ -222,10 +224,9 @@ pub(super) fn encoded(pixels: &Pixels) -> Vec<u8> {
         filtered.push(kind);
         filtered.extend(bytes);
     }
-    let mut compressor = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
-    // Writing to memory cannot fail.
-    let _ = compressor.write_all(&filtered);
-    let compressed = compressor.finish().unwrap_or_default();
+    let mut compressor = Encoder::new(Encoding::Zlib(9), Vec::new())?;
+    compressor.write_all(&filtered)?;
+    let compressed = compressor.finish()?;
     let mut header = Vec::with_capacity(13);
     header.extend(pixels.width.to_be_bytes());
     header.extend(pixels.height.to_be_bytes());
@@ -242,7 +243,7 @@ pub(super) fn encoded(pixels: &Pixels) -> Vec<u8> {
         // longest a chunk may be.
         file.extend(atomos_png::framed(kind, data).unwrap_or_default());
     }
-    file
+    Ok(file)
 }
 
 /// An sRGB value from 0 to 1 in linear light.
@@ -461,8 +462,9 @@ pub(super) fn read(name: &str, file: &[u8]) -> Result<Pixels, String> {
 
 /// The picture `pixels` at each of `widths` it is wider than, and as it is
 /// at the first it is not wider than, after which none is made: each its
-/// width, its height and its PNG file.
-pub(super) fn made(pixels: &Pixels, widths: &[u32]) -> Vec<Made> {
+/// width, its height and its PNG file; or what the encoder said where it
+/// could not compress one.
+pub(super) fn made(pixels: &Pixels, widths: &[u32]) -> Result<Vec<Made>, std::io::Error> {
     let mut made = Vec::new();
     for width in widths {
         let picture = resized(pixels, *width);
@@ -470,14 +472,14 @@ pub(super) fn made(pixels: &Pixels, widths: &[u32]) -> Vec<Made> {
         made.push(Made {
             width: picture.width,
             height: picture.height,
-            png: encoded(&picture),
+            png: encoded(&picture)?,
             webp: webp(&picture),
         });
         if whole {
             break;
         }
     }
-    made
+    Ok(made)
 }
 
 /// `pixels` as a lossless WebP file, without their opacity where every
@@ -506,6 +508,8 @@ fn webp(pixels: &Pixels) -> Vec<u8> {
 pub(super) mod tests {
     use std::io::Write as _;
 
+    use atomos_archive_encoder::{Encoder, Encoding};
+
     use super::{LARGEST, Pixels, decoded, encoded, made, predicted, resized, webp};
 
     /// A PNG file of the chunks given, each written with its length and
@@ -524,8 +528,7 @@ pub(super) mod tests {
 
     /// `bytes` compressed by zlib.
     fn deflated(bytes: &[u8]) -> Vec<u8> {
-        let mut compressor =
-            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut compressor = Encoder::new(Encoding::Zlib(6), Vec::new()).expect("an encoder");
         compressor.write_all(bytes).expect("in memory");
         compressor.finish().expect("in memory")
     }
@@ -560,12 +563,12 @@ pub(super) mod tests {
             height: 6,
             rgba,
         };
-        let file = encoded(&opaque);
+        let file = encoded(&opaque).expect("encoded");
         assert_eq!(file[25], 2, "no opacity written");
         assert_eq!(decoded(&file), Ok(opaque.clone()));
         let mut clear = opaque;
         clear.rgba[3] = 0;
-        let file = encoded(&clear);
+        let file = encoded(&clear).expect("encoded");
         assert_eq!(file[25], 6, "the opacity written");
         assert_eq!(decoded(&file), Ok(clear));
     }
@@ -783,7 +786,7 @@ pub(super) mod tests {
             height: 4,
             rgba: [40, 90, 200, 255].repeat(32),
         };
-        let made = made(&wide, &[2, 4, 8, 16, 32]);
+        let made = made(&wide, &[2, 4, 8, 16, 32]).expect("made");
         let sizes: Vec<(u32, u32)> = made.iter().map(|made| (made.width, made.height)).collect();
         assert_eq!(sizes, [(2, 1), (4, 2), (8, 4)]);
         assert_eq!(decoded(&made[2].png), Ok(wide.clone()));
@@ -796,8 +799,7 @@ pub(super) mod tests {
 
     /// `bytes` compressed by gzip.
     fn gzipped(bytes: &[u8]) -> Vec<u8> {
-        let mut compressor =
-            flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut compressor = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
         compressor.write_all(bytes).expect("in memory");
         compressor.finish().expect("in memory")
     }

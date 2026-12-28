@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
 
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::document::Document;
@@ -263,9 +264,9 @@ pub(crate) fn one_page_file() -> Vec<u8> {
     writer.finish()
 }
 
-/// `data` deflated with a zlib header.
+/// `data` deflated with a zlib header, at zlib's default level, 6.
 pub(crate) fn deflated(data: &[u8]) -> Vec<u8> {
-    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut encoder = Encoder::new(Encoding::Zlib(6), Vec::new()).expect("a zlib encoder");
     encoder.write_all(data).expect("deflate into memory");
     encoder.finish().expect("deflate into memory")
 }

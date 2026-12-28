@@ -9,6 +9,7 @@
 
 use std::io::Write as _;
 
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_oci::fetch::{Scheduler, Settings};
 use atomos_pdf_lab::raster::Raster;
 use proptest::prelude::{Strategy, any, prop};
@@ -150,7 +151,7 @@ pub(crate) fn tar(members: &[(&str, &[u8])]) -> Vec<u8> {
 
 /// `bytes` packed with gzip.
 pub(crate) fn gzip(bytes: &[u8]) -> Vec<u8> {
-    let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut packed = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
     packed.write_all(bytes).expect("packed");
     packed.finish().expect("packed")
 }

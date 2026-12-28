@@ -21,13 +21,14 @@ atomos-elf = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The running kernel's modules, compressed as Debian's are, read by the
+# oracles as `modinfo` and `modprobe` read them, by the one decoder
+# (C-FORMATS-1).
+atomos-archive-decoder = { features = ["xz"], workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A module's object as Kbuild writes one, for the reader of its `.modinfo`.
 atomos-testkit = { workspace = true }
-# The running kernel's modules, compressed as Debian's are, read by the
-# oracles as `modinfo` and `modprobe` read them.
-liblzma = { workspace = true }
 # The readers held to what they read back, over any input (§7).
 proptest = { workspace = true }
 

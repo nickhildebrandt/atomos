@@ -119,11 +119,11 @@ dependencies = [
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-crc",
  "atomos-error",
  "atomos-testkit",
- "flate2",
  "proptest",
  "tempfile",
  "thiserror",
@@ -133,8 +133,9 @@ dependencies = [
 name = "atomos-archive-decoder"
 version = "0.1.0"
 dependencies = [
- "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-testkit",
+ "brotli-decompressor",
  "bzip2",
  "flate2",
  "liblzma",
@@ -147,9 +148,13 @@ dependencies = [
 name = "atomos-archive-encoder"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-testkit",
+ "brotli",
  "bzip2",
  "flate2",
  "liblzma",
+ "proptest",
  "zstd",
 ]
 
@@ -216,9 +221,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-manager-model",
  "atomos-archive-read",
  "atomos-confinement",
+ "atomos-crc",
  "atomos-error",
  "atomos-frametrace",
  "atomos-syscall",
@@ -226,11 +233,8 @@ dependencies = [
  "atomos-test-harness",
  "atomos-testkit",
  "atomos-version",
- "bzip2",
- "flate2",
  "proptest",
  "tempfile",
- "zstd",
 ]
 
 [[package]]
@@ -570,6 +574,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "atomos-activation",
+ "atomos-archive-encoder",
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-bluetooth",
@@ -644,7 +649,6 @@ dependencies = [
  "clap",
  "clap_complete",
  "clap_mangen",
- "flate2",
  "hex",
  "memchr",
  "proptest",
@@ -1324,10 +1328,12 @@ dependencies = [
 name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "atomos-crc",
  "atomos-error",
  "atomos-gettext",
  "atomos-testkit",
- "flate2",
  "hex",
  "png",
  "proptest",
@@ -1399,6 +1405,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-backup-moment",
  "atomos-base-line",
@@ -1448,10 +1455,8 @@ dependencies = [
  "atomos-tree-digest",
  "atomos-tsv",
  "atomos-yaml",
- "flate2",
  "hex",
  "jiff",
- "liblzma",
  "proptest",
  "serde",
  "syn 3.0.10",
@@ -1563,6 +1568,7 @@ name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -1579,7 +1585,6 @@ dependencies = [
  "atomos-unbound-control",
  "atomos-varlink",
  "atomos-version",
- "flate2",
  "jiff",
  "netlink-packet-core",
  "proptest",
@@ -1678,6 +1683,7 @@ name = "atomos-forecasts"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-cryptography",
  "atomos-error",
  "atomos-forecasts-interface",
@@ -1692,7 +1698,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
- "flate2",
  "jiff",
  "proptest",
  "serde",
@@ -1964,6 +1969,7 @@ name = "atomos-image"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-crc",
  "atomos-cryptography",
  "atomos-error",
@@ -1975,7 +1981,6 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
- "zstd",
 ]
 
 [[package]]
@@ -1986,13 +1991,14 @@ version = "0.1.0"
 name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-error",
  "atomos-metadata",
  "atomos-name-order",
  "atomos-picture",
  "atomos-png",
  "atomos-testkit",
- "flate2",
  "proptest",
  "tempfile",
  "thiserror",
@@ -2154,10 +2160,10 @@ dependencies = [
 name = "atomos-kernel-modules"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-elf",
  "atomos-error",
  "atomos-testkit",
- "liblzma",
  "proptest",
  "thiserror",
 ]
@@ -2333,6 +2339,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-cli",
  "atomos-compliance",
@@ -2359,9 +2366,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-wayland-scanner",
  "atomos-yaml",
- "brotli",
  "clap",
- "flate2",
  "hex",
  "html5ever",
  "image-webp",
@@ -2491,6 +2496,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-backup-moment",
  "atomos-base-line",
@@ -2553,7 +2559,6 @@ dependencies = [
  "atomos-wayland",
  "atomos-yaml",
  "hex",
- "liblzma",
  "proptest",
  "syn 3.0.10",
  "tempfile",
@@ -2701,6 +2706,7 @@ name = "atomos-node"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
@@ -2718,11 +2724,9 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "hex",
- "liblzma",
  "proptest",
  "tempfile",
  "thiserror",
- "zstd",
 ]
 
 [[package]]
@@ -2764,6 +2768,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-cache",
  "atomos-cryptography",
@@ -2775,7 +2780,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
- "flate2",
  "hex",
  "proptest",
  "serde",
@@ -2903,12 +2907,12 @@ dependencies = [
 name = "atomos-pdf-font"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-budget",
  "atomos-error",
  "atomos-pdf-syntax",
  "atomos-testkit",
  "bitflags",
- "brotli-decompressor",
  "kurbo",
  "proptest",
  "skrifa",
@@ -2922,6 +2926,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-cryptography",
  "atomos-error",
@@ -2931,7 +2936,6 @@ dependencies = [
  "atomos-picture-loader",
  "atomos-syscall-process",
  "atomos-testkit",
- "flate2",
  "hex",
  "png",
  "proptest",
@@ -2944,13 +2948,13 @@ dependencies = [
 name = "atomos-pdf-syntax"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-budget",
  "atomos-oci",
  "atomos-output",
  "atomos-pdf-lab",
  "atomos-testkit",
- "brotli-decompressor",
- "flate2",
  "hex",
  "memchr",
  "proptest",
@@ -3545,6 +3549,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-cache",
  "atomos-catalogue",
@@ -3560,7 +3565,6 @@ dependencies = [
  "atomos-output",
  "atomos-security-documents",
  "atomos-testkit",
- "flate2",
  "hex",
  "jiff",
  "proptest",
@@ -4134,9 +4138,9 @@ dependencies = [
 name = "atomos-terminal-text"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-testkit",
- "flate2",
  "hex",
  "proptest",
  "unicode-normalization",
@@ -4249,6 +4253,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-attestation",
  "atomos-bus",
  "atomos-config",
@@ -4285,10 +4290,8 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-version",
- "flate2",
  "hex",
  "jiff",
- "liblzma",
  "netlink-packet-core",
  "netlink-packet-route",
  "netlink-packet-sock-diag",

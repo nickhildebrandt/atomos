@@ -14,6 +14,7 @@ mod common {
     pub(crate) mod pages;
 }
 
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_document_scanner_model::pixels::{
     self, Colour, Format, Header, MAXIMUM_PIXELS, Pixels, Rectangle, Rotation, Undecodable,
 };
@@ -34,16 +35,15 @@ fn grey(width: u32, samples: &[u8]) -> Pixels {
 
 /// A chunk of a PNG: its length, its type, its data and their CRC.
 fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
-    let mut crc = flate2::Crc::new();
-    crc.update(&kind);
-    crc.update(data);
     let mut bytes = u32::try_from(data.len())
         .expect("a length")
         .to_be_bytes()
         .to_vec();
     bytes.extend_from_slice(&kind);
     bytes.extend_from_slice(data);
-    bytes.extend_from_slice(&crc.sum().to_be_bytes());
+    // The CRC of the type and the data, the length left out.
+    let crc = atomos_crc::IEEE.checksum(&bytes[4..]);
+    bytes.extend_from_slice(&crc.to_be_bytes());
     bytes
 }
 
@@ -291,7 +291,7 @@ fn indexed_with(palette: &[u8]) -> Vec<u8> {
     let mut header = 4_u32.to_be_bytes().to_vec();
     header.extend_from_slice(&4_u32.to_be_bytes());
     header.extend_from_slice(&[8, 3, 0, 0, 0]);
-    let mut stream = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    let mut stream = Encoder::new(Encoding::Zlib(6), Vec::new()).expect("an encoder");
     // Four rows, each unfiltered and four indices of nought.
     std::io::Write::write_all(&mut stream, &[0; 20]).expect("a stream in memory");
     let stream = stream.finish().expect("a stream in memory");

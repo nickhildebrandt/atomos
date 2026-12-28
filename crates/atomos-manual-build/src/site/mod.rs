@@ -33,6 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_jinja::Value;
 use atomos_output::{Output, Summary};
 
@@ -106,7 +107,8 @@ pub(crate) enum Error {
     /// written.
     #[error("{doing} {}", path.display())]
     File {
-        /// What was being done: `reading`, `writing`, `listing`.
+        /// What was being done: `reading`, `writing`, `listing`,
+        /// `compressing`.
         doing: &'static str,
         /// The file.
         path: PathBuf,
@@ -324,7 +326,8 @@ fn inputs(workspace: &Path, release: Option<&Path>) -> Result<Inputs, Error> {
             path: path.clone(),
             why,
         })?;
-        let files = pictures::made(&pixels, &picture.widths);
+        let files =
+            pictures::made(&pixels, &picture.widths).map_err(failed("compressing", &path))?;
         made.insert(picture.id.clone(), files);
     }
     Ok(Inputs {
@@ -551,19 +554,27 @@ fn paragraphs(text: &str) -> Vec<Value> {
         .collect()
 }
 
+/// The gzip copy of `bytes`, at gzip's best, level 9, its header with no
+/// name and no time: the same copy of the same file at every build; or
+/// what the encoder said where it could not compress.
+fn gzip_copy(bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
+    let mut compressor = Encoder::new(Encoding::Gzip(9), Vec::new())?;
+    compressor.write_all(bytes)?;
+    compressor.finish()
+}
+
 /// The Brotli copy of `bytes`, as a server would send it at its best:
 /// quality 11 and a window of 4 MiB less 16 bytes (RFC 7932, 9.1), the
-/// same bytes for the same file at every build.
-fn brotli_copy(bytes: &[u8]) -> Vec<u8> {
-    let parameters = brotli::enc::BrotliEncoderParams {
+/// same bytes for the same file at every build; or what the encoder said
+/// where it could not compress.
+fn brotli_copy(bytes: &[u8]) -> Result<Vec<u8>, std::io::Error> {
+    let encoding = Encoding::Brotli {
         quality: 11,
-        lgwin: 22,
-        ..brotli::enc::BrotliEncoderParams::default()
+        window: 22,
     };
-    let mut copy = Vec::new();
-    // Reading from and writing to memory cannot fail.
-    let _ = brotli::BrotliCompress(&mut &bytes[..], &mut copy, &parameters);
-    copy
+    let mut compressor = Encoder::new(encoding, Vec::new())?;
+    compressor.write_all(bytes)?;
+    compressor.finish()
 }
 
 /// The file `path` of `public` with a gzip and a Brotli copy written
@@ -571,14 +582,10 @@ fn brotli_copy(bytes: &[u8]) -> Vec<u8> {
 fn compressed_beside(public: &Path, path: &str) -> Result<bool, Error> {
     let file = public.join(path);
     let bytes = std::fs::read(&file).map_err(failed("reading", &file))?;
-    // gzip's header with no name and no time, as `flate2` writes it: the
-    // same copy of the same file at every build.
-    let mut compressor = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
-    // Writing to memory cannot fail.
-    let _ = compressor.write_all(&bytes);
-    let gzip = compressor.finish().unwrap_or_default();
+    let gzip = gzip_copy(&bytes).map_err(failed("compressing", &file))?;
+    let brotli = brotli_copy(&bytes).map_err(failed("compressing", &file))?;
     let mut smaller = false;
-    for (copy, extension) in [(gzip, "gz"), (brotli_copy(&bytes), "br")] {
+    for (copy, extension) in [(gzip, "gz"), (brotli, "br")] {
         if copy.len() < bytes.len() {
             write(&public.join(format!("{path}.{extension}")), &copy)?;
             smaller = true;
@@ -733,12 +740,13 @@ fn written(
     let drawn = mark::svg(&mark::mark(mark::ON_PAGE), mark::SIDE);
     let mut sources = inputs.assets.clone();
     for (name, bytes) in [
-        ("mark.svg", drawn.as_bytes().to_vec()),
+        ("mark.svg", Ok(drawn.as_bytes().to_vec())),
         ("card.png", mark::card(CARD.0, CARD.1)),
         ("touch-icon.png", mark::icon(ICON)),
         ("icon-192.png", mark::icon(192)),
         ("icon-512.png", mark::icon(512)),
     ] {
+        let bytes = bytes.map_err(failed("compressing", Path::new(name)))?;
         sources.insert(name.to_owned(), bytes);
     }
     let sheet = |name: &str| {
@@ -1225,7 +1233,9 @@ fn written(
         ],
     )?;
     write(&public.join("manifest.webmanifest"), manifest.as_bytes())?;
-    write(&public.join("favicon.ico"), &mark::favicon(32))?;
+    let favicon = public.join("favicon.ico");
+    let icon = mark::favicon(32).map_err(failed("compressing", &favicon))?;
+    write(&favicon, &icon)?;
 
     // What the server is told, in each common server's form.
     let manual_policy = pages::manual_policy(&inline);
@@ -1312,10 +1322,12 @@ fn written(
         serving::readme(&served_as, &built).as_bytes(),
     )?;
 
-    let mut compressor = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
-    // Writing to memory cannot fail.
-    let _ = compressor.write_all(&start);
-    let compressed = compressor.finish().unwrap_or_default().len();
+    let compressed = gzip_copy(&start)
+        .map_err(failed(
+            "compressing",
+            &into.join("public").join("index.html"),
+        ))?
+        .len();
     Ok(Written {
         pages: site.pages.len(),
         manual: manual_pages.len(),
@@ -1443,6 +1455,8 @@ pub(crate) fn pin(workspace: &Path, output: &Output) -> Result<(), Error> {
 pub(crate) mod tests {
     use std::path::Path;
 
+    use atomos_archive_decoder::{Bounds, Brotli, Gzip, PRESET_MEMORY, decode};
+
     use super::{
         Error, MARK, PLACEHOLDER, Settings, Written, built, copied, destination, digested, files,
         inputs, paragraphs, renamed, resolved, walked, write, written,
@@ -1473,7 +1487,8 @@ pub(crate) mod tests {
                 width: 4,
                 height: 2,
                 rgba: [20, 40, 80, 255].repeat(8),
-            }),
+            })
+            .expect("encoded"),
         )
         .expect("written");
     }
@@ -1736,15 +1751,16 @@ pub(crate) mod tests {
         }
         assert!(manifest.contains("\"start_url\": \"./\""), "{manifest}");
         // A gzip copy beside each text file, where it is the smaller.
+        let bounds = Bounds {
+            expanded_bytes: u64::MAX,
+            memory_bytes: PRESET_MEMORY,
+        };
         let copy = std::fs::read(into.join("public/index.html.gz")).expect("written");
-        let mut plain = String::new();
-        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&copy[..]), &mut plain)
-            .expect("gzip");
-        assert_eq!(plain, start);
+        let plain = decode(Gzip, &copy, bounds).expect("gzip");
+        assert_eq!(String::from_utf8(plain).expect("text"), start);
         // And a Brotli copy, the smaller of the two.
         let brotli = std::fs::read(into.join("public/index.html.br")).expect("written");
-        let mut unpacked = Vec::new();
-        brotli::BrotliDecompress(&mut &brotli[..], &mut unpacked).expect("Brotli");
+        let unpacked = decode(Brotli, &brotli, bounds).expect("Brotli");
         assert_eq!(String::from_utf8(unpacked).expect("text"), start);
         assert!(brotli.len() < copy.len(), "{} {}", brotli.len(), copy.len());
         for kind in ["gz", "br"] {
@@ -2443,7 +2459,8 @@ pub(crate) mod tests {
                 width: 500,
                 height: 500,
                 rgba: noise,
-            }),
+            })
+            .expect("encoded"),
         )
         .expect("written");
         put(

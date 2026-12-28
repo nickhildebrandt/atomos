@@ -44,10 +44,10 @@ commit it was taken at; while it declares the releases, the releases are
 what the watch reads.
 
 What that watch does not see, said as it is: it hashes the files of the
-releases followed, so the two files this crate follows that are new
-since hayro-syntax 0.10.0 -- `object::origin` and `filter::brotli`, below
-as `own` -- are in no `ci/adopted/*.sha256`, and no release watch flags a
-change to them until a release that holds them is followed. Nor are the
+releases followed, so the file this crate follows that is new since
+hayro-syntax 0.10.0 -- `object::origin`, below as `own` -- is in no
+`ci/adopted/*.sha256`, and no release watch flags a change to it until a
+release that holds it is followed. Nor are the
 188 commits between 0.10.0 and the commit taken read by any check: the watch reads the commit subjects
 only of a crate whose manifest declares the commit it was taken at
 (above), and this one declares the releases. Until it declares the
@@ -118,8 +118,8 @@ The other entries pertain to nothing here, so they do not travel with it:
   written anew from the PNG specification (filter types 0 to 4) and from
   TIFF 6.0 (predictor 2), so hayro's `filter/png` files are not kept.
 - pdf.js's flate decoder is stale upstream: hayro inflates by `miniz_oxide`
-  and `zlib-rs` at that commit, and this crate by `flate2` on the
-  system's C zlib.
+  and `zlib-rs` at that commit, and this crate by `atomos-archive-decoder`,
+  atomos's one decoder of compressed streams.
 
 hayro's `transform` module carries "Copyright 2018 the Kurbo Authors";
 it is not taken (below), so that line is not needed here either.
@@ -154,6 +154,7 @@ and `ci/adopted/hayro-postscript.units`).
 
 - `hayro-syntax:src/content/` -- the content stream's operators, their generated table and its generator: the interpreter's, M22.192
 - `hayro-syntax:src/crypto/` -- AES, MD5, RC4, SHA-256, SHA-384 and SHA-512, ported from pdf.js: deleted; PDF's security handlers are M22.189's, on the purpose-bound PDF module of `atomos-cryptography` (decision 0254 section 4)
+- `hayro-syntax:src/bit_reader.rs` -- it read LZW's codes alone; LZW is `atomos-archive-decoder`'s, the one LZW of atomos (C-FORMATS-1), which reads its codes itself and carries the attribution of the LZW it took from this crate
 - `hayro-syntax:src/metadata.rs` -- the document's Info dictionary is read by the crates that show it, from the trailer this crate gives
 - `hayro-syntax:src/sync.rs` -- its lock types served the `XRef` that upstream itself made lock-free (#2177); where this crate shares state between threads, it uses the standard library's types
 - `hayro-syntax:src/transform.rs` -- a page's transform is the interpreter's (M22.192)
@@ -214,7 +215,6 @@ The Apache License, Version 2.0, is atomos's own licence, in
 - `hayro-syntax:src/reader.rs` -> `src/reader.rs`
 - `hayro-syntax:src/byte_reader.rs` -> `src/reader.rs` -- upstream merged the two into its `reader` after 0.10.0
 - `hayro-syntax:src/trivia.rs` -> `src/trivia.rs`
-- `hayro-syntax:src/bit_reader.rs` -> `src/bit_reader.rs`
 - `hayro-syntax:src/data.rs` -> `src/data.rs` -- the file's bytes held once and shared
 - `hayro-syntax:src/util.rs` -> `src/scan.rs` -- the needle searches, by `memchr`'s two-way search alone; its float and byte-buffer helpers went where they are used
 - `hayro-syntax:src/page.rs` -> `src/page.rs` -- the page tree walked with a cycle check; the self-referential page cache (a `transmute` to `&'static XRef`) replaced by a page index resolved per call
@@ -236,11 +236,11 @@ The Apache License, Version 2.0, is atomos's own licence, in
 - `hayro-syntax:src/filter/ascii_hex.rs` -> `src/filter/ascii_hex.rs`
 - `hayro-syntax:src/filter/ascii_85.rs` -> `src/filter/ascii_85.rs`
 - `hayro-syntax:src/filter/run_length.rs` -> `src/filter/run_length.rs`
-- `hayro-syntax:src/filter/lzw_flate.rs` -> `src/filter/lzw.rs` -- LZW with `EarlyChange`
-- `hayro-syntax:src/filter/lzw_flate.rs` -> `src/filter/flate.rs` -- on `flate2`, in place of `miniz_oxide` and `zlib-rs`
+- `hayro-syntax:src/filter/lzw_flate.rs` -> `src/filter/flate.rs` -- the zlib framing read leniently; the inflation on `atomos-archive-decoder`, in place of `miniz_oxide` and `zlib-rs`. Its LZW, with `EarlyChange`, went to `atomos-archive-decoder`, the one LZW of atomos (C-FORMATS-1), whose file says it
 - `hayro-syntax:src/filter/predictor.rs` -> `src/filter/predictor.rs` -- its parameters; the predictors themselves written anew (above)
 - own -> `src/object/origin.rs` -- follows the commit's `object::origin`, which is new since 0.10.0 and so in no release followed
-- own -> `src/filter/brotli.rs` -- follows the commit's `filter::brotli` (BrotliDecode, #2175), new since 0.10.0, on `brotli-decompressor` without its `unsafe` feature
+- own -> `src/filter/compressed/mod.rs` -- `LZWDecode` and `BrotliDecode` on `atomos-archive-decoder`, each decoder read into the one budgeted output; the commit's `filter::brotli` (BrotliDecode, #2175), new since 0.10.0, went with Brotli to the decoder, whose file says it
+- own -> `src/filter/compressed/tests.rs` -- the compressed filters' tests: Brotli's memory drawn from the document's budget by each decoder alive, and a decoder's refusals told apart
 - own -> `src/context.rs` -- the context that carries the document's budget
 - own -> `src/diagnostic.rs` -- identified diagnostics with byte offsets, catalogued in `docs/pdf/diagnostics.md`
 - own -> `src/error.rs` -- typed errors in place of hayro's silent `None`
@@ -263,7 +263,7 @@ The Apache License, Version 2.0, is atomos's own licence, in
 
 ## Upstream's tests
 
-Upstream's own unit tests of the two units followed here, at commit
+Upstream's own unit tests of the units followed here, at commit
 abc33a272b, each with the test of this crate that ports it, the test
 that already held its class, or why it does not apply. A port keeps
 upstream's input where the public interface reaches it, and states its
@@ -271,18 +271,16 @@ expectation from the specification (CONTRIBUTING §7a rule 7).
 
 ### `hayro-syntax:src/bit_reader.rs`
 
-- `bit_reader_1` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-1 row
-- `bit_reader_2` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-2 row
-- `bit_reader_4` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-4 row
-- `bit_reader_8` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-8 row
-- `bit_reader_9` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-9 row
-- `bit_reader_12` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-12 row
-- `bit_reader_16` -> `src/bit_reader.rs` `fields_of_one_width_follow_each_other_to_the_last_whole_field` -- its width-16 row
-- `bit_reader_byte_at_each_offset` -> `src/bit_reader.rs` `a_byte_wide_field_is_read_at_every_bit_offset` -- the offset reached by reading a field first, not by setting the position
-- `bit_reader_incomplete_byte` -> `src/bit_reader.rs` `a_field_longer_than_the_bits_left_leaves_the_reader_where_it_was` -- the position proven by what is read after, not read from the field
-- `bit_reader_varying_bit_sizes` -> `src/bit_reader.rs` `fields_of_varying_widths_each_begin_where_the_last_ended`
-- `bit_reader_rejects_invalid_sizes` -> held already by `src/bit_reader.rs` `widths_outside_one_to_thirty_two_and_past_the_end_read_nothing` (widths 0 and 33)
-- `bit_reader_align` -> does not apply: the reader has no `align`; it keeps what LZW reads (the file's header), and LZW's codes run on without alignment (ISO 32000-2 section 7.4.4.2)
+The unit is not taken (above, "Not taken"): its tests went with the bit
+reader, which LZW alone read, when LZW moved to `atomos-archive-decoder`,
+whose LZW reads its codes itself and is held by its own tests.
+
+- `bit_reader_1`, `bit_reader_2`, `bit_reader_4`, `bit_reader_8`, `bit_reader_9`, `bit_reader_12`, `bit_reader_16` -> do not apply: the unit is not taken
+- `bit_reader_byte_at_each_offset` -> does not apply: the unit is not taken
+- `bit_reader_incomplete_byte` -> does not apply: the unit is not taken
+- `bit_reader_varying_bit_sizes` -> does not apply: the unit is not taken
+- `bit_reader_rejects_invalid_sizes` -> does not apply: the unit is not taken
+- `bit_reader_align` -> does not apply: the unit is not taken
 
 ### `hayro-syntax:src/xref.rs`
 
@@ -303,7 +301,7 @@ expectation from the specification (CONTRIBUTING §7a rule 7).
 - `xref_offset_before_object_header` -> `tests/cross_reference.rs` `an_entry_at_the_white_space_before_its_object_reads_that_object` -- with upstream main's `tests/objects.rs` `offset_before_object_header`, the same case
 - `xref_stream_subsection_rejects_overflowing_object_number` -> `tests/cross_reference.rs` `a_stream_subsection_past_the_last_object_number_is_no_section` -- upstream's subsection keeps the entries before the overflow; this crate's section is read whole or not at all, and the file is repaired
 
-28 of upstream's tests at abc33a272b: 23 ported, into 17 tests; 3 held already by tests of this crate; 2 do not apply.
+28 of upstream's tests at abc33a272b: 13 ported, into 13 tests; 2 held already by tests of this crate; 13 do not apply, 12 of them the bit reader's, whose unit is not taken.
 
 ### Upstream main's integration tests (d59db69), as the archreview-r57 strand ported them
 

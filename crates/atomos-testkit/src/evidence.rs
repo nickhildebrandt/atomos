@@ -104,6 +104,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_output::timeline::{Outcome, Timed, Timeline};
 use atomos_secret_patterns::withheld;
 use atomos_syscall_process::replacement;
@@ -663,7 +664,7 @@ impl Room {
         }
         let text = cut(console, bounds)?;
         let kept = withheld("serial.log", text.as_bytes());
-        let mut compressed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        let mut compressed = Encoder::new(Encoding::Gzip(9), Vec::new()).map_err(at(into))?;
         compressed.write_all(kept.as_bytes()).map_err(at(into))?;
         let compressed = compressed.finish().map_err(at(into))?;
         let size = u64::try_from(compressed.len()).unwrap_or(u64::MAX);
@@ -1160,6 +1161,8 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime};
 
+    use atomos_archive_decoder::{Decoder, Gzip, PRESET_MEMORY};
+
     use super::{
         Bounds, Phase, Recording, State, Unkept, Watched, begin, begin_for, begin_in, begin_timed,
         end, heard, phase, placed, program, reset, shutting_down, started, swept, told, waiting,
@@ -1197,8 +1200,12 @@ mod tests {
 
     /// What the gzip file at `path` holds.
     fn unpacked(path: &Path) -> String {
+        let everything = atomos_archive_decoder::Bounds {
+            expanded_bytes: u64::MAX,
+            memory_bytes: PRESET_MEMORY,
+        };
         let mut text = String::new();
-        flate2::read::GzDecoder::new(std::fs::File::open(path).expect("kept"))
+        Decoder::new(Gzip, std::fs::File::open(path).expect("kept"), everything)
             .read_to_string(&mut text)
             .expect("gzip");
         text

@@ -155,6 +155,7 @@ pub fn read(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
 #[cfg(test)]
 pub(crate) mod tests {
     use atomos_archive::tar::Kind;
+    use atomos_archive_encoder::{Encoder, Encoding, Xz};
     use atomos_debian::deb::Error as Layout;
 
     use super::{Error, Shipped, members, read};
@@ -223,7 +224,7 @@ pub(crate) mod tests {
     /// archive builds one.
     pub(crate) fn package(members: &[Written<'_>]) -> Vec<u8> {
         use std::io::Write as _;
-        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 6);
+        let mut xz = Encoder::new(Encoding::Xz(Xz::preset(6)), Vec::new()).expect("an encoder");
         xz.write_all(&tar(members)).expect("compressed");
         deb("data.tar.xz", &xz.finish().expect("compressed"))
     }
@@ -313,7 +314,7 @@ pub(crate) mod tests {
     #[test]
     fn a_package_compressed_by_gzip_or_not_at_all_says_the_same() {
         use std::io::Write as _;
-        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut gz = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
         gz.write_all(&tar(INSTALLED)).expect("compressed");
         let gz = gz.finish().expect("compressed");
         assert_eq!(read(&deb("data.tar.gz", &gz)).ok(), Some(installed()));

@@ -11,6 +11,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
+use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 use atomos_cache::Store;
 use atomos_scan::feeds::{Addresses, Feed, Kept};
 use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced};
@@ -651,14 +652,11 @@ fn an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken() {
         ..Document::default()
     };
     let document = fixture("nvdcve-2.0-2026.json.gz");
-    let unpacked_size = {
-        use std::io::Read as _;
-        let mut out = Vec::new();
-        flate2::read::GzDecoder::new(&document[..])
-            .read_to_end(&mut out)
-            .expect("unpacked");
-        out.len()
+    let bounds = Bounds {
+        expanded_bytes: u64::MAX,
+        memory_bytes: PRESET_MEMORY,
     };
+    let unpacked_size = decode(Gzip, &document, bounds).expect("unpacked").len();
     for (said, expected) in [
         (
             format!(

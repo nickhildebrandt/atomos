@@ -35,14 +35,15 @@ source = "crates.io"
 version = "0.1.2"
 
 [dependencies]
+# The predefined CMaps, kept Brotli-compressed: the one decoder of every
+# compressed stream of atomos, whose Brotli the BrotliDecode filter takes
+# too (decision 0254 section 5, C-FORMATS-1).
+atomos-archive-decoder = { features = ["brotli"], workspace = true }
 atomos-budget = { workspace = true }
 atomos-pdf-syntax = { workspace = true }
 # The flags of a font descriptor's /Flags (ISO 32000-2 Table 121), the
 # workspace's one way to spell a set of flags.
 bitflags = { workspace = true }
-# The predefined CMaps, kept Brotli-compressed: the one decoder the
-# BrotliDecode filter already takes (decision 0254 section 5).
-brotli-decompressor = { workspace = true }
 # The outlines a glyph is drawn from, in the geometry the display list
 # (atomos-paint, on vello_cpu) draws (decision 0254).
 kurbo = { workspace = true }
