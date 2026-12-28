@@ -11,6 +11,8 @@
 //! `ATOMOS_BLESS=1 cargo test -p atomos-xtask --test ci` writes the golden
 //! plan under `tests/golden/plan/` again.
 
+#[path = "ci/bench_stage.rs"]
+mod bench_stage;
 mod common;
 mod conformant_fixture;
 mod deps_fixture;
@@ -230,6 +232,11 @@ impl Fixture {
             (
                 "docs/measurements/0220-the-fixture-s-bound.md",
                 "# 0220 -- The fixture's bound\n",
+            ),
+            // The bench's pinned base, none (C-BENCH-2).
+            (
+                "ci/bench-base.tsv",
+                "# No base pinned.\n# kind: data\n# columns:\tbase\twhy\tdecision\n",
             ),
             // The tests on their way out, none: a run reads the list before
             // its jobs, and one not in the index is never taken as empty.
