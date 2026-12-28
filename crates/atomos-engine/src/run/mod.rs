@@ -15,6 +15,7 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_gettext::Message;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
@@ -1329,6 +1330,9 @@ fn why_it_ran(cache: &Cache, installed_afresh: bool, keyed: bool) -> Miss {
     }
 }
 
+/// A count of the paths a step changed.
+const CHANGED: Message = Message::counted("%s path changed", "%s paths changed");
+
 /// Run every step of a plan, saying to `progress` as each begins and ends: by
 /// its place in the plan, counting from nought -- and what each cost,
 /// measured by `accounting`, which the sandbox moves the programs of the
@@ -1470,7 +1474,10 @@ pub fn watched(
         let (summary, paths) = (&step.summary, changed.len());
         let kept_or_not = if kept.is_ok() { "kept" } else { "not kept" };
         tracing::info!("step {position} of {total}, {summary:?}: ran");
-        tracing::debug!("step {position}: {key}, {paths} path(s) changed, {kept_or_not}");
+        tracing::debug!(
+            "step {position}: {key}, {}, {kept_or_not}",
+            CHANGED.english_counted(paths as u64)
+        );
         report.step_ran(summary, (miss, cost), by_module, kept);
         let key = key.to_string();
         progress.ended(index, Ended::Ran { key });

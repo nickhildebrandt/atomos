@@ -4,7 +4,7 @@ store, by its report to workstation                        atomos 20261216t0200z
 x Pool tank: state degraded, used 83 %, disks faulted 1, resilver not started
     disk              slot 4: 112 read errors
     permanent errors  /srv/files/report.ods
-    size              7.3 TiB
+    size              8.0 TB
     read              5 s ago
 
 What to do:

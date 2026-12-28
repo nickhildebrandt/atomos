@@ -2698,7 +2698,7 @@ mod tests {
         let alerts = crate::brake::alerts(&file, &crate::brake::now());
         assert!(
             alerts[0].starts_with(
-                "gw: 1 publications by nick executed past its limit, open until a second \
+                "gw: 1 publication by nick executed past its limit, open until a second \
                  administrator acknowledges it"
             ),
             "{alerts:?}"

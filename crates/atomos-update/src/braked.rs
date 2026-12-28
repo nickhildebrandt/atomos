@@ -922,7 +922,7 @@ mod tests {
         );
         assert!(
             text.starts_with(&format!(
-                "ALERT: 1 publications by nick executed past its limit, open until a second \
+                "ALERT: 1 publication by nick executed past its limit, open until a second \
                  administrator acknowledges it -- `atomos approve {}`",
                 "02".repeat(32)
             )),

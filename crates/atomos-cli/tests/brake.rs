@@ -311,7 +311,7 @@ fn a_release_past_a_limit_that_waits_for_the_recovery_key_says_the_signature_ack
         says_whole(&said, "the actor's limit of 1 in the last hour, at 2")
             && says_whole(
                 &said,
-                "1 publications by ada (20261216t0100z): the actor's 2 in the last hour of a \
+                "1 publication by ada (20261216t0100z): the actor's 2 in the last hour of a \
                  limit of 1"
             )
             && says_whole(
@@ -344,11 +344,8 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    assert!(says_whole(&said, "1 administrator grants: bert"), "{said}");
-    assert!(
-        says_whole(&said, "1 publications: 20261216t0100z"),
-        "{said}"
-    );
+    assert!(says_whole(&said, "1 administrator grant: bert"), "{said}");
+    assert!(says_whole(&said, "1 publication: 20261216t0100z"), "{said}");
     assert!(
         says_whole(&said, "Approval awaiting another signature")
             && says_whole(&said, "the recovery key's signature"),
@@ -463,10 +460,7 @@ fn several_administrators_approve_by_four_eyes_and_a_plan_is_published_once_comp
         &["--because", "anna leaves the team"],
     );
     assert!(ok, "{said}");
-    assert!(
-        says_whole(&said, "1 administrator removals: anna"),
-        "{said}"
-    );
+    assert!(says_whole(&said, "1 administrator removal: anna"), "{said}");
     assert!(
         says_whole(&said, "held back until complete") && says_whole(&said, "2 signatures"),
         "{said}"
@@ -727,7 +721,7 @@ fn a_publication_past_a_limit_is_said_first_until_a_second_person_acknowledges_i
     let (at, name, statement, earlier) = two_open("acknowledged");
     let open = |statement: [u8; 32]| {
         format!(
-            "{name}: 1 publications by ada executed past its limit, open until a second \
+            "{name}: 1 publication by ada executed past its limit, open until a second \
              administrator acknowledges it -- `atomos approve {}`",
             hex::encode(statement)
         )
@@ -758,7 +752,7 @@ fn a_publication_past_a_limit_is_said_first_until_a_second_person_acknowledges_i
     assert!(
         says_whole(
             &said,
-            "1 publications by ada (20261216t0100z): the actor's 2 in the last hour of a \
+            "1 publication by ada (20261216t0100z): the actor's 2 in the last hour of a \
              limit of 1"
         ) && says_whole(&said, "the actor's limit of 1 in the last hour, at 2")
             && says_whole(&said, "the first of them in the last day")

@@ -167,9 +167,8 @@ impl Statement {
             if !named {
                 return Err(Refusal::Unnamed {
                     act: format!(
-                        "{} {}{}",
-                        act.weight,
-                        act.class,
+                        "{}{}",
+                        act.class.counted(act.weight),
                         if act.objects.is_empty() {
                             String::new()
                         } else {

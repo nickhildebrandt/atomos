@@ -14,6 +14,7 @@ use std::path::Path;
 use anyhow::Error;
 use atomos_init::direct::{self, Alignment};
 use atomos_installer::admission::{Disk, EspExclusive, Found};
+use atomos_quantity_notation::{Notation, Stored};
 use atomos_syscall::fs::OFlags;
 
 use super::Plan;
@@ -91,11 +92,11 @@ pub(super) fn esp_known(
         };
         if start < last && first < start + size {
             anyhow::bail!(
-                "the kernel knows a partition, {}, from its mebibyte {} where the slots go on \
-                 {}, which the table no longer holds, and nothing has been written: let it read \
-                 the table again -- start the machine again -- first",
+                "the kernel knows a partition, {}, from {} on, where the slots go on {}, which \
+                 the table no longer holds, and nothing has been written: let it read the table \
+                 again -- start the machine again -- first",
                 entry.file_name().display(),
-                start >> 20,
+                Stored(start).exactly(&Notation::ENGLISH),
                 at.display()
             );
         }
@@ -177,10 +178,13 @@ mod tests {
         // A partition the kernel still knows where the slots go.
         partition("sda3", (plan.beside.slots[2].0, 8), "8:3");
         let stale = esp_known(&disk, ((8, 0), &plan), &block).expect_err("stale");
+        let said = stale.to_string();
         assert!(
-            stale
-                .to_string()
-                .starts_with("the kernel knows a partition, sda3, from its mebibyte"),
+            said.starts_with("the kernel knows a partition, sda3, from ")
+                && said.contains(&format!(
+                    "\u{a0}GB ({} bytes) on, where the slots go on ",
+                    plan.bytes(plan.beside.slots[2].0)
+                )),
             "{}",
             atomos_error::said(stale.as_ref())
         );

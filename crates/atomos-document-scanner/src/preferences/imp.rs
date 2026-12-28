@@ -18,6 +18,9 @@ pub struct Preferences {
     /// The paper's size.
     #[template_child]
     pub(super) paper_size: TemplateChild<adw::ComboRow>,
+    /// Its items: none, then the catalogue's papers.
+    #[template_child]
+    pub(super) paper_sizes: TemplateChild<gtk::StringList>,
     /// The delay between the pages of a batch.
     #[template_child]
     pub(super) page_delay: TemplateChild<adw::ComboRow>,

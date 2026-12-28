@@ -43,6 +43,8 @@ mod key;
 mod packet;
 mod signature;
 
+use atomos_gettext::Message;
+
 use signature::{Kind, Signature};
 
 pub use cleartext::{Verified, verify};
@@ -237,13 +239,17 @@ pub enum Error {
     },
 }
 
+/// A count of the certificates of a kind this does not read.
+const UNREAD: Message = Message::counted(
+    "%s certificate of a kind this does not read",
+    "%s certificates of a kind this does not read",
+);
+
 /// What a key file holds, said: each pin, and the certificates unread.
 fn held(found: &[String], unread: usize) -> String {
     let mut said: Vec<String> = found.iter().map(|pin| format!("the pin {pin}")).collect();
     if unread > 0 {
-        said.push(format!(
-            "{unread} certificate(s) of a kind this does not read"
-        ));
+        said.push(UNREAD.english_counted(unread as u64));
     }
     if said.is_empty() {
         "no certificate".to_owned()

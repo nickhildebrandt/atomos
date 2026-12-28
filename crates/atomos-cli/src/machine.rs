@@ -19,7 +19,11 @@ use atomos_config::error::{Anchor, Contradiction, Error, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
 use atomos_config::schema::networks::{Addressing, Role};
 use atomos_config::schema::{Config, at};
+use atomos_gettext::Message;
 use atomos_settings::{Address, Bond, Declared, Mode, Peer, Settings, Tunnel, Wiring, Wlan};
+
+/// A count of a pool's disks.
+const DISKS: Message = Message::counted("%s disk", "%s disks");
 
 /// The settings an image is built with: what the configuration binds itself,
 /// what the settings file binds, or both -- or nothing, when neither binds
@@ -721,7 +725,7 @@ fn usable(path: &std::path::Path, settings: &Settings) -> atomos_output::Summary
         };
         summary.row([
             pool.pool.clone(),
-            format!("{} disk(s), {how}", pool.disks.len()),
+            format!("{}, {how}", DISKS.english_counted(pool.disks.len() as u64)),
             pool.disks.join(", "),
         ]);
     }
@@ -1548,12 +1552,8 @@ mod tests {
            (Q-121), which the image says",
         ]);
         expected.section("Pools");
-        expected.row([
-            "data",
-            "2 disk(s), adopted, not created",
-            "SERIAL1, SERIAL2",
-        ]);
-        expected.row(["scratch", "1 disk(s), created here", "SERIAL3"]);
+        expected.row(["data", "2 disks, adopted, not created", "SERIAL1, SERIAL2"]);
+        expected.row(["scratch", "1 disk, created here", "SERIAL3"]);
         assert_eq!(super::usable(path, &settings), expected);
     }
 
@@ -2319,7 +2319,7 @@ mod tests {
             "tagged, on a socket with no network of its own: only PPPoE sessions may be",
             "untagged, and the socket answers to this name",
             "adopted, not created",
-            "2 disk(s), created here",
+            "2 disks, created here",
         ] {
             assert!(said.contains(row), "{row:?} not told: {said}");
         }

@@ -223,7 +223,7 @@ fn a_disk_no_serial_identifies_is_said_so_where_it_is_confirmed() {
         sector: atomos_image::sector::Size::Bytes512,
         device: true,
         numbers: (254, 16 * member),
-        said: format!("vd{member}: 1.0 GiB, not removable"),
+        said: format!("vd{member}: 1.0\u{a0}GB, not removable"),
     };
     let targets = [
         target(1, Identification::BySerial),
@@ -240,9 +240,10 @@ fn a_disk_no_serial_identifies_is_said_so_where_it_is_confirmed() {
     ];
     assert_eq!(
         super::overwritten("box", &targets),
-        "Everything on /dev/vd1 (vd1: 1.0 GiB, not removable), the disk S1 of the pool data; \
-         /dev/vd2 (vd2: 1.0 GiB, not removable), the disk S2 of the pool data; /dev/vd3 (vd3: \
-         1.0 GiB, not removable), the disk S3 of the pool data will be overwritten to install \
+        "Everything on /dev/vd1 (vd1: 1.0\u{a0}GB, not removable), the disk S1 of the pool \
+         data; /dev/vd2 (vd2: 1.0\u{a0}GB, not removable), the disk S2 of the pool data; \
+         /dev/vd3 (vd3: 1.0\u{a0}GB, not removable), the disk S3 of the pool data will be \
+         overwritten to install \
          box. No serial identifies /dev/vd2: it is the disk S2 only as --disk names it. No \
          serial identifies /dev/vd3 as the disk S3: it is that disk only as --disk names it, \
          and its USB bridge shows the serial B; udev names it ata-M_X in /dev/disk/by-id."

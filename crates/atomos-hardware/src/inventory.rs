@@ -63,6 +63,7 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_quantity_notation::{Memory, Notation, Rounding, Stored};
 use serde::Serialize;
 
 use crate::capability::Capability;
@@ -375,7 +376,7 @@ impl Inventory {
                 format!(
                     "{} of {}{}",
                     disk.name,
-                    crate::requirements::gigabytes_down(disk.bytes),
+                    Stored(disk.bytes).written_rounded(Rounding::Down, &Notation::ENGLISH),
                     if disk.on_nvme() { " on NVMe" } else { "" }
                 )
             })
@@ -383,7 +384,7 @@ impl Inventory {
         vec![
             [
                 "Memory".to_owned(),
-                crate::requirements::mebibytes_down(self.memory),
+                Memory(self.memory).written_rounded(Rounding::Down, &Notation::ENGLISH),
             ],
             ["Processors".to_owned(), self.cores.to_string()],
             [
@@ -1486,7 +1487,7 @@ pub(crate) mod tests {
         assert_eq!(
             read.rows(),
             [
-                ["Memory", "384 MiB"],
+                ["Memory", "384\u{a0}MiB"],
                 ["Processors", "2"],
                 [
                     "Capabilities",
@@ -1496,7 +1497,7 @@ pub(crate) mod tests {
                 ],
                 [
                     "Disks",
-                    "nvme0n1 of 256.0 GB on NVMe, vda of 21.4 GB, vdb of 42.9 GB"
+                    "nvme0n1 of 256\u{a0}GB on NVMe, vda of 21.4\u{a0}GB, vdb of 42.9\u{a0}GB"
                 ],
                 ["Network ports", "enp0s2, enp0s3, w\\xc3\\xa4n"],
                 [
@@ -1519,7 +1520,7 @@ pub(crate) mod tests {
                 .map(|[_, said]| said.as_str())
                 .collect::<Vec<_>>(),
             [
-                "0 MiB",
+                "0\u{a0}B",
                 "0",
                 "none",
                 "none",

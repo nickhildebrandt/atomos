@@ -57,11 +57,11 @@ Window AtomosSystemMonitorWindow [named]
                                 Button GtkTreeExpander [named]
                                   Label GtkLabel "firefox" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "15.0 %" [named]
+                                Label GtkLabel "15.0%" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "1290" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "1.1\u{a0}GB" [named]
+                                Label GtkLabel "1\u{a0}GiB" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "ada" [named]
                               GridCell GtkColumnViewCellWidget
@@ -77,11 +77,11 @@ Window AtomosSystemMonitorWindow [named]
                                 Button GtkTreeExpander [named]
                                   Label GtkLabel "gnome-shell" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "7.5 %" [named]
+                                Label GtkLabel "7.5%" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "812" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "440.4\u{a0}MB" [named]
+                                Label GtkLabel "420\u{a0}MiB" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "ada" [named]
                               GridCell GtkColumnViewCellWidget
@@ -97,11 +97,11 @@ Window AtomosSystemMonitorWindow [named]
                                 Button GtkTreeExpander [named]
                                   Label GtkLabel "cargo" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "1.2 %" [named]
+                                Label GtkLabel "1.3%" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "1305" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "94.4\u{a0}MB" [named]
+                                Label GtkLabel "90\u{a0}MiB" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "ada" [named]
                               GridCell GtkColumnViewCellWidget

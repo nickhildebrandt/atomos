@@ -35,6 +35,7 @@ use atomos_desktop_kit::label::{self, Label};
 use atomos_files_model::location::Location;
 use atomos_files_model::versions::{self, Error, Kind, Unkept, Version, Versions};
 use atomos_gettext::Message;
+use atomos_quantity_notation::Stored;
 
 use crate::messages::{self, counted, filled, translated};
 use crate::window::Window;
@@ -202,7 +203,7 @@ impl VersionsDialog {
         let row = adw::ActionRow::new();
         row.set_title(&local(version.moment.seconds(), "%R"));
         let size = match version.kind {
-            Kind::File { bytes } => glib::format_size(bytes).to_string(),
+            Kind::File { bytes } => Stored(bytes).written(&atomos_desktop_kit::numbers::notation()),
             Kind::Folder { entries } => counted(
                 messages::ITEMS,
                 u64::try_from(entries).unwrap_or(u64::MAX),

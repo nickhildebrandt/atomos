@@ -12,6 +12,7 @@
 //! clock (`%H`) in place of the 12-hour clock's (`%l`), and no `%p`.
 
 use atomos_gettext::Message;
+use atomos_quantity_notation::NOT_KNOWN;
 
 use crate::messages;
 
@@ -42,7 +43,7 @@ pub fn started(seconds: u64, now: &glib::DateTime) -> String {
         .and_then(|seconds| glib::DateTime::from_unix_utc(seconds).ok())
         .and_then(|then| then.to_timezone(&now.timezone()).ok());
     let Some(then) = then else {
-        return messages::NONE.to_owned();
+        return NOT_KNOWN.to_owned();
     };
     let day = |date: &glib::DateTime| date.ymd();
     let back = (0..7).find(|back| {
@@ -80,6 +81,8 @@ fn clock(format: &str, meridiem: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_quantity_notation::NOT_KNOWN;
+
     use super::{EARLIER, THIS_WEEK, THIS_YEAR, TODAY, YESTERDAY, all, clock, started};
 
     /// A moment of 2026-12-21, a Monday, at 15:30 UTC.
@@ -108,7 +111,7 @@ mod tests {
         assert_eq!(started(at(3), &now), "Fri \u{2007}3\u{2236}30 PM");
         assert_eq!(started(at(30), &now), "Nov 21 \u{2007}3\u{2236}30 PM");
         assert_eq!(started(at(400), &now), "Nov 16 2025");
-        assert_eq!(started(u64::MAX, &now), crate::messages::NONE);
+        assert_eq!(started(u64::MAX, &now), NOT_KNOWN);
         assert_eq!(all(), [TODAY, YESTERDAY, THIS_WEEK, THIS_YEAR, EARLIER]);
     }
 

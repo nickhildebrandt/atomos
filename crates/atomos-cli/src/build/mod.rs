@@ -17,7 +17,8 @@ use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
 use atomos_output::timeline::Timed;
-use atomos_output::{Output, Route, Summary, size};
+use atomos_output::{Output, Route, Summary};
+use atomos_quantity_notation::{Memory, Notation, Stored};
 
 use crate::cache::Caching;
 use crate::program::{Inputs, Wanted, Where};
@@ -1200,11 +1201,6 @@ fn said_run(((step, why), more): (&(String, atomos_engine::miss::Miss), usize)) 
     [steps, why.to_string()]
 }
 
-/// A size as a person reads it, and as a script compares it.
-fn sized(bytes: u64) -> String {
-    format!("{} ({bytes} bytes)", size(bytes))
-}
-
 /// What a build says when it is done: what it stood on, what it did, what it
 /// made, and the record of it beside the image.
 fn summary(
@@ -1249,9 +1245,16 @@ fn summary(
     summary.row(["Fetched", &crate::fetching::summary(built.fetched)]);
     summary.row([
         "Root filesystem",
-        &format!("{} paths, {}", built.entries, sized(built.root)),
+        &format!(
+            "{} paths, {}",
+            built.entries,
+            Stored(built.root).exactly(&Notation::ENGLISH)
+        ),
     ]);
-    summary.row(["Boot image", &sized(built.bytes)]);
+    summary.row([
+        "Boot image",
+        &Stored(built.bytes).exactly(&Notation::ENGLISH),
+    ]);
     summary.row([
         "Secure Boot",
         &format!("signed with the db key in {}", kept_in.display()),
@@ -1323,7 +1326,7 @@ fn bound_said(
     let memory = match bound.memory_peak {
         Some(peak) => format!(
             "; a step's programs held {} at most",
-            atomos_output::size(peak)
+            Memory(peak).written(&Notation::ENGLISH)
         ),
         None => format!(
             "; their memory is not known: {}",
@@ -1339,23 +1342,23 @@ fn bound_said(
 fn files_said(named: &placing::Named, built: &atomos_engine::build::Built) -> Vec<[String; 3]> {
     let mut rows = vec![[
         "uki".to_owned(),
-        sized(built.bytes),
+        Stored(built.bytes).exactly(&Notation::ENGLISH),
         named.uki().display().to_string(),
     ]];
     rows.extend([
         [
             "system".to_owned(),
-            sized(built.system.image.len() as u64),
+            Stored(built.system.image.len() as u64).exactly(&Notation::ENGLISH),
             named.system().display().to_string(),
         ],
         [
             "verity".to_owned(),
-            sized(built.system.verity.partition.len() as u64),
+            Stored(built.system.verity.partition.len() as u64).exactly(&Notation::ENGLISH),
             named.verity().display().to_string(),
         ],
         [
             "loader".to_owned(),
-            sized(built.system.loader.len() as u64),
+            Stored(built.system.loader.len() as u64).exactly(&Notation::ENGLISH),
             named.loader().display().to_string(),
         ],
     ]);

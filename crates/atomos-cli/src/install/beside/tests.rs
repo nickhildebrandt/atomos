@@ -308,19 +308,22 @@ fn to_be_written(disk: &Path, entry: &str, secure_boot: Option<&str>) -> atomos_
     let mut said = atomos_output::Summary::new(format!("To be written on {}", disk.display()));
     said.row([
         "Slots",
-        "system A, verity A, system B, verity B: 16.5 GiB in free space, from 1026 MiB to \
-         17922 MiB",
+        "system A, verity A, system B, verity B: 17.7\u{a0}GB in free space, from \
+         1.1\u{a0}GB (1075838976 bytes) to 18.8\u{a0}GB (18792579072 bytes)",
     ])
     .row([
         "ESP",
-        "shared, at 1 MiB: EFI/atomos/atomos.efi (systemd-boot), \
+        "shared, at 1.0\u{a0}MB (1048576 bytes): EFI/atomos/atomos.efi (systemd-boot), \
          EFI/Linux/atomos_20261209t0130z.efi, settings.yml, machine.id",
     ])
     .row(["Boot entry", entry]);
     if let Some(secure_boot) = secure_boot {
         said.row(["Secure Boot", secure_boot]);
     }
-    said.row(["Untouched", "Basic data partition, 1.0 MiB at 1025 MiB"]);
+    said.row([
+        "Untouched",
+        "Basic data partition, 1.0\u{a0}MB at 1.1\u{a0}GB (1074790400 bytes)",
+    ]);
     said
 }
 
@@ -464,8 +467,11 @@ fn atomos_s_own_uki_at_the_fallback_path_is_kept_as_previous_and_its_machine_id_
         format!("{said:?}").contains("EFI/Linux/atomos_20261209t0130z.efi, settings.yml"),
         "{said:?}"
     );
+    // Debug writes the no-break space between a number and its unit
+    // as "\u{a0}".
     assert!(
-        format!("{said:?}").contains("a partition with no name, 1.0 MiB at 1025 MiB"),
+        format!("{said:?}")
+            .contains("a partition with no name, 1.0\\u{a0}MB at 1.1\\u{a0}GB (1074790400 bytes)"),
         "{said:?}"
     );
     assert!(

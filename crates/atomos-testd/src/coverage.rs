@@ -323,8 +323,9 @@ fn taken(
     }
     if found.len() > LARGEST {
         return Err(at(format!(
-            "larger than the {} MiB read of a file",
-            LARGEST >> 20
+            "larger than the {} read of a file",
+            atomos_quantity_notation::Memory(LARGEST)
+                .written(&atomos_quantity_notation::Notation::ENGLISH)
         )));
     }
     let mut bytes = Vec::new();
@@ -959,7 +960,10 @@ mod tests {
             .expect("a file larger than the daemon reads");
         assert_eq!(
             why(&large),
-            format!("{}: larger than the 64 MiB read of a file", file.display())
+            format!(
+                "{}: larger than the 64\u{a0}MiB read of a file",
+                file.display()
+            )
         );
         let piped = node();
         let pipe = piped.source("pipe.js");

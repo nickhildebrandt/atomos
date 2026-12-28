@@ -641,7 +641,7 @@ mod tests {
             Some((12_900_000, 42_000_000))
         );
         let shown = screen(&kept.status.bytes());
-        assert!(shown[1].contains("12.3 MiB of 40.1 MiB"), "{shown:?}");
+        assert!(shown[1].contains("12.9\u{a0}MB of 42\u{a0}MB"), "{shown:?}");
         drop(route);
         let shown = screen(&kept.status.bytes());
         assert!(shown[0].starts_with("Write gw"), "{shown:?}");
