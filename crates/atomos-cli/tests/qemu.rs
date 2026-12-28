@@ -287,6 +287,10 @@ mod ids_kept;
 // time, and a hundred crashes of one (roadmap M22.32, measurement 0380).
 #[path = "qemu/started.rs"]
 mod started;
+// SSSD's NSS responder as Debian 13 ships it, recorded for atomos's reader
+// of its protocol (roadmap M15.115, CONTRIBUTING §7 rule 18).
+#[path = "qemu/sssd.rs"]
+mod sssd;
 
 use std::path::Path;
 
