@@ -275,3 +275,100 @@ tables on develop and on every train's newest pin with the merge's own
 reader, and said those a pick's merge made in a cell both sides changed
 apart. The program ran once and is not kept in the tree; its findings
 stand in the block's report, and those of develop were mended there.
+
+## Amended 2026-12-28: the merges are Git's own merge drivers, and a derived file is derived where a tree is put together
+
+The test and landing system is the coordinator's since the owner's
+D-20261227-1953-6, with leave to change earlier decisions on it; its design
+(the study landingdesign, section 3.8; block `mergedrivers`, roadmap
+M0.538) takes the alternative this decision left. A week of landings
+(2026-12-21 to 2026-12-27, measurement 0471) had 95 % of blocks edit the
+roadmap, 59 % `CONTRIBUTING.md`, 50 % the resolved features and 43 %
+`Cargo.lock`: the same files were the textual conflicts of every fold,
+13 to 360 files a re-lay, and the fold's merges ran only where a person or
+a fold lane called them after Git had stopped. And the deps stage's check
+of the resolved features reddened 105 stage-2 runs in 94 lanes, nearly
+all a lane that had changed a manifest and not written the file again.
+
+The two reasons given above against a custom merge driver, read again:
+that it "would run in every person's merges and rebases, not only QA's
+folds" is now its purpose -- every lane's rebase and every candidate of the
+landing meets the same conflicts, and one step of Git's own replaces a
+second step of a person's; and that Git "hands a driver no way to say
+'this row is a conflict' but its exit code for the whole file" asks
+nothing more of it -- the driver writes the file with Git's markers at
+each place still in conflict and the rest merged, exits 1, and Git leaves
+the path in conflict with its three stages, which the index form reads as
+before.
+
+1. **`.gitattributes` is the one table** of how a shared file is merged:
+   `merge=atomos-rows` (the indices, the specification's tables, the
+   lists of `ci/`, `CONTRIBUTING.md`), `merge=atomos-numbers` (the
+   command reference, whose transcripts' counts each block raises),
+   `merge=atomos-locks` (both locks) and `merge=atomos-derived`. Git
+   reads it to choose the driver, and `cargo xtask fold` reads it, by `git
+   check-attr`, to merge a path only as it says: a path it names another
+   merge for, or none, is refused.
+2. **The drivers are the fold's own task**, `cargo --locked xtask fold
+   <rows|locks|numbers|derived> --driver %O %A %B %P` (gitattributes(5),
+   "Defining a custom merge driver"), run by Cargo from the tree being
+   merged, so that a merge never runs an older build of the merges than
+   the tree's, under `timeout` -- Git waits on a driver without a deadline
+   of its own. A clone carries no configuration over, and Git merges a
+   file whose driver is undefined as text without a word. **A clone is set
+   up for the drivers only where Cargo builds** (the coordinator's ruling
+   of 2026-12-28): `cargo xtask setup` writes the four into the
+   repository's own configuration, which every worktree of it reads;
+   vm-gate's checkouts and the folds on a build machine are to write them
+   at their start, the coordinator's part, not built with this amendment;
+   the workstation's clones stay on Git's text merge and the index form,
+   and `cargo xtask fold` says in one line where a driver is lacking or
+   another command, and goes on.
+3. **What a driver cannot merge, it leaves as Git would**: rows and counts
+   are written with the markers at each place still in conflict; a lock
+   whose packages do not merge, and a version the fold cannot read -- no
+   text, no lock -- are left as Git's own text merge leaves them (`git
+   merge-file`). A driver sees one file, so whether Cargo takes a merged
+   lock is judged after the whole merge, by the tree's commit tier, which
+   reads every lock `--locked`, never inside the driver; the index form
+   keeps its `cargo metadata --locked` before it stages a lock. A driver
+   that never ran -- no Cargo, a task that does not build, its deadline
+   passed -- leaves ours's text in conflict without markers, as Git leaves
+   any failed driver's; `fold check` after the pick finds each row of the
+   block's that a `git add` of that text lost: no row is lost silently.
+4. **A derived file is derived where a tree is put together.** A row of
+   `ci/generated.tsv` marked `derived:` -- a file no person reads as a
+   statement, written from the tree's own files alone, whose stale copy is
+   sound -- is kept as ours at a merge (`merge=atomos-derived`, the same
+   set, which the deps stage's job `derived` and `cargo xtask derive`
+   hold equal), and derived again by `cargo xtask derive`: a fold runs it
+   as its last step, and the landing queue is to run it on each candidate
+   before its run (01-landqueue, not built yet). Its generator is one of
+   the commands `derive` runs (`atomos_conformance::generated::DERIVATIONS`,
+   which C-GENERATED-1 holds the rows to): to start, the resolved
+   features. A test's golden file is a reviewed expectation, and a page a
+   change of meaning alters is read by its reviewer: neither is derived.
+5. **The check stays a failure until the landing derives.** The deps
+   stage fails a commit whose derived file is not as derived (decision
+   0159 for the resolved features), in every tier, with the change and
+   the command that writes it. Saying such a file rather than failing it
+   -- a stale copy in a lane is no fault of the change's content, and the
+   landing derives each candidate -- waits for the landing queue's derive
+   step, which relaxes the check in the same commit (the coordinator's
+   ruling of 2026-12-28): a check relaxed before the step that makes up
+   for it would land a stale file green. That relaxation is to judge
+   C-CRYPTO-3, which reads the resolved features for the `fuzzing-only`
+   fences, over the features derived afresh, so that a stale copy never
+   hides a fence opened.
+
+Not taken:
+
+- **A driver that runs a program built once and installed beside the
+  repository**: faster to start, and a build of the merges other than the
+  tree's own, stale the moment the merges change.
+- **A derived file merged row by row**: a merge of text no one reads,
+  which still stops a pick where both sides changed one row.
+- **Git's `merge=union`** for the prose of `CONTRIBUTING.md`: no base, the
+  blind spot given above; the rows merge keeps both sides' lines inserted
+  at one place, ours first, only where the base held nothing there, and
+  `fold check` names a line both added that stands twice.
