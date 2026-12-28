@@ -124,9 +124,9 @@
 //!   written again by the command `ci/generated.tsv` names for it
 //!   ([`crate::generate`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-//!   `wayland ...`, `pdf-lab ...`, `compliance ...`, `rust ...` and
-//!   `intrusion-rules ...` -- handed to `atomos-manual-build`, which links
-//!   the product the driver does not.
+//!   `wayland ...`, `pdf-lab ...`, `picture-lab ...`, `compliance ...`,
+//!   `rust ...` and `intrusion-rules ...` -- handed to
+//!   `atomos-manual-build`, which links the product the driver does not.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -242,8 +242,8 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "restructure" => crate::restructure::main(rest),
         "parts" => crate::partition::main(rest),
         "binding" => crate::binding::task(rest),
-        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
-        | "rust" | "intrusion-rules" => manual(&arguments),
+        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "picture-lab"
+        | "compliance" | "rust" | "intrusion-rules" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
             ExitCode::SUCCESS
@@ -394,12 +394,12 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    written down for the cache epochs (derive --check holds it),\n\
     \x20                    and the release set, written or held to the programs' table\n\
     \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...,\n\
-    \x20 compliance ..., rust ..., intrusion-rules ...\n\
+    \x20 picture-lab ..., compliance ..., rust ..., intrusion-rules ...\n\
     \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-    \x20                    packages, the Wayland protocols' code, the PDF corpus,\n\
-    \x20                    the Grundschutz++ catalogue's pin, a release of Rust's\n\
-    \x20                    verified by its signed manifest and the pinned ET Open\n\
-    \x20                    rule set (atomos-manual-build)\n\
+    \x20                    packages, the Wayland protocols' code, the PDF and picture\n\
+    \x20                    corpora, the Grundschutz++ catalogue's pin, a release of\n\
+    \x20                    Rust's verified by its signed manifest and the pinned ET\n\
+    \x20                    Open rule set (atomos-manual-build)\n\
     \x20 generate [--check] [<name>...]\n\
     \x20                    every file ci/generated.tsv names written again by its command,\n\
     \x20                    or the generators named alone; --check writes nothing and fails\n\
@@ -2467,9 +2467,9 @@ pub fn drivers(root: &Path, check: bool, output: &Output) -> Result<bool, crate:
 }
 
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-/// `wayland ...`, `pdf-lab ...`, `compliance ...`, `rust ...` and
-/// `intrusion-rules ...`, handed to their program in the product's own debug
-/// profile, beside the crates it links.
+/// `wayland ...`, `pdf-lab ...`, `picture-lab ...`, `compliance ...`,
+/// `rust ...` and `intrusion-rules ...`, handed to their program in the
+/// product's own debug profile, beside the crates it links.
 fn manual(arguments: &[String]) -> ExitCode {
     let ran = Program::cargo()
         .args(["run", "--quiet", "--package", "atomos-manual-build", "--"])
