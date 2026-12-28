@@ -1385,7 +1385,7 @@ mod tests {
     /// Verifies: REQ-BACKUP-1. Technique: partition, syntax. Oracle:
     /// specification -- the request's grammar, the first of several faults
     /// said, in the words `send-a-backup` refuses with (atomos-modules,
-    /// `backup/programs.rs`), a client's word printable. The grammar is
+    /// `backup/programs/mod.rs`), a client's word printable. The grammar is
     /// stricter than that program's `set -- $request`: one space between
     /// words, none before or after, so that a request has one writing, and a
     /// line of other spaces is refused for its spaces.
