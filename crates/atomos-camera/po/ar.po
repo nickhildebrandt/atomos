@@ -74,14 +74,6 @@ msgstr "عد تنازلي"
 msgid "Main Menu"
 msgstr "القائمة الرئيسية"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "لا توجد بوابة للمصوِّرة"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "لا توجد في هذا النظام خدمة تمنح التطبيقات إمكانية الوصول إلى المصوِّرات"
-
 msgid "Missing Camera Permission"
 msgstr "إذن المصوِّرة مفقود"
 

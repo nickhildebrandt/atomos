@@ -74,14 +74,6 @@ msgstr "Contagem regressiva"
 msgid "Main Menu"
 msgstr "Menu principal"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Nenhum portal de câmera"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Este sistema não tem nenhum serviço que dê aos aplicativos acesso a câmeras"
-
 msgid "Missing Camera Permission"
 msgstr "Faltando permissão de câmera"
 

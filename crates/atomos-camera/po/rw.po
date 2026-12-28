@@ -67,12 +67,6 @@ msgstr "Kubara usubira inyuma"
 msgid "Main Menu"
 msgstr "Ibikubiyemo"
 
-msgid "No Camera Portal"
-msgstr ""
-
-msgid "This system has no service that gives apps access to cameras"
-msgstr ""
-
 msgid "Missing Camera Permission"
 msgstr "Nta ruhushya rwo kwerekana za kamera"
 

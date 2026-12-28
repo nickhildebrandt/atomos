@@ -74,14 +74,6 @@ msgstr "ספירה לאחור"
 msgid "Main Menu"
 msgstr "תפריט ראשי"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "אין פורטל מצלמה"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "במערכת זו אין שירות המעניק ליישומים גישה למצלמות"
-
 msgid "Missing Camera Permission"
 msgstr "חסרה הרשאה למצלמה"
 
