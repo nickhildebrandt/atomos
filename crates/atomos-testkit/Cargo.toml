@@ -217,6 +217,9 @@ atomos-image-names = { workspace = true }
 # Another system's ESP read back after `atomos install --beside`, by the
 # FAT32 code that wrote it.
 atomos-init = { workspace = true }
+# The discovery `atomos install` and atomos Setup find a disk by, run in a
+# guest whose own udev names its disks (roadmap M19.67).
+atomos-installer = { workspace = true }
 # QEMU's answer to `query-pci`, the devices it put in each slot, read. A
 # development dependency alone: as a dependency of the testkit its
 # comparisons of numbers with JSON values would reach every crate's tests,

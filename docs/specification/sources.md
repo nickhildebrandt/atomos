@@ -2209,7 +2209,9 @@ entered by the block that adds it.
 | M19.45 | amended 2026-12-22 | in force | REQ-STORAGE-168 |
 | M19.46 | amended 2026-12-23 | in force | REQ-STORAGE-99, REQ-STORAGE-205, REQ-STORAGE-206, REQ-STORAGE-207, REQ-STORAGE-208, REQ-TEST-261, REQ-TEST-262 |
 | M19.65 | amended 2026-12-26 | in force | none: no requirement of the STORAGE or CRYPTO pages names it yet |
+| M19.67 | - | in force | REQ-STORAGE-348 |
 | M19.68 | - | in force | REQ-ZFS-20 |
+| M19.70 | - | in force | none: no requirement of the STORAGE page names it yet |
 | M20.1 | - | in force | REQ-BOOT-3, REQ-BOOT-4, REQ-BOOT-5, REQ-BOOT-25, REQ-CONFIG-457, REQ-IMAGE-47 |
 | M20.2 | - | in force | REQ-CONFIG-458, REQ-TEST-405 |
 | M20.3 | - | in force | REQ-TEST-406 |
