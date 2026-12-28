@@ -253,9 +253,9 @@ pub fn npm_environment(cache: &Path) -> Vec<(&'static str, String)> {
 /// ([`atomos_cargo::configuration::Settings::written`]), which the command
 /// reads as [`cargo_environment`] says. Whole or not at all, as [`npm`]
 /// lays. A directory source holds no unpacked file to anything (measurement
-/// 0399): whoever runs a command on it names `crates/` among the grant's
-/// read-only places ([`atomos_modulekit::sandbox::Grant::read_only`]), as
-/// the image programs' build names theirs.
+/// 0399): whoever runs a command on it names `crates/` among the places the
+/// sandbox binds read-only ([`crate::sandbox::Sandbox::run_reading`]), as a
+/// recipe's runner sees its `/crates`.
 ///
 /// # Errors
 ///

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The places of the tree a run's programs see read-only
-//! ([`atomos_modulekit::sandbox::Grant::read_only`]): named for the run by
-//! the builder, bound read-only over themselves by the first process
-//! before any program starts, and taken out of the tree after the last.
-//! A place named here only ever narrows what a build may write.
+//! ([`super::Sandbox::run_reading`]): named for the run by the builder,
+//! bound read-only over themselves by the first process before any program
+//! starts, and taken out of the tree after the last. A place named here
+//! only ever narrows what a build may write.
 
 use std::path::Path;
 

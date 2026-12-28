@@ -1116,10 +1116,11 @@ impl Sandbox {
     }
 
     /// [`Self::run`], the programs seeing the places `read_only` names
-    /// read-only, each by its absolute path
-    /// ([`atomos_modulekit::sandbox::Grant::read_only`]): bound read-only
-    /// over themselves before the first program starts, so that a write
-    /// there is refused by the kernel (measurement 0399).
+    /// read-only, each by its absolute path -- what they read and must never
+    /// change, the crates a cargo build compiles, which cargo holds to
+    /// nothing once unpacked: bound read-only over themselves before the
+    /// first program starts, so that a write there is refused by the kernel
+    /// (measurement 0399). They only ever narrow what a build may write.
     ///
     /// # Errors
     ///
@@ -2753,7 +2754,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
                 commands,
                 (environment, room),
                 times,
-                grant.read_only(),
+                &[],
             )
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
         tracing::debug!(
