@@ -17,7 +17,9 @@
 //!   them as the machine suspends; the broker reads one that expired only so
 //!   that its descriptor stops being ready.
 //! - **The loop** waits in `poll(2)` for a connection, a record or a timer,
-//!   and nothing else: idle, it never wakes (rulebook R22.5). Of what one
+//!   and until systemd's watchdog is due its sign of life
+//!   (D-20261224-1434-20): idle, it wakes once a minute for that alone
+//!   (rulebook R22.5). Of what one
 //!   wait finds, the timers come first: a request read in the same wait
 //!   may arm a new timer for the same person, which the old one's expiry
 //!   must not spend.
@@ -29,10 +31,11 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_peer::{Refusal, Roots};
 use atomos_serving::accepting::Failures;
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -140,8 +143,32 @@ impl Broker {
         self.timers.contains_key(&uid)
     }
 
-    /// Waits for what comes next and answers it, saying what it did to
-    /// `journal`.
+    /// Serves for ever -- or for `rounds`, a test's -- telling `supervisor`
+    /// it is alive every beat of its watchdog
+    /// ([`atomos_journal::notify::Heartbeat`]): the one wake of an idle
+    /// broker is the watchdog's, once a minute.
+    ///
+    /// # Errors
+    ///
+    /// As [`Broker::serve_once`].
+    pub fn serve(
+        &mut self,
+        supervisor: &mut dyn Supervisor,
+        journal: &mut dyn atomos_journal::Journal,
+        rounds: Option<u64>,
+    ) -> Result<(), std::io::Error> {
+        let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
+        let mut round = 0_u64;
+        while rounds.is_none_or(|rounds| round < rounds) {
+            self.serve_once(journal, heartbeat.due_in(Instant::now()))?;
+            heartbeat.beat(supervisor, Instant::now());
+            round += 1;
+        }
+        Ok(())
+    }
+
+    /// Waits for what comes next, `longest` at most where it is given, and
+    /// answers it, saying what it did to `journal`.
     ///
     /// # Errors
     ///
@@ -152,8 +179,9 @@ impl Broker {
     pub fn serve_once(
         &mut self,
         journal: &mut dyn atomos_journal::Journal,
+        longest: Option<Duration>,
     ) -> Result<(), std::io::Error> {
-        for ready in self.wait()? {
+        for ready in self.wait(longest)? {
             match ready {
                 Ready::Listener => self.accept(journal),
                 Ready::Connection(connection) => self.receive(connection, journal),
@@ -163,8 +191,12 @@ impl Broker {
         Ok(())
     }
 
-    /// Waits until the listener, a connection or a timer is ready.
-    fn wait(&self) -> Result<Vec<Ready>, std::io::Error> {
+    /// Waits until the listener, a connection or a timer is ready, or
+    /// `longest` has passed: nothing is then. A signal never ends the wait
+    /// sooner, nor puts it off: `poll` waits again with the time left to it
+    /// alone, so that no run of signals puts the beat off past the
+    /// watchdog (coretech-r23).
+    fn wait(&self, longest: Option<Duration>) -> Result<Vec<Ready>, std::io::Error> {
         let mut watched = vec![PollFd::new(&self.listener, PollFlags::IN)];
         let connections: Vec<Connection> = self.connections.keys().copied().collect();
         watched.extend(
@@ -178,7 +210,7 @@ impl Broker {
                 .values()
                 .map(|timer| PollFd::new(timer, PollFlags::IN)),
         );
-        atomos_syscall::event::poll(&mut watched, None)?;
+        atomos_syscall::event::poll(&mut watched, longest.map(Timespec::from).as_ref())?;
         if watched[0]
             .revents()
             .intersects(PollFlags::HUP | PollFlags::ERROR | PollFlags::NVAL)

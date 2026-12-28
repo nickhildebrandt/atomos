@@ -1003,7 +1003,9 @@ what it needs, which an order says and a retry only hides. So:
 
 The claim `updates:checks_fall_back` holds every service the target
 requires to start the fallback at its first failure: `OnFailure=` naming
-it, and `RestartMode=normal`.
+it, and `RestartMode=normal` -- or `debug`, otherwise equivalent to it
+(systemd.service(5)), which a unit started again after a failure runs
+with (roadmap M7.78, D-20261224-1434-20; folded 2026-12-29).
 Not covered: a check that cannot be started at all -- masked, or its unit
 missing -- fails the target's job without the unit entering the failed
 state, so `OnFailure=` is not started, and that boot falls back after the
