@@ -548,6 +548,7 @@ fn holders(
             let speaker = match answer.speaker {
                 atomos_test_world::answer::Speaker::Machine => "",
                 atomos_test_world::answer::Speaker::Prober => " probed",
+                atomos_test_world::answer::Speaker::Run => " run",
             };
             claims.add(
                 format!("claim {}{speaker} {place}, boot {boot}", answer.id),
