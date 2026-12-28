@@ -11,7 +11,12 @@
 //! records of the project's other images, each thing held to one build
 //! (decision 0318) -- and entered, as a summary of it, into the directory of
 //! the run that built it, which every later build of the run reads back.
-//! The generation of each stateful component it carries is read from the
+//! And every other reader of a record -- `atomos publish`, `atomos
+//! install`, `atomos test`, `atomos doctor` -- reads its head
+//! (`Head::read`): its version, the configuration it names its image by
+//! and what that says the hardware's rules apply by, its declaration, the
+//! packages it keeps, what it needs of a machine and what it acknowledges,
+//! and the generation of each stateful component it carries, from the
 //! versions of its packages (roadmap M16.2): the same whatever the order
 //! the components are named in, and only of the components named. And
 //! `atomos scan` reads from it which bill of materials its build wrote
@@ -20,7 +25,10 @@
 //! Every reader answers or refuses, never panics, and the readers of one
 //! record agree: a record the strict reader takes, by an atomos of the
 //! seeds' commit or of a tree that was not that commit, the lenient reader
-//! of the build before takes as the same record; and where both the
+//! of the build before takes as the same record; the head's reader reads
+//! exactly the texts the lenient reader reads, names its image as the
+//! lenient reader does, its generations those of the lenient reader's
+//! packages and every package it keeps one of them; and where both the
 //! build's reader and the installer's take it, they say it is the build of
 //! one configuration, as does the reader of what the image carries; and an
 //! image beside a copy of itself is judged as the image alone is; a
@@ -42,11 +50,11 @@
 
 use atomos_concordance::{Carried, Concordance};
 use atomos_engine::manifest::{Builder, Finished, Toolchain};
-use atomos_engine::recorded::Recorded;
+use atomos_engine::recorded::{Head, Recorded};
 use atomos_modulekit::migration::Component;
 use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::rules::Compatibility;
-use atomos_modulekit::migration::vector::{Carrier, Granularity};
+use atomos_modulekit::migration::vector::{Carrier, Granularity, Vector};
 
 /// The commit of the atomos the seeds' records were written by.
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -96,18 +104,48 @@ fn exercise(data: &[u8]) {
             granularity: Granularity::Minor,
         }),
     ];
-    let generations = atomos_engine::manifest::generations(text, &components);
+    let head = Head::read(text).ok();
     assert_eq!(
-        generations,
-        atomos_engine::manifest::generations(text, components.iter().rev()),
-        "a record's generations read otherwise for its components named in another order"
+        head.is_some(),
+        earlier.is_some(),
+        "a text the head's reader and the build before's reader read otherwise"
     );
-    if let Some(Ok(vector)) = &generations {
+    if let (Some(head), Some(earlier)) = (&head, &earlier) {
+        assert_eq!(
+            head.configuration(),
+            Some(earlier.configuration.as_str()).filter(|name| !name.is_empty()),
+            "a record's image named otherwise by its head and by the build before's reader"
+        );
+        let generations = head.generations(&components);
+        assert_eq!(
+            generations,
+            head.generations(components.iter().rev()),
+            "a record's generations read otherwise for its components named in another order"
+        );
+        let installed: std::collections::BTreeMap<&str, &str> = earlier
+            .packages
+            .iter()
+            .map(|package| (package.name.as_str(), package.version.as_str()))
+            .collect();
+        assert_eq!(
+            generations,
+            Vector::carried(&components, |name| installed.get(name).copied()),
+            "a record's generations read otherwise than of the packages the build before's \
+             reader reads"
+        );
+        if let Ok(vector) = &generations {
+            assert!(
+                vector
+                    .iter()
+                    .all(|(name, _)| components.iter().any(|component| component.name() == name)),
+                "a generation read of a component not named"
+            );
+        }
         assert!(
-            vector
+            head.kept()
                 .iter()
-                .all(|(name, _)| components.iter().any(|component| component.name() == name)),
-            "a generation read of a component not named"
+                .all(|name| installed.contains_key(name.as_str())),
+            "a package kept that the record does not name"
         );
     }
     // The bills it names are read of what the record says, not of how

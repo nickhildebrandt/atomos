@@ -12,6 +12,7 @@
 //! other writer's words can cut it (roadmap M0.648).
 
 use atomos_catalogue::runtime::results::SERVICE_RESULTS;
+use atomos_test_world::answer::Speaker;
 
 /// What systemd says on the console when the test's daemon ended other than
 /// as it ends a run: killed, or failed. A dead daemon answers nothing more,
@@ -51,7 +52,7 @@ const DAEMON_DEACTIVATED: &str = "atomos-testd.service: Deactivated successfully
 fn summed_on_its_transcript(starts: &[String], start: usize) -> bool {
     starts
         .get(start)
-        .is_some_and(|said| super::report::summed_up(said, "TESTD "))
+        .is_some_and(|said| super::report::summed_up(said, Speaker::Machine))
 }
 
 /// Which of the daemon's starts on its transcript, counted from 0, is the
@@ -182,7 +183,8 @@ mod tests {
     #[test]
     fn an_ordered_reboot_passes_and_every_end_of_the_daemon_is_seen() {
         let booted = "[    0.000000] Linux version 6.12.122+deb13-amd64\n";
-        let summed = "[   44.1] atomos-testd[1034]: TESTD summary 12 12 0\n";
+        let summed = "[   44.1] atomos-testd[1034]: TESTD summary 12 answered, 0 failed, 0 elsewhere, \
+                      0 unbuilt, 0 unjudged\n";
         let rebooting = "[  211.8] atomos-testd[1034]: TESTD rebooting\n";
         let stopped = "[  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.\n";
         let ended = "[  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.";

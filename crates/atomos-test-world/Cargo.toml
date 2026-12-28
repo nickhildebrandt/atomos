@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
+description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, every line the test daemons say -- their answers with their values, rounds, summaries, replies, the frames of their reports, what coming up took and the network's state, each a kind of `said::Said` with one writer and one reader (decision 0432) -- and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace: the daemon that writes, and `atomos test`, the tests and the CI's bench that read"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -16,9 +16,11 @@ kind = "own"
 
 [dependencies]
 atomos-hexadecimal = { workspace = true }
-# A field of the world, of an answer and of a coverage line written in the
-# one escape of a table's column, and read back by it, the claims file's
-# too (roadmap M0.296).
+# A field of the world, of every line the test daemons say and of the
+# networks and the wires files, written in the one escape of a table's
+# column and read back by it, the claims file's too, the two files read and
+# written by the workspace's one reader of tab-separated values, their
+# columns declared once (roadmap M0.296).
 atomos-tsv = { workspace = true }
 thiserror = { workspace = true }
 
