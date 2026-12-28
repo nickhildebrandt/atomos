@@ -30,6 +30,13 @@
 //! 2026-12-23 02:37). The plan, the keys and the order are the same either
 //! way; only where a result comes from differs ([`Planned::text`]).
 //!
+//! **A kernel is handed what its key names.** The line's configuration its
+//! recipe pins ([`Definition::configurations`]) and the certificate its
+//! modules are trusted by ([`Grounds::module_certificate`]) are laid beside
+//! its releases by their SHA-256 ([`atomos_recipe_runner::handed`]), the
+//! one the plan names and the one the key names: a byte of either changed
+//! is another key. A run given no certificate refuses the kernel unkeyed.
+//!
 //! **Held before it is kept.** A recipe's destination is held to what it
 //! declares ([`crate::base::hold`]) before the store keeps it, so that the
 //! store holds nothing under a key its recipe refuses.
@@ -40,8 +47,10 @@ use std::fmt::{self, Write as _};
 use atomos_graph::{Capacity, Direction, Graph, Relation, Strength, TOKENS};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_recipe::artefact::{self, Artefact};
-use atomos_recipe::key::{self, Compilers, Digest, Digests, Environment, Given};
+use atomos_recipe::key::{self, Compilers, Digest, Digests, Environment, Given, Issued};
+use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::{LLVM, Toolchain};
+use atomos_recipe::value::Sha256;
 use atomos_recipe::{Line, Recipe};
 
 use crate::sandbox::{Access, Laid, Realisation, Realised, Release};
@@ -83,6 +92,10 @@ pub struct Definition<'a> {
     pub toolchain_recipes: &'a [Recipe],
     /// The recipes an image is built from.
     pub recipes: &'a [Recipe],
+    /// The kernel configurations the line carries, each as its file holds
+    /// it: a kernel's build is handed the one whose SHA-256 its recipe pins
+    /// (`atomos_base_line::configuration` reads them from the line's data).
+    pub configurations: &'a [Vec<u8>],
 }
 
 /// What a run stands on that no recipe of the line builds: each given by
@@ -105,6 +118,21 @@ pub struct Grounds<'a> {
     pub protocol: [u8; 32],
     /// The tokens there are: how many programs may run at once.
     pub jobs: u32,
+    /// The certificate a kernel's modules are trusted by, issued before
+    /// the build (roadmap M24.11); none where the run is given none, and
+    /// then a kernel is refused unkeyed, by its name.
+    pub module_certificate: Option<CertificateFile<'a>>,
+}
+
+/// The certificate a kernel's modules are trusted by, as it is given to a
+/// run: who issued it, and its file -- of which the key names the digest
+/// ([`key::ModuleCertificate`]).
+#[derive(Debug, Clone, Copy)]
+pub struct CertificateFile<'a> {
+    /// Who issued it: the release's signer, or a test.
+    pub issued: Issued,
+    /// Its file, in PEM.
+    pub pem: &'a [u8],
 }
 
 /// Why a run of the line stopped.
@@ -139,6 +167,17 @@ pub enum Unmade {
     /// Its releases could not be had.
     #[error("its releases could not be had")]
     Releases(#[source] atomos_modulekit::sandbox::Refusal),
+    /// The configuration a kernel's recipe pins is none the line carries.
+    #[error(
+        "the line carries no kernel configuration {file} of SHA-256 {sha256}: lay the file the \
+         recipe pins into the line's configurations, or pin the one the line carries"
+    )]
+    Unconfigured {
+        /// The file its recipe names.
+        file: String,
+        /// The SHA-256 its recipe pins.
+        sha256: Sha256,
+    },
     /// Its build failed.
     #[error("its build failed: {step}")]
     Sandbox {
@@ -472,6 +511,14 @@ type Ended<'a> = (
     std::sync::Condvar,
 );
 
+/// What a build is handed beside its releases by their SHA-256.
+struct Beside<'a> {
+    /// Each file, by its name under the releases' place, and its bytes.
+    files: Vec<(String, &'a [u8])>,
+    /// The SHA-256 of the certificate a kernel's modules are trusted by.
+    certificate: Option<Sha256>,
+}
+
 /// What a node's build is done with.
 #[derive(Clone, Copy)]
 struct Job<'a> {
@@ -482,7 +529,7 @@ struct Job<'a> {
     realise: &'a (dyn Fn(&Realisation<'_>) -> Result<Realised, crate::sandbox::Error> + Sync),
 }
 
-impl Job<'_> {
+impl<'a> Job<'a> {
     /// The toolchain: its passes, each after the one before, the places
     /// each leaves carried into the next.
     fn toolchain(&self) -> Result<Made, Failure> {
@@ -561,6 +608,7 @@ impl Job<'_> {
                     plan,
                     release: recipe.and(files.first().map(|(file, _)| file.as_str())),
                     releases: &released,
+                    certificate: None,
                     crates: &[],
                     laid: &laid,
                     jobs: GRANT.min(self.grounds.jobs.max(1)),
@@ -601,6 +649,16 @@ impl Job<'_> {
         // GCC, which the toolchain built. Once a recipe builds against the
         // toolchain's root, that root joins its environment.
         let environment = self.grounds.digests;
+        // The certificate a kernel's key names, and its file by the same
+        // digest: what the build is handed is what the key says.
+        let certificate = (self.grounds.module_certificate).map(|given| {
+            let sha256 = Sha256::of(given.pem);
+            let keyed = key::ModuleCertificate {
+                issued: given.issued,
+                sha256: *sha256.bytes(),
+            };
+            (keyed, sha256, given.pem)
+        });
         let compilers = Compilers {
             clang: self.grounds.clang,
             gcc: toolchain.digests.output,
@@ -614,18 +672,19 @@ impl Job<'_> {
                 environment: &environment,
                 compilers: &compilers,
                 inputs: &digests,
-                // No release's module certificate is handed to a line's
-                // build yet, so a kernel is refused here by name, unkeyed
-                // (02-buildpath2's first item, roadmap M24.13).
-                module_certificate: None,
+                module_certificate: certificate.as_ref().map(|(keyed, _, _)| keyed),
             },
         )
         .map_err(Failure::Unkeyed)?;
         let plan = atomos_recipe::plan::plan(recipe, self.definition.line);
         let build = || -> Result<Rootfs, Unmade> {
+            // What the line carries first: a kernel's configuration it does
+            // not carry refuses the build before a release is fetched.
+            let handed = self.handed(recipe, certificate.map(|(_, sha256, pem)| (sha256, pem)))?;
             let files = (self.releases)(recipe)?;
             let released: Vec<Release<'_>> = (files.iter())
                 .map(|(file, bytes)| Release { file, bytes })
+                .chain((handed.files.iter()).map(|(file, bytes)| Release { file, bytes }))
                 .collect();
             let crates = crates_of(recipe);
             let mut laid = vec![Laid {
@@ -652,6 +711,7 @@ impl Job<'_> {
                 plan: &plan,
                 release: files.first().map(|(file, _)| file.as_str()),
                 releases: &released,
+                certificate: handed.certificate,
                 crates: &crates,
                 laid: &laid,
                 jobs: GRANT.min(self.grounds.jobs.max(1)),
@@ -660,6 +720,41 @@ impl Job<'_> {
             Ok(joined(&realised))
         };
         self.kept(&item, keyed.key().digest(), build, Some(recipe))
+    }
+
+    /// What `recipe`'s build is handed beside its releases, each by its
+    /// SHA-256 ([`atomos_recipe_runner::handed`]): for a kernel, the line's
+    /// configuration its recipe pins and `certificate`, the one its key
+    /// names; nothing for a recipe of another kind.
+    fn handed(
+        &self,
+        recipe: &Recipe,
+        certificate: Option<(Sha256, &'a [u8])>,
+    ) -> Result<Beside<'a>, Unmade> {
+        let mut handed = Beside {
+            files: Vec::new(),
+            certificate: None,
+        };
+        let Build::Kernel(kernel) = &recipe.build else {
+            return Ok(handed);
+        };
+        let pinned = kernel.configuration();
+        let carried = (self.definition.configurations.iter())
+            .find(|bytes| Sha256::of(bytes) == pinned.sha256)
+            .ok_or_else(|| Unmade::Unconfigured {
+                file: pinned.file.to_string(),
+                sha256: pinned.sha256,
+            })?;
+        handed
+            .files
+            .push((atomos_recipe_runner::handed(&pinned.sha256), carried));
+        // The certificate the run was given, which the key names: a run
+        // given none was refused when the kernel was keyed.
+        handed
+            .files
+            .extend(certificate.map(|(sha256, pem)| (atomos_recipe_runner::handed(&sha256), pem)));
+        handed.certificate = certificate.map(|(sha256, _)| sha256);
+        Ok(handed)
     }
 
     /// The result under `key`: kept, or built by `build` and kept -- held,
