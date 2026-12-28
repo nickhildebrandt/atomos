@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-printd` does run as a program: says its version, as every
-//! atomos program does (decision 0068); takes no other argument; refuses
+//! What `atomos-printd` does run as a program: answers its command line
+//! as its tree says, `--help` and `--version` among it; refuses
 //! to start on anything but the Unix socket systemd hands it as its
 //! standard input, or without the state directory systemd names; tells
 //! systemd it is ready, answers IPP on that socket, and ends, said, once
@@ -22,18 +22,20 @@ use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 
-/// Verifies: decision 0068. Technique: specification based. Oracle: the
-/// identity line every atomos program says.
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_printd::command_line::COMMAND_LINE`: the help, the version line
+/// of decision 0068, GNU's refusal said in the journal at error with the
+/// usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-printd"))
-        .args(["--version"])
-        .output()
-        .expect("the program runs");
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-printd"))
+        atomos_testkit::command_line::unanswered_at(
+            std::path::Path::new(env!("CARGO_BIN_EXE_atomos-printd")),
+            &atomos_printd::command_line::COMMAND_LINE,
+            Some(atomos_journal::Priority::Error)
+        ),
+        Vec::<String>::new()
     );
 }
 
@@ -53,14 +55,7 @@ fn said_once(out: &std::process::Output, message: &atomos_catalogue::Entry) -> S
 /// partitioning of what it is started with. Oracle: its exit status, the
 /// message its entry is an instance of, and the cause it names.
 #[test]
-fn the_program_refuses_an_argument_a_missing_socket_and_a_missing_state_directory() {
-    let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-printd"))
-        .args(["--print"])
-        .output()
-        .expect("the program runs");
-    assert_eq!(out.status.code(), Some(2), "{out:?}");
-    let text = said_once(&out, &PRINT_SERVICE_NOT_STARTED);
-    assert!(text.ends_with(" --print"), "{text}");
+fn the_program_refuses_a_missing_socket_and_a_missing_state_directory() {
     // Its standard input a pipe, no socket.
     let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-printd"))
         .output()

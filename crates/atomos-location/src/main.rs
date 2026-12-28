@@ -5,35 +5,35 @@
 //! hands it ([`atomos_location::program`]), as the build told it
 //! ([`atomos_location::settings::FILE`]).
 //!
-//! It takes no argument but `--version`; systemd starts it when its socket
-//! is first called, and what it says goes to the journal.
+//! It takes no word of its own ([`atomos_location::command_line`]) and
+//! answers `--help` and `--version`; systemd starts it when its socket is
+//! first called, and what it says goes to the journal.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::os::unix::net::UnixListener;
 use std::process::ExitCode;
 
+use atomos_location::command_line::COMMAND_LINE;
 use atomos_location::program::{IDLE, Places, run};
 
 fn main() -> ExitCode {
     // What systemd first, on the process's one thread, before any
     // library runs (`take_inherited`).
     let inherited = atomos_syscall::io::take_inherited(&[]);
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked_with_refusals(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::command_line_refusals(
+            &mut atomos_journal::Process,
+            atomos_journal::Priority::Error,
+        ),
+    ) {
         return ExitCode::from(status);
     }
     let journal = &mut atomos_journal::Process;
-    if !arguments.is_empty() {
-        atomos_location::journal::not_started(
-            journal,
-            format_args!(
-                "it takes no argument but --version, and was given {}",
-                arguments.join(" ")
-            ),
-        );
-        return ExitCode::from(2);
-    }
     let listener = match inherited {
         Ok(mut inherited) => inherited.one_listening().map(UnixListener::from),
         Err(error) => {

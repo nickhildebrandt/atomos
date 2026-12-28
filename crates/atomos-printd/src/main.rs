@@ -4,32 +4,36 @@
 //! systemd for its socket, which it is handed as its standard input
 //! (`StandardInput=socket`), and ended once nobody asked for a minute and
 //! no job is left.
+//!
+//! It takes no word of its own ([`atomos_printd::command_line`]) and
+//! answers `--help` and `--version`; what it says goes to the journal.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use atomos_journal::notify::{Supervisor as _, Systemd};
+use atomos_printd::command_line::COMMAND_LINE;
 use atomos_printd::jobs::PATIENCE;
 use atomos_printd::printers::Network;
 use atomos_printd::service::{LONGEST_DOCUMENT, Places, SPOOL_BUDGET, Service};
 use atomos_printd::{directory, journal, serving};
 
 fn main() -> ExitCode {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked_with_refusals(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::command_line_refusals(
+            &mut atomos_journal::Process,
+            atomos_journal::Priority::Error,
+        ),
+    ) {
         return ExitCode::from(status);
-    }
-    if !words.is_empty() {
-        journal::not_started(format_args!(
-            "it takes no argument but --version, and was given {}",
-            words.join(" ")
-        ));
-        return ExitCode::from(2);
     }
     let socket = std::io::stdin().as_fd().try_clone_to_owned();
     let listener = match socket.and_then(serving::listener) {

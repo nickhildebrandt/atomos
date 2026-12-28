@@ -20,6 +20,8 @@
 //! - [`journal`]: the messages more than one place says.
 //! - [`program`]: the socket, the connections, the lookups' thread and the
 //!   offset kept.
+//! - [`command_line`]: its command line's tree, by which the program reads
+//!   its words.
 //!
 //! The library is the program's, for its tests and fuzz targets, and for
 //! `atomos-modules`, which writes [`settings`] into an image.
@@ -30,6 +32,7 @@ pub mod access_point;
 pub mod accuracy;
 pub mod asking;
 pub mod coarsening;
+pub mod command_line;
 pub mod interface;
 pub mod journal;
 pub mod lookup;

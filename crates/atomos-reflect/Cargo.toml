@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The one catalogue, whose entries are the messages the program says in the
 # journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
 atomos-catalogue = { workspace = true }
@@ -38,6 +41,10 @@ atomos-json = { workspace = true }
 # A multicast DNS message held to RFC 6762's rules for what is read
 # (decision 0224), over atomos-dns.
 atomos-mdns = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # Each network's sockets, bound to its card (`SO_BINDTODEVICE`) and joined
 # to its group (decision 0125).
 atomos-syscall = { workspace = true }

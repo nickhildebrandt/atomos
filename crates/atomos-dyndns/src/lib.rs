@@ -2,11 +2,14 @@
 
 //! The service that keeps the instance's domain pointing at the machine's
 //! public address (Q-019, Q-135), as a library its program runs and its tests
-//! hold to the protocols: dyndns2 and RFC 2136 signed with TSIG.
+//! hold to the protocols: dyndns2 and RFC 2136 signed with TSIG. Its
+//! command line's tree, by which the program reads its words first, is
+//! [`command_line`].
 
 #![forbid(unsafe_code)]
 
 pub mod address;
+pub mod command_line;
 pub mod dyndns2;
 pub mod service;
 pub mod settings;

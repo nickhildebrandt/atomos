@@ -22,6 +22,8 @@
 //!   each by one function.
 //! - [`serving`]: systemd's socket, a thread for each connection, and the
 //!   process's end once nobody asks and no job is left.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 //!
 //! What the service does not do yet, by the roadmap's rows: render pages
 //! for a printer that takes no PDF (M12.74), reach a printer of TLS 1.2
@@ -30,6 +32,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod directory;
 pub mod http;
 pub mod jobs;

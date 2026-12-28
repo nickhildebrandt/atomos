@@ -24,6 +24,8 @@
 //! - [`settings`]: what the shipper is told, as the build writes it.
 //! - [`watching`]: the journal's directory watched for what journald
 //!   writes.
+//! - [`command_line`]: its command line's tree, by which it reads its
+//!   words, and the role they name.
 //! - [`program`]: `atomos-node ship-journal`, the rounds that ship it.
 //! - [`cluster`]: what a member of a site's cluster does before k3s
 //!   starts on it -- the cluster's authorities laid down, and how it joins
@@ -43,6 +45,7 @@
 
 pub mod buffer;
 pub mod cluster;
+pub mod command_line;
 pub mod isolation;
 pub mod journal;
 pub mod kubelet;

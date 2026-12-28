@@ -26,21 +26,27 @@ use std::fmt::Display;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::os::fd::AsFd as _;
 use std::panic::Location;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::Invocation;
 use atomos_error::said;
-use atomos_event_loop::{EventLoop, EventSource, Generic, PostAction, TimeoutAction, Timer};
+use atomos_event_loop::{
+    EventLoop, EventSource, Generic, PostAction, Signals, TimeoutAction, Timer,
+};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::reflect::{
     REFLECTION_IN_FORCE, REFLECTOR_CARD_ABSENT, REFLECTOR_CARDS_CHANGED, REFLECTOR_COUNTS,
-    REFLECTOR_LOOP_FAILED,
+    REFLECTOR_LOOP_FAILED, REFLECTOR_NOT_STARTED,
 };
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketAddrAny, SocketType, sockopt};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Signal;
 
+use crate::command_line::{self, COMMAND_LINE, TABLE};
 use crate::limit::{self, Limiter, Refusal};
 use crate::table::{Network, Table};
 use crate::{mdns, ssdp};
@@ -73,16 +79,6 @@ pub enum Protocol {
 }
 
 impl Protocol {
-    /// The protocol an instance's name `word` names.
-    #[must_use]
-    pub fn named(word: &str) -> Option<Self> {
-        match word {
-            "mdns" => Some(Self::Mdns),
-            "ssdp" => Some(Self::Ssdp),
-            _ => None,
-        }
-    }
-
     /// Its name, as its instance is called.
     #[must_use]
     pub fn word(self) -> &'static str {
@@ -230,6 +226,57 @@ struct Pending {
     fields: Vec<(FieldName, String)>,
     /// The line that said it.
     location: &'static Location<'static>,
+}
+
+/// The reflector run as `invocation` asks, the tree's reading of its
+/// command line: its signals blocked, its table read, a socket opened on
+/// each network, and the loop served until `SIGTERM` -- what it ends with,
+/// each failure said in `journal`. An invocation of no protocol or no
+/// table, which the tree never gives, ends with the usage status.
+pub fn run(
+    invocation: &Invocation,
+    supervisor: &mut dyn Supervisor,
+    journal: &mut dyn Journal,
+) -> u8 {
+    let protocol = invocation
+        .operand::<Protocol>(command_line::PROTOCOL)
+        .ok()
+        .and_then(|protocols| protocols.first().copied());
+    let path = invocation
+        .operand::<PathBuf>(TABLE)
+        .ok()
+        .and_then(|mut paths| paths.pop());
+    let (Some(protocol), Some(path)) = (protocol, path) else {
+        return COMMAND_LINE.usage;
+    };
+    // The signals are blocked first, before anything could miss one.
+    let started = Signals::new(&[Signal::TERM, Signal::INT])
+        .map_err(failed("the signals could not be waited for"))
+        .and_then(|signals| {
+            std::fs::read(&path)
+                .map_err(failed("the table cannot be read"))
+                .and_then(|bytes| {
+                    crate::table::read(&bytes).map_err(failed("the table is refused"))
+                })
+                .map(|table| (signals, table))
+        })
+        .and_then(|(signals, table)| {
+            Reflecting::open(Settings::of(protocol), table, journal)
+                .map_err(failed("a network's socket could not be opened"))
+                .map(|reflecting| (signals, reflecting))
+        });
+    match started {
+        Ok((signals, reflecting)) => reflecting.serve(signals, supervisor, journal),
+        Err(text) => {
+            journal.say(Priority::Error, &REFLECTOR_NOT_STARTED, on_one_line(text));
+            atomos_arguments::FAILURE.status
+        }
+    }
+}
+
+/// What a failure of `what` is said as: `what`, and the error whole.
+fn failed<E: std::error::Error>(what: &'static str) -> impl FnOnce(E) -> String {
+    move |error| format!("{what}: {}", said(&error))
 }
 
 /// What was counted since it was last said.
@@ -1211,5 +1258,22 @@ mod tests {
                 .expect_err("its search port is taken");
             assert_eq!(refused.kind(), std::io::ErrorKind::AddrInUse);
         });
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of no
+    /// protocol and no table, which only a hand-made invocation is.
+    /// Oracle: specification (the tree's usage status; nothing opened and
+    /// nothing said before it).
+    #[test]
+    fn an_invocation_of_no_protocol_ends_with_the_usage_status() {
+        let invocation = atomos_arguments::Invocation {
+            path: vec![crate::command_line::COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        let (mut told, mut said) = (Told::default(), Vec::new());
+        assert_eq!(super::run(&invocation, &mut told, &mut said), 2);
+        assert!(told.states().is_empty() && said.is_empty());
     }
 }

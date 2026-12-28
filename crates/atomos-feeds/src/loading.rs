@@ -116,7 +116,7 @@ pub struct Loaded {
 }
 
 /// The loader's run with `settings`, in `context`, saying what it does to
-/// `journal`: its exit status -- 0, or 2 where its transaction could not be
+/// `journal`: its exit status -- 0, or 1 where its transaction could not be
 /// written.
 pub fn run(
     settings: &Settings,
@@ -167,7 +167,7 @@ pub fn run(
                 atomos_error::said(&error)
             ),
         );
-        return 2;
+        return 1;
     }
     say(
         journal,
@@ -766,7 +766,6 @@ pub fn provided(
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
-    use std::ffi::OsString;
     use std::fmt::Write as _;
     use std::io::Write as _;
     use std::path::PathBuf;
@@ -936,7 +935,7 @@ mod tests {
         fn ran(&self, asked: &str, now: u64) -> Ran {
             let mut journal = Vec::new();
             let status = run(
-                [OsString::from("atomos-feeds"), OsString::from(asked)],
+                &crate::command_line::invoked(&[asked]),
                 &self.context(now),
                 (&mut &b""[..], &mut std::io::sink()),
                 &mut journal,
@@ -1681,7 +1680,7 @@ mod tests {
         let loading = Loading::new("feed drop\nblocked drop\n");
         std::fs::remove_dir(loading.directory.path().join("run")).expect("removed");
         let ran = loading.run(0);
-        assert_eq!(ran.status, 2);
+        assert_eq!(ran.status, 1);
         assert!(
             ran.said
                 .contains("<3>atomos-feeds: the firewall's sets could not be written to "),
@@ -1694,7 +1693,7 @@ mod tests {
         std::fs::create_dir(loading.directory.path().join("run/metrics.pending"))
             .expect("in the way");
         let ran = loading.run(0);
-        assert_eq!(ran.status, 2);
+        assert_eq!(ran.status, 1);
         assert!(ran.said.contains("metrics.pending: "), "{}", ran.said);
     }
 
@@ -1741,9 +1740,9 @@ mod tests {
                 .join("run/metrics.pending")
                 .exists()
         );
-        // Nothing pending to publish: an error, the status 2.
+        // Nothing pending to publish: an error, the status 1.
         let ran = loading.ran("settle", 220);
-        assert_eq!(ran.status, 2);
+        assert_eq!(ran.status, 1);
         assert!(
             ran.said
                 .contains("what the sets hold could not be put in place for the monitoring at "),

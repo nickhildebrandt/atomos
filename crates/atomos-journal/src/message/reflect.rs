@@ -5,22 +5,6 @@
 use super::declaration::messages;
 
 messages! {
-    /// `atomos-reflect` was started with words it does not take.
-    REFLECTOR_WORDS_REFUSED = {
-        id: "reflector-words-refused",
-        message_id: 0x8da9_1499_2e27_48b4_bf3c_a8ae_077a_2934,
-        kind: Operational,
-        category: Build,
-        title: "The reflector was started with words it does not take",
-        explanation: "atomos-reflect takes two arguments -- the protocol, `mdns` or `ssdp`, and \
-                      the path of its table -- or `--version`, and was started otherwise, as \
-                      the entry says. It ended at once with status 2, and reflects nothing.",
-        remedy: "Mend the unit or the command that started it; atomos's own units, \
-                 atomos-reflect@mdns.service and atomos-reflect@ssdp.service, start it \
-                 rightly.",
-        finding: None,
-    };
-
     /// The reflector could not start: the signals, its table or a socket.
     REFLECTOR_NOT_STARTED = {
         id: "reflector-not-started",
