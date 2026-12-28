@@ -3,13 +3,19 @@
 //! `atomos-settingsd`: the settings daemon of a person's session on the
 //! atomos Desktop (decision 0215), a user service started with the
 //! graphical session.
+//!
+//! It takes no word of its own ([`atomos_settingsd::command_line`]) and
+//! answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
+
+use std::ops::ControlFlow;
 
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::message::settingsd::{SETTINGSD_ENDED, SETTINGSD_NOT_STARTED};
 use atomos_journal::notify::{Supervisor as _, Systemd};
+use atomos_settingsd::command_line::COMMAND_LINE;
 use atomos_settingsd::program::{COMPOSITOR_SOCKET, Daemon, Error, Pace, Places};
 
 fn main() -> std::process::ExitCode {
@@ -17,9 +23,8 @@ fn main() -> std::process::ExitCode {
     // before any library runs (`take_inherited`): its connection.
     let compositor = atomos_syscall::io::take_inherited(&[COMPOSITOR_SOCKET])
         .map(|mut handed| handed.named(COMPOSITOR_SOCKET));
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         return std::process::ExitCode::from(status);
     }
     let journal = &mut atomos_journal::Process;

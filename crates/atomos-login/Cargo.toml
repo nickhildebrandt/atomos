@@ -23,6 +23,9 @@ kind = "own"
 # The persons' lines of passwd(5), read by the one reader of them
 # (decision 0290).
 atomos-accounts = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # Every read and write of a connection bounded by its silence and made
 # again where a signal interrupts it (§5d rule 38).
 atomos-cryptography = { workspace = true }
@@ -39,6 +42,10 @@ atomos-journal = { workspace = true }
 atomos-json = { workspace = true }
 # Its interface's name, built from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # PAM's transactions (DQ-12): Linux-PAM's binding, which this program
 # alone links (decision 0039).
 atomos-pam = { workspace = true }
