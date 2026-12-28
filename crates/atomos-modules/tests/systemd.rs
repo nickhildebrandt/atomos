@@ -626,6 +626,7 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
         BUILDER,
         &Service {
             activation: Activation {
+                before_sleep: None,
                 at_boot: Some(AtBoot {
                     stage: Stage::MultiUser,
                     because: "a test's reason",
@@ -764,6 +765,61 @@ fn a_group_of_system_calls_is_refused_by_name_after_the_baseline_s_and_never_by_
         "{reading}"
     );
     assert_eq!(reading.matches("SystemCallFilter=~@mount").count(), 1);
+}
+
+/// Verifies: STD-PERF-13 and the coordinator's ruling of 2026-12-28 on `sleep.target`.
+/// Requirement: a unit run before every sleep is a oneshot, wanted by `sleep.target` and
+/// ordered before it at once, for its reason, and inactive once it has run, so that the second
+/// sleep's `WantedBy=` starts it again; any other kind, and `Before=sleep.target` said by hand,
+/// is refused. Technique: equivalence partitioning over the kinds of a service. Oracle:
+/// systemd.special(7) (`sleep.target`) and systemd.service(5) (a oneshot with
+/// `RemainAfterExit=yes` stays active once it has exited, and a want of an active unit starts
+/// nothing).
+#[test]
+fn a_unit_run_before_every_sleep_is_a_oneshot_started_again_at_every_sleep() {
+    let sleeping = |kind: Kind| {
+        Service::declared(ProgramManifest {
+            kind,
+            restart: Restart::Never,
+            ..plain()
+        })
+        .before_sleep("a reason")
+    };
+    let unit = unit_of(&sleeping(Kind::Oneshot));
+    let (unit_section, rest) = unit.split_once("[Service]").expect("two sections");
+    assert!(unit_section.contains("\nBefore=sleep.target\n"), "{unit}");
+    assert!(rest.contains("\nType=oneshot\n"), "{unit}");
+    assert!(
+        rest.contains("\n[Install]\nWantedBy=sleep.target\nX-AtomosStartedBecause=a reason\n"),
+        "{unit}"
+    );
+    // Inactive once it has run: the next sleep starts it again.
+    assert!(!unit.contains("RemainAfterExit="), "{unit}");
+    for kind in [
+        Kind::Simple,
+        Kind::Exec,
+        Kind::Standing,
+        Kind::Held,
+        Kind::Notify,
+    ] {
+        let refused = systemd::install(&mut Rootfs::new(), BUILDER, &sleeping(kind))
+            .expect_err("no plain oneshot")
+            .to_string();
+        assert!(refused.contains("only a oneshot is"), "{kind:?}: {refused}");
+    }
+    let mut by_hand = Service::declared(ProgramManifest {
+        kind: Kind::Oneshot,
+        restart: Restart::Never,
+        ..plain()
+    });
+    by_hand.before = vec!["sleep.target".to_owned()];
+    let refused = systemd::install(&mut Rootfs::new(), BUILDER, &by_hand)
+        .expect_err("said by hand")
+        .to_string();
+    assert!(
+        refused.contains("names sleep.target in `Before=` by hand"),
+        "{refused}"
+    );
 }
 
 #[test]

@@ -1558,6 +1558,8 @@ fn where_a_person_sits_the_sleep_waits_for_the_round_of_the_sleep() {
         "After=atomos-hotplug.service\n",
         "Before=sleep.target\n",
         "WantedBy=sleep.target\n",
+        "X-AtomosStartedBecause=every USB device is decided before the machine sleeps, as on its \
+         wake\n",
         "TimeoutStartSec=10s\n",
         "User=atomos-hotplug-relay\n",
         "PrivatePIDs=yes\n",
@@ -1576,6 +1578,9 @@ fn where_a_person_sits_the_sleep_waits_for_the_round_of_the_sleep() {
         ["BindReadOnlyPaths=/run/atomos-hotplug/relay"],
         "{sleep}"
     );
+    // A plain oneshot, inactive once it has run: the next sleep's
+    // `WantedBy=` starts it again.
+    assert!(!sleep.contains("RemainAfterExit="), "{sleep}");
     assert!(
         !sleep.contains("Restart=always"),
         "run once a sleep: {sleep}"

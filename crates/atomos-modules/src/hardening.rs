@@ -671,13 +671,13 @@ pub fn sleep() -> Service {
     program.limits.memory = Some(RELAY_MEMORY.to_owned());
     program.limits.tasks = Some(RELAY_TASKS);
     program.limits.time = Some(SLEEP_TIME.to_owned());
-    let mut service = Service::declared(program).wanted_by("sleep.target");
+    let mut service = Service::declared(program)
+        .before_sleep("every USB device is decided before the machine sleeps, as on its wake");
     service.conditions = vec![(
         "ConditionKernelCommandLine".to_owned(),
         USB_HOLDING.to_owned(),
     )];
     service.after = vec![format!("{ADMISSION_UNIT}.service")];
-    service.before = vec!["sleep.target".to_owned()];
     service
 }
 

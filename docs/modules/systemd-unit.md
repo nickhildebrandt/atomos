@@ -241,8 +241,8 @@ a share of memory of none or more than all of it.
 
 ### How each service starts
 
-A service of atomos's own starts in one of three ways, or the last two at
-once, and says which by its `activation` (`systemd::Activation`;
+A service of atomos's own starts in one of four ways, or with units and at
+every boot at once, and says which by its `activation` (`systemd::Activation`;
 STD-PERF-13, nothing resident without need):
 
 - **on demand** (the default, what `Service::declared` gives): when
@@ -272,6 +272,11 @@ STD-PERF-13, nothing resident without need):
   besides names the boot's target first; the boot starts it, and the
   unit's start starts it again only if it is not running then
   (`WantedBy=` of a running unit starts nothing).
+- **before every sleep** (`before_sleep: Some(BeforeSleep { because })`,
+  `Service::before_sleep`): a oneshot alone, wanted by `sleep.target` and
+  ordered before it at once (`WantedBy=` and `Before=`, never one without
+  the other), for its reason; a plain oneshot ends inactive, so every sleep
+  starts it again, and one that remains after its exit is refused.
 
 A timed service is on demand, or started with the timers for its reason as
 well (`First::WithTheTimers(because)`). A deadline (`Deadline`) runs its
