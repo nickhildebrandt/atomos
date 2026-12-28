@@ -104,6 +104,40 @@ fn a_string_is_written_between_quotation_marks() {
     pretty_encodes_as(cases);
 }
 
+/// Every ASCII character is written as `serde_json` writes it -- each one
+/// JSON escapes by its short escape or by `\u` and four hexadecimal
+/// digits, which the writer takes from its tables at twice and at six
+/// times the character's value -- alone, between letters, and in a run of
+/// escapes, which the writer takes without scanning again, compact, bytes
+/// and indented.
+#[test]
+fn every_ascii_character_is_written_as_serde_json_writes_it() {
+    // Technique: exhaustive over ASCII. Oracle: the unchanged
+    // `serde_json` 1.0.157.
+    let all: String = (0_u8..0x80).map(char::from).collect();
+    let mut strings: Vec<String> = (0_u8..0x80)
+        .map(|byte| format!("a{}b", char::from(byte)))
+        .collect();
+    strings.push(all.clone());
+    strings.push(all.chars().rev().collect());
+    strings.push("\"\\".repeat(9));
+    for string in &strings {
+        assert_eq!(
+            to_string(string).unwrap(),
+            serde_json::to_string(string).unwrap()
+        );
+        assert_eq!(to_vec(string).unwrap(), serde_json::to_vec(string).unwrap());
+        assert_eq!(
+            to_string_pretty(&[string]).unwrap(),
+            serde_json::to_string_pretty(&[string]).unwrap()
+        );
+        assert_eq!(
+            Value::String(string.clone()).to_string(),
+            serde_json::to_string(string).unwrap()
+        );
+    }
+}
+
 /// Writing a boolean gives `true` or `false`.
 #[test]
 fn a_boolean_is_written_as_its_literal() {

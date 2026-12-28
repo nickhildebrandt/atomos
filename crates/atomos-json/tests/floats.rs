@@ -336,3 +336,24 @@ fn a_text_that_carries_through_every_limb_reads_as_rust_parses() {
         }
     }
 }
+
+/// A fraction whose leading zeros come before a significand longer than
+/// 64 bits reads as Rust parses it: the zeros, kept as a shift of the
+/// exponent rather than written out as digits, scale the digits after
+/// them, with an exponent or without, as an `f64` and as an `f32`.
+#[test]
+fn a_fraction_s_leading_zeros_before_a_long_significand_scale_it() {
+    // Technique: boundary values of the zeros against the significand's
+    // 20 digits, below and past the least subnormal. Oracle:
+    // `str::parse`.
+    let digits = "1234567890123456789012345";
+    for zeros in [0, 1, 4, 19, 20, 21, 300, 330, 400] {
+        let fraction = format!("0.{}{digits}", "0".repeat(zeros));
+        for exponent in ["", "e0", "e-7", "e25", "e+300", "e-300"] {
+            let text = format!("{fraction}{exponent}");
+            assert_reads_as_f64_parses(&text);
+            assert_reads_as_f32_parses(&text);
+            assert_reads_as_f64_parses(&format!("1{}", &text[1..]));
+        }
+    }
+}

@@ -92,6 +92,31 @@ fn significand_overflows(value: u64, digit: u64) -> bool {
     value >= u64::MAX / 10 && (value > u64::MAX / 10 || digit > u64::MAX % 10)
 }
 
+/// A number's exponent, kept in an `i64` while it is read, as the parser
+/// hands it to `lexical`: saturating at `i32::MIN` and `i32::MAX`, where a
+/// value underflows to zero or overflows to a refusal as the number's own
+/// does.
+///
+/// A fraction's count of digits, negated, is the exponent the digits give;
+/// a written exponent is added to it in the `i64`, and the sum saturated
+/// once, so that `0.`, 2^31 + 1 zeros, a one and `e2147483647` reads as
+/// 0.001. An `i32` count stopped the program at the 2^31st digit (the
+/// workspace's profile checks overflows) or wrapped (upstream's build,
+/// which then read such a number as out of range); a count saturated
+/// before the exponent was added read it as 0.1.
+///
+/// The count is an `i64` rather than an `i32` saturating at each digit:
+/// its overflow needs 2^63 digits, more than any input holds, so the loop
+/// over the digits decrements it as upstream's does and saturates nothing.
+/// Measured (0444, jsonspeed 2026-12-28, one build VM, ten rounds of each
+/// in turn): reading floats from a `&str` at 0.956 of `serde_json`'s speed
+/// with a count saturating at each digit, 0.984 with this one; from a
+/// `&[u8]` 0.960 and 1.008.
+#[inline]
+fn saturated_exponent(wide: i64) -> i32 {
+    i32::try_from(wide).unwrap_or(if wide < 0 { i32::MIN } else { i32::MAX })
+}
+
 /// Whether `value * 10 + digit` exceeds `i32::MAX`, the exponent's bound.
 #[inline]
 fn exponent_overflows(value: i32, digit: i32) -> bool {
@@ -143,13 +168,15 @@ impl<'de, R: Read<'de>> Deserializer<R> {
     }
 
     /// Goes one level deeper into nested arrays and objects: refused at
-    /// the 128th, the bound of the recursion that reads them.
+    /// the 128th, the bound of the recursion that reads them, the depth
+    /// left as it was, so that a deserializer read again after the refusal
+    /// refuses again rather than counting below its bound.
     #[inline]
     fn descend(&mut self) -> Result<(), Error> {
-        self.remaining_depth -= 1;
-        if self.remaining_depth == 0 {
+        if self.remaining_depth <= 1 {
             return Err(self.peek_error(ErrorCode::RecursionLimitExceeded));
         }
+        self.remaining_depth -= 1;
         Ok(())
     }
 
@@ -457,7 +484,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
     )]
     fn parse_number(&mut self, positive: bool, significand: u64) -> Result<ParserNumber, Error> {
         Ok(match self.peek_or_null()? {
-            b'.' => ParserNumber::F64(self.parse_decimal(positive, significand, 0)?),
+            b'.' => ParserNumber::F64(self.parse_decimal(positive, significand)?),
             b'e' | b'E' => ParserNumber::F64(self.parse_exponent(positive, significand, 0)?),
             _ => {
                 if positive {
@@ -476,48 +503,47 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         })
     }
 
-    fn parse_decimal(
-        &mut self,
-        positive: bool,
-        mut significand: u64,
-        exponent_before_decimal_point: i32,
-    ) -> Result<f64, Error> {
+    /// Reads a number's fraction, its decimal point next, into the
+    /// significand of the integer before it, each digit counted down in
+    /// the count that [`saturated_exponent`] makes the exponent.
+    fn parse_decimal(&mut self, positive: bool, mut significand: u64) -> Result<f64, Error> {
         self.eat_char();
 
-        let mut exponent_after_decimal_point = 0;
+        let mut count: i64 = 0;
         while let c @ b'0'..=b'9' = self.peek_or_null()? {
             let digit = u64::from(c - b'0');
 
             if significand_overflows(significand, digit) {
-                let exponent = exponent_before_decimal_point + exponent_after_decimal_point;
-                return self.parse_decimal_overflow(positive, significand, exponent);
+                return self.parse_decimal_overflow(positive, significand, count);
             }
 
             self.eat_char();
             significand = significand * 10 + digit;
-            exponent_after_decimal_point -= 1;
+            count -= 1;
         }
 
         // Error if there is not at least one digit after the decimal point.
-        if exponent_after_decimal_point == 0 {
+        if count == 0 {
             match self.peek()? {
                 Some(_) => return Err(self.peek_error(ErrorCode::InvalidNumber)),
                 None => return Err(self.peek_error(ErrorCode::EofWhileParsingValue)),
             }
         }
 
-        let exponent = exponent_before_decimal_point + exponent_after_decimal_point;
         match self.peek_or_null()? {
-            b'e' | b'E' => self.parse_exponent(positive, significand, exponent),
-            _ => self.f64_from_parts(positive, significand, exponent),
+            b'e' | b'E' => self.parse_exponent(positive, significand, count),
+            _ => self.f64_from_parts(positive, significand, count),
         }
     }
 
+    /// Reads a number's written exponent, added to `starting_exp`, the
+    /// exponent its fraction gave, before [`saturated_exponent`] bounds
+    /// the sum.
     fn parse_exponent(
         &mut self,
         positive: bool,
         significand: u64,
-        starting_exp: i32,
+        starting_exp: i64,
     ) -> Result<f64, Error> {
         self.eat_char();
 
@@ -558,20 +584,25 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         }
 
         let final_exp = if positive_exp {
-            starting_exp.saturating_add(exp)
+            starting_exp.saturating_add(i64::from(exp))
         } else {
-            starting_exp.saturating_sub(exp)
+            starting_exp.saturating_sub(i64::from(exp))
         };
 
         self.f64_from_parts(positive, significand, final_exp)
     }
 
+    /// The float of a significand that fits 64 bits and its exponent, as
+    /// read, bounded here once by [`saturated_exponent`], so that every
+    /// way a number ends -- with a written exponent or none -- hands on
+    /// its exponent unbounded.
     fn f64_from_parts(
         &mut self,
         positive: bool,
         significand: u64,
-        exponent: i32,
+        exponent: i64,
     ) -> Result<f64, Error> {
+        let exponent = saturated_exponent(exponent);
         let f = if self.single_precision {
             f64::from(lexical::parse_concise_float::<f32>(significand, exponent))
         } else {
@@ -616,10 +647,10 @@ impl<'de, R: Read<'de>> Deserializer<R> {
                 }
                 b'.' => {
                     self.eat_char();
-                    return self.parse_long_decimal(positive, self.scratch.len());
+                    return self.parse_long_decimal(positive, self.scratch.len(), 0);
                 }
                 b'e' | b'E' => {
-                    return self.parse_long_exponent(positive, self.scratch.len());
+                    return self.parse_long_exponent(positive, self.scratch.len(), 0);
                 }
                 _ => {
                     return self.f64_long_from_parts(positive, self.scratch.len(), 0);
@@ -628,8 +659,17 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         }
     }
 
+    /// Reads the rest of a fraction whose digits no longer fit the
+    /// significand into the scratch space, after the digits there, which
+    /// `shift` scales: the fraction's leading zeros, kept as a power of ten
+    /// rather than as digits.
     #[cold]
-    fn parse_long_decimal(&mut self, positive: bool, integer_end: usize) -> Result<f64, Error> {
+    fn parse_long_decimal(
+        &mut self,
+        positive: bool,
+        integer_end: usize,
+        shift: i64,
+    ) -> Result<f64, Error> {
         let mut at_least_one_digit = integer_end < self.scratch.len();
         while let c @ b'0'..=b'9' = self.peek_or_null()? {
             self.scratch.push(c);
@@ -645,12 +685,20 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         }
 
         match self.peek_or_null()? {
-            b'e' | b'E' => self.parse_long_exponent(positive, integer_end),
-            _ => self.f64_long_from_parts(positive, integer_end, 0),
+            b'e' | b'E' => self.parse_long_exponent(positive, integer_end, shift),
+            _ => self.f64_long_from_parts(positive, integer_end, shift),
         }
     }
 
-    fn parse_long_exponent(&mut self, positive: bool, integer_end: usize) -> Result<f64, Error> {
+    /// Reads the exponent of a number whose digits are in the scratch
+    /// space, scaled by `shift` as [`Deserializer::parse_long_decimal`]
+    /// has it, the sum bounded once by [`saturated_exponent`].
+    fn parse_long_exponent(
+        &mut self,
+        positive: bool,
+        integer_end: usize,
+        shift: i64,
+    ) -> Result<f64, Error> {
         self.eat_char();
 
         let positive_exp = match self.peek_or_null()? {
@@ -690,34 +738,37 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         }
 
         let final_exp = if positive_exp { exp } else { -exp };
+        let exponent = i64::from(final_exp).saturating_add(shift);
 
-        self.f64_long_from_parts(positive, integer_end, final_exp)
+        self.f64_long_from_parts(positive, integer_end, exponent)
     }
 
-    // This cold code should not be inlined into the middle of the hot
-    // decimal-parsing loop above.
+    /// Goes on with a fraction whose next digit no longer fits the
+    /// significand, on the long path. The significand's digits go to the
+    /// scratch space, the integer's before `integer_end`; where the
+    /// fraction read so far, `count`'s digits, is longer than the
+    /// significand, its leading zeros are kept as a shift of the exponent,
+    /// never written out: a fraction of 2^31 zeros and 20 digits costs the
+    /// scratch space 20 bytes, not 2 GiB. Cold, and never inlined into the
+    /// middle of the hot loop of `parse_decimal`.
     #[cold]
     #[inline(never)]
-    #[expect(
-        clippy::cast_sign_loss,
-        reason = "the exponent of a decimal fraction is negative here: its negation counts the fraction's digits"
-    )]
     fn parse_decimal_overflow(
         &mut self,
         positive: bool,
         significand: u64,
-        exponent: i32,
+        count: i64,
     ) -> Result<f64, Error> {
         let mut buffer = itoa::Buffer::new();
         let significand = buffer.format(significand);
-        let fraction_digits = -exponent as usize;
         self.scratch.clear();
-        if let Some(zeros) = fraction_digits.checked_sub(significand.len() + 1) {
-            self.scratch.extend(std::iter::repeat_n(b'0', zeros + 1));
-        }
         self.scratch.extend_from_slice(significand.as_bytes());
-        let integer_end = self.scratch.len() - fraction_digits;
-        self.parse_long_decimal(positive, integer_end)
+        let fraction_digits = usize::try_from(count.unsigned_abs()).unwrap_or(usize::MAX);
+        let (integer_end, shift) = match fraction_digits.checked_sub(significand.len()) {
+            None => (significand.len() - fraction_digits, 0),
+            Some(zeros) => (0, -i64::try_from(zeros).unwrap_or(i64::MAX)),
+        };
+        self.parse_long_decimal(positive, integer_end, shift)
     }
 
     // This cold code should not be inlined into the middle of the hot
@@ -741,12 +792,17 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         Ok(if positive { 0.0 } else { -0.0 })
     }
 
+    /// The float of the digits in the scratch space, the integer's before
+    /// `integer_end`, and their exponent, as read, bounded here once by
+    /// [`saturated_exponent`], as [`Deserializer::f64_from_parts`] bounds
+    /// its own.
     fn f64_long_from_parts(
         &mut self,
         positive: bool,
         integer_end: usize,
-        exponent: i32,
+        exponent: i64,
     ) -> Result<f64, Error> {
+        let exponent = saturated_exponent(exponent);
         let integer = &self.scratch[..integer_end];
         let fraction = &self.scratch[integer_end..];
 
@@ -2128,4 +2184,66 @@ where
     T: de::Deserialize<'a>,
 {
     from_trait(read::StrRead::new(s))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{exponent_overflows, saturated_exponent, significand_overflows};
+
+    #[test]
+    fn a_number_s_exponent_saturates_at_the_bounds_of_an_i32() {
+        // Technique: boundary values at `i32::MIN` and `i32::MAX`. Oracle:
+        // the bound, where the exponent of a fraction longer than 2^31
+        // digits stays (R96-9: an `i32` count that overflowed stopped the
+        // program); the wide exponent's own bounds, `i64::MIN` and
+        // `i64::MAX`, as far as it goes.
+        let least = i64::from(i32::MIN);
+        let most = i64::from(i32::MAX);
+        assert_eq!(saturated_exponent(0), 0);
+        assert_eq!(saturated_exponent(-1), -1);
+        assert_eq!(saturated_exponent(least + 1), i32::MIN + 1);
+        assert_eq!(saturated_exponent(least), i32::MIN);
+        assert_eq!(saturated_exponent(least - 1), i32::MIN);
+        assert_eq!(saturated_exponent(i64::MIN), i32::MIN);
+        assert_eq!(saturated_exponent(most - 1), i32::MAX - 1);
+        assert_eq!(saturated_exponent(most), i32::MAX);
+        assert_eq!(saturated_exponent(most + 1), i32::MAX);
+        assert_eq!(saturated_exponent(i64::MAX), i32::MAX);
+    }
+
+    #[test]
+    fn a_significand_and_an_exponent_overflow_exactly_past_their_bounds() {
+        // Technique: boundary values. Oracle: `checked_mul` and
+        // `checked_add` of the standard library.
+        for (value, digit) in [
+            (u64::MAX / 10, u64::MAX % 10),
+            (u64::MAX / 10, u64::MAX % 10 + 1),
+            (u64::MAX / 10 - 1, 9),
+            (u64::MAX / 10 + 1, 0),
+        ] {
+            let checked = value
+                .checked_mul(10)
+                .and_then(|tens| tens.checked_add(digit));
+            assert_eq!(
+                significand_overflows(value, digit),
+                checked.is_none(),
+                "{value} {digit}"
+            );
+        }
+        for (value, digit) in [
+            (i32::MAX / 10, i32::MAX % 10),
+            (i32::MAX / 10, i32::MAX % 10 + 1),
+            (i32::MAX / 10 - 1, 9),
+            (i32::MAX / 10 + 1, 0),
+        ] {
+            let checked = value
+                .checked_mul(10)
+                .and_then(|tens| tens.checked_add(digit));
+            assert_eq!(
+                exponent_overflows(value, digit),
+                checked.is_none(),
+                "{value} {digit}"
+            );
+        }
+    }
 }

@@ -885,6 +885,104 @@ fn nesting_deeper_than_128_is_refused() {
     );
 }
 
+/// A deserializer read again after a refusal of nesting keeps its bound:
+/// the rest of the text after the 128th bracket, a value nested 127 deep,
+/// reads whole, every level of the refused read given back (a depth left
+/// lowered by the refusal refused this one at its 127th bracket, and
+/// enough such reads counted it below nought).
+#[test]
+fn a_read_after_a_refusal_of_nesting_has_its_whole_depth() {
+    // Technique: example at the bound. Oracle: the bound itself, 127
+    // levels read and the 128th refused, the same for every read.
+    let text = format!("{}{}{}", "[".repeat(128), "[".repeat(126), "]".repeat(127));
+    let mut deserializer = Deserializer::from_slice(text.as_bytes());
+    let refused = Value::deserialize(&mut deserializer).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "recursion limit exceeded at line 1 column 128"
+    );
+    let read = Value::deserialize(&mut deserializer).unwrap();
+    let mut depth = 0;
+    let mut level = &read;
+    while let Some(first) = level.as_array().and_then(|items| items.first()) {
+        depth += 1;
+        level = first;
+    }
+    assert_eq!((depth, level), (126, &json!([])));
+    deserializer.end().unwrap();
+}
+
+/// A number whose fraction and written exponent together lie below the
+/// least `i32` reads as zero of its sign, on the short path and on the
+/// long one: each path bounds the sum once, in the function that makes
+/// the float, towards the least exponent (the breakers of M3.333: a bound
+/// towards the greatest read these as out of range).
+#[test]
+fn an_exponent_below_the_least_i32_reads_as_zero() {
+    // Technique: boundary values, the sum one below `i32::MIN` on the
+    // short path and three below on the long one, the fraction's three
+    // leading zeros its shift.
+    // Oracle: the value, 10^-2147483649 and less, below the least
+    // subnormal.
+    for (text, zero) in [
+        ("0.01e-2147483647", 0.0_f64),
+        ("-0.01e-2147483647", -0.0),
+        ("0.00012345678901234567890123e-2147483647", 0.0),
+        ("-0.00012345678901234567890123e-2147483647", -0.0),
+    ] {
+        let read: f64 = from_str(text).unwrap();
+        assert_eq!(read.to_bits(), zero.to_bits(), "{text}");
+    }
+}
+
+/// `0.`, 2^31 + 1 zeros, `digits` and `e2147483647` as a stream, 2 GiB
+/// of text read in constant memory.
+fn a_fraction_longer_than_an_i32_counts(digits: &'static [u8]) -> f64 {
+    let zeros = (1_u64 << 31) + 1;
+    let text = io::Cursor::new(b"0.")
+        .chain(io::repeat(b'0').take(zeros))
+        .chain(io::Cursor::new(digits))
+        .chain(io::Cursor::new(b"e2147483647"));
+    from_reader(io::BufReader::with_capacity(1 << 16, text)).unwrap()
+}
+
+/// A fraction of more digits than an `i32` counts, a significand of 64
+/// bits and an exponent after it, reads as the double nearest the two
+/// together: the count, past `i32::MIN`, neither stops the program, as an
+/// `i32` count did, nor is bounded before the exponent is added, as a
+/// count bounded first read this as 0.1, not 0.001; upstream refused it
+/// as out of range. A bound test, one of two: each 2 GiB stream crosses
+/// one path's bounds (the breakers of M3.333, one test failing for each:
+/// an `i32` count, the count bounded before the written exponent); a
+/// number ending with no exponent has its exponent bounded in the same
+/// function, held by `de`'s unit test of the bound. It runs in the
+/// profile of the package's tests, optimised and with overflow checks on,
+/// as a shipped program has them (Cargo.toml's
+/// `[profile.dev.package.atomos-json]`).
+#[test]
+fn a_fraction_longer_than_an_i32_counts_scales_by_its_exponent() {
+    // Technique: boundary value, the count's least past `i32::MIN`, and
+    // the greatest exponent. Oracle: the value written short,
+    // 10^-(2^31 + 2) * 10^(2^31 - 1).
+    assert_eq!(a_fraction_longer_than_an_i32_counts(b"1"), 1e-3);
+}
+
+/// As the test above, on the long path, where the fraction's digits no
+/// longer fit 64 bits: its leading zeros are kept as a shift of the
+/// exponent, counted past `i32::MIN` and added to the written exponent
+/// before the sum is bounded (the breakers: the count bounded when the
+/// digits overflow, the shift bounded before the written exponent). The
+/// other of the two bound tests.
+#[test]
+fn a_long_fraction_longer_than_an_i32_counts_scales_by_its_exponent() {
+    // Technique: boundary value, as above. Oracle: `str::parse` of the
+    // value written short, 0.12345678901234567890123 * 10^-2.
+    assert_eq!(
+        a_fraction_longer_than_an_i32_counts(b"12345678901234567890123"),
+        "1.2345678901234567890123e-3".parse::<f64>().unwrap()
+    );
+}
+
 /// A string without an escape reads borrowed from the text, from a string
 /// and from bytes.
 #[test]
@@ -1171,6 +1269,60 @@ fn a_refusal_names_its_line_and_its_column_in_characters() {
         "{}",
         atomos_error::said(&unplaced)
     );
+}
+
+/// Escapes are counted as they stand in the input, whatever they decode
+/// to, by every reader: a string's `\u` escapes beyond ASCII and beyond
+/// the BMP and a character of two bytes before a refusal after the string,
+/// at the string's end inside an escape, and at a control character, the
+/// character read last (where the slice's reader passes a string over, it
+/// names the character before the control character, as `serde_json`
+/// does, which `refusals.rs` holds).
+#[test]
+fn a_string_s_escapes_count_as_they_stand_in_the_input() {
+    // Technique: example per place of a refusal. Oracle: the characters
+    // and bytes of each text, counted by hand.
+    for (text, expected, passed_over) in [
+        (
+            "[\"\\u00e9\\ud83d\\ude00\u{e9}\", x]",
+            Location::new(1, 25, 25),
+            Location::new(1, 25, 25),
+        ),
+        (
+            "[\"\\u00e9\u{e9}\\u00",
+            Location::new(1, 13, 13),
+            Location::new(1, 13, 13),
+        ),
+        (
+            "[\"\\u00e9\u{e9}\u{1}\"]",
+            Location::new(1, 10, 10),
+            Location::new(1, 9, 8),
+        ),
+    ] {
+        for (refused, expected) in [
+            (from_str::<Value>(text).unwrap_err(), expected),
+            (from_slice::<Value>(text.as_bytes()).unwrap_err(), expected),
+            (
+                from_reader::<_, Value>(text.as_bytes()).unwrap_err(),
+                expected,
+            ),
+            (
+                from_reader::<_, IgnoredAny>(text.as_bytes()).unwrap_err(),
+                expected,
+            ),
+            (
+                from_slice::<IgnoredAny>(text.as_bytes()).unwrap_err(),
+                passed_over,
+            ),
+        ] {
+            assert_eq!(
+                refused.location(),
+                expected,
+                "{text}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
 }
 
 /// A `\u` escape takes every hexadecimal digit, in either case, at each of
