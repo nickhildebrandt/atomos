@@ -3,7 +3,9 @@
 **Date:** 2026-12-18 · **Status:** superseded in part 2026-12-24 by the
 owner (voice, 00:10, D-20261224-0010): a release is built once, and the
 second, independent build as a condition of the signature is struck;
-amended 2026-12-23 by 0300; accepted 2026-12-18: the release build on a
+amended 2026-12-28 by the owner's word D-20261227-1526-9 (his one key, on
+ordinary web space, no machine that fetches requests); amended 2026-12-23
+by 0300; accepted 2026-12-18: the release build on a
 virtual machine of its own and the test laptop freed for hardware tests by
 the owner's voice (a new Azure VM for the releases, its price approved,
 and the laptop the builder's to use on its own); the independent rebuild
@@ -13,8 +15,80 @@ the owner's; not yet in the pipeline (M2.14) · **Amends:**
 **Paragraphs:** §5, §9, §10 · [the release](../releases.md) · **Amended
 by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: the rule covers
 every atomos version, the base included; signed autonomously once every
-test and analysis is green) · **Superseded in part by:** the owner's word
-of 2026-12-24 00:10 (D-20261224-0010)
+test and analysis is green); the owner's word of 2026-12-27 15:26
+(D-20261227-1526-9: his one key, ordinary web space, no machine that
+fetches requests; built 2026-12-28) · **Superseded in part by:** the
+owner's word of 2026-12-24 00:10 (D-20261224-0010)
+
+> **Amended 2026-12-28** (D-20261227-1526-9; block releasedeploy2). The
+> owner, 2026-12-27 15:26: releases are signed with his one key and put on
+> the ordinary web space at his provider, where the website and the
+> documentation lie; there is no server of atomos's behind it, no further
+> key that confirms a release, and no machine that fetches requests. His
+> words: "Da ist kein richtiger Server. Das ist einfach nur Webspace."
+> ("There is no real server. It is simply web space.")
+>
+> - **Who holds the key:** the owner, on his signing computer. The key is
+>   his one file, `/etc/atomos/release-key` there, root's, mode `0600`,
+>   holding the 32-byte seed of Q-410's composite (ML-DSA-87 with ECDSA
+>   P-384, [0353](0353-the-composite-signature-s-forms.md)). No machine
+>   reaches that computer or fetches for it, and no agent's account is
+>   there. The signer, `atomos-release-signer`, runs there as a unit of its
+>   own (`ci/jobs/atomos-release-sign.{path,service}`): a dynamic user, no
+>   network, no capability, the key loaded for it alone by
+>   `LoadCredential=` and refused where it is not root's or is open to
+>   another account.
+> - **How a release goes:** the publishing builder, `atomos-build4` until
+>   it moves, builds the release once (as amended 2026-12-24). The lane
+>   there (`cargo xtask release request`) checks the build against its
+>   commit, its version and lock list against the ones the commit makes and
+>   the publication's precondition, and writes a request -- its kind, the
+>   commit, the build's list and statement -- into its outbox. The owner
+>   carries it to the signing computer and moves it into the signer's
+>   exchange directory; the signer checks the statement against the commit
+>   and the list itself, writes `CHECKS.txt`, and signs the list and
+>   `CHECKS.txt`, each under a namespace of its own, or writes why it did
+>   not. The owner carries the answer back. The lane checks it with the
+>   release signer of the same commit against the public half in the
+>   repository (`docs/release-key.pem`) and lays the signed release out
+>   whole: the artefacts, each held to the signed list, `SHA256SUMS`,
+>   `CHECKS.txt`, the statement and the two signatures. That directory is
+>   copied as it is to the web space, under the release's version; nothing
+>   of atomos's runs there.
+> - **What this amendment withdraws:** where the text below and the
+>   amendments above have the test laptop, or a signing host the release's
+>   machines reach, hold or open the key, or have the signature ask for
+>   anything beyond the owner's one key, that is replaced by the form
+>   above. The laptop's TPM keeps its test key, for tests and signing no
+>   release, until 2026-12-31 (D-20261222-2202). Point 2's two signatures of
+>   each signed file are one composite signature each, as 0353 has every
+>   signature of atomos made.
+> - **Open (rl-1):** releases are signed with the owner's one key; whether
+>   a green version is signed by itself or by his hand is open (rl-1). The
+>   request and its answer are files, whoever carries them; nothing of the
+>   lane or the signer depends on the answer.
+> - **The signer's program** is built from the commit on two machines that
+>   share nothing -- a build VM and the owner's machine at home -- and
+>   installed on the signing computer only where both are the same bytes
+>   (the coordinator's ruling of 2026-12-28 on the block's review;
+>   [releases](../releases.md#setting-up-the-signing-computer)).
+> - **What stays:** the one build and its repeatability test (as amended
+>   2026-12-24); `release compare`, the tool that shows whether two builds
+>   of one commit made the same bytes, a test of repeatability and never a
+>   condition of the signature; the signer checking for itself and signing
+>   nothing it was not given to check (point 2, decision 0300's point 8);
+>   `CHECKS.txt` as point 4 has it.
+> - **Built 2026-12-28** (the block releasedeploy2): the signer and the
+>   release's records as crates of their own (`atomos-release-signer`,
+>   `atomos-release-record`), the lane's request, its check of the answer
+>   and its laying out of the signed release, and an end-to-end test with
+>   a test key. Not built here: the log before the signature and the
+>   module certificate (the block releasesigner), the gate's verdict
+>   (releaseverdict, releasegate), the published tree of every version
+>   (releasepublish), the user's check of a published release
+>   (releasebom2) and the update of a person's atomos from the web space,
+>   with its end-to-end test against a plain static web server (hoststore,
+>   the coordinator's ruling of 2026-12-28).
 
 > **Superseded in part 2026-12-24** (the owner, voice, 00:10, in a call
 > with QA; D-20261224-0010). His words: "Ja, doppelter Bau streichen, auf
