@@ -57,8 +57,8 @@
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMINISTRATORS, BRAKE, BRAKE_KEEP_TIMER, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published,
-    QUORUM_ACCOUNT, RECEIVER, RECEIVER_KEY, RECOVERY, RESCUED_ON_TRIAL, SLOT_RULES, TRIAL_GENERATOR,
-    TRIAL_WINDOW, receiver_table,
+    QUORUM_ACCOUNT, RECEIVER, RECEIVER_KEY, RECOVERY, RESCUED_ON_TRIAL, SLOT_RULES,
+    TRIAL_GENERATOR, TRIAL_WINDOW, receiver_table,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
