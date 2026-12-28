@@ -335,6 +335,9 @@ fn opened(menu: &gtk::PopoverMenu) {
     menu.set_autohide(false);
     atomos_desktop_kit::menu::open(menu);
     wait::until("the menu is shown", || menu.is_mapped());
+    // Mapped, a menu its host presents is laid out in its surface's next
+    // frame: measured before, it is 0 pixels high (2026-12-27, under load).
+    wait::next_frame(menu).arrived("the menu's first frame");
 }
 
 /// A context menu the kit's host holds, opened as soon as it is made, is

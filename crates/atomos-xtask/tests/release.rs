@@ -97,7 +97,7 @@ impl Project {
         }
         fs::write(root.join("ci/release-package.sh"), PACKAGE_SCRIPT).expect("written");
         fs::write(root.join("ci/mode"), format!("{mode}\n")).expect("written");
-        fixture.git(&["init", "--quiet", "--initial-branch=main"]);
+        atomos_testkit::repository::made(&fixture.root(), &["--initial-branch=main"]);
         fixture.git(&["add", "--all"]);
         fixture.git(&["commit", "--quiet", "--message", "a release"]);
         fixture
