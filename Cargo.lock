@@ -2740,9 +2740,13 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
+ "atomos-wayland",
+ "atomos-wayland-protocols",
  "proptest",
  "tempfile",
  "thiserror",
+ "wayland-client",
+ "wayland-server",
 ]
 
 [[package]]
