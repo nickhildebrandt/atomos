@@ -21,9 +21,9 @@ use crate::command_line::arguments::{
     Serving, ShellName, SshHosts, TestArguments,
 };
 use crate::{
-    admin, approve, brake, build, cache, derived, dns, doctor, init, install, installer, journal,
-    key, lock, machine, module, publish, reading, recipes, register, restore, scan, ssh_hosts,
-    testing, validate, vault,
+    admin, approve, assignment, brake, build, cache, derived, dns, doctor, init, install,
+    installer, journal, key, lock, machine, module, publish, reading, recipes, register, restore,
+    scan, ssh_hosts, testing, validate, vault,
 };
 
 /// The command `cli` names, run, every word said through `output`: the
@@ -140,19 +140,16 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             config: None,
             expectations,
             plan,
-            settings: Some(settings),
-        } => machine::check(settings, (*expectations, *plan), output),
+            settings,
+        } if !settings.is_empty() => {
+            machine::checked_each(settings, (*expectations, *plan), output)
+        }
         Command::Validate {
             config,
             expectations,
             plan,
             settings,
-        } => validate::every(
-            config.as_deref(),
-            (*expectations, *plan),
-            settings.as_ref(),
-            output,
-        ),
+        } => validate::every(config.as_deref(), (*expectations, *plan), settings, output),
         Command::Installer { what } => installer::command(what, (yes, cli.yes_to()), output),
         asked @ Command::Install { .. } => install::command(asked, yes, output),
         asked @ Command::Build { .. } => built(asked, yes, output),
@@ -435,7 +432,7 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<(), Error> {
 /// warning of the build at the end of everything the command says, after the
 /// test, whether it passed or not.
 fn build_and_test(
-    place: &reading::Place,
+    machine: assignment::Assigned<'_>,
     (asked, command): (&Where<'_>, &cache::Commanding),
     inputs: Inputs<'_>,
     wanted: Wanted,
@@ -446,8 +443,9 @@ fn build_and_test(
     asking: &vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
+    let place = machine.place();
     let made = build::build(
-        place,
+        machine,
         (asked, command),
         inputs,
         wanted,
@@ -571,7 +569,6 @@ fn tested(
             cache: cache.as_ref(),
             cache_size: *cache_size,
             keys: keys.as_ref(),
-            settings: settings.as_ref(),
         },
         neighbours: &[],
         found: testing::Found::default(),
@@ -581,42 +578,47 @@ fn tested(
         coverage: *coverage,
         measured: None,
     };
-    let tested = tested_as_asked(places, &asked, asking, output);
+    let tested = tested_as_asked(places, (&asked, settings), asking, output);
     testing::recorded(recording.as_ref(), (tested, places))
 }
 
-/// [`tested()`] of the machines `places` are, as `asked`: a project's
-/// together, each beside the others; one machine of a project beside the
-/// rest of it; and each other alone.
+/// [`tested()`] of the machines `places` are, as `asked`, each bound by the
+/// settings file of `settings` that names it ([`assignment::assigned`]): a
+/// project's together, each beside the others; one machine of a project
+/// beside the rest of it; and each other alone.
 fn tested_as_asked(
     places: &[reading::Place],
-    asked: &testing::Asked<'_>,
+    (asked, settings): (&testing::Asked<'_>, &[PathBuf]),
     asking: &vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
     // Several machines of a project: booted together, each beside the
-    // others -- what the project derives made before the first is built,
-    // so that none is built before the root it trusts is there.
+    // others -- each one's settings matched to it, and what the project
+    // derives made, before the first is built, so that none is built before
+    // the root it trusts is there.
     if places.len() > 1
         && places
             .iter()
             .all(|place| matches!(place, reading::Place::Machine { .. }))
     {
+        let assignment = assignment::assigned(places, settings)?;
         derived::for_the_project(places, asking, output)?;
-        return testing::project(places, None, asked, output);
+        return testing::project(&assignment, None, asked, output);
     }
     // One machine of a project of several: tested as the project's test
     // tests it, with the others booted beside it -- what it is to reach of
-    // them is there to be reached.
+    // them is there to be reached, each bound by its own settings.
     if let [reading::Place::Machine { project, name, .. }] = places {
         let every = project.places();
         if every.len() > 1 {
+            let assignment = assignment::assigned(&every, settings)?;
             derived::for_the_project(&every, asking, output)?;
-            return testing::project(&every, Some(name), asked, output);
+            return testing::project(&assignment, Some(name), asked, output);
         }
     }
-    for place in places {
-        let named = match place {
+    let assignment = assignment::assigned(places, settings)?;
+    for machine in assignment.each() {
+        let named = match machine.place() {
             reading::Place::Machine { name, .. } => Some(name.as_str()),
             reading::Place::File(_) => None,
         };
@@ -624,7 +626,7 @@ fn tested_as_asked(
             named,
             class: false,
         };
-        testing::test(place, &testing::Asked { found, ..*asked }, output)?;
+        testing::test(machine, &testing::Asked { found, ..*asked }, output)?;
     }
     Ok(())
 }
@@ -808,6 +810,8 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         return recipes_built(&places, (cache.as_ref(), *fresh), &reminders, output);
     }
     one_machine_where_asked(places.len(), named.is_some(), from_record.is_some())?;
+    // Each machine's settings file, matched to it before anything is made.
+    let assignment = assignment::assigned(&places, settings)?;
     // One asker for the command: the project's vault's passphrase,
     // asked once for every machine it builds.
     let asking = vault::Asking::new(yes);
@@ -827,9 +831,9 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         (&places, *cache_size),
         Some(output),
         |command| {
-            places.iter().try_for_each(|place| {
+            assignment.each().try_for_each(|machine| {
                 build_and_test(
-                    place,
+                    machine,
                     (
                         &Where {
                             output: named.as_ref(),
@@ -837,7 +841,6 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                             cache: cache.as_ref(),
                             cache_size: *cache_size,
                             keys: keys.as_ref(),
-                            settings: settings.as_ref(),
                         },
                         command,
                     ),
@@ -878,8 +881,6 @@ pub(crate) struct Where<'a> {
     pub(crate) cache_size: Option<u64>,
     /// The cryptographic material kept between builds.
     pub(crate) keys: Option<&'a PathBuf>,
-    /// The settings of the one machine the image is for.
-    pub(crate) settings: Option<&'a PathBuf>,
 }
 
 /// How a build takes its inputs: from the cache where it keeps them or
@@ -1021,6 +1022,116 @@ mod tests {
         assert!(cache.join("steps").is_dir(), "the cache opened");
         let refused = words(&["--recipes-only", "--output", "gw.efi"]).expect_err("refused");
         assert_eq!(refused.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    /// Verifies: REQ-CONFIG-712. Technique: partition. Oracle: specification.
+    #[test]
+    fn settings_are_given_once_for_each_machine_and_never_beside_a_finished_image() {
+        // Partition over the commands that take `--settings`: given again
+        // for each machine to `build`, `test` and `validate`, in the order
+        // given; and `publish`, whose finished `--image` was bound by its
+        // build's own, refuses one beside it.
+        use clap::Parser as _;
+        let parsed = |words: &[&str]| {
+            crate::command_line::arguments::Cli::try_parse_from(words.iter().copied())
+        };
+        for command in ["build", "test", "validate"] {
+            let given = parsed(&[
+                "atomos",
+                command,
+                "office",
+                "--settings",
+                "gw01.yaml",
+                "--settings",
+                "files.yaml",
+            ])
+            .expect("parsed");
+            let said = format!("{:?}", given.command);
+            assert!(
+                said.contains(r#"settings: ["gw01.yaml", "files.yaml"]"#),
+                "{command}: {said}"
+            );
+        }
+        let refused = parsed(&[
+            "atomos",
+            "publish",
+            "gw01",
+            "--at",
+            "gw01",
+            "--image",
+            "gw01.efi",
+            "--settings",
+            "gw01.yaml",
+        ])
+        .expect_err("refused");
+        assert_eq!(refused.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    /// Verifies: REQ-CONFIG-712. Technique: partition. Oracle: specification.
+    #[test]
+    fn one_machine_of_a_project_tested_matches_every_machine_s_settings_before_anything() {
+        // Partition of `atomos test` over what it tests: one machine of a
+        // project of several, which its test boots beside the others, so
+        // that the files are matched over every machine of the project --
+        // a file naming none of them is refused there, before anything is
+        // derived or built. Oracle: specification -- the refusal's sentence,
+        // and the project's directory as it was.
+        use clap::Parser as _;
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-test-one-of-several-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = directory.path().join("project");
+        std::fs::create_dir(&project).expect("made");
+        std::fs::write(
+            project.join(atomos_config::project::FILE),
+            "name: test\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+             instances: one\n  - name: files\n    instances: one\n",
+        )
+        .expect("a project");
+        for machine in ["gw", "files"] {
+            std::fs::write(
+                project.join(format!("{machine}.atomos.yaml")),
+                "target: vm\n",
+            )
+            .expect("a machine");
+        }
+        atomos_config::recommended::write(&project).expect("its choices written");
+        let settings = directory.path().join("class.settings.yaml");
+        std::fs::write(&settings, "networks: []\n").expect("the settings");
+        let listed = || {
+            let mut names: Vec<_> = std::fs::read_dir(&project)
+                .expect("listed")
+                .map(|entry| entry.expect("an entry").file_name())
+                .collect();
+            names.sort();
+            names
+        };
+        let before = listed();
+        let gateway = project.join("gw.atomos.yaml");
+        let given = crate::command_line::arguments::Cli::try_parse_from([
+            "atomos".as_ref(),
+            "test".as_ref(),
+            gateway.as_os_str(),
+            "--settings".as_ref(),
+            settings.as_os_str(),
+        ])
+        .expect("parsed");
+        let crate::command_line::arguments::Command::Test(arguments) = &given.command else {
+            panic!("a test: {:?}", given.command);
+        };
+        let refused = super::test(arguments, true, &atomos_output::Output::new(false))
+            .expect_err("a file naming no machine, where the project's two are built");
+        assert!(
+            atomos_error::said(refused.as_ref()).contains(&format!(
+                "{} names no machine -- it has no `hostname` -- and this command binds several: \
+                 gw, files.",
+                settings.display()
+            )),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+        assert_eq!(listed(), before);
     }
 
     #[test]
