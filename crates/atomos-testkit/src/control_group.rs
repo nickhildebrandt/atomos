@@ -28,6 +28,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_event_loop::{EventLoop, GroupWatch};
+use atomos_syscall_process::control_group::group_events::GroupEvents;
 use atomos_syscall_process::control_group::{Group, Hierarchy};
 
 /// The mark the service manager gives a group it delegated
@@ -102,34 +104,39 @@ pub(crate) fn released(group: &Path) -> Result<(), Unreleased> {
 }
 
 /// `group` once it holds no process, as its `cgroup.events` says: waited
-/// for on that file, which the kernel marks changed (`POLLPRI`) as the
-/// group empties, within `patience`. Each read of it is through the
-/// descriptor waited on, so that the mark it raised is taken.
+/// for on that file by atomos-event-loop's group watch, which the kernel
+/// wakes as the group empties, within `patience` (decision 0279 §2: no
+/// poll of the kit's own).
 ///
 /// # Errors
 ///
-/// What reading or waiting met; [`std::io::ErrorKind::TimedOut`] where it
+/// What watching or reading met; [`std::io::ErrorKind::TimedOut`] where it
 /// still held a process after `patience`.
 fn emptied(group: &Path, patience: std::time::Duration) -> Result<(), std::io::Error> {
-    use std::os::unix::fs::FileExt as _;
-    let events = std::fs::File::open(group.join("cgroup.events"))?;
+    let watch = GroupWatch::new(&Group::at(group)).map_err(std::io::Error::other)?;
     let until = std::time::Instant::now() + patience;
-    let mut read = [0; 256];
-    loop {
-        let length = events.read_at(&mut read, 0)?;
-        let said = String::from_utf8_lossy(read.get(..length).unwrap_or_default());
-        if said.lines().any(|line| line == "populated 0") {
-            return Ok(());
-        }
+    let mut populated = watch.now().map_err(std::io::Error::other)?.populated;
+    let mut waiting: EventLoop<Option<Said>> = EventLoop::new().map_err(std::io::Error::other)?;
+    waiting
+        .handle()
+        .insert_source(watch, |now, told: &mut Option<Said>| *told = Some(now))
+        .map_err(std::io::Error::other)?;
+    while populated {
         let rest = until.checked_duration_since(std::time::Instant::now());
         let rest = rest.ok_or(std::io::ErrorKind::TimedOut)?;
-        let mut waited = [atomos_syscall::event::PollFd::new(
-            &events,
-            atomos_syscall::event::PollFlags::PRI,
-        )];
-        atomos_syscall::event::poll(&mut waited, Some(&rest.into()))?;
+        let mut told = None;
+        waiting
+            .dispatch(Some(rest), &mut told)
+            .map_err(std::io::Error::other)?;
+        if let Some(said) = told {
+            populated = said.map_err(std::io::Error::other)?.populated;
+        }
     }
+    Ok(())
 }
+
+/// What a group's `cgroup.events` said, as its watch tells it.
+type Said = Result<GroupEvents, atomos_syscall_process::control_group::Error>;
 
 /// A program's own group that could not be released.
 #[derive(Debug, thiserror::Error)]

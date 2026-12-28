@@ -119,6 +119,7 @@ static ROOT: Command = Command {
         &MAPPING,
         &OPENED_BENEATH,
         &CONFINEMENT_WITHIN,
+        &PRESSED,
         &SET_KERNEL_SETTING,
         &DRAFT_WRITES,
         &TRACE_REST,
@@ -1362,6 +1363,14 @@ pub static CONFINEMENT_WITHIN: Command = reading_itself(
      with nought, the error's number or the filter's signal: the child confinement asks.",
 );
 
+/// `pressed WORD...`.
+pub static PRESSED: Command = reading_itself(
+    "pressed",
+    "Wait on a pressure trigger of the machine's",
+    "Arms a trigger on the machine's own pressure of a resource as the node's collector arms \
+     it, waits on it for a span, and says each time it woke and how many times it fired.",
+);
+
 /// `set-kernel-setting WORD...`.
 pub static SET_KERNEL_SETTING: Command = reading_itself(
     "set-kernel-setting",
@@ -1786,6 +1795,10 @@ mod tests {
         (
             &["confinement-within", "calls", "executable"],
             &["confinement-within"],
+        ),
+        (
+            &["pressed", "memory", "full", "2000000", "2", "0"],
+            &["pressed"],
         ),
         (
             &["set-kernel-setting", "net.ipv4.ip_forward=1"],

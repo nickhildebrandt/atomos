@@ -8,7 +8,8 @@
 //! one, the controllers one hands down, and what the kernel accounts to
 //! one -- the one reader of `cpu.stat` ([`cpu_stat`]), `memory.peak`
 //! ([`memory_peak`]), `memory.stat` ([`memory_stat`]), `memory.events`
-//! ([`memory_events`]) and the pressure files ([`pressure`]) in atomos, and
+//! ([`memory_events`]), `cgroup.events` ([`group_events`]) and the pressure
+//! files ([`pressure`]) in atomos, and
 //! of what a group holds and has left of its bound ([`Group::memory_held`],
 //! [`Group::memory_left`], [`bounded`]) and of which group along a
 //! process's path leaves it least ([`tightest`]) (the coordinator's rulings
@@ -29,6 +30,7 @@
 //! call of its own, and none is `unsafe`.
 
 pub mod cpu_stat;
+pub mod group_events;
 pub mod memory_events;
 pub mod memory_peak;
 pub mod memory_stat;
@@ -104,6 +106,16 @@ pub enum Error {
         /// What the reader refused.
         #[source]
         source: memory_events::Error,
+    },
+    /// A group's `cgroup.events` says nothing [`group_events::read`] can
+    /// take: the kernel never writes it so.
+    #[error("{} says no switches of a group's events its reader can take", path.display())]
+    GroupEventsUnread {
+        /// The file.
+        path: PathBuf,
+        /// What the reader refused.
+        #[source]
+        source: group_events::Error,
     },
     /// A group's pressure file says nothing [`pressure::read`] can take:
     /// the kernel never writes it so.
@@ -428,9 +440,47 @@ impl Group {
     /// without the controller --, [`Error::MemoryEventsUnread`] where it
     /// says nothing [`memory_events::read`] can take.
     pub fn memory_events(&self) -> Result<memory_events::MemoryEvents, Error> {
-        let path = self.0.join("memory.events");
+        let path = self.memory_events_file();
         memory_events::read(&read(&path)?)
             .map_err(|source| Error::MemoryEventsUnread { path, source })
+    }
+
+    /// Whether it or a group beneath it holds a process, and whether it is
+    /// frozen ([`group_events::read`] of its `cgroup.events`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read -- `ENOENT` where the
+    /// group is gone --, [`Error::GroupEventsUnread`] where it says nothing
+    /// [`group_events::read`] can take.
+    pub fn events(&self) -> Result<group_events::GroupEvents, Error> {
+        let path = self.events_file();
+        group_events::read(&read(&path)?)
+            .map_err(|source| Error::GroupEventsUnread { path, source })
+    }
+
+    /// Its `cgroup.events`, which [`group_events::read`] reads: for a
+    /// reader that waits on its change, which the kernel notifies
+    /// (`POLLPRI`), and reads it again through the descriptor it waited on
+    /// (atomos-event-loop's `GroupWatch`).
+    #[must_use]
+    pub fn events_file(&self) -> PathBuf {
+        self.0.join("cgroup.events")
+    }
+
+    /// Its `memory.events`, which [`memory_events::read`] reads: for a
+    /// reader that opens it itself, within a bound, or waits on its change,
+    /// which the kernel notifies (`POLLPRI`).
+    #[must_use]
+    pub fn memory_events_file(&self) -> PathBuf {
+        self.0.join("memory.events")
+    }
+
+    /// Its `memory.stat`, which [`memory_stat`] reads: for a reader that
+    /// opens it itself, within a bound.
+    #[must_use]
+    pub fn memory_stat_file(&self) -> PathBuf {
+        self.0.join("memory.stat")
     }
 
     /// What this group and those beneath it may hold at most, in bytes
@@ -470,7 +520,7 @@ impl Group {
         let path = self.0.join("memory.current");
         let current =
             memory_peak::read(&read(&path)?).map_err(|source| Error::Uncounted { path, source })?;
-        let path = self.0.join("memory.stat");
+        let path = self.memory_stat_file();
         let reclaimable = memory_stat::reclaimable(&read(&path)?)
             .map_err(|source| Error::MemoryStatUnread { path, source })?;
         Ok(current.saturating_sub(reclaimable))
@@ -517,6 +567,27 @@ impl Group {
     }
 }
 
+/// The count a flat-keyed file's `text` gives `key` -- the first line
+/// `<key> <count>`, one space between, the count an unsigned 64-bit
+/// integer as the kernel writes it -- or none: the form of a group's
+/// `memory.stat`, `memory.events`, `pids.events` and `cgroup.events`
+/// (cgroup-v2.rst, "Format"), and of the machine's `/proc/vmstat`, which
+/// atomos-hardware reads by it.
+#[must_use]
+pub fn counted(text: &str, key: &str) -> Option<u64> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix(' '))
+        .and_then(digits)
+}
+
+/// `text` as the kernel writes an unsigned count: decimal digits alone --
+/// never the leading `+` that `str::parse` takes too --, within 64 bits.
+fn digits(text: &str) -> Option<u64> {
+    (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
+}
+
 /// The file at `path`, whole.
 fn read(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).map_err(|source| Error::Io {
@@ -548,7 +619,25 @@ mod tests {
     //! The group's own files held on a stand-in directory, laid as the
     //! kernel lays them; the kernel's own are `tests/own.rs`'s claims.
 
-    use super::{Error, Group, Hierarchy, bounded, listed_group};
+    use super::{Error, Group, Hierarchy, bounded, counted, listed_group};
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition, boundary. Oracle:
+    /// specification (cgroup-v2.rst, "Format": a flat-keyed file's first
+    /// line of a key; a key only beginning as another is not it; a count
+    /// past 64 bits, signed or set off by two spaces is none).
+    #[test]
+    fn a_flat_keyed_count_is_its_key_s_first_line() {
+        let text = "populated 1\nfrozen 0\npopulated 0\nmax_x 9\nmax 3\n";
+        assert_eq!(counted(text, "populated"), Some(1));
+        assert_eq!(counted(text, "max"), Some(3));
+        assert_eq!(counted(text, "absent"), None);
+        assert_eq!(counted("max -1\n", "max"), None);
+        assert_eq!(counted("max +1\n", "max"), None);
+        assert_eq!(counted("max \n", "max"), None);
+        assert_eq!(counted("max 18446744073709551616\n", "max"), None);
+        assert_eq!(counted("max  1\n", "max"), None);
+        assert_eq!(counted(&format!("max {}", u64::MAX), "max"), Some(u64::MAX));
+    }
 
     /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification
     /// (cgroups(7): the unified hierarchy's line of a process's list).
@@ -936,7 +1025,7 @@ mod tests {
         let group = Group::at(at.path().join("g"));
         memory(group.path(), "64", 8, "anon 1\nfile 2\n");
         let stat = group.path().join("memory.stat");
-        let unread = "it says no `active_file` as one count of bytes";
+        let unread = "it says no `active_file` as one count";
         assert!(matches!(
             group.memory_left(),
             Err(Error::MemoryStatUnread { path, source })

@@ -1,0 +1,8 @@
+anon 524288000
+file 8192
+pgscan 90210
+pgsteal 80000
+pgscan_kswapd 61000
+pgscan_direct 29210
+workingset_refault_anon 1200
+workingset_refault_file 3400
