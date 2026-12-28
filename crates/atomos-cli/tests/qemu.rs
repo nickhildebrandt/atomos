@@ -325,6 +325,10 @@ mod disks_held;
 // (D-20261226-1715).
 #[path = "qemu/emergency.rs"]
 mod emergency;
+// SSSD's NSS responder as Debian 13 ships it, recorded for atomos's reader
+// of its protocol (roadmap M15.115, CONTRIBUTING §7 rule 18).
+#[path = "qemu/sssd.rs"]
+mod sssd;
 
 // The atomos Network Manager's preview: a router whose links it owns,
 // every claim held, a card come late made on the kernel's announcement

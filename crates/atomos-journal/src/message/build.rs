@@ -664,6 +664,24 @@ messages! {
         finding: None,
     };
 
+    /// SSSD, asked for the subordinate ids of the account that builds.
+    SSSD_ASKED = Message {
+        id: 0xa74a_8c79_c763_495c_bfb2_90a1_46fd_a4ae,
+        name: "sssd-asked",
+        subject: "SSSD was asked for the subordinate ids of the account that builds",
+        explanation: "The host's nsswitch.conf names SSSD as the source of \
+                      subordinate ids, and the build asks it over its \
+                      socket as newuidmap does, so that the range it \
+                      chooses is the one newuidmap grants: the line names \
+                      the socket, the question -- the account's name or \
+                      its ranges -- and how long the build waits for the \
+                      answer at most. It is said before the question, since \
+                      the build waits in silence otherwise.",
+        remedy: "Nothing. A build that waits here waits on SSSD, whose own \
+                 log says why it does not answer.",
+        finding: None,
+    };
+
     /// A variable of the configuration, resolved.
     VARIABLE_RESOLVED = Message {
         id: 0x0142_63a8_3e48_467f_8b3a_9dde_e824_7f09,

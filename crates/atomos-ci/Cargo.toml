@@ -15,6 +15,11 @@ domain = "tools"
 kind = "own"
 
 [dependencies]
+# subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads
+# them, by the one reader of the account databases (decision 0290): the
+# host's check of the build sandbox's range. A pure leaf of thiserror
+# alone, so that the driver still builds while the product does not.
+atomos-accounts = { workspace = true }
 # An upstream's archive -- a crate's `.crate`, a Git revision's -- read in
 # memory within the watch's bounds, never unpacked by a program (decision
 # 0135; roadmap M24.101): a tar member's kind and the one checked name of

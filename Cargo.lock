@@ -636,6 +636,7 @@ dependencies = [
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-encoder",
@@ -1729,6 +1730,7 @@ dependencies = [
  "atomos-secret",
  "atomos-secret-patterns",
  "atomos-security-documents",
+ "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",

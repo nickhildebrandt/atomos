@@ -101,6 +101,7 @@ crates/atomos-engine/src/mirror/race.rs	Duration::from_secs(1)	how long a kept m
 crates/atomos-engine/src/openpgp/mod.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-engine/src/progress.rs	Duration::from_secs(30)	a limit handed to the code under test
 crates/atomos-engine/src/sandbox/tests.rs	Duration::from_millis(1200)	how long the recipe's build took, said in the log line under test
+crates/atomos-engine/src/sandbox/subordinate.rs	Duration::from_millis(100)	a deadline handed to the code under test, and the claim that it was waited out
 crates/atomos-engine/src/variables.rs	Duration::from_millis(200)	a limit handed to the code under test
 crates/atomos-engine/src/variables.rs	Duration::from_millis(300)	a limit handed to the code under test
 crates/atomos-engine/src/variables.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	a limit handed to the code under test, and the claim that a command past its own is stopped within it
@@ -507,7 +508,7 @@ crates/atomos-replication/src/timing.rs	Duration::from_nanos(2_002_002_003)	the 
 crates/atomos-replication/src/timing.rs	Duration::from_nanos(2_004_004_006)	the standard timing's promise, expected
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(1500)	a receive timeout set and read back, the call's subject: hundredths of a second, which every HZ divides
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(3)	a send timeout set and read back, the call's subject
-crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(20)	the receive timeout under test, whose end the receive is expected to return at, with EAGAIN
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(20)	the receive timeout under test, whose end the receive is expected to return at, with EAGAIN; and the moment of the first signal within a bounded connect's 100 ms
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_nanos(1)	a timeout shorter than a microsecond, the call's subject: rounded up, never to the zero the kernel reads as no bound
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(2)	what a timeout of a second and 999,999,999 nanoseconds is kept as, the call's subject: rounded up into the next second
 crates/atomos-syscall/src/ppp.rs	Duration::from_secs(100)	how long a machine has been up, against which an idle time is judged: the function's subject
@@ -518,6 +519,8 @@ crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(1)	a keepalive's in
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_micros(8_000_500)	a user timeout set, the call's subject: a fraction of a millisecond, which the kernel keeps rounded up to whole milliseconds
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(8001)	what a user timeout of 8,000,500 microseconds is kept as, the call's subject: rounded up into the next millisecond
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(32_768)	a keepalive's quiet time one second past the kernel's most (MAX_TCP_KEEPIDLE), the call's subject: refused
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(100)	the time a connect to a listener whose queue stays full is given, the function's subject: it must last it and end then with ETIMEDOUT, interrupted by signals or not
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(50)	the moment of the second signal within a bounded connect's 100 ms, after which the connect is made again with what is left
 crates/atomos-node/src/isolation/program.rs	Duration::from_millis(50)	a pace handed to the observer under test, so that its rounds wait it out between them
 crates/atomos-node/src/isolation/program.rs	Duration::from_millis(2)	a watchdog handed to the observer under test, so that its beats between rounds are short
 crates/atomos-node/src/overlap/program.rs	Duration::from_millis(2)	a watchdog handed to the observer under test, so that its beats between rounds are short

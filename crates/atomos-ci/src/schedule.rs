@@ -2307,6 +2307,10 @@ mod tests {
             // one error of a manifest TOML does not read, as
             // atomos-conformance's root is the rule's.
             "crates/atomos-cargo-workspace/src/lib.rs",
+            // The one reader of the account databases, which the host's
+            // tools read the person's subordinate ids by: a leaf beneath
+            // the driver, as the package database's reader is.
+            "crates/atomos-accounts/",
             "crates/atomos-debian/",
             "crates/atomos-directories/",
             "crates/atomos-elf/",
