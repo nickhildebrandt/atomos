@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Trials of a disk read and written by position ([`Medium`], atomos-init's,
-//! which the shared ESP is written through): what is changed in place on one
-//! that holds another system (decision 0061), the partition table, the slots
-//! and the shared ESP.
+//! Trials of a disk read and written by position ([`Medium`], the one FAT
+//! implementation's, which the shared ESP is written through): what is
+//! changed in place on one that holds another system (decision 0061), the
+//! partition table, the slots and the shared ESP.
 //!
 //! Two kinds, over a file or a device itself: one whose writes are kept in
 //! memory over what the disk holds ([`Pretend`]), so that a whole
@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::os::unix::fs::FileExt as _;
 
-use atomos_init::esp::medium::Medium;
+use atomos_fat::medium::{Medium, Source};
 
 /// How much of a disk [`Pretend`] keeps at a time.
 const PAGE: u64 = 4096;
@@ -82,7 +82,7 @@ impl<'m> Pretend<'m> {
     }
 }
 
-impl Medium for Pretend<'_> {
+impl Source for Pretend<'_> {
     fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
         for (number, within, length, offset) in Self::spans(at, bytes.len()) {
             let page = self.page(number)?;
@@ -90,7 +90,9 @@ impl Medium for Pretend<'_> {
         }
         Ok(())
     }
+}
 
+impl Medium for Pretend<'_> {
     fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
         for (number, within, length, offset) in Self::spans(at, bytes.len()) {
             let mut page = self.page(number)?;
@@ -185,11 +187,13 @@ fn stretches(length: u64) -> impl Iterator<Item = (u64, u64)> {
     })
 }
 
-impl Medium for Journal<'_> {
+impl Source for Journal<'_> {
     fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
         self.under.load(bytes, at)
     }
+}
 
+impl Medium for Journal<'_> {
     fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
         let length = bytes.len() as u64;
         let kept_at = self
@@ -219,7 +223,7 @@ impl Medium for Journal<'_> {
 mod tests {
     use std::os::unix::fs::FileExt as _;
 
-    use super::{Journal, Medium, Pretend, STRETCH};
+    use super::{Journal, Medium as _, Pretend, STRETCH, Source as _};
 
     /// A file of `length` bytes, each its position's low byte.
     fn a_disk(length: usize) -> std::fs::File {

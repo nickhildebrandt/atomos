@@ -179,7 +179,7 @@ fn armed(at: &Path) -> (PathBuf, String) {
         &disk,
         &fitted,
         &output(at, "efi"),
-        &[atomos_image::fat::File {
+        &[atomos_fat::write::File {
             path: ARMED,
             contents: entry.as_bytes(),
         }],

@@ -18,13 +18,16 @@ kind = "own"
 # Every hash and every drawn GUID: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# The ESP's files written whole, and the disk the shared ESP is read and
+# written in place through: the one FAT implementation's (D-20261223-0355).
+atomos-fat = { workspace = true }
 # What carries a disk, and the kernel's files of a device: the one
 # definition the installer, the pools and the inventory share (Q-370,
 # decision 0099).
 atomos-hardware = { workspace = true }
 # The layout, the ESP's files, a UKI and a load option, written and read.
 atomos-image = { workspace = true }
-# The ESP read and written in place, and the machine's ID file's place.
+# Where efivarfs is, and the machine's ID file's place on the ESP.
 atomos-init = { workspace = true }
 # The kernel's mount table: what holds a disk.
 atomos-mounts = { workspace = true }

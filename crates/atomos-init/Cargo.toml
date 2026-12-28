@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310)"
+description = "PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310)"
 
 [package.metadata.atomos]
 domain = "machine"
@@ -23,6 +23,10 @@ kind = "own"
 # rescue mode, where no bus runs.
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
+# The ESP read and written in place -- the names a power cut left on one
+# file forgotten before it is mounted, a sealed key spread onto each of the
+# boot set: the one FAT implementation's editor (D-20261223-0355).
+atomos-fat = { workspace = true }
 # Where the initramfs carries the image's own command line and a test's
 # layer, written once for the build, the test fitting and PID 1 alike: a
 # leaf that depends on nothing.

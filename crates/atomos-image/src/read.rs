@@ -8,10 +8,11 @@
 //! UKI's own sections ([`crate::uki::carried`]), and a virtual machine's UKI
 //! is on its disk, where the firmware finds it. So this reads each format the
 //! way a hypervisor does -- the disk a guest sees, wherever the format keeps
-//! each part of it -- then the partition table for the ESP, then FAT32 for
-//! the UKI: on a disk whose system is in a slot, the version's under
-//! `EFI/Linux/` that systemd-boot at `EFI/BOOT/BOOTX64.EFI` starts (decision
-//! 0061); on any other, the file at that fallback path itself.
+//! each part of it -- then the partition table for the ESP, then its FAT, by
+//! atomos's one reader of it (`atomos_fat::read`), for the UKI: on a disk
+//! whose system is in a slot, the version's under `EFI/Linux/` that
+//! systemd-boot at `EFI/BOOT/BOOTX64.EFI` starts (decision 0061); on any
+//! other, the file at that fallback path itself.
 //!
 //! Nothing is read that is not needed: a disk of many gigabytes is opened, not
 //! loaded. Each format is read as it is specified, not only as this project
@@ -32,6 +33,8 @@
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+
+use atomos_fat::read::Reader;
 
 use crate::gpt::{self, Guid, Kind};
 use crate::load_option::{HardDrive, LoadOption};
@@ -196,62 +199,10 @@ pub enum Unreadable {
     /// A disk without an EFI System Partition.
     #[error("no EFI System Partition on the disk")]
     NoEsp,
-    /// An EFI System Partition that is not FAT32.
-    #[error("an EFI System Partition that is not FAT32")]
-    NotFat32,
-    /// A FAT32 volume of a sector size FAT32 does not have.
-    #[error("a FAT32 volume of sectors of {sector} bytes")]
-    FatSectors {
-        /// Its sector size.
-        sector: u64,
-    },
-    /// A FAT32 volume of clusters that are not a power of two sectors.
-    #[error("a FAT32 volume of clusters of {sectors} sectors")]
-    FatClusters {
-        /// Its sectors per cluster.
-        sectors: u64,
-    },
-    /// A FAT chain longer than its size allows.
-    #[error("a FAT chain that goes on past the {most} clusters its size allows")]
-    ChainOverlong {
-        /// The most clusters it may have.
-        most: u64,
-    },
-    /// A FAT chain through a cluster past the volume.
-    #[error("a FAT chain through cluster {cluster}, past the volume")]
-    ChainOutside {
-        /// The cluster.
-        cluster: u32,
-    },
-    /// A FAT chain that loops.
-    #[error("a FAT chain that comes back to cluster {cluster}")]
-    ChainLoop {
-        /// The cluster it comes back to.
-        cluster: u32,
-    },
-    /// A directory reached twice, from two entries or from below itself.
-    #[error("a FAT directory at cluster {cluster} reached twice")]
-    DirectoryTwice {
-        /// Its first cluster.
-        cluster: u32,
-    },
-    /// Files whose lengths together are more than the volume holds: one
-    /// cluster's bytes named by two of them.
-    #[error("files of {length} bytes on a FAT32 volume that holds {held}")]
-    FilesOverlong {
-        /// Their lengths, together.
-        length: u64,
-        /// What the volume's clusters hold.
-        held: u64,
-    },
-    /// A file longer than its clusters.
-    #[error("a file of {length} bytes in {held} bytes of clusters")]
-    FileOverlong {
-        /// The length it says.
-        length: u64,
-        /// What its clusters hold.
-        held: u64,
-    },
+    /// An EFI System Partition whose FAT could not be read: why said in the
+    /// message, as the reason of a disk this reads is.
+    #[error("the EFI System Partition: {0}")]
+    Fat(atomos_fat::read::Error),
     /// No file where the firmware looks.
     #[error("no {BOOT_FILE} on the EFI System Partition")]
     NoBootFile,
@@ -284,6 +235,12 @@ pub enum Unreadable {
         /// Its file.
         file: String,
     },
+}
+
+impl From<atomos_fat::read::Error> for Unreadable {
+    fn from(error: atomos_fat::read::Error) -> Self {
+        Self::Fat(error)
+    }
 }
 
 /// What a file a build or the installer wrote is, as a hypervisor tells the
@@ -371,7 +328,7 @@ pub struct Esp {
     /// directories list them.
     pub files: Vec<(String, Vec<u8>)>,
     /// What the volume records of how it was last let go.
-    pub state: crate::fat::State,
+    pub state: atomos_fat::boot::State,
 }
 
 impl Esp {
@@ -690,15 +647,16 @@ fn esp_on(format: Format, disk: &mut dyn Disk) -> Result<Esp, Unreadable> {
     let size = disk.size();
     let (esp, _) = esp_of(disk)?;
     let (at, partition, sector) = (esp.at, esp.size, esp.sector);
-    let mut fat = Fat::open(esp)?;
+    let disk = Bytes(std::cell::RefCell::new(esp.disk));
+    let fat = Fat(Reader::open(&disk, at, partition)?);
     Ok(Esp {
         format,
         disk: size,
         sector,
         at,
         size: partition,
-        files: fat.files()?,
-        state: fat.state,
+        files: fat.0.files()?,
+        state: fat.0.state(),
     })
 }
 
@@ -790,7 +748,8 @@ fn on_the_disk(format: Format, disk: &mut dyn Disk) -> Result<Image, Unreadable>
         esp.at / esp.sector.bytes(),
         esp.size / esp.sector.bytes(),
     );
-    let mut fat = Fat::open(esp)?;
+    let disk = Bytes(std::cell::RefCell::new(esp.disk));
+    let fat = Fat(Reader::open(&disk, esp.at, esp.size)?);
     let (uki, started) = fat.boot_file()?;
     let members = fat.members()?;
     let entry = fat.entry(partition)?;
@@ -1160,12 +1119,16 @@ struct Partition<'a> {
     named: (u32, [u8; 16]),
 }
 
-impl Partition<'_> {
-    fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), Unreadable> {
-        within(at, into.len(), self.size, "the EFI System Partition")?;
-        // Inside the partition, which is inside the disk ([`esp_of`]): a
-        // byte of the disk.
-        self.disk.read_at(self.at + at, into)
+/// A disk read as the source of the FAT volume on it, by position: what
+/// the one FAT reader reads through (`atomos_fat::read`).
+struct Bytes<'d>(std::cell::RefCell<&'d mut dyn Disk>);
+
+impl atomos_fat::medium::Source for Bytes<'_> {
+    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
+        self.0
+            .borrow_mut()
+            .read_at(at, bytes)
+            .map_err(std::io::Error::other)
     }
 }
 
@@ -1291,208 +1254,39 @@ fn header_of(disk: &mut dyn Disk) -> Result<(sector::Size, [u8; 92]), Unreadable
     Ok((sector, header))
 }
 
-/// The highest cluster number FAT32 has: its entries are 28 bits.
-const FAT32_LAST: u32 = 0x0FFF_FFF6;
+/// The FAT volume on an EFI System Partition, read by the one FAT reader,
+/// and what this reads on it: the UKI the disk starts, its loader, its boot
+/// entry and the pools' members.
+struct Fat<'s>(Reader<'s>);
 
-/// A directory entry's attribute bits this reads.
-const VOLUME_LABEL: u8 = 0x08;
-const DIRECTORY: u8 = 0x10;
-
-/// The first byte of an entry given back.
-const DELETED: u8 = 0xE5;
-
-/// The most a directory holds: 65 536 entries of 32 bytes, which FAT says and
-/// which bounds the chain of one that loops.
-const DIRECTORY_LARGEST: u64 = 65_536 * 32;
-
-/// The FAT32 filesystem on an EFI System Partition.
-struct Fat<'a> {
-    esp: Partition<'a>,
-    /// Where the first table is, in bytes.
-    table_at: u64,
-    /// Where cluster 2 is, in bytes.
-    data_at: u64,
-    cluster: u64,
-    /// How many clusters the volume has, which no chain is longer than.
-    clusters: u64,
-    root: u32,
-    /// What the volume records of how it was last let go.
-    state: crate::fat::State,
-}
-
-impl<'a> Fat<'a> {
-    fn open(mut esp: Partition<'a>) -> Result<Self, Unreadable> {
-        let mut boot = [0u8; 512];
-        esp.read_at(0, &mut boot)?;
-        let le16 = |at: usize| u64::from(u16::from_le_bytes(field(&boot, at)));
-        let le32 = |at: usize| u64::from(u32::from_le_bytes(field(&boot, at)));
-        let sector = le16(11);
-        let per_cluster = u64::from(boot[13]);
-        // FAT32 has no root directory of a fixed size, and the size of its
-        // tables in a field of its own: the FAT16 fields for both are nought.
-        if le16(17) != 0 || le16(22) != 0 || boot[510..] != [0x55, 0xAA] {
-            return Err(Unreadable::NotFat32);
-        }
-        if !sector.is_power_of_two() || !(512..=4096).contains(&sector) {
-            return Err(Unreadable::FatSectors { sector });
-        }
-        if !per_cluster.is_power_of_two() {
-            return Err(Unreadable::FatClusters {
-                sectors: per_cluster,
-            });
-        }
-        let table_at = le16(14) * sector;
-        let data_at = table_at + u64::from(boot[16]) * le32(36) * sector;
-        let cluster = per_cluster * sector;
-        let mut second_entry = [0u8; 4];
-        esp.read_at(table_at + 4, &mut second_entry)?;
-        Ok(Self {
-            state: crate::fat::State::of(&boot, u32::from_le_bytes(second_entry)),
-            clusters: esp.size.saturating_sub(data_at) / cluster,
-            esp,
-            table_at,
-            data_at,
-            cluster,
-            root: u32::from_le_bytes(field(&boot, 44)),
-        })
-    }
-
-    /// The clusters a file or directory is in, in order, as the table chains
-    /// them from its first, which end within the `most` its size allows: a
-    /// chain that goes on past them -- a loop that comes back only later, or
-    /// a file longer than its length -- is no chain FAT makes.
-    fn chain(&mut self, first: u32, most: u64) -> Result<Vec<u32>, Unreadable> {
-        let mut clusters = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        let mut cluster = first;
-        // Nought is an empty file's first cluster; anything above the last is
-        // the end of a chain.
-        while (2..=FAT32_LAST).contains(&cluster) {
-            if clusters.len() as u64 == most {
-                return Err(Unreadable::ChainOverlong { most });
-            }
-            if u64::from(cluster) - 2 >= self.clusters {
-                return Err(Unreadable::ChainOutside { cluster });
-            }
-            if !seen.insert(cluster) {
-                return Err(Unreadable::ChainLoop { cluster });
-            }
-            clusters.push(cluster);
-            let mut next = [0u8; 4];
-            let at = self.table_at + u64::from(cluster) * 4;
-            self.esp.read_at(at, &mut next)?;
-            cluster = u32::from_le_bytes(next) & 0x0FFF_FFFF;
-        }
-        Ok(clusters)
-    }
-
-    /// The first `length` bytes of what is in these clusters, which hold
-    /// them ([`Self::file_chain`]).
-    fn contents(&mut self, clusters: &[u32], length: u64) -> Result<Vec<u8>, Unreadable> {
-        let mut out = vec![0u8; addressed(length, Unreadable::Oversized { what: "a file" })?];
-        let cluster = addressed(self.cluster, Unreadable::Oversized { what: "a cluster" })?;
-        for (part, number) in out.chunks_mut(cluster).zip(clusters) {
-            let at = self.data_at + (u64::from(*number) - 2) * self.cluster;
-            self.esp.read_at(at, part)?;
-        }
-        Ok(out)
-    }
-
-    /// Every entry of the directory at `cluster` -- not a piece of a long
-    /// name, not the volume's label, which is eleven characters too and may
-    /// say "EFI", not one given back -- with the long name the pieces before
-    /// it carry, where they do.
-    fn listed(&mut self, cluster: u32) -> Result<Vec<Listed>, Unreadable> {
-        let clusters = self.chain(cluster, DIRECTORY_LARGEST.div_ceil(self.cluster))?;
-        let entries = self.contents(&clusters, clusters.len() as u64 * self.cluster)?;
-        let mut reading = atomos_init::esp::long_names::Reading::default();
-        let mut listed = Vec::new();
-        for entry in entries
-            .as_chunks::<32>()
-            .0
-            .iter()
-            .take_while(|entry| entry[0] != 0)
-        {
-            if entry[11] == atomos_init::esp::long_names::PIECE {
-                reading.piece(entry);
-                continue;
-            }
-            let short: [u8; 11] = field(entry, 0);
-            let long = reading.of(&short);
-            if entry[0] == DELETED || entry[11] & VOLUME_LABEL != 0 {
-                continue;
-            }
-            let high = u32::from(u16::from_le_bytes(field(entry, 20)));
-            let low = u32::from(u16::from_le_bytes(field(entry, 26)));
-            listed.push(Listed {
-                short,
-                long,
-                directory: entry[11] & DIRECTORY != 0,
-                first: (high << 16) | low,
-                length: u64::from(u32::from_le_bytes(field(entry, 28))),
-            });
-        }
-        Ok(listed)
-    }
-
-    /// The entry named `name` -- as an eight-and-three name in any case, or
-    /// as its long name -- in the directory at `cluster`: its first cluster
-    /// and its length.
-    fn find(
-        &mut self,
-        cluster: u32,
-        name: &str,
-        directory: bool,
-    ) -> Result<(u32, u64), Unreadable> {
-        self.listed(cluster)?
-            .into_iter()
-            .find(|entry| entry.directory == directory && entry.named(name))
-            .map(|entry| (entry.first, entry.length))
-            .ok_or(Unreadable::NoBootFile)
-    }
-
-    /// The file at `path`, its directories and its name each found as
-    /// [`Self::find`] finds one: nothing where any of them is not there.
-    fn file(&mut self, path: &str) -> Result<Option<Vec<u8>>, Unreadable> {
-        let (directories, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let mut directory = self.root;
-        for part in directories.split('/').filter(|part| !part.is_empty()) {
-            match found(self.find(directory, part, true))? {
-                Some((cluster, _)) => directory = cluster,
-                None => return Ok(None),
-            }
-        }
-        match found(self.find(directory, name, false))? {
-            Some((first, length)) => self.read_file(first, length).map(Some),
-            None => Ok(None),
-        }
+impl Fat<'_> {
+    /// The file at `path`, whole: nothing where it is not there.
+    fn file(&self, path: &str) -> Result<Option<Vec<u8>>, Unreadable> {
+        Ok(self.0.file(path, u32::MAX)?)
     }
 
     /// The files of the directory at `path`, its directories each found as
-    /// [`Self::find`] finds one, as it lists them: none where it is not
-    /// there.
-    fn files_in(&mut self, path: &str) -> Result<Vec<Listed>, Unreadable> {
-        let mut directory = self.root;
-        for part in path.split('/').filter(|part| !part.is_empty()) {
-            match found(self.find(directory, part, true))? {
-                Some((cluster, _)) => directory = cluster,
-                None => return Ok(Vec::new()),
-            }
-        }
+    /// the one reader finds one, as it lists them -- no directory, not the
+    /// volume's label: none where it is not there.
+    fn files_in(&self, path: &str) -> Result<Vec<atomos_fat::entry::Listed>, Unreadable> {
+        let Some(directory) = self.0.directory(path)? else {
+            return Ok(Vec::new());
+        };
         Ok(self
+            .0
             .listed(directory)?
             .into_iter()
-            .filter(|entry| !entry.directory)
+            .filter(|listed| !listed.entry.directory() && !listed.entry.label())
             .collect())
     }
 
     /// Whether a file is at `path`, as [`Self::file`] finds one, unread.
-    fn exists(&mut self, path: &str) -> Result<bool, Unreadable> {
+    fn exists(&self, path: &str) -> Result<bool, Unreadable> {
         let (directories, name) = path.rsplit_once('/').unwrap_or(("", path));
         Ok(self
             .files_in(directories)?
             .iter()
-            .any(|entry| entry.named(name)))
+            .any(|listed| listed.named(name)))
     }
 
     /// The UKI the disk starts: of the UKIs under `EFI/Linux/`, the one
@@ -1506,24 +1300,24 @@ impl<'a> Fat<'a> {
     /// the UKI of the entry an installer medium's menu begins on
     /// ([`medium`]); and where there is none either, the file at the
     /// fallback path itself.
-    fn boot_file(&mut self) -> Result<(Vec<u8>, Option<Started>), Unreadable> {
+    fn boot_file(&self) -> Result<(Vec<u8>, Option<Started>), Unreadable> {
         use crate::boot_entries::{self, DESCRIBED, UNIFIED};
         let mut parts = Vec::new();
         for listed in self.files_in(UNIFIED)? {
             let name = listed.name();
             if boot_entries::unified(&name) {
-                let clusters = self.file_chain(listed.first, listed.length)?;
-                let part = crate::uki::menu_part(listed.length, |at, into| {
-                    self.part_of(&clusters, at, into)
-                })?;
-                parts.push((name, (listed.first, listed.length), part));
+                let (first, length) = (listed.entry.first(), u64::from(listed.entry.size()));
+                let clusters = self.file_chain(first, length)?;
+                let part =
+                    crate::uki::menu_part(length, |at, into| self.0.part(&clusters, at, into))?;
+                parts.push((name, (first, length), part));
             }
         }
         let mut texts = Vec::new();
         for listed in self.files_in(DESCRIBED)? {
             let name = listed.name();
             if boot_entries::described(&name) {
-                texts.push((name, self.read_file(listed.first, listed.length)?));
+                texts.push((name, self.0.read(&listed)?));
             }
         }
         let unified: Vec<Named<'_>> = parts
@@ -1589,55 +1383,32 @@ impl<'a> Fat<'a> {
 
     /// Whether the files `one` and `other`, each where its chain starts and
     /// its length, hold the same bytes: each read whole.
-    fn same_files(&mut self, one: (u32, u64), other: (u32, u64)) -> Result<bool, Unreadable> {
+    fn same_files(&self, one: (u32, u64), other: (u32, u64)) -> Result<bool, Unreadable> {
         Ok(self.read_file(one.0, one.1)? == self.read_file(other.0, other.1)?)
     }
 
     /// The clusters of the file of `length` bytes whose chain starts at
     /// `first`, which hold it whole.
-    fn file_chain(&mut self, first: u32, length: u64) -> Result<Vec<u32>, Unreadable> {
-        let clusters = self.chain(first, length.div_ceil(self.cluster))?;
-        let held = clusters.len() as u64 * self.cluster;
+    fn file_chain(&self, first: u32, length: u64) -> Result<Vec<u32>, Unreadable> {
+        let cluster = u64::from(self.0.geometry().cluster);
+        let clusters = self.0.chain(first, length.div_ceil(cluster))?;
+        let held = clusters.len() as u64 * cluster;
         if length > held {
-            return Err(Unreadable::FileOverlong { length, held });
+            return Err(atomos_fat::read::Error::FileOverlong { length, held }.into());
         }
         Ok(clusters)
     }
 
-    /// What the file in `clusters` -- as [`Self::file_chain`] found them --
-    /// holds from its byte `at`, as many bytes as `into` takes.
-    fn part_of(&mut self, clusters: &[u32], at: u64, into: &mut [u8]) -> Result<(), Unreadable> {
-        let mut done = 0;
-        while done < into.len() {
-            let offset = at + done as u64;
-            let within = offset % self.cluster;
-            let number = usize::try_from(offset / self.cluster)
-                .ok()
-                .and_then(|index| clusters.get(index))
-                .ok_or(Unreadable::FileOverlong {
-                    length: offset + 1,
-                    held: clusters.len() as u64 * self.cluster,
-                })?;
-            let take = usize::try_from(self.cluster - within)
-                .unwrap_or(usize::MAX)
-                .min(into.len() - done);
-            let from = self.data_at + (u64::from(*number) - 2) * self.cluster + within;
-            self.esp.read_at(from, &mut into[done..done + take])?;
-            done += take;
-        }
-        Ok(())
-    }
-
     /// The file of `length` bytes whose chain starts at `first`.
-    fn read_file(&mut self, first: u32, length: u64) -> Result<Vec<u8>, Unreadable> {
+    fn read_file(&self, first: u32, length: u64) -> Result<Vec<u8>, Unreadable> {
         let clusters = self.file_chain(first, length)?;
-        self.contents(&clusters, length)
+        Ok(self.0.contents(&clusters, length)?)
     }
 
     /// The boot entry the firmware has to be given to start the loader
     /// under `EFI/atomos/` from `partition`, the ESP: one where that loader
     /// is there and the fallback path is not atomos's; nothing otherwise.
-    fn entry(&mut self, partition: HardDrive) -> Result<Option<LoadOption>, Unreadable> {
+    fn entry(&self, partition: HardDrive) -> Result<Option<LoadOption>, Unreadable> {
         let Some(loader) = self.file(crate::disk::BESIDE_LOADER)? else {
             return Ok(None);
         };
@@ -1650,101 +1421,8 @@ impl<'a> Fat<'a> {
 
     /// The list of the pools' members, `EFI/ATOMOS/MEMBERS.ID`: nothing
     /// where the ESP holds none.
-    fn members(&mut self) -> Result<Option<Vec<u8>>, Unreadable> {
+    fn members(&self) -> Result<Option<Vec<u8>>, Unreadable> {
         self.file(crate::disk::MEMBERS_FILE)
-    }
-
-    /// Every file on the volume, by its path from the root, in the order
-    /// the directories list them: each directory's entries but `.` and
-    /// `..`, under the long name where it has one. A directory reached
-    /// twice is no tree FAT makes, and files longer together than the
-    /// volume holds are clusters named twice: neither is read on, as either
-    /// would have this read the same bytes without end.
-    fn files(&mut self) -> Result<Vec<(String, Vec<u8>)>, Unreadable> {
-        let held = self.clusters.saturating_mul(self.cluster);
-        let (mut files, mut length) = (Vec::new(), 0u64);
-        let mut seen = std::collections::HashSet::new();
-        let mut directories = vec![(String::new(), self.root)];
-        while let Some((path, cluster)) = directories.pop() {
-            if !seen.insert(cluster) {
-                return Err(Unreadable::DirectoryTwice { cluster });
-            }
-            for entry in self.listed(cluster)? {
-                if entry.short[0] == b'.' {
-                    continue;
-                }
-                let named = match path.as_str() {
-                    "" => entry.name(),
-                    path => format!("{path}/{}", entry.name()),
-                };
-                if entry.directory {
-                    directories.push((named, entry.first));
-                    continue;
-                }
-                length = length.saturating_add(entry.length);
-                if length > held {
-                    return Err(Unreadable::FilesOverlong { length, held });
-                }
-                let contents = self.read_file(entry.first, entry.length)?;
-                files.push((named, contents));
-            }
-        }
-        Ok(files)
-    }
-}
-
-/// What [`Fat::find`] found, as something there or not: nothing where it
-/// found no entry of the name.
-fn found(found: Result<(u32, u64), Unreadable>) -> Result<Option<(u32, u64)>, Unreadable> {
-    match found {
-        Ok(found) => Ok(Some(found)),
-        Err(Unreadable::NoBootFile) => Ok(None),
-        Err(other) => Err(other),
-    }
-}
-
-/// An entry of a directory, as [`Fat::listed`] reads it.
-struct Listed {
-    /// Its eleven characters.
-    short: [u8; 11],
-    /// The long name the pieces before it carry, where they do.
-    long: Option<String>,
-    directory: bool,
-    first: u32,
-    length: u64,
-}
-
-impl Listed {
-    /// Its name: the long name where it has one, and otherwise its eleven
-    /// characters as an eight-and-three name is written, `BOOTX64.EFI`.
-    fn name(&self) -> String {
-        if let Some(long) = &self.long {
-            return long.clone();
-        }
-        let part = |bytes: &[u8]| {
-            String::from_utf8_lossy(bytes)
-                .trim_end_matches(' ')
-                .to_owned()
-        };
-        let (stem, extension) = (part(&self.short[..8]), part(&self.short[8..]));
-        if extension.is_empty() {
-            stem
-        } else {
-            format!("{stem}.{extension}")
-        }
-    }
-
-    /// Whether it is named `name`, as FAT matches a name: its eleven
-    /// characters as an eight-and-three `name` is written -- `Linux` is
-    /// `LINUX`, which atomos's writer of another system's ESP writes with no
-    /// long name ([`atomos_init::esp::shared`]) -- or its long name, in any case.
-    fn named(&self, name: &str) -> bool {
-        atomos_init::esp::long_names::short(&name.to_ascii_uppercase())
-            .is_some_and(|short| self.short.eq_ignore_ascii_case(&short))
-            || self
-                .long
-                .as_deref()
-                .is_some_and(|long| long.eq_ignore_ascii_case(name))
     }
 }
 

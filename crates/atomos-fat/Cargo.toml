@@ -1,0 +1,31 @@
+[package]
+name = "atomos-fat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The one way a test starts a program, the pinned oracles of decision 0077
+# among them: mtools and fsck.fat, which read what this writes.
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# A test's file, removed when the test ends (§5d rule 31, decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

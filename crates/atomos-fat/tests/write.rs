@@ -12,8 +12,8 @@
 use std::io::Write as _;
 use std::path::Path;
 
-use atomos_image::fat::{self, Error, File};
-use atomos_image::sector::Size;
+use atomos_fat::boot::Sector as Size;
+use atomos_fat::write::{self as fat, Error, File, Format, Layout};
 
 /// Big enough to be FAT32 at all: the specification's floor is 65 525 clusters,
 /// which at four kilobytes each is a little over 256 MiB.
@@ -76,7 +76,15 @@ fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
 
 /// [`write`], in sectors of `sector`'s size.
 fn write_in(files: &[File<'_>], sectors: u32, sector: Size) -> Result<Vec<u8>, Error> {
-    let volume = fat::write(files, (FIRST, sectors), sector)?;
+    let volume = fat::write(
+        files,
+        Layout {
+            hidden: FIRST,
+            sectors,
+            sector,
+        },
+        &Format::ESP,
+    )?;
     let mut image = vec![0u8; usize::try_from(volume.bytes).expect("in memory")];
     for piece in &volume.pieces {
         let at = usize::try_from(piece.at).expect("in memory");
@@ -98,6 +106,7 @@ fn esp(uki: &[u8]) -> Vec<u8> {
 
 // --- what this writer means -------------------------------------------
 
+/// Verifies: REQ-BOOT-241. Technique: partition. Oracle: specification.
 #[test]
 fn the_volume_is_exactly_the_size_it_was_asked_for() {
     let image = esp(b"MZ and the rest of a kernel image");
@@ -107,6 +116,7 @@ fn the_volume_is_exactly_the_size_it_was_asked_for() {
     );
 }
 
+/// Verifies: REQ-BOOT-241. Technique: partition. Oracle: specification.
 #[test]
 fn it_says_it_is_fat32_where_every_tool_looks() {
     let image = esp(b"MZ");
@@ -119,6 +129,7 @@ fn it_says_it_is_fat32_where_every_tool_looks() {
     assert_eq!(&image[6 * 512..6 * 512 + 11], &image[..11]);
 }
 
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
 #[test]
 fn a_file_larger_than_a_cluster_gets_a_chain() {
     // The case that a single small file does not exercise at all: four kilobytes
@@ -150,6 +161,7 @@ fn a_file_larger_than_a_cluster_gets_a_chain() {
     assert_eq!(entry(6), 0, "nothing beyond it is claimed");
 }
 
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
 #[test]
 fn an_empty_file_has_no_cluster() {
     // The specification's rule: no bytes, no chain, and cluster zero in the
@@ -165,8 +177,12 @@ fn an_empty_file_has_no_cluster() {
                 contents: b"",
             },
         ],
-        (FIRST, SECTORS),
-        Size::Bytes512,
+        Layout {
+            hidden: FIRST,
+            sectors: SECTORS,
+            sector: Size::Bytes512,
+        },
+        &Format::ESP,
     )
     .expect("a filesystem");
     // The table is in the piece the volume starts with.
@@ -199,6 +215,7 @@ fn an_empty_file_has_no_cluster() {
     assert_eq!(&listed[28..32], &[0, 0, 0, 0], "and no size");
 }
 
+/// Verifies: REQ-BOOT-241. Technique: partition. Oracle: invariant.
 #[test]
 fn a_file_is_handed_on_rather_than_copied_and_the_rest_is_left_out() {
     // A UKI is a few hundred megabytes on a volume of a gibibyte: copying it,
@@ -209,8 +226,12 @@ fn a_file_is_handed_on_rather_than_copied_and_the_rest_is_left_out() {
             path: "EFI/BOOT/BOOTX64.EFI",
             contents: &uki,
         }],
-        (FIRST, SECTORS),
-        Size::Bytes512,
+        Layout {
+            hidden: FIRST,
+            sectors: SECTORS,
+            sector: Size::Bytes512,
+        },
+        &Format::ESP,
     )
     .expect("a filesystem");
 
@@ -238,6 +259,7 @@ fn a_file_is_handed_on_rather_than_copied_and_the_rest_is_left_out() {
     );
 }
 
+/// Verifies: REQ-BOOT-241. Technique: scenario. Oracle: specification.
 #[test]
 fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() {
     // A date of month and day zero is none, and EDK2's FAT driver refuses
@@ -269,7 +291,7 @@ fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() 
             let at = |at: usize| u16::from_le_bytes([entry[at], entry[at + 1]]);
             assert_eq!(
                 [at(16), at(18), at(24)],
-                [atomos_init::esp::shared::DATE; 3],
+                [atomos_fat::entry::DATE; 3],
                 "{:?}",
                 String::from_utf8_lossy(&entry[..11])
             );
@@ -288,16 +310,18 @@ fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() 
     assert_eq!(dated, 11);
     // 1980-01-01: the year from 1980 in the top seven bits, then the month
     // in four and the day in five.
-    let date = atomos_init::esp::shared::DATE;
+    let date = atomos_fat::entry::DATE;
     assert_eq!((date >> 9, date >> 5 & 0xF, date & 0x1F), (0, 1, 1));
 }
 
+/// Verifies: REQ-BOOT-241. Technique: metamorphic. Oracle: relation.
 #[test]
 fn the_same_contents_give_the_same_bytes() {
     // §13, and the reason the directories are walked in name order.
     assert_eq!(esp(b"one"), esp(b"one"));
 }
 
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
 #[test]
 fn a_volume_too_small_to_be_fat32_is_refused_rather_than_written() {
     // Below the specification's floor a volume that says FAT32 is one some
@@ -312,7 +336,7 @@ fn a_volume_too_small_to_be_fat32_is_refused_rather_than_written() {
     ) else {
         panic!("four megabytes is not a FAT32 volume");
     };
-    assert!(matches!(error, Error::BelowFat32 { .. }));
+    assert!(matches!(error, Error::Clusters { .. }));
     assert!(
         error.to_string().contains("65525"),
         "{}",
@@ -320,6 +344,7 @@ fn a_volume_too_small_to_be_fat32_is_refused_rather_than_written() {
     );
 }
 
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
 #[test]
 fn a_volume_that_cannot_hold_what_is_on_it_says_so() {
     // The smallest volume FAT32 permits -- 65 525 clusters of four kilobytes,
@@ -348,6 +373,7 @@ fn a_volume_that_cannot_hold_what_is_on_it_says_so() {
     );
 }
 
+/// Verifies: REQ-BOOT-88. Technique: syntax, boundary. Oracle: specification.
 #[test]
 fn a_name_firmware_would_not_find_is_refused() {
     let too_long = format!("EFI/{}", "a".repeat(256));
@@ -376,6 +402,7 @@ fn a_name_firmware_would_not_find_is_refused() {
     }
 }
 
+/// Verifies: REQ-BOOT-88. Technique: partition. Oracle: specification.
 #[test]
 fn two_names_that_differ_only_in_case_are_one_name_asked_for_twice() {
     // FAT matches a name in any case.
@@ -403,6 +430,7 @@ fn two_names_that_differ_only_in_case_are_one_name_asked_for_twice() {
     }
 }
 
+/// Verifies: REQ-BOOT-88, REQ-BOOT-241. Technique: differential. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_long_names_beside_their_aliases() {
@@ -457,6 +485,7 @@ fn mtools_reads_long_names_beside_their_aliases() {
     }
 }
 
+/// Verifies: REQ-BOOT-241. Technique: partition. Oracle: specification.
 #[test]
 fn a_file_where_a_directory_has_to_be_is_refused() {
     // `EFI` cannot be both the loader's own file and the directory the second
@@ -484,18 +513,20 @@ fn a_file_where_a_directory_has_to_be_is_refused() {
     );
 }
 
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
 #[test]
 fn a_volume_of_no_sectors_at_all_is_refused_rather_than_divided_by() {
     let Err(error) = write(&[], 0) else {
         panic!("nothing is not a volume");
     };
     assert!(
-        matches!(error, Error::BelowFat32 { .. }),
+        matches!(error, Error::Clusters { .. }),
         "{}",
         atomos_error::said(&error)
     );
 }
 
+/// Verifies: REQ-BOOT-241. Technique: partition. Oracle: specification.
 #[test]
 fn one_path_asked_for_twice_is_refused() {
     let Err(error) = write(
@@ -522,6 +553,7 @@ fn one_path_asked_for_twice_is_refused() {
 
 // --- what somebody else's implementation reads ------------------------
 
+/// Verifies: REQ-BOOT-241. Technique: differential. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
@@ -552,6 +584,7 @@ fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
     assert_eq!(produced.stdout, uki);
 }
 
+/// Verifies: REQ-BOOT-241. Technique: differential, boundary. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_a_volume_whose_last_cluster_once_had_no_table_entry() {
@@ -575,6 +608,7 @@ fn mtools_reads_a_volume_whose_last_cluster_once_had_no_table_entry() {
     assert!(listing.contains("BOOTX64  EFI"), "{listing}");
 }
 
+/// Verifies: REQ-BOOT-241. Technique: differential. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_walks_a_tree_this_writer_made() {
@@ -829,6 +863,7 @@ impl<'a> Reading<'a> {
     }
 }
 
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
 #[test]
 fn a_tree_reads_back_as_it_was_written() {
     let deep: Vec<u8> = (0..9000u32).map(|at| (at % 251) as u8).collect();
@@ -909,6 +944,7 @@ fn a_tree_reads_back_as_it_was_written() {
     assert_eq!(u32_at(492), taken.last().expect("something") + 1);
 }
 
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
 #[test]
 fn a_volume_holds_exactly_as_much_as_it_has_clusters_for() {
     // What a tree needs, counted before anything is written: a directory of
@@ -935,7 +971,12 @@ fn a_volume_holds_exactly_as_much_as_it_has_clusters_for() {
                 path,
                 contents: b"",
             }));
-            fat::write(&files, (FIRST, smallest), Size::Bytes512).map(|_| ())
+            let layout = Layout {
+                hidden: FIRST,
+                sectors: smallest,
+                sector: Size::Bytes512,
+            };
+            fat::write(&files, layout, &Format::ESP).map(|_| ())
         };
         let Err(Error::Full { clusters, .. }) = written(&probe) else {
             panic!("three hundred megabytes do not fit");
@@ -967,6 +1008,7 @@ fn large_esp(uki: &[u8]) -> Vec<u8> {
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// Verifies: REQ-BOOT-241. Technique: partition. Oracle: specification.
 #[test]
 fn a_volume_of_4096_byte_sectors_counts_in_them_a_cluster_one_sector() {
     // A FAT whose sector is the disk's own: 4096 bytes, one to a cluster of
@@ -997,6 +1039,7 @@ fn a_volume_of_4096_byte_sectors_counts_in_them_a_cluster_one_sector() {
     assert_eq!(u32_at(32 * 4096), 0x0FFF_FFF8, "the media descriptor");
 }
 
+/// Verifies: REQ-BOOT-241. Technique: partition. Oracle: specification.
 #[test]
 fn a_volume_says_the_sectors_of_its_disk_before_it_in_each_sector_size() {
     // BPB_HiddSec (fatgen103): the partition's first sector on its disk, in
@@ -1011,8 +1054,12 @@ fn a_volume_says_the_sectors_of_its_disk_before_it_in_each_sector_size() {
                 path: "EFI/BOOT/BOOTX64.EFI",
                 contents: b"MZ",
             }],
-            (first, sectors),
-            sector,
+            Layout {
+                hidden: first,
+                sectors,
+                sector,
+            },
+            &Format::ESP,
         )
         .expect("a filesystem");
         let head = &volume
@@ -1026,12 +1073,13 @@ fn a_volume_says_the_sectors_of_its_disk_before_it_in_each_sector_size() {
             assert_eq!(
                 u32::from_le_bytes(head[at + 28..at + 32].try_into().expect("four")),
                 first,
-                "the sectors before the volume, in {sector} sectors, at byte {at}"
+                "the sectors before the volume, in {sector:?} sectors, at byte {at}"
             );
         }
     }
 }
 
+/// Verifies: REQ-BOOT-241. Technique: metamorphic. Oracle: relation.
 #[test]
 fn a_tree_in_4096_byte_sectors_reads_back_as_in_512() {
     // The same files in the same clusters, read back by the reader written
@@ -1066,6 +1114,7 @@ fn a_tree_in_4096_byte_sectors_reads_back_as_in_512() {
     assert_eq!(large.walked(), small.walked(), "the same clusters taken");
 }
 
+/// Verifies: REQ-BOOT-87, REQ-BOOT-241, REQ-BOOT-242. Technique: scenario. Oracle: relation.
 #[test]
 fn a_volume_of_4096_byte_sectors_is_read_and_written_by_atomos_s_own_reader() {
     // What an installation beside another system and atomos-init edit an
@@ -1078,8 +1127,7 @@ fn a_volume_of_4096_byte_sectors_is_read_and_written_by_atomos_s_own_reader() {
         .write(true)
         .open(&*at)
         .expect("opened");
-    let mut volume =
-        atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20).expect("FAT32 in 4096");
+    let mut volume = atomos_fat::edit::Editor::open(&file, 0, 768 << 20).expect("FAT32 in 4096");
     assert_eq!(volume.cluster(), 4096);
     assert_eq!(
         volume.file("EFI/BOOT/BOOTX64.EFI", WHOLE).expect("read"),
@@ -1091,7 +1139,7 @@ fn a_volume_of_4096_byte_sectors_is_read_and_written_by_atomos_s_own_reader() {
             b"0123456789abcdef0123456789abcdef\n",
         )
         .expect("written");
-    let again = atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20).expect("again");
+    let again = atomos_fat::edit::Editor::open(&file, 0, 768 << 20).expect("again");
     assert_eq!(
         again.file("EFI/ATOMOS/MACHINE.ID", WHOLE).expect("read"),
         Some(b"0123456789abcdef0123456789abcdef\n".to_vec())
@@ -1103,6 +1151,7 @@ fn a_volume_of_4096_byte_sectors_is_read_and_written_by_atomos_s_own_reader() {
     );
 }
 
+/// Verifies: REQ-BOOT-86, REQ-BOOT-242. Technique: partition. Oracle: specification.
 #[test]
 fn a_volume_whose_boot_sector_says_another_sector_than_it_was_laid_out_in_is_not_read_as_it() {
     // A FAT of 4096-byte sectors whose boot sector is made to say 512: its
@@ -1112,7 +1161,7 @@ fn a_volume_whose_boot_sector_says_another_sector_than_it_was_laid_out_in_is_not
     image[11..13].copy_from_slice(&512u16.to_le_bytes());
     let at = image_file("misread-4096", &image);
     let file = std::fs::File::open(&*at).expect("opened");
-    let read = atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20)
+    let read = atomos_fat::edit::Editor::open(&file, 0, 768 << 20)
         .and_then(|volume| volume.file("EFI/BOOT/BOOTX64.EFI", WHOLE));
     assert!(
         !matches!(read, Ok(Some(ref contents)) if contents == b"MZ, the loader"),
@@ -1122,9 +1171,10 @@ fn a_volume_whose_boot_sector_says_another_sector_than_it_was_laid_out_in_is_not
     image[11..13].copy_from_slice(&8192u16.to_le_bytes());
     let at = image_file("refused-8192", &image);
     let file = std::fs::File::open(&*at).expect("opened");
-    assert!(atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20).is_err());
+    assert!(atomos_fat::edit::Editor::open(&file, 0, 768 << 20).is_err());
 }
 
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
 #[test]
 fn a_volume_of_4096_byte_sectors_below_fat32_s_floor_is_refused() {
     // The floor is clusters, not sectors: 65 525 clusters of four kibibytes,
@@ -1138,10 +1188,11 @@ fn a_volume_of_4096_byte_sectors_below_fat32_s_floor_is_refused() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(matches!(
         write_in(&files, smallest - 1, Size::Bytes4096),
-        Err(Error::BelowFat32 { .. })
+        Err(Error::Clusters { .. })
     ));
 }
 
+/// Verifies: REQ-BOOT-241. Technique: differential. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_a_volume_of_4096_byte_sectors() {
@@ -1162,6 +1213,7 @@ fn mtools_reads_a_volume_of_4096_byte_sectors() {
     assert_eq!(produced.stdout, uki);
 }
 
+/// Verifies: REQ-BOOT-241. Technique: differential. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs the pinned fsck.fat, and the mechanism stage runs it"]
 fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
@@ -1199,10 +1251,156 @@ fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
             String::from_utf8_lossy(&checked.stdout),
             String::from_utf8_lossy(&checked.stderr)
         );
-        assert!(checked.status.success(), "{sector}: {said}");
+        assert!(checked.status.success(), "{sector:?}: {said}");
         assert!(
             said.contains(&format!("{} bytes per logical sector", sector.bytes())),
-            "{sector}: {said}"
+            "{sector:?}: {said}"
         );
     }
+}
+
+/// A format of `kind`, its cluster `cluster` or fatgen103's.
+fn kind_format(kind: atomos_fat::boot::Kind, cluster: Option<u32>) -> Format {
+    Format {
+        kind: Some(kind),
+        cluster,
+        label: *b"NO NAME    ",
+        serial: 1,
+    }
+}
+
+/// `sectors` sectors of 512 bytes, a mebibyte into their disk.
+fn small(sectors: u32) -> Layout {
+    Layout {
+        hidden: FIRST,
+        sectors,
+        sector: Size::Bytes512,
+    }
+}
+
+/// Verifies: REQ-BOOT-241. Technique: partition. Oracle: specification.
+#[test]
+fn a_cluster_of_no_power_of_two_sectors_is_refused() {
+    use atomos_fat::boot::Kind;
+    for cluster in [1_000, 3 * 512, 128 * 1024] {
+        assert!(matches!(
+            fat::write(&[], small(20_000), &kind_format(Kind::Fat16, Some(cluster))),
+            Err(Error::Cluster { bytes, sector: 512 }) if bytes == cluster
+        ));
+    }
+}
+
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
+#[test]
+fn fat12_asked_of_a_size_too_large_for_its_cluster_takes_a_larger_one() {
+    use atomos_fat::boot::Kind;
+    let laid = fat::write(&[], small(16_000), &kind_format(Kind::Fat12, None))
+        .expect("a volume")
+        .laid()
+        .expect("in memory");
+    let reader = atomos_fat::read::Reader::open(&laid, 0, laid.len() as u64).expect("readable");
+    let geometry = reader.geometry();
+    assert_eq!(geometry.kind, Kind::Fat12);
+    assert!(geometry.cluster > 512, "{geometry:?}");
+    assert!(geometry.clusters < 4_085, "{geometry:?}");
+}
+
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
+#[test]
+fn a_root_region_of_more_names_than_it_holds_and_a_directory_past_fat_s_entries_are_refused() {
+    use atomos_fat::boot::Kind;
+    let names: Vec<String> = (0..65_537).map(|index| format!("F{index:07}")).collect();
+    // FAT12's and FAT16's root holds 512 entries, and a 513th is refused.
+    let files: Vec<File<'_>> = names[..513]
+        .iter()
+        .map(|path| File {
+            path,
+            contents: &[],
+        })
+        .collect();
+    assert!(matches!(
+        fat::write(&files, small(4_000), &kind_format(Kind::Fat12, Some(512))),
+        Err(Error::RootFull {
+            entries: 513,
+            most: 512
+        })
+    ));
+    assert!(
+        fat::write(
+            &files[..512],
+            small(4_000),
+            &kind_format(Kind::Fat12, Some(512))
+        )
+        .is_ok()
+    );
+    // A directory holds 65,536 entries (fatgen103), and one more is refused.
+    let files: Vec<File<'_>> = names
+        .iter()
+        .map(|path| File {
+            path,
+            contents: &[],
+        })
+        .collect();
+    assert!(matches!(
+        fat::write(&files, small(70_000), &kind_format(Kind::Fat32, Some(512))),
+        Err(Error::Crowded { entries: 65_537 })
+    ));
+    assert!(
+        fat::write(
+            &files[..65_536],
+            small(70_000),
+            &kind_format(Kind::Fat32, Some(512))
+        )
+        .is_ok()
+    );
+    // Every other directory's `.` and `..` count among its entries.
+    let below: Vec<String> = names[..65_535]
+        .iter()
+        .map(|name| format!("D/{name}"))
+        .collect();
+    let files: Vec<File<'_>> = below
+        .iter()
+        .map(|path| File {
+            path,
+            contents: &[],
+        })
+        .collect();
+    assert!(matches!(
+        fat::write(&files, small(70_000), &kind_format(Kind::Fat32, Some(512))),
+        Err(Error::Crowded { entries: 65_537 })
+    ));
+    assert!(
+        fat::write(
+            &files[1..],
+            small(70_000),
+            &kind_format(Kind::Fat32, Some(512))
+        )
+        .is_ok()
+    );
+}
+
+/// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
+#[test]
+fn a_volume_of_some_megabytes_in_4096_byte_sectors_is_the_kind_its_clusters_make() {
+    use atomos_fat::boot::Kind;
+    // Ten mebibytes: FAT16 by fatgen103's size, but a cluster is a sector
+    // at least, and 2,560 of them are FAT12's count.
+    let format = Format {
+        kind: None,
+        cluster: None,
+        label: *b"NO NAME    ",
+        serial: 1,
+    };
+    let layout = Layout {
+        hidden: 256,
+        sectors: 2_560,
+        sector: Size::Bytes4096,
+    };
+    let laid = fat::write(&[], layout, &format)
+        .expect("a volume")
+        .laid()
+        .expect("in memory");
+    let reader = atomos_fat::read::Reader::open(&laid, 0, laid.len() as u64).expect("readable");
+    assert_eq!(reader.geometry().kind, Kind::Fat12);
+    assert_eq!(reader.geometry().cluster, 4_096);
 }

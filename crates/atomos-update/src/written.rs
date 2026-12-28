@@ -98,8 +98,8 @@ use std::io::Seek as _;
 use std::os::unix::fs::{FileTypeExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
+use atomos_fat::medium::Medium;
 use atomos_init::direct::{Alignment, Direct};
-use atomos_init::esp::medium::Medium;
 use atomos_vault::administrator::Day;
 
 use crate::braked::{self, Blocked, Passed, Publish, Trusting};

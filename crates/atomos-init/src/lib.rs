@@ -2,10 +2,10 @@
 
 //! The part of PID 1 that decides, without a syscall in it: the kernel command
 //! line, read the way the kernel reads it, and the names and paths the program
-//! acts on. Beside it, the media written in place, which do make their
-//! calls here: the ESP's ([`esp::medium`]), and a device read and written
-//! past the page cache ([`direct`]), the one way the installer and the
-//! updater write an image onto a device.
+//! acts on. Beside it, the medium written in place, which does make its
+//! calls here: a device read and written past the page cache ([`direct`]),
+//! the one way the installer and the updater write an image onto a device,
+//! through the one FAT implementation's medium ([`atomos_fat::medium`]).
 //!
 //! A library beside the program so that the fuzz crate can link the parser
 //! (Q-102): the command line is a parser boundary (§7), and a program is

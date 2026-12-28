@@ -2480,6 +2480,7 @@ entered by the block that adds it.
 | M24.84 | - | in force | REQ-BUILD-719 |
 | M22.410 | amended 2026-12-26 | in force | R7.5 |
 | M22.739 | - | in force | REQ-COMPOSITOR-23 |
+| M24.52 | - | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
 
 ## Paragraphs of CONTRIBUTING
 

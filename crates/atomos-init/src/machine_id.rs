@@ -558,24 +558,21 @@ fn repaired(partition: &Path, started: &esp::Started) {
 struct Repaired {
     forgot: Vec<String>,
     strays: Vec<String>,
-    left: Vec<(String, atomos_init::esp::shared::Error)>,
+    left: Vec<(String, atomos_fat::edit::Error)>,
 }
 
 /// What [`repaired`] forgot on the ESP at `partition`, synced, as `started`
 /// has it; a name that could not be forgotten does not keep the next set
 /// from being repaired.
-fn repairs(
-    partition: &Path,
-    started: &esp::Started,
-) -> Result<Repaired, atomos_init::esp::shared::Error> {
-    use atomos_init::esp::shared::{Error, Shared};
+fn repairs(partition: &Path, started: &esp::Started) -> Result<Repaired, atomos_fat::edit::Error> {
+    use atomos_fat::edit::{Editor, Error};
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .open(partition)
         .map_err(Error::Io)?;
     let bytes = file.seek(SeekFrom::End(0)).map_err(Error::Io)?;
-    let mut volume = Shared::open(&file, 0, bytes)?;
+    let mut volume = Editor::open(&file, 0, bytes)?;
     let sharing = match volume.sharing(esp::BOOT_IMAGES) {
         Err(Error::NotADirectory { .. }) => Vec::new(),
         sharing => sharing?,
@@ -609,7 +606,7 @@ pub(crate) fn boot_images(modules: &Modules) -> Option<Vec<String>> {
     let wanted = booted_from(modules).ok().flatten()?;
     let mut file = std::fs::File::open(find(modules, wanted).ok()?).ok()?;
     let bytes = file.seek(SeekFrom::End(0)).ok()?;
-    let volume = atomos_init::esp::shared::Shared::open(&file, 0, bytes).ok()?;
+    let volume = atomos_fat::edit::Editor::open(&file, 0, bytes).ok()?;
     volume.names(esp::BOOT_IMAGES).ok()
 }
 
@@ -617,7 +614,7 @@ pub(crate) fn boot_images(modules: &Modules) -> Option<Vec<String>> {
 /// gives forgotten: each on its own, one that could not be not keeping the
 /// next from it.
 fn each_forgotten(
-    volume: &mut atomos_init::esp::shared::Shared<'_>,
+    volume: &mut atomos_fat::edit::Editor<'_>,
     sharing: &[Vec<String>],
     started: &esp::Started,
 ) -> Repaired {
@@ -1085,8 +1082,8 @@ mod tests {
     use std::os::unix::fs::FileExt as _;
     use std::path::Path;
 
-    use atomos_init::esp::medium::Medium;
-    use atomos_init::esp::shared::Shared;
+    use atomos_fat::edit::Editor;
+    use atomos_fat::medium::{Medium, Source};
 
     use super::{
         Error, Kernel, Modules, Priority, each_forgotten, esp, read_or_make, read_variable, repairs,
@@ -1102,13 +1099,17 @@ mod tests {
     /// An ESP at `path` made by atomos's own writer, holding the machine's
     /// ID, open to read and write.
     fn an_esp(path: &Path) -> File {
-        let volume = atomos_image::fat::write(
-            &[atomos_image::fat::File {
+        let volume = atomos_fat::write::write(
+            &[atomos_fat::write::File {
                 path: esp::ID_FILE,
                 contents: b"0123456789abcdef0123456789abcdef\n",
             }],
-            (0, u32::try_from(BYTES / 512).expect("sectors")),
-            atomos_image::sector::Size::Bytes512,
+            atomos_fat::write::Layout {
+                hidden: 0,
+                sectors: u32::try_from(BYTES / 512).expect("sectors"),
+                sector: atomos_fat::boot::Sector::Bytes512,
+            },
+            &atomos_fat::write::Format::ESP,
         )
         .expect("a volume");
         let file = std::fs::OpenOptions::new()
@@ -1178,7 +1179,7 @@ mod tests {
         let placed = ["EFI/Linux/atomos_1+3-0.efi", "EFI/Linux/atomos_2+3-0.efi"];
         let staged = ["EFI/Linux/1.NEW", "EFI/Linux/20261213t1200z.new"];
         {
-            let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+            let mut esp = Editor::open(&file, 0, BYTES).expect("FAT32");
             esp.put(placed[0], &first).expect("put");
             esp.put(placed[1], &second).expect("put");
             esp.put(staged[0], b"").expect("put");
@@ -1198,7 +1199,7 @@ mod tests {
         let done = repairs(&path, &none).expect("repaired");
         assert_eq!(done.forgot, [short, alias]);
         assert!(done.left.is_empty());
-        let esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+        let esp = Editor::open(&file, 0, BYTES).expect("FAT32");
         assert_eq!(esp.file(placed[0], WHOLE).expect("read"), Some(first));
         assert_eq!(esp.file(placed[1], WHOLE).expect("read"), Some(second));
         assert_eq!(esp.file(staged[0], WHOLE).expect("read"), None);
@@ -1207,9 +1208,9 @@ mod tests {
         assert!(done.forgot.is_empty() && done.strays.is_empty() && done.left.is_empty());
         // A staged UKI alone on its clusters under its alias, its long name
         // lost: taken away, its clusters given back.
-        let in_use = |file: &File| Shared::open(file, 0, BYTES).expect("FAT32").in_use();
+        let in_use = |file: &File| Editor::open(file, 0, BYTES).expect("FAT32").in_use();
         let before = in_use(&file);
-        Shared::open(&file, 0, BYTES)
+        Editor::open(&file, 0, BYTES)
             .expect("FAT32")
             .put("EFI/Linux/20261214t0000z.new", &[7; 5_000])
             .expect("put");
@@ -1228,11 +1229,13 @@ mod tests {
     /// A disk that is read and never written: every write refused.
     struct Unwritable<'f>(&'f File);
 
-    impl Medium for Unwritable<'_> {
+    impl Source for Unwritable<'_> {
         fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
             self.0.load(bytes, at)
         }
+    }
 
+    impl Medium for Unwritable<'_> {
         fn store(&self, _: &[u8], _: u64) -> std::io::Result<()> {
             Err(std::io::ErrorKind::PermissionDenied.into())
         }
@@ -1254,7 +1257,7 @@ mod tests {
             .expect("sized");
         let file = an_esp(&path);
         {
-            let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
+            let mut esp = Editor::open(&file, 0, BYTES).expect("FAT32");
             esp.put("EFI/Linux/atomos_1+3-0.efi", &[1; 9_000])
                 .expect("put");
             esp.put("EFI/Linux/atomos_2+3-0.efi", &[2; 9_100])
@@ -1265,17 +1268,14 @@ mod tests {
         on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"1       NEW", 9_000, false);
         on_the_uki_s_chain(&file, &|entry| &entry[..11] == b"2       NEW", 9_100, false);
         let disk = Unwritable(&file);
-        let mut volume = Shared::open(&disk, 0, BYTES).expect("FAT32");
+        let mut volume = Editor::open(&disk, 0, BYTES).expect("FAT32");
         let sharing = volume.sharing(esp::BOOT_IMAGES).expect("listed");
         assert_eq!(sharing.len(), 2);
         let done = each_forgotten(&mut volume, &sharing, &esp::Started::default());
         assert_eq!(done.forgot, Vec::<String>::new());
         let left: Vec<&str> = done.left.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(left, ["1.NEW", "2.NEW"], "each set tried");
-        assert!(matches!(
-            done.left[0].1,
-            atomos_init::esp::shared::Error::Io(_)
-        ));
+        assert!(matches!(done.left[0].1, atomos_fat::edit::Error::Io(_)));
     }
 
     #[test]

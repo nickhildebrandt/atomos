@@ -892,8 +892,8 @@ fn laid_as_atomos_test_lays_it(
         .collect();
     let data = atomos_installer::layout::virtual_data(&sizes).expect("the members' GUIDs");
     let listed = atomos_installer::layout::listed(&data, atomos_image::disk::Transport::Internal);
-    let beside: Vec<atomos_image::fat::File<'_>> = (!data.is_empty())
-        .then_some(atomos_image::fat::File {
+    let beside: Vec<atomos_fat::write::File<'_>> = (!data.is_empty())
+        .then_some(atomos_fat::write::File {
             path: atomos_image::disk::MEMBERS_FILE,
             contents: listed.as_bytes(),
         })
@@ -1352,7 +1352,7 @@ pub(crate) fn around_with(
     disk: &Path,
     uki: &[u8],
     built: &Path,
-    also: &[atomos_image::fat::File<'_>],
+    also: &[atomos_fat::write::File<'_>],
 ) {
     let _installing = phase(Phase::Install, "the disk laid out around the image");
     laid_around(
@@ -1369,13 +1369,13 @@ fn laid_around(
     (disk, sector): (&Path, atomos_image::sector::Size),
     uki: &[u8],
     (listed, built): (&[u8], &Path),
-    also: &[atomos_image::fat::File<'_>],
+    also: &[atomos_fat::write::File<'_>],
 ) {
     use atomos_image::disk::{Layout, MEMBERS_FILE, System, write};
     use atomos_image::gpt::Guid;
     let mut file = std::fs::File::create(disk).expect("a writable disk file");
-    let beside: Vec<atomos_image::fat::File<'_>> = (!listed.is_empty())
-        .then_some(atomos_image::fat::File {
+    let beside: Vec<atomos_fat::write::File<'_>> = (!listed.is_empty())
+        .then_some(atomos_fat::write::File {
             path: MEMBERS_FILE,
             contents: listed,
         })
