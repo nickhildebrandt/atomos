@@ -12,20 +12,6 @@ use super::Message;
 use super::declaration::messages;
 
 messages! {
-    /// The search service was started with arguments it does not take.
-    SEARCH_STARTED_WRONGLY = Message {
-        id: 0xe439_cb2c_42f7_498f_b76b_7238_fe40_abd5,
-        name: "search-started-wrongly",
-        subject: "The search service was started wrongly",
-        explanation: "atomos-search is started by the person's service manager \
-                      alone, as `atomos-search serve`, and it was started \
-                      otherwise. It did nothing and ended with status 2.",
-        remedy: "Where the session's unit started it so, the image's unit and \
-                 the program disagree, a fault of the version: report it. \
-                 Where a person started it by hand, nothing.",
-        finding: None,
-    };
-
     /// The search service could not serve, or stopped serving, and ended.
     SEARCH_NOT_SERVING = Message {
         id: 0xc0ee_121a_36ba_4648_a7f3_0e5b_0eb4_738e,
