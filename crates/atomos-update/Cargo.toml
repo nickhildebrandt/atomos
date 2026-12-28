@@ -24,6 +24,10 @@ kind = "own"
 atomos-brake = { workspace = true }
 # The manifest's hashes: the policy's SHA-256 (§4, decision 0074).
 atomos-cryptography = { workspace = true }
+# NetworkManager asked over the system bus, through atomos's own client
+# (decision 0150), for the boot's check of the version's own networks: a
+# profile loaded, a device's state and the reason it is in it.
+atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # A server of a cluster restarted into a version only while the other
 # voters of its etcd keep the quorum without it, the cluster's turn held:
@@ -47,6 +51,10 @@ atomos-ledger = { workspace = true }
 # The velocity brake's metric families, answered over io.systemd.Metrics
 # when atomos-node reads them (roadmap M7.2).
 atomos-metrics = { workspace = true }
+# NetworkManager's interfaces, named as freedesktop.org's (decision 0319),
+# which the boot's check of the version's own networks asks; and, in the
+# tests, NetworkManager's name, which the test's stand-in of it holds.
+atomos-namespace = { workspace = true }
 # What the unit each of its parts runs in held at most, read from the
 # group the one reader of a process's group names, and said as the part
 # ends (measurement 0240, amended 2026-12-26).
