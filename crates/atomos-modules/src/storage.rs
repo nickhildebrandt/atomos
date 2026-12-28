@@ -486,7 +486,7 @@ fn pools(config: &Config) -> Option<Step> {
         step = step
             .writes(unit(&mount))
             .writes(unit(&format!("local-fs.target.wants/{mount}")));
-        if let Some(place) = systemd::laid_place(one.path) {
+        if let Some(place) = systemd::laid_place(&one.path) {
             step = step.writes(Place::path(place));
         }
     }
