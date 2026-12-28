@@ -152,7 +152,7 @@ Window AtomosCameraWindow [named]
                                                       Generic GtkBox
                                                         Generic GtkBox
                                                           Label GtkLabel "_Picture Format" [named]
-                                                          Label GtkLabel "Opens everywhere; small files with a slight loss of detail.\nAbout 178.2\u{a0}kB a picture" [named]
+                                                          Label GtkLabel "Opens everywhere; small files with a slight loss of detail.\nAbout 178\u{a0}kB a picture" [named]
                                                         Generic GtkBox
                                                           List GtkListView
                                                             ListItem GtkListItemWidget
@@ -164,7 +164,7 @@ Window AtomosCameraWindow [named]
                                                       Generic GtkBox
                                                         Generic GtkBox
                                                           Label GtkLabel "Picture _Quality" [named]
-                                                          Label GtkLabel "Hardly any loss; the largest files.\nAbout 178.2\u{a0}kB a picture" [named]
+                                                          Label GtkLabel "Hardly any loss; the largest files.\nAbout 178\u{a0}kB a picture" [named]
                                                         Generic GtkBox
                                                           List GtkListView
                                                             ListItem GtkListItemWidget
@@ -216,7 +216,7 @@ Window AtomosCameraWindow [named]
                                                       Generic GtkBox
                                                         Generic GtkBox
                                                           Label GtkLabel "S_ound Quality" [named]
-                                                          Label GtkLabel "Good for speech and music.\nAbout 720.0\u{a0}kB a minute" [named]
+                                                          Label GtkLabel "Good for speech and music.\nAbout 720\u{a0}kB a minute" [named]
                                                         Generic GtkBox
                                                           List GtkListView
                                                             ListItem GtkListItemWidget

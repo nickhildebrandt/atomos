@@ -1371,7 +1371,7 @@ fn a_measure_some_run_did_not_say_is_said_and_never_compared() {
     // time above nought.
     let measure = |before: Vec<Option<f64>>| super::Measure {
         name: "machine-memory".to_owned(),
-        unit: super::Unit::Bytes,
+        unit: super::Unit::Memory,
         gates: false,
         least: 0.1,
         programs: false,
@@ -1384,7 +1384,8 @@ fn a_measure_some_run_did_not_say_is_said_and_never_compared() {
     assert_eq!(measure(vec![Some(1.0); 6]).verdict(), "same");
     assert_eq!(measure(vec![Some(0.5); 6]).verdict(), "larger");
     assert_eq!(measure(vec![Some(2.0); 6]).verdict(), "smaller");
-    assert_eq!(super::Unit::Bytes.said(3.0 * 1_048_576.0), "3.0 MiB");
+    assert_eq!(super::Unit::Bytes.said(3.0 * 1_048_576.0), "3.1\u{a0}MB");
+    assert_eq!(super::Unit::Memory.said(3.0 * 1_048_576.0), "3\u{a0}MiB");
     assert_eq!(super::Unit::Seconds.said(2.0), "2.00 s");
 }
 

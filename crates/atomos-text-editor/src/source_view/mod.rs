@@ -39,6 +39,7 @@ mod imp;
 use std::fmt::Write as _;
 
 use atomos_desktop_kit::label;
+use atomos_quantity_notation::Share;
 use atomos_text_editor_model::editing;
 use gtk::glib::translate::IntoGlib as _;
 use gtk::pango;
@@ -735,13 +736,10 @@ fn zoom_level(size: f64, scale: i32) -> f64 {
 }
 
 /// The zoom as the menu shows it: a whole percentage, `100%` unzoomed
-/// (upstream's `_editor_page_get_zoom_label`).
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a percentage between 0 and 25600, which an i64 holds"
-)]
+/// (upstream's `_editor_page_get_zoom_label`), in the language's percent
+/// pattern (CONTRIBUTING §5d rule 55): German "100 %".
 fn zoom_label(level: f64) -> String {
-    format!("{}%", (level * 100.0).round() as i64)
+    Share::whole(level * 100.0).written(&atomos_desktop_kit::numbers::notation())
 }
 
 /// A family as a CSS string: quoted, its quotes and backslashes escaped,

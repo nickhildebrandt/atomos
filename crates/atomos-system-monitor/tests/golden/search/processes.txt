@@ -51,15 +51,15 @@ Window AtomosSystemMonitorWindow [named]
                                 Button GtkTreeExpander [named]
                                   Label GtkLabel "firefox" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "15.0 %" [named]
+                                Label GtkLabel "15.0%" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "1290" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "1.1\u{a0}GB" [named]
+                                Label GtkLabel "1\u{a0}GiB" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "\u{2014}" [named]
+                                Label GtkLabel "0\u{a0}B/s" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "\u{2014}" [named]
+                                Label GtkLabel "0\u{a0}B/s" [named]
                     Generic GtkActionBar
                       Group GtkRevealer
               TabPanel AdwViewStackPage [named]

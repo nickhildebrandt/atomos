@@ -39,6 +39,9 @@ atomos-etcd = { workspace = true }
 # through, and settled: the one FAT implementation's medium
 # (D-20261223-0355).
 atomos-fat = { workspace = true }
+# A count with its noun in its plural, by the one message type (§5d rule
+# 54, the coordinator's R9-2).
+atomos-gettext = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
 # and the one comparison of the two (Q-318): a leaf.
 atomos-hardware = { workspace = true }
@@ -76,6 +79,9 @@ atomos-peer = { workspace = true }
 # The certificate the receiver shows over its key: the pinned profile
 # (decision 0346).
 atomos-pki = { workspace = true }
+# The machine's memory said in the journal by the one writer of a quantity
+# for a person, in binary units (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The receiver's key, read as systemd hands it (the one credential reader)
 # and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }

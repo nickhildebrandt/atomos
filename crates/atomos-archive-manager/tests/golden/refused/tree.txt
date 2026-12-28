@@ -35,7 +35,7 @@ Window AtomosArchiveManagerWindow [named]
                                       Generic GtkBox
                                         Label GtkLabel "readme.txt" [named]
                                   GridCell GtkColumnViewCellWidget
-                                    Label GtkLabel "0 bytes" [named]
+                                    Label GtkLabel "0\u{a0}B" [named]
                                   GridCell GtkColumnViewCellWidget
                                     Label GtkLabel "Plain text document" [named]
                         TabPanel AdwViewStackPage

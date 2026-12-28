@@ -68,6 +68,9 @@ atomos-namespace = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# A file's size written for a person by the one writer of a quantity (§5d
+# rule 55).
+atomos-quantity-notation = { workspace = true }
 # The actions apps declare on files, read, offered in the context menus
 # and run (decision 0329).
 atomos-shell-interface = { workspace = true }

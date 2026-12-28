@@ -19,7 +19,7 @@ use atomos_output::Summary;
 
 use super::{
     Directory, Made, archive_said, beside_the_images, files_said, packages_said, placing,
-    ran_because, sized, testable, toolchain, version_asked, why_ran,
+    ran_because, testable, toolchain, version_asked, why_ran,
 };
 
 /// Verifies: REQ-BUILD-707. Technique: equivalence partitioning over a
@@ -946,7 +946,7 @@ fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
     assert_eq!(
         super::bound_said((&measured, &durations), (Some(&unmeasured), four)),
         "at least 3.0 s: the steps one after another took 2.5 s, their programs 12.0 s of \
-             the processor, 3.0 s on 4 processors; a step's programs held 3.0 GiB at most"
+             the processor, 3.0 s on 4 processors; a step's programs held 3\u{a0}GiB at most"
     );
     let only_the_clock = [step("c", Some(Cost::default()))];
     let durations = [took("c", 1_000_000)];
@@ -1343,8 +1343,8 @@ fn the_summary_names_every_file_a_build_wrote_by_what_it_is_and_its_size() {
     ]
     .map(|(what, file)| (what.to_owned(), file.to_owned()));
     assert_eq!(what(&rows), every);
-    assert_eq!(rows[0][1], sized(built.bytes));
-    assert_eq!(rows[1][1], sized(atomos_image::verity::BLOCK as u64));
+    assert_eq!(rows[0][1], "1 byte");
+    assert_eq!(rows[1][1], "4.1\u{a0}kB (4096 bytes)");
     // A single virtual machine's settings, where the build derived them
     // (roadmap M11.8): one row more, last.
     let derived = files_said(&named, &built, true);
@@ -1609,9 +1609,18 @@ fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
 }
 
 #[test]
-fn a_size_is_said_for_a_person_and_in_bytes_for_a_script() {
-    assert_eq!(sized(286_882_304), "273.6 MiB (286882304 bytes)");
-    assert_eq!(sized(0), "0 B (0 bytes)");
+fn a_file_s_size_is_said_in_decimal_units_and_in_bytes_for_a_script() {
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
+        .expect("a configuration");
+    let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
+    let built = Built {
+        bytes: 286_882_304,
+        ..built()
+    };
+    assert_eq!(
+        files_said(&named, &built, false)[0][1],
+        "287\u{a0}MB (286882304 bytes)"
+    );
 }
 
 #[test]

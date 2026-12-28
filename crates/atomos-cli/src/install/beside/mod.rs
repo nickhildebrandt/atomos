@@ -92,6 +92,7 @@ use atomos_installer::firmware::{Firmware, device_path};
 use atomos_installer::install::{DEVICES, destination, external, machine_id};
 use atomos_installer::installation::{Image, hardware_held};
 use atomos_output::{Output, Summary};
+use atomos_quantity_notation::{Notation, Stored};
 
 use super::firmware::{self, SecureBoot};
 use crate::assignment::Assigned;
@@ -866,11 +867,6 @@ impl Plan {
         gpt::Written::reserved_at_the_end(self.sector)
     }
 
-    /// The mebibyte sector `sector` is in, as a size is said.
-    fn mebibyte(&self, sector: u64) -> u64 {
-        self.bytes(sector) >> 20
-    }
-
     /// The partitions the slots are: named and identified for where they
     /// lie, once and for good -- the system goes into slot A's.
     fn partitions(&self) -> Vec<gpt::Partition> {
@@ -920,8 +916,8 @@ impl Plan {
             );
         }
         format!(
-            "shared, at {} MiB: {}",
-            self.mebibyte(self.esp.0),
+            "shared, at {}: {}",
+            Stored(self.bytes(self.esp.0)).exactly(&Notation::ENGLISH),
             written.join(", ")
         )
     }
@@ -942,10 +938,10 @@ impl Plan {
         summary.row([
             "Slots".to_owned(),
             format!(
-                "system A, verity A, system B, verity B: {} in free space, from {} MiB to {} MiB",
-                atomos_output::size(self.bytes(last - first)),
-                self.mebibyte(first),
-                self.mebibyte(last)
+                "system A, verity A, system B, verity B: {} in free space, from {} to {}",
+                Stored(self.bytes(last - first)).written(&Notation::ENGLISH),
+                Stored(self.bytes(first)).exactly(&Notation::ENGLISH),
+                Stored(self.bytes(last)).exactly(&Notation::ENGLISH)
             ),
         ]);
         summary.row(["ESP".to_owned(), self.esp_said(ours, version)]);
@@ -999,14 +995,14 @@ impl Plan {
             summary.row([
                 "Untouched".to_owned(),
                 format!(
-                    "{}, {} at {} MiB",
+                    "{}, {} at {}",
                     if other.name.is_empty() {
                         "a partition with no name"
                     } else {
                         &other.name
                     },
-                    atomos_output::size(self.bytes(other.extent.sectors())),
-                    self.mebibyte(other.extent.first())
+                    Stored(self.bytes(other.extent.sectors())).written(&Notation::ENGLISH),
+                    Stored(self.bytes(other.extent.first())).exactly(&Notation::ENGLISH)
                 ),
             ]);
         }
@@ -1422,12 +1418,12 @@ pub(crate) mod tests {
         let mut said = atomos_output::Summary::new(format!("To be written on {}", disk.display()));
         said.row([
             "Slots",
-            "system A, verity A, system B, verity B: 16.5 GiB in free space, from 1026 MiB to \
-             17922 MiB",
+            "system A, verity A, system B, verity B: 17.7\u{a0}GB in free space, from \
+             1.1\u{a0}GB (1075838976 bytes) to 18.8\u{a0}GB (18792579072 bytes)",
         ])
         .row([
             "ESP",
-            "shared, at 1 MiB: EFI/atomos/atomos.efi (systemd-boot), \
+            "shared, at 1.0\u{a0}MB (1048576 bytes): EFI/atomos/atomos.efi (systemd-boot), \
              EFI/ATOMOS/atomos_20261209t0130z.efi, loader/entries/atomos_20261209t0130z.conf, \
              settings.yml, machine.id",
         ])
@@ -1435,7 +1431,10 @@ pub(crate) mod tests {
         if let Some(secure_boot) = secure_boot {
             said.row(["Secure Boot", secure_boot]);
         }
-        said.row(["Untouched", "Basic data partition, 1.0 MiB at 1025 MiB"]);
+        said.row([
+            "Untouched",
+            "Basic data partition, 1.0\u{a0}MB at 1.1\u{a0}GB (1074790400 bytes)",
+        ]);
         said
     }
 
@@ -1579,8 +1578,12 @@ pub(crate) mod tests {
             format!("{said:?}").contains("loader/entries/atomos_20261209t0130z.conf, settings.yml"),
             "{said:?}"
         );
+        // Debug writes the no-break space between a number and its unit
+        // as "\u{a0}".
         assert!(
-            format!("{said:?}").contains("a partition with no name, 1.0 MiB at 1025 MiB"),
+            format!("{said:?}").contains(
+                "a partition with no name, 1.0\\u{a0}MB at 1.1\\u{a0}GB (1074790400 bytes)"
+            ),
             "{said:?}"
         );
         assert!(

@@ -719,7 +719,7 @@ pub(crate) fn held_through_a_degraded_link(said: &str, ruled_out: &str) {
             2,
         ),
         (
-            "every wired segment's frames lost at 1.00 % (3GPP TS 23.203 QCI 1)",
+            "every wired segment's frames lost at 1.0% (3GPP TS 23.203 QCI 1)",
             2,
         ),
         // What the links did, said: frames handed to them, held or lost.

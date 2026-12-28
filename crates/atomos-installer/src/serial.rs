@@ -55,6 +55,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_hardware::serial::Shown;
+use atomos_quantity_notation::{Notation, Stored};
 
 use crate::admission::{Found, Identity};
 use crate::error::Error;
@@ -304,7 +305,12 @@ fn path_namespace_and_size(disk: &Path, sources: &Sources<'_>) -> String {
         .and_then(|sectors| sectors.trim().parse::<u64>().ok())
         .map_or_else(
             || "its size not shown".to_owned(),
-            |sectors| format!("of {}", atomos_output::size(sectors.saturating_mul(512))),
+            |sectors| {
+                format!(
+                    "of {}",
+                    Stored(sectors.saturating_mul(512)).written(&Notation::ENGLISH)
+                )
+            },
         );
     format!("{} ({namespace}, {size})", disk.display())
 }
@@ -591,8 +597,8 @@ mod tests {
         assert_eq!(
             two.to_string(),
             format!(
-                "2 disks have the serial S64P: {} (namespace 1, of 931.5 GiB), {} (namespace 2, of \
-                 465.8 GiB) -- a settings file names a disk by its serial alone, so nothing has \
+                "2 disks have the serial S64P: {} (namespace 1, of 1.0\u{a0}TB), {} (namespace 2, of \
+                 500\u{a0}GB) -- a settings file names a disk by its serial alone, so nothing has \
                  been written",
                 first.display(),
                 second.display()

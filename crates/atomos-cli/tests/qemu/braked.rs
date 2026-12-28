@@ -129,7 +129,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     );
     assert!(blocked.contains("needing four eyes"), "{}", tail(&blocked));
     assert!(
-        blocked.contains(&format!("1 publications by tester ({})", update.after)),
+        blocked.contains(&format!("1 publication by tester ({})", update.after)),
         "{}",
         tail(&blocked)
     );
@@ -294,7 +294,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
                 &newest,
                 "tester",
                 &format!(
-                    "1 publications by tester ({newest}): the actor's 2 in the last hour of a \
+                    "1 publication by tester ({newest}): the actor's 2 in the last hour of a \
                      limit of 1"
                 )
             ]

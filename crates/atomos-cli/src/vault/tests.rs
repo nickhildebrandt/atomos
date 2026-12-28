@@ -17,9 +17,27 @@ use super::{
     Asking, BuiltWith, Given, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
     Reason, anchor_now, beside, delete, existing, generations, held_to, key_file_from, locked,
     made_by, names, of_the_machine, opened, opened_as_read, read_secret, rename, secret_of, set,
-    shadow, strong, verify, witness, witnessed_as_kept,
+    shadow, strong, unasked, verify, witness, witnessed_as_kept,
 };
 use crate::material::tests::let_go_while_waited;
+
+#[test]
+fn yes_at_the_terminal_names_each_answer_it_would_read_in_its_number() {
+    // Requirement: §6b, a refusal says what it needed; the plural said
+    // per word (R9-2). Technique: one answer and two; oracle: the
+    // message's two forms.
+    assert_eq!(
+        unasked(&["the passphrase"]),
+        "--yes says nobody is there to ask, so the passphrase comes from standard input, on \
+         a line -- and standard input is this terminal. Pipe it in"
+    );
+    assert_eq!(
+        unasked(&["the passphrase", "its repetition"]),
+        "--yes says nobody is there to ask, so the passphrase, then its repetition come from \
+         standard input, a line each, in that order -- and standard input is this terminal. \
+         Pipe them in"
+    );
+}
 
 /// What `strong` says of `passphrase`: `None` where it is taken.
 fn judged(passphrase: &str) -> Option<String> {

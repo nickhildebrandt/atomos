@@ -15,6 +15,7 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_gettext::Message;
 use atomos_journal::event;
 use atomos_journal::message::build::{
     PACKAGES_FETCHED, STEP_CHANGED, STEP_FOUND, STEP_FROM_THE_CACHE, STEP_RAN,
@@ -1348,6 +1349,9 @@ fn why_it_ran(cache: &Cache, installed_afresh: bool, keyed: bool) -> Miss {
     }
 }
 
+/// A count of the paths a step changed.
+const CHANGED: Message = Message::counted("%s path changed", "%s paths changed");
+
 /// What the log says of the step at `position` of `total`, by its `summary`
 /// and the `key` its result is kept under: taken from the cache where it
 /// `ran` not, and otherwise how many paths it changed and whether its
@@ -1378,7 +1382,8 @@ fn said_of_step(
             event!(
                 Debug,
                 &STEP_CHANGED,
-                "step {position}: {key}, {paths} path(s) changed, {kept_or_not}"
+                "step {position}: {key}, {}, {kept_or_not}",
+                CHANGED.english_counted(paths as u64)
             );
         }
     }

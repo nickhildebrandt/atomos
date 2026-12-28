@@ -30,10 +30,6 @@ msgstr "Abas"
 msgid "_Page Size"
 msgstr "La_pas izmērs"
 
-#. Combo box value for automatic paper size
-msgid "Automatic"
-msgstr "Automātiski"
-
 #. Label beside page delay scale
 msgid "_Delay in Seconds"
 msgstr "Aizture sekun_dēs"
@@ -61,34 +57,6 @@ msgstr "Saspiešana"
 #. Radio button for no crop
 msgid "_None"
 msgstr "_Bez"
-
-#. Radio button for cropping page to A4 size
-msgid "A_4"
-msgstr "A_4"
-
-#. Radio button for cropping page to A5 size
-msgid "A_5"
-msgstr "A_5"
-
-#. Radio button for cropping page to A6 size
-msgid "A_6"
-msgstr "A_6"
-
-#. Radio button for cropping page to US letter size
-msgid "_Letter"
-msgstr "_Vēstules forma"
-
-#. Radio button for cropping to page to US legal size
-msgid "Le_gal"
-msgstr "Le_gāls"
-
-#. Radio button for cropping page to 4x6 inch
-msgid "4×6"
-msgstr "4×6"
-
-#. Radio button for cropping page to A3
-msgid "A_3"
-msgstr "A_3"
 
 #. Radio button for cropping to custom page size
 msgid "_Custom"
@@ -618,9 +586,9 @@ msgstr "%d dpi (melraksts)"
 msgid "%d dpi (high resolution)"
 msgstr "%d dpi (augsta izšķirtspēja)"
 
-#. Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)
-msgid "%d dpi"
-msgstr "%d dpi"
+#. Combo box value for automatic paper size
+msgid "Automatic"
+msgstr "Automātiski"
 
 msgid "Minimum size"
 msgstr "Minimālais izmērs"

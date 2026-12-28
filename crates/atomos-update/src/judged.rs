@@ -818,7 +818,7 @@ mod tests {
         assert_eq!(
             refused.to_string(),
             "the manifest brings 20261213t1200z, which needs more than this machine has -- \
-             memory: 4096 MiB at the minimum, and the machine has 2048 MiB; processors: 4 \
+             memory: 4\u{a0}GiB at the minimum, and the machine has 2\u{a0}GiB; processors: 4 \
              processors at the minimum, and the machine has 2 processors -- so it would not run \
              here: the version that runs stays, and nothing is written"
         );
@@ -844,7 +844,7 @@ mod tests {
         assert_eq!(hardware.shortfalls.len(), 1);
         assert_eq!(
             hardware.shortfalls[0].to_string(),
-            "memory: 8192 MiB at the recommended, and the machine has 2048 MiB"
+            "memory: 8\u{a0}GiB at the recommended, and the machine has 2\u{a0}GiB"
         );
         // Its hardware not read: held to nothing it has, so the larger one
         // is refused, and one that asks nothing of the machine written.

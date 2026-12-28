@@ -45,29 +45,29 @@ Window AtomosSystemMonitorWindow [named]
                                 Button GtkTreeExpander [named]
                                   Label GtkLabel "firefox" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "15.0 %" [named]
+                                Label GtkLabel "15.0\u{a0}%" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "1290" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "1.1\u{a0}GB" [named]
+                                Label GtkLabel "1\u{a0}GiB" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "\u{2014}" [named]
+                                Label GtkLabel "0\u{a0}B/s" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "\u{2014}" [named]
+                                Label GtkLabel "0\u{a0}B/s" [named]
                             Row GtkColumnViewRowWidget
                               GridCell GtkColumnViewCellWidget
                                 Button GtkTreeExpander [named]
                                   Label GtkLabel "gnome-shell" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "7.5 %" [named]
+                                Label GtkLabel "7.5\u{a0}%" [named]
                               GridCell GtkColumnViewCellWidget
                                 Label GtkLabel "812" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "440.4\u{a0}MB" [named]
+                                Label GtkLabel "420\u{a0}MiB" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "2.0\u{a0}MB/s" [named]
+                                Label GtkLabel "2\u{a0}MB/s" [named]
                               GridCell GtkColumnViewCellWidget
-                                Label GtkLabel "\u{2014}" [named]
+                                Label GtkLabel "0\u{a0}B/s" [named]
                     Generic GtkActionBar
                       Group GtkRevealer
               TabPanel AdwViewStackPage [named]

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The messages no source catalogue (CLDR 49's, GLib 2.84's, Nautilus 48's) translates for every language: context, identifier, why.
+# The rows follow the template's order; the list only shrinks (the rulebook, R9.5).
+exact quantity	%1$s (%2$s)	new in atomos: a size rounded with its exact count of bytes after it (§5d rule 55), where GLib writes the brackets in code
+unit symbol	B	an international symbol that CLDR 49 gives no form of for every language (ar, ka): the symbol stands where a language has no form of its own
+unit symbol	KiB	an IEC symbol that only GLib's catalogue translates, for 43 of the 73 languages: the international symbol stands where a language has no form of its own
+unit symbol	MiB	an IEC symbol that only GLib's catalogue translates, for 43 of the 73 languages: the international symbol stands where a language has no form of its own
+unit symbol	GiB	an IEC symbol that only GLib's catalogue translates, for 43 of the 73 languages: the international symbol stands where a language has no form of its own
+unit symbol	TiB	an IEC symbol that only GLib's catalogue translates, for 43 of the 73 languages: the international symbol stands where a language has no form of its own
+unit symbol	PiB	an IEC symbol that only GLib's catalogue translates, for 43 of the 73 languages: the international symbol stands where a language has no form of its own
+unit symbol	EiB	an IEC symbol that only GLib's catalogue translates, for 43 of the 73 languages: the international symbol stands where a language has no form of its own
+unit symbol	EB	a symbol CLDR 49 has no unit of: taken from the language's PB where it begins with P, else the international symbol stands
+unit symbol	THz	a symbol CLDR 49 has no unit of: taken from the language's GHz where it begins with G, else the international symbol stands
+unit symbol	dpi	a symbol CLDR 49 gives 58 of the 73 languages a form of: the international symbol stands where a language has none
+dimensions	%1$s × %2$s	new in atomos: a paper's width by its height (§5d rule 55), which CLDR writes only inside its units' names
+paper size	10 × 15 cm (4 × 6 in)	new in atomos: the photograph's paper named by both its sizes (clarity round 4), where GTK names it "4x6"

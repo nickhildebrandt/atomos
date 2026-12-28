@@ -152,3 +152,27 @@ and read through the binding, held to what each source states, its
 Three watches again, each with its own faults, and the locale's facts
 scraped from another program's sentences, wrong wherever a translation
 moves the digits.
+
+## Amendment of 2026-12-27: the numbers as one value, and the measurement system (M22.628, block quantities; coretech-r9 R9-3)
+
+`Conventions` holds the locale's numbers as one value,
+`numbers: atomos_quantity_notation::Numbers { radix, group_separator }`,
+in place of its two fields `radix` and `group_separator`: the one writer
+of a quantity for a person (CONTRIBUTING §5d rule 55) takes that value,
+and a figure is written by it alone, so there is one type for the
+locale's numbers and the C library's reading fills it. Beside it,
+`Conventions` gains `measurement: Measurement`, the measurement system a
+temperature or a length is written in -- metric, or the United States'
+customary units -- by the C library's own table of the locales that
+measure in the latter, read for the name the environment gives
+`LC_MEASUREMENT` as the C library resolves it (`LC_ALL`, then
+`LC_MEASUREMENT`, then `LANG`): this amendment reads no item of its own by
+`nl_langinfo_l`. The items clocklocale2 adds, the locale's ten digits
+(`_NL_CTYPE_OUTDIGIT0_MB` to `_NL_CTYPE_OUTDIGIT9_MB`, allowed by the
+coordinator, D-20261227-1526-33), go into `Numbers` beside the radix and
+the group separator once both blocks stand, so that sizes, times and
+counts are written in the locale's digits by one path; the block that
+lands second puts them there and merges this text. The kit surfaces it
+as `numbers::measurement`, which the Weather asks in place of its own
+reading of the environment. `Conventions::C` holds `Numbers::C` and the
+metric system.

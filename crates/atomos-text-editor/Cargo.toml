@@ -61,6 +61,9 @@ atomos-journal = { workspace = true }
 atomos-matching = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
+# A file's size, the zoom and a document's counts written for a person by
+# the one writer of a quantity (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The actions the installed apps offer on files, read, offered in the main
 # menu for the file shown and run (decision 0329).
 atomos-shell-interface = { workspace = true }

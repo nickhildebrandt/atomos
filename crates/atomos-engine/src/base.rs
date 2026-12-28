@@ -73,6 +73,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use atomos_accounts::sysusers::{self, Accounts};
+use atomos_gettext::Message;
 use atomos_modulekit::base::{Fixed, Laid, RecipeBase};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_recipe::Recipe;
@@ -104,6 +105,12 @@ pub struct Built<'a> {
     /// root is the destination.
     pub destination: &'a Rootfs,
 }
+
+/// The paths an image holds where a base is to be laid into an empty one.
+const OCCUPIED: Message = Message::counted(
+    "the image holds %s path already",
+    "the image holds %s paths already",
+);
 
 /// What a lay refuses.
 #[derive(Debug, thiserror::Error)]
@@ -278,8 +285,8 @@ pub enum Error {
     },
     /// A lay into an image that holds something already.
     #[error(
-        "the image holds {0} path(s) already: layer zero is laid into an empty image, never \
-         over another base"
+        "{}: layer zero is laid into an empty image, never over another base",
+        OCCUPIED.english_counted(*.0 as u64)
     )]
     Occupied(usize),
     /// A sysusers.d(5) file outside `/usr/lib/sysusers.d/`.
@@ -2085,7 +2092,7 @@ pub(crate) mod tests {
             lay(&mut image, &built, EPOCH)
                 .expect_err("refused")
                 .to_string(),
-            "the image holds 2 path(s) already: layer zero is laid into an empty image, never \
+            "the image holds 2 paths already: layer zero is laid into an empty image, never \
              over another base"
         );
         // A path below another recipe's file: each recipe's own tree holds,

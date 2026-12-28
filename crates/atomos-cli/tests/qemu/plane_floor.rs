@@ -223,7 +223,7 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
         .collect();
     assert!(
         told.iter().any(|line| {
-            line.contains("memory: 16384 MiB at the minimum, and the machine has ")
+            line.contains("memory: 16\u{a0}GiB at the minimum, and the machine has ")
                 && line.contains("NVMe")
         }),
         "the reader did not say the floor it fell short of: {told:?}"
