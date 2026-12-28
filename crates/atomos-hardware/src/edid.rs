@@ -29,7 +29,25 @@
 //! block does not. What is read of a valid block is read under the rules
 //! of the format alone: a text is printable ASCII, a size in millimetres
 //! is one of two sides that are both there. Extension blocks are counted
-//! and kept, not read.
+//! and kept, and read for the display's colours alone.
+//!
+//! [`Edid::colour`] reads the colours a display states of itself (decision
+//! 0430): the base block's gamut -- each chromaticity ten bits, its eight
+//! high bits in bytes 27 to 34 and its two low bits packed into bytes 25
+//! and 26 -- and its feature byte's bit that declares sRGB the default
+//! colour space (byte 24, bit 2); and the native gamut a `DisplayID` 2
+//! extension's Display Parameters block states, twelve bits a coordinate.
+//! Each extension block is read under its own checksum, and a `DisplayID`
+//! section under its own checksum and lengths: one that fails leaves the
+//! colours unread whole ([`Unread`]) -- the display is still known by its
+//! base block, and no colour is taken from a block that may be anything.
+//! Of the extensions, `DisplayID` 2's Display Parameters block alone says
+//! anything of the panel's colours: CTA-861's Colorimetry block names the
+//! colorimetries the display accepts in a signal, which atomos never
+//! sends (HDR output and its signalling are out, D-20261225-0414-6), and
+//! `DisplayID` 1's Color Characteristics block names primaries and white
+//! points of temporal or spatial colour without saying which the panel's
+//! native ones are.
 //!
 //! [`Edid::scrubbed`] takes out what identifies the one display among its
 //! kind -- its serial number made nought, each serial-number descriptor's
@@ -82,6 +100,25 @@ const EXTENSIONS: usize = 126;
 
 /// Where the checksum is: the last byte of the base block.
 const CHECKSUM: usize = BLOCK - 1;
+
+/// Where the feature support byte is.
+const FEATURES: usize = 24;
+
+/// The feature byte's bit that says sRGB is the display's default colour
+/// space.
+const FEATURE_SRGB: u8 = 0x04;
+
+/// A `DisplayID` 2 data block's tag: the display's parameters.
+const DISPLAY_PARAMETERS: u8 = 0x21;
+
+/// The Display Parameters block's feature bit that says its chromaticities
+/// are CIE 1976 u'v', not 1931 xy.
+const CIE_1976: u8 = 0x40;
+
+/// How far a `DisplayID` gamut may lie from the base block's and still be
+/// the same, in 4096ths: two of the base block's ten-bit steps, one for
+/// each field's rounding.
+const AGREEING: u16 = 8;
 
 /// The letters of a PNP ID, the five bits `1` to `26`.
 const LETTERS: &[u8; 26] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -146,6 +183,76 @@ pub struct Timing {
     pub vertical_blanking: u16,
     /// Whether each frame is sent as two fields (byte 17, bit 7).
     pub interlaced: bool,
+}
+
+/// A gamut as an EDID states it: its primaries and its white, each CIE
+/// 1931 x and y a whole number of `denominator`ths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Gamut {
+    /// The red primary's x and y.
+    pub red: [u16; 2],
+    /// The green primary's.
+    pub green: [u16; 2],
+    /// The blue primary's.
+    pub blue: [u16; 2],
+    /// The white point's.
+    pub white: [u16; 2],
+    /// 1024 for the base block's ten-bit fields, 4096 for `DisplayID`'s
+    /// twelve.
+    pub denominator: u16,
+}
+
+/// The colours a display states of itself ([`Edid::colour`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Colour {
+    /// The base block's gamut, which every EDID states.
+    pub base: Gamut,
+    /// Whether the base block declares sRGB the display's default colour
+    /// space.
+    pub srgb_default: bool,
+    /// The native gamut a `DisplayID` 2 extension states, in CIE 1931,
+    /// where one does.
+    pub display_id: Option<Gamut>,
+}
+
+impl Colour {
+    /// The gamut the display is shown by: `DisplayID`'s, the finer, where
+    /// it states one, the base block's otherwise.
+    ///
+    /// # Errors
+    ///
+    /// [`Disagreeing`] where the two differ by more than their fields'
+    /// rounding: a display stating two gamuts has stated none.
+    pub fn gamut(&self) -> Result<Gamut, Disagreeing> {
+        let Some(finer) = self.display_id else {
+            return Ok(self.base);
+        };
+        let corners = |gamut: &Gamut| [gamut.red, gamut.green, gamut.blue, gamut.white];
+        let agree = corners(&self.base)
+            .iter()
+            .flatten()
+            .zip(corners(&finer).iter().flatten())
+            .all(|(&base, &fine)| (base * 4).abs_diff(fine) <= AGREEING);
+        if agree { Ok(finer) } else { Err(Disagreeing) }
+    }
+}
+
+/// A display whose base block and `DisplayID` extension state different
+/// gamuts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the EDID's base block and its DisplayID extension state different gamuts")]
+pub struct Disagreeing;
+
+/// Why an EDID's colours are not read, though its base block is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unread {
+    /// An extension block's bytes do not sum to nought.
+    #[error("the EDID's extension block {0} fails its checksum")]
+    Checksum(usize),
+    /// A `DisplayID` section's checksum fails, or its length or a data
+    /// block's runs past it.
+    #[error("the DisplayID section of the EDID's extension block {0} is broken")]
+    DisplayId(usize),
 }
 
 /// `bytes` read as an EDID: refused where they are shorter than a base
@@ -278,6 +385,34 @@ impl Edid {
         })
     }
 
+    /// The colours the display states: the base block's gamut and its
+    /// sRGB bit, and the native gamut of the first `DisplayID` 2
+    /// extension that states one.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread::Checksum`] where an extension block's checksum fails,
+    /// [`Unread::DisplayId`] where a `DisplayID` section's does or one of
+    /// its lengths runs past it; each names the block by its place (1 the
+    /// first after the base block).
+    pub fn colour(&self) -> Result<Colour, Unread> {
+        let (blocks, _) = self.bytes.as_chunks::<BLOCK>();
+        let mut display_id = None;
+        for (number, extension) in blocks.iter().enumerate().skip(1) {
+            if sum(extension) != 0 {
+                return Err(Unread::Checksum(number));
+            }
+            if extension[0] == DISPLAY_ID {
+                display_id = display_id.or(native_gamut(extension, number)?);
+            }
+        }
+        Ok(Colour {
+            base: self.base_gamut(),
+            srgb_default: self.bytes[FEATURES] & FEATURE_SRGB != 0,
+            display_id,
+        })
+    }
+
     /// The extension blocks after the base block: as many as it counts,
     /// or more.
     #[must_use]
@@ -329,6 +464,34 @@ impl Edid {
         }
         bytes[CHECKSUM] = 0_u8.wrapping_sub(sum(&bytes[..CHECKSUM]));
         Ok(Self { bytes })
+    }
+
+    /// The base block's gamut: each coordinate's eight high bits in bytes
+    /// 27 to 34, its two low bits packed into bytes 25 and 26.
+    fn base_gamut(&self) -> Gamut {
+        let block = &self.bytes;
+        let field = |high: u8, low: u8, shift: u8| {
+            (u16::from(high) << 2) | u16::from((low >> shift) & 0b11)
+        };
+        Gamut {
+            red: [
+                field(block[27], block[25], 6),
+                field(block[28], block[25], 4),
+            ],
+            green: [
+                field(block[29], block[25], 2),
+                field(block[30], block[25], 0),
+            ],
+            blue: [
+                field(block[31], block[26], 6),
+                field(block[32], block[26], 4),
+            ],
+            white: [
+                field(block[33], block[26], 2),
+                field(block[34], block[26], 0),
+            ],
+            denominator: 1024,
+        }
     }
 
     /// The first descriptor, where it is a detailed timing: its pixel
@@ -404,6 +567,68 @@ fn sum(block: &[u8]) -> u8 {
         .fold(0, |total, &byte| total.wrapping_add(byte))
 }
 
+/// The native gamut the `DisplayID` extension block `block`, the
+/// `number`th, states in CIE 1931: its section's Display Parameters
+/// block's, where the section is of version 2 and has one.
+///
+/// # Errors
+///
+/// [`Unread::DisplayId`] where a length runs past the section, or the
+/// section past the block, or the section's checksum fails.
+fn native_gamut(block: &[u8; BLOCK], number: usize) -> Result<Option<Gamut>, Unread> {
+    let broken = Unread::DisplayId(number);
+    // The section: version, length, product, extension count, the data
+    // blocks, then its checksum, before the block's own at 127.
+    let end = 5 + usize::from(block[2]);
+    let section = block
+        .get(1..=end)
+        .filter(|_| end < CHECKSUM)
+        .ok_or(broken)?;
+    if sum(section) != 0 {
+        return Err(broken);
+    }
+    let mut at = 5;
+    let mut gamut = None;
+    // The data blocks, then padding of noughts to the section's end.
+    while at < end && block[at..end].iter().any(|&byte| byte != 0) {
+        let size = usize::from(block[at + 2]);
+        let payload = block
+            .get(at + 3..at + 3 + size)
+            .filter(|_| at + 3 + size <= end)
+            .ok_or(broken)?;
+        if block[1] >> 4 == 2
+            && block[at] == DISPLAY_PARAMETERS
+            && gamut.is_none()
+            && let Some(chromaticities) = payload.get(9..21)
+            && payload[8] & CIE_1976 == 0
+        {
+            gamut = Some(display_id_gamut(chromaticities));
+        }
+        at += 3 + size;
+    }
+    Ok(gamut)
+}
+
+/// A gamut of four twelve-bit pairs, each x's low byte, then its high
+/// four bits under y's low four, then y's high byte (`DisplayID` 2.0's
+/// Display Parameters block).
+fn display_id_gamut(bytes: &[u8]) -> Gamut {
+    let pair = |at: usize| {
+        let (one, two, three) = (bytes[at], bytes[at + 1], bytes[at + 2]);
+        [
+            twelve_bits(one, two),
+            u16::from(two >> 4) | (u16::from(three) << 4),
+        ]
+    };
+    Gamut {
+        red: pair(0),
+        green: pair(3),
+        blue: pair(6),
+        white: pair(9),
+        denominator: 4096,
+    }
+}
+
 /// A twelve-bit field whose low eight bits are `low` and whose high four
 /// are the low four of `high`, as a detailed timing writes each length.
 fn twelve_bits(low: u8, high: u8) -> u16 {
@@ -439,7 +664,10 @@ fn text(field: &[u8]) -> Option<String> {
 mod tests {
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
-    use super::{BLOCK, DISPLAY_ID, Edid, Error, HEADER, Timing, read, text};
+    use super::{
+        BLOCK, Colour, DISPLAY_ID, Disagreeing, Edid, Error, Gamut, HEADER, Timing, Unread, read,
+        sum, text,
+    };
 
     // The base block of the test laptop's panel, an AU Optronics one of an
     // HP EliteBook 650 G10, as `capture display` took it from
@@ -963,6 +1191,180 @@ mod tests {
         assert_eq!(
             Error::DisplayId(2).to_string(),
             "the EDID's extension block 2 is DisplayID's, whose own serial is not taken out: it is not kept"
+        );
+    }
+
+    /// The fuzz corpus's EDID of `name`.
+    fn corpus(name: &str) -> Vec<u8> {
+        let path = format!(
+            "{}/../../fuzz/corpus/read_edid/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        std::fs::read(&path).expect("a corpus file")
+    }
+
+    /// A gamut of an EDID's base block, its eight fields in 1024ths.
+    fn tenths(fields: [u16; 8]) -> Gamut {
+        Gamut {
+            red: [fields[0], fields[1]],
+            green: [fields[2], fields[3]],
+            blue: [fields[4], fields[5]],
+            white: [fields[6], fields[7]],
+            denominator: 1024,
+        }
+    }
+
+    /// Display P3, as `DisplayID`'s twelve-bit fields state it rounded.
+    const P3_TWELVE: Gamut = Gamut {
+        red: [2785, 1311],
+        green: [1085, 2826],
+        blue: [614, 246],
+        white: [1281, 1348],
+        denominator: 4096,
+    };
+
+    /// The colours `bytes` state, read.
+    fn colour_of(bytes: &[u8]) -> Result<Colour, Unread> {
+        read(bytes).expect("an EDID").colour()
+    }
+
+    /// `bytes` with the checksum of block `number` (0 the base block)
+    /// made.
+    fn resealed(mut bytes: Vec<u8>, number: usize) -> Vec<u8> {
+        let block = &mut bytes[number * BLOCK..(number + 1) * BLOCK];
+        block[BLOCK - 1] = 0;
+        let total = sum(block);
+        block[BLOCK - 1] = total.wrapping_neg();
+        bytes
+    }
+
+    /// Verifies: REQ-DISPLAY-13. Technique: partition. Oracle: reference.
+    /// The panel's colours from its EDID. `edid-decode`'s reading of the same
+    /// files: the test laptop's narrow panel, an `iMac`'s and the Studio
+    /// Display's P3 panels (linuxhw/EDID, CC-BY-4.0), each base block's
+    /// chromaticities to the field; a made-up panel's, all nought.
+    #[test]
+    fn real_panels_state_their_gamuts_in_the_base_block() {
+        let laptop = colour_of(&corpus("hp-elitebook-650-g10-panel.edid")).expect("colours");
+        assert_eq!(
+            laptop,
+            Colour {
+                base: tenths([589, 354, 355, 586, 162, 120, 321, 337]),
+                srgb_default: false,
+                display_id: None,
+            }
+        );
+        assert_eq!(laptop.gamut(), Ok(laptop.base));
+        let imac = colour_of(&corpus("apple-imac-appae31.edid")).expect("colours");
+        assert_eq!(imac.base, tenths([696, 328, 261, 715, 152, 57, 320, 337]));
+        // A DisplayID 1.2 extension states no gamut of the panel's.
+        let studio = colour_of(&corpus("apple-studio-display-appae3a.edid")).expect("colours");
+        assert_eq!(studio.base, tenths([696, 328, 271, 707, 154, 61, 320, 337]));
+        assert_eq!(studio.display_id, None);
+        // QEMU's virtual panel declares sRGB its default colour space.
+        let qemu =
+            colour_of(&corpus("qemu-10.0.13-virtio-gpu-1920x1200-300x190.edid")).expect("colours");
+        assert!(qemu.srgb_default);
+        assert_eq!(
+            colour_of(&panel(0, 0)),
+            Ok(Colour {
+                base: tenths([0; 8]),
+                srgb_default: false,
+                display_id: None,
+            })
+        );
+    }
+
+    /// Verifies: REQ-DISPLAY-13. Technique: partition. Oracle: reference.
+    /// `DisplayID` 2's native gamut, the finer, and a display stating two
+    /// gamuts. `edid-decode`, which reads the extension's primaries as Display
+    /// P3.
+    #[test]
+    fn a_displayid_gamut_is_taken_where_it_agrees_with_the_base_block() {
+        let two = corpus("displayid-2-states-another-gamut.edid");
+        let colour = colour_of(&two).expect("colours");
+        assert_eq!(colour.display_id, Some(P3_TWELVE));
+        assert_eq!(colour.gamut(), Err(Disagreeing));
+        assert_eq!(
+            Disagreeing.to_string(),
+            "the EDID's base block and its DisplayID extension state different gamuts"
+        );
+        // The base block stating P3 too, as the Studio Display's does.
+        let mut agreeing = two.clone();
+        agreeing[25..35].copy_from_slice(&corpus("apple-studio-display-appae3a.edid")[25..35]);
+        assert_eq!(
+            colour_of(&resealed(agreeing, 0)).expect("colours").gamut(),
+            Ok(P3_TWELVE)
+        );
+    }
+
+    /// Verifies: REQ-DISPLAY-13. Technique: partition, boundary. Oracle: specification.
+    /// A broken extension: its colours refused whole, the display still known.
+    /// (each block's checksum, a block past the base block's count too;
+    /// `DisplayID` 2.0's section and data block lengths and its section's
+    /// checksum).
+    #[test]
+    fn a_broken_extension_leaves_the_colours_unread_and_the_display_known() {
+        let two = corpus("displayid-2-states-another-gamut.edid");
+        // A byte of the extension changed.
+        let mut flipped = two.clone();
+        flipped[BLOCK + 20] ^= 1;
+        let edid = read(&flipped).expect("the base block reads");
+        assert_eq!(edid.colour(), Err(Unread::Checksum(1)));
+        assert_eq!(edid.manufacturer(), "AUO");
+        // A block past the count, broken.
+        let mut more = two.clone();
+        more.extend_from_slice(&[1; BLOCK]);
+        assert_eq!(colour_of(&more), Err(Unread::Checksum(2)));
+        // The section's checksum, the block's made anew.
+        let mut section = two.clone();
+        section[BLOCK + 37] ^= 1;
+        assert_eq!(colour_of(&resealed(section, 1)), Err(Unread::DisplayId(1)));
+        // A data block longer than the section, the section's sum kept.
+        let mut long = two.clone();
+        long[BLOCK + 7] += 1;
+        long[BLOCK + 37] -= 1;
+        assert_eq!(colour_of(&resealed(long, 1)), Err(Unread::DisplayId(1)));
+        // A section longer than the block.
+        let mut past = two.clone();
+        past[BLOCK + 2] = 122;
+        assert_eq!(colour_of(&resealed(past, 1)), Err(Unread::DisplayId(1)));
+        assert_eq!(
+            Unread::Checksum(1).to_string(),
+            "the EDID's extension block 1 fails its checksum"
+        );
+        assert_eq!(
+            Unread::DisplayId(2).to_string(),
+            "the DisplayID section of the EDID's extension block 2 is broken"
+        );
+    }
+
+    /// Verifies: REQ-DISPLAY-13. Technique: partition. Oracle: specification.
+    /// What `DisplayID` states that is no CIE 1931 gamut of the panel's.
+    /// (`DisplayID` 2.0's Display Parameters block: bit 6 of its feature byte
+    /// says CIE 1976).
+    #[test]
+    fn a_displayid_gamut_in_cie_1976_or_of_version_one_is_not_taken() {
+        let two = corpus("displayid-2-states-another-gamut.edid");
+        let without = |change: &dyn Fn(&mut Vec<u8>)| {
+            let mut bytes = two.clone();
+            change(&mut bytes);
+            // The section's sum made by its own checksum byte, after its
+            // data blocks.
+            let end = BLOCK + 5 + usize::from(bytes[BLOCK + 2]);
+            let section = sum(&bytes[BLOCK + 1..end]);
+            bytes[end] = 0_u8.wrapping_sub(section);
+            colour_of(&resealed(bytes, 1)).expect("colours").display_id
+        };
+        assert_eq!(without(&|bytes| bytes[BLOCK + 16] |= 0x40), None);
+        assert_eq!(without(&|bytes| bytes[BLOCK + 1] = 0x13), None);
+        // A shorter Display Parameters block: no chromaticities.
+        assert_eq!(
+            without(&|bytes| {
+                bytes[BLOCK + 7] = 8;
+                bytes[BLOCK + 2] = 11;
+            }),
+            None
         );
     }
 

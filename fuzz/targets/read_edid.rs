@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: R22.41. Technique: syntax. Oracle: invariant.
+//! Verifies: R22.41, REQ-DISPLAY-13. Technique: syntax. Oracle: invariant.
 //!
 //! A display's EDID as `atomos_hardware::edid` reads it -- the one reader,
 //! which the hardware test harness's display capture reads and scrubs a
@@ -11,11 +11,15 @@
 //! summing to nought, its serial nought and every serial-number
 //! descriptor's text `0`, its extension blocks and all else it says as
 //! they were, and a scrub of it is itself; one with a `DisplayID`
-//! extension, whose own serial is not read, is refused instead.
+//! extension, whose own serial is not read, is refused instead. Its
+//! colours (decision 0430) are read only where every extension block sums
+//! to nought, the base gamut's fields ten bits and a `DisplayID` gamut's
+//! twelve, the gamut shown by one of the two; a scrub keeps them.
 //!
-//! Checksums: the one-byte sum to nought that ends EDID's base block.
+//! Checksums: the one-byte sum to nought that ends EDID's base block and
+//! each extension block, and a `DisplayID` section's own.
 
-use atomos_hardware::edid::{BLOCK, DISPLAY_ID, Edid, read};
+use atomos_hardware::edid::{BLOCK, DISPLAY_ID, Edid, Gamut, read};
 
 /// What a scrub leaves as it was: all that is read but the serials.
 fn unscrubbed(edid: &Edid) -> impl PartialEq + std::fmt::Debug {
@@ -26,7 +30,37 @@ fn unscrubbed(edid: &Edid) -> impl PartialEq + std::fmt::Debug {
         edid.size_millimetres(),
         edid.preferred(),
         edid.extensions(),
+        edid.colour(),
     )
+}
+
+/// Holds the colours read of `edid`, whose bytes are `data`: read only
+/// where every extension block sums to nought, each gamut's fields within
+/// its denominator, and the gamut shown one of the two stated.
+fn colours(edid: &Edid, data: &[u8]) {
+    let Ok(colour) = edid.colour() else {
+        return;
+    };
+    for block in data[BLOCK..].chunks(BLOCK) {
+        let sum = block.iter().fold(0_u8, |sum, &byte| sum.wrapping_add(byte));
+        assert_eq!(sum, 0, "colours read past a broken block");
+    }
+    let within = |gamut: &Gamut, denominator: u16| {
+        assert_eq!(gamut.denominator, denominator);
+        for field in [gamut.red, gamut.green, gamut.blue, gamut.white]
+            .iter()
+            .flatten()
+        {
+            assert!(*field < denominator, "{field}");
+        }
+    };
+    within(&colour.base, 1024);
+    if let Some(fine) = &colour.display_id {
+        within(fine, 4096);
+    }
+    if let Ok(gamut) = colour.gamut() {
+        assert!(Some(gamut) == colour.display_id || gamut == colour.base);
+    }
 }
 
 /// Holds what is read of `data` to the bytes VESA's layout names: the
@@ -64,6 +98,7 @@ fn exercise(data: &[u8]) {
         return;
     };
     as_laid_out(&edid, data);
+    colours(&edid, data);
     let Ok(scrubbed) = edid.scrubbed() else {
         assert!(
             data.chunks(BLOCK)

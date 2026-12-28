@@ -546,6 +546,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-app-id",
  "atomos-catalogue",
+ "atomos-colour",
  "atomos-compositor-interface",
  "atomos-dbus",
  "atomos-display-scale",

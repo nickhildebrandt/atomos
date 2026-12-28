@@ -1334,9 +1334,9 @@ mod calls {
     };
     use crate::drm::{
         AtomicRequest, BlobId, ClientCapability, Commit, PlaneId, PropertyId, add_framebuffer,
-        atomic_commit, close_framebuffer, create_mode_blob, destroy_blob, get_blob, get_connector,
-        get_encoder, get_plane, get_plane_resources, get_properties, get_property, get_resources,
-        remove_framebuffer, set_client_capability,
+        atomic_commit, close_framebuffer, create_blob, create_mode_blob, destroy_blob, get_blob,
+        get_connector, get_encoder, get_plane, get_plane_resources, get_properties, get_property,
+        get_resources, remove_framebuffer, set_client_capability,
     };
     use crate::drm::{Blank, Capability, blank_of, capability_of, crtc_sequence, get_capability};
 
@@ -1402,6 +1402,7 @@ mod calls {
             crate::drm::create_damage_blob(&null, &[clip]).err(),
             not_a_device
         );
+        assert_eq!(create_blob(&null, &[0; 72]).err(), not_a_device);
         assert_eq!(destroy_blob(&null, BlobId(1)).err(), not_a_device);
         let mut request = AtomicRequest::new();
         request.set(ConnectorId(1), PropertyId(2), 3);

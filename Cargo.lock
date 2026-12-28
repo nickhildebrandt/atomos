@@ -1138,6 +1138,7 @@ dependencies = [
  "atomos-bus",
  "atomos-bus-policy",
  "atomos-catalogue",
+ "atomos-colour",
  "atomos-compositor",
  "atomos-compositor-interface",
  "atomos-dbus",

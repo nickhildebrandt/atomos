@@ -85,6 +85,7 @@ pub(crate) mod memory_budgets;
 pub(crate) mod mirrored;
 pub(crate) mod natives;
 pub(crate) mod pacing;
+pub(crate) mod panel_colours;
 pub(crate) mod person_mask;
 pub(crate) mod pod_image;
 pub(crate) mod pointer;

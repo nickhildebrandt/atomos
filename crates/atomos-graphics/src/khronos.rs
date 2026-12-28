@@ -82,6 +82,8 @@ pub(crate) const GL_TEXTURE_WRAP_S: u32 = 0x2802;
 pub(crate) const GL_TEXTURE_WRAP_T: u32 = 0x2803;
 /// `GL_LINEAR`.
 pub(crate) const GL_LINEAR: i32 = 0x2601;
+/// `GL_NEAREST`.
+pub(crate) const GL_NEAREST: i32 = 0x2600;
 /// `GL_CLAMP_TO_EDGE`.
 pub(crate) const GL_CLAMP_TO_EDGE: i32 = 0x812F;
 /// `GL_UNPACK_ROW_LENGTH_EXT` (`GL_EXT_unpack_subimage`).

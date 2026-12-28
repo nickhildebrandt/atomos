@@ -62,6 +62,9 @@ atomos-app-id = { workspace = true }
 # The one catalogue, whose entries are the messages the program says in the
 # journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
 atomos-catalogue = { workspace = true }
+# The matrix of sRGB onto a panel's primaries, the white adapted, by the
+# one colour crate's standards' arithmetic (decision 0430).
+atomos-colour = { workspace = true }
 # The observation's events, written by their one definition, which the
 # session driver reads (the session road, D-20261227-1526-4); and the
 # frame records the compositor says, read by that definition's reader in

@@ -144,6 +144,10 @@ mod developing;
 // stop time by an ordinary power-off (decision 0269 point 3).
 #[path = "qemu/desktop_halted.rs"]
 mod desktop_halted;
+// A desktop machine's wide panel, its colours mapped by a pass of the
+// composition on a GPU without a colour pipeline (decision 0430).
+#[path = "qemu/desktop_colours.rs"]
+mod desktop_colours;
 
 // The project's SSH host certificates: a machine taken by its certificate,
 // re-keyed too, and refused foreign or revoked (decision 0268).

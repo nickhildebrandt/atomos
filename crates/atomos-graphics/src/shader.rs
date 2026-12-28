@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The renderer's three programs, in GLSL ES 1.00: a rectangle of an output
+//! The renderer's four programs, in GLSL ES 1.00: a rectangle of an output
 //! drawn from a texture -- of pixels uploaded or a client's buffer imported,
-//! or of an image only the driver can sample (`samplerExternalOES`) -- and
-//! one filled with a colour. Each places its rectangle in the output's
+//! or of an image only the driver can sample (`samplerExternalOES`) --, one
+//! filled with a colour, and a frame drawn onto a panel's primaries. Each places its rectangle in the output's
 //! pixels, from the top left, and turns it over for a target whose rows GL
 //! stores top first (`flip` is -1 there).
 
@@ -68,5 +68,37 @@ precision mediump float;
 uniform vec4 colour;
 void main() {
     gl_FragColor = colour;
+}
+";
+
+/// The fragment shader that draws a frame of sRGB onto a panel's primaries
+/// (decision 0430), where its CRTC has no colour pipeline: sRGB's transfer
+/// taken off each sample (IEC 61966-2-1), `matrix` applied in linear
+/// light, the transfer put back, every pixel opaque. Each colour outside
+/// the panel's gamut is clipped channel by channel, as a CRTC's pipeline
+/// clamps it. At the precision the fragment shader has at its highest.
+pub(crate) const MAPPED: &str = "\
+#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D image;
+uniform mat3 matrix;
+varying vec2 coordinate;
+vec3 decoded(vec3 encoded) {
+    vec3 low = encoded / 12.92;
+    vec3 high = pow((encoded + 0.055) / 1.055, vec3(2.4));
+    return mix(low, high, step(vec3(0.04045), encoded));
+}
+vec3 encoded(vec3 linear) {
+    vec3 low = linear * 12.92;
+    vec3 high = 1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055;
+    return mix(low, high, step(vec3(0.0031308), linear));
+}
+void main() {
+    vec3 linear = matrix * decoded(texture2D(image, coordinate).rgb);
+    gl_FragColor = vec4(encoded(clamp(linear, 0.0, 1.0)), 1.0);
 }
 ";

@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The messages of atomos-compositor, the atomos Desktop's compositor --
-//! the desktop's, the login screen's and a kiosk's -- and of its drawing
-//! step, `atomos-compositor --drawing` (`atomos-drawing.service`): its start
-//! and end, what it draws with, the monitors it shows, the screen it takes
-//! and gives up, the session it starts and ends, its clients and its
-//! privileged interfaces. Its serving loop's failures to accept are said as
-//! every program's are: [`super::journal::CONNECTION_NOT_ACCEPTED`] and
-//! [`super::journal::ACCEPTING_AGAIN`].
+//! The messages of atomos-compositor, the atomos Desktop's compositor -- the desktop's, the login
+//! screen's and a kiosk's -- and of its drawing step, `atomos-compositor --drawing`
+//! (`atomos-drawing.service`): its start and end, what it draws with, the monitors it shows, the
+//! screen it takes and gives up, the session it starts and ends, its clients and its privileged
+//! interfaces. Its serving loop's failures to accept are said as every program's are:
+//! [`super::journal::CONNECTION_NOT_ACCEPTED`] and [`super::journal::ACCEPTING_AGAIN`].
 
 use super::declaration::messages;
 use crate::entry::FieldName;
@@ -557,14 +555,12 @@ messages! {
         finding: None,
     };
 
-    /// The compositor took an input device for its session: every device
-    /// libinput added to the seat, each time it added one -- a device
-    /// plugged in, made, or taken again as the session came back to the
-    /// front. Its fields name the device as the kernel does: [`INPUT_NAME`]
-    /// and [`INPUT_NODE`]. Once it is said, libinput has read the device's
-    /// state and hears what it does from then on: the hardware test harness
-    /// plays a virtual device only after this entry (decision 0263,
-    /// amendment of 2026-12-26).
+    /// The compositor took an input device for its session: every device libinput added to the
+    /// seat, each time it added one -- a device plugged in, made, or taken again as the session
+    /// came back to the front. Its fields name the device as the kernel does: [`INPUT_NAME`] and
+    /// [`INPUT_NODE`]. Once it is said, libinput has read the device's state and hears what it does
+    /// from then on: the hardware test harness plays a virtual device only after this entry
+    /// (decision 0263, amendment of 2026-12-26).
     INPUT_DEVICE_TAKEN = {
         id: "input-device-taken",
         message_id: 0x1918_cb86_9546_f147_2cfb_23c0_b4d8_73c7,
@@ -1459,6 +1455,66 @@ messages! {
                       drive it, or the GPU refused its mode.",
         remedy: "Connect the monitor to another port, or fewer monitors to the GPU. A monitor that \
                  lists no mode has a fault of its own or of its cable.",
+        finding: None,
+    };
+
+    /// A wide-gamut panel's colours are mapped from sRGB onto its primaries.
+    COMPOSITOR_MONITOR_COLOURS_MAPPED = {
+        id: "compositor-monitor-colours-mapped",
+        message_id: 0x8766_9f4c_0701_e445_932b_b2a1_58de_c41a,
+        kind: Information,
+        category: Build,
+        title: "A monitor's colours are mapped onto its panel's gamut",
+        explanation: "The monitor's EDID gives a gamut wider than sRGB's, so \
+                      the compositor maps every surface's sRGB onto the \
+                      panel's primaries -- by the CRTC's colour matrix and \
+                      tables where it has them, else by a pass over each \
+                      frame -- and colours look as they were drawn rather \
+                      than oversaturated. The entry names the monitor, how \
+                      it is mapped and the gamut's figures (decision 0430).",
+        remedy: "Nothing, where colours look right. Where they look wrong, \
+                 compare the gamut's figures with the panel's data sheet: \
+                 an EDID that states another gamut than the panel's is a \
+                 fault of the monitor's firmware.",
+        finding: None,
+    };
+
+    /// A monitor's colours are shown as drawn, unmapped.
+    COMPOSITOR_MONITOR_COLOURS_AS_DRAWN = {
+        id: "compositor-monitor-colours-as-drawn",
+        message_id: 0x428a_ac23_7cfa_919d_81d8_f44f_7012_6a85,
+        kind: Operational,
+        category: Reliability,
+        title: "A monitor's colours are shown as drawn",
+        explanation: "The compositor shows the monitor's colours as they \
+                      are drawn, unmapped, for the reason the entry gives: \
+                      the panel's gamut is sRGB's, the monitor declares \
+                      sRGB, or its EDID states no gamut that can be \
+                      believed. Said as a warning where its EDID could not \
+                      be read or contradicts itself (decision 0430).",
+        remedy: "Nothing, where the reason is the panel's own. Where the \
+                 entry is a warning, colours on a wide-gamut panel look \
+                 oversaturated: report it with the monitor's make and \
+                 model.",
+        finding: None,
+    };
+
+    /// The device refused a monitor's CRTC colour pipeline; its colours
+    /// are mapped by a pass of the composition.
+    COMPOSITOR_MONITOR_COLOURS_BY_COMPOSITION = {
+        id: "compositor-monitor-colours-by-composition",
+        message_id: 0x4afb_8755_3926_8b66_10aa_c2af_7249_9e53,
+        kind: Operational,
+        category: Reliability,
+        title: "A monitor's colours are mapped by the composition, its CRTC refused",
+        explanation: "The device refused the CRTC's colour matrix and tables \
+                      in a test of the mode set, so the compositor maps the \
+                      monitor's colours by a pass over each frame from then \
+                      on: the monitor is shown, its colours right, at the \
+                      cost of that pass on the GPU (decision 0430).",
+        remedy: "Nothing: the colours are right. Report the entry with the \
+                 GPU and its driver where the CRTC should have taken the \
+                 tables.",
         finding: None,
     };
 

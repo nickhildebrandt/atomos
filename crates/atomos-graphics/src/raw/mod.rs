@@ -410,6 +410,7 @@ unsafe extern "C" {
     fn glUniform1f(location: i32, value: f32);
     fn glUniform2f(location: i32, first: f32, second: f32);
     fn glUniform4f(location: i32, first: f32, second: f32, third: f32, fourth: f32);
+    fn glUniformMatrix3fv(location: i32, count: i32, transpose: u8, value: *const f32);
     fn glGenBuffers(count: i32, names: *mut u32);
     fn glDeleteBuffers(count: i32, names: *const u32);
     fn glBindBuffer(target: u32, name: u32);
@@ -2250,6 +2251,13 @@ pub(crate) fn uniform_pair(location: i32, first: f32, second: f32) {
 pub(crate) fn uniform_quadruple(location: i32, value: [f32; 4]) {
     // SAFETY: GR-3.
     unsafe { glUniform4f(location, value[0], value[1], value[2], value[3]) };
+}
+
+/// `glUniformMatrix3fv` of one matrix, `columns` by columns, not
+/// transposed: GLES 2 takes no other.
+pub(crate) fn uniform_matrix3(location: i32, columns: &[f32; 9]) {
+    // SAFETY: GR-3; one matrix, GL reads the nine floats of the array.
+    unsafe { glUniformMatrix3fv(location, 1, GL_FALSE, columns.as_ptr()) };
 }
 
 /// `glGenBuffers` of one buffer.
