@@ -49,6 +49,8 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Decoded, Refusal> {
     let animated = reader.info().animation_control.is_some();
     let length = reader.output_buffer_size().ok_or(Refusal::TooManyPixels)?;
     let mut pixels = vec![0; length];
+    #[cfg(feature = "counted")]
+    super::counted::decoded();
     let output = reader
         .next_frame(&mut pixels)
         .map_err(|_| Refusal::Corrupt)?;
