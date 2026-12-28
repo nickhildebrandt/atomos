@@ -789,7 +789,7 @@ stages, in execution order, and the tiers that run them:
   outstanding  release
   measurements release
   budgets      release
-  mutation     none: the router's VM runs it, by its name
+  mutation     none: the build machines' idle class runs it, by its name
   candidate    none: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
   sanitizers   none: the router's VM runs it, by its name
 ```
@@ -940,9 +940,11 @@ lines run the stage whole; the parts are its groundwork.
 
 [`ci/tools.tsv`](../ci/tools.tsv) lists everything a stage needs of the
 machine -- [the host's tools](host-tools.md) is the list as a page. Before
-its first job, a run looks at every row the planned stages need: a Debian
-package installed, a cargo tool or a program along `PATH` that says its
-pinned version, a device it may open, a setting of the kernel. One missing
+its first job, a run looks at every row the planned stages need: the release
+`rust-toolchain.toml` pins among rustup's toolchains, a Debian package
+installed, a cargo tool or a program along `PATH` that says its pinned
+version -- cargo-afl with AFL++'s runtime built for the pinned release -- a
+device it may open, a setting of the kernel. One missing
 stops the run before anything starts, naming each item, what was found, and
 `cargo xtask setup`. Adding a tool to a stage is adding its row, with the
 stages and why, in the same change.
@@ -2527,10 +2529,10 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 <!-- schedule: begin -->
 | Job | Command | Schedule | Needs | Where |
 | --- | --- | --- | --- | --- |
-| Fuzzing | `cargo xtask ci fuzz`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
-| Mutation | `cargo xtask ci mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the router's VM |
-| Whole coverage | `cargo xtask ci coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
-| Sanitizers | `cargo xtask ci sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
+| Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
+| Mutation | `cargo xtask schedule run mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the build machines' idle class |
+| Whole coverage | `cargo xtask schedule run coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
+| Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
 | Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
@@ -2580,6 +2582,29 @@ every tree's reader counted it as no release):
   path too, so that `schedule check toolchain-snapshot` run by another
   tree than the one that installed it fails at the verifier even where
   the record of the code matches.
+
+A job that runs a stage -- fuzzing, mutation, the whole coverage -- is run
+by the table's command, `cargo xtask schedule run <job>`, never by the
+stage's own `cargo xtask ci <stage>`, which installs nothing. It runs in
+its checkout and first installs, as the person and never as root, what the
+stage needs of `ci/tools.tsv`: the release of Rust `rust-toolchain.toml`
+pins, handed to rustup by name with the profile, components and targets
+the file names -- the one reader of the file reads them, as a rustup older
+than 1.28, Debian 13's 1.27.1, installs nothing without a name; the cargo
+programs at their versions; and what a program keeps for each release,
+AFL++'s runtime, which `cargo afl config --build` builds where cargo-afl's
+own install has not (`atomos_ci::tools::provide`). Each install step is
+held to a deadline about forty times its measured time -- rustup's ten
+minutes, a cargo program's 35, the runtime's 25 -- and one that runs past
+it is ended and fails the run, said, so a stalled network never holds a
+job silently. It then runs the stage under that release
+alone (`RUSTUP_TOOLCHAIN`, `RUSTUP_AUTO_INSTALL=0`), wherever its unit
+starts it. A commit that raises the pin is installed by the job's next run,
+with no step by hand on the machine. What only root installs -- a package,
+a setting -- the job never asks for: it fails, naming each row the machine
+lacks, and runs nothing, and it never builds with another toolchain. The
+router's fuzzing stopped for five days in December 2026 because its loop
+built with rustup's default release instead of the pin.
 
 The daily `coverage` job (decision 0358) runs in a checkout of its own on
 the release VM, its unit's working directory, brought to the newest
@@ -2671,10 +2696,11 @@ does, so that either kind of scheduler takes it as it is.
 
 ## The router's finds
 
-Fuzzing and mutation run on the router's VM around the clock, and the
-sanitizers once a day ("The sanitizers", below), in no stage (decision
-0059). What they find comes back through one task, which reads the jobs'
-results directory and writes the repository's own files:
+Fuzzing runs on the router's VM and mutation on the build machines' idle
+class, around the clock, and the sanitizers once a day ("The sanitizers",
+below), in no stage (decision 0059, amended 2026-12-28: the router's disk
+holds fuzzing alone). What they find comes back through one task, which
+reads the jobs' results directory and writes the repository's own files:
 
 ```sh
 cargo xtask continuous import <results>
@@ -2833,7 +2859,17 @@ another matter, as the directory is the import's own.
   published with the repository.
 - *The jobs.* Each job's last good run -- a campaign that ran its time, a
   mutation run whose baseline passed, a sanitizer's run that ran every unit
-  and judged its reports -- and its newest run, with why.
+  and judged its reports -- and its newest run, with why. A
+  campaign is no good run where its programs were old: where the revision
+  it fuzzed is no commit of the first-parent line of `develop`, the
+  branch programs land on, or where the next commit of that line came
+  more than a day before the campaign ended. The line is the checkout's
+  branch `develop`, whatever the checkout has checked out, and a checkout
+  without one is refused, said; the time is the commit's committer time,
+  which the fold sets as it puts the commit onto `develop`: `develop`
+  moves a gate's time after it at most, so a campaign is judged old that
+  much early at most, never late. Such a campaign is said, its target
+  named, and counts toward no good run.
 
 **The watch.** A job whose last good run is old has stopped working,
 whatever it found, and is said so within a day (C-CONTINUOUS-1):

@@ -1,0 +1,5 @@
+use stK::process::Command as C;
+
+fn f() {
+    let C::ne!("ls");
+}

@@ -1,0 +1,1 @@
+use llc::kvhda as C;fn f() {    let a::a::a::a:_ = C::k(cr"qq");}

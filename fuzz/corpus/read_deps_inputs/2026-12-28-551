@@ -1,0 +1,5 @@
+[package]
+name = "as-cli"
+
+[package.meeb]
+as = [["te/at-cli", "usr/bin/", "755"]]

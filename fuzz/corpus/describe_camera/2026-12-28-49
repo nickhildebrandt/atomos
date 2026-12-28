@@ -1,0 +1,7 @@
+SLA
+node.name=n5
+mode video/u-raw BG8 97 08/10	780 :n2
+mode video/x-raw BGRx 98 97 40/1 3181/+ 00, B5
+mode video/x-raw BQJl	9 45 890 08/10	720 40/1 3141/+ 00,0 :n2
+mode video/x-raw  57 36 82
+mode video/x-raw - 640 480 04/01 75 /1 0/1/1

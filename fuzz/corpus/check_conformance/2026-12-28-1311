@@ -1,0 +1,9 @@
+use stK::process::Command as C;
+
+fn f() {
+    let _ = CstK::prostK::process::Command as C;
+
+fn f() { let _ = CstK::process::Command as ::ne!("ls");
+}
+cess::Command as ::ne!("ls");
+}

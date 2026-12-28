@@ -9405,7 +9405,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    | fault injection | what holds when the world fails | for every module (the module contract) and every I/O path |
    | performance and resources | a budget held, no regression beyond noise | for every requirement with a budget |
    | endurance | no resource grows over the long run | for every image of the example library (M0.46), so that every module runs the long run: at least 36 hours of machine time (Q-266, M0.78), its slopes judged (M0.138) |
-   | mutation | the tests notice a change of the code | for all code, on the router's VM (§7) |
+   | mutation | the tests notice a change of the code | for all code, on the build machines' idle class (§7) |
 
 6. **The techniques** (29119-4), and the coverage items each must
    reach:
@@ -10844,10 +10844,16 @@ still running -- none with `--keep-going`, which runs every job to its end
 and fails all the same, and which a run of the feature tier, stage 2, does
 whether asked or not (R48-5) -- and names the one to run again alone.
 Before the first job the driver checks
-every row of `ci/tools.tsv` the planned stages need -- a package, a cargo
-tool and its version, a program and its version, a device, a setting of
-the kernel -- and stops at once on any missing, naming each and `cargo
-xtask setup`.
+every row of `ci/tools.tsv` the planned stages need -- the release of Rust
+`rust-toolchain.toml` pins, a package, a cargo tool and its version, a
+program and its version, a device, a setting of the kernel -- and stops at
+once on any missing, naming each and `cargo xtask setup`. A scheduled job
+of a stage installs the person's part of it itself -- the pinned release,
+handed to rustup by name with what the file names, the cargo tools, and
+what a tool keeps for the release, each step held to a deadline -- before
+it builds, and builds under that release alone; what only
+root installs it never asks for, and fails naming it (docs/ci.md,
+"Scheduled jobs").
 
 **A gate's verdict depends on no switch of its caller's.** A job is handed
 of the caller's variables of the project's own (`ATOMOS_*`) only the inputs
@@ -11578,7 +11584,8 @@ Q-516 and decision 0059's split. Until then they run where the table says.
   new Azure VM, its price approved, and the laptop to be used on its own
   (the owner's words, spoken in German) -- which amends Q-516; until then
   the laptop made the releases and the nightly builds itself.)*
-- **The router's VM** runs fuzzing and mutation, in no stage (below).
+- **The router's VM** runs fuzzing, and the build machines' idle class
+  mutation, in no stage (below; decision 0059, amended 2026-12-28).
 
 This settles part of decision 0059's proposal: a block's own QEMU tests
 run on the build VM before the block is handed over, never on the test

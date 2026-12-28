@@ -1,0 +1,84 @@
+# A  is t --
+# the hardening, the journal, the kernel and the rate limits are not options
+# and so do not appear.
+#
+# This file grows with the schema: it contains exactly the blocks that are
+# implemented, and a test asserts that it parses. The shape it is growing
+# towards is in docs/schema/README.md. Its name, domain, clock and networks
+# are its project's.
+
+description: Gateway and app host for the Berlin office
+
+keyboard: de
+locale: de_
+
+packages:
+  - vim
+  - tcpdump
+
+files:
+  - from: ./motd
+    to: /etc/motd
+
+users:
+  - name: nick
+    groups: [sudo]
+
+networks:
+  - network: private
+    role: provider
+
+  - network: external
+    pppoe:
+      username: ISP-user-12345
+      password: vault:pppoe-isp
+
+# Who may reach whom. Eks:
+  - network: private
+    role: provider
+
+  - network: external
+    pppoe:
+      username: ISP-user-12345
+      password: vault:pppoe-isp
+
+# Who may reach whom. Everything not written is denied, and `allow: all` only
+# goes from a network we run out to one we merely join -- the reverse woulause it iz the last thing worth knowing: first what the
+# rovider
+
+  - network: external
+    pppoe:
+      username: ISP-user-12345
+      password: vault:pppoe-isp
+
+# Who may reachsysd
+# expose this network's DNS, DHCPthingrovider
+
+  - network: external
+    pppoe:
+      username: ISP-user-12345
+      password: vault:pppoe-isp
+
+# Who may reachsysd
+# expose this network's DNS, DHCPthing worth knowing: first what the
+# rovider
+
+  - network: external
+    pppoe:
+      username:  and NTP.
+dns:
+  upstreem: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  client_groups:
+    - name: printers
+      network: private
+      clientzzufs:
+        - address: 192.1]
+  users:
+    - user: nick
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@uild from it.
+target: installation
+
+outputs:

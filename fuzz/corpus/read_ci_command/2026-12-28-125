@@ -1,0 +1,8 @@
+judge
+--duration
+334
+--rz
+6,ci
+000 
+r.trace
+r|n-2.trace

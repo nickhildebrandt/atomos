@@ -5,7 +5,7 @@
 //! describes them.
 
 use atomos_console_model::status::{
-    Indicator, MAX_ARGUMENTS, MAX_STATUS, MAX_TITLE, Process, Status, Unreadable,
+    Indicator, MAX_ARGUMENTS, MAX_CMDLINE, MAX_STATUS, MAX_TITLE, Process, Status, Unreadable,
 };
 use proptest::prelude::*;
 
@@ -86,6 +86,81 @@ fn only_the_start_of_long_arguments_is_read() {
     assert_eq!(read.arguments.len(), 2);
     assert_eq!(read.arguments[1].len(), MAX_ARGUMENTS - 4);
     assert!(read.is_remote());
+}
+
+/// What a person's arguments, the bound and the reader make of each other.
+fn read(cmdline: &[u8]) -> Vec<usize> {
+    let read = Process::read(STATUS, cmdline).expect("read");
+    assert!(read.arguments.iter().map(String::len).sum::<usize>() <= MAX_ARGUMENTS);
+    read.arguments.iter().map(String::len).collect()
+}
+
+/// Technique: boundary value analysis -- the arguments at the bound, a
+/// byte over it, a character the bound splits, an argument just past it.
+/// Oracle: specification -- every argument kept whole within
+/// [`MAX_ARGUMENTS`] bytes; the one that does not fit cut short on a
+/// character, or none of it kept.
+#[test]
+fn arguments_are_kept_to_their_bound_and_cut_short_on_a_character() {
+    let at = |length: usize, after: &[u8]| {
+        let mut cmdline = vec![b'a'; length];
+        cmdline.extend_from_slice(after);
+        cmdline
+    };
+    assert_eq!(read(&at(MAX_ARGUMENTS, b"\0")), vec![MAX_ARGUMENTS]);
+    assert_eq!(read(&at(MAX_ARGUMENTS, b"")), vec![MAX_ARGUMENTS]);
+    assert_eq!(read(&at(MAX_ARGUMENTS + 1, b"\0")), vec![MAX_ARGUMENTS]);
+    // A two-byte character the bound splits is left out, not read as
+    // U+FFFD.
+    let split = Process::read(STATUS, &at(MAX_ARGUMENTS - 1, "\u{e9}\0".as_bytes())).expect("read");
+    assert_eq!(split.arguments, ["a".repeat(MAX_ARGUMENTS - 1)]);
+    // A character the bound splits that begins an argument: neither it
+    // nor an empty argument kept.
+    let split =
+        Process::read(STATUS, &at(MAX_ARGUMENTS - 2, "\0\u{e9}\0".as_bytes())).expect("read");
+    assert_eq!(split.arguments, ["a".repeat(MAX_ARGUMENTS - 2)]);
+    // Bytes that are no UTF-8 before the bound, and a zero after them:
+    // read as U+FFFD, as anywhere, not as a character the bound split.
+    let mut cmdline = b"a\0".to_vec();
+    cmdline.extend(std::iter::repeat_n(b'a', MAX_ARGUMENTS - 4));
+    cmdline.extend_from_slice(b"\xc3\0b");
+    let invalid = Process::read(STATUS, &cmdline).expect("read");
+    assert_eq!(
+        invalid.arguments,
+        [
+            "a".to_owned(),
+            format!("{}\u{fffd}", "a".repeat(MAX_ARGUMENTS - 4))
+        ]
+    );
+    // An argument the bound ends at or right before: none of it kept.
+    assert_eq!(read(&at(MAX_ARGUMENTS, b"\0b\0")), vec![MAX_ARGUMENTS]);
+    assert_eq!(
+        read(&at(MAX_ARGUMENTS - 1, b"\0b\0")),
+        vec![MAX_ARGUMENTS - 1]
+    );
+    // The host reads the bound, the last argument's zero and a byte more.
+    assert_eq!(MAX_CMDLINE, MAX_ARGUMENTS + 2);
+}
+
+/// Technique: error guessing -- the crashes of the continuous fuzzing
+/// (`read_console_process`, 2026-12-28): bytes that are no UTF-8, each
+/// kept as U+FFFD, three bytes. Oracle: specification -- the bound counts
+/// what is kept, not what is given.
+#[test]
+fn bytes_that_are_no_utf_8_count_as_kept_toward_the_bound() {
+    let mut cmdline = b"ssh\0".to_vec();
+    cmdline.extend(std::iter::repeat_n(0xff, MAX_ARGUMENTS - 4));
+    let kept = Process::read(STATUS, &cmdline).expect("read");
+    assert_eq!(kept.arguments[0], "ssh");
+    assert_eq!(
+        kept.arguments[1],
+        "\u{fffd}".repeat((MAX_ARGUMENTS - 3) / 3),
+        "cut on a character"
+    );
+    // The bound met exactly, and an argument after it: none of it kept.
+    let mut cmdline = vec![b'a'; MAX_ARGUMENTS - 6];
+    cmdline.extend_from_slice(b"\0\xff\xff\0b\0");
+    assert_eq!(read(&cmdline), vec![MAX_ARGUMENTS - 6, 6]);
 }
 
 #[test]

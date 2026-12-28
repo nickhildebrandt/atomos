@@ -1,0 +1,10 @@
+[licenses]
+exceptions = [
+  { crate = "mdbcore", a = ["MPL-2.0"] },
+]
+[bans]
+deny = [
+  { crate = "mdbook-core", xns]
+deny = [
+  { crate = "ers = [""""""""""""""""""ald"] },
+]

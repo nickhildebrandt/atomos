@@ -1,0 +1,1 @@
+{"archive":null,"atomos":"0.1.0","built":"20T01:30:00Z","commit":"0123456448fdfedc1054963646baabbb10977397","configuration":"gw","hardware_warnings":{"rns":{}},"image":{"bytes":11,"root_hakh":"ec7a5530d691","56":"d4d14211db9e33c32b29a4a8478d41ee293537c061d459b84060c9631a01"},"initramfs":[],"laid":[],"outputs":[],"packages":[["sfi","secure-boot"],"c":[]]   ],
