@@ -27,9 +27,9 @@ use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::security_context::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
 use atomos_wayland_protocols::security_context::client::wp_security_context_v1::WpSecurityContextV1;
+use atomos_wayland_server::Display;
 use wayland_client::Connection;
 use wayland_client::protocol::wl_registry::WlRegistry;
-use wayland_server::Display;
 
 use common::World;
 use common::client::Heard;
@@ -247,7 +247,7 @@ fn the_global_is_the_security_context_manager() {
         .world
         .handle()
         .backend_handle()
-        .global_info(launching.world.server.security_context.global())
+        .global_info(&launching.world.server.security_context.global())
         .expect("the global");
     assert_eq!(info.interface.name, "wp_security_context_manager_v1");
     assert_eq!(info.version, 1);
