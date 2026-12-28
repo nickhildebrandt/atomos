@@ -12,7 +12,9 @@ use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{self, Services};
+use atomos_desktop_vocabulary::acts;
 use atomos_sound_recorder::application;
+use atomos_sound_recorder::keys;
 use atomos_sound_recorder::messages::{self, translated};
 use atomos_sound_recorder::places::Places;
 use atomos_sound_recorder::row::Row;
@@ -415,7 +417,7 @@ fn undone() {
     act(&row, "recording.delete", None);
     assert_eq!(names(&window), ["Interview", "Recording 1"]);
     assert!(window.player().recording().is_none(), "its playback stops");
-    toasted(&window, "\"Lecture\" deleted");
+    toasted(&window, "\u{201c}Lecture\u{201d} moved to trash");
     act(&window, "win.undo", Some(&0_u64.to_variant()));
     assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
     assert!(file(&places(root.path()), "Lecture").exists());
@@ -476,7 +478,7 @@ fn carried_out(window: &Window, row: &Row, places: &Places) {
     until("the cache is written", || places.cache_of(&name).exists());
     act(row, "recording.delete", None);
     let toasts = window.toasts();
-    toasted(window, "deleted");
+    toasted(window, "moved to trash");
     // The overlay dismisses its toasts as it goes.
     window.set_content(None::<&gtk::Widget>);
     drop(toasts);
@@ -536,11 +538,27 @@ fn closed_with_deletions() {
     });
 }
 
-/// Export copies the recording over what the person chose, with the
+/// Save As copies the recording over what the person chose, with the
 /// extension of its format; a dismissed dialog copies nothing; a copy that
-/// fails is said.
+/// fails is said. Its button, its menu's entry, its dialog and its
+/// shortcut say the catalogue's word (R23.6).
 fn exported() {
     let (_root, window, row) = opened("Lecture");
+    let button = super::descendants(row.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.action_name().as_deref() == Some("recording.export"))
+        .unwrap_or_else(|| panic!("no Save As button"));
+    assert_eq!(
+        button.tooltip_text().as_deref(),
+        Some(acts::SAVE_AS.name.identifier)
+    );
+    let shortcut = keys::TABLE
+        .iter()
+        .find(|shortcut| shortcut.action == Some("recording.export"))
+        .unwrap_or_else(|| panic!("no Save As row"));
+    assert_eq!(shortcut.title.message(), acts::SAVE_AS.name);
+    assert_eq!(shortcut.keys, acts::SAVE_AS.keys);
     act(&row, "recording.export", None);
     // The file dialog, GTK's own without a portal: dismissed, it exports
     // nothing.
@@ -549,7 +567,7 @@ fn exported() {
         .filter_map(|toplevel| toplevel.downcast::<gtk::Window>().ok())
         .find(|toplevel| toplevel.transient_for().as_ref() == Some(window.upcast_ref()))
         .unwrap_or_else(|| panic!("no file dialog"));
-    assert_eq!(dialog.title().as_deref(), Some("Export Recording"));
+    assert_eq!(dialog.title().as_deref(), Some("Save As"));
     dialog.close();
     drained();
     let destination = scratch("exported-");

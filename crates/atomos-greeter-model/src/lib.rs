@@ -11,7 +11,7 @@
 //! - [`reply`]: the daemon's calls, and each reply read for the call it
 //!   answers -- bounded, and refused whole where it is not the interface's;
 //! - [`conversation`]: the login screen as one state machine -- the list,
-//!   "Not listed?", a person's authentication as GDM's prompt leads it,
+//!   "Not Listed?", a person's authentication as GDM's prompt leads it,
 //!   each failure, the wait after failures counted down, the session
 //!   started -- and the screen each state shows, the entry empty on every
 //!   change of it;

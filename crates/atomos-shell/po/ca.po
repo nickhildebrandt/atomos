@@ -48,9 +48,6 @@ msgstr "Resultats de la cerca de les aplicacions"
 msgid "No results"
 msgstr "No s'ha trobat cap resultat"
 
-msgid "Dash"
-msgstr "Quadre d'aplicacions"
-
 msgid "Top Bar"
 msgstr "Barra superior"
 
@@ -76,18 +73,6 @@ msgstr "Menú d'apagada"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Apagada"
-
-msgid "Suspend"
-msgstr "Suspèn"
-
-msgid "Restart…"
-msgstr "Reinicia…"
-
-msgid "Power Off…"
-msgstr "Apaga…"
-
-msgid "Log Out…"
-msgstr "Tanca la sessió…"
 
 msgid "Volume"
 msgstr "Volum"
@@ -294,6 +279,9 @@ msgstr "No s'ha pogut iniciar «%s»"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» no està responent"
@@ -304,7 +292,8 @@ msgstr "Silencia"
 msgid "Unmute"
 msgstr "Deixa de silenciar"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Suspèn"
+
+msgid "_Restart"
+msgstr "Reinicia"
+
+msgid "_Power Off"
+msgstr "Apaga"
+
+msgid "_Log Out"
+msgstr "Tanca la sessió"

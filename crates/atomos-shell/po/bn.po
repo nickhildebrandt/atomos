@@ -43,9 +43,6 @@ msgstr ""
 msgid "No results"
 msgstr ""
 
-msgid "Dash"
-msgstr "ড্যাশ"
-
 msgid "Top Bar"
 msgstr "শীর্ষ বার"
 
@@ -70,18 +67,6 @@ msgstr "পাওয়ার অফ মেন্যু"
 msgctxt "title"
 msgid "Power Off"
 msgstr "পাওয়ার বন্ধ করুন"
-
-msgid "Suspend"
-msgstr "সাসপেন্ড"
-
-msgid "Restart…"
-msgstr "রিস্টার্ট..."
-
-msgid "Power Off…"
-msgstr "পাওয়ার অফ..."
-
-msgid "Log Out…"
-msgstr "লগআউট..."
 
 msgid "Volume"
 msgstr "ভলিউম"
@@ -286,6 +271,9 @@ msgstr ""
 msgid "%d%%"
 msgstr ""
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr ""
@@ -296,7 +284,8 @@ msgstr "নীরব করুন"
 msgid "Unmute"
 msgstr "সরব করুন"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -306,3 +295,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "সাসপেন্ড"
+
+msgid "_Restart"
+msgstr "রিস্টার্ট"
+
+msgid "_Power Off"
+msgstr "পাওয়ার অফ"
+
+msgid "_Log Out"
+msgstr "লগআউট"

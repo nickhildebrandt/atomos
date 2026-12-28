@@ -48,9 +48,6 @@ msgstr "ผลการค้นหาจากแอป"
 msgid "No results"
 msgstr "ไม่พบผลลัพธ์"
 
-msgid "Dash"
-msgstr "แดช"
-
 msgid "Top Bar"
 msgstr "แถบด้านบน"
 
@@ -76,18 +73,6 @@ msgstr "เมนูปิดเครื่อง"
 msgctxt "title"
 msgid "Power Off"
 msgstr "ปิดเครื่อง"
-
-msgid "Suspend"
-msgstr "พักเครื่อง"
-
-msgid "Restart…"
-msgstr "รีสตาร์ท…"
-
-msgid "Power Off…"
-msgstr "ปิดเครื่อง…"
-
-msgid "Log Out…"
-msgstr "ออกจากระบบ…"
 
 msgid "Volume"
 msgstr "ความดังเสียง"
@@ -294,6 +279,9 @@ msgstr "เรียกใช้งาน “%s” ไม่สำเร็จ"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” ไม่ตอบสนอง"
@@ -304,7 +292,8 @@ msgstr "เงียบ"
 msgid "Unmute"
 msgstr "เลิกเงียบ"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "พักเครื่อง"
+
+msgid "_Restart"
+msgstr "รีสตาร์ท"
+
+msgid "_Power Off"
+msgstr "ปิดเครื่อง"
+
+msgid "_Log Out"
+msgstr "ออกจากระบบ"

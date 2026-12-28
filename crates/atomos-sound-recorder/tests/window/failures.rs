@@ -274,7 +274,7 @@ fn undone_kept() {
     three(&places);
     let window = window(&places);
     act(&row(&window, "Lecture"), "recording.delete", None);
-    toasted(&window, "deleted");
+    toasted(&window, "moved to trash");
     super::descendants(window.toasts().upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Button>().ok())

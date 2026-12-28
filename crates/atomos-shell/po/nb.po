@@ -48,9 +48,6 @@ msgstr "Søkeresultater fra appene"
 msgid "No results"
 msgstr "Ingen treff"
 
-msgid "Dash"
-msgstr "Hylle"
-
 msgid "Top Bar"
 msgstr "Topplinje"
 
@@ -76,18 +73,6 @@ msgstr "Meny for å slå av"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Slå av"
-
-msgid "Suspend"
-msgstr "Hvilemodus"
-
-msgid "Restart…"
-msgstr "Start på nytt…"
-
-msgid "Power Off…"
-msgstr "Slå av…"
-
-msgid "Log Out…"
-msgstr "Logg ut…"
 
 msgid "Volume"
 msgstr "Volum"
@@ -294,6 +279,9 @@ msgstr "Kunne ikke åpne «%s»"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» svarer ikke"
@@ -304,7 +292,8 @@ msgstr "Demp"
 msgid "Unmute"
 msgstr "Opphev demping"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "Hvilemodus"
+
+msgid "_Restart"
+msgstr "Start på nytt"
+
+msgid "_Power Off"
+msgstr "Slå av"
+
+msgid "_Log Out"
+msgstr "Logg ut"

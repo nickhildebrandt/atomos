@@ -48,9 +48,6 @@ msgstr "프로그램 검색 결과"
 msgid "No results"
 msgstr "결과가 없습니다"
 
-msgid "Dash"
-msgstr "대시보드"
-
 msgid "Top Bar"
 msgstr "맨 위 표시줄"
 
@@ -76,18 +73,6 @@ msgstr "컴퓨터 끄기 메뉴"
 msgctxt "title"
 msgid "Power Off"
 msgstr "컴퓨터 끄기"
-
-msgid "Suspend"
-msgstr "절전"
-
-msgid "Restart…"
-msgstr "다시 시작…"
-
-msgid "Power Off…"
-msgstr "컴퓨터 끄기…"
-
-msgid "Log Out…"
-msgstr "로그아웃…"
 
 msgid "Volume"
 msgstr "볼륨"
@@ -294,6 +279,9 @@ msgstr "“%s” 실행에 실패했습니다"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” 앱이 응답하지 않습니다"
@@ -304,7 +292,8 @@ msgstr "음 소거"
 msgid "Unmute"
 msgstr "음 소거 해제"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "절전"
+
+msgid "_Restart"
+msgstr "다시 시작"
+
+msgid "_Power Off"
+msgstr "컴퓨터 끄기"
+
+msgid "_Log Out"
+msgstr "로그아웃"

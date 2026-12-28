@@ -138,7 +138,7 @@ msgid "_Properties"
 msgstr ""
 
 msgid "_Memory Maps"
-msgstr ""
+msgstr "Memory Maps"
 
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
@@ -655,11 +655,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Processes"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
-msgstr "Search"
+msgstr "Kiri"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Refresh"
 
@@ -667,7 +667,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr ""
 

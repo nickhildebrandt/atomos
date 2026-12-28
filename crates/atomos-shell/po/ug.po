@@ -46,9 +46,6 @@ msgstr ""
 msgid "No results"
 msgstr "نەتىجە يوق"
 
-msgid "Dash"
-msgstr "سىزىقچە"
-
 msgid "Top Bar"
 msgstr "چوققا بالداق"
 
@@ -73,18 +70,6 @@ msgstr "توكنى ئۈز توپچە"
 msgctxt "title"
 msgid "Power Off"
 msgstr "توكنى ئۈز"
-
-msgid "Suspend"
-msgstr "توڭلات"
-
-msgid "Restart…"
-msgstr "قايتا قوزغات..."
-
-msgid "Power Off…"
-msgstr "توكنى ئۈز…"
-
-msgid "Log Out…"
-msgstr "تىزىمدىن چىق..."
 
 msgid "Volume"
 msgstr "ئاۋاز مىقدارى"
@@ -289,6 +274,9 @@ msgstr "«%s» نى قوزغىتالمىدى"
 msgid "%d%%"
 msgstr ""
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» دا ئىنكاس يوق"
@@ -299,7 +287,8 @@ msgstr "ئۈنسىز"
 msgid "Unmute"
 msgstr "ئاۋازلىق"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -309,3 +298,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "توڭلات"
+
+msgid "_Restart"
+msgstr "قايتا قوزغات"
+
+msgid "_Power Off"
+msgstr "توكنى ئۈز"
+
+msgid "_Log Out"
+msgstr "تىزىمدىن چىق"

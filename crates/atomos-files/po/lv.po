@@ -50,10 +50,10 @@ msgid "_Redo"
 msgstr "_Atatsaukt"
 
 msgid "_View Options"
-msgstr ""
+msgstr "Skata opcijas"
 
 msgid "_List View"
-msgstr ""
+msgstr "Saraksta skats"
 
 msgid "_Grid View"
 msgstr ""
@@ -312,7 +312,7 @@ msgstr[1] ""
 msgstr[2] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "Atpakaļ"
 
 msgid "Search"
 msgstr "Meklēt"
@@ -499,8 +499,8 @@ msgstr[0] "Neatgriezeniski dzēst %'d atlasīto vienumu?"
 msgstr[1] "Neatgriezeniski dzēst %'d atlasītos vienumus?"
 msgstr[2] "Neatgriezeniski dzēst %'d atlasītos vienumus?"
 
-msgid "Permanently deleted items can not be restored"
-msgstr "Neatgriezeniski dzēstos vienumus nevar atjaunot"
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "_Delete"
 msgstr "_Dzēst"
@@ -511,8 +511,8 @@ msgstr "At_celt"
 msgid "Empty Trash?"
 msgstr "Iztukšot miskasti?"
 
-msgid "All items in the Trash will be permanently deleted"
-msgstr "Viss miskastes saturs tiks neatgriezeniski dzēsts"
+msgid "All items in the Trash will be permanently deleted."
+msgstr ""
 
 msgid "Emptying Trash"
 msgstr "Iztukšo miskasti"
@@ -641,13 +641,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Meklēt"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
 msgstr ""
 
@@ -655,79 +655,79 @@ msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Jauna mape"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "Atsaukt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "Saraksta skats"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Atpakaļ"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Uz priekšu"
+
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Mājas"
 
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
-
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -739,13 +739,13 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Meklēt"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
-msgstr ""
+msgstr "Jauns logs"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Tab"
@@ -755,7 +755,7 @@ msgctxt "shortcuts dialog"
 msgid "Open in New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr ""
 
@@ -763,16 +763,16 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"

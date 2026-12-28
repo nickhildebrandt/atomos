@@ -660,11 +660,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "プロセス"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "検索"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "更新"
 
@@ -672,7 +672,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "依存関係"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "プロパティ"
 

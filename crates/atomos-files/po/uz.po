@@ -50,10 +50,10 @@ msgid "_Redo"
 msgstr "_Qayta qiling"
 
 msgid "_View Options"
-msgstr ""
+msgstr "Ko‘rish parametrlari"
 
 msgid "_List View"
-msgstr ""
+msgstr "Roʻyxat koʻrinishi"
 
 msgid "_Grid View"
 msgstr ""
@@ -304,7 +304,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "Orqaga"
 
 msgid "Search"
 msgstr "Qidirish"
@@ -484,8 +484,8 @@ msgid_plural "Permanently Delete %'d Selected Items?"
 msgstr[0] "%'d tanlangan element butunlay o'chirilsinmi?"
 msgstr[1] "%'d tanlangan element butunlay o'chirilsinmi?"
 
-msgid "Permanently deleted items can not be restored"
-msgstr "Doimiy o'chirilgan narsalarni qayta tiklab bo'lmaydi"
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "_Delete"
 msgstr "_Oʻchirish"
@@ -496,8 +496,8 @@ msgstr "_Bekor qilish"
 msgid "Empty Trash?"
 msgstr "Chiqindi bo'shatilsinmi?"
 
-msgid "All items in the Trash will be permanently deleted"
-msgstr "Chiqindidagi barcha elementlar butunlay oʻchirib tashlanadi"
+msgid "All items in the Trash will be permanently deleted."
+msgstr ""
 
 msgid "Emptying Trash"
 msgstr "Chiqindi tozalanmoqda"
@@ -620,13 +620,13 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Qidirish"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
 msgstr ""
 
@@ -634,79 +634,79 @@ msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Yangi jild"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "Oldingi buyruqni bekor qilish"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "Roʻyxat koʻrinishi"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Orqaga"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Oldinga oʼtish"
+
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Uy"
 
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
-
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -718,13 +718,13 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Qidirish"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
-msgstr ""
+msgstr "Yangi oyna"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Tab"
@@ -734,7 +734,7 @@ msgctxt "shortcuts dialog"
 msgid "Open in New Window"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr ""
 
@@ -742,16 +742,16 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"

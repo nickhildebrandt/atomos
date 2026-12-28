@@ -21,7 +21,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Ending, Inhibition};
 use atomos_shell::quick_settings::QuickSettings;
 use atomos_shell::quick_settings_menu::{KEEP_AWAKE, QuickSettingsMenu};
-use atomos_shell::{application, messages, resources};
+use atomos_shell::{application, resources};
 use atomos_shell_model::quick_settings::Item;
 
 use crate::panel::panel;
@@ -61,7 +61,7 @@ pub(crate) fn keep_awake_tests() -> Vec<Test> {
 fn kept_awake() -> Inhibition {
     Inhibition {
         application: application::IDENTIFIER.word().to_owned(),
-        why: messages::text(&messages::KEPT_AWAKE),
+        why: "Keep awake turned on in the System menu".to_owned(),
         flags: Reason::KeptAwake.flags().bits(),
     }
 }

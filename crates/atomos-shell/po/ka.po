@@ -48,9 +48,6 @@ msgstr "აპების ძებნის შედეგები"
 msgid "No results"
 msgstr "შედეგების გარეშე"
 
-msgid "Dash"
-msgstr "პანელი"
-
 msgid "Top Bar"
 msgstr "ზედა ზოლი"
 
@@ -76,18 +73,6 @@ msgstr "გამორთვის მენიუ"
 msgctxt "title"
 msgid "Power Off"
 msgstr "გამორთვა"
-
-msgid "Suspend"
-msgstr "ძილი"
-
-msgid "Restart…"
-msgstr "გადატვირთვა…"
-
-msgid "Power Off…"
-msgstr "გამორთვა…"
-
-msgid "Log Out…"
-msgstr "გასვლა…"
 
 msgid "Volume"
 msgstr "ტომი"
@@ -294,6 +279,9 @@ msgstr "%s-ის გაშვების შეცდომა"
 msgid "%d%%"
 msgstr "%d%%"
 
+msgid "Dock"
+msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "\"%s\" არ პასუხობს"
@@ -304,7 +292,8 @@ msgstr "დადუმება"
 msgid "Unmute"
 msgstr "დადუმების გამორთვა"
 
-msgid "Keep awake turned on in the quick settings"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
 msgstr ""
 
 msgctxt "Why an action of the power menu cannot be taken"
@@ -314,3 +303,15 @@ msgstr ""
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr ""
+
+msgid "_Suspend"
+msgstr "ძილი"
+
+msgid "_Restart"
+msgstr "გადატვირთვა"
+
+msgid "_Power Off"
+msgstr "გამორთვა"
+
+msgid "_Log Out"
+msgstr "გასვლა"

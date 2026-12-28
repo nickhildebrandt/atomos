@@ -6,7 +6,8 @@
 //! it, then its controls, then a small round delete button, all in the
 //! same places; a list with no item is the kit's empty state; a face
 //! selects several items at once, GNOME's selection mode, and deletes them
-//! together; and whatever is deleted comes back by the toast's Undo.
+//! together; and whatever is deleted comes back by the toast's Undo, as a
+//! stopwatch reset does with its laps (Escape never destroys, R23.9).
 //!
 //! Each face's selection is a [`Selection`](crate::selection::Selection)
 //! of its own; what is selected, taken out and put back is found here, by
@@ -14,7 +15,7 @@
 
 use adw::prelude::*;
 use atomos_clocks_model::text::Text;
-use atomos_desktop_kit::label;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_gettext::Message;
 
 use crate::messages;
@@ -69,6 +70,20 @@ pub fn offer_undo(
     undo: impl Fn() + 'static,
     gone: impl Fn() + 'static,
 ) -> Option<adw::Toast> {
+    offer_undo_titled(widget, &counted(message, count), messages::UNDO, undo, gone)
+}
+
+/// Says `title` in a toast of the window's, with `button` -- Undo, or
+/// Undo with the act it undoes -- which calls `undo`; `gone` is called
+/// once the toast went without it. The toast; none where `widget` is in no
+/// window's toast overlay, where `gone` is called at once.
+pub fn offer_undo_titled(
+    widget: &impl IsA<gtk::Widget>,
+    title: &str,
+    button: Label,
+    undo: impl Fn() + 'static,
+    gone: impl Fn() + 'static,
+) -> Option<adw::Toast> {
     let Some(overlay) = widget
         .ancestor(adw::ToastOverlay::static_type())
         .and_downcast::<adw::ToastOverlay>()
@@ -76,9 +91,8 @@ pub fn offer_undo(
         gone();
         return None;
     };
-    let title = counted(message, count);
     let toast = adw::Toast::builder().title(title).build();
-    label::set_toast_button(&toast, messages::UNDO, messages::translated);
+    label::set_toast_button(&toast, button, messages::translated);
     let undone = std::rc::Rc::new(std::cell::Cell::new(false));
     toast.connect_button_clicked(glib::clone!(
         #[strong]

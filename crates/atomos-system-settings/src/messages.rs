@@ -13,6 +13,7 @@
 
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::acts;
 use atomos_gettext::Message;
 use atomos_system_settings_model::{datetime, power, sound};
 
@@ -50,13 +51,12 @@ pub const REFUSED: Message = Message::new("The setting could not be changed");
 pub const SECTION_PANELS: Message = Message::in_context(SHORTCUTS, "Panels");
 /// The shortcuts dialog's search section.
 pub const SECTION_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
-/// Search: as a shortcut's name, the search section's message
-/// ([`SECTION_SEARCH`]), one message as upstream's template has it.
-pub const SHORTCUT_SEARCH: Label = Label::of(SECTION_SEARCH);
+/// Search.
+pub const SHORTCUT_SEARCH: Label = Label::name_of(acts::SEARCH);
 /// Back.
-pub const SHORTCUT_BACK: Label = Label::in_context(SHORTCUTS, "Go back to previous panel");
+pub const SHORTCUT_BACK: Label = Label::name_of(acts::BACK);
 /// Cancel a search.
-pub const SHORTCUT_CANCEL_SEARCH: Label = Label::in_context(SHORTCUTS, "Cancel search");
+pub const SHORTCUT_CANCEL_SEARCH: Label = Label::in_context(SHORTCUTS, "Cancel Search");
 
 /// Every label of the program's own -- a button's, a dialog's response,
 /// a menu's entry, a toast's or a banner's button -- marked so in its
