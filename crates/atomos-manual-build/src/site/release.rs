@@ -269,28 +269,9 @@ pub(super) fn release(directory: &Path) -> Result<Release, Error> {
     })
 }
 
-/// `size` bytes as a page says it: in kilobytes and megabytes of a
-/// thousand, one decimal where it is under ten.
-pub(super) fn sized(size: u64) -> String {
-    let units = [(1_000_000_000, "GB"), (1_000_000, "MB"), (1_000, "kB")];
-    for (unit, name) in units {
-        if size >= unit {
-            // A file's size is far below 2^53, where an f64 is exact.
-            #[expect(clippy::cast_precision_loss, reason = "a size shown to one decimal")]
-            let value = size as f64 / unit as f64;
-            return if value < 10.0 {
-                format!("{value:.1} {name}")
-            } else {
-                format!("{value:.0} {name}")
-            };
-        }
-    }
-    format!("{size} bytes")
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::{HALVES, RELEASES, fingerprint, halves, packaged, release, sized};
+    use super::{HALVES, RELEASES, fingerprint, halves, packaged, release};
     use crate::site::Error;
 
     /// The release key's public halves and the page that publishes their
@@ -574,20 +555,6 @@ pub(crate) mod tests {
             ("atomos_1.0.0-1_arm64.deb", "1.0.0"),
         ] {
             assert!(!packaged(name, version), "{name}");
-        }
-    }
-
-    #[test]
-    fn a_size_is_said_in_units_of_a_thousand() {
-        for (size, said) in [
-            (999, "999 bytes"),
-            (1_000, "1.0 kB"),
-            (12_345, "12 kB"),
-            (9_960_000, "10.0 MB"),
-            (52_400_000, "52 MB"),
-            (3_000_000_000, "3.0 GB"),
-        ] {
-            assert_eq!(sized(size), said);
         }
     }
 }

@@ -7,12 +7,14 @@
 //! for their service, and a service that is not there, or that its socket
 //! starts for the page's call.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_desktop_testkit::translations;
 use atomos_journal::Priority;
 use atomos_system_settings::page::Page;
 use atomos_system_settings::sources::Sources;
@@ -34,6 +36,10 @@ use super::{
 pub(crate) fn pages_tests() -> Vec<Test> {
     vec![
         Test::new("the_power_page_shows_the_battery_and_the_modes", power),
+        Test::new(
+            "the_battery_is_written_as_the_top_bar_writes_it",
+            battery_written,
+        ),
         Test::new("a_chosen_power_mode_is_asked_of_the_service", power_chosen),
         Test::new("a_refused_power_mode_is_said_in_a_toast", power_refused),
         Test::new(
@@ -163,7 +169,7 @@ fn power() {
     for words in [
         "Battery",
         "Discharging",
-        "57 %",
+        "57%",
         "Power Mode",
         "Performance",
         "Balanced",
@@ -190,6 +196,44 @@ fn power() {
     assert_eq!(told.get(), 0);
     window.disconnect(handler);
     window.destroy();
+}
+
+/// The battery's level is written by the one writer of a share (§5d rule
+/// 54), as the shell's top bar writes the same battery: "57%" in English
+/// and "57 %" with a no-break space in German, its catalogue's percent
+/// pattern.
+fn battery_written() {
+    Buses::get();
+    let service = power_service("balanced", false);
+    let level = |window: &Window| {
+        let page = fed(window, Panel::Power);
+        texts(&page)
+            .into_iter()
+            .find(|text| text.starts_with("57"))
+            .unwrap_or_else(|| panic!("no level in {:?}", texts(&page)))
+    };
+    let shown = || {
+        let (_directory, fed_by) = sources(Some(&service), None);
+        let window = window_on(fed_by);
+        let written = level(&window);
+        window.destroy();
+        written
+    };
+    assert_eq!(shown(), "57%");
+    let compiled = translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        atomos_system_settings::messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    atomos_system_settings::application::PROGRAM.translate_from(compiled.path());
+    let german = std::panic::catch_unwind(std::panic::AssertUnwindSafe(shown));
+    atomos_system_settings::application::PROGRAM
+        .translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+    match german {
+        Ok(german) => assert_eq!(german, "57\u{a0}%"),
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
 }
 
 /// A mode a person chooses is asked of the service, and nothing is asked

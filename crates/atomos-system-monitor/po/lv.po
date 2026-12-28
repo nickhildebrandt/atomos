@@ -46,21 +46,6 @@ msgstr "Atja_unošanas intervāls sekundēs"
 msgid "_Chart Data Points"
 msgstr "_Grafika datu punkti"
 
-msgid "Memory and Swap"
-msgstr "Atmiņa un maiņvieta"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Rādīt atmiņu un maiņvietu IEC vienībās"
-
-msgid "Network"
-msgstr "Tīkls"
-
-msgid "_Show Network Speed in Bits"
-msgstr "Rādīt tīkla ātrumu bito_s"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Rādīt _tīkla kopsavilkums bitos"
-
 msgid "Processes"
 msgstr "Procesi"
 
@@ -72,9 +57,6 @@ msgstr "Parādīt brīdinājumu pirms beigt vai _piespiedu kārtā apturēt proc
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Dalīt CPU izmantojumu ar CPU skaitu"
-
-msgid "Show Memory in IEC"
-msgstr "Rādīt atmiņu IEC vienībās"
 
 msgid "File Systems"
 msgstr "Datņu sistēmas"
@@ -167,8 +149,14 @@ msgstr "B_eigt procesu"
 msgid "More Actions"
 msgstr "Vairāk darbību"
 
+msgid "Memory and Swap"
+msgstr "Atmiņa un maiņvieta"
+
 msgid "Swap"
 msgstr "Maiņvieta"
+
+msgid "Network"
+msgstr "Tīkls"
 
 msgid "Receiving"
 msgstr "Saņem"
@@ -665,10 +653,6 @@ msgstr "Objekts"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Kešs %s"
@@ -677,9 +661,9 @@ msgid "not available"
 msgstr "nav pieejams"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%1$s (%2$s%%) no %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr "%1$s (%2$s) no %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -849,13 +833,6 @@ msgstr "Solaris režīms CPU noslogojumam"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Ja PATIESS, sistēmas pārraugs darbojas “Solaris režīmā”, kur uzdevuma CPU slodze tiek dalīta ar kopējo CPU skaitu. Pretējā gadījumā darbojas “Irix režīmā”."
 
-msgid "Show memory in IEC"
-msgstr "Rādīt atmiņu IEC vienībās"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Vai procesu atmiņa tiek rakstīta binārās vienībās (KiB, MiB, GiB), nevis decimālās (kB, MB, GB)."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Aktivēt/deaktivēt gludeno atjaunināšanu"
 
@@ -916,33 +893,12 @@ msgstr "Rādīt CPU diagrammu kā grēdotu laukuma diagrammu"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Ja patiess, sistēmas pārraugs rādīs CPU diagrammu kā grēdota laukuma diagrammu, nevis kā līniju diagrammu."
 
-msgid "Show memory and swap in IEC"
-msgstr "Rādīt atmiņu un maiņvietu IEC vienībās"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Vai lapa “Resursi” raksta atmiņu un maiņvietu binārās vienībās (KiB, MiB, GiB), nevis decimālās (kB, MB, GB)."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Rādīt atmiņu logaritmiskā skalā"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "Vai atmiņas un maiņvietas grafiks tiek zīmēts logaritmiskā skalā, lai neliels lietojums būtu redzams blakus lielam kopapjomam."
-
-msgid "Show network traffic in bits"
-msgstr "Rādīt tīkla plūsmu bitos"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "Vai tīkla ātrumi tiek rakstīti bitos sekundē, nevis baitos."
-
-msgid "Show network totals in bits"
-msgstr "Rādīt tīkla kopsummas bitos"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "Vai tīklā saņemto un nosūtīto datu kopsummas tiek rakstītas bitos, nevis baitos."
 
 msgid "CPU colors"
 msgstr "CPU krāsas"

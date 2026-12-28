@@ -45,21 +45,6 @@ msgstr "Διάστημα ανανέ_ωσης σε δευτερόλεπτα"
 msgid "_Chart Data Points"
 msgstr "Σημεία δεδομένων _γραφήματος"
 
-msgid "Memory and Swap"
-msgstr "Μνήμη και Swap"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Εμφάνιση μνήμης και swap σε IEC"
-
-msgid "Network"
-msgstr "Δίκτυο"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Εμφάνιση ταχύτητας δικτύου σε bits"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Εμφάνιση των συνόλων του δικτύου σε bits"
-
 msgid "Processes"
 msgstr "Διεργασίες"
 
@@ -71,9 +56,6 @@ msgstr "Προειδοποίηση πριν τον τερματισμό ή _εξ
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Διαίρεση χρήσης CPU με τον αριθμό CPU"
-
-msgid "Show Memory in IEC"
-msgstr "Εμφάνιση μνήμης σε IEC"
 
 msgid "File Systems"
 msgstr "Συστήματα αρχείων"
@@ -165,8 +147,14 @@ msgstr "_Τερματισμός διεργασίας"
 msgid "More Actions"
 msgstr "Περισσότερες ενέργειες"
 
+msgid "Memory and Swap"
+msgstr "Μνήμη και Swap"
+
 msgid "Swap"
 msgstr "Swap"
+
+msgid "Network"
+msgstr "Δίκτυο"
 
 msgid "Receiving"
 msgstr "Λήψη"
@@ -656,10 +644,6 @@ msgstr "Αντικείμενο"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Λανθάνουσα μνήμη %s"
@@ -668,9 +652,9 @@ msgid "not available"
 msgstr "μη διαθέσιμη"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%1$s (%2$s%%) από %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr "%1$s (%2$s) από %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -825,13 +809,6 @@ msgstr "Λειτουργία Solaris για το ποσοστό της CPU"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Αν αληθές, τότε η παρακολούθηση συστήματος λειτουργεί σε «κατάσταση Solaris» όπου μια εργασία διαιρείται από τον συνολικό αριθμό των επεξεργαστών του συστήματος. Διαφορετικά, λειτουργεί σε «κατάσταση Irix»."
 
-msgid "Show memory in IEC"
-msgstr "Εμφάνιση μνήμης σε IEC"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Αν η μνήμη των διεργασιών εμφανίζεται σε δυαδικές μονάδες (KiB, MiB, GiB) αντί για δεκαδικές (kB, MB, GB)."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Ενεργοποίηση/Απενεργοποίηση ομαλής ανανέωσης"
 
@@ -892,33 +869,12 @@ msgstr "Εμφάνιση γραφήματος CPU ως γραφήματος στ
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Αν αληθές, η παρακολούθηση του συστήματος εμφανίζει το γράφημα CPU ως γράφημα στοιβαγμένης επιφάνειας αντί για γραμμικό γράφημα."
 
-msgid "Show memory and swap in IEC"
-msgstr "Εμφάνιση μνήμης και swap σε IEC"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Αν η σελίδα Πόροι εμφανίζει τη μνήμη και το swap σε δυαδικές μονάδες (KiB, MiB, GiB) αντί για δεκαδικές (kB, MB, GB)."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Εμφάνιση μνήμης σε λογαριθμική κλίμακα"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "Αν το γράφημα μνήμης και swap σχεδιάζεται σε λογαριθμική κλίμακα, ώστε μια μικρή χρήση να φαίνεται δίπλα σε ένα μεγάλο σύνολο."
-
-msgid "Show network traffic in bits"
-msgstr "Εμφάνιση της κίνησης του δικτύου σε bits"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "Αν οι ταχύτητες του δικτύου εμφανίζονται σε bits ανά δευτερόλεπτο αντί για bytes."
-
-msgid "Show network totals in bits"
-msgstr "Εμφάνιση των συνόλων του δικτύου σε bits"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "Αν τα σύνολα λήψης και αποστολής του δικτύου εμφανίζονται σε bits αντί για bytes."
 
 msgid "CPU colors"
 msgstr "Χρώματα CPU"

@@ -65,19 +65,19 @@ Dialog AtomosSystemMonitorProcessListing [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "0000555555564000" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "64.0\u{a0}KiB" [named]
+                      Label GtkLabel "64\u{a0}KiB" [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "r-xp" [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "0000000000000000" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "8.0\u{a0}KiB" [named]
+                      Label GtkLabel "8\u{a0}KiB" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "0 bytes" [named]
+                      Label GtkLabel "0\u{a0}B" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "4.0\u{a0}KiB" [named]
+                      Label GtkLabel "4\u{a0}KiB" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "0 bytes" [named]
+                      Label GtkLabel "0\u{a0}B" [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "103:02" [named]
                     GridCell GtkColumnViewCellWidget
@@ -90,19 +90,19 @@ Dialog AtomosSystemMonitorProcessListing [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "00007f0000040000" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "256.0\u{a0}KiB" [named]
+                      Label GtkLabel "256\u{a0}KiB" [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "rw-p" [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "0000000000000000" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "8.0\u{a0}KiB" [named]
+                      Label GtkLabel "8\u{a0}KiB" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "4.0\u{a0}KiB" [named]
+                      Label GtkLabel "4\u{a0}KiB" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "4.0\u{a0}KiB" [named]
+                      Label GtkLabel "4\u{a0}KiB" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "0 bytes" [named]
+                      Label GtkLabel "0\u{a0}B" [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "103:02" [named]
                     GridCell GtkColumnViewCellWidget
@@ -115,19 +115,19 @@ Dialog AtomosSystemMonitorProcessListing [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "00007ffff7a04000" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "16.0\u{a0}KiB" [named]
+                      Label GtkLabel "16\u{a0}KiB" [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "r--p" [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "0000000000000000" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "8.0\u{a0}KiB" [named]
+                      Label GtkLabel "8\u{a0}KiB" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "0 bytes" [named]
+                      Label GtkLabel "0\u{a0}B" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "4.0\u{a0}KiB" [named]
+                      Label GtkLabel "4\u{a0}KiB" [named]
                     GridCell GtkColumnViewCellWidget
-                      Label GtkLabel "0 bytes" [named]
+                      Label GtkLabel "0\u{a0}B" [named]
                     GridCell GtkColumnViewCellWidget
                       Label GtkLabel "103:02" [named]
                     GridCell GtkColumnViewCellWidget

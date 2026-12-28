@@ -35,7 +35,8 @@
 //! - [`tabs`]: the tabs a window closed, kept to open again, by one
 //!   policy and bound for every tabbed app;
 //! - [`numbers`]: the locale's radix and digit group separator, as the C
-//!   library holds them, and a number written with one decimal in them;
+//!   library holds them, and the notation every quantity of an app is
+//!   written in (CONTRIBUTING §5d rule 55);
 //! - [`calendar`]: the day the locale's weeks start on;
 //! - [`translation`]: the app's messages, looked up in its own domain by the
 //!   C library, as GtkBuilder looks up an interface definition's;

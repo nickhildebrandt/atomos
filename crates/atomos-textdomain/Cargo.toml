@@ -15,6 +15,9 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# The one value of a locale's numbers, its radix and digit group
+# separator, which the conventions hold (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The weekday a locale's week starts on, counted from its origin date.
 jiff = { workspace = true }
 thiserror = { workspace = true }

@@ -21,7 +21,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU1" [named]
-                                Label GtkLabel "25.0 %" [named]
+                                Label GtkLabel "25.0%" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -30,7 +30,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU2" [named]
-                                Label GtkLabel "40.0 %" [named]
+                                Label GtkLabel "40.0%" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -39,7 +39,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU3" [named]
-                                Label GtkLabel "55.0 %" [named]
+                                Label GtkLabel "55.0%" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -48,7 +48,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "CPU4" [named]
-                                Label GtkLabel "70.0 %" [named]
+                                Label GtkLabel "70.0%" [named]
                         Label GtkLabel "Memory and Swap" [named]
                         Img AtomosSystemMonitorGraph [named] [described]
                         Grid GtkFlowBox
@@ -60,7 +60,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Memory" [named]
-                                Label GtkLabel "6.4\u{a0}GB (37.5%) of 17.2\u{a0}GB\nCache 4.8\u{a0}GB" [named]
+                                Label GtkLabel "6\u{a0}GiB (37.5%) of 16\u{a0}GiB\nCache 4.5\u{a0}GiB" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -69,7 +69,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Swap" [named]
-                                Label GtkLabel "1.1\u{a0}GB (25.0%) of 4.3\u{a0}GB" [named]
+                                Label GtkLabel "1\u{a0}GiB (25.0%) of 4\u{a0}GiB" [named]
                         Label GtkLabel "Network" [named]
                         Img AtomosSystemMonitorGraph [named] [described]
                         Grid GtkFlowBox
@@ -81,10 +81,10 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Receiving" [named]
-                                Label GtkLabel "2.5\u{a0}MB/s" [named]
+                                Label GtkLabel "20\u{a0}Mbit/s" [named]
                                 Generic GtkBox
                                   Label GtkLabel "Total Received" [named]
-                                  Label GtkLabel "5.0\u{a0}MB" [named]
+                                  Label GtkLabel "5\u{a0}MB" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]
@@ -93,10 +93,10 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Sending" [named]
-                                Label GtkLabel "400.0\u{a0}kB/s" [named]
+                                Label GtkLabel "3.2\u{a0}Mbit/s" [named]
                                 Generic GtkBox
                                   Label GtkLabel "Total Sent" [named]
-                                  Label GtkLabel "800.0\u{a0}kB" [named]
+                                  Label GtkLabel "800\u{a0}kB" [named]
                         Label GtkLabel "Disk" [named]
                         Img AtomosSystemMonitorGraph [named] [described]
                         Grid GtkFlowBox
@@ -255,15 +255,6 @@ Window AtomosSystemMonitorWindow [named]
                                                             None GtkImage
                                                             None GtkImage
                                                             None GtkGizmo
-                                                    Switch AdwSwitchRow [named] [described]
-                                                      Generic GtkBox
-                                                        Generic GtkBox
-                                                          Label GtkLabel "Show Memory in IEC" [named]
-                                                        Generic GtkBox
-                                                          Switch GtkSwitch [named] [described]
-                                                            None GtkImage
-                                                            None GtkImage
-                                                            None GtkGizmo
                                 TabPanel AdwViewStackPage [named]
                                   Group AdwPreferencesPage [described]
                                     Generic GtkScrolledWindow
@@ -310,15 +301,6 @@ Window AtomosSystemMonitorWindow [named]
                                                       Generic GtkBox
                                                         Generic GtkBox
                                                           Label GtkLabel "_Divide CPU Usage by CPU Count" [named]
-                                                        Generic GtkBox
-                                                          Switch GtkSwitch [named] [described]
-                                                            None GtkImage
-                                                            None GtkImage
-                                                            None GtkGizmo
-                                                    Switch AdwSwitchRow [named] [described]
-                                                      Generic GtkBox
-                                                        Generic GtkBox
-                                                          Label GtkLabel "Show Memory in IEC" [named]
                                                         Generic GtkBox
                                                           Switch GtkSwitch [named] [described]
                                                             None GtkImage

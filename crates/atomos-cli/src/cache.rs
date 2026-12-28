@@ -16,7 +16,9 @@ use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Identity, Project, Registration, Root, Roots};
 use atomos_cache::usage::Reference;
 use atomos_engine::store::Cache;
-use atomos_output::{Output, Summary, size};
+use atomos_gettext::Message;
+use atomos_output::{Output, Summary};
+use atomos_quantity_notation::{Notation, Stored};
 
 use crate::command_line::arguments::{Kept, a_cache_size};
 
@@ -130,7 +132,7 @@ fn kept(root: &Path, file: &Path) -> Result<Summary, Error> {
         "Reaches",
         &format!(
             "{}, kept for as long as the file holds what it holds",
-            entries(reaches as u64)
+            ENTRIES.english_counted(reaches as u64)
         ),
     ]);
     Ok(summary)
@@ -154,7 +156,7 @@ fn shown(root: &Path, survey: &Survey) -> Summary {
         .iter()
         .map(|(_, standing)| standing.kept.bytes + standing.recent.bytes + standing.unreached.bytes)
         .sum::<u64>();
-    summary.row(["Holds", &size(total)]);
+    summary.row(["Holds", &Stored(total).written(&Notation::ENGLISH)]);
     summary.row([
         "Running builds",
         &match survey.running {
@@ -189,10 +191,7 @@ fn shown(root: &Path, survey: &Survey) -> Summary {
             "unreadable",
             &format!(
                 "{} atomos did not write, which reach nothing",
-                match survey.unreadable {
-                    1 => "1 root".to_owned(),
-                    count => format!("{count} roots"),
-                }
+                ROOTS.english_counted(survey.unreadable as u64)
             ),
         ]);
     }
@@ -210,10 +209,13 @@ fn standing(root: &RootStanding) -> String {
     };
     let mut said = format!(
         "{state} {}, {} of them alone",
-        entries(root.references as u64),
+        ENTRIES.english_counted(root.references as u64),
         match root.exclusive.entries {
             0 => "none".to_owned(),
-            count => format!("{count}, {}", size(root.exclusive.bytes)),
+            count => format!(
+                "{count}, {}",
+                Stored(root.exclusive.bytes).written(&Notation::ENGLISH)
+            ),
         }
     );
     if let Some(project) = &root.project {
@@ -226,7 +228,11 @@ fn standing(root: &RootStanding) -> String {
 fn amount(amount: Amount) -> String {
     match amount.entries {
         0 => "nothing".to_owned(),
-        count => format!("{}, {}", entries(count), size(amount.bytes)),
+        count => format!(
+            "{}, {}",
+            ENTRIES.english_counted(count),
+            Stored(amount.bytes).written(&Notation::ENGLISH)
+        ),
     }
 }
 
@@ -238,33 +244,32 @@ pub(crate) fn said(collected: Option<&Collected>) -> String {
     };
     let mut said = vec![freed(collected)];
     if let (Some(cap), Some(own)) = (collected.project_cap, collected.project) {
+        let (reach, capped) = compared(own.bytes, cap);
         said.push(format!(
-            "the project's roots alone reach {}, {} its cap of {}",
-            size(own.bytes),
+            "the project's roots alone reach {reach}, {} its cap of {capped}",
             within(own.bytes, cap),
-            size(cap)
         ));
     }
-    let kept = size(collected.kept.bytes);
     said.push(match collected.cap {
-        None => format!("{kept} kept"),
-        Some(cap) => format!(
-            "{kept} kept, {} the build machine's cap of {}",
-            within(collected.kept.bytes, cap),
-            size(cap)
+        None => format!(
+            "{} kept",
+            Stored(collected.kept.bytes).written(&Notation::ENGLISH)
         ),
+        Some(cap) => {
+            let (kept, capped) = compared(collected.kept.bytes, cap);
+            format!(
+                "{kept} kept, {} the build machine's cap of {capped}",
+                within(collected.kept.bytes, cap),
+            )
+        }
     });
-    match collected.roots {
-        0 => {}
-        1 => said.push("the root of a record that is gone taken away".to_owned()),
-        roots => said.push(format!(
-            "the roots of {roots} records that are gone taken away"
-        )),
+    if collected.roots > 0 {
+        said.push(GONE.english_counted(collected.roots));
     }
     if collected.retained.entries > 0 {
         said.push(format!(
             "{} retained besides, outside every cap: the recipes' sources",
-            size(collected.retained.bytes)
+            Stored(collected.retained.bytes).written(&Notation::ENGLISH)
         ));
     }
     said.join("; ")
@@ -279,13 +284,36 @@ fn freed(collected: &Collected) -> String {
     ]
     .into_iter()
     .filter(|(amount, _)| amount.entries > 0)
-    .map(|(amount, why)| format!("{} {why}", entries(amount.entries)))
+    .map(|(amount, why)| format!("{} {why}", ENTRIES.english_counted(amount.entries)))
     .collect();
     if why.is_empty() {
         return "nothing freed".to_owned();
     }
     let bytes = collected.unreached.bytes + collected.over_project.bytes + collected.over_cap.bytes;
-    format!("{} freed: {}", size(bytes), why.join(", "))
+    format!(
+        "{} freed: {}",
+        Stored(bytes).written(&Notation::ENGLISH),
+        why.join(", ")
+    )
+}
+
+/// `bytes` and the `cap` they are held against, each rounded, or each
+/// with its exact count of bytes where the two round alike and the
+/// comparison would read against itself (§5d rule 55: a figure a person
+/// compares follows in bytes).
+fn compared(bytes: u64, cap: u64) -> (String, String) {
+    let rounded = (
+        Stored(bytes).written(&Notation::ENGLISH),
+        Stored(cap).written(&Notation::ENGLISH),
+    );
+    if bytes != cap && rounded.0 == rounded.1 {
+        (
+            Stored(bytes).exactly(&Notation::ENGLISH),
+            Stored(cap).exactly(&Notation::ENGLISH),
+        )
+    } else {
+        rounded
+    }
 }
 
 /// Whether `bytes` are within `cap`, as a summary says it: over it only by
@@ -298,13 +326,17 @@ fn within(bytes: u64, cap: u64) -> &'static str {
     }
 }
 
-/// `count` entries, said as a number of them.
-fn entries(count: u64) -> String {
-    match count {
-        1 => "1 entry".to_owned(),
-        count => format!("{count} entries"),
-    }
-}
+/// A count of the cache's entries.
+const ENTRIES: Message = Message::counted("%s entry", "%s entries");
+
+/// A count of roots atomos did not write.
+const ROOTS: Message = Message::counted("%s root", "%s roots");
+
+/// A count of the roots of records that are gone, taken away.
+const GONE: Message = Message::counted(
+    "the root of a record that is gone taken away",
+    "the roots of %s records that are gone taken away",
+);
 
 /// How much the whole cache may keep, as the build machine's operator
 /// says: `--cache-size`, or [`VARIABLE`] where it said nothing; no cap
@@ -640,8 +672,8 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        Caching, Caps, Commanding, cap_from, collected_in, kept, registered, registered_as, said,
-        shown,
+        Caching, Caps, Commanding, cap_from, collected_in, compared, kept, registered,
+        registered_as, said, shown,
     };
 
     #[test]
@@ -680,7 +712,7 @@ mod tests {
         let none = Amount::default();
         assert_eq!(
             said(Some(&collected(none, none, none))),
-            "nothing freed; 3.0 GiB kept"
+            "nothing freed; 3.2\u{a0}GB kept"
         );
         assert_eq!(
             said(Some(&Collected {
@@ -688,8 +720,8 @@ mod tests {
                 roots: 1,
                 ..collected(amount(2, 1 << 20), none, none)
             })),
-            "1.0 MiB freed: 2 entries nothing uses; 3.0 GiB kept, under the build machine's cap \
-             of 4.0 GiB; the root of a record that is gone taken away"
+            "1.0\u{a0}MB freed: 2 entries nothing uses; 3.2\u{a0}GB kept, under the build \
+             machine's cap of 4.3\u{a0}GB; the root of a record that is gone taken away"
         );
         assert_eq!(
             said(Some(&Collected {
@@ -697,9 +729,9 @@ mod tests {
                 roots: 2,
                 ..collected(none, none, amount(1, 1 << 20))
             })),
-            "1.0 MiB freed: 1 entry over the build machine's cap; 3.0 GiB kept, over, by what \
-             running builds hold, the build machine's cap of 2.0 GiB; the roots of 2 records \
-             that are gone taken away"
+            "1.0\u{a0}MB freed: 1 entry over the build machine's cap; 3.2\u{a0}GB kept, over, by \
+             what running builds hold, the build machine's cap of 2.1\u{a0}GB; the roots of 2 \
+             records that are gone taken away"
         );
         assert_eq!(
             said(Some(&Collected {
@@ -707,17 +739,39 @@ mod tests {
                 project_cap: Some(1 << 30),
                 ..collected(amount(1, 1 << 20), amount(1, 1 << 20), amount(1, 1 << 20))
             })),
-            "3.0 MiB freed: 1 entry nothing uses, 1 entry over the project's cap, 1 entry over \
-             the build machine's cap; the project's roots alone reach 1.0 GiB, under its cap \
-             of 1.0 GiB; 3.0 GiB kept"
+            "3.1\u{a0}MB freed: 1 entry nothing uses, 1 entry over the project's cap, 1 entry \
+             over the build machine's cap; the project's roots alone reach 1.1\u{a0}GB, under its \
+             cap of 1.1\u{a0}GB; 3.2\u{a0}GB kept"
         );
         assert_eq!(
             said(Some(&Collected {
                 retained: amount(2, 5 << 30),
                 ..collected(none, none, none)
             })),
-            "nothing freed; 3.0 GiB kept; 5.0 GiB retained besides, outside every cap: the \
-             recipes' sources"
+            "nothing freed; 3.2\u{a0}GB kept; 5.4\u{a0}GB retained besides, outside every cap: \
+             the recipes' sources"
+        );
+    }
+
+    #[test]
+    fn an_amount_held_against_a_cap_it_rounds_alike_is_said_in_bytes() {
+        // Requirement: §5d rule 55, a figure a person compares follows in
+        // bytes. Technique: boundary values around a cap; oracle: the
+        // exact counts.
+        assert_eq!(
+            compared(2_149_000_000, 2 << 30),
+            (
+                "2.1\u{a0}GB (2149000000 bytes)".to_owned(),
+                "2.1\u{a0}GB (2147483648 bytes)".to_owned()
+            )
+        );
+        assert_eq!(
+            compared(2 << 30, 2 << 30),
+            ("2.1\u{a0}GB".to_owned(), "2.1\u{a0}GB".to_owned())
+        );
+        assert_eq!(
+            compared(3_200_000_000, 4 << 30),
+            ("3.2\u{a0}GB".to_owned(), "4.3\u{a0}GB".to_owned())
         );
     }
 
@@ -758,16 +812,22 @@ mod tests {
             unreadable: 1,
             running: 1,
         };
+        // The summary's text as Debug writes it, each line below escaped
+        // the same way: a no-break space as "\u{a0}".
         let text = format!("{:?}", shown(Path::new("/var/cache/atomos"), &survey));
         for line in [
-            "2.0 KiB",
-            "2 entries, 2.0 KiB kept, 1 entry, 10 B used lately, nothing the next collection takes",
+            "2.1\u{a0}kB",
+            "2 entries, 2.0\u{a0}kB kept, 1 entry, 10\u{a0}B used lately, nothing the next \
+             collection takes",
             "/srv/gw.manifest.json",
-            "reaches 2 entries, 1, 1.0 KiB of them alone; the project /srv/atomos.project.yaml",
+            "reaches 2 entries, 1, 1.0\u{a0}kB of them alone; the project \
+             /srv/atomos.project.yaml",
             "gone, and reaches 0 entries, none of them alone",
             "1 root atomos did not write",
         ] {
-            assert!(text.contains(line), "{line:?} in {text}");
+            let escaped = format!("{line:?}");
+            let line = escaped.trim_matches('"');
+            assert!(text.contains(line), "{line} in {text}");
         }
         let empty = Survey {
             places: Vec::new(),

@@ -22,7 +22,7 @@ use atomos_document_scanner::settings;
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::export;
-use atomos_document_scanner_model::page::{CropChoice, PaperSize};
+use atomos_document_scanner_model::page::CropChoice;
 use atomos_document_scanner_model::scanner::Condition;
 use atomos_json::json;
 use atomos_layout::MINIMUM_SIZE;
@@ -32,8 +32,8 @@ use super::service::{
     PAPER_DPI, ScanService, Script, Shade, Step, capabilities, key_shown, refusal, source,
 };
 use super::{
-    act, alert, chooser_answered, dialog_of, dismissed, drained, golden, idle, opened, registered,
-    respond, said, scratch, select, text,
+    act, alert, catalogued, chooser_answered, dialog_of, dismissed, drained, golden, idle, opened,
+    registered, respond, said, scratch, select, text,
 };
 
 /// The tests of this module.
@@ -97,13 +97,13 @@ fn two_pages(service: &ScanService) -> Window {
     select(&window, 0);
     act(&window, "win.rotate-right", None);
     select(&window, 1);
-    act(&window, "win.crop", Some(&"A5".to_variant()));
+    act(&window, "win.crop", Some(&"iso_a5_148x210mm".to_variant()));
     assert_eq!(
         window
             .pages()
             .get(1)
             .map(atomos_document_scanner_model::page::Page::crop_choice),
-        Some(CropChoice::Paper(PaperSize::A5))
+        Some(CropChoice::Paper(catalogued("iso_a5_148x210mm")))
     );
     idle(&window);
     window

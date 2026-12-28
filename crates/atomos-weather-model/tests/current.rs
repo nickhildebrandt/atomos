@@ -7,15 +7,16 @@
 
 mod common;
 
+use atomos_quantity_notation::{Measurement, Numbers};
 use atomos_weather_model::current::{Details, current};
 use atomos_weather_model::text::{self, Text};
-use atomos_weather_model::units::{System, Units};
+use atomos_weather_model::units::Units;
 
 use common::forecasts::{oslo, oslo_zone, utc};
 
 const METRIC: Units = Units {
-    system: System::Metric,
-    radix: '.',
+    measurement: Measurement::Metric,
+    numbers: Numbers::C,
 };
 
 #[test]
@@ -24,7 +25,10 @@ fn oslo_now_is_the_step_in_force() {
     let now = current(&forecast, forecast.fetched, &oslo_zone()).expect("a step in force");
     assert_eq!(now.time.timestamp(), utc("2026-12-21T01:00:00Z"));
     assert_eq!(now.temperature, 3.4);
-    assert_eq!(METRIC.degrees(Some(now.temperature)).to_string(), "3\u{b0}");
+    assert_eq!(
+        METRIC.temperature(Some(now.temperature)).to_string(),
+        "3\u{a0}\u{b0}C"
+    );
     assert_eq!(
         now.condition().map(|text| text.to_string()),
         Some("Cloudy".to_owned())

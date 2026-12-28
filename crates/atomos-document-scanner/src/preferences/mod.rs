@@ -19,6 +19,8 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::numbers;
+use atomos_quantity_notation::{Count, Notation, Resolution, paper};
 
 use crate::messages;
 use crate::settings::keys;
@@ -34,18 +36,28 @@ glib::wrapper! {
 /// The resolutions offered, upstream's (`set_dpi_combo`).
 pub const RESOLUTIONS: [i32; 7] = [75, 150, 200, 300, 600, 1200, 2400];
 
-/// The papers offered, upstream's, each its width and height in tenths of
-/// a millimetre; the first, none, is the whole of what the scanner scans.
-pub const PAPERS: [(i32, i32); 8] = [
-    (0, 0),
-    (1050, 1480),
-    (1480, 2100),
-    (2100, 2970),
-    (2970, 4200),
-    (2159, 2794),
-    (2159, 3556),
-    (1016, 1524),
-];
+/// The papers offered, each its width and height in tenths of a
+/// millimetre as the settings keep them: first none, the whole of what the
+/// scanner scans, then the one catalogue's (§5d rule 55), in its order.
+#[must_use]
+pub fn papers() -> Vec<(i32, i32)> {
+    let tenths = |hundredths: u32| i32::try_from((hundredths + 5) / 10).unwrap_or(i32::MAX);
+    std::iter::once((0, 0))
+        .chain(paper::PAPERS.iter().map(|paper| {
+            let (width, height) = paper.size();
+            (tenths(width), tenths(height))
+        }))
+        .collect()
+}
+
+/// The labels of [`papers`], in the person's language: "Automatic", then
+/// each paper's name as the catalogue has it.
+#[must_use]
+pub fn paper_labels(notation: &Notation<'_>) -> Vec<String> {
+    std::iter::once(messages::translated(messages::PAPER_AUTOMATIC))
+        .chain(paper::PAPERS.iter().map(|paper| paper.titled(notation)))
+        .collect()
+}
 
 /// The delays between pages offered, in milliseconds.
 pub const DELAYS: [i32; 5] = [0, 3000, 6000, 10_000, 15_000];
@@ -70,14 +82,19 @@ impl Preferences {
             .property("settings", settings)
             .build();
         let imp = preferences.imp();
+        let notation = numbers::notation();
         for (list, default) in [(&imp.text_resolutions, 150), (&imp.photo_resolutions, 300)] {
             let labels: Vec<String> = RESOLUTIONS
                 .iter()
-                .map(|dpi| resolution_label(*dpi, default))
+                .map(|dpi| resolution_label(*dpi, default, &notation))
                 .collect();
             let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
             list.splice(0, list.n_items(), &labels);
         }
+        let labels = paper_labels(&notation);
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+        imp.paper_sizes
+            .splice(0, imp.paper_sizes.n_items(), &labels);
         bound(
             settings,
             keys::PAGE_SIDE,
@@ -156,9 +173,13 @@ pub fn present(window: &gtk::Window) {
     }
 }
 
-/// The label of `dpi` in a list whose default is `default`, upstream's.
+/// The label of `dpi` in a list whose default is `default`, in
+/// `notation`: upstream's labels of the default, the draft and the high
+/// resolution, their number in the locale's digit groups; any other by the
+/// one writer of a resolution (§5d rule 55).
 #[must_use]
-pub fn resolution_label(dpi: i32, default: i32) -> String {
+pub fn resolution_label(dpi: i32, default: i32, notation: &Notation<'_>) -> String {
+    let dots = dpi.unsigned_abs();
     let message = if dpi == default {
         messages::DPI_DEFAULT
     } else if dpi == 75 {
@@ -166,9 +187,9 @@ pub fn resolution_label(dpi: i32, default: i32) -> String {
     } else if dpi == 1200 {
         messages::DPI_HIGH
     } else {
-        messages::DPI
+        return Resolution(dots).written(notation);
     };
-    messages::filled(message, &[&dpi.to_string()])
+    messages::filled(message, &[&Count(u64::from(dots)).written(notation)])
 }
 
 /// Binds `row`'s selected item to `key`, both ways: the item of the key's
@@ -217,7 +238,7 @@ fn paper_bound(settings: &gio::Settings, row: &adw::ComboRow) {
             );
             // A pair no item stands for leaves the row as it was: a combo
             // row always shows an item, and showing another would write it.
-            if let Some(position) = PAPERS
+            if let Some(position) = papers()
                 .iter()
                 .position(|paper| *paper == pair)
                 .and_then(|position| u32::try_from(position).ok())
@@ -235,10 +256,10 @@ fn paper_bound(settings: &gio::Settings, row: &adw::ComboRow) {
         move |row| {
             let chosen = usize::try_from(row.selected())
                 .ok()
-                .and_then(|position| PAPERS.get(position));
+                .and_then(|position| papers().get(position).copied());
             if let Some((width, height)) = chosen {
-                let _ = settings.set_int(keys::PAPER_WIDTH, *width);
-                let _ = settings.set_int(keys::PAPER_HEIGHT, *height);
+                let _ = settings.set_int(keys::PAPER_WIDTH, width);
+                let _ = settings.set_int(keys::PAPER_HEIGHT, height);
             }
         }
     ));

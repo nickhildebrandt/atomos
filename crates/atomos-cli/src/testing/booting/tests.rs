@@ -370,7 +370,7 @@ fn a_provider_is_stood_on_a_wire_of_its_own_and_its_password_is_the_vault_s() {
     shared.providers = vec![provider("fibre")];
     assert_eq!(
         said(&shared),
-        "fibre dials a provider on a wire that carries 1 more network(s): the provider \
+        "fibre dials a provider on a wire that carries 1 more network: the provider \
              stands on a wire of its own"
     );
     let mut unopened = wired("", "", vec![wire("52:54:00:00:00:02", "fibre")]);
@@ -1260,7 +1260,7 @@ fn a_provider_stands_alone_on_a_wire_with_a_password_the_test_opens() {
     drop(stood);
     carried.wires[0].carries.push(("lan".to_owned(), false));
     assert!(
-        refused(&carried).contains("on a wire that carries 1 more network(s)"),
+        refused(&carried).contains("on a wire that carries 1 more network:"),
         "{}",
         refused(&carried)
     );

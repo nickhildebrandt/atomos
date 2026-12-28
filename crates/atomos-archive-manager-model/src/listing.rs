@@ -123,6 +123,12 @@ impl Listing {
         })
     }
 
+    /// How many rows are directly in `folder`: nought where it is none.
+    #[must_use]
+    pub fn held(&self, folder: &Name) -> usize {
+        self.folders.get(folder).map_or(0, Vec::len)
+    }
+
     /// The folders directly in `folder`, by name.
     #[must_use]
     pub fn subfolders(&self, folder: &Name) -> Vec<Name> {
@@ -417,5 +423,39 @@ mod tests {
             ["a.txt"]
         );
         assert_eq!(listing.total_size(), 1);
+    }
+
+    /// Requirement: a folder holds as many members as it has rows directly
+    /// in it, a file none, so that the size column writes a folder's count
+    /// of items (CONTRIBUTING §5d rule 55) (technique: equivalence classes
+    /// -- the root, a folder only its contents make, a file; oracle: the
+    /// rows [`Listing::children`] hands back, counted).
+    #[test]
+    fn a_folder_holds_as_many_members_as_it_has_rows_directly_in_it() {
+        let listing = Listing::new(
+            vec![
+                file("docs/a.txt", 0),
+                file("docs/b.txt", 1),
+                file("c.txt", 2),
+            ],
+            Vec::new(),
+            &Limits::default(),
+            &Control::new(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let path = |name: &str| {
+            Name::read(name.as_bytes(), Form::Normalised, Bounds::default())
+                .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"))
+        };
+        for folder in [Name::root(), path("docs"), path("c.txt")] {
+            assert_eq!(
+                listing.held(&folder),
+                listing.children(&folder).len(),
+                "{folder}"
+            );
+        }
+        assert_eq!(listing.held(&Name::root()), 2);
+        assert_eq!(listing.held(&path("docs")), 2);
+        assert_eq!(listing.held(&path("c.txt")), 0);
     }
 }

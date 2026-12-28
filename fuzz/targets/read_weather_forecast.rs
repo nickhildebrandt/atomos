@@ -16,9 +16,10 @@
 
 use atomos_forecasts_interface::symbol::well_formed;
 use atomos_json::Value;
+use atomos_quantity_notation::{Measurement, Numbers};
 use atomos_weather_model::condition::Symbol;
 use atomos_weather_model::forecast::{self, Forecast, STEPS};
-use atomos_weather_model::units::{System, Units};
+use atomos_weather_model::units::Units;
 use atomos_weather_model::{TimeZone, current, days, hours, trends};
 
 /// Zones of the tz database the days are split in: UTC, whole hours with
@@ -89,13 +90,16 @@ fn exercise(data: &[u8]) {
     };
     assert!(bounded(&read), "a forecast read beyond the reader's bounds");
     let units = Units {
-        system: System::UnitedStates,
-        radix: ',',
+        measurement: Measurement::UnitedStates,
+        numbers: Numbers {
+            radix: ',',
+            group_separator: Some('.'),
+        },
     };
     for now in [read.fetched, read.updated, read.expires] {
         let week = days::days(&read, now, &zone);
         assert!(week.days.len() <= days::LIMIT);
-        let _ = hours::hours(&read, now, &zone, units.system);
+        let _ = hours::hours(&read, now, &zone, units.measurement);
         if let Some(conditions) = current::current(&read, now, &zone) {
             let _ = conditions.details.wind(units).to_string();
             let _ = conditions.feels_like(units);

@@ -21,7 +21,7 @@ Window AtomosWeatherWindow [named]
                                   Label GtkLabel "Oslo, Norway" [named]
                                 Generic GtkBuiltinIcon
                           Generic GtkBox
-                            Label GtkLabel "2\u{b0}" [named]
+                            Label GtkLabel "2\u{a0}\u{b0}C" [named]
                             Label GtkLabel ""
                           Label GtkLabel "Fog" [named]
                           Label GtkLabel "2\u{a0}\u{b0}C / 3\u{a0}\u{b0}C" [named]
@@ -54,12 +54,12 @@ Window AtomosWeatherWindow [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Luftfeuchtigkeit" [named]
-                                        Label GtkLabel "99%" [named]
+                                        Label GtkLabel "99\u{a0}%" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Luftdruck" [named]
-                                        Label GtkLabel "1000.80 hPa" [named]
+                                        Label GtkLabel "1001 hPa" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
@@ -78,7 +78,7 @@ Window AtomosWeatherWindow [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Nebel" [named]
-                                        Label GtkLabel "95%" [named]
+                                        Label GtkLabel "95\u{a0}%" [named]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox

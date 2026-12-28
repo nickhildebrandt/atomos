@@ -20,8 +20,11 @@ kind = "own"
 # runtime catalogue's checks are written in too.
 atomos-catalogue = { workspace = true }
 atomos-json = { workspace = true }
-# The one envelope of every `--json` answer, and how a size is written.
+# The one envelope of every `--json` answer, and how a span is written.
 atomos-output = { workspace = true }
+# A size written for a person by the one writer of a quantity (§5d rule
+# 54).
+atomos-quantity-notation = { workspace = true }
 # Every text from the machine escaped before it is shown, and every line
 # measured by the one width table (archreview R26-9).
 atomos-terminal-text = { workspace = true }

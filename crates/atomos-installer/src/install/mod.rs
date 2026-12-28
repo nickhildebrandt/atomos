@@ -28,8 +28,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atomos_gettext::Message;
 use atomos_output::{Output, Summary};
 use atomos_pools_model::Machine;
+use atomos_quantity_notation::{Notation, Rounding, Stored};
 
 use crate::admission::{Disk, Found, WholeDiskExclusive};
 use crate::declared::Declared;
@@ -154,7 +156,9 @@ pub fn targets(
             .said_with(|| format!("the disk {serial} of the pool {pool}"))?;
         let said = match &admitted.disk {
             Disk::Device(device) => device.to_string(),
-            Disk::FileStandIn(_) => gibibytes(admitted.bytes),
+            Disk::FileStandIn(_) => {
+                Stored(admitted.bytes).written_rounded(Rounding::Down, &Notation::ENGLISH)
+            }
         };
         targets.push(Target {
             pool: pool.to_owned(),
@@ -326,9 +330,11 @@ pub fn pools_given(declared: &Declared, given: &[&str]) -> Result<(), Error> {
         let count = given.iter().filter(|name| **name == pool.name).count();
         if u32::try_from(count).ok() != Some(pool.disks) {
             return Err(Error::new(format!(
-                "the settings give the pool {} {count} disk(s), and its configuration says {}: \
-                 the machine creates it on exactly those it is given",
-                pool.name, pool.disks
+                "the settings give the pool {} {}, and its configuration says {}: the machine \
+                 creates it on exactly those it is given",
+                pool.name,
+                DISKS.english_counted(count as u64),
+                pool.disks
             )));
         }
     }
@@ -462,8 +468,8 @@ fn fits<'a>(
                 target.path.display(),
                 staging.at.display(),
                 staging.what,
-                gibibytes(needed),
-                gibibytes(free)
+                Stored(needed).written_rounded(Rounding::Up, &Notation::ENGLISH),
+                Stored(free).written_rounded(Rounding::Down, &Notation::ENGLISH)
             )));
         }
     }
@@ -685,7 +691,7 @@ pub fn installed(
             &format!(
                 "{} ({serial}), {}",
                 target.path.display(),
-                gibibytes(target.bytes)
+                Stored(target.bytes).written_rounded(Rounding::Down, &Notation::ENGLISH)
             ),
         ]);
     }
@@ -721,12 +727,8 @@ pub fn installed(
     summary
 }
 
-/// A size, in gibibytes with a decimal.
-#[must_use]
-pub fn gibibytes(bytes: u64) -> String {
-    let tenths = bytes * 10 / (1 << 30);
-    format!("{}.{} GiB", tenths / 10, tenths % 10)
-}
+/// A count of disks.
+const DISKS: Message = Message::counted("%s disk", "%s disks");
 
 #[cfg(test)]
 mod tests;

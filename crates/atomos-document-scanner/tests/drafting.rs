@@ -13,9 +13,10 @@ use std::path::Path;
 
 use atomos_document_scanner::drafting::{self, DOCUMENT, Drafted, Drafts, Error};
 use atomos_document_scanner_model::draft;
-use atomos_document_scanner_model::page::{CropChoice, Page, PaperSize, Scan};
+use atomos_document_scanner_model::page::{CropChoice, Page, Scan};
 use atomos_document_scanner_model::pixels::Rotation;
 use atomos_drafts::{Confirmation, Content, Ending, INDEX, Newer, Store, Version};
+use atomos_quantity_notation::paper::Paper;
 
 /// A PNG page of `width` by `height` grey pixels, scanned at `resolution`.
 fn page(width: u32, height: u32, resolution: u32) -> Page {
@@ -73,7 +74,8 @@ fn kept<T>(result: Result<T, Error>) -> T {
 fn a_turned_pair() -> Vec<Page> {
     let mut turned = page(40, 60, 150);
     turned.rotate_right();
-    turned.set_crop(CropChoice::Paper(PaperSize::A5));
+    let a5 = Paper::named("iso_a5_148x210mm").unwrap_or_else(|| panic!("A5 is in the catalogue"));
+    turned.set_crop(CropChoice::Paper(a5));
     vec![page(20, 30, 300), turned]
 }
 
