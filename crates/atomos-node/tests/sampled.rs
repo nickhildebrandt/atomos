@@ -170,7 +170,7 @@ fn values_taken(received: &Received) -> Vec<i64> {
                     Number::Int(value) => value,
                     Number::Double(other) => panic!("an integer: {other}"),
                 },
-                sum @ Data::Sum { .. } => panic!("a gauge: {sum:?}"),
+                other @ (Data::Sum { .. } | Data::Histogram(_)) => panic!("a gauge: {other:?}"),
             }
         })
         .collect()

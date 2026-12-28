@@ -160,6 +160,10 @@ const EIGHT_FIXED_BYTES: &str = "eight fixed bytes";
 /// What the readers say a length-delimited run is, in an error.
 const A_LENGTH_DELIMITED_RUN: &str = "a length-delimited run";
 
+/// What the readers say a repeated field of eight fixed bytes is, in an
+/// error.
+const PACKED_EIGHT_FIXED_BYTES: &str = "eight fixed bytes, or a packed run of them";
+
 /// What the readers say four fixed bytes are, in an error.
 const FOUR_FIXED_BYTES: &str = "four fixed bytes";
 
@@ -222,6 +226,31 @@ pub fn put_varint_field(out: &mut Vec<u8>, number: u32, value: u64) {
 pub fn put_fixed64(out: &mut Vec<u8>, number: u32, value: u64) {
     put_varint(out, (u64::from(number) << 3) | FIXED64);
     out.extend_from_slice(&value.to_le_bytes());
+}
+
+/// How many bytes field `number` takes as a packed run of `count` values
+/// of eight fixed bytes each -- a repeated `fixed64` or `double`, which
+/// proto3 packs -- with its key and length: none where there is no value,
+/// as protobuf's own writers leave an empty repeated field out.
+#[must_use]
+pub fn packed_fixed64_len(number: u32, count: usize) -> usize {
+    if count == 0 {
+        0
+    } else {
+        delimited_len(number, count * 8)
+    }
+}
+
+/// Field `number` appended as a packed run of `values`, eight fixed bytes
+/// each, little-endian, unless there is none.
+pub fn put_packed_fixed64(out: &mut Vec<u8>, number: u32, values: &[u64]) {
+    if values.is_empty() {
+        return;
+    }
+    put_delimited_head(out, number, values.len() * 8);
+    for value in values {
+        out.extend_from_slice(&value.to_le_bytes());
+    }
 }
 
 /// A message's bytes, read field by field.
@@ -455,6 +484,34 @@ impl<'a> Field<'a> {
         }
     }
 
+    /// The field's values of eight fixed bytes appended to `values`, as a
+    /// reader of a repeated `fixed64` or `double` takes them: packed in one
+    /// run, or one value a field, which protobuf requires a reader to take
+    /// alike.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Mistyped`] where the field is neither, and
+    /// [`Error::Truncated`] where a packed run ends inside a value.
+    pub fn fixed64s(&self, values: &mut Vec<u64>) -> Result<(), Error> {
+        match self.payload {
+            Payload::Fixed64(value) => values.push(value),
+            Payload::Delimited(bytes, start) => {
+                let (chunks, rest) = bytes.as_chunks::<8>();
+                if !rest.is_empty() {
+                    return Err(Error::Truncated {
+                        within: self.within,
+                        at: start + bytes.len() - rest.len(),
+                        inside: EIGHT_FIXED_BYTES,
+                    });
+                }
+                values.extend(chunks.iter().map(|chunk| u64::from_le_bytes(*chunk)));
+            }
+            _ => return Err(self.mistyped(PACKED_EIGHT_FIXED_BYTES)),
+        }
+        Ok(())
+    }
+
     /// The field's run as the message `within` names.
     ///
     /// # Errors
@@ -528,8 +585,9 @@ impl<'a> Field<'a> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Error, Fields, delimited_len, key_len, put_delimited, put_delimited_head, put_fixed64,
-        put_varint, put_varint_field, varint_len,
+        Error, Fields, delimited_len, key_len, packed_fixed64_len, put_delimited,
+        put_delimited_head, put_fixed64, put_packed_fixed64, put_varint, put_varint_field,
+        varint_len,
     };
 
     /// What `bytes` read as a message named "m" holds, field by field, or
@@ -758,6 +816,65 @@ mod tests {
             field.text("the string").map_err(|error| error.to_string()),
             Err("the string is not UTF-8 from byte 3".to_owned())
         );
+    }
+
+    /// Verifies: REQ-FORMAT-253. Technique: partition, boundary. Oracle:
+    /// specification -- protobuf's encoding guide, "Packed Repeated
+    /// Fields": a repeated `fixed64` packed in one run of eight bytes a
+    /// value, none written where there is no value, and a reader that takes
+    /// a value a field alike; a run that ends inside a value refused where
+    /// the value begins.
+    #[test]
+    fn eight_byte_values_are_packed_and_read_packed_or_one_a_field() {
+        let mut out = Vec::new();
+        put_packed_fixed64(&mut out, 6, &[]);
+        assert_eq!(out, Vec::<u8>::new());
+        assert_eq!(packed_fixed64_len(6, 0), 0);
+        put_packed_fixed64(&mut out, 6, &[1, u64::MAX]);
+        assert_eq!(out.len(), packed_fixed64_len(6, 2));
+        assert_eq!(
+            out,
+            [
+                [0x32, 16].as_slice(),
+                &1_u64.to_le_bytes(),
+                &u64::MAX.to_le_bytes()
+            ]
+            .concat()
+        );
+        put_fixed64(&mut out, 6, 7);
+        let mut values = Vec::new();
+        let mut fields = Fields::of(&out, "m");
+        while let Some(field) = fields.next_field().expect("a field") {
+            field.fixed64s(&mut values).expect("eight-byte values");
+        }
+        assert_eq!(values, [1, u64::MAX, 7]);
+        let mut cut = Vec::new();
+        put_delimited(&mut cut, 6, &[0; 12]);
+        let field = Fields::of(&cut, "m")
+            .next_field()
+            .expect("a field")
+            .expect("one");
+        assert_eq!(
+            field.fixed64s(&mut values),
+            Err(Error::Truncated {
+                within: "m",
+                at: 10,
+                inside: "eight fixed bytes"
+            })
+        );
+        let mut varint = Vec::new();
+        put_varint_field(&mut varint, 6, 1);
+        let field = Fields::of(&varint, "m")
+            .next_field()
+            .expect("a field")
+            .expect("one");
+        assert!(matches!(
+            field.fixed64s(&mut values),
+            Err(Error::Mistyped {
+                expected: "eight fixed bytes, or a packed run of them",
+                ..
+            })
+        ));
     }
 
     proptest::proptest! {

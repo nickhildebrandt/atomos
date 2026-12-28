@@ -9,9 +9,10 @@
 //! one made of every edge the writer of logs has: no field, every severity,
 //! the largest times, text that is not ASCII and bytes that are not UTF-8;
 //! and over a request of metrics made of every edge its writer has: no
-//! field, a gauge and both sums, the extreme integers, NaN, both infinities
-//! and both zeros, the largest times, text that is not ASCII, no attributes
-//! and many.
+//! field, a gauge, both sums and a histogram, the extreme integers, NaN,
+//! both infinities and both zeros, the largest times, a histogram's sum
+//! said as 0 and not said, its buckets and bounds none and many, text that
+//! is not ASCII, no attributes and many.
 //!
 //! The schema is `collector/logs/v1/logs_service.proto`,
 //! `logs/v1/logs.proto`, `collector/metrics/v1/metrics_service.proto`,
@@ -28,7 +29,9 @@ use std::io::Write as _;
 use std::process::Stdio;
 
 use atomos_node::journal::file::File;
-use atomos_node::otlp::metrics::{self, Data, DataPoint, Metric, Number, Resource};
+use atomos_node::otlp::metrics::{
+    self, Data, DataPoint, HistogramDataPoint, Metric, Number, Resource,
+};
 use atomos_node::otlp::{Record, Request, Scope, Severity, Value};
 use atomos_node::records::{self, Machine};
 use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
@@ -376,13 +379,17 @@ fn logs_named(request: &Request) -> Vec<(String, Item)> {
     vec![message("resource_logs", resource_logs)]
 }
 
+/// The fields of the metrics' messages that are doubles.
+const DOUBLES: [&str; 3] = ["as_double", "sum", "explicit_bounds"];
+
 /// A double as the oracle compares it: its bits, in hexadecimal, as
 /// protoc's raw decoding writes eight fixed bytes.
 fn double_named(value: f64) -> String {
     fixed64_raw(value.to_bits())
 }
 
-/// The fields with every `as_double` protoc wrote as text -- the shortest
+/// The fields with every double protoc wrote as text -- a data point's
+/// `as_double`, a histogram's `sum` and `explicit_bounds`: the shortest
 /// decimal that reads back as the same double, `nan`, `inf`, `-inf`, `-0`
 /// -- read back and given by its bits, as [`double_named`] gives the
 /// model's.
@@ -391,7 +398,7 @@ fn doubles_as_bits(fields: Vec<(String, Item)>) -> Vec<(String, Item)> {
         .into_iter()
         .map(|(name, item)| match item {
             Item::Message(inner) => (name, Item::Message(doubles_as_bits(inner))),
-            Item::Scalar(text) if name == "as_double" => {
+            Item::Scalar(text) if DOUBLES.contains(&name.as_str()) => {
                 let text = String::from_utf8_lossy(&text).into_owned();
                 let value = text
                     .parse::<f64>()
@@ -426,8 +433,44 @@ fn data_point_named(data_point: &DataPoint) -> (String, Item) {
     message("data_points", fields)
 }
 
+/// A histogram's data point as protoc names it: its time and count where
+/// they are not 0, its sum where it is said, each bucket's count and each
+/// bound, and its attributes.
+fn histogram_data_point_named(data_point: &HistogramDataPoint) -> (String, Item) {
+    let mut fields = Vec::new();
+    for (name, value) in [
+        ("time_unix_nano", data_point.time_unix_nano),
+        ("count", data_point.count),
+    ] {
+        if value != 0 {
+            fields.push(scalar(name, value.to_string()));
+        }
+    }
+    fields.extend(data_point.sum.map(|sum| scalar("sum", double_named(sum))));
+    fields.extend(
+        data_point
+            .bucket_counts
+            .iter()
+            .map(|count| scalar("bucket_counts", count.to_string())),
+    );
+    fields.extend(
+        data_point
+            .explicit_bounds
+            .iter()
+            .map(|bound| scalar("explicit_bounds", double_named(*bound))),
+    );
+    fields.extend(
+        data_point
+            .attributes
+            .iter()
+            .map(|attribute| key_value("attributes", attribute)),
+    );
+    message("data_points", fields)
+}
+
 /// A metric as protoc names it: its texts, where they are not empty, its
-/// gauge or sum, a member of a `oneof`, always, and its metadata.
+/// gauge, sum or histogram, a member of a `oneof`, always, and its
+/// metadata.
 fn metric_named(metric: &Metric) -> (String, Item) {
     let mut fields = Vec::new();
     for (name, text) in [
@@ -456,6 +499,15 @@ fn metric_named(metric: &Metric) -> (String, Item) {
                 sum.push(scalar("is_monotonic", "true"));
             }
             message("sum", sum)
+        }
+        Data::Histogram(data_points) => {
+            let mut histogram: Vec<_> =
+                data_points.iter().map(histogram_data_point_named).collect();
+            histogram.push(scalar(
+                "aggregation_temporality",
+                "AGGREGATION_TEMPORALITY_CUMULATIVE",
+            ));
+            message("histogram", histogram)
         }
     });
     fields.extend(
@@ -666,6 +718,69 @@ fn edge_data_points() -> Vec<DataPoint> {
         .collect()
 }
 
+/// A histogram's data point of every edge: none of its fields; a sum said
+/// as 0 and as -0, NaN and both infinities, the largest counts and times,
+/// no bucket and many, bounds of every edge of a double, no attributes and
+/// many.
+fn edge_histogram_data_points() -> Vec<HistogramDataPoint> {
+    let bounds = vec![
+        f64::NEG_INFINITY,
+        -0.0,
+        0.0,
+        f64::from_bits(1),
+        0.1,
+        1e6,
+        f64::MAX,
+        f64::INFINITY,
+        f64::NAN,
+    ];
+    let sums = [
+        None,
+        Some(0.0),
+        Some(-0.0),
+        Some(f64::NAN),
+        Some(f64::INFINITY),
+        Some(f64::NEG_INFINITY),
+        Some(7.25),
+    ];
+    let every = HistogramDataPoint {
+        attributes: Vec::new(),
+        time_unix_nano: 1,
+        count: 1,
+        sum: Some(1.0),
+        bucket_counts: vec![0, 1],
+        explicit_bounds: bounds.clone(),
+    };
+    sums.into_iter()
+        .enumerate()
+        .map(|(at, sum)| HistogramDataPoint {
+            attributes: match at % 3 {
+                0 => Vec::new(),
+                1 => vec![("route".to_owned(), Value::String("/\u{e9}".to_owned()))],
+                _ => many_attributes(),
+            },
+            time_unix_nano: match at {
+                0 => 0,
+                1 => u64::MAX,
+                _ => (1 << 60) + u64::try_from(at).expect("small"),
+            },
+            count: match at {
+                0 => 0,
+                1 => u64::MAX,
+                _ => u64::try_from(at).expect("small"),
+            },
+            sum,
+            bucket_counts: match at {
+                0 => Vec::new(),
+                1 => vec![u64::MAX; 10],
+                _ => (0..u64::try_from(at).expect("small")).collect(),
+            },
+            explicit_bounds: bounds[..at].to_vec(),
+        })
+        .chain([every])
+        .collect()
+}
+
 /// The requests of metrics the oracle holds: one of every edge the writer
 /// has, and the empty one.
 fn metrics_requests() -> Vec<(&'static str, metrics::Request)> {
@@ -717,6 +832,23 @@ fn metrics_requests() -> Vec<(&'static str, metrics::Request)> {
                 monotonic: true,
                 data_points: Vec::new(),
             },
+            metadata: Vec::new(),
+        },
+        Metric {
+            name: "de.ts13.atomos.Example.Duration".to_owned(),
+            description: "How long a request took".to_owned(),
+            unit: "s".to_owned(),
+            data: Data::Histogram(edge_histogram_data_points()),
+            metadata: vec![(
+                "io.systemd.metrics.type".to_owned(),
+                Value::String("histogram".to_owned()),
+            )],
+        },
+        Metric {
+            name: "unobserved".to_owned(),
+            description: String::new(),
+            unit: "{count}".to_owned(),
+            data: Data::Histogram(Vec::new()),
             metadata: Vec::new(),
         },
     ];
@@ -838,6 +970,10 @@ fn protoc_reads_every_request_of_metrics_without_a_schema_to_the_same_numbers() 
                 let (number, data_points) = match &metric.data {
                     Data::Gauge(data_points) => ("5", data_points),
                     Data::Sum { data_points, .. } => ("7", data_points),
+                    Data::Histogram(data_points) => {
+                        histogram_raw(name, fields, data_points);
+                        continue;
+                    }
                 };
                 let data = messages(fields, number);
                 let [data] = data.as_slice() else {
@@ -878,6 +1014,50 @@ fn protoc_reads_every_request_of_metrics_without_a_schema_to_the_same_numbers() 
                     assert!(scalars(fields, other).is_empty(), "{name}: one value");
                 }
             }
+        }
+    }
+}
+
+/// A histogram's fields as protoc reads them without a schema, held to
+/// `data_points`: histogram = 9, its temporality = 2 as a number, each data
+/// point = 1, its time = 3, count = 4 and sum = 5 as hexadecimal, and its
+/// packed bucket counts = 6 and bounds = 7 one run each where there are
+/// any, which protoc cannot tell from a message or a string without a
+/// schema.
+fn histogram_raw(name: &str, fields: &[(String, Item)], data_points: &[HistogramDataPoint]) {
+    let histogram = messages(fields, "9");
+    let [histogram] = histogram.as_slice() else {
+        panic!("{name}: not one histogram: {histogram:?}");
+    };
+    assert_eq!(scalars(histogram, "2"), ["2"], "{name}: its temporality");
+    let found = messages(histogram, "1");
+    assert_eq!(found.len(), data_points.len(), "{name}");
+    for (data_point, fields) in data_points.iter().zip(found) {
+        let fixed = |value: u64| Vec::from_iter((value != 0).then(|| fixed64_raw(value)));
+        assert_eq!(
+            scalars(fields, "3"),
+            fixed(data_point.time_unix_nano),
+            "{name}: time"
+        );
+        assert_eq!(
+            scalars(fields, "4"),
+            fixed(data_point.count),
+            "{name}: count"
+        );
+        assert_eq!(
+            scalars(fields, "5"),
+            Vec::from_iter(data_point.sum.map(|sum| fixed64_raw(sum.to_bits()))),
+            "{name}: sum"
+        );
+        for (number, count) in [
+            ("6", data_point.bucket_counts.len()),
+            ("7", data_point.explicit_bounds.len()),
+        ] {
+            assert_eq!(
+                all(fields, number).len(),
+                usize::from(count != 0),
+                "{name}: field {number}, packed"
+            );
         }
     }
 }
