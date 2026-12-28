@@ -320,7 +320,7 @@ mod tests {
 
     #[test]
     fn the_theme_s_default_cursor_is_loaded_where_the_theme_is_installed() {
-        // The build machines install GNOME's Adwaita theme
+        // The build hosts install GNOME's Adwaita theme
         // (ci/host-setup.sh), as an image with the desktop does.
         let theme = super::load().expect("Adwaita's default cursor");
         let nominal: Vec<u32> = theme.images().iter().map(|image| image.nominal).collect();

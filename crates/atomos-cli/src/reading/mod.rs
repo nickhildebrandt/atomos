@@ -9,7 +9,7 @@
 //!
 //! **Resolution comes first** (§14b): each file is read as YAML and its
 //! `variables` taken from it before anything else, every variable is resolved
-//! once -- a literal, a file, a command on the build machine -- and the file
+//! once -- a literal, a file, a command on the build host -- and the file
 //! is read with each `${name}` the value of its variable, the project's ones
 //! known in every machine's file (decision 0282). What is checked, planned and
 //! built is that, so there is nothing left to look up anywhere behind it.
@@ -587,7 +587,7 @@ pub(crate) fn project_named(project: &Path) -> PathBuf {
 /// The project the machine at `place` is of, as the roots of the cache
 /// name it -- the path its file is at, every link followed, so that one
 /// project is one wherever it is built from, and the name the file gives it,
-/// which outlives the checkout -- with how much of the build machine's cache
+/// which outlives the checkout -- with how much of the build host's cache
 /// what its own builds alone use may take, where its file says
 /// (`cache.size`). None for a file that is no project's machine.
 pub(crate) fn project_cache(place: &Place) -> Option<(atomos_cache::roots::Project, Option<u64>)> {

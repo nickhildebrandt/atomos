@@ -9,13 +9,13 @@ atomos builds, linked dynamically against the libraries the image holds
 whatever machine happens to compile them, they link whatever that machine
 has. [Decision 0045](../decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md)
 says where they are built instead: **in a clean environment, never
-against the build machine's libraries**, with Rust's toolchain held to the
+against the build host's libraries**, with Rust's toolchain held to the
 Rust project's release key ([Q-283](../QUESTIONS.md#settled),
 REQ-SIGN-34).
 
 ## Today
 
-The effect stage builds them with the build machine's cargo, and the
+The effect stage builds them with the build host's cargo, and the
 release packs those very bytes ([decision 0069](../decisions/0069-a-debian-package-for-debian-13.md),
 `ci/package-check.sh`). What holds them there:
 
@@ -23,7 +23,7 @@ release packs those very bytes ([decision 0069](../decisions/0069-a-debian-packa
   programs' panic locations. `crates/atomos-engine/data/release-paths`
   names where a release's programs are built -- the checkout at `/atomos`,
   cargo's home at `/cargo`, rustup's at `/rustup` -- and
-  `cargo xtask release programs` remaps the build machine's own places to
+  `cargo xtask release programs` remaps the build host's own places to
   those paths (`--remap-path-prefix`), so that no program carries the checkout's
   place or the home of whoever built it.
 - **The revision.** Every build made with those arguments states the
