@@ -71,6 +71,7 @@ use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_UNGUARDED,
 };
+use atomos_journal::notify::{self, Supervisor};
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::Roots;
@@ -293,10 +294,13 @@ impl<'a> Shared<'a> {
 }
 
 /// Serves on `connection` until the bus closes it, saying every grant and
-/// refusal to `journal`; `ready` is told once the name is the service's.
-/// The canary and its watchdog run beside it on threads of their own for
-/// as long, each scheduled as it must be as the service starts, and on
-/// duty while a thread is held or grants are refused ([`crate::canary`]).
+/// refusal to `journal`; `supervisor` is told the service is ready once the
+/// name is the service's, and that it is alive at every half of its
+/// watchdog's time ([`notify::Watch`]), by the loop that answers -- which waits on the
+/// bus no longer (D-20261224-1434-20). The canary and its watchdog of the
+/// grants run beside it on threads of their own for as long, each
+/// scheduled as it must be as the service starts, and on duty while a
+/// thread is held or grants are refused ([`crate::canary`]).
 ///
 /// # Errors
 ///
@@ -306,7 +310,7 @@ pub fn serve(
     connection: &mut Connection,
     settings: &Settings<'_>,
     journal: &mut (dyn Journal + Send),
-    ready: impl FnOnce(),
+    supervisor: &mut dyn Supervisor,
 ) -> Result<(), Error> {
     let journal = &Shared::new(journal);
     let guard = &Mutex::new(Guard::new(settings.bounds.threads));
@@ -356,7 +360,7 @@ pub fn serve(
             (guard, duty),
             unguarded,
             journal,
-            ready,
+            supervisor,
         )
     });
     match served {
@@ -375,7 +379,7 @@ fn serving(
     (guard, duty): (&Mutex<Guard>, &Duty),
     unguarded: Option<Unguarded>,
     journal: &Shared<'_>,
-    ready: impl FnOnce(),
+    supervisor: &mut dyn Supervisor,
 ) -> Result<(), Error> {
     // logind's records watched before anything is judged on them: an ask
     // judged on a record is judged again on every record saved after it.
@@ -388,7 +392,7 @@ fn serving(
     {
         return Err(Error::Taken);
     }
-    ready();
+    supervisor.tell("READY=1");
     if let Some(why) = unguarded {
         journal.locked().say(
             Priority::Error,
@@ -398,6 +402,7 @@ fn serving(
     }
     let mut kept = Kept::new(settings.bounds, (guard, duty), unguarded);
     let object = Object::new(&[&DESCRIBED])?;
+    let mut watch = notify::Watch::of(&*supervisor, Instant::now());
     loop {
         // A record saved: what the sound servers kept waiting are judged
         // again on it, before any call that came with it. A call is
@@ -405,9 +410,17 @@ fn serving(
         // and the service waits on.
         // A record saved, or saves lost: every ask kept judged again. A
         // caller's connection gone: its asks kept let go. A call is
-        // answered; any other message, or nothing within the hour, is
-        // passed over, and the service waits on.
-        let (watched, called) = woken(connection, &records).map_err(Error::Wait)?;
+        // answered; any other message, or nothing within the hour or the
+        // next beat, is passed over, and the service waits on.
+        let now = Instant::now();
+        let longest = watch
+            .until(supervisor, now, None)
+            .map_or(IDLE, |beat| beat.saturating_duration_since(now).min(IDLE));
+        let (watched, called) = woken(connection, &records, longest).map_err(Error::Wait)?;
+        // The watch's first act after the wait: watched again where
+        // something came after a rest, resting where a whole beat brought
+        // nothing (`notify::Watch::woken`, REQ-OBSERVE-392).
+        watch.woken(supervisor, Instant::now(), watched || called);
         // The message that came is read before anything is judged again,
         // so that a caller whose connection ended as a record was saved is
         // let go first and granted nothing; a call that came is answered
@@ -438,6 +451,7 @@ fn serving(
             }
         }
         unfollowed(connection, &mut kept, settings.patience);
+        watch.alive(supervisor, Instant::now());
     }
 }
 
@@ -490,7 +504,8 @@ impl Records {
 }
 
 /// What the service wakes for, waiting on `connection` and `records` alike
-/// with no timer but [`IDLE`]: whether the records' watches have something
+/// for `longest` at most -- [`IDLE`], or less to the watchdog's next beat:
+/// whether the records' watches have something
 /// to tell, and whether the bus has a message, read already or on its
 /// socket. A message read already is waited for no longer, the records
 /// still looked at first.
@@ -502,11 +517,15 @@ impl Records {
     clippy::disallowed_methods,
     reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
 )]
-fn woken(connection: &Connection, records: &Records) -> Result<(bool, bool), Errno> {
+fn woken(
+    connection: &Connection,
+    records: &Records,
+    longest: Duration,
+) -> Result<(bool, bool), Errno> {
     let timeout = Timespec::from(if connection.pending() {
         Duration::ZERO
     } else {
-        IDLE
+        longest
     });
     let mut watched = [
         PollFd::new(&records.0, PollFlags::IN),

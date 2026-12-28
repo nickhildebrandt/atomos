@@ -84,14 +84,15 @@ use std::os::fd::OwnedFd;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_event_loop::EventLoop;
+use atomos_event_loop::{EventLoop, TimeoutAction, Timer};
 use atomos_journal::entry::Entry;
 use atomos_journal::message::keyring::{
     KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_REFUSED,
 };
+use atomos_journal::notify::{ALIVE, Supervisor, Watch};
 use atomos_journal::{Journal, Priority, Said};
 use atomos_secret::SecretBox;
 use atomos_serving::accepting::{Accepted, Accepting};
@@ -218,6 +219,12 @@ impl Giving {
 /// [`atomos_serving::accepting`] has it. What the source says is said in
 /// `journal` between the loop's turns.
 ///
+/// `supervisor` is told the unit is alive at every half of its watchdog's
+/// time ([`Watch::beat`]), by the loop that waits for the connections --
+/// which waits no longer: a timer of the same loop marks each beat due, and
+/// it is told between the loop's turns (D-20261224-1434-20). It never
+/// rests: it holds a key nobody has taken.
+///
 /// # Errors
 ///
 /// [`std::io::ErrorKind::InvalidInput`] where the socket is no Unix stream
@@ -228,6 +235,7 @@ pub fn serve(
     listener: &UnixListener,
     giving: Giving,
     journal: &mut dyn Journal,
+    supervisor: &mut dyn Supervisor,
 ) -> Result<(), std::io::Error> {
     // Taken by atomos-serving's one check of a socket systemd hands: a
     // socket that does not listen is refused at every accept(2), each a
@@ -238,10 +246,26 @@ pub fn serve(
     let mut held = Held {
         giving,
         saying: Vec::new(),
+        alive: false,
     };
     let mut event_loop = EventLoop::<Held>::new().map_err(std::io::Error::other)?;
-    event_loop
-        .handle()
+    let handle = event_loop.handle();
+    // The watchdog's beat, a timer of the same loop that marks it due; told
+    // between the loop's turns, so that a loop that hangs tells it no more.
+    // A half of no time is none: its timer would turn the loop without a
+    // wait.
+    if let Some(every) = Watch::of(&*supervisor, Instant::now())
+        .beat()
+        .filter(|beat| !beat.is_zero())
+    {
+        handle
+            .insert_source(Timer::from_duration(every), move |_, held: &mut Held| {
+                held.alive = true;
+                TimeoutAction::ToDuration(every)
+            })
+            .map_err(std::io::Error::other)?;
+    }
+    handle
         .insert_source(
             Accepting::new(accepting, SOCKET),
             |accepted, held: &mut Held| match accepted {
@@ -258,6 +282,9 @@ pub fn serve(
         .map_err(std::io::Error::other)?;
     let stopping = event_loop.stop();
     let ran = event_loop.run(&mut held, |held| {
+        if std::mem::take(&mut held.alive) {
+            supervisor.tell(ALIVE);
+        }
         held.said_in(journal);
         // Everything given, or wiped: the loop ends before it waits again.
         if held.giving.is_done() {
@@ -274,6 +301,7 @@ pub fn serve(
 struct Held {
     giving: Giving,
     saying: Vec<Saying>,
+    alive: bool,
 }
 
 /// A line the early unit's loop says.
@@ -523,12 +551,14 @@ mod tests {
     use std::fs::File;
     use std::os::unix::net::UnixListener;
     use std::sync::mpsc;
+    use std::time::Duration;
 
     use atomos_journal::message::journal::ACCEPTING_AGAIN;
     use atomos_journal::message::keyring::{
         KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_REFUSED,
         KEYRING_PASSPHRASE_REFUSED,
     };
+    use atomos_journal::notify::{ALIVE, Systemd, Told};
     use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_secret::SecretBox;
     use atomos_testkit::descriptors::Full;
@@ -635,7 +665,9 @@ mod tests {
             user: atomos_syscall::process::getuid().as_raw(),
             processes: processes.clone(),
         };
-        let served = std::thread::spawn(move || serve(&listener, giving, &mut journal));
+        let served = std::thread::spawn(move || {
+            serve(&listener, giving, &mut journal, &mut Systemd::default())
+        });
         // A process in no unit is given nothing: the unit's loop runs.
         assert!(fetch(&socket).is_none());
         atomos_testkit::peers::placed(&processes, pid, &format!("/system.slice/{KEYRING_UNIT}"));
@@ -754,7 +786,13 @@ mod tests {
             user: u32::MAX,
             processes: std::path::PathBuf::from("/nonexistent"),
         };
-        let refused = serve(&listener, giving, &mut Recording::default()).expect_err("refused");
+        let refused = serve(
+            &listener,
+            giving,
+            &mut Recording::default(),
+            &mut Systemd::default(),
+        )
+        .expect_err("refused");
         assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
         assert_eq!(
             refused.to_string(),
@@ -769,6 +807,44 @@ mod tests {
     /// given to nobody, wiped, and the unit ends. Technique: state
     /// transition over the askers, on the unit's own socket. Oracle: the
     /// module's words, and the unit's end with nothing left to give.
+    /// Requirement: D-20261224-1434-20 item 1, the coordinator's ruling 3
+    /// on servicehangs' review -- the early unit, watched as every service
+    /// of atomos's own, tells systemd it is alive while it holds the unlock
+    /// key for the keyring, its loop turned at each half of the watchdog's
+    /// time. Technique: a watchdog of 40 ms and nobody asking until two
+    /// beats were told; then the keyring, whose taking ends the unit.
+    /// Oracle: `sd_watchdog_enabled(3)` -- told every half of the
+    /// watchdog's time, and nothing else.
+    #[test]
+    fn the_unit_is_alive_at_every_beat_while_nobody_asks() {
+        let directory = atomos_testkit::shallow::directory("early").expect("a directory");
+        let socket = directory.path().join("give");
+        let processes = directory.path().join("proc");
+        let pid = std::process::id();
+        atomos_testkit::peers::placed(&processes, pid, "/system.slice");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let told = Told::watched(Duration::from_millis(40));
+        let mut systemd = told.clone();
+        let giving = Giving {
+            key: None,
+            unlock: Some(UnlockKey::unsealed(&[7; 32]).expect("32 bytes")),
+            user: atomos_syscall::process::getuid().as_raw(),
+            processes: processes.clone(),
+        };
+        let served = std::thread::spawn(move || {
+            serve(&listener, giving, &mut Recording::default(), &mut systemd)
+        });
+        told.awaited_where("two beats", Timeout::Answer.duration(), |states| {
+            states.len() >= 2
+        })
+        .expect("two beats");
+        atomos_testkit::peers::placed(&processes, pid, &format!("/system.slice/{KEYRING_UNIT}"));
+        assert!(fetch(&socket).is_some(), "the unlock key given");
+        served.join().expect("served").expect("ended");
+        let said = told.states();
+        assert!(said.iter().all(|said| said == ALIVE), "{said:?}");
+    }
+
     #[test]
     fn the_unlock_key_is_held_until_the_keyring_takes_it_and_an_early_key_left_is_given_to_nobody()
     {
@@ -790,7 +866,9 @@ mod tests {
             user: atomos_syscall::process::getuid().as_raw(),
             processes: processes.clone(),
         };
-        let served = std::thread::spawn(move || serve(&listener, giving, &mut journal));
+        let served = std::thread::spawn(move || {
+            serve(&listener, giving, &mut journal, &mut Systemd::default())
+        });
         // A process in no unit, three times: given nothing, and the unit
         // holds on.
         for _ in 0..3 {

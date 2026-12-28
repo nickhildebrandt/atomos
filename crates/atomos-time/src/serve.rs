@@ -62,6 +62,7 @@ use atomos_journal::message::time::{
     NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVER_CERTIFICATE_REVOKED,
     TIME_SERVER_CERTIFICATE_STANDING, TIME_STATUS_UNREADABLE,
 };
+use atomos_journal::notify::{Supervisor, Watch};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange;
 use atomos_ntp::packet::{Answer, NtpLeapIndicator};
@@ -486,7 +487,7 @@ pub fn run(
     handed: Result<Vec<OwnedFd>, Error>,
     credentials: Option<&Path>,
     record: &Path,
-    journal: &Arc<Journal>,
+    (journal, supervisor): (&Arc<Journal>, &mut dyn Supervisor),
     source: fn() -> Result<Arc<Machine>, Unopened>,
 ) -> ExitCode {
     let ready = handed.and_then(sorted).and_then(|sockets| {
@@ -507,7 +508,7 @@ pub fn run(
                 let _ = following(own, OwnChain::judged, OwnChain::wait, journal);
                 server
             });
-            serve(sockets, server, &keys, record, journal)
+            serve(sockets, server, &keys, record, (journal, supervisor))
         }
         Err(error) => {
             crate::journal::not_started(&mut **journal.locked(), said(&error));
@@ -522,7 +523,10 @@ pub fn run(
 /// turns over as they fall due ([`turn`]; [`ROTATED_EVERY`] on a machine)
 /// and which its caller may hold and turn at a moment of its own: until a
 /// socket's thread ends, which ends it, said, with a failure for systemd to
-/// start it again.
+/// start it again. `supervisor` is told at every beat
+/// of its watchdog that the loop that watches the sockets' threads and
+/// turns the keys is alive -- one that waits for the keys' lock a thread
+/// never lets go is not (D-20261224-1434-20).
 #[expect(
     clippy::disallowed_methods,
     reason = "a debt of ci/listeners.tsv, 05-servingusers5's to move (decision 0381)"
@@ -532,7 +536,7 @@ pub fn serve(
     server: Option<NtsServer>,
     keys: &Arc<RwLock<KeySet>>,
     record: &Path,
-    journal: &Arc<Journal>,
+    (journal, supervisor): (&Arc<Journal>, &mut dyn Supervisor),
 ) -> ExitCode {
     let precision = precision();
     let exchanges = server.map(|server| Exchanges {
@@ -605,8 +609,14 @@ pub fn serve(
         ),
     );
     let mut due = keys.read().unwrap_or_else(PoisonError::into_inner).due();
+    let mut watch = Watch::of(&*supervisor, Instant::now());
     loop {
-        match ends.recv_timeout(due.saturating_duration_since(Instant::now())) {
+        let now = Instant::now();
+        let left = due.saturating_duration_since(now);
+        let within = watch
+            .until(supervisor, now, None)
+            .map_or(left, |beat| beat.saturating_duration_since(now).min(left));
+        match ends.recv_timeout(within) {
             Ok(why) => {
                 crate::journal::ended(&mut **journal.locked(), format_args!("{why}; serving ends"));
                 return ExitCode::FAILURE;
@@ -618,8 +628,13 @@ pub fn serve(
                 );
                 return ExitCode::FAILURE;
             }
-            Err(RecvTimeoutError::Timeout) => due = turn(keys, Instant::now(), journal),
+            Err(RecvTimeoutError::Timeout) if Instant::now() >= due => {
+                due = turn(keys, Instant::now(), journal);
+            }
+            // A beat, and the keys not yet due.
+            Err(RecvTimeoutError::Timeout) => {}
         }
+        watch.alive(supervisor, Instant::now());
     }
 }
 

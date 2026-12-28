@@ -401,11 +401,14 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
 /// resolver's own reload is done, and done once it told the resolver every
 /// name again (`Type=notify-reload`). Started again after a failure -- a
 /// resolver that does not take what it is told -- after a wait that grows.
+/// Watched for a sign of life, which its loop tells at each half of the
+/// watchdog's time: a hang is said and the service started again.
 fn naming(networks: &[String]) -> systemd::Service {
     let mut start = vec![atomos_programs::LEASE_NAMES.path.to_owned()];
     start.extend(networks.iter().cloned());
     let mut service = systemd::Service::declared(atomos_program_manifest::ProgramManifest {
         kind: atomos_program_manifest::Kind::NotifyReload,
+        watchdog: Some(systemd::WATCHDOG.to_owned()),
         start,
         network: atomos_program_manifest::Network::Unix,
         groups: vec![GROUP.to_owned(), unbound::ACCOUNT.to_owned()],

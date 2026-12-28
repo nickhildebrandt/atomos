@@ -21,6 +21,18 @@ pub(super) const HOLD_THE_CONSOLE: &str = "hold-the-console";
 /// goes as the keymap's does ([`super::KEYMAP_LOADED`]).
 pub const CONSOLES_SET_UP: &str = "console-setup.service";
 
+/// Why the holder's program is one blocking wait, watched for no sign of
+/// life ([`Kind::Waiting`]): it holds the console's descriptor and nothing
+/// else, with no socket, and reads its signals once until its stop.
+pub(super) const HELD_ALONE: &str = "decision 0293, rule 2";
+
+/// The units whose program is one blocking wait, each a case of root's by
+/// the decision that says so ([`Kind::Waiting`]): today a console's holder
+/// alone. A unit of another case, or naming another decision, is refused
+/// until a decision of its own is written here (the coordinator,
+/// 2026-12-28).
+pub(super) const ONE_WAIT: [(Root, &str); 1] = [(Root::ConsoleHolder, HELD_ALONE)];
+
 /// How the kernel weighs the holder when it picks what to kill for memory:
 /// never (`oom_score_adj` -1000 of proc(5)), so that root alone can end it
 /// ([`atomos_program_manifest::UNKILLED`]).
@@ -72,8 +84,8 @@ pub(super) fn console_holder(service: &Service) -> Option<Service> {
     )
     .program(&atomos_programs::INIT, &[HOLD_THE_CONSOLE]);
     // Started once its terminal is its own: before that, systemd's child
-    // has taken it.
-    program.kind = Kind::Exec;
+    // has taken it. One read of its signals until its stop: no loop.
+    program.kind = Kind::Waiting(HELD_ALONE);
     program.user = User::Root(Root::ConsoleHolder);
     // Its end is the session's: a holder started again would hold a
     // console that was some other session's for a while.

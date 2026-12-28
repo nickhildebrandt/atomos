@@ -84,16 +84,16 @@
 
 mod answering;
 mod ask;
+mod beat;
 mod early_unit;
 mod gate;
 mod hypervisor;
 
-use std::convert::Infallible;
 use std::ops::ControlFlow;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use atomos_arguments::Invocation;
 use atomos_dbus::address::SYSTEM_BUS;
@@ -115,10 +115,12 @@ use atomos_keyring::networkmanager::Secrets;
 use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::state::{self, Cause, Gate, Held};
-use atomos_keyring::{VAULT, decided, early, give, keep, networkmanager, sealed, wrapped};
+use atomos_keyring::{VAULT, decided, early, give, keep, sealed, wrapped};
 use atomos_secret::SecretBox;
 use atomos_vault::CREDENTIAL_TABLES as TABLES;
 use atomos_vault::{MasterWrap, UnlockKey, Vault};
+
+use beat::hold;
 
 /// What opens the vault's unlock key from its seal through the TPM: the
 /// machine's TPM at the image's places, or a test's.
@@ -203,6 +205,9 @@ enum Failure {
     /// Nor held while it is given.
     #[error("the early key could not be given")]
     Giving(#[source] std::io::Error),
+    /// Nor told alive to systemd's watchdog.
+    #[error("the keyring's sign of life to systemd's watchdog cannot be timed")]
+    Beat(#[source] atomos_event_loop::Error),
 }
 
 impl Failure {
@@ -264,7 +269,8 @@ impl Failure {
             | Self::Credentials(_)
             | Self::Socket(..)
             | Self::Mark(..)
-            | Self::Giving(_) => return None,
+            | Self::Giving(_)
+            | Self::Beat(_) => return None,
         })
     }
 }
@@ -369,13 +375,13 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
                 &systemd,
                 journal,
             )
-            .and_then(|(vault, status)| {
+            .and_then(|(vault, status, sockets)| {
                 hold(
                     &Secrets::Open(vault),
                     &status,
                     answering,
+                    Some(&sockets),
                     &mut systemd,
-                    journal,
                 )
             }),
             Opening::Degraded(cause) => degraded(
@@ -386,10 +392,10 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
             .and_then(|status| {
                 hold(
                     &Secrets::Shut(cause),
-                    &Mutex::new(Status::new(status)),
+                    &Arc::new(Mutex::new(Status::new(status))),
                     answering,
+                    None,
                     &mut systemd,
-                    journal,
                 )
             }),
         })
@@ -916,51 +922,6 @@ fn wrapped_master(
 ) -> Option<(MasterWrap, Option<PathBuf>)> {
     kept.master_for(unlock)
         .map(|(master, place)| (master.clone(), Some(place.clone())))
-}
-
-/// Holds the secrets -- the open vault, or the cause it did not open --
-/// until systemd stops the keyring: says it is ready, its status `open`,
-/// then answers NetworkManager for the secrets the table at `table` names
-/// beside its profiles for as long as the bus at `bus` is there -- or,
-/// where there is no table, nobody. The readiness comes first and waits
-/// for nothing of the agent's: where the TPM opens the vault the keyring
-/// is ready before `sysinit.target`, and the system bus comes after it
-/// (decision 0032 as amended 2026-12-28). An agent that ended is warned of
-/// once, with what answers NetworkManager again: the machine started anew,
-/// whose keyring opens the vault as at every boot. What gives and keeps
-/// answers on. `open` is the keyring's status as it stands: the start's
-/// word on its device vault changes it ([`decided`]).
-fn hold(
-    secrets: &Secrets,
-    open: &Mutex<Status>,
-    (table, bus): (&Path, &str),
-    systemd: &mut dyn Supervisor,
-    journal: &mut dyn Journal,
-) -> Result<Infallible, Failure> {
-    // Told while the status is held, as every change of it is: the start's
-    // word never told before it and then covered.
-    {
-        let standing = open.lock().unwrap_or_else(PoisonError::into_inner);
-        systemd.tell(&format!("READY=1\nSTATUS={}", standing.whole()));
-    }
-    let table = match std::fs::read_to_string(table) {
-        Ok(text) => secrets::read(&text)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
-        Err(error) => return Err(Failure::Table(error)),
-    };
-    if let Secrets::Open(vault) = secrets
-        && let Some(missing) = table
-            .values()
-            .find(|secret| vault.get(&secret.entry).is_err())
-    {
-        return Err(Failure::NotHeld(missing.entry.clone()));
-    }
-    if !table.is_empty() {
-        networkmanager::agent(Some(bus), secrets.clone(), table, open, systemd, journal);
-    }
-    loop {
-        std::thread::park();
-    }
 }
 
 #[cfg(test)]
@@ -2628,10 +2589,12 @@ mod tests {
                 };
                 hold(
                     &Secrets::Shut(Cause::NoCredential),
-                    &Mutex::new(Status::new("The vault did not open".to_owned())),
+                    &std::sync::Arc::new(Mutex::new(Status::new(
+                        "The vault did not open".to_owned(),
+                    ))),
                     (&table, &address),
+                    None,
                     &mut systemd,
-                    &mut Recording::default(),
                 )
             });
         }

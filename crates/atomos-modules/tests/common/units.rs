@@ -25,12 +25,18 @@ pub(crate) fn values_of<'a>(unit: &'a str, directive: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// The unit `install` writes for a service.
+/// The unit `install` writes for a service: the template
+/// `<name>@.service` of one an instance of which serves each connection its
+/// socket accepts.
 pub(crate) fn unit_of(service: &Service) -> String {
     let mut rootfs = Rootfs::new();
     systemd::install(&mut rootfs, atomos_modules::systemd::ID, service)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let file = format!("/etc/systemd/system/{}.service", service.program.name);
+    let template = if service.accepting.is_some() { "@" } else { "" };
+    let file = format!(
+        "/etc/systemd/system/{}{template}.service",
+        service.program.name
+    );
     String::from_utf8(rootfs.read(&file).expect("the unit is written").to_vec())
         .expect("a unit is text")
 }

@@ -85,6 +85,7 @@ Slice=base-agent.slice
 OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-node-health
 Restart=on-failure
+RestartMode=debug
 WatchdogSec=3min
 DynamicUser=yes
 RuntimeDirectory=atomos-node-health

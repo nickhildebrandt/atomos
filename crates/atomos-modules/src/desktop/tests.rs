@@ -322,6 +322,12 @@ fn the_clipboard_history_is_a_unit_of_the_person_s_session_whose_memory_never_le
     assert_eq!(history.program.user, User::Fixed("ada".to_owned()));
     assert_eq!(history.program.slice, Slice::Session(1000));
     assert_eq!(history.program.restart, Restart::Recovering(SHELL_RECOVERY));
+    // Its loop says it is alive (`Holder::run`): a holder caught in a
+    // turn is said and started again.
+    assert_eq!(
+        history.program.watchdog.as_deref(),
+        Some(crate::systemd::WATCHDOG)
+    );
     assert_eq!(
         history.bound_to,
         ["atomos-desktop.service", "user-runtime-dir@1000.service"]

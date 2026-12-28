@@ -569,7 +569,7 @@ crates/atomos-node/src/program.rs	Duration::from_millis(2)	a pace and a watchdog
 crates/atomos-node/src/program.rs	Duration::from_millis(1)	a pace, a beat and a receiver's wait handed to the code under test, so that its waits are short
 crates/atomos-node/src/program.rs	Duration::from_millis(3)	a poll handed to the code under test, whose beats are counted
 crates/atomos-node/src/program.rs	Duration::from_millis(5)	a linger handed to the code under test, whose beats are counted
-crates/atomos-node/src/program.rs	Duration::from_nanos(2)	a watchdog handed to the code under test so short that every entry read is a beat, which are counted
+crates/atomos-node/src/program.rs	Duration::from_nanos(2)	a watchdog handed to the code under test shorter than the shortest beat, on a clock that goes on by a beat at every look, so that every entry read is a beat, which are counted
 crates/atomos-node/src/status/evaluator.rs	Duration::from_secs(1)	the clock's offset of a second, the time's fact the test expects said
 crates/atomos-node/tests/status.rs	Duration::from_millis(20)	a watchdog handed to the agent under test, so that the rounds its half tells it alive at come soon, which the test awaits
 crates/atomos-node/src/shipping.rs	Duration::from_secs(7)	a Retry-After of seven seconds read as the wait it says
@@ -1149,7 +1149,6 @@ crates/atomos-keyring/tests/networkmanager.rs	Duration::from_millis(800)	the lon
 crates/atomos-serving/src/service.rs	Duration::from_secs(20)	a watchdog time of systemd's, whose half is the subject: computed, never waited
 crates/atomos-serving/src/service.rs	Duration::from_secs(10)	the half of a 20 s watchdog time, the subject: computed, never waited
 crates/atomos-serving/src/service.rs	Duration::from_micros(1)	the least watchdog time WATCHDOG_USEC can say, whose half is the subject: computed, never waited
-crates/atomos-serving/src/service.rs	Duration::from_nanos(500)	the half of a 1 us watchdog time, the subject: computed, never waited
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(50)	the deadline of the timer that sends the stop signal, after the 10 ms watchdog timer's: the loop fires due timers by their deadlines, so the watchdog is told before the stop however late the loop wakes; the order is the subject, no window of the clock
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(20)	the watchdog time the test's supervisor gives, whose half, 10 ms, falls before the stop signal's 50 ms deadline: the subject
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(70)	the least time the three pauses before the fourth failure to accept add up to, 10, 20 and 40 ms: a lower bound, which load only lengthens -- a socket asked again at every dispatch fails four times within a moment
@@ -1344,3 +1343,19 @@ crates/atomos-cli/tests/acceptance/connection.rs	Duration::from_secs(2)	the allo
 crates/atomos-resolver-tls/src/serve.rs	Duration::from_secs(3)	the handshake's deadline a test's front is given, at whose end its silent client is closed
 crates/atomos-cli/tests/acceptance/pooled_rest.rs	Duration::from_mins(10)	the rest a pool at rest is held to take no write in, as the brief poolrest asks it (ten minutes, measurement 0577), held in the guest: the test's subject, not a wait on the wall clock for an event (§5d rule 45) -- the rest ends at once at the journal's first line, which makes it no quiet one
 crates/atomos-cli/tests/acceptance/pooled_rest.rs	Duration::from_secs(330)	how long the journal is to take no line before each rest, held in the guest: journald's own sync five minutes after a line (SyncIntervalSec=) and half a minute over, which the desktop's lab found writing inside a rest (measurement 0577); the test's subject, not a wait on the wall clock for an event (§5d rule 45): the journal is followed through it, and each line begins it again
+crates/atomos-dyndns/src/main.rs	Duration::from_millis(40)	a watchdog handed to the code under test, whose beats are counted
+crates/atomos-dyndns/src/main.rs	Duration::from_millis(70)	a wait handed to the code under test, and the least it is to take: a lower bound load only lengthens
+crates/atomos-clipboard-history/tests/holder.rs	Duration::from_millis(2)	the watchdog time the test's systemd gives the holder, whose half, a millisecond, is the beat it tells while it waits: the beats counted, never a window of the clock
+crates/atomos-compositor/src/drawing.rs	Duration::from_millis(2)	the watchdog time the test's supervisor gives the drawing step, whose half, a millisecond, is the beat it tells while it waits: the beats counted, never a window of the clock
+crates/atomos-desktop-kit/src/program.rs	Duration::from_millis(2)	the watchdog time handed to the beat's timer of the main loop, whose half, a millisecond, is its period: the beats counted
+crates/atomos-desktop-kit/src/program.rs	Duration::from_millis(3)	the least time three beats of a millisecond take: a lower bound, which load only lengthens
+crates/atomos-device-signer/src/serving.rs	Duration::from_millis(2)	the watchdog time the test's supervisor gives the signer, whose half, a millisecond, is the beat it tells while it waits: the beats counted, never a window of the clock
+crates/atomos-keyring/src/beat.rs	Duration::from_millis(1)	the keyring's beat handed to the code under test, a millisecond, so that its beats come at once: the beats counted, never a window of the clock
+crates/atomos-keyring/src/early.rs	Duration::from_millis(40)	the watchdog time the test's systemd gives the early unit, whose half, 20 ms, is the beat its loop tells while nobody asks: the beats counted, never a window of the clock
+crates/atomos-scand/tests/service.rs	Duration::from_millis(2)	the watchdog time the test's supervisor gives the scan service, whose half, a millisecond, is the beat it tells while it waits: the beats counted, never a window of the clock
+crates/atomos-realtime/tests/service.rs	Duration::from_millis(40)	a watchdog handed to the service under test, whose beats are counted
+crates/atomos-time/src/synchronise/clock.rs	Duration::from_millis(40)	a watchdog handed to the code under test, whose beats are counted
+crates/atomos-time/tests/program.rs	Duration::from_millis(40)	a watchdog handed to the steerer under test, whose beats are counted
+crates/atomos-time/tests/serve.rs	Duration::from_millis(40)	a watchdog handed to the server under test, whose beats are counted
+crates/atomos-wake/tests/serving.rs	Duration::from_millis(40)	a watchdog handed to the broker under test, whose beats are counted
+crates/atomos-wake/tests/serving.rs	Duration::from_millis(60)	the least three beats of 20 ms take, waited out in full: a lower bound load only lengthens
