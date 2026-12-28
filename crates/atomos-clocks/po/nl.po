@@ -630,6 +630,10 @@ msgstr "De licenties en auteurs ervan staan vermeld in <a href=\"%s\">het bijbeh
 msgid "Authors of %s"
 msgstr "Auteurs van %s"
 
+#. Translators: %1$s is the name of the project the app is based on, such as GNOME Weather; %2$s is the day the app's code follows the project's development at, as 2026-12-03
+msgid "%1$s, development version of %2$s"
+msgstr ""
+
 # Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
 msgstr "GNU General Public License, versie 2 of later"

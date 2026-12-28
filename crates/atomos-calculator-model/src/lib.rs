@@ -56,6 +56,7 @@ pub mod functions;
 pub mod history;
 pub mod lexer;
 pub mod number;
+pub mod origin;
 pub mod parser;
 pub mod serialiser;
 pub mod session;
