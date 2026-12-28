@@ -80,6 +80,12 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`last-source-failed`](#last-source-failed) | `atomos` | The last place of a file failed |
 | [`file-not-had`](#file-not-had) | `atomos` | A file could not be had |
 | [`transfer-done`](#transfer-done) | `atomos` | A transfer was done |
+| [`firmware-unpacked-again`](#firmware-unpacked-again) | `atomos` | The firmware's releases were unpacked again |
+| [`firmware-laid`](#firmware-laid) | `atomos` | The firmware the kernel's modules ask for was laid |
+| [`firmware-release-laid`](#firmware-release-laid) | `atomos` | A firmware release's files were laid |
+| [`firmware-release-left-out`](#firmware-release-left-out) | `atomos` | A firmware release was left out by the consent |
+| [`firmware-file-not-held`](#firmware-file-not-held) | `atomos` | A firmware file the licence table names is not in the image |
+| [`recipe-references-not-kept`](#recipe-references-not-kept) | `atomos` | What a recipe was made of was not kept |
 | [`archive-manager-operation-failed`](#archive-manager-operation-failed) | `atomos-archive-manager` | An operation of the Archive Manager failed |
 | [`archive-manager-not-opened`](#archive-manager-not-opened) | `atomos-archive-manager` | The Archive Manager could not open a member or a folder in another app |
 | [`archive-manager-opening-folder-not-made`](#archive-manager-opening-folder-not-made) | `atomos-archive-manager` | The folder a member is opened from could not be made |
@@ -1871,6 +1877,78 @@ A transfer of a file the build fetches was done: the address, how many bytes arr
 ### What to do
 
 Nothing.
+
+## firmware-unpacked-again
+
+**The firmware's releases were unpacked again.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c0a45eec9b3341699368e1c38af3b4c5`
+
+### What it says
+
+The firmware's releases -- linux-firmware, the processors' microcode, the sound firmware -- are unpacked once and their files kept by their hashes beside a manifest of them. The manifest was kept, and a file it names no longer was: the cache let it go. The releases are unpacked again, and the files kept anew.
+
+### What to do
+
+Nothing: the build goes on. A file let go again and again points at a cache too small for what the builds keep.
+
+## firmware-laid
+
+**The firmware the kernel's modules ask for was laid.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0f5048469dbb43b5bd6e153fbda91814`
+
+### What it says
+
+The kernel's step laid in the image the firmware files the image's modules ask for, taken from the firmware's releases. The line says for how many modules, how many entries were laid, whether the releases' manifest was kept or unpacked anew, and its key.
+
+### What to do
+
+Nothing.
+
+## firmware-release-laid
+
+**A firmware release's files were laid.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bf843e3ae35b4d54abd8ff98fa534458`
+
+### What it says
+
+Of one firmware release, the kernel's step laid the files and links the image's drivers ask for. The line says how many of each, which the consent withheld, which were asked for and listed nowhere in the release's WHENCE, and NVIDIA's, which atomos does not take (D-20261227-1051).
+
+### What to do
+
+Nothing, where what is withheld or listed nowhere is meant so; otherwise see the hardware categories the image takes.
+
+## firmware-release-left-out
+
+**A firmware release was left out by the consent.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9a68348a37f74082a86248ea11e04ebd`
+
+### What it says
+
+A firmware release the image's hardware asks for has a licence that is known not to be free, and the project's consent takes no proprietary part: the release is left out of the image. The line names the release and its licence's reason.
+
+### What to do
+
+Nothing, where the machine does without it; otherwise take what is proprietary.
+
+## firmware-file-not-held
+
+**A firmware file the licence table names is not in the image.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0ad346710feb4110a3fa2f302399e545`
+
+### What it says
+
+The image's bill of materials lists the firmware's files by each release's licence table, which the kernel's step lays beside them. The table names a file the image does not hold as a file, so the bill does not name it: the table and the files laid disagree.
+
+### What to do
+
+Report it: the kernel's step writes the table of the files it lays, so the two never part on their own.
+
+## recipe-references-not-kept
+
+**What a recipe was made of was not kept.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=415a56eac781453faff3ec0d63d2348f`
+
+### What it says
+
+A recipe's result is kept with the list of what it was made of, so that a collection of the cache keeps them while the result is kept. The list could not be kept -- the line says the recipe's key and why --: the result is kept all the same, and a collection may take what it was made of before it.
+
+### What to do
+
+See why it was not kept: a cache directory that is full or not writable.
 
 ## archive-manager-operation-failed
 
