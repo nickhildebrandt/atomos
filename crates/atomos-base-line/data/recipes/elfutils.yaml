@@ -33,6 +33,7 @@
 # Only libelf is shipped (Mesa's); libdw, libasm and the eu- programs are
 # what the kernel's tools build against and run at build time.
 name: elfutils
+project: elfutils
 version: "0.197"
 tag: elfutils-0.197
 released: 2026-10-19T23:57:22Z

@@ -11,6 +11,7 @@
 # Unsigned: the tag v1.4.372 is annotated but not signed (GitHub API:
 # verification reason unsigned), and the project publishes no tarball.
 name: vulkan-headers
+project: vulkan-headers
 version: 1.4.372
 tag: v1.4.372
 released: 2026-12-18T03:53:10Z
