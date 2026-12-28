@@ -33,20 +33,27 @@ const SYNCHRONISED: &str =
 
 /// The journal kept for `days` by `atomos-time retain-journal` (decision
 /// 0295), told what keeps the machine's clock, `keeper`, and the
-/// directories it is given, `directories` -- `-` before one that may be
-/// missing: its unit run hourly from its timer, which `timers.target`
-/// wants, as root with no capability, allowed to write those directories
-/// alone.
+/// directories it is given, `directories` -- `--optional=` before one
+/// that may be missing, which the unit gives before the operands, as GNU
+/// reads an option in either order: its unit run hourly from its timer,
+/// which `timers.target` wants, as root with no capability, allowed to
+/// write those directories alone.
 fn kept_by_the_retention(image: &Rootfs, days: u32, keeper: &str, directories: &str) {
     let unit = text(image, RETENTION);
-    let writable: Vec<String> = directories
+    let (optional, required): (Vec<&str>, Vec<&str>) = directories
         .split(' ')
-        .map(|directory| format!("-{}", directory.trim_start_matches('-')))
+        .partition(|directory| directory.starts_with("--optional="));
+    let writable: Vec<String> = required
+        .iter()
+        .chain(&optional)
+        .map(|directory| format!("-{}", directory.trim_start_matches("--optional=")))
         .collect();
+    let options: String = optional.iter().flat_map(|option| [*option, " "]).collect();
     for line in [
         "Type=oneshot\n".to_owned(),
         format!(
-            "ExecStart=/usr/lib/atomos/atomos-time retain-journal {days} {keeper} {directories}\n"
+            "ExecStart=/usr/lib/atomos/atomos-time retain-journal {options}{days} {keeper} {}\n",
+            required.join(" ")
         ),
         "User=root\n".to_owned(),
         "CapabilityBoundingSet=\n".to_owned(),
@@ -55,6 +62,39 @@ fn kept_by_the_retention(image: &Rootfs, days: u32, keeper: &str, directories: &
     ] {
         assert!(unit.contains(&line), "{line:?} in:\n{unit}");
     }
+    // Read by the time service's tree as one invocation in GNU's order and
+    // in POSIX's (`POSIXLY_CORRECT`): the first operand ends the options in
+    // the second, so an option after the operands would be a directory.
+    let commands = atomos_testkit::command_line::unit_commands(&unit, "ExecStart")
+        .unwrap_or_else(|why| panic!("{why}:\n{unit}"));
+    let [(_, words)] = commands.as_slice() else {
+        panic!("one start line in:\n{unit}");
+    };
+    let given: Vec<std::ffi::OsString> = words[1..].iter().map(Into::into).collect();
+    let roles = [false, true].map(|posixly_correct| {
+        let environment = atomos_arguments::Environment {
+            posixly_correct,
+            ..atomos_arguments::Environment::default()
+        };
+        match atomos_arguments::read(
+            &atomos_time::command_line::COMMAND_LINE,
+            &given,
+            &environment,
+        ) {
+            Ok(atomos_arguments::Asked::Run(invocation)) => {
+                atomos_time::command_line::role(&invocation)
+            }
+            other => panic!("{words:?} under POSIX's order {posixly_correct}: {other:?}"),
+        }
+    });
+    assert!(
+        matches!(
+            &roles[0],
+            Some(atomos_time::command_line::Role::RetainJournal(_))
+        ),
+        "{words:?}: {roles:?}"
+    );
+    assert_eq!(roles[0], roles[1], "{words:?}");
     let timer = text(image, RETAINED_EVERY);
     assert!(timer.contains("OnCalendar=hourly\n"), "{timer}");
     assert!(
@@ -80,6 +120,11 @@ pools:
 /// for thirty days.
 const EVIDENCE_30_DAYS: &str = "retention:\n  security_evidence: 30d\n";
 
+/// Verifies: M7.56, decisions 0160 and 0295. Technique: boundary -- the
+/// security evidence's period at a day, a week, ninety days and ten years,
+/// on a pool and in memory. Oracle: specification (decision 0295: the
+/// retention's first operand is the period's days, and journald keeps
+/// nothing by age).
 #[test]
 fn the_journal_keeps_an_entry_for_the_security_evidence_s_period() {
     // Decision 0160: the journal is security evidence, kept for that class's
@@ -92,8 +137,18 @@ fn the_journal_keeps_an_entry_for_the_security_evidence_s_period() {
         for machine in ["", WITH_A_POOL] {
             let image = build_on(&blocks, machine, &Nothing);
             let retention = text(&image, RETENTION);
+            // The days its first operand, after the option a pool gives.
+            let operands: Vec<&str> = retention
+                .lines()
+                .find_map(|line| {
+                    line.strip_prefix("ExecStart=/usr/lib/atomos/atomos-time retain-journal ")
+                })
+                .unwrap_or_default()
+                .split(' ')
+                .filter(|word| !word.starts_with("--"))
+                .collect();
             assert!(
-                retention.contains(&format!("atomos-time retain-journal {days} ")),
+                operands.first() == Some(&days.to_string().as_str()),
                 "{days} days, {}: {retention}",
                 if machine.is_empty() {
                     "in memory"
@@ -211,7 +266,7 @@ fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() 
         &image,
         30,
         "unsettable",
-        "/var/log/journal -/run/log/journal",
+        "/var/log/journal --optional=/run/log/journal",
     );
     let mount = text(&image, MOUNT);
     for line in [
