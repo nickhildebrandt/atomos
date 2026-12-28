@@ -35,7 +35,7 @@ use atomos_testkit::stepped::{
     EARLY, MIXED, MIXED_NEWEST, RAISED, SET, SET_AT, STEP, STEPPED, STEPPED_AT,
 };
 use atomos_time::program::{self, Directory, HELD, Keeper, Reading, Retained};
-use atomos_time::record::Record;
+use atomos_time::record::{self, Record};
 use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, Steerer, Unnumbered, Unreadable};
 
 use common::directory::workspace;
@@ -1289,14 +1289,15 @@ const STEERER_UNIT: &[u8] = b"atomos-time-steer.service";
 ///
 /// Every line of the fixtures [`MIXED`], [`SET`] and [`STEPPED`] is a row of
 /// two conditions: U, journald gave it to the steerer -- the unit
-/// `atomos-time-steer.service` in `_SYSTEMD_UNIT=`, come by its stream
-/// (`stdout` in `_TRANSPORT=`) from the steerer's account ([`STEERER`]'s
-/// number in `_UID=`), decision 0295 as amended 2026-12-26; W, its message
-/// holds the steerer's words of a record (`Record::read`). The outcome: it
+/// `atomos-time-steer.service` in `_SYSTEMD_UNIT=`, come by journald's
+/// native protocol (`journal` in `_TRANSPORT=`) from the steerer's account
+/// ([`STEERER`]'s number in `_UID=`), decision 0295 as amended 2026-12-26;
+/// W, it is an entry of a record's message of the catalogue with the datum
+/// in its field (`record::KINDS`, `Record::read`). The outcome: it
 /// is taken as a record of the clock only where U and W. The fixtures hold
 /// every row: a kernel's line or another unit's (U0 W0); a step back in the
-/// steerer's words said by another unit, by root's stream under the
-/// steerer's unit, or by a datagram under it (U0 W1); the steerer's refusal
+/// step's message said by another unit, by root under the steerer's unit,
+/// or by a stream under it (U0 W1); the steerer's refusal
 /// of a step (U1 W0); the steerer's step and states (U1 W1). MC/DC: U
 /// decides alone between such a step back and the steerer's step (U0 W1
 /// against U1 W1), W between the steerer's refusal and its step (U1 W0
@@ -1322,11 +1323,17 @@ fn only_a_line_journald_gives_the_steerer_s_unit_is_a_record() {
             let unit = reader.field(entry, "_SYSTEMD_UNIT").expect("its unit");
             let transport = reader.field(entry, "_TRANSPORT").expect("its transport");
             let user = reader.field(entry, "_UID").expect("its user");
-            let message = reader.field(entry, "MESSAGE").expect("its message");
+            let id = reader.field(entry, "MESSAGE_ID").expect("its identifier");
             let steerer = unit.as_deref() == Some(STEERER_UNIT)
-                && transport.as_deref() == Some(b"stdout".as_slice())
+                && transport.as_deref() == Some(b"journal".as_slice())
                 && user.as_deref() == Some(retention::STEERER_NUMBER.to_string().as_bytes());
-            let record = message.and_then(|message| Record::read(&message).ok());
+            let record = record::KINDS.iter().find_map(|(message, field)| {
+                if id.as_deref() != Some(message.id().as_str().as_bytes()) {
+                    return None;
+                }
+                let value = reader.field(entry, field.word()).expect("its datum")?;
+                Record::read(message, &value).ok()
+            });
             rows.insert((steerer, record.is_some()));
             if let (true, Some(record)) = (steerer, record) {
                 wanted.recorded(reader.stamp(entry).expect("its stamp"), record);
@@ -1464,22 +1471,25 @@ fn the_records_of_either_directory_date_the_files_of_either() {
         put(early_at, "system@early.journal", EARLY);
         put(record_at, "system@stepped.journal", STEPPED);
         let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 600 * SECOND);
-        assert_eq!(exit, ExitCode::SUCCESS, "{class}: {said}");
-        assert!(holds(early_at, "system@early.journal"), "{class}: {said}");
+        assert_eq!(exit, ExitCode::SUCCESS, "{class}: {said:?}");
+        assert!(holds(early_at, "system@early.journal"), "{class}: {said:?}");
         let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-        assert_eq!(exit, ExitCode::SUCCESS, "{class}: {said}");
-        assert!(!holds(early_at, "system@early.journal"), "{class}: {said}");
+        assert_eq!(exit, ExitCode::SUCCESS, "{class}: {said:?}");
         assert!(
-            said.contains(&format!(
-                "<6>atomos-time: removed {}: its newest entry was written {} s since 1970 \
-                 (stamped {} s since 1970, {} s later by the clock its boot's time service \
-                 set)",
-                early_at.join("system@early.journal").display(),
-                written / SECOND,
-                EARLY_NEWEST / SECOND,
-                STEP / 1_000_000_000
-            )),
-            "{class}: {said}"
+            !holds(early_at, "system@early.journal"),
+            "{class}: {said:?}"
+        );
+        assert_eq!(
+            removal(&said, &early_at.join("system@early.journal")),
+            Some(vec![
+                i128::from(written / SECOND),
+                1970,
+                i128::from(EARLY_NEWEST / SECOND),
+                1970,
+                i128::from(STEP / 1_000_000_000),
+                1
+            ]),
+            "{class}: {said:?}"
         );
     }
 }
@@ -1518,7 +1528,7 @@ fn only_a_name_with_journald_s_at_and_its_ending_is_removed() {
         put(&journal, name, SET);
     }
     let (exit, said) = run(&retained, Ok(SET_CLOCK), SET_NEWEST + 2 * DAY);
-    assert_eq!(exit, ExitCode::from(HELD), "{said}");
+    assert_eq!(exit, ExitCode::from(HELD), "{said:?}");
     assert_eq!(
         left(&journal),
         [
@@ -1527,15 +1537,18 @@ fn only_a_name_with_journald_s_at_and_its_ending_is_removed() {
             "system@a.journal.saved",
             "user-1000.journal"
         ],
-        "{said}"
+        "{said:?}"
+    );
+    let kept = format!(
+        "Kept: {} (stamped {} s since 1970)",
+        journal.join("user-1000.journal").display(),
+        SET_NEWEST / SECOND
     );
     assert!(
-        said.contains(&format!(
-            "Kept: {} (stamped {} s since 1970)",
-            journal.join("user-1000.journal").display(),
-            SET_NEWEST / SECOND
-        )),
-        "{said}"
+        said.of(&JOURNAL_FILES_HELD)
+            .iter()
+            .any(|entry| entry.priority == Priority::Warning && entry.text.contains(&kept)),
+        "{said:?}"
     );
 }
 
@@ -1576,14 +1589,17 @@ fn the_names_journald_puts_files_away_by_are_removed_and_no_other() {
         put(&journal, name, SET);
     }
     let (exit, said) = run(&retained, Ok(SET_CLOCK), SET_NEWEST + 2 * DAY);
-    assert_eq!(exit, ExitCode::SUCCESS, "{said}");
+    assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
     let mut wanted = kept.to_vec();
     wanted.sort();
-    assert_eq!(left(&journal), wanted, "{said}");
+    assert_eq!(left(&journal), wanted, "{said:?}");
     for name in &removed {
+        let removed = format!("removed {}: ", journal.join(name).display());
         assert!(
-            said.contains(&format!("removed {}: ", journal.join(name).display())),
-            "{name}: {said}"
+            said.of(&JOURNAL_FILE_REMOVED)
+                .iter()
+                .any(|entry| entry.text.starts_with(&removed)),
+            "{name}: {said:?}"
         );
     }
 }
@@ -1637,12 +1653,12 @@ fn every_transition_between_held_and_judged_is_taken() {
         };
         let mut kernel = Kernel::at(Ok(clock), now);
         let (ended, said) = run_with(&retained, &mut kernel);
-        assert_eq!(kernel.asked, asked, "run {run_number}, {state}: {said}");
-        assert_eq!(ended, exit, "run {run_number}, {state}: {said}");
+        assert_eq!(kernel.asked, asked, "run {run_number}, {state}: {said:?}");
+        assert_eq!(ended, exit, "run {run_number}, {state}: {said:?}");
         assert_eq!(
             !holds(&pool, "system@set.journal"),
             removed,
-            "run {run_number}, {state}: {said}"
+            "run {run_number}, {state}: {said:?}"
         );
     }
 }
@@ -1675,19 +1691,31 @@ fn a_running_boot_is_never_named_from_an_earlier_boot_s_file() {
         let (_, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 600 * SECOND);
         std::fs::set_permissions(&system, std::fs::Permissions::from_mode(0o644))
             .expect("made readable");
-        assert!(!said.contains(&the_step_said()), "{fault}: {said}");
-        let unnamed = said.contains(
-            "<4>atomos-time: the boot that writes the journal could not be named -- no active \
-             system.journal was read",
+        assert!(
+            !said
+                .of(&RUNNING_BOOT_CLOCK_SET)
+                .iter()
+                .any(|entry| entry.text.contains(STEPPED_BOOT)),
+            "{fault}: {said:?}"
         );
-        assert_eq!(unnamed, fault != "none", "{fault}: {said}");
+        let unnamed = said.of(&RUNNING_BOOT_UNDATED).iter().any(|entry| {
+            entry.priority == Priority::Warning
+                && entry.text.starts_with(
+                    "the boot that writes the journal could not be named -- no active \
+                     system.journal was read",
+                )
+        });
+        assert_eq!(unnamed, fault != "none", "{fault}: {said:?}");
         if fault == "none" {
             assert!(
-                said.contains(
-                    "<6>atomos-time: the running boot e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0's clock \
-                     was set by the time service: found right"
-                ),
-                "{fault}: {said}"
+                said.of(&RUNNING_BOOT_CLOCK_SET).iter().any(|entry| {
+                    entry.priority == Priority::Info
+                        && entry.text.starts_with(
+                            "the running boot e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0's clock was set \
+                             by the time service: found right",
+                        )
+                }),
+                "{fault}: {said:?}"
             );
         }
     }

@@ -1133,8 +1133,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::answer;
-    use crate::record::Record;
-    use crate::steering::{Bounds, Change, Kernel, Leap, Moment, Reply, Request, Steerer};
+    use crate::steering::{Bounds, Change, Kernel, Leap, Moment, Request, Steerer};
 
     /// A kernel that takes every change and says the epoch's moment.
     #[derive(Debug, Default)]

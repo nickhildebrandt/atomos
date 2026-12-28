@@ -81,7 +81,7 @@ const PACKAGES: [&str; 3] = ["socat", "vulkan-tools", "mesa-vulkan-drivers"];
 /// ([`PoweredOn::session`]).
 pub(crate) fn a_desktop_machine_with_the_cube(at: &Path) -> PoweredOn<DesktopMachine> {
     let key = a_desktop_built_with(at, &PACKAGES);
-    a_desktop_started(at, at, &key)
+    a_desktop_started(at, at, &key, super::desktop::PROCESSORS)
 }
 
 /// What the cube's run says, read from the script's lines `<name>=<value>`.

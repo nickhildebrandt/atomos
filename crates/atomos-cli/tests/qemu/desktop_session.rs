@@ -1247,7 +1247,7 @@ fn a_german_desktop_session_s_toolkit_speaks_german() {
     let key = a_desktop_built_in(&at, "de_DE.UTF-8");
     let DesktopMachine {
         mut machine, told, ..
-    } = a_desktop_started(&at, &at, &key).session();
+    } = a_desktop_started(&at, &at, &key, acceptance::desktop::PROCESSORS).session();
     let said = plain(told.said());
     for domain in [
         "gtk40",
