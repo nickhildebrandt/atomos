@@ -69,6 +69,7 @@ Type=notify
 Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-node ship-journal
 Restart=on-failure
+RestartMode=debug
 RestartSec=1s
 RestartSteps=6
 RestartMaxDelaySec=1min

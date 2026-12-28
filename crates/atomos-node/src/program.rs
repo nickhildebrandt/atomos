@@ -36,7 +36,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls;
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::notify::{Supervisor, Systemd};
+use atomos_journal::notify::{Heartbeat, Supervisor, Systemd};
 use atomos_journal::reader::LARGEST;
 
 use crate::journal::cursor::Cursor;
@@ -578,6 +578,15 @@ impl Woken for Watch {
     }
 }
 
+/// How long the program waits at most without telling systemd it is alive:
+/// the tree's one beat of `supervisor`'s watchdog
+/// ([`Heartbeat`], D-20261224-1434-20), [`BEAT`] where it does not watch.
+pub(crate) fn beat_of(supervisor: &dyn Supervisor) -> Duration {
+    Heartbeat::of(supervisor, Instant::now())
+        .every()
+        .unwrap_or(BEAT)
+}
+
 /// Seconds since 1970, now.
 fn now() -> u64 {
     std::time::SystemTime::now()
@@ -604,12 +613,15 @@ fn waited(supervisor: &mut dyn Supervisor, wait: Duration, beat: Duration) {
 
 /// How an idle shipper waits: for journald, every `poll` where the
 /// directory is not watched, and `linger` after it wrote.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub struct Pace {
     /// [`POLL`], as a test may shorten it.
     pub poll: Duration,
     /// [`LINGER`], as a test may shorten it.
     pub linger: Duration,
+    /// The clock a round's beats are read from: [`Instant::now`], as a
+    /// test may make it tick.
+    pub clock: fn() -> Instant,
 }
 
 impl Default for Pace {
@@ -617,6 +629,7 @@ impl Default for Pace {
         Self {
             poll: POLL,
             linger: LINGER,
+            clock: Instant::now,
         }
     }
 }
@@ -630,19 +643,18 @@ pub fn serve<R: Receiver>(
     (out, pace): (&mut dyn atomos_journal::Journal, Pace),
     rounds: Option<u64>,
 ) {
-    let beat = supervisor.watchdog().map_or(BEAT, |watchdog| watchdog / 2);
+    let beat = beat_of(supervisor);
     let mut round = 0;
     loop {
         // Told it is alive within a round too, every beat, as a round of a
         // journal that is long behind reads for a while.
-        let mut told = Instant::now();
+        let mut heartbeat = Heartbeat::of(supervisor, (pace.clock)());
         // From the first round on that systemd watches: it watches from
         // READY=1, told after it.
         let watched = round > 0;
         let came = shipper.round(out, (now(), shipping::draw()), &mut || {
-            if watched && told.elapsed() >= beat {
-                supervisor.tell("WATCHDOG=1");
-                told = Instant::now();
+            if watched {
+                heartbeat.beat(supervisor, (pace.clock)());
             }
         });
         round += 1;
@@ -919,7 +931,7 @@ mod tests {
 
     use atomos_journal::Priority;
     use atomos_journal::file::OBJECT_HEADER;
-    use atomos_journal::notify::Told;
+    use atomos_journal::notify::{SHORTEST_BEAT, Told};
     use atomos_journal::reader::SMALL;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
@@ -927,9 +939,9 @@ mod tests {
     use atomos_vault::authority::{Issued, Root};
 
     use super::{
-        BUDGET, CURSOR, Context, ENTRY_LARGEST, Https, LARGEST, MEMORY, MOST, Pace, Receiver,
-        Round, Shipper, Started, Woken, idle, serve, ship_journal, shipper, started, waited,
-        watched,
+        BEAT, BUDGET, CURSOR, Context, ENTRY_LARGEST, Https, LARGEST, MEMORY, MOST, Pace, Receiver,
+        Round, Shipper, Started, Woken, beat_of, idle, serve, ship_journal, shipper, started,
+        waited, watched,
     };
     use crate::journal::file::ZSTD;
     use crate::otlp;
@@ -950,6 +962,15 @@ mod tests {
                 .pop_front()
                 .unwrap_or(Outcome::Taken { refused: None })
         }
+    }
+
+    /// A clock that goes on by the shortest beat at every look: a round's
+    /// reads as long as a beat each, however fast they are.
+    fn ticking() -> std::time::Instant {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        static LOOKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        *START.get_or_init(std::time::Instant::now)
+            + SHORTEST_BEAT * LOOKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     }
 
     /// A wake that says what it is told to.
@@ -1410,7 +1431,8 @@ mod tests {
 
     #[test]
     fn systemd_is_told_the_shipper_is_alive_within_a_long_round() {
-        // A watchdog so short that every entry read is a beat. The first
+        // A clock that goes on a beat at every look, so that every entry
+        // read is a beat. The first
         // round, before READY=1, says nothing as it reads; its batch too
         // large, the second -- which systemd watches -- reads half of it
         // again, and says it is alive at each of the four entries.
@@ -1420,6 +1442,7 @@ mod tests {
         let pace = Pace {
             poll: Duration::from_millis(1),
             linger: Duration::from_millis(1),
+            clock: ticking,
         };
         serve(
             &mut shipper,
@@ -1440,6 +1463,7 @@ mod tests {
         let pace = Pace {
             poll: Duration::from_millis(2),
             linger: Duration::from_millis(1),
+            ..Pace::default()
         };
         let later = Outcome::Later {
             after: Some(Duration::from_millis(1)),
@@ -1489,6 +1513,7 @@ mod tests {
         let pace = Pace {
             poll: Duration::from_millis(3),
             linger: Duration::from_millis(5),
+            ..Pace::default()
         };
         let beat = Duration::from_millis(1);
         let mut told = Told::default();
@@ -1527,6 +1552,24 @@ mod tests {
         let mut told = Told::default();
         waited(&mut told, Duration::ZERO, beat);
         assert_eq!(told.states(), Vec::<String>::new());
+    }
+
+    /// Requirement: D-20261224-1434-20 item 1, the coordinator's ruling 5
+    /// on servicehangs' review -- the shipper and the sampler beat at the
+    /// tree's one period (`Heartbeat`), never sooner than its shortest
+    /// beat, and a minute where nothing watches. Technique: boundary value,
+    /// a watchdog of a microsecond, whose half is nought; one of ten
+    /// seconds; none. Oracle: `SHORTEST_BEAT`, the half, and [`BEAT`].
+    #[test]
+    fn the_beat_is_the_tree_s_one_beat_of_the_watchdog() {
+        let watched =
+            |watchdog: Option<Duration>| watchdog.map_or_else(Told::default, Told::watched);
+        assert_eq!(beat_of(&watched(Some(SHORTEST_BEAT / 1000))), SHORTEST_BEAT);
+        assert_eq!(
+            beat_of(&watched(Some(Duration::from_secs(10)))),
+            Duration::from_secs(5)
+        );
+        assert_eq!(beat_of(&watched(None)), BEAT);
     }
 
     #[test]

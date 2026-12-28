@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::name::Name;
 use atomos_escl_simulator::{Device, Faults, Scanner};
+use atomos_journal::notify::{SHORTEST_BEAT, Systemd, Told};
 use atomos_json::{Value, json};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_scand::service::{Discovery, Network};
@@ -636,6 +637,36 @@ fn a_reply_sent_where_calls_are_answered_ends_the_connection() {
     );
 }
 
+/// Requirement: D-20261224-1434-20 item 1 -- the scan service, watched as
+/// every service of atomos's own that runs until it is stopped, tells
+/// systemd it is alive while it waits for a connection, its wait cut at
+/// each beat. Technique: a watchdog of two shortest beats and nobody
+/// connecting for a hundred, until the service ends idle. Oracle:
+/// `sd_watchdog_enabled(3)` -- told every half of the watchdog's time; a
+/// wait not cut would wait the hundred out at once, and tell nothing.
+#[test]
+fn the_service_is_alive_at_every_beat_while_nobody_asks() {
+    let served = service_of(Vec::new());
+    let directory = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    // Bound by the directory's descriptor: an address holds 107 bytes.
+    let held = std::fs::File::open(directory.path()).expect("the directory");
+    let path = std::path::PathBuf::from(format!("/proc/self/fd/{}/s", held.as_raw_fd()));
+    let listener = UnixListener::bind(&path).expect("a socket");
+    let told = Told::watched(SHORTEST_BEAT * 2);
+    let ended = serving::serve(
+        &listener,
+        &served.service,
+        SHORTEST_BEAT * 100,
+        &mut told.clone(),
+    );
+    assert_eq!(ended, Ok(Ended::Idle));
+    let said = told.states();
+    assert_ne!(said, Vec::<String>::new());
+    assert!(said.iter().all(|said| said == "WATCHDOG=1"), "{said:?}");
+}
+
 #[test]
 fn one_user_s_apps_hold_a_bounded_number_of_connections() {
     let served = service_of(Vec::new());
@@ -647,7 +678,12 @@ fn one_user_s_apps_hold_a_bounded_number_of_connections() {
     let listener = UnixListener::bind(&path).expect("a socket");
     let service = Arc::clone(&served.service);
     let serving = std::thread::spawn(move || {
-        serving::serve(&listener, &service, std::time::Duration::from_millis(300))
+        serving::serve(
+            &listener,
+            &service,
+            std::time::Duration::from_millis(300),
+            &mut Systemd::default(),
+        )
     });
     let mut clients: Vec<Client> = (0..serving::MOST_PER_USER)
         .map(|_| {
@@ -1045,7 +1081,12 @@ fn the_service_ends_once_nobody_asked_for_its_idle_time() {
     let listener = UnixListener::bind(&path).expect("a socket");
     let service = Arc::clone(&served.service);
     let serving = std::thread::spawn(move || {
-        serving::serve(&listener, &service, std::time::Duration::from_millis(300))
+        serving::serve(
+            &listener,
+            &service,
+            std::time::Duration::from_millis(300),
+            &mut Systemd::default(),
+        )
     });
     // A connection keeps it while it is open.
     let mut client = Client::connect(&path, 1024 * 1024).expect("connected");
@@ -1172,7 +1213,12 @@ fn a_connection_that_fails_is_said_and_one_that_reads_late_is_answered_in_full()
     let listener = UnixListener::bind(&path).expect("a socket");
     let service = Arc::clone(&served.service);
     let serving = std::thread::spawn(move || {
-        serving::serve(&listener, &service, std::time::Duration::from_millis(300))
+        serving::serve(
+            &listener,
+            &service,
+            std::time::Duration::from_millis(300),
+            &mut Systemd::default(),
+        )
     });
     // A reply where calls are answered: the connection ends, said.
     let mut failing = UnixStream::connect(&path).expect("connected");
@@ -1714,7 +1760,12 @@ fn a_connection_whose_process_ended_before_it_was_taken_is_answered_as_its_user_
     );
     let service = Arc::clone(&served.service);
     let listening = std::thread::spawn(move || {
-        serving::serve(&listener, &service, std::time::Duration::from_millis(300))
+        serving::serve(
+            &listener,
+            &service,
+            std::time::Duration::from_millis(300),
+            &mut Systemd::default(),
+        )
     });
     let mut client = Client::over(stream, 1024 * 1024);
     let answer = ask(&mut client, "ListScanners", &json!({}), false);

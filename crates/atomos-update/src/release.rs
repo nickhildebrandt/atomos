@@ -17,7 +17,7 @@
 /// which dm-verity verifies. `/etc/os-release` is the image's link to it.
 pub const FILE: &str = "usr/lib/os-release";
 
-use atomos_init::slot::{VERSION, field};
+use atomos_init::slot::{field, imaged};
 
 /// What an image's `os-release` says of it that an update is held to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +36,7 @@ impl Stated {
     #[must_use]
     pub fn read(text: &str) -> Self {
         Self {
-            version: field(text, VERSION)
+            version: imaged(text)
                 .filter(|version| atomos_update_interface::is_version(version))
                 .map(str::to_owned),
             declaration: field(text, atomos_brake::declaration::FIELD)

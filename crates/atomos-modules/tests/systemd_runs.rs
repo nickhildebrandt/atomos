@@ -503,13 +503,14 @@ fn a_service_account_that_reads_its_callers_sees_the_machine_s_processes_and_say
 /// namespace aside), systemd.service(5)'s `WatchdogSignal=`.
 #[test]
 fn a_watched_service_first_of_its_own_namespace_is_killed_by_its_watchdog_with_sigkill() {
+    // Its sign of life a datagram to systemd's socket, a local one.
     let watched = |user: User, pids: Pids| {
         Service::declared(ProgramManifest {
             user,
             pids,
             kind: Kind::Notify,
             watchdog: Some("1min".to_owned()),
-            ..plain()
+            ..plain().reaching(Network::Unix)
         })
     };
     let cases: [(Service, &[&str]); 4] = [
@@ -1400,19 +1401,20 @@ fn a_unit_started_again_after_a_span_says_it_once() {
 
 /// Requirement: a unit started again after a span restarts alone, and one
 /// that starts others on its failure does so whatever its restart; a unit
-/// started again otherwise without either, or never, says neither.
+/// started again otherwise without either is started in debug
+/// (D-20261224-1434-20 item 3), and one never started again says no mode.
 /// Technique: equivalence partitioning over the two reasons, alone and
 /// together, and neither. Oracle: systemd.service(5) --
 /// `RestartMode=direct` passes no failed state and restarts no unit bound
-/// to it.
+/// to it; `debug` starts the run after a failure with `DEBUG_INVOCATION=1`.
 #[test]
 fn a_unit_that_restarts_alone_restarts_directly() {
-    for (restart, on_failure, lines) in [
-        (Restart::OnFailureAfter("1s"), false, 1),
-        (Restart::OnFailure, true, 1),
-        (Restart::OnFailureAfter("1s"), true, 1),
-        (Restart::OnFailure, false, 0),
-        (Restart::Never, true, 0),
+    for (restart, on_failure, mode) in [
+        (Restart::OnFailureAfter("1s"), false, Some("direct")),
+        (Restart::OnFailure, true, Some("direct")),
+        (Restart::OnFailureAfter("1s"), true, Some("direct")),
+        (Restart::OnFailure, false, Some("debug")),
+        (Restart::Never, true, None),
     ] {
         let unit = unit_of(&Service {
             on_failure: if on_failure {
@@ -1424,7 +1426,7 @@ fn a_unit_that_restarts_alone_restarts_directly() {
         });
         assert_eq!(
             values_of(&unit, "RestartMode"),
-            vec!["direct"; lines],
+            mode.into_iter().collect::<Vec<_>>(),
             "{unit}"
         );
     }

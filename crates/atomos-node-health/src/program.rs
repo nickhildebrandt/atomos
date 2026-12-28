@@ -28,7 +28,7 @@ use std::convert::Infallible;
 use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_hardware::inventory::Unread;
 use atomos_journal::entry::{Entry, FieldName};
@@ -36,7 +36,7 @@ use atomos_journal::message::Message;
 use atomos_journal::message::node_health::{
     HEALTH_MOMENT_NOT_KEPT, HEALTH_MOMENT_UNREAD, HEALTH_STOPPED,
 };
-use atomos_journal::notify::{Supervisor, Systemd};
+use atomos_journal::notify::{Heartbeat, Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
 
 use crate::kept::{self, Loaded};
@@ -132,8 +132,9 @@ pub fn watch(
     let mut told: Option<String> = None;
     let mut paced = None;
     // Half the watchdog's time, so that a round that is late by a wait is
-    // still in time.
-    let alive = supervisor.watchdog().map(|watchdog| watchdog / 2);
+    // still in time: the tree's one beat (D-20261224-1434-20), a
+    // millisecond at the least.
+    let alive = Heartbeat::of(supervisor, Instant::now()).every();
     loop {
         let sensors = monitors.read();
         let relist = !sensors.gone.is_empty();

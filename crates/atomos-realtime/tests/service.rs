@@ -24,6 +24,7 @@ use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLS_LIMITED, REALTIME_GRANTED, REALTIME_REFUSED,
     REALTIME_STARVATION, REALTIME_UNGUARDED,
 };
+use atomos_journal::notify::Told;
 use atomos_journal::{Priority, Recorded, Recording};
 use atomos_peer::{Roots, group_of};
 use atomos_realtime::caller::SOUND_SERVER;
@@ -143,15 +144,20 @@ struct Served {
     bounds: Bounds,
     watch: Watch,
     clock: fn() -> Instant,
+    /// How long systemd waits for the service's sign of life, if it
+    /// watches.
+    watchdog: Option<Duration>,
 }
 
 impl Default for Served {
-    /// The service's bounds, the canary [`unwatched`], the machine's clock.
+    /// The service's bounds, the canary [`unwatched`], the machine's clock,
+    /// no watchdog of systemd's.
     fn default() -> Self {
         Self {
             bounds: Bounds::default(),
             watch: unwatched(),
             clock: Instant::now,
+            watchdog: None,
         }
     }
 }
@@ -180,7 +186,8 @@ fn served_within(
     driven: impl FnOnce(&mut DbusDaemon),
 ) -> (Result<(), service::Error>, Recording) {
     std::thread::scope(|scope| {
-        let (ready, readied) = mpsc::channel();
+        let told = served.watchdog.map_or_else(Told::default, Told::watched);
+        let mut systemd = told.clone();
         let serving = scope.spawn(move || {
             let mut connection = connection;
             let settings = Settings {
@@ -193,13 +200,11 @@ fn served_within(
                 clock: served.clock,
             };
             let mut journal = Recording::default();
-            let ended = service::serve(&mut connection, &settings, &mut journal, || {
-                let _ = ready.send(());
-            });
+            let ended = service::serve(&mut connection, &settings, &mut journal, &mut systemd);
             (ended, journal)
         });
         // Its name is its own before it is asked anything.
-        let _ = readied.recv_timeout(Timeout::Start.duration());
+        let _ = told.awaited("READY=1", Timeout::Start.duration());
         let drove = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driven(bus)));
         bus.stop();
         let ended = serving.join().expect("the service's thread");
@@ -252,6 +257,66 @@ fn entry(
         priority,
         values.iter().map(|value| value.to_string()).collect(),
     )
+}
+/// Requirement: D-20261224-1434-20 item 1 -- the service tells systemd it
+/// is ready once its name is its own, and then that it is alive every half
+/// of its watchdog, from the loop that answers, though no call comes.
+/// Technique: the service served on a bus of the test's own, watched for
+/// 40 ms, nothing asked of it; the breaker, the same unwatched, which tells
+/// systemd nothing past its readiness. Oracle: the words systemd was told,
+/// in order.
+#[test]
+fn the_service_tells_systemd_it_is_alive_while_nothing_is_asked_where_it_is_watched() {
+    for watchdog in [Some(Duration::from_millis(40)), None] {
+        let mut bus = DbusDaemon::session("realtime");
+        let machine = Machine::new(1);
+        let kept = Kept::default();
+        let connection = bus.connect();
+        let told = watchdog.map_or_else(Told::default, Told::watched);
+        let mut systemd = told.clone();
+        std::thread::scope(|scope| {
+            let serving = scope.spawn(|| {
+                let mut connection = connection;
+                let settings = Settings {
+                    roots: machine.roots.clone(),
+                    proc: machine.proc.clone(),
+                    scheduler: &kept,
+                    patience: PATIENCE,
+                    bounds: Bounds::default(),
+                    watch: unwatched(),
+                    clock: Instant::now,
+                };
+                service::serve(&mut connection, &settings, &mut Vec::new(), &mut systemd)
+            });
+            let ready = told.awaited("READY=1", Timeout::Start.duration());
+            // Watched, two beats, each within the time an answer has;
+            // unwatched, every word told until the service ended.
+            if watchdog.is_some() {
+                told.awaited_where("two beats", Timeout::Answer.duration(), |states| {
+                    states.len() >= 3
+                })
+                .expect("two beats");
+            }
+            bus.stop();
+            serving
+                .join()
+                .expect("the service's thread")
+                .expect("ended with its bus");
+            assert!(ready.is_ok(), "{ready:?}");
+            let states = told.states();
+            assert_eq!(states.first().map(String::as_str), Some("READY=1"));
+            let then = states.get(1..).unwrap_or_default();
+            assert!(
+                then.iter().all(|word| word == "WATCHDOG=1"),
+                "watched for {watchdog:?}: {then:?}"
+            );
+            assert_eq!(
+                then.len() >= 2,
+                watchdog.is_some(),
+                "watched for {watchdog:?}: {then:?}"
+            );
+        });
+    }
 }
 
 /// A call of the service's interface.
@@ -668,9 +733,13 @@ fn a_second_service_finds_the_name_taken_and_a_signal_is_passed_over() {
         };
         let mut second = bus.connect();
         let mut journal = Recording::default();
-        let taken = service::serve(&mut second, &settings, &mut journal, || {
-            panic!("a second service is never ready")
-        });
+        let told = Told::default();
+        let taken = service::serve(&mut second, &settings, &mut journal, &mut told.clone());
+        assert_eq!(
+            told.states(),
+            Vec::<String>::new(),
+            "a second service is never ready"
+        );
         assert_eq!(
             taken.map_err(|error| atomos_error::said(&error)),
             Err("org.freedesktop.RealtimeKit1 is owned by another process".to_owned())
@@ -1110,6 +1179,7 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
             bounds,
             watch: Watch::default(),
             clock: silenceable,
+            watchdog: None,
         };
         let served = served_within(&mut bus, connection, &machine, &kept, watched, |bus| {
             let mut client = bus.connect();

@@ -24,7 +24,7 @@ use std::os::unix::net::UnixDatagram;
 use std::time::Duration;
 
 use atomos_ip_address::Family;
-use atomos_journal::notify::Told;
+use atomos_journal::notify::{SHORTEST_BEAT, Told};
 use atomos_json::{Value, json};
 use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_manager::control::REFUSED;
@@ -88,6 +88,22 @@ fn the_service_is_ready_once_and_alive_at_every_half_of_its_watchdog() {
         journal.starts_with("<6>atomos-network-manager: making the bond lan\n"),
         "{journal}"
     );
+}
+
+/// Requirement: D-20261224-1434-20 item 1, the coordinator's ruling 5 on
+/// servicehangs' review -- the service beats at the tree's one period
+/// (`atomos_journal::notify::Heartbeat`), never sooner than its shortest
+/// beat, whatever the watchdog. Technique: boundary value, a watchdog of a
+/// microsecond, whose half is nought. Oracle: [`SHORTEST_BEAT`], the
+/// longest wait of a converged loop.
+#[test]
+fn a_watchdog_shorter_than_the_shortest_beat_is_waited_for_at_the_shortest_beat() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut heard = Heard::default();
+    let mut told = Told::watched(SHORTEST_BEAT / 1000);
+    let (code, journal) = ran(&mut fake, &mut heard, &mut told, 3);
+    assert_eq!(code, 0, "{journal}");
+    assert_eq!(heard.longest, [Some(SHORTEST_BEAT); 2]);
 }
 
 /// The tests' kernel, refusing the gateway's rule: a pass never converges.

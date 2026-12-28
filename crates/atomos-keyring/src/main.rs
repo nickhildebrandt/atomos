@@ -59,6 +59,7 @@
 #![forbid(unsafe_code)]
 
 mod ask;
+mod beat;
 mod hypervisor;
 
 use std::convert::Infallible;
@@ -91,6 +92,8 @@ use atomos_keyring::{
 use atomos_secret::SecretBox;
 use atomos_vault::CREDENTIAL_TABLES as TABLES;
 use atomos_vault::{UnlockKey, Vault};
+
+use beat::{Answering, beating};
 
 /// What opens the vault's unlock key from its seal through the TPM: the
 /// machine's TPM at the image's places, or a test's.
@@ -174,6 +177,9 @@ enum Failure {
     /// Nor held while it is given.
     #[error("the early key could not be given")]
     Giving(#[source] std::io::Error),
+    /// Nor told alive to systemd's watchdog.
+    #[error("the keyring's sign of life to systemd's watchdog cannot be timed")]
+    Beat(#[source] atomos_syscall_process::Errno),
 }
 
 impl Failure {
@@ -236,7 +242,8 @@ impl Failure {
             | Self::Credentials(_)
             | Self::Socket(..)
             | Self::Mark(..)
-            | Self::Giving(_) => return None,
+            | Self::Giving(_)
+            | Self::Beat(_) => return None,
         })
     }
 }
@@ -303,13 +310,13 @@ fn main() -> ExitCode {
         .and_then(|opening| match opening {
             Opening::Opened(vault, entries) => {
                 answer(vault, entries, periods, kept_in.as_deref(), journal).and_then(
-                    |(vault, status)| {
+                    |(vault, status, sockets)| {
                         hold(
                             &Secrets::Open(vault),
                             &status,
                             answering,
+                            Some(&sockets),
                             &mut systemd,
-                            journal,
                         )
                     },
                 )
@@ -324,8 +331,8 @@ fn main() -> ExitCode {
                     &Secrets::Shut(cause),
                     &status,
                     answering,
+                    None,
                     &mut systemd,
-                    journal,
                 )
             }),
         })
@@ -975,7 +982,7 @@ fn early_given(
     let listener =
         UnixListener::bind(socket).map_err(|error| Failure::Socket(socket.to_owned(), error))?;
     systemd.tell("READY=1\nSTATUS=The early key is open, and given to the unit that loads it");
-    early::serve(&listener, giving, until, journal).map_err(Failure::Giving)
+    early::serve(&listener, giving, until, journal, systemd).map_err(Failure::Giving)
 }
 
 /// Opens the device vault in `kept_in` -- or in memory, where
@@ -990,7 +997,7 @@ fn answer(
     periods: Periods,
     kept_in: Option<&Path>,
     journal: &mut dyn Journal,
-) -> Result<(Arc<Vault>, String), Failure> {
+) -> Result<(Arc<Vault>, String, Answering), Failure> {
     let place = place(kept_in, on_a_pool, journal);
     let (mut kept, opened) = Kept::open(
         place,
@@ -1027,6 +1034,10 @@ fn answer(
     let keeping = UnixListener::bind(keep::SOCKET)
         .map_err(|error| Failure::Socket(PathBuf::from(keep::SOCKET), error))?;
     let issued = Arc::new(RwLock::new(issued));
+    let answering = Answering {
+        kept: Arc::clone(&kept),
+        issued: Arc::clone(&issued),
+    };
     let giver = give::Giver {
         table: table.clone(),
         vault: Arc::clone(&vault),
@@ -1049,7 +1060,7 @@ fn answer(
     };
     std::thread::spawn(move || give::serve(&giving, &giver, &mut atomos_journal::Process));
     std::thread::spawn(move || keep::serve(&keeping, &keeper, &mut atomos_journal::Process));
-    Ok((vault, open))
+    Ok((vault, open, answering))
 }
 
 /// Where the device vault is kept: in `kept_in`, where that is on a pool
@@ -1115,13 +1126,16 @@ fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
 /// (decision 0032 as amended 2026-12-28). An agent that ended is warned of
 /// once, with what answers NetworkManager again: the machine started anew,
 /// whose keyring opens the vault as at every boot. What gives and keeps
-/// answers on.
+/// answers on. The agent answers on a thread of its own, what it says said
+/// in the process's journal; this one tells systemd the keyring is alive
+/// at every beat of its watchdog ([`beating`]), once what the sockets
+/// answer from -- `answering`, where the vault opened -- could be taken.
 fn hold(
     secrets: &Secrets,
     open: &str,
     (table, bus): (&Path, &str),
-    systemd: &mut dyn Supervisor,
-    journal: &mut dyn Journal,
+    answering: Option<&Answering>,
+    systemd: &mut Systemd,
 ) -> Result<Infallible, Failure> {
     systemd.tell(&format!("READY=1\nSTATUS={open}"));
     let table = match std::fs::read_to_string(table) {
@@ -1137,8 +1151,28 @@ fn hold(
         return Err(Failure::NotHeld(missing.entry.clone()));
     }
     if !table.is_empty() {
-        networkmanager::agent(Some(bus), secrets.clone(), table, open, systemd, journal);
+        // On a thread of its own, which tells systemd its status and says
+        // what it says in the process's journal: its wait on the bus is no
+        // beat's.
+        let (secrets, bus, open, mut told) = (
+            secrets.clone(),
+            bus.to_owned(),
+            open.to_owned(),
+            systemd.clone(),
+        );
+        std::thread::spawn(move || {
+            networkmanager::agent(
+                Some(&bus),
+                secrets,
+                table,
+                &open,
+                &mut told,
+                &mut atomos_journal::Process,
+            );
+        });
     }
+    beating(answering, systemd, None)?;
+    // Nothing watches it: held for as long as it runs.
     loop {
         std::thread::park();
     }
@@ -2864,8 +2898,8 @@ mod tests {
                     &Secrets::Shut(Cause::NoCredential),
                     "The vault did not open",
                     (&table, &address),
+                    None,
                     &mut systemd,
-                    &mut Recording::default(),
                 )
             });
         }
