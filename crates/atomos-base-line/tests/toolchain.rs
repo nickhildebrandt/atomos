@@ -827,15 +827,15 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
     // Nor may one be held to a Go module's entry, which a go build's
     // set alone is.
     let module = refused(changed(
-        "      - with: build-sysroot\n        value: /sysroot\n",
-        "      - set: build-sysroot\n        value: /sysroot\n        module: {version: example.org/m}\n",
+        "      - with: sysroot\n        value: /sysroot\n",
+        "      - set: sysroot\n        value: /sysroot\n        module: {version: example.org/m}\n",
     ));
     assert!(
-        matches!(&module, Unplanned::Switch { pass: 8, .. }),
+        matches!(&module, Unplanned::Switch { pass: 2, .. }),
         "{module:?}"
     );
     assert!(
-        atomos_error::said(&module).contains("build-sysroot: a module's version or replacement"),
+        atomos_error::said(&module).contains("sysroot: a module's version or replacement"),
         "{}",
         atomos_error::said(&module)
     );
