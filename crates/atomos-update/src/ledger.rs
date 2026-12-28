@@ -1318,7 +1318,7 @@ mod tests {
     /// The coordinator's ruling of 2026-12-23, "what the brake needs before
     /// the pools open stays small on the ESP": a year of a publish a day, kept
     /// for ninety days by a round a day, takes no more of the ESP than a
-    /// period's tiles -- measured in clusters of 4 KiB, as `atomos_image::fat`
+    /// period's tiles -- measured in clusters of 4 KiB, as `atomos_fat::write`
     /// lays the ESP's FAT out.
     #[test]
     fn a_year_of_publishes_kept_for_ninety_days_stays_within_a_period_s_tiles_on_the_esp() {

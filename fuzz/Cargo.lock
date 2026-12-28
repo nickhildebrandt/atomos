@@ -942,6 +942,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-fat"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
@@ -1119,6 +1126,7 @@ dependencies = [
  "atomos-etcd",
  "atomos-event-loop",
  "atomos-exchange-rates",
+ "atomos-fat",
  "atomos-feeds",
  "atomos-files-model",
  "atomos-files-thumbnailer",
@@ -1425,6 +1433,7 @@ dependencies = [
  "atomos-crc",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-fat",
  "atomos-init",
  "hex",
  "thiserror",
@@ -1473,6 +1482,7 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-fat",
  "atomos-image-names",
  "atomos-journal",
  "atomos-kernel-modules",
@@ -1489,6 +1499,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-fat",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",
@@ -3212,6 +3223,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-etcd",
+ "atomos-fat",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",

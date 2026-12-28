@@ -16,15 +16,15 @@ of the boot set alone, the data-only disks without one
 
 | | |
 | --- | --- |
-| **Long names only where 8.3 does not fit** | `EFI`, `BOOT` and `BOOTX64.EFI` are 8.3 names and are written as such. A name that is not -- a version's UKI, `EFI/Linux/atomos_20261209t0130z.efi` ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) -- is written as a long name in pieces before an alias of its own, `ATOMOS~1.EFI`, as VFAT has it (`atomos_init::esp::long_names`). A name is one to 255 letters, digits, `.`, `_`, `+` and `-`, neither beginning nor ending with a dot; anything else is **refused**, never shortened: firmware looks for an exact path, and a silently truncated one is a machine that does not boot. Two names that differ only in case are one name |
-| **No editing** | A filesystem is assembled in memory and handed on, like everything else here ([decision 0010](../decisions/0010-the-tree-is-data.md)). Nothing opens one to change it |
+| **Long names only where 8.3 does not fit** | `EFI`, `BOOT` and `BOOTX64.EFI` are 8.3 names and are written as such. A name that is not -- a version's UKI, `EFI/Linux/atomos_20261209t0130z.efi` ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) -- is written as a long name in pieces before an alias of its own, `ATOMOS~1.EFI`, as VFAT has it (`atomos_fat::names`). A name is one to 255 letters, digits, `.`, `_`, `+` and `-`, neither beginning nor ending with a dot; anything else is **refused**, never shortened: firmware looks for an exact path, and a silently truncated one is a machine that does not boot. Two names that differ only in case are one name |
+| **No editing** | A filesystem is assembled in memory and handed on, like everything else here ([decision 0010](../decisions/0010-the-tree-is-data.md)). What is changed in place -- another system's ESP `atomos install --beside` writes to, the one PID 1 repairs before it mounts it -- is the editor's (`atomos_fat::edit`), never this writer's |
 | **Only what holds anything** | The volume comes back as its pieces — the reserved sectors and both tables, each directory, each file — with everything between them zero. A file's contents are the caller's own bytes, not a copy: an ESP is a gibibyte around a UKI of some forty megabytes and a boot loader, and neither the zeros nor a second copy of a UKI is held ([measurement 0016](../measurements/0016-the-esp-as-pieces.md), taken when a UKI carried the system and was hundreds of megabytes) |
 | **No free-space bookkeeping** | Clusters are handed out in order, once — and none to a file of no bytes, whose entry says cluster zero as the specification has it |
 
 **In the disk's own sectors.** The boot sector states its bytes per sector,
 and firmware and kernel read the volume only where that is the disk's
 logical sector. The volume is built in either size from one function
-(`atomos_image::fat::write`, decision 0133): a cluster is 4096 bytes, eight
+(`atomos_fat::write::write`, decision 0133): a cluster is 4096 bytes, eight
 sectors of 512 or one of 4096; the 32 reserved sectors, the information
 sector at sector 1 and the backup boot sector at sector 6 are the same in
 either, counted in the volume's own sectors.
@@ -39,9 +39,10 @@ What is *not* optional is the arithmetic. A boot sector whose numbers disagree
 with each other is a filesystem some firmware mounts and others do not — the
 worst class of fault this project can ship, because it works on the machine it
 was tested on. So the numbers are derived from one another rather than written
-twice, and the volume refuses to be smaller than FAT32's own floor of 65 525
-clusters: below it the specification says the volume is FAT16, and a volume that
-claims FAT32 with fewer is one some firmware will not touch.
+twice, and a volume asked to be FAT32 -- the ESP is -- refuses to be smaller
+than FAT32's own floor of 65 525 clusters: below it the specification says the
+volume is FAT16, and a volume that claims FAT32 with fewer is one some firmware
+will not touch.
 
 ## Three things that were found by asking somebody else's implementation
 

@@ -76,13 +76,13 @@ use std::fs::File;
 use std::path::Path;
 
 use anyhow::{Context as _, Error};
+use atomos_fat::edit::Editor;
+use atomos_fat::medium::Medium;
 use atomos_image::disk::{self, Beside, Owner, Present};
 use atomos_image::gpt::{self, Found, Held, Kind};
 use atomos_image::load_option::{HardDrive, LoadOption, Node};
 use atomos_image::medium::{Journal, Pretend};
 use atomos_init::direct::{self, Alignment, Direct};
-use atomos_init::esp::medium::Medium;
-use atomos_init::esp::shared::Shared;
 use atomos_installer::admission::{Disk, SharedDiskBeside};
 use atomos_installer::firmware::boot_entry::Efivars;
 use atomos_installer::firmware::{Firmware, device_path};
@@ -456,7 +456,7 @@ struct Files<'a> {
 /// atomos owns the fallback path, after `EFI/atomos/previous.efi` is given
 /// back, which what the fallback path holds is to become: the room the
 /// version before the one there held is the new version's.
-fn staged(esp: &mut Shared<'_>, files: &Files<'_>) -> Result<(), atomos_init::esp::shared::Error> {
+fn staged(esp: &mut Editor<'_>, files: &Files<'_>) -> Result<(), atomos_fat::edit::Error> {
     if files.fallback {
         esp.removed(PREVIOUS_ON_THE_ESP)?;
     }
@@ -477,10 +477,7 @@ fn staged(esp: &mut Shared<'_>, files: &Files<'_>) -> Result<(), atomos_init::es
 /// `EFI/atomos/`, and the fallback path's last -- what was there before
 /// becomes `EFI/atomos/previous.efi`, by its clusters, and the one that was
 /// that given back.
-fn committed(
-    esp: &mut Shared<'_>,
-    files: &Files<'_>,
-) -> Result<(), atomos_init::esp::shared::Error> {
+fn committed(esp: &mut Editor<'_>, files: &Files<'_>) -> Result<(), atomos_fat::edit::Error> {
     esp.renamed(STAGED_SETTINGS, super::SETTINGS_ON_THE_ESP, None)?;
     if files.id.is_some() {
         esp.renamed(STAGED_ID, super::ID_ON_THE_ESP, None)?;
@@ -501,7 +498,7 @@ fn committed(
 fn fits(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<(), Error> {
     let (medium, at) = esp;
     let bytes = plan.bytes(plan.esp.1);
-    let volume = Shared::open(medium, at, bytes)?;
+    let volume = Editor::open(medium, at, bytes)?;
     let cluster = volume.cluster();
     let own = volume.clusters();
     let before = volume.in_use();
@@ -509,7 +506,7 @@ fn fits(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<(), E
     let written = ((files.uki.1.len() + files.loader.len()) * 2 + files.settings.len()) as u64;
     let room = u32::try_from(written.div_ceil(cluster) + 64).unwrap_or(u32::MAX);
     let trial = Pretend::over(medium, at + bytes);
-    let mut tried = Shared::with_room(&trial, at, bytes, room)?;
+    let mut tried = Editor::with_room(&trial, at, bytes, room)?;
     staged(&mut tried, files)?;
     committed(&mut tried, files)?;
     let most = tried.most_in_use();
@@ -557,7 +554,7 @@ fn written(
         done.push("slot A's system and verity partition");
         slots_read_back(disk, plan, system)?;
         let bytes = plan.bytes(plan.esp.1);
-        let mut volume = Shared::open(&journals.1, esp.1, bytes)?;
+        let mut volume = Editor::open(&journals.1, esp.1, bytes)?;
         staged(&mut volume, files)?;
         done.push("atomos's files on the ESP, under names of their own");
         let table = plan.found.with(&plan.partitions())?;
@@ -642,7 +639,7 @@ struct Ours {
 impl Ours {
     /// Looked for on the ESP at `esp` of `plan`.
     fn found(esp: (&dyn Medium, u64), plan: &Plan) -> Result<Self, Error> {
-        let volume = Shared::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
+        let volume = Editor::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
         let id = within(volume.file(super::ID_ON_THE_ESP, atomos_init::esp::ID_LONGEST))?;
         let loader = within(volume.file(LOADER_ON_THE_ESP, LARGEST_OF_OURS))?;
         let fallback = disk::owns_the_fallback(
@@ -682,7 +679,7 @@ fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<(), Error> {
 
 /// The UKI and the boot loader of `files` read back from the ESP at `esp`.
 fn esp_read_back(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<(), Error> {
-    let volume = Shared::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
+    let volume = Editor::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
     if !read_back(&volume, files.uki.0, files.uki.1)? {
         anyhow::bail!("the UKI read back from the ESP is not the one built");
     }
@@ -695,10 +692,10 @@ fn esp_read_back(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Res
 /// Whether the file at `path` on `volume` holds `expected`, read no further
 /// than its length.
 fn read_back(
-    volume: &Shared<'_>,
+    volume: &Editor<'_>,
     path: &str,
     expected: &[u8],
-) -> Result<bool, atomos_init::esp::shared::Error> {
+) -> Result<bool, atomos_fat::edit::Error> {
     let most = u32::try_from(expected.len()).unwrap_or(u32::MAX);
     Ok(within(volume.file(path, most))?.as_deref() == Some(expected))
 }
@@ -706,10 +703,10 @@ fn read_back(
 /// What a bounded read found, a file larger than its bound counted as none
 /// of the reader's.
 fn within(
-    read: Result<Option<Vec<u8>>, atomos_init::esp::shared::Error>,
-) -> Result<Option<Vec<u8>>, atomos_init::esp::shared::Error> {
+    read: Result<Option<Vec<u8>>, atomos_fat::edit::Error>,
+) -> Result<Option<Vec<u8>>, atomos_fat::edit::Error> {
     match read {
-        Err(atomos_init::esp::shared::Error::Larger { .. }) => Ok(None),
+        Err(atomos_fat::edit::Error::Larger { .. }) => Ok(None),
         other => other,
     }
 }
@@ -1018,11 +1015,11 @@ pub(crate) mod tests {
     use std::os::unix::fs::FileExt as _;
     use std::path::{Path, PathBuf};
 
+    use atomos_fat::edit::Editor;
+    use atomos_fat::medium::{Medium, Source};
     use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
     use atomos_image::uki::{Section, open};
     use atomos_init::direct::Alignment;
-    use atomos_init::esp::medium::Medium;
-    use atomos_init::esp::shared::Shared;
     use atomos_output::Output;
 
     use super::{
@@ -1079,7 +1076,7 @@ pub(crate) mod tests {
     /// free space after it.
     pub(crate) fn a_disk_beside_another_system(
         at: &Path,
-        files: &[atomos_image::fat::File<'_>],
+        files: &[atomos_fat::write::File<'_>],
         name: &str,
     ) {
         a_disk_beside_another_system_in(at, (files, name), atomos_image::sector::Size::Bytes512);
@@ -1089,7 +1086,7 @@ pub(crate) mod tests {
     /// partition at the same byte, of the same size, counted in them.
     pub(crate) fn a_disk_beside_another_system_in(
         at: &Path,
-        (files, name): (&[atomos_image::fat::File<'_>], &str),
+        (files, name): (&[atomos_fat::write::File<'_>], &str),
         sector: atomos_image::sector::Size,
     ) {
         let per = sector.bytes() / 512;
@@ -1120,13 +1117,14 @@ pub(crate) mod tests {
         file.write_all_at(&table.front, 0).expect("written");
         file.write_all_at(&table.back, SECTORS * 512 - table.back.len() as u64)
             .expect("written");
-        let volume = atomos_image::fat::write(
+        let volume = atomos_fat::write::write(
             files,
-            (
-                u32::try_from(ESP.0 / per).expect("small"),
-                u32::try_from(ESP.1 / per).expect("small"),
-            ),
-            sector,
+            atomos_fat::write::Layout {
+                hidden: u32::try_from(ESP.0 / per).expect("small"),
+                sectors: u32::try_from(ESP.1 / per).expect("small"),
+                sector: sector.fat(),
+            },
+            &atomos_fat::write::Format::ESP,
         )
         .expect("a volume");
         for piece in &volume.pieces {
@@ -1190,7 +1188,7 @@ pub(crate) mod tests {
     /// under its version, and the other system's fallback, `windows`, as it
     /// was.
     fn atomos_s_files_and_no_others(file: &File, uki: Vec<u8>, windows: Vec<u8>) {
-        let esp = Shared::open(file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
+        let esp = Editor::open(file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
         let read = |path: &str| esp.file(path, WHOLE).expect("read");
         assert_eq!(
             read("EFI/ATOMOS/ATOMOS.EFI"),
@@ -1227,7 +1225,7 @@ pub(crate) mod tests {
         a_disk_beside_another_system_in(
             &disk,
             (
-                &[atomos_image::fat::File {
+                &[atomos_fat::write::File {
                     path: "EFI/BOOT/BOOTX64.EFI",
                     contents: &windows,
                 }],
@@ -1352,7 +1350,7 @@ pub(crate) mod tests {
         let windows = b"the other system's boot manager".to_vec();
         a_disk_beside_another_system(
             &disk,
-            &[atomos_image::fat::File {
+            &[atomos_fat::write::File {
                 path: "EFI/BOOT/BOOTX64.EFI",
                 contents: &windows,
             }],
@@ -1457,11 +1455,11 @@ pub(crate) mod tests {
         a_disk_beside_another_system(
             &disk,
             &[
-                atomos_image::fat::File {
+                atomos_fat::write::File {
                     path: "EFI/BOOT/BOOTX64.EFI",
                     contents: &earlier,
                 },
-                atomos_image::fat::File {
+                atomos_fat::write::File {
                     path: "EFI/ATOMOS/MACHINE.ID",
                     contents: b"0123456789abcdef0123456789abcdef\n",
                 },
@@ -1508,7 +1506,7 @@ pub(crate) mod tests {
             (uki_at.clone(), vec![disk.clone()])
         );
         let file = File::open(&disk).expect("opened");
-        let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
+        let esp = Editor::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
         let read = |path: &str| esp.file(path, WHOLE).expect("read");
         assert_eq!(
             read("EFI/BOOT/BOOTX64.EFI"),
@@ -1532,11 +1530,11 @@ pub(crate) mod tests {
             a_disk_beside_another_system(
                 &disk,
                 &[
-                    atomos_image::fat::File {
+                    atomos_fat::write::File {
                         path: "EFI/BOOT/BOOTX64.EFI",
                         contents: b"MZ, systemd-boot",
                     },
-                    atomos_image::fat::File {
+                    atomos_fat::write::File {
                         path: "EFI/ATOMOS/ATOMOS.EFI",
                         contents: under_atomos,
                     },
@@ -1717,22 +1715,23 @@ pub(crate) mod tests {
         let mut fallback = a_uki_of(Section::Claims, "[]");
         fallback.resize(8_340_000, 0x11);
         let previous = vec![0x22; 7_970_000];
-        let volume = atomos_image::fat::write(
+        let volume = atomos_fat::write::write(
             &[
-                atomos_image::fat::File {
+                atomos_fat::write::File {
                     path: "EFI/BOOT/BOOTX64.EFI",
                     contents: &fallback,
                 },
-                atomos_image::fat::File {
+                atomos_fat::write::File {
                     path: "EFI/ATOMOS/PREVIOUS.EFI",
                     contents: &previous,
                 },
             ],
-            (
-                u32::try_from(LAPTOP_ESP.0).expect("small"),
-                u32::try_from(LAPTOP_ESP.1).expect("small"),
-            ),
-            atomos_image::sector::Size::Bytes512,
+            atomos_fat::write::Layout {
+                hidden: u32::try_from(LAPTOP_ESP.0).expect("small"),
+                sectors: u32::try_from(LAPTOP_ESP.1).expect("small"),
+                sector: atomos_fat::boot::Sector::Bytes512,
+            },
+            &atomos_fat::write::Format::ESP,
         )
         .expect("a volume");
         for piece in &volume.pieces {
@@ -1752,7 +1751,7 @@ pub(crate) mod tests {
         let mut entries = vec![0u8; usize::try_from(length).expect("small")];
         file.read_exact_at(&mut entries, at + reserved)
             .expect("read");
-        let volume = Shared::open(&file, at, LAPTOP_ESP.1 * 512).expect("FAT32");
+        let volume = Editor::open(&file, at, LAPTOP_ESP.1 * 512).expect("FAT32");
         let mut free = volume.clusters() - volume.in_use();
         for number in 2..volume.clusters() + 2 {
             let entry = &mut entries[number as usize * 4..number as usize * 4 + 4];
@@ -1817,7 +1816,7 @@ pub(crate) mod tests {
         let ready = prepared_here(&place, &settings, &disk);
         assert_eq!(ready.plan.esp, LAPTOP_ESP);
         let file = File::open(&disk).expect("opened");
-        let before = Shared::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
+        let before = Editor::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
         assert_eq!(before.clusters() - before.in_use(), 1143);
         assert!(uki.len() as u64 / 4096 > 1143, "the new UKI would not fit");
         let spools = directory.path().join("spools");
@@ -1827,7 +1826,7 @@ pub(crate) mod tests {
             0,
             "what was written over goes with the run"
         );
-        let esp = Shared::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
+        let esp = Editor::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
         let read = |path: &str| esp.file(path, WHOLE).expect("read");
         let loader = b"MZ, systemd-boot".to_vec();
         assert_eq!(read("EFI/BOOT/BOOTX64.EFI"), Some(loader.clone()));
@@ -1899,7 +1898,7 @@ pub(crate) mod tests {
         )
         .expect("installed");
         let own = File::open(&partition).expect("opened");
-        let through = Shared::open(&own, 0, LAPTOP_ESP.1 * 512).expect("FAT32");
+        let through = Editor::open(&own, 0, LAPTOP_ESP.1 * 512).expect("FAT32");
         assert_eq!(
             through.file("EFI/BOOT/BOOTX64.EFI", WHOLE).expect("read"),
             Some(b"MZ, systemd-boot".to_vec())
@@ -1918,7 +1917,7 @@ pub(crate) mod tests {
         );
         let whole = File::open(&disk).expect("opened");
         let untouched =
-            Shared::open(&whole, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
+            Editor::open(&whole, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
         assert_eq!(
             untouched.file("EFI/BOOT/BOOTX64.EFI", WHOLE).expect("read"),
             Some(earlier)
@@ -2057,11 +2056,13 @@ pub(crate) mod tests {
         unsettled: Vec<usize>,
     }
 
-    impl Medium for Failing<'_> {
+    impl Source for Failing<'_> {
         fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
             self.file.load(bytes, at)
         }
+    }
 
+    impl Medium for Failing<'_> {
         fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
             self.writes.set(self.writes.get() + 1);
             if self.refused.contains(&self.writes.get()) {
@@ -2229,7 +2230,7 @@ pub(crate) mod tests {
         }
         assert!(failed > 20, "every step has writes of its own: {failed}");
         // The run in which no write failed: installed.
-        let esp = Shared::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
+        let esp = Editor::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
         assert_eq!(
             esp.file("EFI/ATOMOS/PREVIOUS.EFI", WHOLE).expect("read"),
             Some(earlier)
@@ -2568,7 +2569,7 @@ pub(crate) mod tests {
         let windows = b"the other system's boot manager".to_vec();
         a_disk_beside_another_system(
             &disk,
-            &[atomos_image::fat::File {
+            &[atomos_fat::write::File {
                 path: "EFI/BOOT/BOOTX64.EFI",
                 contents: &windows,
             }],

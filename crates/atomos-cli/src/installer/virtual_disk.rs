@@ -134,8 +134,8 @@ pub(super) fn write(
     let slot = described.slot(&image)?;
     let system = slot.in_its_slot();
     let (data, list) = members(&machine.config)?;
-    let on_the_esp: Vec<atomos_image::fat::File<'_>> = (!list.is_empty())
-        .then_some(atomos_image::fat::File {
+    let on_the_esp: Vec<atomos_fat::write::File<'_>> = (!list.is_empty())
+        .then_some(atomos_fat::write::File {
             path: atomos_image::disk::MEMBERS_FILE,
             contents: &list,
         })

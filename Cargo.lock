@@ -659,6 +659,7 @@ dependencies = [
  "atomos-engine",
  "atomos-error",
  "atomos-example-operation",
+ "atomos-fat",
  "atomos-feeds",
  "atomos-frametrace",
  "atomos-hardware",
@@ -1736,6 +1737,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-fat"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
@@ -2176,6 +2188,7 @@ dependencies = [
  "atomos-crc",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-fat",
  "atomos-init",
  "atomos-pools-model",
  "atomos-syscall",
@@ -2245,6 +2258,7 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-fat",
  "atomos-image",
  "atomos-image-names",
  "atomos-journal",
@@ -2265,6 +2279,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-fat",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",
@@ -4867,6 +4882,7 @@ dependencies = [
  "atomos-elf",
  "atomos-engine",
  "atomos-error",
+ "atomos-fat",
  "atomos-hardware",
  "atomos-http",
  "atomos-image",
@@ -5132,6 +5148,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-etcd",
+ "atomos-fat",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",

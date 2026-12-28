@@ -63,7 +63,8 @@
 
 use std::io::Write;
 
-use crate::fat::{self, File};
+use atomos_fat::write::{self as fat, File};
+
 use crate::gpt::{self, Guid, Kind, Partition, Table};
 use crate::qcow2::{self, Packed};
 use crate::sector;
@@ -559,7 +560,15 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     let files = booting
         .into_iter()
         .chain(layout.beside.iter().map(|file| (file.path, file.contents)));
-    let esp = fat::written(files, (esp_first, esp_sectors), layout.sector)?;
+    let esp = fat::written(
+        files,
+        fat::Layout {
+            hidden: esp_first,
+            sectors: esp_sectors,
+            sector: layout.sector.fat(),
+        },
+        &fat::Format::ESP,
+    )?;
 
     let mut partitions = vec![Partition {
         kind: Kind::EfiSystem,
