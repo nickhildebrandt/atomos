@@ -1205,3 +1205,10 @@ crates/atomos-event-loop/tests/clock.rs	Duration::from_secs(1)	the moved clock's
 crates/atomos-reactor/src/worker.rs	Duration::from_secs(10)	a connection's head bound, whose end on the moved clock ends it
 crates/atomos-reactor/src/worker.rs	Duration::from_nanos(1)	how far short of the head bound the moved clock stands, and the step that reaches it
 crates/atomos-reactor/tests/measure.rs	Duration::from_secs(3)	how long the measurement keeps one thread from its loop, past every answer the other threads give
+crates/atomos-session-driver/src/observer/tests.rs	Duration::from_millis(1_500)	a first frame's presentation time the compositor tells, which the event read carries whole
+crates/atomos-session-driver/src/person/tests.rs	Duration::from_hours(1)	a presentation time an hour after the clock's now, the compositor's moment after Return however long the test runs, and the bound of the span measured to it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(91_234)	the span to the overview closed that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(180_512)	the span to the window mapped that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(197_402)	the span to the first frame told that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(196_830)	the span to the first frame presented that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_hours(1)	a presentation time an hour after the clock's now, the compositor's moment after Return however long the test runs

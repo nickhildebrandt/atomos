@@ -15,7 +15,7 @@
 //!   the owner's thirty minutes, and acts only where none sent an event: a
 //!   person's input is any event of any device but the harness's own -- a
 //!   device on the virtual bus with the harness's vendor
-//!   ([`crate::input::VENDOR`]) is the harness's, every other is a
+//!   ([`atomos_session_driver::input::VENDOR`]) is the harness's, every other is a
 //!   person's. One event ends the wait, and the claim is unmet, naming the
 //!   device. The watch is an event -- the devices' descriptors polled
 //!   together, the wait the thirty minutes -- never a poll of a clock.
@@ -33,12 +33,12 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use atomos_session_driver::input::VENDOR;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{Mode, OFlags, open};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
-use crate::input::VENDOR;
 use crate::machine::Machine;
 use crate::record::{Record, Verdict};
 

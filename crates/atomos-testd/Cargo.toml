@@ -175,12 +175,18 @@ atomos-peer = { workspace = true }
 # breakers that take a profile out of it (`profile-enforced`, roadmap
 # M4.9): a library of facts and types, which links nothing of its own.
 atomos-program-manifest = { workspace = true }
+# The compositor's program, from atomos's one table of programs: the one
+# server `open` reads the session's observation from.
+atomos-programs = { workspace = true }
 # A provider's shared secret is held as one: wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }
+# An app opened as a person opens it, by the one injector's keyboard and
+# the compositor's observation (`open`, D-20261227-1526-4).
+atomos-session-driver = { workspace = true }
 # The device signer's client and protocol, asked as the test's own units
 # ask it (roadmap M4.69); none of the TPM's stack, which the signer alone
 # links.
@@ -242,6 +248,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The window an app opened is told in, as the compositor's observation
+# writes it, for `open`'s answer.
+atomos-compositor-interface = { workspace = true }
 # What a kept domain is, as the configuration says it: the provider's tests
 # stand for the one the machine keeps it with -- every choice a test leaves
 # out written as recommended (decision 0100).
