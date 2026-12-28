@@ -99,9 +99,6 @@ outputs:
       target: libtirpc.so.3.0.0
     - file: /usr/lib/pkgconfig/libtirpc.pc
       mode: "0644"
-    # libtool's archive: installed, no switch leaves it out.
-    - file: /usr/lib/libtirpc.la
-      mode: "0644"
     # FORMAT GAP (above): shipped by none.
     - file: /usr/share/man/man3/bindresvport.3t
       mode: "0644"
@@ -143,3 +140,13 @@ outputs:
       mode: "0644"
     - file: /usr/share/man/man5/netconfig.5
       mode: "0644"
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libtirpc.la
+      reason: {decision: D-20261223-0556-4}

@@ -1,0 +1,118 @@
+# GNU GSL 2.9, the GNU Scientific Library, and its reference CBLAS,
+# libgslcblas (TSV needed_by: Giac, decision 0204, whose numerical
+# commands it computes; configure.ac:247-272@2.1.0-7 of Giac's release
+# links both, `-lgsl -lgslcblas`, so that no other BLAS is asked for).
+# libgsl leaves the CBLAS symbols to its user, by design: it names no
+# CBLAS among its own needs, and a program links the CBLAS it chooses.
+#
+# Its programs gsl-histogram and gsl-randist (Makefile.am:31) are built and
+# installed by every `make install`, and no image runs them: left out.
+# gsl-config, its manual page and gsl.m4 serve a program built against
+# GSL: development.
+#
+# The release's configure is GNU Autoconf 2.71's, which knows
+# --runstatedir. --disable-static is held to the result configure logs for
+# libtool's check (LT_INIT, configure.ac:120), as in every autotools
+# recipe whose release builds an archive unless told not to.
+#
+# Its own test suite is not run (D-20261225-0414-8): Giac links it, and
+# atomos-giac's tests hold Giac.
+name: gsl
+version: "2.9"
+tag: gsl-2.9
+released: 2026-12-01T00:35:42Z
+licence:
+  expression: GPL-3.0-or-later
+  verified_in: [gsl_math.h:5-8, COPYING:1-2]
+source:
+  url: https://ftp.gnu.org/gnu/gsl/gsl-2.9.tar.gz
+  sha256: 9af74cd9f2dde82f36eb9bab12b6c56e408f2f635f56e0b117cb29ba6dd1b31e
+  size: 9749406
+  signature:
+    url: https://ftp.gnu.org/gnu/gsl/gsl-2.9.tar.gz.sig
+    over: file
+    key:
+      # Patrick Alken, 954F65899BD846A1FF4B45E595AB2E66D6E71E7D, from the GNU
+      # keyring (ftp.gnu.org/gnu/gnu-keyring.gpg); keyserver.ubuntu.com
+      # serves the same primary key, made 2026-11-09 and carrying its own
+      # signatures alone, and the release's signature names it as its
+      # issuer (all read 2026-12-28).
+      file: gsl.asc
+      sha256: baabbac2ae1a02387e317b2f185822703dd3ff72497f30103c4c9c211eba903a
+watch:
+  listing: https://ftp.gnu.org/gnu/gsl/
+  fixes_in: point
+build:
+  autotools:
+    switches:
+      # libtool keeps whether it builds a static archive in the result
+      # configure logs for its check, which the switch is held to.
+      - disable: static
+        verified_in: ["configure.ac:120"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
+profile:
+  # Tuning row (M24.55): no measurement is named for it. Its configure
+  # takes Autoconf's flags where CFLAGS is unset.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:4453"]
+outputs:
+  runtime:
+    - file: /usr/lib/libgsl.so.28.1.0
+      mode: "0644"
+    - link: /usr/lib/libgsl.so.28
+      target: libgsl.so.28.1.0
+    - file: /usr/lib/libgslcblas.so.0.0.0
+      mode: "0644"
+    - link: /usr/lib/libgslcblas.so.0
+      target: libgslcblas.so.0.0.0
+  development:
+    - directory: /usr/include/gsl
+    - link: /usr/lib/libgsl.so
+      target: libgsl.so.28.1.0
+    - link: /usr/lib/libgslcblas.so
+      target: libgslcblas.so.0.0.0
+    - file: /usr/lib/pkgconfig/gsl.pc
+      mode: "0644"
+    # What a program built against GSL asks it by (bin_SCRIPTS,
+    # Makefile.am:11), with its manual page and Autoconf macro.
+    - file: /usr/bin/gsl-config
+      mode: "0755"
+    - file: /usr/share/man/man1/gsl-config.1
+      mode: "0644"
+    - file: /usr/share/aclocal/gsl.m4
+      mode: "0644"
+    # The library's own manual page.
+    - file: /usr/share/man/man3/gsl.3
+      mode: "0644"
+    # The Texinfo manual: no switch leaves it out.
+    - file: /usr/share/info/gsl-ref.info
+      mode: "0644"
+      licence: GFDL-1.3-or-later
+  left_out:
+    # Its two programs (bin_PROGRAMS, Makefile.am:31), which no image runs,
+    # and their manual pages.
+    - path: /usr/bin/gsl-histogram
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/bin/gsl-randist
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/share/man/man1/gsl-histogram.1
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/share/man/man1/gsl-randist.1
+      reason: {decision: D-20261223-0556-4}
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libgsl.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libgslcblas.la
+      reason: {decision: D-20261223-0556-4}

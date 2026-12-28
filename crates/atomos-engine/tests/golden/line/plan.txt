@@ -2,6 +2,7 @@ the toolchain (critical path 6)
 expat (critical path 5), after the toolchain
 libffi (critical path 5), after the toolchain
 spirv-headers (critical path 5), after the toolchain
+gmp (critical path 4), after the toolchain
 libdrm (critical path 4), after the toolchain
 spirv-llvm-translator (critical path 4), after the toolchain, spirv-headers
 spirv-tools (critical path 4), after the toolchain, spirv-headers
@@ -13,10 +14,11 @@ libglvnd (critical path 3), after the toolchain
 libogg (critical path 3), after the toolchain
 libva (critical path 3), after the toolchain, libdrm
 mesa-clc (critical path 3), after the toolchain, spirv-llvm-translator, spirv-tools
+mpfr (critical path 3), after the toolchain, gmp
 wayland-protocols (critical path 3), after the toolchain, wayland
 curl (critical path 2), after the toolchain
 dav1d (critical path 2), after the toolchain
-gmp (critical path 2), after the toolchain
+gsl (critical path 2), after the toolchain
 kvazaar (critical path 2), after the toolchain
 lame (critical path 2), after the toolchain
 libcap-ng (critical path 2), after the toolchain
@@ -24,7 +26,7 @@ libtheora (critical path 2), after the toolchain, libogg
 libvorbis (critical path 2), after the toolchain, libogg
 libvpx (critical path 2), after the toolchain
 mesa (critical path 2), after the toolchain, elfutils, expat, libdrm, libglvnd, libva, mesa-clc, wayland, wayland-protocols, zlib-rs, zstd
-mpfr (critical path 2), after the toolchain
+mpfi (critical path 2), after the toolchain, gmp, mpfr
 ncurses (critical path 2), after the toolchain
 openh264 (critical path 2), after the toolchain
 openssl (critical path 2), after the toolchain
@@ -37,6 +39,7 @@ chromium (critical path 1), after the toolchain, curl, expat, libdrm, libffi, li
 ffmpeg (critical path 1), after the toolchain, dav1d, lame, libdrm, libva, libvorbis, libvpx, opus, svt-av1, zlib-rs
 ffmpeg-corpus (critical path 1), after the toolchain, dav1d, kvazaar, lame, libdrm, libtheora, libva, libvorbis, libvpx, openh264, opus, svt-av1, zlib-rs
 ffmpeg-pool (critical path 1), after the toolchain, dav1d, lame, libdrm, libva, libvorbis, libvpx, opus, svt-av1, zlib-rs
+giac (critical path 1), after the toolchain, gmp, gsl, mpfi, mpfr
 jemalloc (critical path 1), after the toolchain
 k3s (critical path 1), after the toolchain
 kbd (critical path 1), after the toolchain

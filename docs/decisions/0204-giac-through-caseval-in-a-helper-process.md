@@ -20,6 +20,17 @@ the tree says the old one -- its package, its program and what names it.
 Until the move it is `atomos-giac`; this record keeps the name it was
 written with.
 
+**Amended 2026-12-28** (block giacfamily, roadmap M24.25; the coordinator's
+ruling 6(b) of 2026-12-28 on its review: the library that parses what a
+person types is compiled with its C++ library's checks on): those checks
+are not in force in Giac today, and on develop neither -- Giac's
+`configure.ac:64` appends `-U_GLIBCXX_ASSERTIONS`, the line's profile names
+libstdc++'s assertions no more, and libc++'s hardening mode reaches a
+recipe only once recipes build against the line's root. Roadmap M24.8
+(basesdk2) carries them into Giac. Until then the walls this record and
+roadmap M12.56 to M12.58 name stand between a hostile input and the
+machine (`docs/build/recipes.md`, "Giac and the libraries it links").
+
 ## Context
 
 The owner made the Calculator a mathematics tool on 2026-12-20 (Q-601):

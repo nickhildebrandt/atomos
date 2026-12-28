@@ -80,9 +80,6 @@ outputs:
       target: libseccomp.so.2.6.2
     - file: /usr/lib/pkgconfig/libseccomp.pc
       mode: "0644"
-    # libtool's archive: installed, no switch leaves it out.
-    - file: /usr/lib/libseccomp.la
-      mode: "0644"
     # FORMAT GAP (above): shipped by none.
     - file: /usr/bin/scmp_sys_resolver
       mode: "0755"
@@ -158,3 +155,13 @@ outputs:
       mode: "0644"
     - file: /usr/share/man/man3/seccomp_version.3
       mode: "0644"
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libseccomp.la
+      reason: {decision: D-20261223-0556-4}
