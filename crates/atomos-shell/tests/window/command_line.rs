@@ -5,19 +5,15 @@
 //! compositor's socket `WAYLAND_DISPLAY` does not name or that is not
 //! there.
 
-use std::ffi::{CStr, CString};
-use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
-use std::os::unix::ffi::OsStrExt as _;
+use std::ffi::OsString;
+use std::path::PathBuf;
 
 use atomos_desktop_testkit::harness::Test;
 use atomos_journal::Priority;
 use atomos_journal::message::shell::SHELL_COMPONENT_NOT_STARTED;
-use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
-use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
-use atomos_syscall_process::process::{Signal, WaitIdOptions};
 use atomos_testkit::run::Run;
-use atomos_testkit::timeout::Timeout;
 
+use crate::common::component::Unread;
 use crate::test;
 
 pub(crate) fn command_line_tests() -> Vec<Test> {
@@ -42,7 +38,54 @@ pub(crate) fn command_line_tests() -> Vec<Test> {
             "command_line::the_program_says_its_version",
             the_program_says_its_version,
         ),
+        test(
+            "command_line::a_launcher_s_words_and_variables_are_read",
+            a_launcher_s_words_and_variables_are_read,
+        ),
+        test(
+            "command_line::a_launcher_with_a_directory_of_its_own_is_refused",
+            a_launcher_with_a_directory_of_its_own_is_refused,
+        ),
     ]
+}
+
+/// Verifies: M0.308. Technique: partition. Oracle: specification.
+///
+/// A launcher's program, its arguments and each variable it sets or
+/// removes are what a unit's start takes of it.
+fn a_launcher_s_words_and_variables_are_read() {
+    let mut launcher = atomos_testkit::run::command("valgrind");
+    launcher
+        .arg(crate::common::component::PROGRAM)
+        .env("WAYLAND_DISPLAY", "/run/world/wayland-0")
+        .env_remove("DEBUGINFOD_URLS");
+    let (words, changed) = crate::common::component::described(&launcher)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        words,
+        [
+            OsString::from("valgrind"),
+            OsString::from(crate::common::component::PROGRAM)
+        ]
+    );
+    assert!(changed.contains(&(
+        OsString::from("WAYLAND_DISPLAY"),
+        Some(OsString::from("/run/world/wayland-0"))
+    )));
+    assert!(changed.contains(&(OsString::from("DEBUGINFOD_URLS"), None)));
+}
+
+/// Verifies: M0.308. Technique: partition. Oracle: specification.
+///
+/// A launcher that names a working directory of its own is refused, never
+/// started elsewhere than it asked: a unit's start takes none.
+fn a_launcher_with_a_directory_of_its_own_is_refused() {
+    let mut launcher = atomos_testkit::run::command(crate::common::component::PROGRAM);
+    launcher.current_dir("/srv");
+    assert_eq!(
+        crate::common::component::described(&launcher),
+        Err(Unread::Directory(PathBuf::from("/srv")))
+    );
 }
 
 /// The binary run with `arguments` and `environment`: its exit code and
@@ -109,61 +152,6 @@ fn a_wrong_command_line_is_refused_before_anything_opens() {
             )
         )
     );
-}
-
-/// The binary started as a component's unit starts it, by `pidfd_spawn`
-/// with `arguments`: standard input `/dev/null`, standard output the
-/// test's, standard error `said`, and nothing else; the test's environment,
-/// which names the headless display's socket. Its pidfd.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "starts the shell as a component's unit starts it (ci/owners.tsv); the component inherits the test's standard output, as a unit's process inherits the one its unit gives it (CONTRIBUTING.md \u{a7}6b)"
-)]
-pub(crate) fn started_as_a_component(arguments: &[&str], said: BorrowedFd<'_>) -> OwnedFd {
-    let program = CString::new(env!("CARGO_BIN_EXE_atomos-shell")).expect("a path");
-    let arguments: Vec<CString> = arguments
-        .iter()
-        .map(|argument| CString::new(*argument).expect("an argument"))
-        .collect();
-    let mut argv: Vec<&CStr> = vec![&program];
-    argv.extend(arguments.iter().map(CString::as_c_str));
-    let environment: Vec<CString> = std::env::vars_os()
-        .map(|(name, value)| {
-            CString::new([name.as_bytes(), b"=", value.as_bytes()].concat()).expect("a variable")
-        })
-        .collect();
-    let environment: Vec<&CStr> = environment.iter().map(CString::as_c_str).collect();
-    let null = std::fs::File::open("/dev/null").expect("/dev/null");
-    let output = std::io::stdout();
-    let descriptors = [
-        Descriptor {
-            source: null.as_fd(),
-            number: 0,
-        },
-        Descriptor {
-            source: output.as_fd(),
-            number: 1,
-        },
-        Descriptor {
-            source: said,
-            number: 2,
-        },
-    ];
-    pidfd_spawn(&program, &argv, &environment, &descriptors)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
-
-/// How the process of `pidfd` ended, waited for `within` at most: killed
-/// and the test failed where it still runs then.
-pub(crate) fn ended_within(pidfd: &OwnedFd, within: Timeout) -> ChildStatus {
-    // A process's pidfd is readable once it ended (pidfd_open(2)).
-    if !atomos_testkit::peers::readable(pidfd, within) {
-        let _ = pidfd_send_signal(pidfd, Signal::KILL);
-        panic!("the component did not end within {:?}", within.duration());
-    }
-    waitid_pidfd(pidfd, WaitIdOptions::EXITED | WaitIdOptions::NOHANG)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-        .unwrap_or_else(|| panic!("the component's pidfd was readable before it ended"))
 }
 
 fn a_socket_not_named_is_refused() {

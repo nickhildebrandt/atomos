@@ -39,25 +39,37 @@
 //! list of them (`/proc/<pid>/task`), which the kernel lists of every
 //! process, undumpable or not (measured on the build VMs, 2026-12-25).
 //!
-//! **What is judged of the heap is a slope, never a figure.** A program's
-//! first repetitions fill what it fills once -- a cache, a pool, a font's
-//! glyphs -- so the work is done `warm_up` times, [`LEAST_WARM_UP`] at the
-//! least, before anything is counted. Then the heap is searched, and the
-//! work repeated in rounds that each double what was done before --
-//! `warm_up`, twice and four times as many repetitions ([`ROUNDS`] rounds)
-//! -- with a search after each. A place that keeps memory for every
-//! repetition grows in every round; and so does a collection that only
-//! grows from empty, whose allocation doubles now and then rather than each
-//! time: its length doubles from one search to the next, and once it is
-//! past its first capacity -- four elements of a `Vec`, eight of one-byte
-//! ones --, which the warm-up's eight repetitions take it past, its
-//! capacity passes a power of two, and is reallocated, in every round. A
-//! place that filled once does not grow again, and what a repetition left
-//! in flight at a search is there at the next one as well: it cannot grow
-//! in three rounds running. So a loss record **kept** is one whose bytes
-//! grew in every round, by its stack -- the slope judged, the owner's
-//! choice of 2026-12-24 (roadmap M0.308): the whole heap's slope would
-//! judge every bounded cache that fills as a leak. Descriptors are held
+//! **What is judged of the heap is how a place grows with the rounds,
+//! never a figure.** A program's first repetitions fill what it fills once
+//! -- a cache, a pool, a font's glyphs -- so the work is done `warm_up`
+//! times, [`LEAST_WARM_UP`] at the least, before anything is counted. Then
+//! the heap is searched, and the work repeated in [`ROUNDS`] rounds of
+//! [`ROUND`] repetitions, with a search after each. A place -- the loss
+//! records of one stack -- has **grown** in a round when what it holds
+//! after it, counted from the warm-up on, stands higher than after the
+//! warm-up and after every round before; and it is **kept** where it grew
+//! in at least half of the rounds (the coordinator's ruling of 2026-12-28,
+//! roadmap M0.308): a leak grows with the rounds, a high-water mark now and
+//! then. A place that filled once grows once; what a repetition left in
+//! flight at one search and not the next rises once and falls back; and
+//! GTK's history of its frames -- the record of every frame begun less than
+//! a second ago, never shortened, so as long as the most frames GTK began
+//! in any one second so far (`_gdk_frame_clock_begin_frame` in GTK 4.18's
+//! `gdkframeclock.c`) -- rises whenever the machine lets GTK draw faster
+//! than before, as the glyphs cairo and pixman cache for the panel's date
+//! menu rise about once a minute of the run: on the panel, in at most 4 of
+//! 16 rounds (measured on the build VMs, 2026-12-28). Each place that grew
+//! in fewer rounds is said with their count ([`Retention::grew`]) and never
+//! judged; no stack, no library and no size is excepted. So a place that keeps a block for each
+//! repetition is found, and so is one that keeps a block a round, or one
+//! every second round; one that keeps a block every fourth round is not,
+//! by this test (measured with breakers planted in the panel, roadmap
+//! M0.308). Nor is a collection that gains an element for each repetition
+//! and is reallocated only as its length doubles: its stack grows in the
+//! rounds its length passes a power of two -- of the testkit's worker's
+//! sixteen, 5 --, and only a unit test that counts the collection sees it.
+//! The whole heap's slope is never judged: it would judge every bounded
+//! cache that fills as a leak. Descriptors are held
 //! stricter, by memcheck's lists (the coordinator's ruling of 2026-12-26):
 //! a later list is to hold no more of each kind's descriptors one stack
 //! opened than the list after the warm-up -- fewer is a descriptor the
@@ -74,29 +86,29 @@
 //! after the first unit of work -- a cache bounded at a few lives, or a
 //! leak of the warm-up's lives alone -- is said with its stacks, to be read
 //! by a person ([`Retention::filled`]). Threads are kept where their count
-//! grew in every round: a pool of threads a library starts as it is needed
-//! grows once and stays. The heap in use as a whole, and its slope in bytes
-//! per repetition, are said beside the verdict; and where the heap grew
-//! with the work -- in every round, each round's gain one to four times the
-//! one before, as a leak's grows with rounds that double -- with no place
-//! kept, a leak spread over many stacks, each too small to grow in every
-//! round, the verdict names that, with the ten places that grew most
-//! ([`Retention::spread`]), as a finding to look at.
+//! grew at every checkpoint: a pool of threads a library starts as it is
+//! needed grows once and stays. The heap in use as a whole, and its slope
+//! in bytes per repetition, are said beside the verdict; and where the
+//! heap as a whole grew in every round with no place kept -- a leak spread
+//! over many stacks, each too small to grow in half of the rounds -- the
+//! verdict names that, with the ten places that grew most
+//! ([`Retention::spread`]), as a finding to look at. Every round, not
+//! half: the heap is the sum of every place, and the places that each rise
+//! now and then rise in many rounds together -- the panel's heap in up to
+//! 7 of 16 (measured 2026-12-28).
 //!
-//! **What it does not cover.** A collection that held entries before the
-//! warm-up, more than the rounds add, keeps its elements inline in a block
-//! reallocated only when it fills -- in one round of three, not in every
-//! round --, and a search counts blocks by their size: until it fills, its
-//! growth is seen nowhere, neither by its stack nor in the heap's slope. A
-//! test of such work repeats enough to fill it more than once a round, or a
-//! unit test counts the collection itself. A cache bounded at more entries
-//! than four times `warm_up` repetitions fill -- the repetitions done by
-//! the last checkpoint but one -- grows in every round as a leak does, and
-//! a cache of descriptors bounded at more than `warm_up` lives is kept as
-//! one, since a later list holds more of them than the warm-up's: the test
-//! chooses a `warm_up` past every bound it knows. Memory a program keeps
-//! outside its heap -- a mapping of its own, a GPU's buffers, the kernel's
-//! -- is no block memcheck sees; neither is memory its allocator holds
+//! **What it does not cover.** A leak slower than a block every second
+//! round, and a collection that grows by doubling (above). A cache bounded
+//! at more entries than the warm-up and half of the rounds fill grows in
+//! half of the rounds as a leak does, and a cache of descriptors bounded at
+//! more than `warm_up` lives is kept as one, since a later list holds more
+//! of them than the warm-up's: the test chooses a `warm_up` past every
+//! bound it knows. A place counts as grown only above the most it held
+//! before: one that let go of more early in the rounds, or held more in
+//! flight at an early search, than a leak there then adds grows in no
+//! round until the leak passes that mark. Memory a program keeps outside
+//! its heap -- a mapping of its own, a GPU's buffers, the kernel's -- is no
+//! block memcheck sees; neither is memory its allocator holds
 //! after a free, which a long soak sees as the process's size. And memcheck
 //! runs a program some twenty to fifty times slower: a test of it repeats
 //! work of milliseconds, not of minutes. Memcheck lists the descriptors
@@ -178,16 +190,32 @@ pub const VGDB: &str = "/usr/bin/vgdb";
 /// program started under memcheck, so that no test reaches the network.
 pub const SYMBOL_SERVERS: &str = "DEBUGINFOD_URLS";
 
-/// The fewest repetitions of the warm-up, and so of the first round:
-/// eight, past the first capacity of every `Vec` -- four elements, eight of
-/// one byte each --, so that a collection that grows from empty is
-/// reallocated in every round (the module's words).
+/// The fewest repetitions of the warm-up: eight, past the first capacity
+/// of every `Vec` -- four elements, eight of one byte each --, so that a
+/// collection a repetition fills from empty is allocated before anything
+/// is counted.
 pub const LEAST_WARM_UP: u32 = 8;
 
-/// The rounds of repetitions after the warm-up, each with a search after
-/// it, each twice as long as the one before: three, so that a place grows
-/// in each of them only for what every repetition keeps.
-pub const ROUNDS: u32 = 3;
+/// The repetitions of a round: sixteen, the length the steps [`ROUNDS`]
+/// is derived from were measured at. A leak is judged by the rounds it
+/// grew in, whatever their length; a shorter round puts the same number of
+/// rounds into less of the work's time, in which a mark that rises now and
+/// then rises less often.
+pub const ROUND: u32 = 16;
+
+/// The rounds after the warm-up, each with a search after it: sixteen, so
+/// that a stack is kept only where it grew in eight. Derived from the steps
+/// of the panel's tests (2026-12-28, build VMs, 40 runs of both tests,
+/// eight side by side, cut into rounds of [`ROUND`]): the most rounds one
+/// stack of theirs grew in was 4 of the first 16 and 6 of 64. A step comes
+/// with a few events of a run, not with the number of rounds: the first
+/// rounds after the warm-up, a minute passing, the machine's load easing;
+/// and it falls into two neighbouring rounds where its event spans their
+/// search. So the rounds are more than twice the most steps seen in four
+/// times as long: past 12, and 16, at which eight rounds are the half,
+/// twice the most seen in as many. At 8 rounds one test of the 80 was
+/// red: a stack grown in 4 of 8.
+pub const ROUNDS: u32 = 16;
 
 /// The stack frames memcheck keeps of an allocation: enough to reach,
 /// through the allocator's and the collections' own frames, the code that
@@ -623,8 +651,8 @@ pub struct Checkpoint {
     pub threads: usize,
 }
 
-/// A place in the program that kept memory in every round: the stack that
-/// allocated it, and what it kept in each round.
+/// A place in the program whose memory grew: the stack that allocated it,
+/// and what it gained in each round.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Site {
     /// The stack, innermost first.
@@ -633,6 +661,52 @@ pub struct Site {
     pub bytes: Vec<i64>,
     /// The blocks it gained in each round.
     pub blocks: Vec<i64>,
+}
+
+impl Site {
+    /// The rounds it grew in: those after which its bytes, counted from the
+    /// warm-up on, stood higher than after the warm-up and after every
+    /// round before (the module's words).
+    #[must_use]
+    pub fn grown(&self) -> usize {
+        let mut held = 0_i128;
+        let levels: Vec<i128> = std::iter::once(0)
+            .chain(self.bytes.iter().map(|gain| {
+                held = held.saturating_add(i128::from(*gain));
+                held
+            }))
+            .collect();
+        rounds_grown(&levels)
+    }
+
+    /// Whether it grew in at least half of its rounds: kept (the module's
+    /// words).
+    fn kept(&self) -> bool {
+        with_the_rounds(self.grown(), self.bytes.len())
+    }
+}
+
+/// The rounds in which `levels` -- what was held after the warm-up, then
+/// after each round -- stood higher than at every checkpoint before.
+fn rounds_grown(levels: &[i128]) -> usize {
+    let Some((first, later)) = levels.split_first() else {
+        return 0;
+    };
+    let mut highest = *first;
+    let mut grown = 0;
+    for level in later {
+        if *level > highest {
+            highest = *level;
+            grown += 1;
+        }
+    }
+    grown
+}
+
+/// Whether growth in `grown` of `rounds` rounds is a leak's: in at least
+/// half of them (the module's words).
+const fn with_the_rounds(grown: usize, rounds: usize) -> bool {
+    grown > 0 && grown.saturating_mul(2) >= rounds
 }
 
 /// The descriptors of one kind one stack opened, more of them open in a
@@ -668,18 +742,24 @@ pub enum Kept {
 pub struct Retention {
     /// Its state after the warm-up and after each round.
     pub checkpoints: Vec<Checkpoint>,
-    /// What it kept: the heap's places and the threads that grew in every
-    /// round, the descriptors past the first list.
+    /// What it kept: the heap's places that grew in at least half of the
+    /// rounds, the descriptors past the first list, and the threads where
+    /// their count grew at every checkpoint.
     pub kept: Vec<Kept>,
+    /// The heap's places that grew in fewer than half of the rounds, the
+    /// largest gain first: said with the rounds they grew in, never judged
+    /// -- a high-water mark rises now and then, as GTK's history of its
+    /// frames does, a leak with the rounds (the module's words).
+    pub grew: Vec<Site>,
     /// The descriptors the list after the warm-up holds past the list after one
     /// life, their counts in the two: what the warm-up filled -- a cache
     /// bounded at a few lives, or a leak of the warm-up's lives alone -- a
     /// finding for a person to read, not a verdict; the tests hold it empty, as
     /// they do [`Retention::spread`].
     pub filled: Vec<Opening>,
-    /// Where the heap grew with the work in every round and no place of it
-    /// is kept: the ten places that grew most over the rounds, the most
-    /// first -- a finding to look at, not a verdict; otherwise none.
+    /// Where the heap as a whole grew in every round and no place of it is
+    /// kept: the ten places that grew most over the rounds, the most first
+    /// -- a finding to look at, not a verdict; otherwise none.
     pub spread: Vec<Site>,
 }
 
@@ -747,14 +827,17 @@ impl fmt::Display for Retention {
             Some(slope) => writeln!(formatter, "the heap's slope: {slope:.1} bytes a repetition")?,
             None => writeln!(formatter, "the heap's slope: none, of one checkpoint")?,
         }
+        for site in &self.grew {
+            said_site(formatter, "not judged", site)?;
+        }
         if !self.spread.is_empty() {
             writeln!(
                 formatter,
-                "the heap grew with the work and no place of it did: to be looked at, \
-                 the places that grew most"
+                "the heap grew in every round and no place of it is kept: to be looked \
+                 at, the places that grew most"
             )?;
             for site in &self.spread {
-                said_site(formatter, "grew", site)?;
+                said_site(formatter, "spread", site)?;
             }
         }
         for opening in &self.filled {
@@ -765,14 +848,14 @@ impl fmt::Display for Retention {
             )?;
         }
         if self.kept.is_empty() {
-            return writeln!(formatter, "kept in every round: nothing");
+            return writeln!(formatter, "kept: nothing");
         }
         for kept in &self.kept {
             match kept {
-                Kept::Memory(site) => said_site(formatter, "kept in every round", site)?,
+                Kept::Memory(site) => said_site(formatter, "kept", site)?,
                 Kept::Descriptors(opening) => said_opening(formatter, "kept", opening)?,
                 Kept::Threads(counts) => {
-                    writeln!(formatter, "kept in every round: threads, {counts:?}")?;
+                    writeln!(formatter, "kept: threads, grown at every count, {counts:?}")?;
                 }
             }
         }
@@ -780,8 +863,8 @@ impl fmt::Display for Retention {
     }
 }
 
-/// `site`, `what` it did: its gains round by round, and its stack as far as
-/// a person reads it.
+/// `site`, `what` it did: the rounds it grew in, its gains round by round,
+/// and its stack as far as a person reads it.
 fn said_site(
     formatter: &mut fmt::Formatter<'_>,
     what: &str,
@@ -789,8 +872,11 @@ fn said_site(
 ) -> Result<(), fmt::Error> {
     writeln!(
         formatter,
-        "{what}: {:?} bytes in {:?} blocks, allocated",
-        site.bytes, site.blocks
+        "{what}, grown in {} of {} rounds: {:?} bytes in {:?} blocks, allocated",
+        site.grown(),
+        site.bytes.len(),
+        site.bytes,
+        site.blocks
     )?;
     said_frames(formatter, &site.frames)
 }
@@ -816,25 +902,6 @@ fn said_frames(formatter: &mut fmt::Formatter<'_>, frames: &[String]) -> Result<
         writeln!(formatter, "    {frame}")?;
     }
     Ok(())
-}
-
-/// Whether the heap, its bytes at each checkpoint, grew with the work: in
-/// every round, and each round by one to four times what the round before
-/// gained. A leak's gain grows as the rounds do, each twice as long as the
-/// one before; a cache a library fills once -- GTK's glyph cache of some
-/// 400 KB, filled in any round of the panel's (measured 2026-12-24) --
-/// grows one round, and what a program has in flight moves by a few
-/// kilobytes either way, not with the work.
-fn grew_with_the_work(heap: &[u64]) -> bool {
-    let gains: Vec<i128> = heap
-        .windows(2)
-        .map(|pair| i128::from(pair[1]) - i128::from(pair[0]))
-        .collect();
-    !gains.is_empty()
-        && gains.iter().all(|gain| *gain > 0)
-        && gains
-            .windows(2)
-            .all(|pair| pair[0] <= pair[1] && pair[1] <= pair[0] * 4)
 }
 
 /// A place descriptors are opened at: their kind, and the stack that opened
@@ -879,14 +946,14 @@ pub const SPREAD: usize = 10;
 
 /// The verdict on `checkpoints` -- after the warm-up, then after each
 /// round -- and the searches after each round, `rounds`: each stack whose
-/// bytes grew in every round, the largest gain first; the descriptors of
-/// each kind and stack of which a later checkpoint's list holds more than
-/// the first; the threads where their count grew from each checkpoint to
-/// the next; and, where the heap grew with the work -- in every round,
-/// each round's gain one to four times the one before -- and no stack is
-/// kept, the [`SPREAD`] stacks that gained most. Beside it, the
-/// descriptors the first checkpoint's list holds past `one_life`, the list
-/// after the work's first unit.
+/// bytes grew in at least half of the rounds, the largest gain first; the
+/// descriptors of each kind and stack of which a later checkpoint's list
+/// holds more than the first; the threads where their count grew from each
+/// checkpoint to the next; and, where the heap as a whole grew in every
+/// round and no stack is kept, the [`SPREAD`] stacks that gained most.
+/// Beside it, each stack that grew in fewer rounds, and the descriptors the
+/// first checkpoint's list holds past `one_life`, the list after the
+/// work's first unit.
 #[must_use]
 pub fn judged(
     one_life: &[Descriptor],
@@ -914,20 +981,24 @@ pub fn judged(
         })
         .collect();
     sites.sort_by_key(|site| std::cmp::Reverse(site.bytes.iter().sum::<i64>()));
-    let (every_round, other): (Vec<Site>, Vec<Site>) = sites
-        .into_iter()
-        .partition(|site| !site.bytes.is_empty() && site.bytes.iter().all(|gain| *gain > 0));
-    let heap: Vec<u64> = checkpoints.iter().map(|point| point.bytes).collect();
-    let spread = if every_round.is_empty() && grew_with_the_work(&heap) {
+    let (leaks, other): (Vec<Site>, Vec<Site>) = sites.into_iter().partition(Site::kept);
+    let heap: Vec<i128> = checkpoints
+        .iter()
+        .map(|point| i128::from(point.bytes))
+        .collect();
+    let in_every_round = !rounds.is_empty() && rounds_grown(&heap) == rounds.len();
+    let spread = if leaks.is_empty() && in_every_round {
         other
-            .into_iter()
+            .iter()
             .filter(|site| site.bytes.iter().sum::<i64>() > 0)
             .take(SPREAD)
+            .cloned()
             .collect()
     } else {
         Vec::new()
     };
-    let mut kept: Vec<Kept> = every_round.into_iter().map(Kept::Memory).collect();
+    let grew: Vec<Site> = other.into_iter().filter(|site| site.grown() > 0).collect();
+    let mut kept: Vec<Kept> = leaks.into_iter().map(Kept::Memory).collect();
     let lists: Vec<&[Descriptor]> = checkpoints
         .iter()
         .map(|checkpoint| checkpoint.descriptors.as_slice())
@@ -947,6 +1018,7 @@ pub fn judged(
     Retention {
         checkpoints,
         kept,
+        grew,
         filled,
         spread,
     }
@@ -1032,10 +1104,11 @@ impl Memcheck {
 
     /// The verdict on what the program of process `pid` -- started under
     /// [`Memcheck::command`] -- keeps of `work`: done `warm_up` times,
-    /// [`LEAST_WARM_UP`] at the least, then in [`ROUNDS`] rounds, each twice
-    /// the one before, its threads counted, its open descriptors listed and its
-    /// heap searched after the warm-up and after each round (the module's
-    /// words), and its descriptors listed after the first unit as well. `work`
+    /// [`LEAST_WARM_UP`] at the least, then in [`ROUNDS`] rounds of
+    /// [`ROUND`] repetitions, its threads counted, its open descriptors
+    /// listed and its heap searched after the warm-up and after each round
+    /// (the module's words), and its descriptors listed after the first unit
+    /// as well. `work`
     /// is one unit of the program's work, done and ended: a client connected
     /// and gone, a window opened and closed.
     ///
@@ -1061,12 +1134,11 @@ impl Memcheck {
         let mut checkpoints = vec![self.checkpoint(pid, warm_up, false)?.0];
         let mut done = warm_up;
         let mut rounds = Vec::new();
-        for round in 0..ROUNDS {
-            let repetitions = warm_up << round;
-            for _ in 0..repetitions {
+        for _ in 0..ROUNDS {
+            for _ in 0..ROUND {
                 work();
             }
-            done += repetitions;
+            done += ROUND;
             let (checkpoint, census) = self.checkpoint(pid, done, true)?;
             checkpoints.push(checkpoint);
             rounds.push(census);
@@ -1187,7 +1259,8 @@ mod tests {
 
     use super::{
         Census, Checkpoint, Descriptor, Error, Figure, Kept, Kind, Memcheck, Opening, Question,
-        Record, Retention, Site, Unread, answer_of, descriptors, judged, least_squares, read, run,
+        Record, Retention, SPREAD, Site, Unread, answer_of, descriptors, judged, least_squares,
+        read, rounds_grown, run, with_the_rounds,
     };
 
     /// A search's summary, its figures and their changes as memcheck
@@ -1423,90 +1496,117 @@ mod tests {
         }
     }
 
+    /// Six censuses, one a round, of the gains each `(frame, gains)`
+    /// lists, round by round -- none where it gained nothing.
+    fn rounds_of(places: &[(&str, [i64; 6])]) -> Vec<Census> {
+        (0..6)
+            .map(|round| Census {
+                records: places
+                    .iter()
+                    .filter(|(_, gains)| gains[round] != 0)
+                    .map(|(frame, gains)| gained(frame, gains[round], gains[round].signum()))
+                    .collect(),
+                ..Census::default()
+            })
+            .collect()
+    }
+
+    /// Checkpoints after a warm-up of eight and six rounds as long, the
+    /// heap's bytes at each `heap`.
+    fn heap_at(heap: [u64; 7]) -> Vec<Checkpoint> {
+        (0_u32..)
+            .zip(heap)
+            .map(|(checkpoint, bytes)| at(8 * (checkpoint + 1), bytes, 20, 7))
+            .collect()
+    }
+
     #[test]
-    fn a_place_that_gains_in_every_round_is_kept_and_one_that_filled_once_is_not() {
+    fn a_place_that_grows_in_half_of_the_rounds_is_kept_and_one_that_rises_now_and_then_is_not() {
         // Error guessing over the shapes a heap's places take, round by
-        // round: a block every repetition (4, 8 and 16 of them); a vector
-        // that doubles once a round, its blocks the same; a cache that
-        // filled in the first round; what was in flight at one search and
-        // not the next; and a place that gave back what it had.
-        let rounds = [
-            Census {
-                records: vec![
-                    gained("each", 64, 4),
-                    gained("doubling", 512, 0),
-                    gained("cache", 4096, 16),
-                    gained("flight", 100, 1),
-                ],
-                ..Census::default()
-            },
-            Census {
-                records: vec![
-                    gained("each", 128, 8),
-                    gained("doubling", 1024, 0),
-                    gained("flight", -100, -1),
-                    // The same stack reached otherwise: its kinds count as one.
-                    gained("each", -8, 0),
-                    gained("given back", -64, -1),
-                ],
-                ..Census::default()
-            },
-            Census {
-                records: vec![
-                    gained("each", 256, 16),
-                    gained("doubling", 2048, 0),
-                    gained("flight", 100, 1),
-                    gained("given back", 64, 1),
-                ],
-                ..Census::default()
-            },
+        // round of six: a block every repetition; a block every second
+        // round, the slowest leak found; one every fourth round; a
+        // high-water mark that rose in two neighbouring rounds, as GTK's
+        // history of its frames does; a cache filled in the first round;
+        // what was in flight at every other search; and a place that gave
+        // back what it had and took it again.
+        let places = [
+            ("each", [64, 64, 64, 64, 64, 64]),
+            ("every second", [64, 0, 64, 0, 64, 0]),
+            ("every fourth", [64, 0, 0, 0, 64, 0]),
+            ("mark", [0, 0, 104, 208, 0, 0]),
+            ("cache", [4096, 0, 0, 0, 0, 0]),
+            ("flight", [100, -100, 100, -100, 100, -100]),
+            ("given back", [-64, 64, -64, 64, 0, 0]),
         ];
-        let checkpoints = vec![
-            at(4, 10, 20, 7),
-            at(8, 20, 20, 7),
-            at(16, 40, 20, 7),
-            at(32, 80, 20, 7),
-        ];
-        let retention = judged(&[], checkpoints, &rounds);
+        let mut rounds = rounds_of(&places);
+        // The same stack reached otherwise: its kinds count as one.
+        rounds[1].records.push(gained("each", -8, 0));
+        let retention = judged(&[], heap_at([10, 20, 30, 40, 50, 60, 70]), &rounds);
         assert_eq!(
             retention.kept,
             [
                 Kept::Memory(Site {
-                    frames: vec!["doubling".to_owned()],
-                    bytes: vec![512, 1024, 2048],
-                    blocks: vec![0, 0, 0],
+                    frames: vec!["each".to_owned()],
+                    bytes: vec![64, 56, 64, 64, 64, 64],
+                    blocks: vec![1, 1, 1, 1, 1, 1],
                 }),
                 Kept::Memory(Site {
-                    frames: vec!["each".to_owned()],
-                    bytes: vec![64, 120, 256],
-                    blocks: vec![4, 8, 16],
+                    frames: vec!["every second".to_owned()],
+                    bytes: vec![64, 0, 64, 0, 64, 0],
+                    blocks: vec![1, 0, 1, 0, 1, 0],
                 }),
+            ],
+            "{retention}"
+        );
+        // Grown in fewer than half of the rounds: said with their count,
+        // the largest gain first; what never stood higher than after the
+        // warm-up, not at all.
+        let grew: Vec<(&str, usize)> = retention
+            .grew
+            .iter()
+            .map(|site| (site.frames[0].as_str(), site.grown()))
+            .collect();
+        assert_eq!(
+            grew,
+            [
+                ("cache", 1),
+                ("mark", 2),
+                ("every fourth", 2),
+                ("flight", 1)
             ]
         );
         // The heap grew in every round, and places of it did: nothing spread.
         assert_eq!(retention.spread, []);
+        // Of the rounds a place grew in, and the half that keeps it: three
+        // rounds of six, two of four, one of one, one of two; never none.
+        for (levels, grown) in [
+            (&[0, 1, 1, 2, 2, 3, 3][..], 3),
+            (&[0, 5, 5, 5, 5][..], 1),
+            (&[0, -1, 0, 1][..], 1),
+            (&[7][..], 0),
+            (&[][..], 0),
+        ] {
+            assert_eq!(rounds_grown(levels), grown, "{levels:?}");
+        }
+        assert!(with_the_rounds(3, 6) && with_the_rounds(2, 4) && with_the_rounds(1, 1));
+        assert!(with_the_rounds(1, 2) && !with_the_rounds(2, 5) && !with_the_rounds(0, 0));
     }
 
     #[test]
     fn a_heap_that_grew_in_every_round_with_no_place_kept_names_the_places_that_grew_most() {
         // A leak spread over twelve stacks, each gaining in one round of
-        // three: no place is kept, the heap grows in every round.
-        let rounds: Vec<Census> = (0..3)
+        // six: no place is kept, the heap grows in every round.
+        let rounds: Vec<Census> = (0..6)
             .map(|round| Census {
                 records: (0..12)
-                    .filter(|place| place % 3 == round)
+                    .filter(|place| place % 6 == round)
                     .map(|place| gained(&format!("place {place}"), 10 + place, 1))
                     .chain([gained("given back", -500, -1)])
                     .collect(),
                 ..Census::default()
             })
             .collect();
-        let growing = vec![
-            at(8, 100, 20, 7),
-            at(16, 120, 20, 7),
-            at(32, 140, 20, 7),
-            at(64, 160, 20, 7),
-        ];
+        let growing = heap_at([100, 120, 140, 160, 180, 200, 220]);
         let retention = judged(&[], growing.clone(), &rounds);
         assert_eq!(retention.kept, []);
         // The ten that gained most, the most first; none that gave back.
@@ -1522,31 +1622,21 @@ mod tests {
                 "place 4", "place 3", "place 2"
             ]
         );
-        assert_eq!(retention.spread[0].bytes, [0, 0, 21]);
-        // A heap that grew in two rounds of three only: nothing named.
-        let mut level = growing.clone();
-        level[2].bytes = 120;
-        assert_eq!(judged(&[], level, &rounds).spread, []);
-        // A heap that grew in every round, but not with the work: a cache
-        // filled in the first round, then a few bytes; a few bytes, then a
-        // cache filled in the last; and gains that shrank.
-        for bytes in [
-            [100, 400_100, 400_108, 400_356],
-            [100, 108, 124, 400_124],
-            [100, 140, 160, 170],
+        assert_eq!(retention.spread[0].bytes, [0, 0, 0, 0, 0, 21]);
+        // A heap that grew in five rounds of six -- the sum of places that
+        // each rose now and then, as a program's caches and high-water
+        // marks do --, in three, or in two neighbouring ones: nothing named.
+        for heap in [
+            [100, 120, 140, 160, 160, 180, 200],
+            [100, 120, 120, 140, 140, 160, 160],
+            [100, 100, 100, 120, 140, 130, 110],
         ] {
-            let mut checkpoints = growing.clone();
-            for (checkpoint, bytes) in checkpoints.iter_mut().zip(bytes) {
-                checkpoint.bytes = bytes;
-            }
-            assert_eq!(judged(&[], checkpoints, &rounds).spread, [], "{bytes:?}");
+            assert_eq!(judged(&[], heap_at(heap), &rounds).spread, [], "{heap:?}");
         }
-        // Gains that double as the rounds do, as a leak's: named.
-        let mut doubling = growing.clone();
-        for (checkpoint, bytes) in doubling.iter_mut().zip([100, 180, 340, 660]) {
-            checkpoint.bytes = bytes;
-        }
-        assert_eq!(judged(&[], doubling, &rounds).spread.len(), 10);
+        // A cache filled in the first round, then a few bytes more in each:
+        // named, as a leak spread over many places is.
+        let filled = heap_at([100, 400_100, 400_108, 400_116, 400_124, 400_132, 400_140]);
+        assert_eq!(judged(&[], filled, &rounds).spread.len(), SPREAD);
         // A heap that grew in every round with a place kept: the place is
         // the verdict, nothing spread.
         let mut kept = rounds.clone();
@@ -1740,6 +1830,7 @@ mod tests {
                 at(32, 3800, 0, 0),
             ],
             kept: Vec::new(),
+            grew: Vec::new(),
             filled: Vec::new(),
             spread: Vec::new(),
         };
@@ -1769,6 +1860,7 @@ mod tests {
                 }),
                 Kept::Threads(vec![2, 3]),
             ],
+            grew: Vec::new(),
             filled: Vec::new(),
             spread: Vec::new(),
         };
@@ -1795,7 +1887,7 @@ mod tests {
         assert!(lines[4].starts_with('\u{2514}'), "{said}");
         let head = [
             "the heap's slope: 64.0 bytes a repetition",
-            "kept in every round: [64] bytes in [1] blocks, allocated",
+            "kept, grown in 1 of 1 rounds: [64] bytes in [1] blocks, allocated",
             "    frame 0",
         ]
         .join("\n");
@@ -1807,24 +1899,33 @@ mod tests {
             said.ends_with(
                 "kept: descriptors, [0, 1] open, of the kind AF_UNIX socket -- the last on \
                  \"/run/wayland-1\" --, opened\n    accept4\n\
-                 kept in every round: threads, [2, 3]\n"
+                 kept: threads, grown at every count, [2, 3]\n"
             ),
             "{said}"
         );
         let nothing = Retention {
             checkpoints: vec![at(1, 100, 5, 2)],
             kept: Vec::new(),
+            grew: Vec::new(),
             filled: Vec::new(),
             spread: Vec::new(),
         };
-        assert!(nothing.to_string().ends_with(
-            "the heap's slope: none, of one checkpoint\nkept in every round: nothing\n"
-        ));
-        // A heap that grew with no place kept: the places that grew most,
-        // named to be looked at.
+        assert!(
+            nothing
+                .to_string()
+                .ends_with("the heap's slope: none, of one checkpoint\nkept: nothing\n")
+        );
+        // A place grown in fewer than half of the rounds, said with their
+        // count and not judged; and a heap that grew with no place kept:
+        // the places that grew most, named to be looked at.
         let spread = Retention {
             checkpoints: vec![at(1, 100, 5, 2), at(2, 108, 5, 2)],
             kept: Vec::new(),
+            grew: vec![Site {
+                frames: vec!["mark".to_owned()],
+                bytes: vec![0, 104, 0, -104],
+                blocks: vec![0, 1, 0, -1],
+            }],
             filled: Vec::new(),
             spread: vec![Site {
                 frames: vec!["spread".to_owned()],
@@ -1835,10 +1936,13 @@ mod tests {
         assert!(
             spread.to_string().ends_with(
                 "the heap's slope: 8.0 bytes a repetition\n\
-                 the heap grew with the work and no place of it did: to be looked at, the \
-                 places that grew most\n\
-                 grew: [0, 8, 0] bytes in [0, 1, 0] blocks, allocated\n    spread\n\
-                 kept in every round: nothing\n"
+                 not judged, grown in 1 of 4 rounds: [0, 104, 0, -104] bytes in [0, 1, 0, -1] \
+                 blocks, allocated\n    mark\n\
+                 the heap grew in every round and no place of it is kept: to be looked at, \
+                 the places that grew most\n\
+                 spread, grown in 1 of 3 rounds: [0, 8, 0] bytes in [0, 1, 0] blocks, \
+                 allocated\n    spread\n\
+                 kept: nothing\n"
             ),
             "{spread}"
         );
@@ -1877,6 +1981,11 @@ mod tests {
                 }),
                 Kept::Threads(vec![2, 3]),
             ],
+            grew: vec![Site {
+                frames: vec!["mark".to_owned()],
+                bytes: vec![0, 104, 0],
+                blocks: vec![0, 1, 0],
+            }],
             filled: Vec::new(),
             spread: vec![Site {
                 frames: vec!["spread".to_owned()],

@@ -31,11 +31,13 @@ use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Client, Event};
 
 pub(crate) use atomos_desktop_testkit::wait::{drained, until_undrained};
+pub(crate) use common::fixture;
 
 #[path = "window/close_dialog.rs"]
 mod close_dialog;
 #[path = "window/command_line.rs"]
 mod command_line;
+mod common;
 #[path = "window/conformance.rs"]
 mod conformance;
 #[path = "window/dock_progress.rs"]
@@ -97,13 +99,6 @@ fn main() -> ExitCode {
 /// An error said whole.
 pub(crate) fn said(error: &dyn std::error::Error) -> String {
     atomos_error::said(error)
-}
-
-/// A fixture directory of this target's.
-pub(crate) fn fixture(topic: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(topic)
 }
 
 /// A golden of this target's.

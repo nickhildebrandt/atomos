@@ -2100,7 +2100,7 @@ can test.
 | `atomos-view` | The view runtime: models, view functions, the element tree and its keyed diff |
 | `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
 | `atomos-display-scale` | The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at |
-| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
+| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, a test world a component of the shell is served on -- a compositor of the server library, listening under a name --, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
@@ -8479,13 +8479,17 @@ where their writer marks them.
   a connection, a reconnect, a reload, a window opened and closed, a page
   shown, a device plugged), by a test of `atomos_testkit::retained`: the
   program as it ships, started under Valgrind's memcheck, the work done a
-  warm-up's worth -- eight times at the least -- and then in three rounds
-  each twice as long as the one before, the whole heap searched after
-  each. A place of its heap that grows in every round fails the test,
-  named by the stack that allocated it; so do descriptors of one kind one
-  stack opened, more of them open at any later checkpoint than after the
-  warm-up -- memcheck's own list of them, each named by the stack that
-  opened it, fewer no leak (the coordinator's ruling of 2026-12-26), so a
+  warm-up's worth -- eight times at the least -- and then in sixteen
+  rounds of sixteen, the whole heap searched after each. A place of
+  its heap that grows in at least half of the rounds -- what its stack
+  holds standing higher than after the warm-up and every round before --
+  fails the test, named by the stack that allocated it (one that grew in
+  fewer is said with their count and never judged: a leak grows with the
+  rounds, a high-water mark now and then, and no stack, library or size
+  is excepted; the coordinator's ruling of 2026-12-28); so do descriptors
+  of one kind one stack opened, more of them open at any later checkpoint
+  than after the warm-up -- memcheck's own list of them, each named by
+  the stack that opened it, fewer no leak (the coordinator's ruling of 2026-12-26), so a
   test's unit of work ends only once the program says by an event that it
   let go of what the work opened (a client waits for the program's end of
   its connection) --, and threads counted more at every checkpoint.
@@ -8496,11 +8500,22 @@ where their writer marks them.
   own, so that a program that made itself undumpable, as the compositor
   does, is asked all the same, and its protection stays as it ships
   (roadmap M0.438). The heap's slope in bytes a repetition is said beside
-  the verdict, and a heap that grew with the work in every round with no
-  place kept is named with the places that grew most, a finding the tests
-  hold empty (roadmap M0.308). Of the heap a slope, never one figure, is
-  judged, and memcheck sees every allocation of the process -- Rust's,
-  GLib's and GTK's, Mesa's -- so the one instrument serves every program.
+  the verdict, and a heap that grew in every round with no place kept is
+  named with the places that grew most, a finding the tests
+  hold empty (roadmap M0.308). A program started by a unit runs under the
+  instrument as its unit starts it, by the one start its other tests use,
+  and reaches what it reaches on a machine by the same names: a component
+  of the shell finds its display by `WAYLAND_DISPLAY`, so its test serves
+  it on the test kit's world (`atomos_desktop_testkit::world`), a
+  compositor of the server library alone -- never the compositor
+  program's library (§5d rule 4) -- listening under a name in the test's
+  own directory and serving every connection in the component's role,
+  and a person's hand is the world's seat -- the top bar's menus opened by a
+  click, used by their keys and closed by Escape. No program gains a
+  switch for its test. Of the heap the rounds each place grew in, never
+  one figure, are judged, and memcheck sees every allocation of the
+  process -- Rust's, GLib's and GTK's, Mesa's -- so the one instrument
+  serves every program.
   A leak found is mended at its cause, with the test that fails before the
   mend; one in a library of Debian's is named with its upstream report and
   the way atomos keeps from it. The suite runs with the crate's tests in
