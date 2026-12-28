@@ -11,7 +11,8 @@
 //! publishers, and the threat protection never refuses one
 //! (`atomos_config::threats`).
 //!
-//! Each fetch asks whether the version changed since the one kept (RFC 9110,
+//! Each fetch -- of a threat feed, and of a program's list ([`answered`]) --
+//! asks whether the version changed since the one kept (RFC 9110,
 //! 13.1): with its entity tag (`If-None-Match`), or its date where it has no
 //! tag (`If-Modified-Since`); an unchanged version is answered 304, and not
 //! sent again. A publisher that answers 429 or 503 is left alone until the
@@ -102,13 +103,12 @@ pub enum Unpacking {
 
 /// What `feed`'s publisher answers at `url` -- its address with `key` in
 /// it -- asked by `client`, which reaches its host, whether the version
-/// `before` changed, at `now`.
+/// `before` changed, at `now`: [`answered`], the feed's address said and
+/// DB-IP's database unpacked.
 ///
 /// # Errors
 ///
-/// [`Error`] where the server cannot be asked, answers anything but a
-/// version, 304, 404, 429 or 503, sends more than [`HEAVIEST`] bytes or no
-/// text -- or, packed, unpacks to more than [`UNPACKED`] or to no text.
+/// Those of [`answered`].
 pub fn fetched(
     client: &atomos_https::Client,
     feed: Feed,
@@ -117,12 +117,57 @@ pub fn fetched(
     before: Option<&Kept>,
     now: u64,
 ) -> Result<Answer, Error> {
+    answered(
+        client,
+        &Asked {
+            url,
+            address: feed.address(),
+            key,
+            packed: feed.format() == Format::Countries,
+        },
+        before,
+        now,
+    )
+}
+
+/// What one fetch asks: the address, how it is said, the secret in it, and
+/// whether what is sent is packed. The one shape both the threat feeds and
+/// a program's lists ([`crate::data`]) are asked in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked<'a> {
+    /// The address asked, a secret in it where there is one.
+    pub url: &'a str,
+    /// The address as a line may say it, the secret replaced.
+    pub address: String,
+    /// The secret in the address, taken out of whatever the client says:
+    /// empty where there is none.
+    pub key: &'a str,
+    /// Whether what is sent is packed with gzip, and unpacked to no more
+    /// than [`UNPACKED`].
+    pub packed: bool,
+}
+
+/// What the server at `asked`'s address answers asked by `client`, which
+/// reaches its host, whether the version `before` changed, at `now` (RFC
+/// 9110, 13.1).
+///
+/// # Errors
+///
+/// [`Error`] where the server cannot be asked, answers anything but a
+/// version, 304, 404, 429 or 503, sends more than [`HEAVIEST`] bytes or no
+/// text -- or, packed, unpacks to more than [`UNPACKED`] or to no text.
+pub fn answered(
+    client: &atomos_https::Client,
+    asked: &Asked<'_>,
+    before: Option<&Kept>,
+    now: u64,
+) -> Result<Answer, Error> {
     let refused = |why: String| Error {
-        address: feed.address(),
-        why: if key.is_empty() {
+        address: asked.address.clone(),
+        why: if asked.key.is_empty() {
             why
         } else {
-            why.replace(key, "<key>")
+            why.replace(asked.key, "<key>")
         },
         reached: true,
     };
@@ -131,7 +176,7 @@ pub fn fetched(
         reached: false,
         ..refused(atomos_error::said(&error))
     };
-    let mut request = client.get(url);
+    let mut request = client.get(asked.url);
     // A version withdrawn holds nothing to compare with: it is fetched whole.
     if let Some(before) = before.filter(|before| before.entries > 0) {
         if let Some(tag) = &before.tag {
@@ -153,10 +198,11 @@ pub fn fetched(
             let body = answer
                 .read()
                 .map_err(|why| refused(atomos_error::said(&why)))?;
-            let text = match feed.format() {
-                Format::Countries => unpacked(&body).map_err(|why| refused(why.to_string()))?,
-                _ => String::from_utf8(body)
-                    .map_err(|_| refused("the publisher sent no UTF-8 text".to_owned()))?,
+            let text = if asked.packed {
+                unpacked(&body).map_err(|why| refused(why.to_string()))?
+            } else {
+                String::from_utf8(body)
+                    .map_err(|_| refused("the server sent no UTF-8 text".to_owned()))?
             };
             Ok(Answer::Version {
                 text,
@@ -167,13 +213,13 @@ pub fn fetched(
         304 => match before.filter(|before| before.entries > 0) {
             Some(before) => Ok(Answer::Unchanged(before.clone())),
             None => Err(refused(
-                "the publisher answered 304, unchanged, and nothing was kept to compare with"
+                "the server answered 304, unchanged, and nothing was kept to compare with"
                     .to_owned(),
             )),
         },
         404 => Ok(Answer::Absent),
         429 | 503 => Ok(Answer::Waiting(until(said("retry-after"), now))),
-        status => Err(refused(format!("the publisher answered {status}"))),
+        status => Err(refused(format!("the server answered {status}"))),
     }
 }
 
@@ -473,7 +519,7 @@ mod tests {
         assert_eq!(answered(429, Some("soon")), Ok(Answer::Waiting(4_600)));
         assert_eq!(answered(404, None), Ok(Answer::Absent));
         let error = answered(410, None).expect_err("refused");
-        assert_eq!(error.why, "the publisher answered 410");
+        assert_eq!(error.why, "the server answered 410");
         // An answer, however unwelcome, is the publisher's: it was reached.
         assert!(error.reached);
         // A 304 nobody asked for is no answer.
@@ -508,7 +554,7 @@ mod tests {
             error.address,
             "https://urlhaus-api.abuse.ch/v2/files/exports/<key>/rpz.txt"
         );
-        assert_eq!(error.why, "the publisher answered 401");
+        assert_eq!(error.why, "the server answered 401");
         // A plain address is refused before anything is sent: the fetcher
         // asks over HTTPS alone.
         let error = fetched(

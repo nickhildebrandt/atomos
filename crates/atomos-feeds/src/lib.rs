@@ -37,6 +37,11 @@
 //! - [`asked`]: a question put to a resolver, and its answer read -- what
 //!   `atomos dns why` asks the machine and the resolvers it asks upstream
 //!   with; the reader pure and fuzzed.
+//! - [`data`]: a program's data between its versions (decision 0428) --
+//!   the browser's filter lists and lists of dangerous sites, each a row of
+//!   the catalogue with its licence, fetched by a project's router and
+//!   served to its machines, or by a machine without one, then compiled,
+//!   gated and swapped whole on the machine that reads them.
 
 #![forbid(unsafe_code)]
 
@@ -45,6 +50,7 @@ pub mod asked;
 pub mod collection;
 pub mod conntrack;
 pub mod countries;
+pub mod data;
 pub mod feed;
 pub mod fetch;
 pub mod floor;
