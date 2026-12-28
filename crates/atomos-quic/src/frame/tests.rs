@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/frame.rs (the ACK, ACK_FREQUENCY
-// and IMMEDIATE_ACK frames written and read back), with atomos's own.
 
+//! Follows `quinn-proto`: `src/frame.rs`; its tests renamed for what each
+//! verifies, with atomos's own.
+//!
 //! The frame reader held to RFC 9000 sections 12.4 and 19: every frame the
 //! writers write read back as it was, alone and in a sequence; each
 //! refusal the grammar asks for, with the transport error RFC 9000 names;

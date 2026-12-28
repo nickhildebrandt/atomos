@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::rectangle` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/rect.rs`; the numbers read
+//! as `f64` are atomos's own.
+//!
 //! Rectangles (ISO 32000-2 section 7.9.5).
 //!
 //! A rectangle is an array of four numbers, the coordinates of two

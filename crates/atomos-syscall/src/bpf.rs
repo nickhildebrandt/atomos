@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: rustix has no bpf(2) (dependency audit, item 9; decision
-// 0086 as amended by roadmap M5.159).
 
+//! atomos's own.
+//!
+//! rustix has no bpf(2) (decision 0086 as amended by roadmap M5.159).
+//!
 //! bpf(2): the kernel's BPF maps, programs and links, made, pinned in a BPF
 //! file system and opened from there, a map's elements read and written, a
 //! program run on a frame, an XDP program linked to an interface, and a

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/packet/extension_fields.rs by the ntpd-rs
-// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0
-// OR MIT (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/packet/extension_fields.rs`; changed by atomos as
+//! the crate's `ATTRIBUTION.md` says file by file.
+//!
 //! NTP version 4's extension fields (RFC 7822) as NTS uses them (RFC 8915 section
 //! 5): the unique identifier, the cookie and its placeholder, and the
 //! authenticator that seals what comes before it and carries the fields

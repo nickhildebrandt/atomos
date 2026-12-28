@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The verification of whole requests: AWS's documented examples as the
 //! oracle of what is signed, and one request per refusal, each the
 //! example changed in the one way the refusal is about.
@@ -236,8 +238,8 @@ fn aws_s_streaming_example_is_signed_and_hands_its_chain_on() {
 
 #[test]
 fn a_request_signed_in_no_way_is_anonymous() {
-    // Partition: the body's forms an unsigned request may carry (main's
-    // #953 for the unsigned trailer form).
+    // Partition: the body's forms an unsigned request may carry
+    // (s3s pull request 953 for the unsigned trailer form).
     for (header, expected) in [
         (None, "unsigned"),
         (Some("UNSIGNED-PAYLOAD"), "unsigned"),
@@ -283,8 +285,8 @@ fn a_request_signed_in_no_way_is_anonymous() {
 
 #[test]
 fn an_authorization_header_given_twice_is_refused_never_anonymous() {
-    // Partition: a repeated Authorization. Oracle: s3s main's #934; s3s
-    // 0.17.0 served such a request anonymously.
+    // Partition: a repeated Authorization. Oracle: s3s pull request 934;
+    // s3s 0.17.0 serves such a request anonymously.
     let request =
         get_object(|headers| headers.push(("authorization", "AWS4-HMAC-SHA256 x".to_owned())));
     assert!(matches!(refusal(&request), Error::RepeatedAuthorization));
@@ -306,8 +308,8 @@ fn an_unsigned_amz_header_is_refused() {
 
 #[test]
 fn an_unsigned_or_repeated_host_is_refused() {
-    // Partition: Host outside SignedHeaders (s3s main's #905, here always
-    // on), and Host given twice (#942).
+    // Partition: Host outside SignedHeaders (s3s pull request 905, here
+    // always on), and Host given twice (s3s pull request 942).
     let unsigned_host = get_object(|headers| {
         headers[4].1 = headers[4]
             .1
@@ -427,8 +429,9 @@ fn a_presigned_url_past_its_validity_or_from_the_future_is_refused() {
 #[test]
 fn a_presigned_url_binds_the_content_header_it_comes_with() {
     // Oracle: S3 signs x-amz-content-sha256's value where a presigned
-    // request carries one (s3s main's #923): with the header the example's
-    // signature no longer matches, and a streaming form is not served.
+    // request carries one (s3s pull request 923): with the header the
+    // example's signature no longer matches, and a streaming form is not
+    // served.
     let mut with_digest = presigned(|query| query);
     with_digest.headers.insert(
         "x-amz-content-sha256",
@@ -691,7 +694,7 @@ fn a_header_signed_request_that_commits_to_no_body_reads_its_body_unsigned() {
 #[test]
 fn a_presigned_request_with_a_digest_checks_its_body_against_it() {
     // Partition: a presigned URL used with x-amz-content-sha256 naming a
-    // digest (s3s main's #923: the value is the payload line). Oracle:
+    // digest (s3s pull request 923: the value is the payload line). Oracle:
     // SigV4, signed as a client signs; the body is checked at its end.
     let digest = "44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072";
     let base = "/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host";

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/cid_state.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/cid_state.rs`; tracing gone, std's
+//! keyed hash set in place of `FxHashSet`.
+//!
 //! Maintain the state of local connection IDs: how many were issued, which
 //! the peer has not retired, when each runs out of its lifetime, and the
 //! retire-prior-to value that asks the peer to retire them (RFC 9000

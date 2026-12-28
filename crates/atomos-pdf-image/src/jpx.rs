@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::jpx` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the palette resolved where no `/Indexed` space stands, the indices kept
-// at their own values, `/SMaskInData` heeded, the reduced resolution of an
-// image drawn small and the fuel of the decode are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/jpx.rs`; the palette
+//! resolved where no `/Indexed` space stands, the indices kept at their own
+//! values, `/SMaskInData` heeded, the reduced resolution of an image drawn
+//! small and the fuel of the decode are atomos's own.
+//!
 //! `JPXDecode` (ISO 32000-2 section 7.4.9): JPEG 2000, by
 //! `atomos-jpeg2000`.
 //!

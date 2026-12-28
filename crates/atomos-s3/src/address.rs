@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `crates/s3s/src/host.rs`, `crates/s3s/src/path.rs`; the path
+//! split before it is decoded, and no host taken for a bucket's name.
+//!
 //! What a request addresses -- the service, a bucket, or an object of a
 //! bucket -- read from its `Host` and its path, path-style
-//! (`/<bucket>/<key>`) and virtual-hosted (`<bucket>.<domain>/<key>`).
-//! Follows s3s 0.17.0's `src/path.rs` and `src/host.rs`, with s3s
-//! `main`'s (81dccd0) duplicate `Host` refused (#942) and its 1,024-byte
-//! key bound (#904).
+//! (`/<bucket>/<key>`) and virtual-hosted (`<bucket>.<domain>/<key>`). A
+//! `Host` given twice is refused, as s3s pull request 942 refuses it, and a
+//! key is held to the 1,024 bytes s3s pull request 904 pins.
 //!
 //! The path is the request target's path as it came, percent-encoded: the
 //! service hands it on before it decodes anything (an absolute-form target
@@ -63,7 +65,7 @@ pub enum Address {
 /// Why a request's address cannot be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// `Host` given more than once (#942).
+    /// `Host` given more than once (s3s pull request 942).
     #[error("the request gives Host more than once")]
     DuplicateHost,
     /// A `Host` that is no host name, or not of visible ASCII.
@@ -211,7 +213,8 @@ impl FromStr for Domain {
 ///
 /// # Errors
 ///
-/// [`Error::DuplicateHost`] where it has more than one (#942), and
+/// [`Error::DuplicateHost`] where it has more than one (s3s pull request
+/// 942), and
 /// [`Error::Host`] where its value is not of visible ASCII.
 pub fn host(headers: &http::HeaderMap) -> Result<Option<&str>, Error> {
     let mut all = headers.get_all(http::header::HOST).iter();
@@ -469,7 +472,8 @@ mod tests {
         }
     }
 
-    // Boundary: a key of 1024 bytes is read, 1025 refused (#904).
+    // Boundary: a key of 1024 bytes is read, 1025 refused (s3s pull request
+    // 904).
     #[test]
     fn a_key_of_the_longest_length_is_read_and_one_byte_more_is_refused() {
         let domains = domains();
@@ -542,7 +546,8 @@ mod tests {
         }
     }
 
-    // Partition: no Host, one, two (#942), one not of visible ASCII.
+    // Partition: no Host, one, two (s3s pull request 942), one not of
+    // visible ASCII.
     #[test]
     fn a_request_s_host_is_its_one_host_header() {
         let mut headers = http::HeaderMap::new();

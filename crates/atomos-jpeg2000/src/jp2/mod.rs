@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `jp2` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the boxes' lists held of the budget and the reading without a strict
-// mode are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/jp2/mod.rs`; the boxes' lists
+//! held of the budget and the reading without a strict mode are atomos's own.
+//!
 //! The JP2 file format (T.800 Annex I): the signature and file type
 //! boxes, the header box's colour specification, palette, component
 //! mapping and channel definition, and the contiguous codestream.

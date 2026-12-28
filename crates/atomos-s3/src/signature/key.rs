@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s-sigv4`: `crates/s3s-sigv4/src/crypto.rs`,
+//! `crates/s3s-sigv4/src/methods.rs`, `crates/s3s-sigv4/src/sha256_sum.rs`;
+//! every MAC and comparison through `atomos-cryptography`.
+//!
 //! The key a request is signed with and the signature it makes: `SigV4`'s
 //! HMAC-SHA-256 chain from the secret access key down the credential's
 //! scope, and the 32 bytes it signs a string with -- every MAC through
 //! `atomos-cryptography` (decision 0074), every comparison in constant
 //! time.
 //!
-//! Follows s3s-sigv4 0.17.0's `src/crypto.rs` and the signing parts of
-//! `src/methods.rs` (`derive_signing_key`, `calculate_signature`), and
-//! s3s 0.17.0's `src/crypto.rs`: their HMAC was `RustCrypto`'s and their
-//! comparison `subtle`'s; here both are OpenSSL's, and the chain's
-//! intermediate keys never leave a wiped buffer.
+//! s3s-sigv4's HMAC (`crypto.rs`), its signing parts (`methods.rs`'s
+//! `derive_signing_key` and `calculate_signature`) and its digest compared
+//! in constant time (`sha256_sum.rs`'s `Sha256Sum`, here [`Signature`]):
+//! their HMAC is `RustCrypto`'s and their comparison `subtle`'s; here both
+//! are OpenSSL's, and the chain's intermediate keys never leave a wiped
+//! buffer.
 
 use std::fmt;
 

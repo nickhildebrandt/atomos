@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/spaces.rs), under the MIT licence
-// or the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/spaces.rs`; randomness
+//! `atomos-cryptography`'s, ECN's regressions values of `EcnInconsistent` in
+//! place of strings, tracing and `FxHashSet` gone.
+//!
 //! The packet number spaces (RFC 9000 section 12.3): each space's keys,
 //! packets sent and not yet acknowledged, frames waiting to be sent again,
 //! packet numbers received and acknowledgements owed, and the filter that

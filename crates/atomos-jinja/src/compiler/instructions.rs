@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `compiler::instructions` by Armin Ronacher, under the
-// Apache License 2.0 (ATTRIBUTION.md); changed for atomos: no instructions for
-// blocks, macros or other templates.
 
+//! Follows `minijinja`: `minijinja/src/compiler/instructions.rs`; changed: no
+//! instructions for blocks, macros or other templates.
+//!
 //! The instructions a compiled template is: what the code generator emits and
 //! the machine in `vm` runs, one at a time, over a stack of values.
 //!

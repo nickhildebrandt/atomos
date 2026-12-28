@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s-sigv4`: `crates/s3s-sigv4/src/methods.rs`; one function for the
+//! header and the presigned form.
+//!
 //! `SigV4`'s canonical request and the string it signs: a request's method,
 //! path, query, signed headers and payload line written in the one form
 //! both sides compute, and the list of headers a signature covers.
 //!
-//! Follows s3s-sigv4 0.17.0's `src/methods.rs` (`uri_encode`,
-//! `create_canonical_request`, `create_presigned_canonical_request`,
-//! `create_string_to_sign`), rewritten: one function for the header and the
-//! presigned form, the query sorted by name and then by value as `SigV4`
-//! says (s3s sorted by name alone, so that two values of one name kept
-//! the order they came in), a path decoded and encoded again strictly --
+//! s3s-sigv4's `uri_encode`, `create_canonical_request`,
+//! `create_presigned_canonical_request` and `create_string_to_sign`,
+//! rewritten: one function for the header and the presigned form, the
+//! query sorted by name and then by value as `SigV4` says (s3s sorts by
+//! name alone, so that two values of one name keep the order they came
+//! in), a path decoded and encoded again strictly --
 //! a `%` not followed by two hexadecimal digits is refused, never passed
 //! on -- and the signed headers' list read to what `SigV4` allows: lower
 //! case, in ascending order, each once.

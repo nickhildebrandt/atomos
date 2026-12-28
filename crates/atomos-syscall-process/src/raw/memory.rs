@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// `page_size` follows rustix 1.1.6's libc backend (`backend/libc/param`) by
-// Dan Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md), moved here from atomos-syscall's `raw::system` with its
-// `SAFETY` comment; the rest is atomos's own, written from memfd_secret(2),
-// mmap(2), getrandom(2), madvise(2) and munmap(2) and from Linux 6.12's
-// mm/secretmem.c, mm/gup.c and arch/x86/mm/fault.c,
-// before and after its stable release 6.12.113.
 
+//! atomos's own.
+//!
 //! A process's own memory: the size of its pages, and memory the kernel
 //! itself does not map -- `memfd_secret(2)`'s -- held in guarded regions
 //! and cut into parts, each owned by one value (SC-17, SC-18).

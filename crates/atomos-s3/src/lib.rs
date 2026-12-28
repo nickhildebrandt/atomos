@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The S3 protocol as atomos serves it, adopted from s3s (decision 0348):
 //! everything of a request that is read and verified without input or
 //! output, so that the service layer above it (roadmap M23.1, part 2)
-//! chooses how bytes arrive and this crate never does.
+//! chooses how bytes arrive and this crate never does. It is adopted ahead
+//! of the code that will call it: no product crate depends on it yet, its
+//! fuzz targets alone link it, ci/dependency-direction.tsv's row of
+//! `atomos-s3` ("The S3 protocol, adopted from s3s") admits it, and the
+//! service layer of roadmap row M23.1, part 2, is the code that will call
+//! it.
 //!
 //! - [`signature`]: `SigV4`, in an `Authorization` header or in a presigned
 //!   URL's query, verified against the one key a caller looks up, with the

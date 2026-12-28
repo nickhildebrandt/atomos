@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `xref` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the walk without recursion and the entries of 19 and 21 bytes are
-// atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/xref.rs`; the walk without
+//! recursion and the entries of 19 and 21 bytes are atomos's own.
+//!
 //! Cross-reference sections (ISO 32000-2 section 7.5.4 and section 7.5.8): tables and
 //! streams, followed along `/Prev` and `/XRefStm` without recursion.
 //!

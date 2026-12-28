@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI headers `linux/uinput.h` and
-// `linux/input.h` and its documentation of them, `Documentation/input/
-// uinput.rst` (Linux 6.12).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI headers `linux/uinput.h` and `linux/input.h`
+//! and its documentation of them, `Documentation/input/uinput.rst` (Linux
+//! 6.12).
+//!
 //! Virtual input devices through uinput: a device described -- its name and
 //! identity, the keys and buttons, axes, switches and properties it has --
 //! made by an open of `/dev/uinput`, the events it sends written to it, and

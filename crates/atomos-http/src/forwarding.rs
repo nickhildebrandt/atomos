@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! An intermediary's rules (RFC 9110 section 7.6, RFC 9112 section 9;
 //! the advisories of Pingora 2025-2026 and Kettle's "HTTP/1.1 must die"),
 //! as types: a request is forwarded only as one a server read

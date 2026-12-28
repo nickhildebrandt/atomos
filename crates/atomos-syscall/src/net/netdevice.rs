@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The list of every card is atomos's own.
 
+//! atomos's own.
+//!
 //! A network card, netdevice(7): the list of every card of the caller's
 //! network namespace. A card's index and flags by its name are
 //! atomos-syscall-process's, beneath this crate, which the CI's driver

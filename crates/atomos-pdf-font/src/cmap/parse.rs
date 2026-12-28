@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-cmap's `parse.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the lexing by atomos-pdf-syntax's PostScript lexer on the document's
-// budget, a refusal by the budget said as its own, a `usecmap` resolved
-// among the predefined `CMap`s alone, and a `bfrange` array that keeps what
-// it maps when it is shorter or longer than its range are atomos's own.
 
+//! Follows `hayro-cmap`: `hayro-cmap/src/parse.rs`; the lexing by
+//! atomos-pdf-syntax's PostScript lexer on the document's budget, a refusal by
+//! the budget said as its own, a `usecmap` resolved among the predefined
+//! `CMap`s alone, and a `bfrange` array that keeps what it maps when it is
+//! shorter or longer than its range are atomos's own.
+//!
 //! A `CMap` read from the text of its PostScript program (Adobe's
 //! technical note 5014, sections 8 and 9; ISO 32000-2 section 9.10.3 for
 //! a `ToUnicode` map).
@@ -133,8 +132,9 @@ pub(super) fn read(
 }
 
 /// The character collection `/CIDSystemInfo` names, where it gives all
-/// three entries: pdf.js's issue 3323 has one without them all, and it
-/// is passed over.
+/// three entries: pdf.js issue 3323
+/// (<https://github.com/mozilla/pdf.js/issues/3323>) has one without them
+/// all, and it is passed over.
 fn character_collection(
     registry: Option<&[u8]>,
     ordering: Option<&[u8]>,
@@ -330,7 +330,8 @@ impl<'a> Reading<'_, 'a> {
     }
 
     /// The entries of a `beginbfchar` section, each a code and its text;
-    /// an entry with no text is passed over (upstream's #1729).
+    /// an entry with no text is passed over
+    /// (hayro-cmap pull request 1729).
     fn bf_chars(&mut self, entries: &mut Vec<BfRange>) -> Result<(), Error> {
         const SECTION: &str = "beginbfchar";
         loop {
