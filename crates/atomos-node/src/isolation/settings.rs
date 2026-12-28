@@ -27,7 +27,7 @@
 use std::fmt::Write as _;
 use std::net::IpAddr;
 
-use super::evidence::HardwareAddress;
+use atomos_hardware_address::HardwareAddress;
 
 /// Where the settings are.
 pub const FILE: &str = "/etc/atomos/isolation";
@@ -187,7 +187,7 @@ impl Settings {
                 }
                 let twice = if answering {
                     let hardware =
-                        HardwareAddress::read(word).ok_or_else(|| Malformed::Unanswered {
+                        HardwareAddress::read(word).map_err(|_| Malformed::Unanswered {
                             line: line_number,
                             address: word.to_owned(),
                         })?;
@@ -256,10 +256,10 @@ impl Settings {
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+    use atomos_hardware_address::HardwareAddress;
     use proptest::prelude::{any, prop, proptest};
 
     use super::{INTERFACE_NAME, Kept, Malformed, Settings, interface_name};
-    use crate::isolation::evidence::HardwareAddress;
 
     fn lan() -> Kept {
         Kept {
@@ -280,8 +280,8 @@ mod tests {
                 Kept {
                     network: "office".to_owned(),
                     answers: vec![
-                        HardwareAddress(vec![0x52, 0x54, 0, 0, 0x20, 1]),
-                        HardwareAddress(vec![0x52, 0x54, 0, 0, 0x20, 2]),
+                        HardwareAddress([0x52, 0x54, 0, 0, 0x20, 1]),
+                        HardwareAddress([0x52, 0x54, 0, 0, 0x20, 2]),
                     ],
                     providers: vec![
                         IpAddr::V4(Ipv4Addr::new(10, 20, 0, 1)),
@@ -437,7 +437,7 @@ mod tests {
                         .copied()
                         .collect::<std::collections::BTreeSet<u8>>()
                         .into_iter()
-                        .map(|octet| HardwareAddress(vec![2, 0, 0, 0, 0, octet]))
+                        .map(|octet| HardwareAddress([2, 0, 0, 0, 0, octet]))
                         .collect(),
                     providers: last
                         .iter()

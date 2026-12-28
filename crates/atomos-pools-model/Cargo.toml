@@ -49,6 +49,9 @@ thiserror = { workspace = true }
 atomos-serving = { workspace = true }
 # The property tests' configuration, one for every crate (§7).
 atomos-testkit = { workspace = true }
+# A partition's GUID written as the kernel says it, by the one UUID
+# (roadmap M3.339).
+atomos-uuid = { workspace = true }
 # Its readers held to any input (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
