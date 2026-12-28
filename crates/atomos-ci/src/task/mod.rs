@@ -137,7 +137,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use atomos_output::{Output, Summary};
 use atomos_syscall_process::file::{At, OpenHow};
@@ -1375,7 +1375,7 @@ fn pipeline(
     let work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
     let deadline_of =
         |job: &plan::Job| deadline::of_job(job.stage, kept_word(plan.kept), &stages, &work);
-    let directory = run_directory(root)?;
+    let directory = run_directory(root, output)?;
     if plan.whole {
         swept(root, output);
         // A signal noted in the sweep stopped it at once; it ends the run.
@@ -1384,6 +1384,9 @@ fn pipeline(
         }
     }
     std::fs::create_dir_all(&directory).map_err(unmade(&directory))?;
+    // Said before any job, so that whatever reads the run takes its
+    // directory by what it said, never by the runs' names' order.
+    output.note(&run::said(&directory));
     // Let go of when it is dropped, however the run ends: the lock is the
     // driver's own, and the kernel lets it go with the driver.
     let holder = held(root)?;
@@ -1529,14 +1532,6 @@ fn unmade(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
         path: path.to_owned(),
         source,
     }
-}
-
-/// The name of a run's directory: when it started, and the driver's ID.
-fn run_name() -> String {
-    let seconds = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    format!("{seconds}-{}", std::process::id())
 }
 
 /// The name of the tree the working directory at `root` holds, as the
@@ -2173,27 +2168,57 @@ fn own_work() -> Result<(PathBuf, std::fs::File), Error> {
 }
 
 /// The directory of a new run of the repository at `root`, under its
-/// build directory's `ci/`, the runs before it pruned to leave room for it
-/// and the QEMU records of a week ago with them.
+/// build directory's `ci/` and named by when it starts, now
+/// ([`run::Name`]) -- whole, from `/`, so that every reader of it, a job in
+/// any directory among them, finds it -- the runs before it pruned to
+/// leave room for it and the QEMU records of a week ago with them; what
+/// is there and is no run's said on `output`, left to its owner.
 ///
 /// # Errors
 ///
-/// [`Error::Unpruned`]: a run before could not be removed.
-fn run_directory(root: &Path) -> Result<PathBuf, Error> {
+/// [`Error::Unplaced`]: the working directory, which a relative build
+/// directory is beneath, could not be read; [`Error::Unpruned`]: a run
+/// before could not be removed.
+fn run_directory(root: &Path, output: &Output) -> Result<PathBuf, Error> {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .filter(|directory| !directory.is_empty())
         .map_or_else(|| root.join("target"), PathBuf::from);
-    let runs = target.join("ci");
-    let records_before = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .saturating_sub(run::RECORDS_KEPT_FOR)
-        .as_secs();
-    run::pruned(&runs, run::KEPT_RUNS - 1, records_before).map_err(|source| Error::Unpruned {
-        path: runs.clone(),
-        source,
+    let runs = std::path::absolute(target.join("ci")).map_err(Error::Unplaced)?;
+    let name = run::Name::now();
+    let records_before = name
+        .seconds()
+        .saturating_sub(run::RECORDS_KEPT_FOR.as_secs());
+    let pruned = run::pruned(&runs, run::KEPT_RUNS - 1, records_before).map_err(|source| {
+        Error::Unpruned {
+            path: runs.clone(),
+            source,
+        }
     })?;
-    Ok(runs.join(run_name()))
+    if !pruned.unnamed.is_empty() {
+        output.note(&unnamed_said(&runs, &pruned.unnamed));
+    }
+    Ok(runs.join(name.to_string()))
+}
+
+/// What a run says of the entries in its runs' directory `runs` that are
+/// no run's, `unnamed`: each by its name, left to its owner to remove.
+fn unnamed_said(runs: &Path, unnamed: &[PathBuf]) -> String {
+    let names: Vec<String> = unnamed
+        .iter()
+        .filter_map(|entry| entry.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect();
+    let (count, each) = if names.len() == 1 {
+        ("one entry".to_owned(), "it")
+    } else {
+        (format!("{} entries", names.len()), "each")
+    };
+    format!(
+        "{} holds {count} named as no run is, which no run removes: remove {each} by its name: \
+         {}",
+        runs.display(),
+        names.join(", ")
+    )
 }
 
 /// The snapshots `plan`'s stages judge against refreshed, given the
