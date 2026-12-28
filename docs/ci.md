@@ -1063,7 +1063,22 @@ cargo xtask bench --list                     # the scenarios
 cargo xtask bench ... --scenario office-cold # one alone
 cargo xtask bench --synthetic 4 --into /srv/work/synthetic4  # the synthetic project
 cargo xtask bench --measure-synthetic target/release/atomos --into /srv/work/synthetic  # its growth
+cargo xtask bench --count-validate . --into /srv/work/count  # validate's instructions
 ```
+
+**The candidate's own work, counted.** Where every scenario is asked, the
+bench counts the instructions the candidate's `atomos validate` executes
+over a copy of its `docs/schema/reference`, by Valgrind's callgrind, and
+judges the count by its row of `ci/budgets.tsv`,
+`validate-instructions-reference`, a count gate (roadmap M15.144,
+measurement 0492): no version before is needed for it, and a count more
+than the row allows fails the bench as a scenario slower does. A count is
+the work itself, the same on every machine, so it finds what the
+processor time's interval cannot resolve -- a fact of the project read
+again for every machine, a table scanned again for every name.
+`--count-validate <checkout>` asks it alone of a checkout whose
+`target/release` holds the programs a release ships, and exits 0 within
+the bound and 1 beyond it.
 
 Each version is a checkout whose `target/release` holds the programs a
 release ships. Each builds **its own** examples -- before 1.0 no version is
@@ -1316,9 +1331,10 @@ store and every module enabled once are not in it yet (roadmap M0.323).
 
 
 **The exit status** is the CI's: 0 every scenario compared and none slower;
-1 a scenario slower twice, or the candidate failed -- its example missing,
-its seed or a run failed, a place of the cache missing, a timeline that does
-not read; 2 none slower and a scenario not compared; 3 a usage error. What
+1 a scenario slower twice, the candidate's instructions more than their row
+allows, or the candidate failed -- its example missing, its seed or a run
+failed, a place of the cache missing, a timeline that does not read, its
+instructions not counted; 2 none slower and a scenario not compared; 3 a usage error. What
 could not be compared fails no candidate, and is no pass either: each such
 scenario is written to `left-out.tsv` with its cause, one of a fixed set,
 and the stage says each as a skip -- a skip no row of `ci/skips-allowed.tsv`
