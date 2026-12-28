@@ -12,6 +12,12 @@
 //! it, [`canonical`] writes and reads RFC 8785's canonical form, the one
 //! text of a value a digest or a signature is taken over.
 //!
+//! A refusal names the kind of what it read, never the value or the word
+//! (CONTRIBUTING §6, C-SECRET-1): text, an integer, a map, an unknown
+//! field or variant, at its line and column and with what the type took
+//! there -- where `serde_json` said the string, the number or the name it
+//! read, which may be a secret written in the wrong place.
+//!
 //! JSON is text that holds objects of named members, arrays, strings,
 //! numbers, booleans and null:
 //!

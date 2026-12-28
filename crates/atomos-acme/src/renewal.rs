@@ -177,9 +177,19 @@ impl<'de> Deserialize<'de> for Window {
             start: String,
             end: String,
         }
+        // An instant refused is said by its kind, never by the text read,
+        // which jiff's own refusal quotes (C-SECRET-1).
+        let instant = |text: &str| {
+            text.parse().map_err(|_| {
+                serde::de::Error::invalid_value(
+                    serde::de::Unexpected::Str(text),
+                    &"an instant RFC 3339 writes",
+                )
+            })
+        };
         let written = Written::deserialize(deserializer)?;
-        let start = written.start.parse().map_err(serde::de::Error::custom)?;
-        let end = written.end.parse().map_err(serde::de::Error::custom)?;
+        let start = instant(&written.start)?;
+        let end = instant(&written.end)?;
         Self::new(start, end).map_err(serde::de::Error::custom)
     }
 }

@@ -164,16 +164,14 @@ impl SecretReference {
     }
 }
 
-/// Why a name is no vault entry's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// Why a name is no vault entry's: said without the name given, which may
+/// be the secret itself written where its reference belongs (C-SECRET-1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "{name:?} names no vault entry: an entry is named with 1 to 64 characters of a-z, 0-9, \
+    "the name is no vault entry's: an entry is named with 1 to 64 characters of a-z, 0-9, \
      underscore and hyphen"
 )]
-pub struct Unreferenced {
-    /// The name as it was given.
-    pub name: String,
-}
+pub struct Unreferenced;
 
 impl TryFrom<String> for SecretReference {
     type Error = Unreferenced;
@@ -187,7 +185,7 @@ impl TryFrom<String> for SecretReference {
         if named {
             Ok(Self(name))
         } else {
-            Err(Unreferenced { name })
+            Err(Unreferenced)
         }
     }
 }
@@ -271,7 +269,8 @@ impl fmt::Display for Country {
 #[cfg(test)]
 mod tests {
     use super::{
-        InterfaceName, SecretReference, VlanId, beside_the_wire, derived, pppoe_port, pppoe_vlan,
+        InterfaceName, SecretReference, Unreferenced, VlanId, beside_the_wire, derived, pppoe_port,
+        pppoe_vlan,
     };
 
     #[test]
@@ -345,8 +344,16 @@ mod tests {
         }
         for bad in ["", "Upper", "a b", "a/b", &"x".repeat(65)] {
             let refused = SecretReference::try_from(bad.to_owned()).expect_err(bad);
-            assert_eq!(refused.name, bad);
-            assert!(refused.to_string().contains("vault entry"));
+            assert_eq!(refused, Unreferenced);
+            assert!(
+                refused
+                    .to_string()
+                    .starts_with("the name is no vault entry's")
+            );
         }
+        // A secret written where its reference belongs is not said back.
+        let refused = SecretReference::try_from("Q7hunter2!".to_owned()).expect_err("no name");
+        assert!(!refused.to_string().contains("hunter2"));
+        assert!(!format!("{refused:?}").contains("hunter2"));
     }
 }
