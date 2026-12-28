@@ -636,6 +636,7 @@ mod tests {
         assert_eq!(server.notes(), Vec::<String>::new());
     }
 
+    /// Verifies: REQ-TIME-164. Technique: scenario, state-transition. Oracle: specification.
     #[test]
     fn a_waiter_follows_the_service_started_again_on_the_socket_it_keeps() {
         // Socket activation: systemd keeps the socket, and the service is
@@ -825,6 +826,8 @@ mod tests {
         assert_eq!(presences.try_iter().collect::<Vec<_>>(), [true]);
     }
 
+    /// Verifies: REQ-TIME-164, REQ-TIME-200. Technique: boundary, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn a_service_that_ends_a_connection_before_it_answers_is_a_failure_and_none_a_wait_unmet() {
         let directory = tempfile::tempdir().expect("a directory");

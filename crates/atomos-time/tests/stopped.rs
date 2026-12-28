@@ -68,12 +68,19 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
             reason = "the subject is a while: the stop said half a second into the run, while the program waits for its sources"
         )]
         std::thread::sleep(Duration::from_millis(500));
-        // Its interface answers while the round waits.
+        // Its interface answers while the round waits, a watch too.
         let asked = atomos_time_interface::client::Client::connect(&interface)
             .and_then(|mut client| client.status(Timeout::Answer.duration()));
+        let watching = atomos_time_interface::client::Client::connect(&interface)
+            .and_then(|client| client.watch(Timeout::Answer.duration()))
+            .and_then(|mut watching| {
+                watching
+                    .next(Timeout::Answer.duration())
+                    .map(|first| (watching, first))
+            });
         let killed =
             atomos_syscall::process::getpid().and_then(|pid| kill_process(pid, Signal::TERM));
-        (asked, killed)
+        (asked, watching, killed)
     });
     let mut journal = Vec::new();
     let code = synchronise(
@@ -91,7 +98,7 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
         &mut journal,
     );
     let waited = started.elapsed();
-    let (asked, killed) = sender.join().map_err(|_| "the sender panicked")?;
+    let (asked, watching, killed) = sender.join().map_err(|_| "the sender panicked")?;
     killed?;
     let said = String::from_utf8(journal)?;
     if code != ExitCode::SUCCESS {
@@ -112,5 +119,15 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     ) {
         return Err(format!("it said {asked:?}: {said}").into());
     }
-    Ok(())
+    // Stopped, it publishes nothing more: the watch it answered ends with
+    // the process, at once, and is no watch left standing that a later
+    // change would answer.
+    let (mut watching, first) = watching?;
+    if first.standing != asked.standing {
+        return Err(format!("the watch said {first:?}, the status {asked:?}").into());
+    }
+    match watching.next(Timeout::Answer.duration()) {
+        Err(error) if !error.timed_out() => Ok(()),
+        after => Err(format!("after its stop, the watch came to {after:?}: {said}").into()),
+    }
 }

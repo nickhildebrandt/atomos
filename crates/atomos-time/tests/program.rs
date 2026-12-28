@@ -449,6 +449,7 @@ fn the_wait_follows_each_change_until_the_service_says_synchronised() {
     assert!(started.elapsed() < Timeout::Answer.duration());
 }
 
+/// Verifies: REQ-TIME-42. Technique: scenario. Oracle: specification.
 #[test]
 fn a_waiter_told_that_nothing_can_set_the_clock_ends_at_once_never_synchronised() {
     let directory = shallow();
@@ -475,6 +476,7 @@ fn a_waiter_told_that_nothing_can_set_the_clock_ends_at_once_never_synchronised(
     ));
 }
 
+/// Verifies: REQ-TIME-200. Technique: fault-injection. Oracle: specification.
 #[test]
 fn the_wait_gives_up_when_its_time_is_up_or_no_service_answers() {
     let directory = shallow();
