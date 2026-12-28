@@ -26,8 +26,10 @@ atomos-event-loop = { workspace = true }
 # Its journal lines' priorities, an error said whole, and systemd told it
 # holds (§5d rules 27, 39).
 atomos-journal = { workspace = true }
-# The kernel: each file opened, mapped and locked (decision 0125).
-atomos-syscall = { workspace = true }
+# The list it reads at its start and each file of it held (decision 0400,
+# §5d rule 4).
+atomos-resident-interface = { workspace = true }
+# The signal that ended it, said in its last line.
 atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
@@ -37,9 +39,6 @@ thiserror = { workspace = true }
 # A program's run bounded by its category (§7, §5d rule 35), and what it is
 # linked against read.
 atomos-testkit = { workspace = true }
-# The list read back from any paths it was written from (§7); the reader
-# is held to any input by the afl target fuzz/targets/read_resident_list.rs.
-proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

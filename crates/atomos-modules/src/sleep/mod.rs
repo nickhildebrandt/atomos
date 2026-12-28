@@ -88,7 +88,7 @@ const HELD: &str = "held";
 /// The service that holds the way to sleep and back in memory (decision
 /// 0400): a user of the moment with no capability and no network -- a local
 /// socket alone, systemd's, told that it holds --, which
-/// the kernel holds to [`atomos_resident::list::BOUND`] bytes of locked
+/// the kernel holds to [`atomos_resident_interface::list::BOUND`] bytes of locked
 /// memory; its memory the bound and the program; one process of one
 /// thread. Ready once it holds, and wanted by the machine's ordinary start;
 /// in the agents' layer, beside what else looks after the machine, so that
@@ -99,9 +99,9 @@ pub fn resident() -> Service {
         kind: Kind::Notify,
         limits: Limits {
             // What it locks, and room for the program beside it.
-            memory: Some(format!("{}M", atomos_resident::list::BOUND / MIB + 16)),
+            memory: Some(format!("{}M", atomos_resident_interface::list::BOUND / MIB + 16)),
             tasks: Some(1),
-            locked: Some(atomos_resident::list::BOUND.to_string()),
+            locked: Some(atomos_resident_interface::list::BOUND.to_string()),
             ..Limits::default()
         },
         ..ProgramManifest::new(

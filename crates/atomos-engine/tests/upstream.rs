@@ -1110,14 +1110,14 @@ impl Module for Outside {
 }
 
 /// An archive of the keys `keyring` with the release files `releases`, each
-/// an address and its counted indexes.
+/// its path below the archives' root and its counted indexes.
 fn archive_asked(keyring: &[u8], releases: &[(&str, &[&str])]) -> Archive {
     Archive {
         keyring: keyring.to_vec(),
         releases: releases
             .iter()
-            .map(|(url, indexes)| Release {
-                url: (*url).to_owned(),
+            .map(|(path, indexes)| Release {
+                path: (*path).to_owned(),
                 indexes: indexes.iter().map(|index| (*index).to_owned()).collect(),
             })
             .collect(),
@@ -1141,8 +1141,8 @@ fn registry_asking(asking: Result<Archive, String>) -> Registry {
 /// alone. Oracle: the parts `recall` reads.
 #[test]
 fn the_archive_a_lock_list_is_resolved_for_is_one_digest_of_every_part_recall_reads() {
-    const SECURITY: &str = "test://archive/dists/trixie-security/InRelease";
-    const TRIXIE: &str = "test://archive/dists/trixie/InRelease";
+    const SECURITY: &str = "debian/dists/trixie-security/InRelease";
+    const TRIXIE: &str = "debian/dists/trixie/InRelease";
     const PACKAGES: &[&str] = &["main/binary-amd64/Packages"];
     let as_built = || registry_asking(Ok(archive_asked(b"keys", &[(TRIXIE, PACKAGES)])));
     let digest = upstream::asked_of(&as_built());

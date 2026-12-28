@@ -34,7 +34,7 @@ atomos-journal = { workspace = true }
 atomos-namespace = { workspace = true }
 # Its own program and libraries held in memory where it takes logind's
 # delay lock, as the way to sleep's files are held (decision 0400).
-atomos-resident = { workspace = true }
+atomos-resident-interface = { workspace = true }
 # The kernel: its announcements' netlink socket and the poll the service
 # waits in (decision 0125).
 atomos-syscall = { workspace = true }

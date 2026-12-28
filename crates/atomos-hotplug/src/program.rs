@@ -23,7 +23,7 @@ use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
 use atomos_init::peripherals::drivers::Families;
 use atomos_journal::Priority;
-use atomos_resident::held::Held;
+use atomos_resident_interface::held::Held;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 

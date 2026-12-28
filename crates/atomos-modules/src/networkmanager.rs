@@ -405,7 +405,7 @@ mod tests {
     #[test]
     fn the_unit_is_among_those_logind_waits_for() {
         assert!(
-            atomos_resident::list::DELAYING
+            atomos_resident_interface::list::DELAYING
                 .iter()
                 .any(|delaying| delaying.unit == super::UNIT)
         );

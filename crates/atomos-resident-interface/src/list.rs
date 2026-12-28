@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The list of the files the way to sleep and back reads: written once, by
-//! the image's build, into [`PATH`], and read by the program at its start.
+//! the image's build, into [`PATH`], and read by `atomos-resident` at its
+//! start.
 //!
 //! The form is a text file: a header of lines beginning `#`, then one
 //! absolute path a line, in byte order, each once. The build derives it

@@ -696,7 +696,7 @@ atomos-release-index = { path = "../crates/atomos-release-index" }
 atomos-wake-interface = { path = "../crates/atomos-wake-interface" }
 # The list of what the way to sleep reads, as the service that holds it
 # reads it (`read_resident_list`, decision 0400).
-atomos-resident = { path = "../crates/atomos-resident" }
+atomos-resident-interface = { path = "../crates/atomos-resident-interface" }
 # A process's limits as the grant of realtime scheduling reads them
 # (`read_realtime_files`, decision 0253).
 atomos-realtime = { path = "../crates/atomos-realtime" }

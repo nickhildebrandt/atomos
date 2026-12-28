@@ -1748,6 +1748,7 @@ can test.
 | `atomos-wake-interface` | What the broker that wakes a suspended machine and a person's alarm service speak (decision 0138): where the broker listens, the one unit it answers, and the eight bytes of a request and the byte of its answer, written and read |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-resident` | The service that keeps every file the way to sleep and back reads in memory, locked, so that no step of it waits for a disk that sleeps inside itself (decision 0400): the list the image's build derives, read and held |
+| `atomos-resident-interface` | What the service that holds the way to sleep and back in memory shares with the build and every program that holds as it holds (decision 0400): the list's path, its bound in bytes and its one reader and writer, and a file held open, mapped and locked |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
 | `atomos-varlink` | Varlink (decision 0136): its messages read and written, a stream cut into them by one framer that does no input or output, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-metrics` | A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, and the record a program keeps between its runs |
@@ -2536,14 +2537,20 @@ inherited from the workspace, each by the crate it is:
   no program and opens no file: the build compiles the table with it, and
   `atomos-authority` (M4.125) answers by it.
 - `atomos-resident` depends on `atomos-journal`, `atomos-error`,
-  `atomos-version`, and `atomos-syscall` with `atomos-syscall-process`,
-  whose mapping of a file and lock of its pages it holds each file by
-  (decision 0125). It runs on the target, a service of every machine that
-  may sleep (decision 0400). Its `list` -- the path of the list, its bound
-  in bytes and its one reader and writer -- is what `atomos-engine`, which
-  derives the list from a finished image, writes it by, so that the
-  program and the build read one form; `atomos-modules` reads its bound for
-  the unit's `LimitMEMLOCK=`.
+  `atomos-version`, `atomos-event-loop`, by which it waits for the signals
+  that end it, `atomos-syscall-process`, and `atomos-resident-interface`,
+  by which it reads the list and holds each file. It runs on the target, a
+  service of every machine that may sleep (decision 0400).
+  `atomos-resident-interface` depends on `atomos-syscall` with
+  `atomos-syscall-process` alone, whose mapping of a file and lock of its
+  pages a file is held by (decision 0125). Its `list` -- the path of the
+  list, its bound in bytes and its one reader and writer -- is what
+  `atomos-engine`, which derives the list from a finished image, writes it
+  by, so that the program and the build read one form; `atomos-modules`
+  reads its bound for the unit's `LimitMEMLOCK=`; its `held` is how
+  `atomos-hotplug` holds its own program and libraries where it takes
+  logind's delay lock. Each links it in place of the service's program
+  (§5d rule 4).
 - `atomos-permissions` depends on `atomos-peer` alone, whose reading of a
   unit's name as an app's or a terminal's it refuses a unit of the
   person's by, so that no second spelling of an app's unit exists. It is

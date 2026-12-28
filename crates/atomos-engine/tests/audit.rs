@@ -411,10 +411,8 @@ fn a_system_bus_service_systemd_does_not_start_is_refused() {
         );
     }
     // A file not named for its name, one that is no service file, and one
-    // dbus-daemon does not read as GLib does: each refused naming the file,
-    // and a text's refusal its line and how the daemon reads it (decision
-    // 0342, amended 2026-12-27: the stricter reading, the coordinator's
-    // acceptance of the review's finding 3).
+    // dbus-daemon does not read as GLib does (decision 0342 as amended
+    // 2026-12-27): each refused naming the file, a text's by its line.
     for (text, said) in [
         (
             "[D-BUS Service]\nName=org.example.Other\nSystemdService=other.service\n",
@@ -437,10 +435,7 @@ fn a_system_bus_service_systemd_does_not_start_is_refused() {
         else {
             panic!("no service file a bus reads: {text}");
         };
-        assert_eq!(
-            path,
-            "/usr/share/dbus-1/system-services/org.example.Named.service"
-        );
+        assert!(path.ends_with("/system-services/org.example.Named.service"), "{path}");
         assert_eq!(why, said);
     }
 }

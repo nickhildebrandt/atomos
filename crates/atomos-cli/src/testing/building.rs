@@ -1882,7 +1882,7 @@ pub(super) mod tests {
         let read = |place: &crate::reading::Place,
                     _: (&crate::program::Where<'_>, &crate::cache::Commanding),
                     _: crate::program::Inputs<'_>,
-                    _: crate::program::Wanted<'_>,
+                    _: crate::program::Wanted,
                     _: (&atomos_output::Output, &crate::vault::Asking),
                     _: crate::build::Afterwards| {
             let config = place.file();
@@ -1928,7 +1928,7 @@ pub(super) mod tests {
                 asking: Ok(atomos_modulekit::upstream::Archive {
                     keyring: b"the keys".to_vec(),
                     releases: vec![atomos_modulekit::upstream::Release {
-                        url: self.0.to_owned(),
+                        path: self.0.to_owned(),
                         indexes: vec!["main/binary-amd64/Packages".to_owned()],
                     }],
                 }),
@@ -1944,8 +1944,8 @@ pub(super) mod tests {
         .expect("a registry")
     }
 
-    const TRIXIE: &str = "https://deb.debian.org/debian/dists/trixie/InRelease";
-    const SECURITY: &str = "https://deb.debian.org/debian-security/dists/trixie-security/InRelease";
+    const TRIXIE: &str = "debian/dists/trixie/InRelease";
+    const SECURITY: &str = "debian-security/dists/trixie-security/InRelease";
 
     #[test]
     fn the_prober_is_built_from_its_own_lock_list_and_another_prober_starts_it_anew() {

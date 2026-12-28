@@ -63,7 +63,7 @@ fn held(missing: bool) {
     let list = directory.path().join("list");
     std::fs::write(
         &list,
-        atomos_resident::list::written(&["a test's"], &[written(&first), written(&second)]),
+        atomos_resident_interface::list::written(&["a test's"], &[written(&first), written(&second)]),
     )
     .expect("written");
     // systemd's side of the readiness protocol, the test's.
