@@ -220,12 +220,12 @@ entered by the block that adds it.
 | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | - | in force | owed: NET, FORMAT |
 | [0275](../decisions/0275-resources-every-change-a-typed-declaration.md) | amended by [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | in force | REQ-PERM-1, REQ-RESOURCE-1, REQ-RESOURCE-2, REQ-RESOURCE-4, REQ-RESOURCE-5, REQ-RESOURCE-13, REQ-RESOURCE-14, REQ-RESOURCE-16, REQ-RESOURCE-36, REQ-RESOURCE-37, REQ-RESOURCE-39, REQ-RESOURCE-40, REQ-RESOURCE-41; owed: MODULE, CONFIG, BUILD |
 | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | amended by [0371](../decisions/0371-the-image-store.md) | in force | REQ-TESTIMAGE-6; owed: TEST, CONFIG |
-| [0278](../decisions/0278-every-workload-observed-by-declaration.md) | - | in force | REQ-APPOBS-1, REQ-APPOBS-2, REQ-APPOBS-3, REQ-APPOBS-4, REQ-APPOBS-5, REQ-APPOBS-6, REQ-APPOBS-7, REQ-APPOBS-8, REQ-APPOBS-9, REQ-APPOBS-10, REQ-APPOBS-11 |
+| [0278](../decisions/0278-every-workload-observed-by-declaration.md) | amended 2026-12-27 | in force | REQ-APPOBS-1, REQ-APPOBS-2, REQ-APPOBS-3, REQ-APPOBS-4, REQ-APPOBS-5, REQ-APPOBS-6, REQ-APPOBS-7, REQ-APPOBS-8, REQ-APPOBS-9, REQ-APPOBS-10, REQ-APPOBS-11 |
 | [0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md) | amended 2026-12-24 | in force | REQ-CI-24, REQ-CI-332, REQ-CI-347, REQ-CI-384, REQ-CI-386, REQ-CI-413, REQ-CI-414, REQ-CI-418, REQ-CI-459, REQ-CI-460, REQ-CI-461, REQ-CI-462, REQ-CI-463, REQ-CI-464, REQ-CI-465, REQ-CI-466, REQ-CI-467, REQ-CI-468, REQ-CI-469, REQ-CI-470, REQ-CI-471, REQ-CI-472, REQ-CI-479, REQ-CI-480, REQ-CI-481, REQ-CI-482, REQ-CI-483, REQ-CI-592, REQ-CI-608, REQ-CI-615, REQ-CI-616, REQ-CI-618, REQ-CI-625, REQ-CI-626, REQ-CI-630, REQ-CI-797, REQ-SEC-1 |
 | [0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md) | amended 2026-12-26 | in force | REQ-BUILD-717, REQ-PLANE-25; owed: CONFIG |
 | [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | - | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-72, REQ-BOOT-81, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-104, REQ-BOOT-105, REQ-BOOT-106, REQ-BOOT-107, REQ-BOOT-108, REQ-BOOT-109, REQ-BOOT-110, REQ-BOOT-111, REQ-BOOT-112, REQ-BOOT-113, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-145, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270 |
 | [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | - | in force | owed: SCAN |
-| [0302](../decisions/0302-what-a-machine-says-of-itself.md) | - | in force | REQ-OBSERVE-369, REQ-OBSERVE-371, REQ-STATUS-1, REQ-STATUS-2, REQ-STATUS-3, REQ-STATUS-4, REQ-STATUS-5, REQ-STATUS-6, REQ-STATUS-7, REQ-STATUS-8, REQ-STATUS-9, REQ-STATUS-11, REQ-STATUS-12, REQ-STATUS-13; owed: CLI |
+| [0302](../decisions/0302-what-a-machine-says-of-itself.md) | amended 2026-12-27 | in force | REQ-OBSERVE-369, REQ-OBSERVE-371, REQ-STATUS-1, REQ-STATUS-2, REQ-STATUS-3, REQ-STATUS-4, REQ-STATUS-5, REQ-STATUS-6, REQ-STATUS-7, REQ-STATUS-8, REQ-STATUS-9, REQ-STATUS-11, REQ-STATUS-12, REQ-STATUS-13, REQ-STATUS-22, REQ-STATUS-23, REQ-STATUS-24, REQ-STATUS-25, REQ-STATUS-26, REQ-STATUS-27; owed: CLI |
 | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | - | in force | REQ-MIGRATIONS-71, REQ-UPDATE-101, REQ-UPDATE-103 |
 | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | - | in force | owed: IMAGE |
 | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | - | in force | REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-4, REQ-PERIPHERAL-5, REQ-PERIPHERAL-6, REQ-PERIPHERAL-7, REQ-PERIPHERAL-11, REQ-PERIPHERAL-14, REQ-PERIPHERAL-15, REQ-PERIPHERAL-16, REQ-PERIPHERAL-17, REQ-PERIPHERAL-18, REQ-PERIPHERAL-19 |
@@ -722,7 +722,7 @@ entered by the block that adds it.
 | Q-471 | amended 2026-12-20 | in force in part; superseded in part by Q-511, Q-512 | REQ-SIGN-117, REQ-UPDATE-1, REQ-UPDATE-115, REQ-UPDATE-120, REQ-UPDATE-145, REQ-UPDATE-146, REQ-UPDATE-160, REQ-UPDATE-166, REQ-UPDATE-167, REQ-UPDATE-168; owed: FLEET |
 | Q-472 | amended 2026-12-20 | in force | REQ-MIGRATIONS-61, REQ-PLANE-25, REQ-PLANE-26, REQ-PLANE-27, REQ-PLANE-28; owed: FLEET, BUILD |
 | Q-473 | - | in force | REQ-LOGIN-115, REQ-LOGIN-117, REQ-LOGIN-126, REQ-LOGIN-127; owed: OBSERVE, FLEET |
-| Q-474 | amended by Q-514 | in force in part; superseded in part by Q-514, Q-511 | owed: OBSERVE |
+| Q-474 | amended by Q-514 | in force in part; superseded in part by Q-514, Q-511 | REQ-STATUS-23; owed: OBSERVE |
 | Q-475 | amended 2026-12-20 | in force in part; superseded in part by Q-512 | owed: OBSERVE, IDENTITY |
 | Q-476 | - | in force | owed: OBSERVE |
 | Q-477 | - | in force | owed: OBSERVE, CONFIG |
@@ -840,7 +840,7 @@ entered by the block that adds it.
 | Q-614 | - | in force | REQ-FIREWALL-83, REQ-UPDATE-164; owed: NET, CLUSTER |
 | Q-615 | - | in force | none: how the project handles findings in adopted code |
 | Q-616 | - | in force | owed: DESKTOP |
-| Q-617 | - | in force | REQ-SERVICES-14; owed: CONFIG |
+| Q-617 | - | in force | REQ-SERVICES-14, REQ-STATUS-23; owed: CONFIG |
 | Q-618 | - | in force | none: the project's nightly reconciliation |
 | Q-619 | - | in force | REQ-CI-572; owed: BUILD |
 | Q-620 | - | in force | REQ-MIGRATIONS-62, REQ-UPDATE-165 |

@@ -160,7 +160,9 @@ impl Power {
         }
         // The battery's row of the runtime catalogue, the one threshold of
         // a low battery (roadmap M7.18): its warning is low, its fault
-        // critically low.
+        // critically low -- `UPower`'s own rule, which puts a battery at its
+        // `PercentageCritical`, 5 % by default (`UPower.conf`), at
+        // `UP_DEVICE_LEVEL_CRITICAL`, where the row's fault bound lies.
         match battery_low(self.percent, self.on_battery()).verdict {
             Verdict::Fault => Warning::Critical,
             Verdict::Warning => Warning::Low,
@@ -169,7 +171,12 @@ impl Power {
     }
 }
 
-/// How low the battery is, in the order they come.
+/// How low the battery is, in the order they come: `UPower`'s
+/// `WarningLevel` (`UpDeviceLevel`), the protocol's word the shell's
+/// battery indicator speaks -- a domain term of its own, apart from the
+/// verdicts' scale (`atomos_catalogue::status::Verdict`, CONTRIBUTING's
+/// glossary), so that its `critical` is `UPower`'s "critically low" and no
+/// verdict's word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Warning {
     /// Not low, or not on battery.

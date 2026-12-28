@@ -65,9 +65,9 @@ pub struct Summary {
     pub faults: usize,
     /// Items that need a person soon.
     pub warnings: usize,
-    /// Items not assessable for a cause of their own.
+    /// Items unknown for a cause of their own.
     pub unknown: usize,
-    /// Items not assessable only because the agent did not answer: where
+    /// Items unknown only because the agent did not answer: where
     /// it answered, an item that still waits for it is unknown for a cause
     /// of its own, and counted as such.
     pub unknown_for_the_agent: usize,
