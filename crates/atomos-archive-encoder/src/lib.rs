@@ -17,7 +17,8 @@
 //! of theirs no caller reaches. It is a foundation: the build's cache
 //! writes its frames by it, `atomos-png` deflates a picture's rows by it
 //! (decision 0251 as amended 2026-12-28), as that crate inflates them by
-//! the one bounded decoder, and HTTP's content codings code a body by it
+//! the one bounded decoder, the one PDF writer its `FlateDecode` streams
+//! (`atomos-pdf-write`), and HTTP's content codings code a body by it
 //! (`atomos-http`). The decoders are `atomos-archive-decoder`'s alone
 //! (C-FORMATS-1).
 //!
