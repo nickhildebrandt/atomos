@@ -28,12 +28,13 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::node::{ISOLATION_LEAK, ISOLATION_LEAK_CLEARED};
+use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_syscall_process::Errno;
 
 use super::evidence::{self, Change, Findings, HardwareAddress};
 use super::kernel::{self, Announcements};
 use super::settings::{self, Kept, Settings};
-use crate::program::{BEAT, Supervisor, Systemd, say};
+use crate::program::{BEAT, say};
 
 /// The least time between two rounds: a burst of announcements is one
 /// round, and a network whose neighbours change all the time is read once
@@ -284,10 +285,7 @@ pub fn observe_isolation(
         machine: atomos_syscall::system::nodename(),
         kernel: Machine::joined(),
     };
-    let mut systemd = Systemd::named(
-        std::env::var("NOTIFY_SOCKET").ok(),
-        std::env::var("WATCHDOG_USEC").ok().as_deref(),
-    );
+    let mut systemd = Systemd::of_the_process();
     observed(path, started, (&mut systemd, out), rounds)
 }
 
@@ -358,6 +356,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr};
     use std::time::Duration;
 
+    use atomos_journal::notify::Told;
     use atomos_netlink::NeighbourState;
     use atomos_netlink::route::KernelNeighbour;
     use atomos_syscall_process::Errno;
@@ -366,7 +365,6 @@ mod tests {
     use crate::isolation::evidence::{Change, HardwareAddress, Leak};
     use crate::isolation::kernel;
     use crate::isolation::settings::{Kept, Settings};
-    use crate::program::Supervisor;
 
     /// A kernel that answers each round with the next table of a script.
     #[derive(Debug, Default)]
@@ -390,18 +388,10 @@ mod tests {
         }
     }
 
-    /// systemd, as a test hears what it is told.
-    #[derive(Debug, Default)]
-    struct Told(Vec<String>);
-
-    impl Supervisor for Told {
-        fn tell(&mut self, state: &str) {
-            self.0.push(state.to_owned());
-        }
-
-        fn watchdog(&self) -> Option<Duration> {
-            Some(Duration::from_millis(2))
-        }
+    /// systemd, as a test plays it: watching with a watchdog of two
+    /// milliseconds, so that a beat after a failed wait is one millisecond.
+    fn watching() -> Told {
+        Told::watched(Duration::from_millis(2))
     }
 
     fn neighbour(last: u8, hardware: u8, state: NeighbourState) -> KernelNeighbour {
@@ -451,7 +441,7 @@ mod tests {
             link: Some(3),
             waits: VecDeque::from([Ok(false), Ok(true), Ok(true)]),
         };
-        let mut told = Told::default();
+        let mut told = watching();
         let mut out: Vec<u8> = Vec::new();
         let mut observer = observer();
         serve(
@@ -475,7 +465,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            told.0,
+            told.states(),
             [
                 "READY=1",
                 "WATCHDOG=1",
@@ -513,7 +503,7 @@ mod tests {
         serve(
             &mut observer,
             &mut kernel,
-            &mut Told::default(),
+            &mut watching(),
             (&mut out, Duration::ZERO),
             Some(3),
         );
@@ -607,7 +597,7 @@ mod tests {
         ];
         for (started, why) in cases {
             let mut out: Vec<u8> = Vec::new();
-            let mut told = Told::default();
+            let mut told = watching();
             assert_eq!(
                 observed(path, started, (&mut told, &mut out), Some(1)),
                 std::process::ExitCode::FAILURE
@@ -617,7 +607,7 @@ mod tests {
                 said.starts_with("<3>atomos-node: ") && said.contains(why),
                 "{said}"
             );
-            assert!(told.0.is_empty(), "{:?}", told.0);
+            assert!(told.states().is_empty(), "{:?}", told.states());
         }
     }
 
@@ -665,7 +655,7 @@ mod tests {
             link: Some(3),
             ..Scripted::default()
         };
-        let mut told = Told::default();
+        let mut told = watching();
         let mut out: Vec<u8> = Vec::new();
         serve(
             &mut observer(),
@@ -675,7 +665,7 @@ mod tests {
             Some(3),
         );
         assert_eq!(
-            told.0,
+            told.states(),
             ["READY=1", "WATCHDOG=1", "WATCHDOG=1", "WATCHDOG=1"]
         );
     }

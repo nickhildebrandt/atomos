@@ -835,7 +835,7 @@ mod tests {
 
     use atomos_event_loop::make_ping;
     use atomos_journal::message::reflect::{REFLECTOR_CARDS_CHANGED, REFLECTOR_COUNTS};
-    use atomos_journal::notify::Supervisor;
+    use atomos_journal::notify::Told;
     use atomos_journal::{Priority, Recording};
     use atomos_testkit::network_namespace::isolated;
     use atomos_testkit::timeout::Timeout;
@@ -865,19 +865,6 @@ mod tests {
             .filter(|(field, _)| field == name.word())
             .map(|(_, value)| value.clone())
             .collect()
-    }
-
-    #[derive(Default)]
-    struct Told(Vec<String>);
-
-    impl Supervisor for Told {
-        fn tell(&mut self, state: &str) {
-            self.0.push(state.to_owned());
-        }
-
-        fn watchdog(&self) -> Option<Duration> {
-            None
-        }
     }
 
     /// A reflector on the loopback, which every machine has, with no pair:
@@ -1024,7 +1011,7 @@ mod tests {
                 reflecting.serve(never, &mut told, &mut journal),
                 super::RESTART
             );
-            assert_eq!(told.0, ["READY=1", "STOPPING=1"]);
+            assert_eq!(told.states(), ["READY=1", "STOPPING=1"]);
             assert_eq!(
                 values_of(&journal, &REFLECTOR_CARDS_CHANGED, &NETWORK),
                 ["lo"],

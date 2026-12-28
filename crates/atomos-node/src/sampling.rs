@@ -38,13 +38,14 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_metrics::collecting::{self, Error as Unread};
 use atomos_metrics::wire::Read;
 use atomos_varlink::connection::Error as Connection;
 
 use crate::buffer::{self, Buffer};
 use crate::otlp::metrics::Request;
-use crate::program::{BEAT, Context, Https, Receiver, Started, Supervisor, Systemd, say, started};
+use crate::program::{BEAT, Context, Https, Receiver, Started, say, started};
 use crate::shipping::{self, Backoff, Outcome};
 use crate::sources;
 
@@ -618,10 +619,7 @@ pub fn ship_metrics(
     let Some(mut sampler) = sampler(context, Path::new("/"), out, crate::program::client) else {
         return std::process::ExitCode::FAILURE;
     };
-    let mut systemd = Systemd::named(
-        std::env::var("NOTIFY_SOCKET").ok(),
-        std::env::var("WATCHDOG_USEC").ok().as_deref(),
-    );
+    let mut systemd = Systemd::of_the_process();
     serve(&mut sampler, &mut systemd, (out, INTERVAL), readings);
     std::process::ExitCode::SUCCESS
 }
@@ -635,13 +633,14 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
+    use atomos_journal::notify::Told;
     use atomos_metrics::name::MetricName;
     use atomos_metrics::{Family, Number, Subject};
 
     use super::{Sampler, serve};
     use crate::buffer::Buffer;
     use crate::otlp::metrics;
-    use crate::program::{Receiver, Supervisor};
+    use crate::program::Receiver;
     use crate::shipping::Outcome;
 
     /// A moment no draining in a test reaches.
@@ -670,20 +669,6 @@ mod tests {
             self.outcomes
                 .pop_front()
                 .unwrap_or(Outcome::Taken { refused: None })
-        }
-    }
-
-    /// A supervisor of the test's, which keeps what it was told.
-    #[derive(Debug, Default)]
-    struct Told(Vec<String>);
-
-    impl Supervisor for Told {
-        fn tell(&mut self, state: &str) {
-            self.0.push(state.to_owned());
-        }
-
-        fn watchdog(&self) -> Option<Duration> {
-            None
         }
     }
 
@@ -1095,8 +1080,13 @@ mod tests {
             Some(3),
         );
         assert!(started.elapsed() >= Duration::from_millis(1200));
-        assert_eq!(told.0.first().map(String::as_str), Some("READY=1"));
-        assert!(told.0.iter().skip(1).all(|state| state == "WATCHDOG=1"));
+        assert_eq!(told.states().first().map(String::as_str), Some("READY=1"));
+        assert!(
+            told.states()
+                .iter()
+                .skip(1)
+                .all(|state| state == "WATCHDOG=1")
+        );
         // The first not taken, sent again after the backoff's first wait,
         // half a second or more; the readings after it each sent once.
         assert!(sampler.buffer.is_empty(), "{:?}", sampler.buffer);
