@@ -255,7 +255,7 @@ fn a_record_changed_in_one_package_is_refused_naming_it(
         .and_then(|packages| {
             packages
                 .iter_mut()
-                .find(|package| package["url"].is_string())
+                .find(|package| package["path"].is_string())
         })
         .expect("a package from the archive");
     let (name, sha256) = (
