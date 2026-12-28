@@ -22,6 +22,7 @@ pub(crate) mod message;
 pub mod netdb;
 pub mod netdevice;
 pub mod netlink;
+pub mod packet;
 pub mod sockopt;
 
 use std::os::fd::{AsFd, OwnedFd};
