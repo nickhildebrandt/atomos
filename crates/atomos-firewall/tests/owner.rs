@@ -133,6 +133,10 @@ fn socket() -> std::os::fd::OwnedFd {
 }
 
 /// The tables of the namespace, read on a socket of the test's own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test asks the kernel's packet filter over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
+)]
 fn tables() -> Vec<atomos_netlink::nftables::Table> {
     let socket = socket();
     let request = Requests::default().framed(Tables, NLM_F_DUMP);
@@ -235,6 +239,10 @@ fn an_allowed_caller_s_element_lands_in_its_set_and_nowhere_else() {
 /// Another socket of a process with the privilege over the namespace is
 /// refused an element, the set emptied and the table declared, with
 /// `EPERM`, and the owner's set is as it was.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test asks the kernel's packet filter over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
+)]
 fn another_socket_changes_nothing_of_the_owner_s_table() {
     let declaration = declaration("guarded");
     let mut owner = Owner::take(declaration.clone()).expect("taken");
@@ -346,6 +354,10 @@ fn an_owner_started_again_adopts_the_table_with_its_elements() {
 }
 
 /// `build`'s transaction committed on `socket`, on numbers of its own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test asks the kernel's packet filter over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
+)]
 fn commit_on(
     socket: &std::os::fd::OwnedFd,
     build: impl FnOnce(&mut Batch<'_>),
@@ -596,6 +608,10 @@ fn a_take_widens_its_buffers_and_is_refused_beyond_the_ceilings_without_the_priv
 }
 
 /// The elements of `set` of the table `name`, read on `socket`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test asks the kernel's packet filter over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
+)]
 fn dumped_elements(
     socket: &std::os::fd::OwnedFd,
     name: &str,
