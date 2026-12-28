@@ -140,21 +140,21 @@ Validate ./first-image.atomos.yaml · 6 steps
  ✓ [4/6] Check secret references against the vault [..] s
  ✓ [5/6] Gather the files and values the build reads [..] s
  ✓ [6/6] Derive build plan [..] s
-┌─ Configuration valid ─[..]
-│ File          ./first-image.atomos.yaml [..]
-│ Name          first-image [..]
-│ Packages      0 [..]
-│ Users         0 [..]
-│ Expectations  239 [..]
-│ Build steps   22 [..]
-├─ Decisions ─[..]
+┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
+│ File          ./first-image.atomos.yaml                                                          │
+│ Name          first-image                                                                        │
+│ Packages      0                                                                                  │
+│ Users         0                                                                                  │
+│ Expectations  239                                                                                │
+│ Build steps   22                                                                                 │
+├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 ...
-├─ Risk ─[..]
-│ level    low [..]
-│ reach    no network the internet reaches into [..]
-│ traffic  it carries no other machine's traffic [..]
-│ data     it keeps no data an image does not make again [..]
-└─[..]
+├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ level    low                                                                                     │
+│ reach    no network the internet reaches into                                                    │
+│ traffic  it carries no other machine's traffic                                                   │
+│ data     it keeps no data an image does not make again                                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 `atomos validate` reads the project and the machine, checks every field, and
