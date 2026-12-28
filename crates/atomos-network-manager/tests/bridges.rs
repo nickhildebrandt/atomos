@@ -78,7 +78,6 @@ fn switch_plan(filtering: bool) -> OrderedPlan {
             link: name("sw"),
             addressing: Addressing::Fixed,
             way_out: None,
-            resolvers: Vec::new(),
         }],
         links: vec![
             card("p1", 11),
