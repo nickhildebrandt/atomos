@@ -556,6 +556,20 @@ pub(crate) fn stand_ins_but(at: &Path, left_out: &[&str]) -> String {
     stand_ins(at, &names)
 }
 
+/// [`stand_ins`] of the programs of atomos's own every image carries,
+/// whatever its configuration ([`atomos_programs::every_image`]), but those
+/// `left_out`: what a build that stops before it fetches anything reads.
+/// Taken from the one table, so a program every image comes to carry is
+/// laid here without a test naming it.
+pub(crate) fn stand_ins_of_every_image_but(at: &Path, left_out: &[&str]) -> String {
+    let names: Vec<&str> = atomos_programs::every_image()
+        .into_iter()
+        .map(|program| program.name)
+        .filter(|name| !left_out.contains(name))
+        .collect();
+    stand_ins(at, &names)
+}
+
 /// `atomos build` of the machine `machine` in `at`, the project's passphrase
 /// typed: a build that stops before anything is fetched -- at a network
 /// bound to no socket, or at its init, which is not there -- after what the
