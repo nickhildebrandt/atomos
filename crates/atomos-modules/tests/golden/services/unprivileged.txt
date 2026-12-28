@@ -100,6 +100,7 @@ RequiresMountsFor=/var/lib/echo
 [Service]
 Type=exec
 Slice=workload.slice
+OOMScoreAdjust=500
 ExecStart=/usr/bin/socat TCP-LISTEN:7000,fork EXEC:/usr/bin/cat
 Restart=on-failure
 User=echo
