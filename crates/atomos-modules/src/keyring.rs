@@ -334,18 +334,27 @@ fn services(
 /// is open, or the keyring once it is known not to (`sd_notify`), never
 /// started again -- no other way, and no retry -- and what they say on the
 /// console as well: the cause and the way back, where it does not open
-/// (Q-499, roadmap M7.34; decision 0031's halt replaced); the passphrase
-/// imported from the hypervisor or asked of a person, local sockets alone
-/// and no capability, none of the calls that need one or change what the
-/// kernel grants it, a runtime directory its own, and nothing of its memory
-/// swapped or dumped. Of `/run` one of its own, as every case of root's that
-/// may open a local socket sees ([`Root::local_sockets`]): the password
-/// agents' directory shown to write where a person is asked, and the
-/// image's signed PCR policy to read where the TPM opens the vault, which
-/// each opens the vault's seal by itself (decision 0258 as amended
-/// 2026-12-23).
+/// (Q-499, roadmap M7.34; decision 0031's halt replaced); watched for a
+/// sign of life once it is ready, a hang its failure as well; the
+/// passphrase imported from the hypervisor or asked of a person, local
+/// sockets alone and no capability, none of the calls that need one or
+/// change what the kernel grants it, a runtime directory its own, and
+/// nothing of its memory swapped or dumped. Of `/run` one of its own, as
+/// every case of root's that may open a local socket sees
+/// ([`Root::local_sockets`]): the password agents' directory shown to write
+/// where a person is asked, and the image's signed PCR policy to read where
+/// the TPM opens the vault, which each opens the vault's seal by itself
+/// (decision 0258 as amended 2026-12-23).
 fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> ProgramManifest {
     program.kind = Kind::Notify;
+    // Watched as every service of atomos's own that runs until it is
+    // stopped: a hang is a failure, as any other of its own, and never
+    // started again (the coordinator's ruling 3 on servicehangs' review,
+    // 2026-12-27).
+    // [`systemd::WATCHDOG`]'s two minutes, told every one by a loop that
+    // waits for nothing else, are past any wait of a loaded machine's: a
+    // minute without the processor is a hang.
+    program.watchdog = Some(systemd::WATCHDOG.to_owned());
     program.user = User::Root(case);
     program.restart = Restart::Never;
     // Where it does not open, the cause and the way back on the console as

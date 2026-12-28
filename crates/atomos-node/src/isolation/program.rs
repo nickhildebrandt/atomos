@@ -34,7 +34,7 @@ use atomos_syscall_process::Errno;
 use super::evidence::{self, Change, Findings, HardwareAddress};
 use super::kernel::{self, Announcements};
 use super::settings::{self, Kept, Settings};
-use crate::program::{BEAT, say};
+use crate::program::{beat_of, say};
 
 /// The least time between two rounds: a burst of announcements is one
 /// round, and a network whose neighbours change all the time is read once
@@ -213,7 +213,8 @@ pub fn serve(
     (out, spacing): (&mut dyn atomos_journal::Journal, Duration),
     rounds: Option<u64>,
 ) {
-    let beat = supervisor.watchdog().map_or(BEAT, |watchdog| watchdog / 2);
+    // The tree's one beat of a watchdog's time (D-20261224-1434-20).
+    let beat = beat_of(supervisor);
     let mut round = 0;
     loop {
         let began = Instant::now();

@@ -19,6 +19,7 @@ StandardError=journal+console
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-keyring early hypervisor
 Restart=no
+WatchdogSec=2min
 SuccessExitStatus=69
 TimeoutStartSec=1min
 # As root (§12b): this unit derives the early key of the first pool's encrypted datasets, which is root's, before the local filesystems are mounted.
@@ -84,6 +85,7 @@ StandardError=journal+console
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-keyring hypervisor /var/lib/atomos-keyring/vault
 Restart=no
+WatchdogSec=2min
 TimeoutStartSec=infinity
 # As root (§12b): this unit opens the machine's vault and holds its keys, which are root's, and answers NetworkManager, which is root.
 User=root

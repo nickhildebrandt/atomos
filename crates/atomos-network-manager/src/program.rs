@@ -88,7 +88,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_json::{Map, Value};
 use atomos_netlink::route::Congestion;
 use atomos_network_plan::{OrderedPlan, Plan};
@@ -608,7 +608,10 @@ struct Looping {
     /// Why the next round looks at the kernel, where it does.
     look: Option<CauseKind>,
     retry_at: Option<Instant>,
-    beat_at: Option<Instant>,
+    /// How systemd is told the service is alive, from the loop's start
+    /// on: the tree's one beat (D-20261224-1434-20), which tells nothing
+    /// where systemd does not watch.
+    heartbeat: Heartbeat,
     /// Whether the engines, steered after the advance, told facts the
     /// next advance applies -- an engine's neighbours gone with its link.
     steered: bool,
@@ -758,10 +761,6 @@ impl Looping {
         around: &mut Surroundings<'_>,
     ) -> Result<(), Error> {
         let now = around.waiting.now();
-        let beat = around.supervisor.watchdog().map(|watchdog| watchdog / 2);
-        if let Some(beat) = beat {
-            self.beat_at.get_or_insert(now + beat);
-        }
         // A call read whole and not yet made -- past a round's share, or
         // behind one just answered --, an engine's reply read whole and not
         // yet taken, and the facts the engines' steering told, are taken
@@ -771,7 +770,7 @@ impl Looping {
                 .then_some(now);
         let longest = [
             self.retry_at,
-            self.beat_at,
+            self.heartbeat.due_in(now).map(|due| now + due),
             transactions.due(now, around.waiting.wall()),
             ready,
             around.engines.due(),
@@ -815,12 +814,7 @@ impl Looping {
                 .is_some_and(|at| at <= now)
                 .then_some(CauseKind::Retry)
         };
-        if let (Some(beat), Some(at)) = (beat, self.beat_at)
-            && at <= now
-        {
-            around.supervisor.tell("WATCHDOG=1");
-            self.beat_at = Some(now + beat);
-        }
+        self.heartbeat.beat(around.supervisor, now);
         Ok(())
     }
 }
@@ -844,7 +838,7 @@ pub fn run(
         unreadable: 0,
         look: Some(CauseKind::Start),
         retry_at: None,
-        beat_at: None,
+        heartbeat: Heartbeat::of(&*around.supervisor, around.waiting.now()),
         steered: false,
     };
     let mut round = 0;
