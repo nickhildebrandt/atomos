@@ -18,6 +18,7 @@
 
 use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 use atomos_png::picture;
+
 pub(crate) use atomos_png::picture::Pixels;
 
 /// The widest and tallest picture read: more is no screenshot of a page.
