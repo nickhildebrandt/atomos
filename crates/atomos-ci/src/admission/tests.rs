@@ -193,7 +193,7 @@ fn what_is_placed_for_the_tests_is_each_variable_that_names_anything() {
     };
     assert_eq!(PLACED[1], atomos_testkit::evidence::RECORDS);
     assert_eq!(PLACED[2], atomos_testkit::driver_run::VARIABLE);
-    assert_eq!(MEASUREMENT, atomos_testkit::measured::VARIABLE);
+    assert_eq!(MEASUREMENT, atomos_qemu::share::VARIABLE);
     let environment = |empty: &'static str, unset: &'static str| {
         move |name: &str| match name {
             _ if name == unset => None,
