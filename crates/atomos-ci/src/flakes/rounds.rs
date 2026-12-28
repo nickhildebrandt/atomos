@@ -44,6 +44,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::control_group::pressure;
 use atomos_syscall_process::process::{WaitId, WaitIdOptions, noted_signal, waitid};
 
 use super::bound::{Bound, Listed};
@@ -178,14 +179,13 @@ impl Pressure {
     /// and `loadavg`.
     #[must_use]
     pub fn now(proc: &Path) -> Self {
+        // The share of the last ten seconds, as the one reader of a
+        // pressure file reads it, in per cent.
         let stalled = std::fs::read_to_string(proc.join("pressure/cpu"))
             .ok()
-            .and_then(|said| {
-                said.lines()
-                    .find_map(|line| line.strip_prefix("some avg10="))
-                    .and_then(|rest| rest.split_whitespace().next())
-                    .and_then(|share| share.parse().ok())
-            });
+            .and_then(|text| pressure::read(&text).ok())
+            .and_then(|pressure| pressure.some)
+            .map(|some| f64::from(some.avg10.hundredths()) / 100.0);
         let load = std::fs::read_to_string(proc.join("loadavg"))
             .ok()
             .and_then(|said| said.split_whitespace().next()?.parse().ok());
