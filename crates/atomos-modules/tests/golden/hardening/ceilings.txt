@@ -297,6 +297,8 @@ atomos-node-isolation.service 1.2
     PrivateNetwork
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
+atomos-node-status.service 0.8
+    RestrictAddressFamilies_AF_UNIX
 atomos-pool-create-backups.service 1.5
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN

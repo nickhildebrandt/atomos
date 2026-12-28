@@ -351,6 +351,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-lease-names.service` | the machine's | networks | with `unbound.service` | the resolver forgets every name it was told when it stops, and is told them again |
 | `atomos-node-health.service` | the machine's | health | at every boot, `multi-user.target` | a temperature, a fan or a memory controller past its limit is said as it happens, which nothing asks for |
 | `atomos-node-journal.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
+| `atomos-node-status.service` | the machine's | telemetry | at every boot, `multi-user.target`; by its socket | what the machine is judged by is judged whether anyone asks or not, and a finding is raised in the journal as it is found |
 | `atomos-pool-create-data.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is created at the first start, before its import, and never again |
 | `atomos-pool-create-system.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is created at the first start, before its import, and never again |
 | `atomos-pool-import-data.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is imported before its datasets are mounted |

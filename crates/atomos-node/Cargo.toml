@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base; and the networks kept apart that the machine is a client of, observed without privilege for a device that reaches it directly past their provider"
+description = "The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); the machine's status, evaluated once on it by the runtime catalogue's checks and served read-only as the Varlink interface `de.ts13.atomos.Status`, each caller told what its tier sees (decision 0302); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base; and the networks kept apart that the machine is a client of, observed without privilege for a device that reaches it directly past their provider"
 
 [package.metadata.atomos]
 domain = "machine"
@@ -29,10 +29,16 @@ name = "isolation"
 # unpacked by the one bounded decoder (roadmap M4.80), by Debian's libzstd
 # and liblzma (decision 0039).
 atomos-archive-decoder = { workspace = true }
+# The runtime catalogue: its checks, each raised by its one evaluator, which
+# judge the machine's status (decision 0302, roadmap M7.18).
+atomos-catalogue = { workspace = true }
 # The certificate the machine shows the receiver, issued by the internal CA
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# The status agent's sources -- its socket, its connections, its timer and
+# the time service's record -- by the one loop's own kind (decision 0149).
+atomos-event-loop = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
@@ -45,6 +51,9 @@ atomos-init = { workspace = true }
 # A line for the journal, and the journal's files read by the one reader of
 # their format (decision 0095).
 atomos-journal = { workspace = true }
+# The status socket's calls read and its replies written, a view of the
+# model in its one form, by atomos's one JSON (roadmap M3.104).
+atomos-json = { workspace = true }
 # Every provider's metrics read by io.systemd.Metrics at its socket, by the
 # one reader of its replies (roadmap M7.2).
 atomos-metrics = { workspace = true }
@@ -54,6 +63,9 @@ atomos-namespace = { workspace = true }
 # The kernel's neighbour table dumped over route netlink and its entries
 # read, by the one reading of netlink (decision 0312).
 atomos-netlink = { workspace = true }
+# Who connected to the status socket, as the kernel names them (decision
+# 0216).
+atomos-peer = { workspace = true }
 # Whether the machine runs on its battery, which doubles the interval its
 # metrics are read at, by the power service's one reader of the power
 # supplies (performance-and-power).
@@ -65,17 +77,28 @@ atomos-protobuf = { workspace = true }
 # into the box every secret is held in, wiped and never printed (decision
 # 0156).
 atomos-secret = { workspace = true }
+# The status agent's loop, its stop and its watchdog, its socket's accepting
+# and each connection a source of it: the one serving loop of atomos's
+# socket services (decision 0136 point 2, the coordinator's ruling of
+# 2026-12-28).
+atomos-serving = { workspace = true }
 # Its settings, read and written by the one reader and writer of their
 # line form (decision 0367).
 atomos-setting-lines = { workspace = true }
+# The status model the agent evaluates, and a tier's view of it as the
+# socket answers it (decision 0302, roadmap M17.43).
+atomos-status = { workspace = true }
 # The journal's directory watched by inotify(7), the wait for it, the
 # machine's name, and the route netlink sockets the neighbour table is read
 # and its changes heard on, which the standard library has no call for
 # (decision 0125), as atomos-ingress watches Kea's.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The clock, as the time service's one record of it says (decision 0207).
+atomos-time-record = { workspace = true }
 # The connection's failures told apart: a provider that did not answer from
-# one that answered what is no reading.
+# one that answered what is no reading; and the status socket's
+# connections, each served as Varlink frames its messages.
 atomos-varlink = { workspace = true }
 # The cluster's entry of the project's vault, read as the build wrote it
 # before k3s's first start on a member of a site's cluster (decision 0148).

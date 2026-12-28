@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The messages of the node agent, `atomos-node`: its observer of a
-//! network kept apart (`atomos-node observe-isolation`, roadmap M5.74).
+//! network kept apart (`atomos-node observe-isolation`, roadmap M5.74), and
+//! its judgement of the machine's own state by the runtime checks
+//! (`atomos-node serve-status`, decision 0302).
 
 use super::Message;
 use super::declaration::messages;
@@ -63,6 +65,44 @@ messages! {
                  ports apart. Where nothing was changed, the kernel forgot the \
                  device that reached this machine, and the leak is said again \
                  when it reaches it directly once more.",
+        finding: None,
+    };
+
+    /// A finding of a runtime check was cleared: the check judged its item
+    /// fine or a notice again, or the item is gone (decision 0302).
+    FINDING_CLEARED = Message {
+        id: 0xa1c7_9f35_7e22_c597_b965_a436_9f66_277f,
+        name: "finding-cleared",
+        subject: "A finding of the machine's own checks cleared",
+        explanation: "atomos-node, which judges the machine's status by the runtime \
+                      checks of atomos's catalogue, found a problem it had raised \
+                      mended: its check judged the item fine or a notice again, or \
+                      the item is no longer there. ATOMOS_FINDING names the \
+                      check's entry, ATOMOS_ITEM the item of `atomos status` it is \
+                      about, ATOMOS_VERDICT the verdict it was open at last and \
+                      ATOMOS_RAISED when it was raised, in RFC 3339.",
+        remedy: "Nothing: the problem is no longer there. Where it comes and goes, \
+                 the entries of the same finding say how often, and its entry's \
+                 page among atomos's warnings what it means.",
+        finding: None,
+    };
+
+    /// A finding of a runtime check was raised, or its verdict changed while
+    /// open: its item judged a warning or a fault (decision 0302).
+    FINDING_RAISED = Message {
+        id: 0x413b_2afa_42ea_fee0_1121_950b_0215_a7f2,
+        name: "finding-raised",
+        subject: "A finding of the machine's own checks raised",
+        explanation: "atomos-node, which judges the machine's status by the runtime \
+                      checks of atomos's catalogue, found a problem: a check \
+                      judged its item a warning or a fault, for the first time or \
+                      at another verdict than before. ATOMOS_FINDING names the \
+                      check's entry, ATOMOS_ITEM the item of `atomos status` it is \
+                      about, ATOMOS_VERDICT the verdict and ATOMOS_RAISED when it \
+                      was first raised, in RFC 3339. It stays open until an entry \
+                      of finding-cleared names it.",
+        remedy: "Do what `atomos status` says to do of the item, run as root for \
+                 every value: the check's own text, by its verdict.",
         finding: None,
     };
 }

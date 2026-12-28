@@ -102,8 +102,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  468                                                                                │
-│ Build steps   38                                                                                 │
+│ Expectations  470                                                                                │
+│ Build steps   40                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
 │               Setup at installation                                                              │

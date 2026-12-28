@@ -285,8 +285,13 @@ atomos-matching = { path = "../crates/atomos-matching" }
 # quoted forms and its width (`escape_terminal_text`, archreview R26-9).
 atomos-terminal-text = { path = "../crates/atomos-terminal-text" }
 # An item's identifier as a person types it to `atomos status <item>`, read
-# against the one table of items (`read_status_item`, decision 0302).
+# against the one table of items (`read_status_item`, decision 0302), and a
+# tier's view of a status as the agent answers it, read back
+# (`read_status_view`).
 atomos-status = { path = "../crates/atomos-status" }
+# The runtime catalogue's entries a view's items name, which a view read
+# back looks up (`read_status_view`).
+atomos-catalogue = { path = "../crates/atomos-catalogue" }
 # A journal file's header as the format reads it, which the shipper's reader
 # must refuse exactly where it does, and the shared reader's lookups by its
 # hash tables (`read_journal_entries`).
@@ -377,7 +382,9 @@ atomos-ingress-definition = { path = "../crates/atomos-ingress-definition" }
 # answer as it reads it (`read_otlp_request`, `read_otlp_metrics`,
 # `read_otlp_answer`), a journal file's entries as it reads them
 # (`read_journal_entries`), its settings and cursor (`read_shipper_state`),
-# and the observer of isolation's settings (`read_isolation_settings`).
+# the observer of isolation's settings (`read_isolation_settings`), and the
+# calls on the status interface's socket (`read_status_call`, decision
+# 0302).
 atomos-node = { path = "../crates/atomos-node" }
 # A provider's replies to io.systemd.Metrics as atomos-node reads them
 # (`read_metrics_record`).
@@ -3341,3 +3348,11 @@ path = "targets/read_capture_call.rs"
 [[bin]]
 name = "read_cryptographic_exceptions"
 path = "targets/read_cryptographic_exceptions.rs"
+
+[[bin]]
+name = "read_status_call"
+path = "targets/read_status_call.rs"
+
+[[bin]]
+name = "read_status_view"
+path = "targets/read_status_view.rs"

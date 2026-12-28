@@ -376,6 +376,9 @@ atomos-signer = { workspace = true }
 # confidence sequence; and every other median and percentile its tests
 # say, by the one definition.
 atomos-statistics = { workspace = true }
+# The status a booted machine's agent answers on `de.ts13.atomos.Status`,
+# read back as the tier it was told to (decision 0302, roadmap M17.45).
+atomos-status = { workspace = true }
 # The synthetic heavy user project, planned by atomos itself (decision
 # 0279 section 4).
 atomos-synthetic = { workspace = true }

@@ -231,6 +231,10 @@ mod greeter;
 // named for nothing (roadmap M4.97).
 #[path = "qemu/refused.rs"]
 mod refused;
+// The machine's status agent on systemd's socket, answering root and a
+// person each in its tier (decision 0302, roadmap M17.45).
+#[path = "qemu/status.rs"]
+mod status;
 // A machine on its pool: encrypted, its OpenZFS signed, rebooted while it
 // creates it, a mirror without a member, the journal and a router's kept
 // places on it (decisions 0054, 0094; Q-370).

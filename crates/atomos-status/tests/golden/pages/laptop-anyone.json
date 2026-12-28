@@ -30,10 +30,12 @@
         "facts": [
           {
             "term": "role",
+            "kind": "word",
             "value": "laptop"
           },
           {
             "term": "installed",
+            "kind": "word",
             "value": "yes"
           }
         ],
@@ -57,16 +59,21 @@
         "facts": [
           {
             "term": "version",
+            "kind": "name",
             "value": "20261223t0130z"
           },
           {
             "term": "secure boot",
+            "kind": "word",
             "value": "on"
           },
           {
             "term": "up",
-            "value": 266400.0,
-            "unit": "seconds"
+            "kind": "duration",
+            "value": {
+              "nanoseconds": 0,
+              "seconds": 266400
+            }
           }
         ],
         "read_at": "2026-12-26T14:01:55Z",
@@ -82,6 +89,7 @@
         "facts": [
           {
             "term": "newest",
+            "kind": "word",
             "value": "running"
           }
         ],
@@ -98,10 +106,12 @@
         "facts": [
           {
             "term": "claims holding",
+            "kind": "count",
             "value": 214
           },
           {
             "term": "running changes",
+            "kind": "count",
             "value": 0
           }
         ],
@@ -118,10 +128,12 @@
         "facts": [
           {
             "term": "systemd",
+            "kind": "word",
             "value": "running"
           },
           {
             "term": "failed units",
+            "kind": "count",
             "value": 0
           }
         ],
@@ -138,10 +150,12 @@
         "facts": [
           {
             "term": "networks up",
+            "kind": "count",
             "value": 1
           },
           {
             "term": "internet",
+            "kind": "word",
             "value": "reachable"
           }
         ],
@@ -158,12 +172,16 @@
         "facts": [
           {
             "term": "clock",
+            "kind": "word",
             "value": "synchronised"
           },
           {
             "term": "offset",
-            "value": 0.0004,
-            "unit": "seconds"
+            "kind": "duration",
+            "value": {
+              "nanoseconds": 400000,
+              "seconds": 0
+            }
           }
         ],
         "read_at": "2026-12-26T14:01:55Z",
@@ -179,6 +197,7 @@
         "facts": [
           {
             "term": "vault",
+            "kind": "word",
             "value": "opened by the TPM"
           }
         ],
@@ -195,15 +214,16 @@
         "facts": [
           {
             "term": "pools",
+            "kind": "count",
             "value": 1
           },
           {
             "term": "used",
+            "kind": "ratio",
             "value": {
               "part": 12,
               "whole": 100
-            },
-            "unit": "ratio"
+            }
           }
         ],
         "read_at": "2026-12-26T14:01:55Z",
@@ -219,6 +239,7 @@
         "facts": [
           {
             "term": "last copy",
+            "kind": "name",
             "value": "5 h ago"
           }
         ],
@@ -249,6 +270,7 @@
         "facts": [
           {
             "term": "sessions",
+            "kind": "count",
             "value": 1
           }
         ],
@@ -265,6 +287,7 @@
         "facts": [
           {
             "term": "devices well",
+            "kind": "count",
             "value": 9
           }
         ],
@@ -281,6 +304,7 @@
         "facts": [
           {
             "term": "errors in a day",
+            "kind": "count",
             "value": 0
           }
         ],

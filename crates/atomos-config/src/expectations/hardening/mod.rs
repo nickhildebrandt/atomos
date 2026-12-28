@@ -1124,6 +1124,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(crate::schema::dyndns::UNIT),
     unprofiled(crate::schema::telemetry::UNIT),
     unprofiled("atomos-node-metrics.service"),
+    unprofiled(crate::schema::telemetry::STATUS_UNIT),
     unprofiled("atomos-brake-metrics@*.service"),
     unprofiled("atomos-feeds-metrics@*.service"),
     unprofiled(crate::schema::networks::OBSERVER_UNIT),
@@ -1839,7 +1840,8 @@ fn radios(config: &Config) -> Vec<String> {
 /// The shipper of the journal, where it is shipped, and of the metrics of
 /// atomos's own programs, where one reports them, each with its ceiling.
 fn shipping(config: &Config) -> Vec<String> {
-    let mut daemons = Vec::new();
+    // The status agent, on every machine (decision 0302).
+    let mut daemons = vec![crate::schema::telemetry::STATUS_UNIT.to_owned()];
     if config.ships_its_journal() {
         daemons.push(crate::schema::telemetry::UNIT.to_owned());
         if !crate::schema::telemetry::providers(config).is_empty() {

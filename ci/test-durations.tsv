@@ -515,6 +515,8 @@ crates/atomos-node/src/program.rs	Duration::from_millis(1)	a pace, a beat and a 
 crates/atomos-node/src/program.rs	Duration::from_millis(3)	a poll handed to the code under test, whose beats are counted
 crates/atomos-node/src/program.rs	Duration::from_millis(5)	a linger handed to the code under test, whose beats are counted
 crates/atomos-node/src/program.rs	Duration::from_nanos(2)	a watchdog handed to the code under test so short that every entry read is a beat, which are counted
+crates/atomos-node/src/status/evaluator.rs	Duration::from_secs(1)	the clock's offset of a second, the time's fact the test expects said
+crates/atomos-node/tests/status.rs	Duration::from_millis(20)	a watchdog handed to the agent under test, so that the rounds its half tells it alive at come soon, which the test awaits
 crates/atomos-node/src/shipping.rs	Duration::from_secs(7)	a Retry-After of seven seconds read as the wait it says
 crates/atomos-node/src/shipping.rs	Duration::from_secs(6)	an HTTP date six seconds after now read as the wait it says
 crates/atomos-node/src/shipping.rs	Duration::from_secs(4)	the backoff's third wait, doubled twice from its first

@@ -699,6 +699,7 @@ dependencies = [
  "atomos-settings",
  "atomos-signer",
  "atomos-statistics",
+ "atomos-status",
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -3089,23 +3090,30 @@ name = "atomos-node"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-catalogue",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-http-agent",
  "atomos-https",
  "atomos-init",
  "atomos-journal",
+ "atomos-json",
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
+ "atomos-peer",
  "atomos-power",
  "atomos-protobuf",
  "atomos-secret",
+ "atomos-serving",
  "atomos-setting-lines",
+ "atomos-status",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-time-record",
  "atomos-varlink",
  "atomos-vault",
  "atomos-version",
@@ -4539,6 +4547,7 @@ name = "atomos-status"
 version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
+ "atomos-error",
  "atomos-json",
  "atomos-output",
  "atomos-terminal-text",
@@ -4546,6 +4555,7 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
+ "thiserror",
 ]
 
 [[package]]
