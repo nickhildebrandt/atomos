@@ -18,7 +18,9 @@
 //! [`RECORD`], one path a line ([`record_the_start`]), before it asked
 //! anything: what the test does afterwards -- a login a claim opens, a
 //! breaker that copied a file of the image up and put its content back --
-//! is the test's, not the start's. The layer is read then and never again:
+//! is the test's, not the start's. The record's lines are written and read
+//! by their one owner, [`atomos_testd::start_written`]. The layer is read
+//! then and never again:
 //! a boot whose record was not made fails the claim, with why where the
 //! daemon that tried says it, rather than judge a later layer as the
 //! start's. The test's own parts, laid over the root before systemd starts,
@@ -29,6 +31,7 @@ use std::sync::OnceLock;
 
 use atomos_image_names::{TEST_PARTS, WRITABLE_LAYER};
 use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_testd::start_written::{self, Entry};
 
 use crate::answer::Answer;
 
@@ -91,22 +94,19 @@ fn answered(record: &Path, parts: &Path, declared: &[&str], unrecorded: Option<&
 }
 
 /// The layer whose `upper` directory is `layer`, read and written to
-/// `record` -- a path a line, escaped as the test world's fields are
-/// ([`atomos_tsv::escape`]: a backslash, a tab, a line feed and a
-/// carriage return), so that each is one line and no two paths are
-/// written alike, and after a tab, where `when` knows it, how far into the
-/// start it came into the layer ([`into_the_start`]).
+/// `record` as [`start_written::written`] writes it -- a path a line,
+/// escaped as the test world's fields are, so that each is one line and no
+/// two paths are written alike, and after a tab, where `when` knows it, how
+/// far into the start it came into the layer ([`into_the_start`]).
 fn record(record: &Path, layer: &Path, when: &dyn Fn(&str) -> Option<u64>) -> Result<(), String> {
-    use std::fmt::Write as _;
-    let mut written = String::new();
-    for path in held(layer)? {
-        let line = atomos_tsv::escape(&path);
-        let _ = match when(&path) {
-            Some(seconds) => writeln!(written, "{line}\t{seconds}"),
-            None => writeln!(written, "{line}"),
-        };
-    }
-    std::fs::write(record, &written).map_err(|error| {
+    let entries: Vec<Entry> = held(layer)?
+        .into_iter()
+        .map(|path| Entry {
+            seconds: when(&path),
+            path,
+        })
+        .collect();
+    std::fs::write(record, start_written::written(&entries)).map_err(|error| {
         format!(
             "{} could not be written: {}",
             record.display(),
@@ -180,12 +180,14 @@ fn into_the_start(upper: &Path) -> impl Fn(&str) -> Option<u64> + '_ {
     }
 }
 
-/// Whether every path of `written`, one a line -- after a tab how far into
-/// the start it came into the layer, where that is known -- lies below
-/// [`WRITTEN`], at or below one of `declared`, or is one of the test's
-/// `parts`, one a line -- each a file, a link or the empty directory the
-/// test laid, never a directory whose contents it excuses; said with every
-/// path that does not where any does not, and when.
+/// Whether every path of the record `written` ([`start_written::read`]) --
+/// with how far into the start it came into the layer, where that is
+/// known -- lies below [`WRITTEN`], at or below one of `declared`, or is
+/// one of the test's `parts`, one a line -- each a file, a link or the
+/// empty directory the test laid, never a directory whose contents it
+/// excuses; said with every path that does not, as recorded, where any
+/// does not, and when. A record that does not read fails, with why: what
+/// the start wrote is not known.
 fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
     let at_or_below = |path: &str, place: &str| {
         path == place
@@ -193,23 +195,21 @@ fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
                 .strip_prefix(place)
                 .is_some_and(|rest| rest.starts_with('/'))
     };
-    let undeclared: Vec<(&str, Option<&str>)> = written
-        .lines()
-        .map(|line| match line.rsplit_once('\t') {
-            Some((path, seconds))
-                if !seconds.is_empty() && seconds.bytes().all(|b| b.is_ascii_digit()) =>
-            {
-                (path, Some(seconds))
-            }
-            _ => (line, None),
-        })
-        .filter(|(escaped, _)| {
-            // A path whose escape does not read is none foreseen: said.
-            let Ok(path) = atomos_tsv::unescape(escaped) else {
-                return true;
-            };
-            !at_or_below(&path, WRITTEN)
-                && !declared.iter().any(|place| at_or_below(&path, place))
+    let entries = match start_written::read(written) {
+        Ok(entries) => entries,
+        Err(refused) => {
+            return Answer::Failed(format!(
+                "the start's record does not read, so what the start wrote is not known: {}",
+                atomos_error::said(&refused)
+            ));
+        }
+    };
+    let undeclared: Vec<&Entry> = entries
+        .iter()
+        .filter(|entry| {
+            let path = entry.path.as_str();
+            !at_or_below(path, WRITTEN)
+                && !declared.iter().any(|place| at_or_below(path, place))
                 && !parts.lines().any(|part| path == part)
         })
         .collect();
@@ -218,9 +218,10 @@ fn judged(written: &str, declared: &[&str], parts: &str) -> Answer {
     } else {
         let said: Vec<String> = undeclared
             .iter()
-            .map(|(path, seconds)| {
-                seconds.map_or_else(
-                    || (*path).to_owned(),
+            .map(|entry| {
+                let path = atomos_tsv::escape(&entry.path);
+                entry.seconds.map_or_else(
+                    || path.to_string(),
                     |seconds| format!("{path} (made in the layer {seconds} s into the start)"),
                 )
             })
@@ -339,15 +340,26 @@ mod tests {
             judged("/etc/back\\\\slash\n", &["/etc/back\\slash"], ""),
             Answer::Ok(_)
         ));
-        // A path whose escape is none of the one escape's four: no path
-        // foreseen, said as recorded -- never read as some other path that
-        // might be declared.
-        assert_eq!(
-            judged("/var/a\\qb\n", &["/var/a"], ""),
-            Answer::Failed(
-                "the start wrote 1 beside /var and its declared paths: /var/a\\qb".to_owned()
-            )
-        );
+        // A record cut short, or not as its writer writes it -- seconds
+        // that are no number, a path whose escape is none of the one
+        // escape's four -- fails with why: never judged as fewer paths, nor
+        // read as some other path that might be declared.
+        for (record, why) in [
+            ("/var/x\n/etc/mach", "line 2 is not ended by a line feed"),
+            (
+                "/var/x\t\n",
+                "line 1 says how far into the start in no number the record writes",
+            ),
+            ("/var/a\\qb\n", "line 1 is no path as the record writes one"),
+        ] {
+            assert_eq!(
+                judged(record, &["/var/a"], ""),
+                Answer::Failed(format!(
+                    "the start's record does not read, so what the start wrote is not known: {why}"
+                )),
+                "{record:?}"
+            );
+        }
     }
 
     /// Requirement: STD-STRUCT-27 -- the record holds each path the layer
