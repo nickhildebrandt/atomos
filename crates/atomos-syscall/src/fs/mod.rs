@@ -373,6 +373,12 @@ pub const fn minor(device: u64) -> u32 {
     libc::minor(device)
 }
 
+/// The device number of `major` and `minor`, as `makedev(3)` makes it.
+#[must_use]
+pub const fn device_number(major: u32, minor: u32) -> u64 {
+    libc::makedev(major, minor)
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::fd::{AsFd as _, AsRawFd as _};
@@ -767,5 +773,17 @@ mod tests {
             (259, 1_048_575)
         );
         assert_eq!((super::major(0x0803), super::minor(0x0803)), (8, 3));
+    }
+
+    /// Oracle: glibc's `makedev`, written out -- the minor's low byte, the
+    /// major's low twelve bits above it, the minor's other bits above those,
+    /// the major's other bits on top -- and the C library's own split back.
+    #[test]
+    fn a_device_number_is_made_as_the_c_library_makes_it() {
+        assert_eq!(super::device_number(8, 3), 0x0803);
+        assert_eq!(super::device_number(226, 128), (226 << 8) | 128);
+        let wide = super::device_number(0x12345, 0xabcde);
+        assert_eq!(wide, (0xde) | (0x345 << 8) | (0xabc << 20) | (0x12 << 44));
+        assert_eq!((super::major(wide), super::minor(wide)), (0x12345, 0xabcde));
     }
 }

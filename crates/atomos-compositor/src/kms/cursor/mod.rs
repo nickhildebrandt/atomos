@@ -72,7 +72,7 @@ use atomos_syscall::drm::{Buffer, Capability, Commit, CrtcId, FramebufferId};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 
 use super::plan::{Assignment, Object, goes_next};
-use super::{Card, Error, Kms, framebuffer_of_imported, refusal, refused};
+use super::{Card, Error, Kms, refusal, refused};
 use crate::desktop::Desktop;
 use crate::frame_clock::interval_of;
 use crate::paint::{self, CursorOn, View};
@@ -1171,32 +1171,21 @@ fn blank_point(card: &impl Card, crtc: CrtcId, now_us: i64, refresh: (i64, i64))
 }
 
 /// A KMS framebuffer of the cursor buffer `buffer`: ARGB8888, linear, of
-/// its own size and stride.
+/// its own size and stride, of the handle GBM holds for it on the card's
+/// open, which stays GBM's.
 fn cursor_framebuffer<C: Card>(
     card: &C,
     buffer: &CursorBuffer<C::Cursors>,
 ) -> Result<FramebufferId, Error> {
-    let imported = if buffer.is_on_render_node() {
-        let shared = buffer.share()?;
-        Some(
-            card.import_buffer(&shared)
-                .map_err(refused("import a buffer"))?,
-        )
-    } else {
-        None
-    };
     let size = buffer.size();
-    framebuffer_of_imported(
-        card,
-        imported,
-        Buffer {
-            handle: buffer.handle(),
-            width: size.width,
-            height: size.height,
-            format: ARGB8888,
-            pitch: buffer.stride(),
-        },
-    )
+    card.add_framebuffer(&Buffer {
+        handle: buffer.handle(),
+        width: size.width,
+        height: size.height,
+        format: ARGB8888,
+        pitch: buffer.stride(),
+    })
+    .map_err(refused("make a framebuffer"))
 }
 
 #[cfg(test)]
@@ -1779,12 +1768,11 @@ mod tests {
     }
 
     /// Technique: a fault injected at each of the calls that make a
-    /// plane's buffers. Oracle: a second open, a buffer, its framebuffer or
-    /// a render node's import refused gives the planes up, said with why,
-    /// and nothing is tested.
+    /// plane's buffers. Oracle: a second open, a buffer or its framebuffer
+    /// refused gives the planes up, said with why, and nothing is tested.
     #[test]
     fn buffers_that_cannot_be_had_give_the_planes_up() {
-        let refused: [(Telling, &str); 4] = [
+        let refused: [(Telling, &str); 3] = [
             (
                 |script| script.no_second_open = true,
                 "the DRM device refused to share its open with a cursor plane: Too many open \
@@ -1798,13 +1786,6 @@ mod tests {
             (
                 |script| script.no_framebuffer = Some((0, Errno::INVAL)),
                 "the DRM device refused to make a framebuffer: Invalid argument (os error 22)",
-            ),
-            (
-                |script| {
-                    script.render_node = true;
-                    script.no_import = Some(Errno::INVAL);
-                },
-                "the DRM device refused to import a buffer: Invalid argument (os error 22)",
             ),
         ];
         for (tell, why) in refused {
@@ -2195,24 +2176,35 @@ mod tests {
         assert_eq!(target, Some(Shown::Off));
     }
 
-    /// Technique: the render node's branch of a framebuffer's making.
-    /// Oracle: a buffer on a render node is shared, imported by the card's
-    /// open, made a framebuffer of the handle the import gave -- not GBM's
-    /// own -- and that handle given back once the framebuffer holds it.
+    /// Oracle: each of a plane's buffers is made a framebuffer of the
+    /// handle GBM holds for it on the card's open -- the handles 1 to 4,
+    /// two buffers on each of the two heads' planes -- linear ARGB8888 at
+    /// the plane's size and the buffer's own stride.
     #[test]
-    fn a_render_node_s_buffer_is_imported_and_its_handle_given_back() {
+    fn a_plane_s_buffers_are_framebuffers_of_gbm_s_own_handles() {
         let (mut kms, script) = screen([true, true]);
-        script.borrow_mut().render_node = true;
         set(&mut kms);
         let script = script.borrow();
-        assert_eq!(script.imported, [501, 502, 503, 504]);
-        let framed: Vec<u32> = script
+        let framed: Vec<(u32, u32, u32, u32, u32)> = script
             .framebuffers
             .iter()
-            .map(|buffer| buffer.handle)
+            .map(|buffer| {
+                (
+                    buffer.handle,
+                    buffer.width,
+                    buffer.height,
+                    buffer.format,
+                    buffer.pitch,
+                )
+            })
             .collect();
-        assert_eq!(framed, script.imported);
-        assert_eq!(script.closed, script.imported);
+        let argb = u32::from_le_bytes(*b"AR24");
+        assert_eq!(
+            framed,
+            (1..=4)
+                .map(|handle| (handle, 64, 64, argb, 256))
+                .collect::<Vec<_>>()
+        );
     }
 
     /// Technique: a fault injected at a plane's second framebuffer.
@@ -2235,24 +2227,6 @@ mod tests {
             .map(|id| id.value())
             .collect();
         assert_eq!(removed, [101], "removed as the plane lets go");
-    }
-
-    /// Technique: a fault injected after a render node's import. Oracle:
-    /// a framebuffer refused of a buffer imported from a render node gives
-    /// the imported handle back all the same, and the planes up.
-    #[test]
-    fn a_framebuffer_refused_of_an_imported_buffer_gives_its_handle_back() {
-        let (mut kms, script) = screen([true, true]);
-        {
-            let mut script = script.borrow_mut();
-            script.render_node = true;
-            script.no_framebuffer = Some((0, Errno::INVAL));
-        }
-        set(&mut kms);
-        assert_eq!(said(&kms)[0].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name);
-        let script = script.borrow();
-        assert_eq!(script.imported, [501]);
-        assert_eq!(script.closed, [501], "the imported handle given back");
     }
 
     /// The scale of `value` 120ths.

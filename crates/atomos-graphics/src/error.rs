@@ -183,13 +183,6 @@ pub enum Error {
         "LIBGL_ALWAYS_SOFTWARE is set without GBM_ALWAYS_SOFTWARE, which would put EGL and GBM on two drivers"
     )]
     SoftwareForEglOnly,
-    /// The software rasteriser was to draw into a GBM surface on a render
-    /// node: Mesa's `kms_swrast` puts its frames into dumb buffers, which
-    /// only a primary node has, and its swaps fail with `EGL_BAD_ALLOC`.
-    #[error(
-        "the software rasteriser draws into GBM surfaces only on a primary node, and this is a render node"
-    )]
-    SoftwareOnRenderNode,
     /// An object another renderer made was handed to this one: its names
     /// mean nothing in this renderer's context (GR-3).
     #[error("the {what} was made by another renderer")]
@@ -382,7 +375,6 @@ mod tests {
             Error::Surface { code: 0x300b },
             Error::NoFreeBuffer,
             Error::SoftwareForEglOnly,
-            Error::SoftwareOnRenderNode,
             Error::Swap { code: 0x300d },
             Error::Query { code: 0x300d },
             Error::StringQuery {
@@ -420,7 +412,6 @@ mod tests {
                 "the EGL surface on the GBM surface could not be made (EGL error 0x300b)",
                 "the GBM surface has no buffer free to draw into",
                 "LIBGL_ALWAYS_SOFTWARE is set without GBM_ALWAYS_SOFTWARE, which would put EGL and GBM on two drivers",
-                "the software rasteriser draws into GBM surfaces only on a primary node, and this is a render node",
                 "the frame could not be swapped to the front (EGL error 0x300d)",
                 "a surface's attribute could not be asked (EGL error 0x300d)",
                 "the EGL display's string 0x3055 could not be asked (EGL error 0x3001)",
