@@ -1652,8 +1652,10 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "After=atomos-vault-opened.service",
             "ConditionPathExists=/run/atomos-keyring/give",
             "[Service]",
-            // Where it stands (decision 0152), first.
+            // Where it stands (decision 0152), first, and how the kernel
+            // weighs it there (§5 as amended 2026-12-27).
             "Slice=base-agent.slice",
+            "OOMScoreAdjust=-999",
             // Each run before the command, which none resets.
             "ExecStartPre=/usr/lib/atomos/atomos-keyring ready k",
             // The package's command reset first: a drop-in's is otherwise
