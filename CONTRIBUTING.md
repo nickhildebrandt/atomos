@@ -3968,7 +3968,7 @@ what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 beyond the desktop's toolkit), `identifier`, `desktop` (taken by every
 atomos Desktop whatever applications are chosen: its session's services
 and the Settings), `set` (an app's set of applications, `utilities`),
-`carried`, `tested_on_machines`, `profile`, or `host`
+`carried`, `tested_on_machines`, `preview`, `profile`, or `host`
 for a program of the build host (the command line, `command-line`; the
 workspace's tools, `tool`), and beside either the `licence` it is conveyed
 under where that is not its crate's own (§11), and `serves` and `waits`,
@@ -3995,7 +3995,11 @@ each needs, and a program no root reaches yet declares
 `tested_on_machines = true` too, and the effect stage builds it as it would
 ship, after the release's programs and apart from them -- no package carries
 it, and a test takes every program of atomos's through the table, which
-names one built for no test (`atomos_testkit::measured::program`). **A program is carried with every program whose
+names one built for no test (`atomos_testkit::measured::program`). A
+program a release ships that only a test image's preview lays declares
+`preview`, the decision that makes the preview and the roadmap row that
+ends it (`preview = { decision = "0338", until = "M21.27" }`, the
+table's set `preview`): no ordinary image carries it until that row. **A program is carried with every program whose
 interface it asks** (C-SHIPPING-1; §5 shipping, roadmap M22.411): what a program asks
 is read from its code -- every name in atomos's namespace the production
 code of its crate and of every crate it links spells -- and what a
@@ -4008,7 +4012,11 @@ not take serves, naming both: its `needs` takes the server along, or,
 where it does without a service no image carries until a row lays it, its
 `waits` names the server with that roadmap row (`waits = {
 atomos-network-manager = "M21.27" }`), and only while no image carries it and the roadmap holds
-the row not yet built (under 90 %). A name
+the row not yet built (under 90 %). A program only a test image's
+preview carries is such a service to every program an ordinary image
+carries: waited for, never needed, and the lint stage refuses a need of
+it and a preview the Desktop root takes, as it refuses a preview whose
+decision no record holds or whose row is built. A name
 made at run time or handed in from outside, one of another namespace,
 one read through the table of programs, in an attribute, a data file or
 an object path, and the askers of a name a program serves undeclared are
