@@ -30,8 +30,9 @@
 //!   program's licence computed from what it links ([`licences`]), every
 //!   package published or adopted ([`sources`]), every C library Debian's,
 //!   and `tempfile` in no member an image ships ([`development`]);
-//! - **the shipped programs' features** ([`shipped()`]): each program a
-//!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`;
+//! - **the shipped programs' graphs** ([`shipped()`]): each program a
+//!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`
+//!   -- the features none may turn on and the crates none may link;
 //! - **the derived files** ([`derived()`]): each file derived where a
 //!   tree is put together -- what Cargo resolves in each build root, the
 //!   file the cache epochs read ([`crate::features`], §13) -- held to its
@@ -94,7 +95,8 @@ pub enum Job {
     /// ([`graph`]).
     Graph,
     /// Each program a release ships, its graph held by cargo-deny to the
-    /// features none may turn on ([`shipped()`]).
+    /// features none may turn on and the crates none may link
+    /// ([`shipped()`]).
     Shipped,
     /// cargo-deny over the workspace's graph, or the fuzz targets'
     /// ([`deny`]).
@@ -683,7 +685,9 @@ fn debian(tree: &Tree, workspace: &Metadata, said: &mut Said) {
 /// The shipped programs' job, over the repository at `root`: each program
 /// a release ships, its graph as a release builds it -- no development
 /// dependency, the default features, from the lock and offline -- held by
-/// cargo-deny to `ci/deny-shipped.toml`; what it found written to `log`.
+/// cargo-deny to `ci/deny-shipped.toml`, a feature turned on or a crate
+/// linked that it refuses each said once for the program; what it found
+/// written to `log`.
 #[must_use]
 pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
     let mut said = Said::default();
@@ -691,7 +695,7 @@ pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
         Ok(read) => read,
         Err(error) => {
             said.fail(atomos_error::said(&error));
-            return said.outcome(log, "the shipped programs' features");
+            return said.outcome(log, SHIPPED);
         }
     };
     let root = files.path();
@@ -702,7 +706,7 @@ pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
                 "the programs a release ships could not be read: {}",
                 atomos_error::said(&unshipped)
             ));
-            return said.outcome(log, "the shipped programs' features");
+            return said.outcome(log, SHIPPED);
         }
     };
     for (package, manifest) in crate::release::set::packages(&programs) {
@@ -726,19 +730,20 @@ pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
             Ok(answer) => {
                 let errors = String::from_utf8_lossy(&answer.errors);
                 said.noted.extend(errors.lines().map(str::to_owned));
-                if !errors.contains(BANNED) {
-                    // Not a feature refused: the graph could not be read --
-                    // a lock that no longer fits its manifests, which every
-                    // package after this one shares. One finding for it.
+                let refused = Refused::of(&errors);
+                if refused.is_empty() {
+                    // Nothing refused: the graph could not be read -- a lock
+                    // that no longer fits its manifests, which every package
+                    // after this one shares. One finding for it.
                     said.fail(format!(
-                        "cargo deny could not judge {package}'s features: {}",
+                        "cargo deny could not judge {package}'s graph: {}",
                         last_error(&errors).unwrap_or("it said no error")
                     ));
                     break;
                 }
-                said.fail(format!(
-                    "{package}, a program a release ships, turns on a feature {DENY_SHIPPED} refuses (decision 0156): cargo tree -e features -i <crate> -p {package} names what asks for it; atomos-output alone decides whether a terminal is coloured"
-                ));
+                for refused in refused {
+                    said.fail(refused.finding(package));
+                }
             }
             Err(error) => {
                 // cargo-deny could not be started: no package after this
@@ -753,16 +758,69 @@ pub fn shipped(root: &Path, cargo: &Program, log: File) -> Outcome {
     }
     if said.failed.is_empty() {
         said.note(format!(
-            "{} program(s) a release ships, of {} package(s), none with a feature {DENY_SHIPPED} refuses",
+            "{} program(s) a release ships, of {} package(s), none with a feature or a crate {DENY_SHIPPED} refuses",
             programs.len(),
             crate::release::set::packages(&programs).len()
         ));
     }
-    said.outcome(log, "the shipped programs' features")
+    said.outcome(log, SHIPPED)
 }
 
-/// The code cargo-deny gives a feature `[[bans.features]]` refuses.
-const BANNED: &str = "error[feature-banned]";
+/// The shipped programs' job's name.
+const SHIPPED: &str = "the shipped programs' graphs";
+
+/// What `ci/deny-shipped.toml` refuses in a shipped program's graph, by
+/// the code cargo-deny gives it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Refused {
+    /// A feature `[[bans.features]]` refuses: clap's colour (decision 0156).
+    Feature,
+    /// A crate `[bans]`'s `deny` refuses but beneath its wrappers, by its
+    /// name as cargo-deny says it; `None` where it says none.
+    Crate(Option<String>),
+}
+
+impl Refused {
+    /// The code of cargo-deny's diagnostic of a refused feature.
+    const FEATURE: &str = "error[feature-banned]";
+    /// The code of cargo-deny's diagnostic of a refused crate, the crate's
+    /// name and version following as `crate '<name> = <version>'`.
+    const CRATE: &str = "error[banned]";
+
+    /// What `errors`, cargo-deny's diagnostics, refuse: the feature once,
+    /// each crate once by its name, in that order.
+    fn of(errors: &str) -> BTreeSet<Self> {
+        let mut refused = BTreeSet::new();
+        for line in errors.lines() {
+            if line.contains(Self::FEATURE) {
+                refused.insert(Self::Feature);
+            } else if let Some((_, said)) = line.split_once(Self::CRATE) {
+                let name = said
+                    .split_once("crate '")
+                    .and_then(|(_, named)| named.split_once([' ', '\'']))
+                    .map(|(name, _)| name.to_owned())
+                    .filter(|name| !name.is_empty());
+                refused.insert(Self::Crate(name));
+            }
+        }
+        refused
+    }
+
+    /// The finding of `package`, a shipped program cargo-deny refused so.
+    fn finding(&self, package: &str) -> String {
+        match self {
+            Self::Feature => format!(
+                "{package}, a program a release ships, turns on a feature {DENY_SHIPPED} refuses (decision 0156): cargo tree -e features -i <crate> -p {package} names what asks for it; atomos-output alone decides whether a terminal is coloured"
+            ),
+            Self::Crate(name) => {
+                let name = name.as_deref().unwrap_or("<crate>");
+                format!(
+                    "{package}, a program a release ships, has {name} in its graph as a release builds it, build scripts' dependencies too, and {DENY_SHIPPED} refuses it there (its entry says why): cargo tree -e no-dev -i {name} -p {package} names what brings it in"
+                )
+            }
+        }
+    }
+}
 
 /// The last line of `errors` that says an error: what a tool that stopped
 /// said of why.
