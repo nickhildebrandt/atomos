@@ -27,10 +27,10 @@ pub static EXITS: &[&Exit] = &[&DONE, &FAILED, &PARTLY, &USAGE, &AGAIN];
 pub static HOST: Flag = Flag::long("host", "the machine under test, as SSH names it: USER@HOST")
     .takes(Argument::new("DESTINATION", Kind::Text).read_as::<Destination>());
 
-/// `--harness`: the harness's program, built on a build machine.
+/// `--harness`: the harness's program, built on a build host.
 pub static HARNESS: Flag = Flag::long(
     "harness",
-    "the harness's program, built on a build machine, copied to the machine",
+    "the harness's program, built on a build host, copied to the machine",
 )
 .takes(Argument::new("FILE", Kind::Path));
 

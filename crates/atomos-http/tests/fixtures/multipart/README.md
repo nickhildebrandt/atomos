@@ -4,7 +4,7 @@ The reference the differential tests of `atomos_http::multipart`
 (`tests/readers.rs`) and of `atomos_uri::form` (`atomos-uri`'s
 `tests/form.rs`) are held to (roadmap M5.223, REQ-FORMAT-271 to -277): what
 the readers of the frameworks behind a web guard read of each body of a
-corpus. No reader is installed on a build machine or called by a test: the
+corpus. No reader is installed on a build host or called by a test: the
 readings were recorded once, on 2026-12-28, in a throwaway Debian 13 guest,
 and the tests read them from these tables.
 
