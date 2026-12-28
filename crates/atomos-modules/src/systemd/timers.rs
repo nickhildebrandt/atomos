@@ -77,6 +77,65 @@ const TIMERS: &str = Stage::Timers.target();
 /// ([`Timer::service`]); what [`super::install`] refuses of the service;
 /// [`Error::Tree`], naming the unit.
 pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result<(), Error> {
+    timed_alone(timer)?;
+    let service = timer.service;
+    match timer.first {
+        First::AtItsDate => super::install(rootfs, module, service)?,
+        First::WithTheTimers(because) => super::install(
+            rootfs,
+            module,
+            &Service {
+                activation: Activation {
+                    at_boot: Some(AtBoot {
+                        stage: Stage::Timers,
+                        because,
+                    }),
+                    with: Vec::new(),
+                },
+                ..service.clone()
+            },
+        )?,
+    }
+    let name = format!("{}.timer", service.program.name);
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{name}"),
+            contents: format!(
+                "[Unit]\n\
+                 Description={}\n\
+                 \n\
+                 [Timer]\n\
+                 OnCalendar={}\n\
+                 RandomizedDelaySec={}\n\
+                 Persistent=yes\n\
+                 Unit={}.service\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy={TIMERS}\n",
+                timer.description, timer.calendar, timer.spread, service.program.name
+            ),
+            because: format!("when {} runs", service.program.name),
+        },
+    )?;
+    super::enable_own(
+        rootfs,
+        module,
+        (
+            &format!("{DIRECTORY}/{TIMERS}.wants/{name}"),
+            &format!("../{name}"),
+        ),
+        format!("enabling {name}"),
+    )
+}
+
+/// Whether `timer`'s service is one its timer alone starts: each part one
+/// line, a run that ends by itself, and nothing that waits for it.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`], as [`timer`] says.
+fn timed_alone(timer: &Timer<'_>) -> Result<(), Error> {
     let service = timer.service;
     if let Some(part) = [
         service.program.name.as_str(),
@@ -136,54 +195,7 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
             ),
         });
     }
-    match timer.first {
-        First::AtItsDate => super::install(rootfs, module, service)?,
-        First::WithTheTimers(because) => super::install(
-            rootfs,
-            module,
-            &Service {
-                activation: Activation {
-                    at_boot: Some(AtBoot {
-                        stage: Stage::Timers,
-                        because,
-                    }),
-                    with: Vec::new(),
-                },
-                ..service.clone()
-            },
-        )?,
-    }
-    let name = format!("{}.timer", service.program.name);
-    super::write_unit(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{name}"),
-            contents: format!(
-                "[Unit]\n\
-                 Description={}\n\
-                 \n\
-                 [Timer]\n\
-                 OnCalendar={}\n\
-                 RandomizedDelaySec={}\n\
-                 Persistent=yes\n\
-                 Unit={}.service\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy={TIMERS}\n",
-                timer.description, timer.calendar, timer.spread, service.program.name
-            ),
-            because: format!("when {} runs", service.program.name),
-        },
-    )?;
-    super::enable_own(
-        rootfs,
-        module,
-        (
-            &format!("{DIRECTORY}/{TIMERS}.wants/{name}"),
-            &format!("../{name}"),
-        ),
-        format!("enabling {name}"),
-    )
+    Ok(())
 }
 
 /// A path unit: a service started for as long as a request of another's

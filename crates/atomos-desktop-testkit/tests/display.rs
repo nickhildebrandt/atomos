@@ -272,7 +272,10 @@ fn journalled() {
     assert_eq!(identified.text, "said by a worker");
     assert_eq!(identified.line, said_at);
     let recorded = journal::recorded();
-    assert_eq!(recorded.said(), ["-", "entries-left-out"]);
+    assert_eq!(
+        recorded.said(),
+        ["app-resources-not-registered", "entries-left-out"]
+    );
     assert_eq!(recorded.entries, [failure, identified]);
 }
 

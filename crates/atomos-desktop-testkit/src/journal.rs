@@ -310,12 +310,14 @@ mod tests {
         (failure, identified)
     }
 
-    /// This file's place, for an entry of no message: what an entry the
-    /// process says through no catalogue's message carries.
+    /// This file's place at the line that calls this, for an entry of no
+    /// message: what an entry the process says through no catalogue's
+    /// message carries.
+    #[track_caller]
     fn here() -> LibraryPlace<'static> {
         LibraryPlace {
             file: Some(file!()),
-            line: Some(line!()),
+            line: Some(std::panic::Location::caller().line()),
             function: None,
         }
     }
