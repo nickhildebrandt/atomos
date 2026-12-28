@@ -23,10 +23,16 @@
 //!   [`Query`]s each of one named data source, never of a variable or the
 //!   default;
 //! - beside a panel's queries, where its producer may send nothing, a
-//!   **companion** that turns absence into the state "not assessable",
-//!   with its producer named, so that a panel whose source died says so
-//!   and is never hidden (grafana-dashboards §4.3).
+//!   **companion** that turns absence into the verdict unknown, said by
+//!   its word with its producer named, so that a panel whose source died
+//!   says so and is never hidden (grafana-dashboards §4.3);
+//! - a panel of **verdicts** shows each by its step's word in its
+//!   colour, mapped from the scale's one table
+//!   (`atomos_catalogue::status::Verdict::presentation`), every step, so that the
+//!   dashboard says a verdict as `atomos status` does and never as a bare
+//!   number.
 
+use atomos_catalogue::status::{Colour, Verdict};
 use atomos_json::{Map, Value, json};
 
 use crate::provisioning::Plugin;
@@ -129,7 +135,7 @@ impl LogsQuery {
     }
 }
 
-/// What turns a panel's absent data into "not assessable".
+/// What turns a panel's absent data into the verdict unknown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Companion {
     /// A query of the panel's source that is 1 while the panel's data is
@@ -148,13 +154,25 @@ pub struct Panel {
     pub description: String,
     /// How it shows it.
     pub visualisation: Visualisation,
-    /// Its values' unit, as Grafana names units (`bytes`, `percentunit`).
-    pub unit: Option<&'static str>,
+    /// What its numbers are.
+    pub values: Values,
     /// Its queries.
     pub queries: Vec<Query>,
-    /// What turns its absent data into "not assessable", where its
+    /// What turns its absent data into the verdict unknown, where its
     /// producer may send nothing.
     pub companion: Option<Companion>,
+}
+
+/// What a panel's numbers are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Values {
+    /// Measurements, in their unit as Grafana names units (`bytes`,
+    /// `percentunit`) where they have one.
+    Measured(Option<&'static str>),
+    /// Verdicts, by their states 0 to 4 (`Verdict::state`): each shown as
+    /// its step's word in its colour, by a value mapping of every step
+    /// from the scale's one table.
+    Verdicts,
 }
 
 /// One row of panels, titled.
@@ -342,6 +360,44 @@ fn panel_query(query: &Query, reference: &str, hidden: bool) -> Value {
     })
 }
 
+/// The value mapping of a panel of verdicts: each step's state shown as its
+/// word, in English as Grafana is (Q-475), in its colour -- the word, as on
+/// every panel and row; a heading is a page's headline alone (the
+/// coordinator, 2026-12-27 21:05).
+fn verdicts() -> Value {
+    let options: Map<String, Value> = Verdict::ALL
+        .into_iter()
+        .enumerate()
+        .map(|(index, verdict)| {
+            let row = verdict.presentation();
+            (
+                verdict.state().to_string(),
+                json!({
+                    "text": row.word.english(None),
+                    "color": colour(row.colour),
+                    "index": index,
+                }),
+            )
+        })
+        .collect();
+    json!({ "type": "value", "options": options })
+}
+
+/// The colour Grafana draws a verdict's colour in: a hue of its palette,
+/// which follows the theme -- amber its orange, whose text a light theme
+/// still reads, where its yellow fades -- and grey, of which the palette has
+/// no hue (its hues are red, orange, yellow, green, blue and purple), as
+/// CSS's grey, `#808080`, which Grafana takes as a colour of its own.
+fn colour(colour: Colour) -> &'static str {
+    match colour {
+        Colour::Green => "green",
+        Colour::Blue => "blue",
+        Colour::Amber => "orange",
+        Colour::Grey => "#808080",
+        Colour::Red => "red",
+    }
+}
+
 /// The element of panel number `id`.
 fn element(id: usize, panel: &Panel) -> Value {
     let mut queries: Vec<Value> = panel
@@ -353,18 +409,19 @@ fn element(id: usize, panel: &Panel) -> Value {
     let mut overrides = Vec::new();
     if let Some(companion) = &panel.companion {
         queries.push(panel_query(&companion.query, COMPANION, false));
+        let unknown = Verdict::Unknown.word();
         overrides.push(json!({
             "matcher": { "id": "byFrameRefID", "options": COMPANION },
             "properties": [
-                { "id": "displayName", "value": "not assessable" },
+                { "id": "displayName", "value": unknown },
                 {
                     "id": "mappings",
                     "value": [{
                         "type": "value",
                         "options": {
                             "1": {
-                                "text": format!("not assessable: {} sends nothing", companion.producer),
-                                "color": "orange",
+                                "text": format!("{unknown}: {} sends nothing", companion.producer),
+                                "color": colour(Verdict::Unknown.presentation().colour),
                                 "index": 0,
                             },
                         },
@@ -373,10 +430,11 @@ fn element(id: usize, panel: &Panel) -> Value {
             ],
         }));
     }
-    let mut defaults = json!({});
-    if let (Some(unit), Value::Object(members)) = (panel.unit, &mut defaults) {
-        members.insert("unit".to_owned(), unit.into());
-    }
+    let defaults = match panel.values {
+        Values::Measured(Some(unit)) => json!({ "unit": unit }),
+        Values::Measured(None) => json!({}),
+        Values::Verdicts => json!({ "mappings": [verdicts()] }),
+    };
     json!({
         "kind": "Panel",
         "spec": {
@@ -413,8 +471,10 @@ fn reference(index: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_catalogue::status::Verdict;
+
     use super::{
-        API_VERSION, COMPANION, Companion, Dashboard, Link, Panel, Query, Row, Source,
+        API_VERSION, COMPANION, Companion, Dashboard, Link, Panel, Query, Row, Source, Values,
         Visualisation, reference,
     };
     use crate::provisioning::Plugin;
@@ -438,7 +498,7 @@ mod tests {
             title: visualisation.word().to_owned(),
             description: "what it shows".to_owned(),
             visualisation,
-            unit: Some("bytes"),
+            values: Values::Measured(Some("bytes")),
             queries: vec![query.clone()],
             companion: companion.then(|| Companion {
                 query: Query {
@@ -599,7 +659,8 @@ mod tests {
 
     /// Verifies: REQ-APPOBS-2. Technique: partition. Oracle: specification.
     /// A panel with a companion and one without. Grafana-dashboards §4.3: a companion query beside
-    /// the panel's, its value 1 shown as "not assessable" with its producer named.
+    /// the panel's, its value 1 shown as the verdict unknown, by its word and colour, with its
+    /// producer named.
     #[test]
     fn a_companion_says_its_producer_where_the_panel_s_data_is_absent() {
         let resource = dashboard().resource();
@@ -612,10 +673,10 @@ mod tests {
         assert_eq!(queries[1]["spec"]["refId"], COMPANION);
         let override_ = &with["vizConfig"]["spec"]["fieldConfig"]["overrides"][0];
         assert_eq!(override_["matcher"]["options"], COMPANION);
-        assert_eq!(
-            override_["properties"][1]["value"][0]["options"]["1"]["text"],
-            "not assessable: the collector sends nothing"
-        );
+        assert_eq!(override_["properties"][0]["value"], "unknown");
+        let shown = &override_["properties"][1]["value"][0]["options"]["1"];
+        assert_eq!(shown["text"], "unknown: the collector sends nothing");
+        assert_eq!(shown["color"], "#808080");
         let without = &resource["spec"]["elements"]["panel-2"]["spec"];
         assert_eq!(
             without["data"]["spec"]["queries"].as_array().map(Vec::len),
@@ -629,6 +690,69 @@ mod tests {
             without["data"]["spec"]["queries"][0]["spec"]["query"]["spec"]["legendFormat"],
             "{{instance}}"
         );
+    }
+
+    /// Verifies: REQ-STATUS-22. Technique: exhaustive. Oracle: the scale's one table
+    /// (`Verdict::presentation`) and Grafana's value mapping (`ValueMapping`, `type: value`).
+    ///
+    /// A panel of verdicts maps every step's state, and nothing else, to its word in
+    /// English and its colour, in the scale's order; it names no unit, and a measurement
+    /// without a unit names neither.
+    #[test]
+    fn a_panel_of_verdicts_says_each_step_by_its_row_of_the_one_table() {
+        let mut verdicts = panel(Visualisation::Stat, false);
+        verdicts.values = Values::Verdicts;
+        let mut unitless = panel(Visualisation::Table, false);
+        unitless.values = Values::Measured(None);
+        let mut board = dashboard();
+        board.rows[0].panels[0] = verdicts;
+        board.rows[0].panels[2] = unitless;
+        let resource = board.resource();
+        assert_eq!(
+            resource["spec"]["elements"]["panel-3"]["spec"]["vizConfig"]["spec"]["fieldConfig"]["defaults"],
+            atomos_json::json!({})
+        );
+        let defaults = &resource["spec"]["elements"]["panel-1"]["spec"]["vizConfig"]["spec"]["fieldConfig"]
+            ["defaults"];
+        assert_eq!(defaults["unit"], atomos_json::Value::Null);
+        let mappings = defaults["mappings"].as_array().cloned().unwrap_or_default();
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings[0]["type"], "value");
+        let options = mappings[0]["options"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        assert_eq!(
+            options.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["0", "1", "2", "3", "4"]
+        );
+        let shown: Vec<(&str, &str, u64)> = Verdict::ALL
+            .iter()
+            .map(|verdict| {
+                let option = &options[&verdict.state().to_string()];
+                (
+                    option["text"].as_str().unwrap_or_default(),
+                    option["color"].as_str().unwrap_or_default(),
+                    option["index"].as_u64().unwrap_or(u64::MAX),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("fine", "green", 0),
+                ("notice", "blue", 1),
+                ("warning", "orange", 2),
+                ("unknown", "#808080", 3),
+                ("fault", "red", 4)
+            ]
+        );
+        for verdict in Verdict::ALL {
+            assert_eq!(
+                options[&verdict.state().to_string()]["text"],
+                verdict.word()
+            );
+        }
     }
 
     /// Verifies: REQ-APPOBS-1. Technique: boundary. Oracle: specification.

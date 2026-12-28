@@ -94,7 +94,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-xml` | the one XML reader, by which the repository's rules read the XML files they hold, the settings' and the search's | `atomos-text-location`; `quick-xml`, `thiserror` |
 | `atomos-compositor-interface` | the compositor's frame records ([decision 0225](0225-the-fluidity-harness.md)), which the fluidity harness reads | `atomos-json`; `serde`, `thiserror` |
 | `atomos-text-location` | where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1) | `serde_core` |
-| `atomos-catalogue` | the shape of the catalogue of findings and the one severity ([decision 0154](0154-one-taxonomy-of-findings.md)), which `atomos-output` says every finding as an entry of | nothing |
+| `atomos-catalogue` | the shape of the catalogue of findings and the one severity ([decision 0154](0154-one-taxonomy-of-findings.md)), which `atomos-output` says every finding as an entry of | `atomos-gettext` |
+| `atomos-gettext` | the one message type (CONTRIBUTING §5d rule 28) and GNU gettext's catalogues, by which the driver names a verdict's word, heading and count | `thiserror` |
 | `atomos-terminal-text` | text as a terminal shows it, escaped so that what others wrote cannot drive it, by which `atomos-output` writes | nothing |
 | `atomos-namespace` | the one namespace every name atomos coins is in (decision 0319), whose names the table of programs is spelled with | nothing |
 | `atomos-openapi` | the one reader of an API's OpenAPI document, by which the API Standard's lint reads every document of the workspace (Q-355) | `atomos-ecmascript-pattern`, `atomos-error`, `atomos-json`; `serde`, `thiserror` |

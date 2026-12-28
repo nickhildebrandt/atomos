@@ -107,6 +107,12 @@
   not: [suppression, waiver]
   code: acknowledge
 
+- term: verdict
+  definition: How a subject of a machine's status stands, judged on one scale -- fine, notice, warning, unknown or fault, the worst of several the greatest -- said in the same words wherever atomos says it.
+
+- term: severity
+  definition: How much one finding puts at stake, low, medium, high or critical, as CVSS names its steps, said labelled beside a verdict and never as one.
+
 - term: lock list
   definition: The file `atomos.project.lock`, which pins every Debian package the project's images install, with its version and checksum.
   also: [lockfile]
