@@ -12,6 +12,7 @@ ConditionPathExists=/run/atomos-setup/installed
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 Restart=no
 DynamicUser=yes
 
@@ -58,6 +59,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 StandardOutput=journal+console
 ExecStart=/usr/lib/atomos/atomos-setup
