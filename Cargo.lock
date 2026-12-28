@@ -3693,6 +3693,7 @@ name = "atomos-rollout"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-testkit",
  "atomos-update-interface",
  "hex",
