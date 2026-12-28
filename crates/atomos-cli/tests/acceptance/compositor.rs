@@ -21,9 +21,9 @@ use atomos_journal::entry::FieldName;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::FIELDS;
+use atomos_json::Value;
 use atomos_testkit::qemu::{Machine, plain};
 use serde::Deserialize;
-use serde_json::Value;
 
 use super::login::logged_in_as;
 
@@ -214,7 +214,7 @@ pub(crate) fn written_entries(written: &str) -> Vec<CompositorEntry> {
     written
         .lines()
         .filter(|line| line.starts_with('{'))
-        .filter_map(|line| serde_json::from_str::<CompositorEntry>(line).ok())
+        .filter_map(|line| atomos_json::from_str::<CompositorEntry>(line).ok())
         .map(CompositorEntry::identified)
         .collect()
 }

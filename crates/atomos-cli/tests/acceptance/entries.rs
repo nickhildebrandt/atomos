@@ -16,8 +16,8 @@ use std::collections::BTreeMap;
 
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
+use atomos_json::Value;
 use serde::Deserialize;
-use serde_json::Value;
 
 /// The fields an entry's message is found by.
 const IDENTITY: &str = "MESSAGE,MESSAGE_ID,SYSLOG_IDENTIFIER";
@@ -57,7 +57,7 @@ impl Said {
         if !line.starts_with('{') {
             return None;
         }
-        serde_json::from_str(line).ok()
+        atomos_json::from_str(line).ok()
     }
 
     /// What `atomos_journal::identity` reads it by.

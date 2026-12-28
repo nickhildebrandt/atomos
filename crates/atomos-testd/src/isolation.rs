@@ -177,7 +177,7 @@ fn leaks_said(invocation: &str, network: &str) -> Result<Vec<String>, String> {
     .lines()
     .filter(|line| !line.trim().is_empty())
     .map(|line| {
-        serde_json::from_str::<serde_json::Value>(line).map_err(|error| {
+        atomos_json::from_str::<atomos_json::Value>(line).map_err(|error| {
             format!(
                 "journalctl wrote no JSON: {}: {}",
                 atomos_error::said(&error),
@@ -191,8 +191,8 @@ fn leaks_said(invocation: &str, network: &str) -> Result<Vec<String>, String> {
 
 /// The text of `entry`, a line of `journalctl --output=json`, where it is
 /// an instance of `isolation-leak` ([`atomos_journal::identity`]).
-fn leak(entry: &serde_json::Value) -> Option<String> {
-    let field = |name: &str| entry.get(name).and_then(serde_json::Value::as_str);
+fn leak(entry: &atomos_json::Value) -> Option<String> {
+    let field = |name: &str| entry.get(name).and_then(atomos_json::Value::as_str);
     let found = identity::identity(&Read {
         id: field("MESSAGE_ID"),
         identifier: field("SYSLOG_IDENTIFIER"),
@@ -349,7 +349,7 @@ mod tests {
     fn a_leak_is_found_by_its_field_or_by_the_observer_s_text() {
         let id = ISOLATION_LEAK.id();
         let entry =
-            |fields: &str| -> serde_json::Value { serde_json::from_str(fields).expect("JSON") };
+            |fields: &str| -> atomos_json::Value { atomos_json::from_str(fields).expect("JSON") };
         assert_eq!(
             leak(&entry(&format!(
                 r#"{{"MESSAGE":"lan: 02:00:5e:00:53:4a reaches it","MESSAGE_ID":"{id}","SYSLOG_IDENTIFIER":"atomos-node"}}"#
