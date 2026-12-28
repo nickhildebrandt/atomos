@@ -146,6 +146,13 @@ pub const K3S_PROGRAM: &str = "/usr/bin/k3s";
 /// k3s's configuration, which the image ships.
 pub const K3S_SETTINGS: &str = "/etc/rancher/k3s/config.yaml";
 
+/// Where k3s writes the administrator's kubeconfig at every start
+/// (`write-kubeconfig`), which every `k3s kubectl` of the module's and the
+/// claims' names (`--kubeconfig`): in k3s's own directory under `/run`,
+/// never k3s's default in `/etc/rancher/k3s`, the image's, where k3s makes
+/// only a link to it (STD-STRUCT-27, decision 0094).
+pub const K3S_KUBECONFIG: &str = "/run/k3s/k3s.yaml";
+
 /// k3s's unit.
 pub const K3S_UNIT: &str = "k3s.service";
 
