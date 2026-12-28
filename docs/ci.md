@@ -24,6 +24,7 @@ cargo xtask ci --bound --tier feature  # the seconds its jobs' deadlines add up 
 cargo xtask ci --list            # the stages and the tiers that run each
 cargo xtask ci --part 1/2 effect # part 1 of 2 of the effect stage, on one machine
 cargo xtask parts verdict <run> <run>  # the one exit code over every part's run
+cargo xtask ci land-verdict <tree> <onto> <run>...  # whether the runs prove the tree for the landing's tier
 cargo xtask judge --replay <history> <tier>   # the judge of times over a history
 cargo xtask coverage <exports> <host|machines>  # a coverage run's exports judged against the lists
 cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
@@ -54,10 +55,17 @@ cargo xtask restructure compare <before> <after> [V5] [V6] [V11]  # two checkout
 cargo xtask restructure carry <branch> --onto <move>  # a branch begun before the move carried over it
 ```
 
-`--strict` makes a skipped stage a failure. The exit code says the outcome:
-0 everything passed, 2 something was skipped, 1 a stage failed or the
-machine lacks a tool, 3 a usage error, `128 + n` the run ended by signal
-`n`.
+`--strict` makes a skipped stage a failure. The exit code says the outcome,
+each code one meaning ([decision 0424](decisions/0424-how-a-change-lands.md)
+point 4): 0 everything ran and passed, 2 every job ran and every failure
+was classified by its run (a test in quarantine failing sometimes), 4
+something was skipped -- whatever else the run holds, a skip outranks a
+classified failure --, 1 a stage failed or the machine lacks a tool, 3 a
+usage error, `128 + n` the run ended by signal `n`. A stage of the shell
+script, and a job of the driver's own run as `cargo xtask job <id>`, still
+tell the driver their skips by their own exit 2 and the file
+`ATOMOS_CI_SKIPS`, between the driver and the job alone: no run of the
+driver exits 2 for a skip.
 
 ## From a request to a run
 
@@ -374,12 +382,13 @@ admits: no test of a security property (`quarantine::admit`, decision
 whose every failure is such a test, whose stage found nothing but failed
 tests, as many as it counted, and none of whose programs ran past its
 deadline comes out **quarantined**, counted apart from a skip, and the run
-exits 2, never 0 (1 with `--strict`). A test in quarantine that passed is
+exits 2, never 0 (1 with `--strict`; 4 where a check was also skipped). A test in quarantine that passed is
 run as often all the same, and its every outcome counted: failing in its
 repetitions, it leaves a job whose stage found nothing quarantined too, never
 passed; a job that failed with nothing found stays failed; a job that
-passed but for an allowed skip comes out quarantined, each skip said beside
-its test. `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]`
+passed but for an allowed skip comes out quarantined, each skip kept a
+skip beside its test -- the job's events name its classified tests
+(`classified`) and its skips (`skips`) apart, and the run exits 4. `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]`
 runs a test of a run's record again as its stage ran it -- its program
 whole, its sibling tests beside it, as cargo started it in that run, under
 the run's mask -- and reads the test's own result line; 300 passes in a
@@ -408,8 +417,73 @@ and the variants the release tier boots at once.
 
 CONTRIBUTING §10 ("What stops a landing") is the rule, by the owner's
 decisions of 2026-12-25 ([decision
-0358](decisions/0358-what-stops-a-landing.md)); this is how the driver
-holds it.
+0358](decisions/0358-what-stops-a-landing.md)), amended by [decision
+0424](decisions/0424-how-a-change-lands.md) on 2026-12-28; this is how
+the driver holds it.
+
+**One verdict, on the exact tree** (decision 0424 point 1). Every run of
+the driver opens its `events.jsonl` with what it is, closes it with its
+tree read again once every job has ended, and ends it with the status it
+exited with:
+
+```text
+{"event":"opened","tree":"<git's name>","tier":"feature","whole":true,
+ "revision":"<commit>[-dirty]","machine":{"cores":64,"memory":...,"key":"<host>"},
+ "strict":false,"jobs":["commit/messages", ...],"planned":["commit/messages", ...]}
+... {"event":"started"|"ended",...} ...    an end names its "skips" and its "classified" tests
+{"event":"closed","tree":"<git's name>"}    or {"event":"closed","why":"..."}
+{"event":"exited","status":0}               the run's own exit code, last
+```
+
+The tree is what `git add --all` and `git write-tree` would name of the
+working directory (`ATOMOS_CI_TREE`): of a clean checkout of a commit `c`,
+what `git rev-parse c^{tree}` says. `"planned"` is the jobs the run's tier
+plans for a whole run on its machine, as the run's own driver plans them.
+A part's run adds `"part"` and `"of"`; a run whose stage was handed
+arguments adds `"arguments"`, and one handed inputs (`--list` names them)
+adds `"inputs"`, each with its value. `"base"` is the commit, in full,
+its checks judged the change against (`ATOMOS_AFFECTED_BASE`, or where
+the branch parted from develop, or the last commit's change). The status weighs in what no job's
+end says: a run's times, a second run of a slow stage (whose own events
+lie in `again/`), a case its property tests kept that could not be read, a
+skip where it is strict, and a signal.
+`cargo xtask ci land-verdict <tree> <onto> <run>...`, asked in the
+repository whose history holds `<onto>` -- the commit, in full, the tree
+lands onto, develop's -- reads the runs' evidence --
+a run's directory, or the directory `vm-gate.sh` brings a gate's evidence
+home to, which holds one run -- and judges (`atomos_ci::landing`):
+
+- every run opened, closed on the tree it opened on, exited 0, 2 or 4,
+  and ended every job it planned; each run is named once;
+- every run ran `<tree>`, in the feature tier; stages named without
+  `--tier` are the commit tier's, and a whole run's jobs are the tier's
+  plan on its machine;
+- no run was narrowed: no stage handed arguments (`commit <range>`), no
+  input that can make a check do less than its tier's run
+  (`atomos_ci::landing::NARROWING`: the flakes stage's programs, rounds and
+  rows, the property tests' cases and the fuzz seconds; the mutation
+  stage has no such input);
+- the jobs the runs of `<tree>` in the tier ended, put together, cover
+  the feature tier's own plan (`plan::plan`, what `--plan --tier feature`
+  says) on every machine they name, as the runs record it -- the plan of
+  the tree's own driver, never of whatever build judges, and never a list
+  written by hand: parts are `--tier feature <stages>`; runs on one
+  machine that record two plans are a red;
+- every run judged its change against `<onto>` or a commit before it,
+  never against one the landing brings: a checkout without develop judges
+  only its last commit, and the commits before it would land unjudged;
+- runs that are parts of a stage are one division of it, each part once;
+- a job two runs ended -- in the same part, where they ran parts -- is
+  accepted by both or by neither: passed, or failed by classified failures
+  alone, is accepted, as either lands; a listed chance red in one run
+  beside a pass in another is no disagreement;
+- each job passed, or failed by failures its run classified alone, each
+  named; a skip is a check that did not run, and a red.
+
+It exits 0 where the runs prove the tree, 2 where they prove it with every
+failure classified, each named, and 1 where they do not, each red named --
+what is missing among them; 3 is a usage error. A landing moves develop on
+0 or 2 alone (the coordinator's LP-1 and LP-2 of 2026-12-27).
 
 ```text
   stage 2, a landing                     after it, on develop
@@ -419,10 +493,15 @@ holds it.
   each covered or granted                job `coverage` every 24 hours)
           |                                       |
   times: twice the level in a            a loss: named by its file, an
-  second run of the same tree            owner, mended within a day
+  second run of the same tree,           owner, mended within a day
+  said (a red by function where
+  the change alone brings it, 0424)
           |
   reds: a listed test, proven on
   the base, run again, named: exit 2
+          |
+  the landing's verdict over the
+  runs of the tree: 0 or 2 lands
 ```
 
 **Coverage** (`atomos_ci::coverage`, `cargo xtask coverage`, which the
@@ -462,7 +541,12 @@ where it is also more than its margin above it, three of its runs'
 spreads in seconds, at least three tenths and at most a second, since
 a time kept in tenths and a job's start make twice a few tenths no
 slowness (decision 0358, amended 2026-12-25); again on the same tree,
-`slow-again`, a failure -- judged before three runs that agree move the
+`slow-again`, ~~a failure~~ *(amended 2026-12-28, D-20261226-1633 and
+decision 0424 point 4: a slowness stops no landing by itself; a red by
+time alone lands with a `time` row only where develop's own record shows
+the test slow too, 01-redcourse; until it lands, `slow-again` still fails
+the run, and the run's exit fails the landing's verdict with it)* --
+judged before three runs that agree move the
 level, so that a slowness seen twice is never taken for the test's own.
 The second run is the gate's own: a stage that compiles nothing, `slow` in
 a run whose jobs all passed, is run again at once on the same tree -- its
@@ -471,7 +555,11 @@ and an acceptance test so by `acceptance_again` of `ci/legacy.sh`, each
 judged with its first run kept before it, both times said.
 
 **Chance reds** (`ci/quarantine.tsv`, the verdict above): the one list a
-gate honours; a red not on it, or on a row past its last day, fails.
+gate honours, and the landing through its verdict -- a run whose every
+failure its run classified exits 2 and lands; a red not on it fails, and a
+row past its last day holds the landings that change its test program's
+own crate (amended 2026-12-28, decision 0424 point 5, 01-redcourse; until
+it lands, a row past its last day fails every run, as before).
 
 **A red of the base told from a red of the change** (`verdict::base`,
 roadmap M0.435). A test `broken` or `flaky` by its repetitions is run again
@@ -633,15 +721,14 @@ is in exactly one part by construction, and the driver checks that before a
 part runs any test; a stale time makes the parts unequal and never leaves a
 test out.
 
-**The evidence.** A part's run opens its `events.jsonl` with what it is --
-its part, the revision `ci/revision.py` states, the name Git gives the index
-it gates (its `ls-files --stage` entries, hashed and written nowhere),
-whether its working tree is that index, its tier, whether it is strict and
-its jobs -- and writes the whole division of each target into it before its
-job's end, with the tests the part ran of each to their end (`cargo xtask
-parts ran`), and each job's end with what it skipped. Once every job ended,
-it closes its events with its tree read again: the index Git names then and
-whether the working tree is still that index. A whole run is never a part: the driver empties `ATOMOS_CI_PART` for every run it starts without
+**The evidence.** A part's run opens its `events.jsonl` as every run does
+(above, "What stops a landing") -- the name Git gives the tree it gates,
+its tier, its part and their count, the revision `ci/revision.py` states,
+its machine, whether it is strict and its jobs -- and writes the whole
+division of each target into it before its job's end, with the tests the
+part ran of each to their end (`cargo xtask parts ran`), and each job's end
+with what it skipped and which tests it classified. Once every job ended,
+it closes its events with its tree read again. A whole run is never a part: the driver empties `ATOMOS_CI_PART` for every run it starts without
 `--part`. `vm-gate.sh` brings `events.jsonl` home after every run, green or
 red.
 
@@ -650,11 +737,13 @@ that would land, reads every part's events -- a run's directory, or the
 directory `vm-gate.sh` brings a gate's evidence home to, which holds one run
 -- and gives one exit code, as one run of the whole stage would: 0 when every
 part of one division of the checkout's tree ran and every job of each
-passed, 2 when each passed and something was skipped (each skip said), 1
-otherwise. A part missing, run twice or outside the count, runs of two
-revisions, indexes, tiers, counts or strictness, an index other than the
-checkout's, a working tree that was not its index, an index staged anew
-beneath a run (its close names another than its opening), divisions that
+passed, 2 when each passed but for failures its run classified (each
+named), 4 when something was skipped (each skip said), 1 otherwise. A part
+missing, run twice or outside the count, runs of two trees, revisions,
+tiers, counts or strictness, a tree other than the checkout's (the name
+Git gives its working directory), a tree changed beneath a run (its close
+names another than its opening), a run that never opened, a run that
+exited other than 0, 2 or 4 or never said its status, divisions that
 differ or name another part than their run's, a part that ran other tests
 than its share or did not say which it ran, a run cut short or never
 closed, a job that failed or overran, and a skip in a strict run are each a
@@ -1342,7 +1431,8 @@ store and every module enabled once are not in it yet (roadmap M0.323).
 **The exit status** is the CI's: 0 every scenario compared and none slower;
 1 a scenario slower twice, or the candidate failed -- its example missing,
 its seed or a run failed, a place of the cache missing, a timeline that does
-not read; 2 none slower and a scenario not compared; 3 a usage error. What
+not read; 4 none slower and a scenario not compared, as a run with a skip
+([decision 0424](decisions/0424-how-a-change-lands.md)); 3 a usage error. What
 could not be compared fails no candidate, and is no pass either: each such
 scenario is written to `left-out.tsv` with its cause, one of a fixed set,
 and the stage says each as a skip -- a skip no row of `ci/skips-allowed.tsv`

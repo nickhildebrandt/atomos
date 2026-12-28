@@ -19,19 +19,23 @@
 //! runs any ([`checked`]).
 //!
 //! **The evidence.** A run of a part (`cargo xtask ci --part <i>/<n>
-//! effect`) opens its events with what it is ([`Opening`]): the part, the
-//! revision it builds, the name of the index it gates, whether its working
-//! tree is that index, the tier and its jobs. The effect stage asks the
-//! driver for its part of each target (`cargo xtask parts select`), which
-//! writes the whole division beside the job, and the run writes it into
-//! its events when the job ends ([`Divided`]).
+//! effect`) opens its events as every run does
+//! ([`crate::evidence::Opening`]), with its part and their count: the tree
+//! it gates by Git's name for it, the revision it builds, the tier, the
+//! machine and its jobs. The effect stage asks the driver for its part of
+//! each target (`cargo xtask parts select`), which writes the whole
+//! division beside the job, and the run writes it into its events when the
+//! job ends ([`Divided`]).
 //!
 //! **The verdict.** `cargo xtask parts verdict <run>...` reads the events
-//! of every part's run and gives one exit code ([`judged`]): 0 where every
-//! part of one division of one tree ran and every job of each passed, 2
-//! where each passed and some skipped, as one run of the whole stage says
-//! them, and 1 for anything else -- a part missing or twice, runs of
-//! different trees, tiers or divisions, a run cut short, a job that failed.
+//! of every part's run and gives one exit code ([`judged`]), as one run of
+//! the whole stage would: 0 where every part of one division of one tree
+//! ran and every job of each passed, 2 where each passed but for failures
+//! its run classified, 4 where something was skipped, and 1 for anything
+//! else -- a part missing or twice, runs of different trees, tiers or
+//! divisions, a run cut short, a job that failed. The verdict a landing
+//! moves develop by reads the same evidence and adds the tier's plan
+//! ([`crate::landing`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -40,7 +44,7 @@ use std::process::ExitCode;
 
 use atomos_output::Output;
 
-pub use self::verdict::{Evidence, Unfound, Verdict, judged, said};
+pub use self::verdict::{ENDS, judged, parts_judged};
 
 mod verdict;
 
@@ -437,30 +441,6 @@ pub fn checked(division: &Division, listed: &[String], count: usize) -> Result<(
     }
 }
 
-/// What a run of a part opens its events with: `{"event":"part", ...}`.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Opening {
-    /// Its part's number.
-    pub part: usize,
-    /// How many parts there are.
-    pub of: usize,
-    /// The revision it builds, as `ci/revision.py` states it (decision
-    /// 0068): a commit, `-dirty` after it where the tree is not it.
-    pub revision: String,
-    /// The name Git gives the index it gates, its entries as `git ls-files
-    /// --stage` lists them: the tree a dirty revision does not name.
-    pub index: String,
-    /// Whether the working tree is that index, every tracked file as it is
-    /// staged and none beside them that Git does not ignore.
-    pub staged: bool,
-    /// The tier it runs as.
-    pub tier: String,
-    /// Whether a skip fails it (`--strict`).
-    pub strict: bool,
-    /// Its jobs, by their names.
-    pub jobs: Vec<String>,
-}
-
 /// What a part of a run divided, as `cargo xtask parts select` writes it
 /// beside its job and the run writes it into its events:
 /// `{"event":"divided","job":..., ...}`.
@@ -527,48 +507,6 @@ fn tagged<T: serde::Serialize>(
         body: &'a T,
     }
     atomos_json::to_string(&Tagged { event, body })
-}
-
-/// The names Git gives the index of the repository at `root` -- the name
-/// of its entries as `git ls-files --stage -z` lists them, hashed by Git
-/// and written nowhere -- and whether the working tree is that index: no
-/// tracked file changed from its staged form and no file beside them that
-/// Git does not ignore.
-///
-/// # Errors
-///
-/// Git could not be asked, or refused.
-pub fn index_of(root: &Path) -> Result<(String, bool), crate::repository::Error> {
-    use crate::repository::asked;
-    let listed = asked(root, &["ls-files", "--stage", "-z"], None)?;
-    let name = asked(root, &["hash-object", "--stdin"], Some(listed))?;
-    let status = asked(
-        root,
-        &[
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--no-renames",
-            "--untracked-files=all",
-            "--ignore-submodules=none",
-        ],
-        None,
-    )?;
-    Ok((
-        String::from_utf8_lossy(&name).trim().to_owned(),
-        staged(&status),
-    ))
-}
-
-/// Whether `status`, `git status --porcelain=v1 -z`'s answer, says the
-/// working tree is its index: no entry whose second column says the
-/// working tree differs from the index, and none untracked.
-#[must_use]
-pub fn staged(status: &[u8]) -> bool {
-    status
-        .split(|byte| *byte == 0)
-        .filter(|entry| entry.len() > 3)
-        .all(|entry| entry[1] == b' ' && entry[..2] != *b"??")
 }
 
 /// `cargo xtask parts select|verdict|times ...`: a target's tests of one
@@ -843,7 +781,7 @@ mod tests {
 
     use super::{
         Divided, Division, HEADER, MOST_PARTS, Part, Times, UNMEASURED, Unparted, Unpartitioned,
-        Untimed, checked, divided, measured, selected, staged,
+        Untimed, checked, divided, measured, selected,
     };
     use crate::history::Row;
 
@@ -1198,20 +1136,6 @@ mod tests {
             "release",
         );
         assert_eq!(rounded.weight("t/q", "b"), 123);
-    }
-
-    // Requirement: M0.306, a run's tree is its index only where Git says no
-    // working file differs from it and none is untracked. Technique:
-    // partition over `git status --porcelain=v1 -z`'s columns. Oracle:
-    // git-status(1), the short format's X and Y.
-    #[test]
-    fn the_working_tree_is_its_index_where_git_s_status_says_no_change_to_it() {
-        assert!(staged(b""));
-        assert!(staged(b"M  crates/a.rs\0A  crates/b.rs\0D  c\0"));
-        assert!(!staged(b"M  crates/a.rs\0 M crates/b.rs\0"));
-        assert!(!staged(b"MM crates/a.rs\0"));
-        assert!(!staged(b"?? new.rs\0"));
-        assert!(!staged(b" D gone.rs\0"));
     }
 
     fn any_listing() -> impl Strategy<Value = (Vec<String>, Times, usize)> {
