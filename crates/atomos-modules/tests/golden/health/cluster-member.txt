@@ -67,6 +67,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+X-AtomosStartedBecause=a temperature, a fan or a memory controller past its limit is said as it happens, which nothing asks for
 == /etc/systemd/system/multi-user.target.wants/atomos-node-health.service  link to ../atomos-node-health.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/smartmontools.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
 == /etc/systemd/system/smartd.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
@@ -135,6 +136,7 @@ enable nftables.service
 
 # The units the health module runs:
 enable atomos-node-health.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
 # The units the ingress module runs:

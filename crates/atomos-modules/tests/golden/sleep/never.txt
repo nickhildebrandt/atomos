@@ -111,6 +111,7 @@ enable nftables.service
 
 # The units the health module runs:
 enable atomos-node-health.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
 # The units the journal module runs:
