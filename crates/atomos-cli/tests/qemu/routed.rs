@@ -19,6 +19,7 @@ use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
 use crate::acceptance::router::{
     CARD_RETURNED, CLIENT_CARDS, CLIENT_SLOTS, DEFERRING, WORLD_CARD, cables_pulled_and_reset,
     on_wires_alone, router_client_and_world_built, the_partner_gone_and_back, the_router,
+    the_router_s_project,
 };
 use crate::common::fixtures::WAY_OUT;
 
@@ -53,7 +54,12 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         at.directory("world"),
     );
     // What its hypervisor hands the router to open its vault by.
-    let (router_file, own) = router_client_and_world_built(&router_at, &client_at, &world_at);
+    let (router_file, own) = router_client_and_world_built(
+        the_router_s_project(&router_at),
+        &router_at,
+        &client_at,
+        &world_at,
+    );
 
     let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
     // The router's effect test of the attacks (decision 0152): its start

@@ -111,6 +111,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-confinement | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-dyndns-interface | yes | no -- two constants, held by its unit tests and by the tests of each side that names them: the client's own and the configuration's claims | no -- reads nothing | no -- reads nothing |
+| atomos-resolver-tls | yes | yes | yes | no -- what it reads of a client is DNS's messages on a stream, read by atomos-dns's one reader (fuzzed as `read_dns_frames`), inside OpenSSL's TLS; the PROXY header it writes and never reads |
 | atomos-node | yes | yes | yes | yes |
 | atomos-device-plugin | yes | no -- its whole surface is public and held by its unit, property and doc tests as a caller uses it; the program that drives it, and the integration tests of its socket, come with its transport (decision 0386) | yes | no -- the one input of another's it reads yet, the identifiers the kubelet names, is read by `FromStr` and held by a property test over every text; the kubelet's messages and their reader, fuzzed as `read_device_plugin_request`, come with its transport (decision 0386, roadmap M9.54) |
 | atomos-ntp | yes | yes | yes | yes |

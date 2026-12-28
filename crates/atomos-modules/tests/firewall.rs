@@ -328,11 +328,11 @@ fn the_step_says_what_the_ruleset_lets_in() {
          provider\nfirewall:\n  routes:\n    - from: lan\n      to: wan\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\n",
     );
-    // The network it serves has its resolver, its clock and the clock's NTS
-    // keys open, and the one route crosses.
+    // The network it serves has its resolver, on 53 and over TLS, its clock
+    // and the clock's NTS keys open, and the one route crosses.
     assert_eq!(
         said(&routed),
-        "Configure firewall (nftables): deny by default, 4 openings, 1 forwarding route"
+        "Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route"
     );
 }
 
@@ -462,6 +462,7 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("browse_answers", "")
         .with("walled", "")
         .with("walled_counted", "")
+        .with("reserved", "")
 }
 
 #[test]
@@ -723,11 +724,16 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     // to each other, which is the network's own and crosses to no other:
     // dropped, as they are kept apart (Q-492).
     // The resolver's wall names its way out too, on what the machine sends
-    // itself, which crosses between no networks.
+    // itself, which crosses between no networks; and what the machine sends
+    // to itself by the loopback crosses no network and is not of it.
     let forwarded: Vec<&str> = baseline
         .lines()
         .map(str::trim)
-        .filter(|line| line.contains("oifname") && !line.starts_with("meta skuid "))
+        .filter(|line| {
+            line.contains("oifname")
+                && !line.starts_with("meta skuid ")
+                && !line.starts_with("oifname \"lo\" ")
+        })
         .collect();
     assert_eq!(
         forwarded,
@@ -1348,7 +1354,7 @@ fn the_step_says_how_many_of_each_it_wrote() {
         ),
         (
             router().config(),
-            "Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route",
+            "Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route",
         ),
     ] {
         let registry = atomos_modules::registry().expect("it registers");

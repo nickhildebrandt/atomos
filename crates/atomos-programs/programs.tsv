@@ -46,6 +46,7 @@ atomos-power	atomos-power	usr/lib/atomos	release	beside
 atomos-printd	atomos-printd	usr/lib/atomos	release	none
 atomos-realtime	atomos-realtime	usr/lib/atomos	release	desktop
 atomos-reflect	atomos-reflect	usr/lib/atomos	release	beside
+atomos-resolver-tls	atomos-resolver-tls	usr/lib/atomos	release	beside
 atomos-scand	atomos-scand	usr/lib/atomos	release	none
 atomos-search	atomos-search	usr/lib/atomos	release	desktop
 atomos-search-feed	atomos-search-feed	usr/lib/atomos	release	desktop

@@ -804,6 +804,25 @@ pub const REFLECT: Program = Program {
     opens_beneath: false,
 };
 
+/// `atomos-resolver-tls`, built by `crates/atomos-resolver-tls`.
+pub const RESOLVER_TLS: Program = Program {
+    name: "atomos-resolver-tls",
+    package: "atomos-resolver-tls",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-resolver-tls",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
 /// `atomos-scand`, built by `crates/atomos-scand`.
 pub const SCAND: Program = Program {
     name: "atomos-scand",
@@ -1209,6 +1228,7 @@ pub const PROGRAMS: &[Program] = &[
     PRINTD,
     REALTIME,
     REFLECT,
+    RESOLVER_TLS,
     SCAND,
     SEARCH,
     SEARCH_FEED,

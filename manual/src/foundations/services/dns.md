@@ -199,6 +199,12 @@ instead.
 - Unbound forwards what it cannot answer to the resolvers the project
   names, each over DNS over TLS on port 853 and proven by its certificate,
   and never walks the tree by itself to servers nobody named.
+- The same resolver answers DNS over TLS on port 853 beside port 53, under
+  the router's name on each network, with a certificate of the project's own
+  authority. The project's other machines run a small resolver of their own
+  that asks the router over TLS alone and checks its name against the
+  project's root: a failed handshake is a failed answer, never a question
+  asked in the clear instead.
 - The names of a network's clients come from their DHCP leases and are
   answered under the network's own subdomain, so that a client cannot take
   a machine's name or shadow a public one, as [DHCP](dhcp.md) describes.

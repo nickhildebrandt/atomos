@@ -27,8 +27,9 @@ pub(super) struct Walled {
 /// the baseline; block routerplainwall, roadmap M4.215): what Unbound's own
 /// account sends to port 53, over UDP or TCP, out by an interface of a way
 /// out, goes to the servers its configuration names for it in the clear --
-/// the project's resolvers, and those of `dns.upstream` where `dns.tls_name:
-/// none` says so -- and to nobody else: anything else is said in the
+/// those of `dns.upstream` where `dns.tls_name: none` says so, never the
+/// project's, which it asks over TLS alone (roadmap M5.132) -- and to
+/// nobody else: anything else is said in the
 /// kernel's log with the resolver's unit's name, ten a second at most,
 /// counted and dropped. A second wall behind the resolver's configuration,
 /// whose holes beneath its zones of a policy's sent names to the root's

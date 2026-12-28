@@ -51,7 +51,12 @@ first and the intermediate after it. The time service's server,
 `atomos-time-serve.service`, serves NTS's key exchange with one, `nts.pem`
 and `nts.key` (Q-263, [`time`](../modules/time.md#the-server)): it alone
 of the time service waits for the keyring, so a keyring that does not start
-leaves the networks unserved and the machine's own clock kept.
+leaves the networks unserved and the machine's own clock kept. The
+resolver's service of DNS over TLS, `atomos-resolver-tls.service`, is issued
+`dns.pem` and `dns.key` the same way and serves port 853 with them in front
+of Unbound (Q-634,
+[`unbound`](../modules/unbound.md#the-front-atomos-resolver-tls)): it alone
+waits for the keyring, and Unbound answers on port 53 without it.
 
 And where a table says `peer` -- a unit, the credentials its certificate,
 its key and its authority's certificate are, the vault entry of a router
@@ -258,8 +263,8 @@ Where it issues, the keyring watches what it issued for as long as it runs
   machine up for longer, thirty days before it ends the keyring issues
   another, gives it from then on, and asks systemd over the system bus
   (`TryRestartUnit`) to restart the units given it, which take it as they
-  start: `atomos-time-serve.service`, whose certificate is issued from it
-  anew.
+  start: `atomos-time-serve.service` and `atomos-resolver-tls.service`,
+  whose certificates are issued from it anew.
   A unit systemd did not restart is
   said as critical, with the date the intermediate it still serves ends, and
   asked for again the next day. Not where the root ends first, as another

@@ -50,7 +50,6 @@ fn plain(name: &str, address: Address) -> Declared {
         way_out: false,
         place: None,
         gateway: None,
-        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     }
@@ -68,7 +67,6 @@ fn several() -> (Vec<Declared>, Settings) {
         address: Address::Manual("198.51.100.20/24".to_owned()),
         place: Some(nth(1)),
         gateway: Some("198.51.100.1".to_owned()),
-        resolvers: vec!["9.9.9.9".to_owned()],
         wlan: None,
         ..networks[2].clone()
     };
@@ -463,8 +461,6 @@ fn a_fixed_way_out_leaves_through_its_router_in_the_main_table() {
     assert_eq!(office.name.word(), "office");
     assert_eq!(office.addressing, Addressing::Fixed);
     assert_eq!(office.way_out, Some(WayOut { place: None }));
-    let resolvers: Vec<String> = office.resolvers.iter().map(ToString::to_string).collect();
-    assert_eq!(resolvers, ["9.9.9.9", "149.112.112.112"]);
     assert_eq!(made.routes.len(), 1, "{:?}", made.routes);
     let route = &made.routes[0];
     assert_eq!(route.destination.to_string(), "0.0.0.0/0");
@@ -492,7 +488,6 @@ fn a_fixed_way_out_leaves_through_its_router_in_the_main_table() {
     beside[2].address = Address::Dhcp;
     let made = planned(&beside, &settings("gw01"));
     assert!(made.routes.is_empty(), "{:?}", made.routes);
-    assert!(made.networks[1].resolvers.is_empty(), "told theirs");
 }
 
 #[test]
@@ -781,14 +776,6 @@ fn a_value_the_plan_cannot_hold_is_refused_naming_the_network_and_the_value() {
     assert_eq!(
         unplannable(&bare, &settings("gw01")),
         format!("the network private gives \"192.168.10.1\" where its network plan needs {prefix}")
-    );
-    let mut resolver = fixed();
-    resolver[2].resolvers.push("dns.quad9.net".to_owned());
-    assert_eq!(
-        unplannable(&resolver, &settings("gw01")),
-        format!(
-            "the network office gives \"dns.quad9.net\" where its network plan needs {address}"
-        )
     );
     let mut router = fixed();
     router[2].gateway = Some("198.51.100.1/24".to_owned());

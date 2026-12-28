@@ -14,6 +14,9 @@ mod asking;
 // key the kernel has not.
 #[path = "networks/kernel_parameters.rs"]
 mod kernel_parameters;
+// The names of the leases, by the service that names them.
+#[path = "networks/leases.rs"]
+mod leases;
 // The observer of the networks kept apart, on a client of one.
 #[path = "networks/observing.rs"]
 mod observing;
@@ -55,6 +58,9 @@ networks:
 vault:
   unlock: passphrase
 ";
+
+/// The unit of the service that names the leases.
+const NAMING: &str = "/etc/systemd/system/atomos-lease-names.service";
 
 /// [`GATEWAY`] asking its resolvers in the clear, as only `tls_name: none`
 /// says.
@@ -1015,14 +1021,16 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
     assert!(!off.contains("trust-anchor"), "{off}");
     // A resolver that asks nobody upstream holds nothing to a policy's zone.
     let alone = atomos_modules::unbound::configuration(&atomos_modules::unbound::Upstream {
-        resolvers: atomos_modules::unbound::Resolvers {
+        root: atomos_modules::unbound::Root::of(atomos_modules::unbound::Resolvers {
             addresses: Vec::new(),
             tls: None,
-        },
+        }),
         refuse_rebinding: false,
         validate: false,
         protected: false,
         project: Vec::new(),
+        served: None,
+        project_root: None,
     });
     assert!(
         alone.contains("unchecked.\n    module-config: \"iterator\"\n"),
@@ -1074,9 +1082,30 @@ fn no_question_goes_upstream_in_the_clear_unless_the_file_says_so() {
         assert_eq!(forwarded, asked, "{upstream}");
     }
     // Only `tls_name: none` asks in the clear, which the file says in so
-    // many words, and the analysis weighs (`dns-in-the-clear`).
-    let resolver = text(&gateway(PROJECT, &in_the_clear()), RESOLVER);
-    assert!(!resolver.contains("tls"), "{resolver}");
+    // many words, and the analysis weighs (`dns-in-the-clear`): nothing
+    // upstream over TLS, and no bundle to check one by -- while the router
+    // still answers its own networks over TLS (Q-634).
+    let image = gateway(PROJECT, &in_the_clear());
+    let resolver = text(&image, RESOLVER);
+    for asked_over_tls in ["forward-tls-upstream", "@853", "tls-cert-bundle"] {
+        assert!(
+            !resolver.contains(asked_over_tls),
+            "{asked_over_tls} in {resolver}"
+        );
+    }
+    for line in [
+        "\n    interface: 127.0.0.1@8853\n",
+        "\n    proxy-protocol-port: 8853\n",
+    ] {
+        assert!(resolver.contains(line), "{line:?} in:\n{resolver}");
+    }
+    assert!(
+        image.exists(&format!(
+            "/etc/systemd/system/{}",
+            atomos_modules::unbound::FRONT_UNIT
+        )),
+        "its service of DNS over TLS"
+    );
     assert!(
         resolver.contains("\n    forward-addr: 9.9.9.9\n"),
         "{resolver}"
@@ -1105,9 +1134,16 @@ fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
     ] {
         assert!(upstream.contains(line), "{line:?} in:\n{upstream}");
     }
-    let plain = gateway(PROJECT, &in_the_clear());
-    assert!(!text(&plain, RESOLVER).contains("tls"));
-    assert!(!plain.exists("/etc/unbound/openssl.cnf"));
+    // Asked in the clear upstream, it speaks no TLS at all: its networks'
+    // DNS over TLS is its service's, which hands Unbound each query on the
+    // loopback.
+    let plain = text(&gateway(PROJECT, &in_the_clear()), RESOLVER);
+    assert!(!plain.contains("forward-tls-upstream"), "{plain}");
+    assert!(!plain.contains("tls-protocols"), "{plain}");
+    assert!(
+        plain.contains("\n    proxy-protocol-port: 8853\n"),
+        "{plain}"
+    );
 }
 
 #[test]
@@ -1159,14 +1195,16 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
     let Err(error) = atomos_modules::unbound::resolve(
         &mut build,
         &atomos_modules::unbound::Upstream {
-            resolvers: atomos_modules::unbound::Resolvers {
+            root: atomos_modules::unbound::Root::of(atomos_modules::unbound::Resolvers {
                 addresses: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
                 tls: None,
-            },
+            }),
             refuse_rebinding: true,
             validate: true,
             protected: true,
             project: Vec::new(),
+            served: None,
+            project_root: None,
         },
         atomos_modules::systemd::Failed::Said,
     ) else {
@@ -1187,9 +1225,15 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::rootfs::Owner;
 
+    let front_unit = format!(
+        "/etc/systemd/system/{}",
+        atomos_modules::unbound::FRONT_UNIT
+    );
     for path in [
         unbound_unit().as_str(),
         "/etc/unbound/openssl.cnf",
+        &front_unit,
+        &atomos_config::schema::dns::served_table(),
         RESOLVER,
     ] {
         let mut image = common::image();
@@ -1206,14 +1250,20 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
         let Err(error) = atomos_modules::unbound::resolve(
             &mut build,
             &atomos_modules::unbound::Upstream {
-                resolvers: atomos_modules::unbound::Resolvers {
+                root: atomos_modules::unbound::Root::of(atomos_modules::unbound::Resolvers {
                     addresses: vec!["9.9.9.9".to_owned()],
                     tls: Some("dns.quad9.net".to_owned()),
-                },
+                }),
                 refuse_rebinding: true,
                 validate: true,
                 protected: true,
                 project: Vec::new(),
+                served: Some(atomos_modules::unbound::Listener::new(
+                    vec!["gw.example.com".to_owned()],
+                    vec!["192.168.10.1".to_owned()],
+                    vec!["192.168.10.0/24".to_owned()],
+                )),
+                project_root: None,
             },
             atomos_modules::systemd::Failed::Said,
         ) else {
@@ -1315,214 +1365,6 @@ fn a_machine_that_serves_a_network_asks_its_own_resolver_and_serves_no_dhcp_on_t
     let joining = joining();
     let backend = text(&joining, "/etc/NetworkManager/conf.d/90-atomos.conf");
     assert!(backend.contains("rc-manager=symlink"), "{backend}");
-}
-
-// --- the names of the leases --------------------------------------------
-
-/// The unit of the service that names the leases.
-const NAMING: &str = "/etc/systemd/system/atomos-lease-names.service";
-
-#[test]
-fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
-    // Decision 0076: Kea runs no program and reaches nothing of Unbound's;
-    // what its leases are named is read from its file by a service of its
-    // own, as a user of its own, in Kea's group to read the file and in
-    // Unbound's to reach its control socket, and nothing else.
-    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
-    let program = text(&image, atomos_modules::kea::PROGRAM);
-    assert!(program.starts_with("#!/bin/sh\n"), "{program}");
-    for place in ["@LEASES@", "@NAMES@", "@TTL@"] {
-        assert!(
-            !program.contains(place),
-            "{place} left unfilled:\n{program}"
-        );
-    }
-    for line in [
-        "\nleases='/var/lib/kea/kea-leases4-private.csv'\n",
-        "\nnames=/etc/atomos/lease-names\n",
-        "\nttl=300\n",
-    ] {
-        assert!(program.contains(line), "{line:?} in:\n{program}");
-    }
-    assert_eq!(
-        image
-            .entry(atomos_modules::kea::PROGRAM)
-            .expect("there")
-            .mode
-            & 0o777,
-        0o755
-    );
-    let kea = text(&image, "/etc/kea/kea-dhcp4-private.conf");
-    assert!(!kea.contains("hooks-libraries"), "{kea}");
-    assert!(kea.contains("\"ddns-send-updates\": false,"), "{kea}");
-    assert!(
-        !image.exists("/etc/systemd/system/kea-dhcp4-server.service.d/20-atomos-names.conf"),
-        "Kea is in no group of Unbound's"
-    );
-
-    let unit = text(&image, NAMING);
-    for line in [
-        "\nBindsTo=unbound.service\n",
-        "\nAfter=unbound.service\n",
-        "\nExecStart=/usr/lib/atomos/lease-names\n",
-        // Reloaded with the resolver, which forgets what it was told at a
-        // reload: told again, and nothing told while nothing changed.
-        "\nReloadPropagatedFrom=unbound.service\n",
-        "\nExecReload=/usr/lib/atomos/lease-names again\n",
-        "\nRuntimeDirectory=atomos-lease-names\n",
-        "\nDynamicUser=yes\n",
-        "\nSupplementaryGroups=_kea unbound\n",
-        "\nStateDirectory=atomos-lease-names\n",
-        "\nPrivateNetwork=yes\n",
-        "\nRestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
-        "\nMemoryMax=64M\n",
-        "\nWantedBy=unbound.service\n",
-    ] {
-        assert!(unit.contains(line), "{line:?} in:\n{unit}");
-    }
-    assert!(
-        image.exists("/etc/systemd/system/unbound.service.wants/atomos-lease-names.service"),
-        "started with the resolver"
-    );
-}
-
-#[test]
-fn a_lease_is_named_under_its_network_s_subdomain_and_never_alone() {
-    // A client names itself, so what it may be called is written down per
-    // network: one label under the network's subdomain -- or, without one,
-    // under its name below the instance's domain, which its clients are
-    // told: never directly under the instance's domain, where a public name
-    // is, and never a label alone, which would be a name at the top of the
-    // tree (decision 0076). And never a name the configuration gives
-    // already.
-    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
-    let names = text(
-        &image,
-        &atomos_config::expectations::lease_names_file("private"),
-    );
-    assert!(
-        names.contains("\nnetwork 3232238080 192.168.10.0 24 lan.office.example.com\n"),
-        "{names}"
-    );
-    assert!(
-        names.contains("\ntaken gw.lan.office.example.com\n"),
-        "{names}"
-    );
-    assert!(!names.contains("alias"), "{names}");
-
-    let bare = gateway(&PROJECT.replace("    subdomain: lan\n", ""), GATEWAY);
-    let names = text(
-        &bare,
-        &atomos_config::expectations::lease_names_file("private"),
-    );
-    assert!(
-        names.contains("\nnetwork 3232238080 192.168.10.0 24 private.office.example.com\n"),
-        "{names}"
-    );
-    assert!(
-        names.contains("\ntaken gw.private.office.example.com\n"),
-        "{names}"
-    );
-    let pooled = text(&bare, POOL);
-    for line in [
-        "{ \"name\": \"domain-name\", \"data\": \"private.office.example.com\" }",
-        "\"ddns-qualifying-suffix\": \"private.office.example.com\"",
-    ] {
-        assert!(pooled.contains(line), "{line:?} in:\n{pooled}");
-    }
-    // And the subdomain of its name is a zone of its own, answered here.
-    let served = text(&bare, "/etc/unbound/atomos.d/10-private.conf");
-    assert!(
-        served.contains("    local-zone: \"private.office.example.com.\" static\n"),
-        "{served}"
-    );
-}
-
-#[test]
-fn a_router_of_a_network_without_a_subdomain_answers_its_neighbours_under_the_domain() {
-    // No subdomain: the whole names are under the domain alone, and the
-    // lease of one on DHCP is under the network's name -- its whole name
-    // answered besides, and the names of the machines with addresses of
-    // their own taken there.
-    let built = common::built_assembled(common::router_of(false));
-    let served = String::from_utf8_lossy(
-        built
-            .image
-            .read("/etc/unbound/atomos.d/10-lan.conf")
-            .expect("the network's file"),
-    )
-    .into_owned();
-    for line in [
-        "    local-data: \"files. 300 IN A 192.168.10.5\"\n",
-        "    local-data: \"files.office.example.com. 300 IN A 192.168.10.5\"\n",
-        "    local-data-ptr: \"192.168.10.5 300 files.office.example.com.\"\n",
-    ] {
-        assert!(served.contains(line), "{line:?} in:\n{served}");
-    }
-    assert!(
-        !served.contains("desk"),
-        "a lease's, not the file's:\n{served}"
-    );
-    let names = String::from_utf8_lossy(
-        built
-            .image
-            .read(&atomos_config::expectations::lease_names_file("lan"))
-            .expect("the network's names"),
-    )
-    .into_owned();
-    // No label never given, no name published and no machine of the
-    // project's but by its card -- the desk's.
-    let lines: Vec<&str> = names
-        .lines()
-        .filter(|line| !line.starts_with('#'))
-        .collect();
-    assert_eq!(
-        lines,
-        [
-            "network 3232238080 192.168.10.0 24 lan.office.example.com",
-            "refused wpad",
-            "refused isatap",
-            "refused localhost",
-            "taken files.lan.office.example.com",
-            "taken gw.lan.office.example.com",
-            "reserved desk.lan.office.example.com 02:00:00:00:00:0a",
-            "alias desk.lan.office.example.com desk.office.example.com",
-        ],
-        "{names}"
-    );
-}
-
-#[test]
-fn a_neighbour_that_leases_on_two_served_networks_has_its_whole_name_aliased_once() {
-    // A name is one address's: the desk's whole name is pointed at its lease
-    // on the first network alone -- with subdomains declared or of the
-    // networks' names alike. Its card is not known, so its name is no
-    // client's on either (decision 0076).
-    for named in [false, true] {
-        let built = common::built_assembled(common::router_of_two(named));
-        let names = |network: &str| -> Vec<String> {
-            let names = built
-                .image
-                .read(&atomos_config::expectations::lease_names_file(network))
-                .expect("the network's names");
-            String::from_utf8_lossy(names)
-                .lines()
-                .filter(|line| line.starts_with("alias ") || line.starts_with("reserved "))
-                .map(str::to_owned)
-                .collect()
-        };
-        assert_eq!(
-            names("lan"),
-            [
-                "reserved desk.lan.office.example.com -",
-                "alias desk.lan.office.example.com desk.office.example.com"
-            ]
-        );
-        assert_eq!(
-            names("guests"),
-            ["reserved desk.guests.office.example.com -"]
-        );
-    }
 }
 
 #[test]
@@ -2570,6 +2412,44 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     std::fs::write(at.join("resolv.conf"), "nameserver 192.0.2.1\n").expect("written");
 
     let files = common::the_router_s_neighbour();
+    // The claim asks the router over TLS under its name there (Q-634), its
+    // certificate checked against the machine's trust store. The router's
+    // Unbound serves port 853 itself here, under a certificate the test's
+    // authority issues for that name, where the front serves it on the
+    // machine (its own oracle, served.rs of atomos-resolver-tls, proves it
+    // answers as Unbound does on port 53); the claim's `dig` reads that
+    // authority as its trust store (`SSL_CERT_FILE`).
+    let runs = files
+        .networks
+        .iter()
+        .find(|network| network.name.value == "lan")
+        .and_then(|network| network.named_by.as_ref())
+        .expect("files is on lan, which the router runs");
+    let signed = atomos_engine::world::signed_naming(
+        std::time::SystemTime::now(),
+        &[],
+        &[],
+        std::slice::from_ref(&runs.name),
+    )
+    .expect("a certificate, signed");
+    let key_at = signed
+        .clock
+        .find("-----BEGIN PRIVATE KEY-----")
+        .expect("the key after the certificate");
+    std::fs::write(at.join("etc/unbound/served.pem"), &signed.clock[..key_at]).expect("written");
+    std::fs::write(at.join("etc/unbound/served.key"), &signed.clock[key_at..]).expect("written");
+    std::fs::write(
+        at.join("etc/unbound/atomos.d/zz-served-over-tls.conf"),
+        "server:\n    interface: 192.168.10.1@853\n    tls-port: 853\n    \
+         tls-service-pem: \"/etc/unbound/served.pem\"\n    \
+         tls-service-key: \"/etc/unbound/served.key\"\n",
+    )
+    .expect("written");
+    std::fs::write(
+        at.join("trusted.pem"),
+        atomos_engine::world::authority().expect("the world's authority"),
+    )
+    .expect("written");
     let claim = derive(&files)
         .into_iter()
         .find(|claim| claim.id == "networks:named/lan")
@@ -2598,7 +2478,9 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     );
     let script = format!(
         "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/hosts /etc/hosts && \
-         mount --bind {at}/resolv.conf /etc/resolv.conf && mount -t tmpfs tmpfs /run && \
+         mount --bind {at}/resolv.conf /etc/resolv.conf && \
+         export SSL_CERT_FILE={at}/trusted.pem && \
+         mount -t tmpfs tmpfs /run && \
          mkdir /run/unbound && ip link set lo up && ip link add lan type veth peer name router \
          && namespaced router_namespace unshare --net sleep 600 && ip link set router netns $router_namespace && \
          nsenter -t $router_namespace -n sh -c '{router}' && \

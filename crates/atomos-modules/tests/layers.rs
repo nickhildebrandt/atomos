@@ -101,6 +101,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-kea@", false, Layer::Network),
     ("atomos-lease-names.service", true, Layer::Network),
     ("unbound.service", true, Layer::Network),
+    ("atomos-resolver-tls.service", true, Layer::Network),
     ("atomos-time.service", true, Layer::Network),
     ("atomos-time-wait.service", true, Layer::Network),
     ("atomos-time-serve.service", true, Layer::Network),

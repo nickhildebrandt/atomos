@@ -22,6 +22,7 @@ atomos-node-health	atomos-node-health	beside	release	-	usr/lib/atomos
 atomos-pools	atomos-pools	beside	release	-	usr/lib/atomos
 atomos-power	atomos-power	beside	release	-	usr/lib/atomos
 atomos-reflect	atomos-reflect	beside	release	-	usr/lib/atomos
+atomos-resolver-tls	atomos-resolver-tls	beside	release	-	usr/lib/atomos
 atomos-setup	atomos-setup	beside	release	-	usr/lib/atomos
 atomos-test-setup	atomos-test-setup	beside	release	-	usr/lib/atomos
 atomos-testd	atomos-testd	beside	release	-	usr/lib/atomos

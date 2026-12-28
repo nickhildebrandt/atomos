@@ -742,6 +742,12 @@ impl<'t> Reader<'t> {
         let term = match word.as_str() {
             "accept" => Term::Verdict(Verdict::Accept),
             "drop" => Term::Verdict(Verdict::Drop),
+            "reject" => {
+                for word in ["with", "tcp", "reset"] {
+                    self.keyword(word)?;
+                }
+                Term::Verdict(Verdict::Reset)
+            }
             "synproxy" => {
                 self.synproxy()?;
                 Term::Verdict(Verdict::Synproxy)

@@ -669,14 +669,13 @@ a network makes, `traffic:encrypted`:
   and a service of the operator's speaks its own protocol. A port that no
   opening names answers nothing.
 - **What it opens itself** is encrypted -- TLS, SSH, WireGuard or NTP with
-  NTS -- or is DHCP, or is a name asked in the clear of a resolver it may ask
-  so. That is the resolver a network it joins names to it, where it runs no
-  resolver of its own, or its project's router on a network the two share,
-  which the configuration names with `networks.named_by`, for the project's
-  names alone where it runs a resolver of its own. Both are debts with an
-  end date, listed in [the protection matrix](../reference/protection-matrix.md).
-  A name asked in the clear of any other resolver, a declared upstream
-  among them, is a finding.
+  NTS -- or is DHCP, or is a name asked in the clear of the resolver a
+  network it joins names to it, where it runs no resolver of its own. That
+  is a debt with an end date, listed in
+  [the protection matrix](../reference/protection-matrix.md). Its project's
+  router it asks over TLS alone, on port 853. A name asked in the clear of
+  any other resolver, a declared upstream or the project's router among
+  them, is a finding.
 - **The link's discovery that a reflector passes on** has no encrypted form:
   multicast DNS from port 5353, SSDP from port 1900 and a search from the
   reflector's search port, each a port the configuration declares the

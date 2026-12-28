@@ -24,8 +24,9 @@ project says of each network and of the domain:
   | The machine | It asks | What follows |
   | --- | --- | --- |
   | Provides a network, a `WireGuard` network of its own among them | Its own resolver | `/etc/resolv.conf` says `nameserver 127.0.0.1`, [`unbound`](unbound.md) also listens on the loopback, NetworkManager is told the file is not its to write |
-  | Provides none, and its `dns` block names its resolvers -- a server behind somebody else's router, or a machine on any network at all | Its own resolver, as well | The same: Unbound asks the block's resolvers over TLS and checks every answer, as the block says, which a resolver named to NetworkManager would be asked in the clear and unchecked (the owner's answer of 2026-12-22, item 11.8, amending Q-053). On a network the project's machine runs, the project's names -- the instance's domain, and the network's reverse zones -- are asked of that machine's resolver, which alone knows them |
-  | Only joins networks, by DHCP or PPPoE, or at a fixed address on a network the project's machine runs, with no `dns` block | What its networks name | `/etc/resolv.conf` is a link to the file NetworkManager writes under `/run`, so that NetworkManager, confined, never writes into `/etc`; beside a fixed address, its profile names the address of the network's provider, whose resolver knows the project's names. No resolver of its own runs |
+  | Provides none, and its `dns` block names its resolvers -- a server behind somebody else's router, or a machine on any network at all | Its own resolver, as well | The same: Unbound asks the block's resolvers over TLS and checks every answer, as the block says, which a resolver named to NetworkManager would be asked in the clear and unchecked (the owner's answer of 2026-12-22, item 11.8, amending Q-053). On a network the project's machine runs, the project's names -- the instance's domain, and the network's reverse zones -- are asked of that machine's resolver, which alone knows them, over TLS under its name there ([`unbound`](unbound.md#dns-over-tls-for-the-projects-machines), M5.132) |
+  | Provides none and has no `dns` block, but is on a network the project's machine runs -- at a fixed address or by DHCP -- and every network that tells it a resolver is the project's | Its own resolver, as well | The same, and Unbound asks every name of the project's resolvers over TLS under their names there, and of nobody else (`Forwarding::Project`; D-20261224-0545, M3.196's first sentence); its profiles name no resolver |
+  | Has no `dns` block and joins a network nobody here runs by DHCP or PPPoE -- alone, or beside a network the project's machine runs | What its networks name | `/etc/resolv.conf` is a link to the file NetworkManager writes under `/run`, so that NetworkManager, confined, never writes into `/etc`. No resolver of its own runs: a resolver a foreign network hands out, learned and authenticated, is M3.196's |
   | Holds fixed addresses on networks nobody here runs, none its way out, and has no `dns` block | Nobody | The same link, and nothing in the file it points at |
 - **Where the resolver forwards to** — the `dns` block, written by `unbound`.
 - **Every `provider` network served**: its names by [`unbound`](unbound.md),
@@ -598,11 +599,11 @@ DHCP or PPPoE alike run Unbound on the loopback and ask it: it asks the
 block's resolvers over TLS under the name they prove, and checks every answer,
 rather than taking whatever a network hands out in the clear. The project's
 own names it asks of the project's machine that runs the network it is on,
-which alone knows them (`dns:asks_the_project/<zone>`) -- in the clear on
-that network, and unchecked, since nobody signs them: the trust a machine
-without a resolver of its own places in that machine for every name, here
-for the project's names alone, and said among its decisions until
-[M5.132](../planning/roadmap.md)'s TLS to the router covers that way too.
+which alone knows them (`dns:asks_the_project/<zone>`) -- over TLS on port
+853 under that machine's name on the network, its certificate checked
+against the project's root, and never in the clear
+([M5.132](../planning/roadmap.md), D-20261224-0545); their signatures
+unchecked, since nobody signs them, and said among its decisions.
 A laptop that joins the office by DHCP asks Quad9 so, whatever resolver the
 office hands out:
 

@@ -638,14 +638,21 @@ fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Res
     )?;
     let certified = !nts.is_empty();
     if certified {
-        let table = format!(
-            "# Written by atomos: the time service's server is issued a certificate for this\n\
-             # machine's names, and its key, from the instance's CA at every start, to serve NTS\n\
-             # with (Q-263).\n\
-             issue\t{SERVER_UNIT}\t{NTS_CERTIFICATE}\t{NTS_KEY}\t{nts}\n"
-        );
-        let written = image.write(&server_table(), table.as_bytes(), 0o600);
-        written.map_err(|error| Error::tree(ID, "the table of the clock's certificate", error))?;
+        let names: Vec<String> = nts.split(',').map(str::to_owned).collect();
+        crate::keyring::issue(
+            image,
+            ID,
+            &crate::keyring::Issue {
+                table: &server_table(),
+                unit: SERVER_UNIT,
+                certificate: NTS_CERTIFICATE,
+                key: NTS_KEY,
+                names: &names,
+                why: "the time service's server is issued a certificate for this machine's \
+                      names, and its key, from the instance's CA at every start, to serve NTS \
+                      with (Q-263)",
+            },
+        )?;
     }
     systemd::install(
         image,

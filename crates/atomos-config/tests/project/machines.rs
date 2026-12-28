@@ -660,19 +660,30 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_nam
     let asked = |zones: Vec<atomos_config::schema::dns::ProjectZone>| -> Vec<(String, Vec<String>, String)> {
         zones
             .into_iter()
-            .map(|zone| (zone.zone, zone.resolvers, zone.network))
+            .map(|zone| {
+                (
+                    zone.zone,
+                    zone.resolvers
+                        .iter()
+                        .map(atomos_config::schema::dns::ProjectResolver::forwarded_to)
+                        .collect(),
+                    zone.network,
+                )
+            })
             .collect()
     };
+    // Over TLS, under the router's name on `lan` (Q-634).
     let lans = |resolver: &str| {
+        let resolver = format!("{resolver}@853#gw.lan.lab.example.com");
         vec![
             (
                 "lab.example.com".to_owned(),
-                vec![resolver.to_owned()],
+                vec![resolver.clone()],
                 "lan".to_owned(),
             ),
             (
                 "10.168.192.in-addr.arpa".to_owned(),
-                vec![resolver.to_owned()],
+                vec![resolver],
                 "lan".to_owned(),
             ),
         ]
@@ -697,7 +708,6 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_nam
             lans("192.168.10.1"),
             "{on_lan}"
         );
-        assert_eq!(files.profile_resolver(&files.networks[0]), None, "{on_lan}");
         assert_eq!(asked(named("gw2").project_zones()), lans("192.168.10.1"));
         // Claimed of what Unbound is told, and said as a decision.
         let claimed = atomos_config::expectations::derive(files)
@@ -708,8 +718,9 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_nam
             claimed.check,
             atomos_config::expectations::Check::FileContains {
                 path: "/etc/unbound/unbound.conf".to_owned(),
-                needle: "name: \"lab.example.com.\"\n    forward-first: no\n    forward-addr: \
-                         192.168.10.1\n"
+                needle: "name: \"lab.example.com.\"\n    forward-first: no\n    \
+                         forward-tls-upstream: yes\n    forward-addr: \
+                         192.168.10.1@853#gw.lan.lab.example.com\n"
                     .to_owned(),
             }
         );
@@ -720,29 +731,30 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_nam
         assert_eq!(
             (decided.decided.as_str(), decided.because.as_str()),
             (
-                "asked of 192.168.10.1, in the clear and unchecked",
+                "asked over TLS on port 853 of gw.lan.lab.example.com (192.168.10.1), their \
+                 signatures unchecked",
                 "the project's machines that run lan alone know them, and sign none of them"
             )
         );
         assert_eq!(named("gw").project_zones(), Vec::new());
     }
-    // Without the block it asks the router itself, whose resolver is
-    // the project's: nothing to ask it apart.
+    // Without the block its own resolver asks the router every name, over
+    // TLS under its name there, and the project's zones of it too: asked
+    // apart, so that they are held as the project's (Q-634).
     let told = lab("networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let files = told
         .iter()
         .find(|config| config.name.value == "files")
         .expect("the lab has files");
-    assert_eq!(files.project_zones(), Vec::new());
-    assert!(
-        atomos_config::decisions::derive(files)
-            .iter()
-            .all(|decision| decision.about != "project names")
-    );
+    assert_eq!(asked(files.project_zones()), lans("192.168.10.1"));
     assert_eq!(
-        files.profile_resolver(&files.networks[0]),
-        Some("192.168.10.1")
+        files
+            .project_resolvers()
+            .iter()
+            .map(atomos_config::schema::dns::ProjectResolver::forwarded_to)
+            .collect::<Vec<_>>(),
+        ["192.168.10.1@853#gw.lan.lab.example.com"]
     );
 }
 
@@ -767,7 +779,10 @@ fn a_machine_on_two_networks_of_one_router_asks_it_for_each_reverse_zone() {
         .expect("the lab has files");
     let zone = |zone: &str, network: &str| atomos_config::schema::dns::ProjectZone {
         zone: zone.to_owned(),
-        resolvers: vec!["192.168.10.1".to_owned()],
+        resolvers: vec![atomos_config::schema::dns::ProjectResolver {
+            address: "192.168.10.1".to_owned(),
+            name: "gw.lan.lab.example.com".to_owned(),
+        }],
         network: network.to_owned(),
     };
     assert_eq!(
@@ -801,10 +816,16 @@ fn the_halves_of_one_24_run_by_two_routers_are_each_asked_of_its_own() {
         .expect("the lab has files");
     let zones = files.project_zones();
     let asked_of = |zone: &str| {
-        zones
-            .iter()
-            .find(|asked| asked.zone == zone)
-            .map(|asked| (asked.resolvers.clone(), asked.network.clone()))
+        zones.iter().find(|asked| asked.zone == zone).map(|asked| {
+            (
+                asked
+                    .resolvers
+                    .iter()
+                    .map(|resolver| resolver.address.clone())
+                    .collect::<Vec<_>>(),
+                asked.network.clone(),
+            )
+        })
     };
     assert_eq!(zones.len(), 1 + 128 + 128);
     assert_eq!(

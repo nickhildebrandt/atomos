@@ -769,7 +769,6 @@ fn network(text: &str, addressing: Addressing) -> Network {
         link: name(text),
         addressing,
         way_out: None,
-        resolvers: Vec::new(),
     }
 }
 

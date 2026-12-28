@@ -261,6 +261,14 @@ pub const GREETER: Own = Own {
     module: "desktop",
 };
 
+/// The resolver's service of DNS over TLS, on a machine that serves
+/// networks under certified names (Q-634): the one account the firewall
+/// lets reach Unbound's port of it.
+pub const RESOLVER_FRONT: Own = Own {
+    name: crate::schema::dns::SERVED_ACCOUNT,
+    module: "networks",
+};
+
 /// The scan service, on a machine with the desktop (decision 0224): the
 /// keys of the scanners a person confirmed are its own.
 pub const SCANNER: Own = Own {
@@ -293,6 +301,7 @@ pub const ATOMOS: &[Own] = &[
     TIME_SYNCHRONISER,
     TIME_STEERER,
     TIME_SERVER,
+    RESOLVER_FRONT,
     SUPPLICANT,
     BLUETOOTH,
     REALTIME,

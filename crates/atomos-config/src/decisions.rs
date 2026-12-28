@@ -18,7 +18,7 @@
 
 use std::fmt::Write as _;
 
-use crate::schema::dns::Resolution;
+use crate::schema::dns::{Forwarding, Resolution};
 use crate::schema::networks::{Addressing, Role};
 use crate::schema::{Config, Target};
 
@@ -707,9 +707,10 @@ fn wireless_country(config: &Config) -> Option<Decision> {
 /// serves a network is a router, and one that only joins is not (§12).
 ///
 /// A machine that serves a network runs the resolver for it, and asks it;
-/// so does one whose `dns` block names the resolvers it asks. One that only
-/// joins networks takes what they hand out, and one nothing names a
-/// resolver asks nobody.
+/// so does one whose `dns` block names the resolvers it asks, and one on a
+/// network a machine of its project runs, which it asks every name over
+/// TLS (Q-634). One that only joins networks nobody here runs takes what
+/// they hand out, and one nothing names a resolver asks nobody.
 fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
     let provided: Vec<&str> = config
         .networks
@@ -729,7 +730,7 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
         because: serves.clone().unwrap_or_else(|| joins.clone()),
     };
     let (decided, because) = match config.resolution() {
-        Resolution::Local(_) => {
+        Resolution::Local(forwarding_to) => {
             let asked = match &serves {
                 Some(why) => format!("{why}, and its clients ask it"),
                 None => "it asks its own resolver".to_owned(),
@@ -737,8 +738,14 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
             let resolver = Decision {
                 about: "resolver",
                 decided: "this machine, on the loopback".to_owned(),
-                because: serves
-                    .unwrap_or_else(|| "its `dns` block names the resolvers it asks".to_owned()),
+                because: serves.unwrap_or_else(|| match forwarding_to {
+                    Forwarding::Project => "the project's machines that run its networks answer \
+                                            every name it asks, over TLS"
+                        .to_owned(),
+                    Forwarding::Upstream(_) | Forwarding::Alone => {
+                        "its `dns` block names the resolvers it asks".to_owned()
+                    }
+                }),
             };
             let mut decided = vec![resolver, forwarding, dnssec(config, asked)];
             decided.extend(project_names(config));
@@ -767,15 +774,17 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
 
 /// Where the machine's own resolver asks the project's names, where it is
 /// on networks the project's machines run ([`Config::project_zones`]): of
-/// those machines' resolvers, which alone know them.
+/// those machines' resolvers, which alone know them, over TLS under each
+/// one's name there (Q-634).
 fn project_names(config: &Config) -> Option<Decision> {
     let zones = config.project_zones();
-    let mut resolvers: Vec<&str> = Vec::new();
+    let mut resolvers: Vec<String> = Vec::new();
     let mut networks: Vec<&str> = Vec::new();
     for zone in &zones {
         for resolver in &zone.resolvers {
-            if !resolvers.contains(&resolver.as_str()) {
-                resolvers.push(resolver);
+            let said = format!("{} ({})", resolver.name, resolver.address);
+            if !resolvers.contains(&said) {
+                resolvers.push(said);
             }
         }
         if !networks.contains(&zone.network.as_str()) {
@@ -788,7 +797,8 @@ fn project_names(config: &Config) -> Option<Decision> {
     Some(Decision {
         about: "project names",
         decided: format!(
-            "asked of {}, in the clear and unchecked",
+            "asked over TLS on port {} of {}, their signatures unchecked",
+            crate::schema::dns::TLS_PORT,
             resolvers.join(", ")
         ),
         because: format!(

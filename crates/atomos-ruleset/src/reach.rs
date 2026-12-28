@@ -31,6 +31,8 @@
 //! reaches is contradicted by, so that a deny-list in front of an opening
 //! does not hide it.
 
+use std::collections::BTreeMap;
+
 use crate::evaluation::{
     Assumption, Decision, Evaluation, Fate, Included, Load, Outcome, Unmodelled,
 };
@@ -75,8 +77,9 @@ pub enum Toward {
     },
 }
 
-/// What a conversation carries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a conversation carries: the one classification questions are
+/// answered in groups by ([`answers`]), each kind with its port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Carrying {
     /// A TCP connection's first segment, to this port.
     Tcp(u16),
@@ -165,14 +168,40 @@ pub fn answers(
     Ok(answered(&evaluation, questions))
 }
 
-/// What `evaluation` answers each of `questions`, in order. The
-/// questions are asked as one class, the smallest cube that holds every
-/// one's first packets, and each is answered by its own part of what
-/// became of it: the evaluation writes only a packet's connection state
-/// and mark, never where it arrives, whence, whither or what it carries, so
-/// a question's outcomes are the hull's cut to its classes as they were
-/// asked ([`asked`]).
+/// What `evaluation` answers each of `questions`, in order. The questions
+/// are answered in groups, one for each value of what they carry
+/// ([`Carrying`], a kind with its port): a question falls in the group of
+/// its own value, so in one and never in none. Each group is asked as one
+/// class ([`in_one_class`]). A class is the smallest cube that holds its
+/// questions' first packets -- a product of what they arrive on, come from,
+/// go to and carry -- so one class of every question would hold each
+/// question's sources with every other's port, combinations no question
+/// asks; groups apart in what they carry hold none of them, and together
+/// no more than the one class did.
 pub(crate) fn answered(evaluation: &Evaluation, questions: &[Question]) -> Vec<Answer> {
+    let mut groups: BTreeMap<Carrying, Vec<(usize, &Question)>> = BTreeMap::new();
+    for (index, question) in questions.iter().enumerate() {
+        groups
+            .entry(question.carrying)
+            .or_default()
+            .push((index, question));
+    }
+    let mut answered: Vec<(usize, Answer)> = Vec::with_capacity(questions.len());
+    for group in groups.into_values() {
+        let (indices, asked): (Vec<usize>, Vec<&Question>) = group.into_iter().unzip();
+        answered.extend(indices.into_iter().zip(in_one_class(evaluation, &asked)));
+    }
+    answered.sort_by_key(|(index, _)| *index);
+    answered.into_iter().map(|(_, answer)| answer).collect()
+}
+
+/// What `evaluation` answers each of `questions`, in order, the questions
+/// asked as one class, the smallest cube that holds every one's first
+/// packets, and each answered by its own part of what became of it: the
+/// evaluation writes only a packet's connection state and mark, never where
+/// it arrives, whence, whither or what it carries, so a question's outcomes
+/// are the class's cut to its classes as they were asked ([`asked`]).
+fn in_one_class(evaluation: &Evaluation, questions: &[&Question]) -> Vec<Answer> {
     let space = evaluation.space();
     let asked_as: Vec<Vec<Class>> = questions
         .iter()
@@ -488,4 +517,226 @@ fn classes(space: &Space, question: &Question) -> Vec<Class> {
         .into_iter()
         .filter(|class| !class.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    //! The answers grouped by what each question carries, held to the
+    //! answers of one class of every question -- the oracle, the form the
+    //! answers were given in before they were grouped, which lives here
+    //! alone: the class is a product, so it holds combinations no question
+    //! asks, and the groups are to answer every question as it did.
+
+    use proptest::prelude::*;
+
+    use super::{Answer, Carrying, Question, Toward, Verdict, answered, boundaries, in_one_class};
+    use crate::evaluation::{Evaluation, Included};
+    use crate::rules::{self, Interval};
+
+    /// A machine's ruleset: what its own loopback sends, the connections it
+    /// keeps, and each of `input`'s rules, before its policy drops the rest;
+    /// a forward chain of `forward`'s rules, its policy drop.
+    fn ruleset(input: &[&str], forward: &[&str]) -> String {
+        let rules = |rules: &[&str]| -> String {
+            rules
+                .iter()
+                .flat_map(|rule| ["\t\t", *rule, "\n"])
+                .collect()
+        };
+        format!(
+            "flush ruleset\ntable inet atomos {{\n\
+             \tset blocked {{ type ipv4_addr; flags interval; }}\n\
+             \tchain input {{\n\
+             \t\ttype filter hook input priority filter; policy drop;\n\
+             \t\tiif \"lo\" accept\n\
+             \t\tct state established,related accept\n\
+             \t\tct state invalid drop\n\
+             {}\
+             \t}}\n\
+             \tchain forward {{\n\
+             \t\ttype filter hook forward priority filter; policy drop;\n\
+             \t\tct state established,related accept\n\
+             {}\
+             \t}}\n\
+             }}\n",
+            rules(input),
+            rules(forward)
+        )
+    }
+
+    /// The resolver's ports of the private network -- its datagrams on 53,
+    /// TCP over TLS on 853 -- and SSH there.
+    const RESOLVER: [&str; 3] = [
+        "iifname \"private\" udp dport 53 accept",
+        "iifname \"private\" tcp dport 853 accept",
+        "iifname \"private\" tcp dport 22 accept",
+    ];
+
+    /// A question from `private`'s subnet arriving on `from`.
+    fn question(from: &str, toward: Toward, carrying: Carrying) -> Question {
+        Question {
+            arriving_on: vec![from.to_owned()],
+            toward,
+            sources: vec![Interval {
+                first: 0xc0a8_0a00,
+                last: 0xc0a8_0aff,
+            }],
+            carrying,
+        }
+    }
+
+    /// The machine at 192.168.10.1.
+    fn machine() -> Toward {
+        Toward::Machine {
+            address: Some(Interval::of(0xc0a8_0a01)),
+            elsewhere: false,
+        }
+    }
+
+    /// `text`'s evaluation, cut at `questions`.
+    fn evaluated(text: &str, questions: &[Question]) -> Evaluation {
+        let read = rules::read(text)
+            .unwrap_or_else(|error| panic!("{}\n{text}", atomos_error::said(&error)));
+        Evaluation::new(
+            &read,
+            &[] as &[(&str, Included<'_>)],
+            &boundaries(questions),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// What an answer says of its question: how much of it is accepted,
+    /// whether some packet for certain and from a sender no set lists. The
+    /// way it says one packet by is one of several, as the classes are cut.
+    type Said = (Verdict, bool, bool);
+
+    /// What `answer` says ([`Said`]).
+    fn said(answer: &Answer) -> Said {
+        (answer.verdict, answer.certain, answer.unlisted)
+    }
+
+    /// `questions` answered in groups and as one class: what each says.
+    fn both(text: &str, questions: &[Question]) -> (Vec<Said>, Vec<Said>) {
+        let evaluation = evaluated(text, questions);
+        let grouped = answered(&evaluation, questions);
+        let asked: Vec<&Question> = questions.iter().collect();
+        let one_class = in_one_class(&evaluation, &asked);
+        (
+            grouped.iter().map(said).collect(),
+            one_class.iter().map(said).collect(),
+        )
+    }
+
+    /// Verifies: REQ-FIREWALL-218. Technique: equivalence classes, the
+    /// resolver's ports asked beside each other -- UDP 53 and TCP 853 open,
+    /// TCP 53, TCP 123 and UDP 853, which one class of them all would hold,
+    /// asked of their own -- and a planted hole, 853 opened to the uplink.
+    /// Oracle: the answers of one class of every question (the form before
+    /// the groups, in this test alone), and the specification (first match:
+    /// what a rule accepts is reached, the policy drops the rest).
+    #[test]
+    fn the_groups_answer_the_resolver_s_ports_as_one_class_does_and_find_a_hole() {
+        let asked = [
+            question("private", machine(), Carrying::Udp(53)),
+            question("private", machine(), Carrying::Tcp(853)),
+            question("private", machine(), Carrying::Tcp(22)),
+            question("private", machine(), Carrying::Tcp(53)),
+            question("private", machine(), Carrying::Tcp(123)),
+            question("private", machine(), Carrying::Udp(853)),
+            question("uplink", machine(), Carrying::Tcp(853)),
+        ];
+        let reached = |found: &[Said]| -> Vec<Verdict> {
+            found.iter().map(|(verdict, _, _)| *verdict).collect()
+        };
+        let (grouped, one_class) = both(&ruleset(&RESOLVER, &[]), &asked);
+        assert_eq!(grouped, one_class);
+        assert_eq!(
+            reached(&grouped),
+            [
+                Verdict::Reached,
+                Verdict::Reached,
+                Verdict::Reached,
+                Verdict::Unreached,
+                Verdict::Unreached,
+                Verdict::Unreached,
+                Verdict::Unreached,
+            ]
+        );
+        // The hole: 853 open to the uplink as well, which both find.
+        let holed: Vec<&str> = RESOLVER
+            .into_iter()
+            .chain(["iifname \"uplink\" tcp dport 853 accept"])
+            .collect();
+        let (grouped, one_class) = both(&ruleset(&holed, &[]), &asked);
+        assert_eq!(grouped, one_class);
+        assert_eq!(reached(&grouped).last(), Some(&Verdict::Reached));
+    }
+
+    /// What a drawn question carries: the resolver's and SSH's ports over
+    /// each protocol, an echo, or any of them.
+    fn carried() -> impl Strategy<Value = Carrying> {
+        prop_oneof![
+            prop::sample::select(vec![22_u16, 53, 123, 853]).prop_map(Carrying::Tcp),
+            prop::sample::select(vec![53_u16, 123, 853]).prop_map(Carrying::Udp),
+            Just(Carrying::Echo),
+            Just(Carrying::Ordinary),
+        ]
+    }
+
+    /// A drawn question: from the private network or the uplink, to the
+    /// machine or across it to the other.
+    fn drawn() -> impl Strategy<Value = Question> {
+        (any::<bool>(), any::<bool>(), carried()).prop_map(|(private, across, carrying)| {
+            let (from, to) = if private {
+                ("private", "uplink")
+            } else {
+                ("uplink", "private")
+            };
+            let toward = if across {
+                Toward::Across {
+                    interfaces: vec![to.to_owned()],
+                    destinations: None,
+                }
+            } else {
+                machine()
+            };
+            question(from, toward, carrying)
+        })
+    }
+
+    /// The rules a drawn ruleset takes its input chain's from.
+    const INPUT: [&str; 6] = [
+        "iifname \"private\" udp dport 53 accept",
+        "iifname \"private\" tcp dport 853 accept",
+        "iifname \"uplink\" tcp dport 853 accept",
+        "iifname \"private\" tcp dport 22 accept",
+        "ip saddr @blocked drop",
+        "iifname \"private\" icmp type echo-request accept",
+    ];
+
+    /// The rules a drawn ruleset takes its forward chain's from.
+    const FORWARD: [&str; 3] = [
+        "iifname \"private\" oifname \"uplink\" accept",
+        "iifname \"uplink\" oifname \"private\" tcp dport 853 accept",
+        "iifname \"private\" oifname \"uplink\" udp dport 123 drop",
+    ];
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-FIREWALL-218. Technique: property, drawn rulesets
+        /// -- each of a machine's rules there or not -- and drawn
+        /// questions of every kind, several at once. Oracle: the answers
+        /// of one class of every question (the form before the groups, in
+        /// this test alone): the groups answer each as it does.
+        #[test]
+        fn grouped_answers_are_the_answers_of_one_class(
+            input in prop::sample::subsequence(INPUT.to_vec(), 0..=INPUT.len()),
+            forward in prop::sample::subsequence(FORWARD.to_vec(), 0..=FORWARD.len()),
+            asked in prop::collection::vec(drawn(), 1..6),
+        ) {
+            let (grouped, one_class) = both(&ruleset(&input, &forward), &asked);
+            prop_assert_eq!(grouped, one_class);
+        }
+    }
 }
