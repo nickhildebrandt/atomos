@@ -253,10 +253,11 @@ fn allowed(tree: &Tree) -> (BTreeMap<String, bool>, Vec<Finding>) {
         message,
     };
     match list::declaration(&text, &COLUMNS) {
-        Err(undeclared) => findings.push(finding(0, atomos_error::said(&undeclared))),
+        Err(undeclared) => findings.push(Finding::undeclared(LISTED, ID, &undeclared)),
         Ok(declaration) => {
             let (rows, misread) = list::rows(&text, &declaration);
-            for (line, why) in misread {
+            for refused in misread {
+                let (line, why) = (refused.line(), refused.misfit);
                 let row = text.lines().nth(line - 1).unwrap_or_default();
                 findings.push(finding(
                     line,
@@ -573,7 +574,7 @@ mod tests {
                  another crate's src/ or tests/ now: take the line out, the list only shrinks \
                  (C-DATA-1, §5d rule 7)",
                 "ci/data-places.tsv:4:0: lists crates/atomos-a/build.rs, which has no column \
-                 `why`, which its list declares: write it, a tab before it; its reason says, \
+                 `why`: write it, a tab before it; its reason says, \
                  after a tab, why it reads another crate's source and what would end the \
                  exception (C-DATA-1, §5d rule 7)",
                 "crates/atomos-a/build.rs:1:0: reads atomos-c/src, another crate's: what two \
@@ -584,7 +585,8 @@ mod tests {
         assert_eq!(
             said(4),
             [
-                "ci/data-places.tsv:0:0: declares the columns `file why`, where its reader reads \
+                "ci/data-places.tsv:2:12: line 2, column 12 declares the columns `file why`, where \
+                 its reader reads \
                  `path why` (C-DATA-1, §5d rule 7)",
                 "crates/atomos-a/build.rs:1:0: reads atomos-b/src, another crate's: what two \
                  crates need sits in the data/ of the crate that owns it; reach it through that \
