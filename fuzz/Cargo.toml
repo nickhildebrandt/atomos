@@ -71,7 +71,8 @@ atomos-roadmap = { path = "../crates/atomos-roadmap" }
 # completion's answer and the help of the same words (`read_command_line`).
 atomos-arguments = { path = "../crates/atomos-arguments" }
 # An upstream's version, read by the one upstream watch's intake
-# (`read_upstream_version`).
+# (`read_upstream_version`), and Google's listing of Chromium's releases
+# (`read_chromium_releases`).
 atomos-intake = { path = "../crates/atomos-intake" }
 # A table of tab-separated values, read by the workspace's one reader of
 # them (`check_tsv_table`).
@@ -1279,6 +1280,10 @@ path = "targets/read_toolchain_file.rs"
 [[bin]]
 name = "read_upstream_version"
 path = "targets/read_upstream_version.rs"
+
+[[bin]]
+name = "read_chromium_releases"
+path = "targets/read_chromium_releases.rs"
 
 [[bin]]
 name = "read_index_entry"
