@@ -24,8 +24,8 @@ use crate::mapping::{Kind, SMALLEST_PAGE};
 /// Memory mapped, at `address` for `length` bytes; unmapped when it is
 /// dropped. Owned by this value alone (SC-20): its address leaves it only
 /// for the secret memory laid in a reservation, whose parts lend its bytes
-/// (SC-18), and no memory of the shared kind is read or written through it
-/// by this crate.
+/// (SC-18); the shared kind's memory, which another process may write at
+/// any moment, is never lent as a slice or a reference of a plain type.
 #[derive(Debug)]
 pub struct Mapping {
     /// Where the kernel mapped it.

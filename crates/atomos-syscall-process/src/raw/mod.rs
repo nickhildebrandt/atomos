@@ -96,13 +96,14 @@
 //!   where the fixed mapping fails, the reservation is laid again over
 //!   what the failure cleared (`MAP_FIXED_NOREPLACE`, which replaces
 //!   nothing), or, where something lies there, never unmapped.
-//!   What it maps is writable only as the shared kind or as secret memory. The shared kind's memory is never handed out
-//!   as a slice or a reference of a plain type, since another process may
-//!   write it at any moment: it is read and written only by copies of a run
-//!   of bytes, each checked to lie within the mapping first, of a region the
-//!   protocol that shares it gives this process at the time, and by atomic
-//!   words, each checked to lie within it and aligned, borrowed no longer
-//!   than the mapping lives. What is asked of a mapping -- its pages locked
+//!   What it maps is writable only as the shared kind or as secret memory.
+//!   The shared kind's memory is never handed out as a slice or a reference
+//!   of a plain type, since another process may write it at any moment: it
+//!   is read and written only by copies of a run of bytes, each checked to
+//!   lie within the mapping first, of a region the protocol that shares it
+//!   gives this process at the time, and by atomic words, each checked to
+//!   lie within it and aligned, borrowed no longer than the mapping lives.
+//!   What is asked of a mapping -- its pages locked
 //!   (`mlock(2)`), which of them are in memory (`mincore(2)`) -- is asked of
 //!   its own range, whole, by the value that owns it.
 
