@@ -1248,3 +1248,6 @@ crates/atomos-https/src/network.rs	Duration::from_millis(300)	the request's dead
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(10)	the time a late connection was given, carried in a failure whose words are under test, never waited
 crates/atomos-oci/src/fetch/transfer.rs	Duration::from_secs(30)	the time a late answer was given, carried in a failure whose words are under test, never waited
 crates/atomos-http-agent/src/body.rs	Duration::from_millis(200)	the silence a body stood still for, a value of the refusal whose text is under test
+crates/atomos-web-model/src/moment.rs	Duration::from_secs(3)	a span added to a moment, the sum the test's subject
+crates/atomos-web-model/src/moment.rs	Duration::from_secs(15)	the span between two moments fifteen seconds apart, the difference the test's subject
+crates/atomos-web-model/src/moment.rs	Duration::from_micros(7)	a system time seven microseconds after and before the epoch, the moment it reads as the test's subject
