@@ -2034,7 +2034,7 @@ can test.
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
-| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
+| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations, settings and the marking of copied secrets, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- and the table of motions apps' layers run, the caret's blink among them: a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the desktop shell's models keep them by, and the tests look for |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for, and a name Kubernetes qualifies by the domain (decision 0386); a leaf on nothing |
@@ -2185,8 +2185,9 @@ can test.
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
-| `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key || `atomos-app-profile` |
-| `atomos-kernel-firmware` | The devices' firmware as linux-firmware's release describes it: one pure reader of its WHENCE -- every file, every link and the licence of each -- and which of its files a set of kernel modules asks for by the firmware their .modinfo names, as far as the project's consent admits | The one app profile (Q-591): an app's ID and its rights on the bus, in its confinement and on the network, three typed sections each one block fills and every right with its reason, one format laid read-only at its app's place and the one reader of it, which the build, the sandbox, the bus's launcher and the firewall share |
+| `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
+| `atomos-app-profile` | The one app profile (Q-591): an app's ID and its rights on the bus, in its confinement and on the network, three typed sections each one block fills and every right with its reason, one format laid read-only at its app's place and the one reader of it, which the build, the sandbox, the bus's launcher and the firewall share |
+| `atomos-kernel-firmware` | The devices' firmware as linux-firmware's release describes it: one pure reader of its WHENCE -- every file, every link and the licence of each -- and which of its files a set of kernel modules asks for by the firmware their .modinfo names, as far as the project's consent admits |
 | `atomos-app-id` | An app's ID (decision 0239): the one type every service tells an app by -- its desktop file ID, its name on the bus, its unit's and its profile's -- and the names of its unit by systemd's convention, written and read back; a leaf on nothing of this project |
 | `atomos-mime` | The shared MIME database: its cache read and written |
 
@@ -4328,12 +4329,12 @@ inherited from the workspace, each by the crate it is:
   on `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
   `atomos-motion`, the desktop's one motion, which it gives libadwaita's
   animations (decision 0257), `atomos-palette`, whose accents it
-  draws as the label colours (decision 0267), `atomos-matching`, the one
-  order of names its sorter of names orders by (decision 0205), `atomos-arguments`, whose
+  draws as the label colours (decision 0267), `atomos-arguments`, whose
   tree of an app's command line its program names (D-20261223-0659-4),
-  and `atomos-gettext` alone -- the last for the one message type every
-  message of the desktop is named by (rule 28) -- and on GTK and
-  libadwaita.
+  `atomos-matching`, the one
+  order of names its sorter of names orders by (decision 0205), and
+  `atomos-gettext` alone -- the last for the one message type every message
+  of the desktop is named by (rule 28) -- and on GTK and libadwaita.
   An app whose work goes on while its window is closed has a service of
   its own beside it (decision 0138): the Clocks' alarm service,
   `atomos-clocks-alarms`, a program on GLib, GIO and GStreamer without
@@ -5139,27 +5140,27 @@ source until the base's SDK lays that library's headers in the sysroot
 4. **A program is `src/main.rs`.** There is no `src/bin/`. A `src/lib.rs`
    beside it holds what a fuzz target, an integration test or the
    workspace's own tasks (`atomos-manual-build`) must link, and its `//!`
-   says which; for a command-line tool that is its
-   whole run, which its tests link: its `main` reads its command line by its
-   tree in `atomos-arguments`' model and hands over to `program::run`
-   (`atomos`, decision 0285, on clap until M3.220; every program, M3.85) -- through
+   says which; for a command-line tool that is its whole run, which its
+   tests link: its `main` reads its command line by its tree in
+   `atomos-arguments`' model and hands over to `program::run` (`atomos`,
+   decision 0285, on clap until M3.220; every program, M3.85) -- through
    `atomos_arguments::invoked`, which answers `--help` and `--version` and
    says a refusal, the one way; an app of the desktop declares its tree
    in its model, which its start lines are held to and which the own
    application library reads it by (05-uiapplication1; until then GLib
-   reads its words, the coordinator's ruling of 2026-12-26, M3.223).
-   **A program's library is no other program's dependency** (C-DEPS-3), nor
-   any crate's a build links but the workspace's tasks, a build script's
+   reads its words, the coordinator's ruling of 2026-12-26, M3.223). **A program's
+   library is no other program's dependency** (C-DEPS-3), nor any crate's a
+   build links but the workspace's tasks, a build script's
    among them (the sysroot's check is a crate of its own,
    `atomos-sysroot-check`, so that a build script links `atomos-sysroot`, a
-   library alone). What another needs
-   of it -- a protocol, a record, a socket's place -- moves into the pure
-   interface crate §5's direction names, `atomos-<service>-interface`, which
-   the program and its consumers depend on alike (archreview-r3 R3-7). Nor
-   is it another crate's development dependency: a test that runs the
-   program end to end with its consumer is the program's own, the consumer
-   a development dependency of it, and the vectors the interface crate's,
-   which both sides run.
+   library alone). What another needs of it -- a
+   protocol, a record, a socket's place -- moves into the pure interface
+   crate §5's direction names, `atomos-<service>-interface`, which the
+   program and its consumers depend on alike (archreview-r3 R3-7). Nor is it
+   another crate's development dependency: a test that runs the program end
+   to end with its consumer is the program's own, the consumer a development
+   dependency of it, and the vectors the interface crate's, which both sides
+   run.
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** (C-RUSTDOC-1) No
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds. **A library shows how it is used** (learned from
