@@ -92,23 +92,24 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
         .find(|claim| claim.id == "wireguard:joined/vpn/sensor-hall")
         .expect("claimed");
     assert_eq!(joined.level, Level::Four);
-    // Broken by taking the device off the tunnel, by the key it was made.
-    let Breaker::Commands { breaks, .. } = &joined.breaker else {
-        panic!("{joined:?}");
-    };
-    assert!(
-        breaks.contains("peer '+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=' remove"),
-        "{breaks}"
-    );
-    // And the machine lets it in by that key.
-    let Check::CommandOutputContains { needle, .. } =
-        check_of(&claims, "wireguard:peer/vpn/sensor-hall")
-    else {
-        panic!("a command");
-    };
+    // Broken by taking the device off the tunnel, by the key it was made:
+    // the daemon's, over WireGuard's generic family.
     assert_eq!(
-        needle,
-        "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=\t10.99.0.2/32\n"
+        joined.breaker,
+        Breaker::WireguardPeerRemoved {
+            device: "vpn".to_owned(),
+            key: "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=".to_owned(),
+        }
+    );
+    // And the machine lets it in by that key, from its address alone.
+    assert_eq!(
+        check_of(&claims, "wireguard:peer/vpn/sensor-hall"),
+        Check::WireguardPeer {
+            device: "vpn".to_owned(),
+            key: Some("+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=".to_owned()),
+            exactly: true,
+            allowed: vec!["10.99.0.2/32".to_owned()],
+        }
     );
 }
 
@@ -241,18 +242,30 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
     let claims = derive(&config);
     assert_eq!(
         check_of(&claims, "wireguard:listens/vpn"),
-        Check::CommandOutputContains {
-            argv: argv(&["wg", "show", "vpn", "listen-port"]),
-            needle: "51821\n".to_owned(),
+        Check::WireguardListens {
+            device: "vpn".to_owned(),
+            port: 51821,
+            another: 51822,
         }
     );
     assert_eq!(
         check_of(&claims, "wireguard:peer/vpn/sensor-hall"),
-        Check::CommandOutputContains {
-            argv: argv(&["wg", "show", "vpn", "allowed-ips"]),
-            needle: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\t10.99.0.2/32\n".to_owned(),
+        Check::WireguardPeer {
+            device: "vpn".to_owned(),
+            key: Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned()),
+            exactly: true,
+            allowed: vec!["10.99.0.2/32".to_owned()],
         }
     );
+    // Each asked of the kernel by the daemon and broken by it: no `wg`.
+    for id in [
+        "wireguard:listens/vpn",
+        "wireguard:keyed/vpn",
+        "wireguard:peer/vpn/sensor-hall",
+    ] {
+        let claim = claims.iter().find(|claim| claim.id == id).expect("claimed");
+        assert_eq!(claim.breaker, Breaker::OfItsKind, "{id}");
+    }
     assert_eq!(
         check_of(&claims, "wireguard:routed/vpn/sensor-hall"),
         Check::CommandOutputContains {
@@ -274,33 +287,13 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
             .iter()
             .any(|claim| claim.id == "firewall:reverse_path/vpn")
     );
-    // The key, asked of a `wg` that answers as the kernel would: one there,
-    // and none -- `wg` prints `(none)` for an interface with no key.
-    let Check::CommandSucceeds { argv: script } = check_of(&claims, "wireguard:keyed/vpn") else {
-        panic!("a script")
-    };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-wg-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let stand_in = temporary.path();
-    for (printed, holds) in [
-        ("C+mfq2hz8HxBpf1a9YDn2LEYTRfUMSLJOBvzIEBXrHU=", true),
-        ("(none)", false),
-        ("", false),
-    ] {
-        atomos_testkit::executable::write(
-            stand_in.join("wg"),
-            format!("#!/bin/sh\necho '{printed}'\n"),
-            0o755,
-        );
-        let ran = atomos_testkit::run::command(&script[0])
-            .args(&script[1..])
-            .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
-            .status()
-            .expect("sh runs");
-        assert_eq!(ran.success(), holds, "{printed:?}");
-    }
+    // The key: that the device holds one, as the kernel says.
+    assert_eq!(
+        check_of(&claims, "wireguard:keyed/vpn"),
+        Check::WireguardKeyed {
+            device: "vpn".to_owned()
+        }
+    );
     // And a network that is not one, nothing.
     assert!(
         !claims
@@ -313,7 +306,7 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
 fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
     // Q-251, by partition: a network of its own with room for a device of the
     // test's own -- its address the highest nobody holds -- is claimed to let
-    // a peer in from that address, asked of the kernel as `wg` shows it, and
+    // a peer in from that address and no other, asked of the kernel, and
     // broken by taking the profile down: mended by starting it again, which
     // sets the tunnel's peers from the profile, it holds only where the
     // profile itself names the device. A network of its own with no room,
@@ -345,9 +338,11 @@ fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
     assert_eq!(
         (&claim.check, claim.level),
         (
-            &Check::CommandOutputContains {
-                argv: argv(&["wg", "show", "vpn", "allowed-ips"]),
-                needle: "\t10.99.0.254/32\n".to_owned(),
+            &Check::WireguardPeer {
+                device: "vpn".to_owned(),
+                key: None,
+                exactly: true,
+                allowed: vec!["10.99.0.254/32".to_owned()],
             },
             Level::Two
         )
@@ -383,9 +378,9 @@ fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
             .into_iter()
             .filter(|claim| claim.id.starts_with("wireguard:test_peer/"))
             .filter_map(|claim| match claim.check {
-                Check::CommandOutputContains { needle, .. } => needle
-                    .strip_prefix('\t')
-                    .and_then(|rest| rest.strip_suffix("/32\n"))
+                Check::WireguardPeer { allowed, .. } => allowed
+                    .first()
+                    .and_then(|prefix| prefix.strip_suffix("/32"))
                     .map(str::to_owned),
                 _ => None,
             })
@@ -451,11 +446,15 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
         .iter()
         .find(|claim| claim.id == "wireguard:listens/vpn")
         .expect("claimed");
-    let Breaker::Commands { breaks, mends } = &listens.breaker else {
-        panic!("commands");
-    };
-    assert_eq!(breaks, "wg set 'vpn' listen-port 51822");
-    assert_eq!(mends, "wg set 'vpn' listen-port 51820");
+    assert_eq!(
+        listens.check,
+        Check::WireguardListens {
+            device: "vpn".to_owned(),
+            port: 51820,
+            another: 51822,
+        }
+    );
+    assert_eq!(listens.breaker, Breaker::OfItsKind);
 }
 
 #[test]
@@ -539,9 +538,10 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     // kernel takes.
     assert_eq!(
         check_of(&claims, "wireguard:listens/headquarters"),
-        Check::CommandOutputContains {
-            argv: argv(&["wg", "show", "headquarters-wg", "listen-port"]),
-            needle: "51820\n".to_owned(),
+        Check::WireguardListens {
+            device: "headquarters-wg".to_owned(),
+            port: 51820,
+            another: 51821,
         }
     );
     assert_eq!(
