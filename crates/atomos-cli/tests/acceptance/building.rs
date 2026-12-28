@@ -3,6 +3,7 @@
 //! The image built as the operator builds it: `atomos build` run on a
 //! configuration, the image and its disk, and the programs that ship.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::Network;
@@ -149,35 +150,41 @@ pub(crate) fn shipped(program: &str) -> PathBuf {
     atomos_testkit::measured::program(program)
 }
 
-/// The flagship's project in `at` ([`flagship_in`]) with each network of its
-/// machines on a socket of its own, named in the machine's file -- as an
-/// operator names a port there where no installer binds it (Q-052): the
-/// gateway's `private`, `admin` and `external`, and the file server's
-/// `private`, each its own card. Answers the gateway's file.
-///
-/// Named in the files because `atomos test` of a machine of a project
-/// builds every machine of it with the one `--settings` it is given, which
-/// the file server refuses; it stands until each machine is given its own
-/// (brief 03-settingspermachine), when the test hands the settings again.
-pub(crate) fn flagship_bound(at: &Path) -> PathBuf {
+/// The flagship's project in `at` ([`flagship_in`]), its machines' files as
+/// they ship, and each machine's settings file beside it -- the gateway's
+/// `private`, `external` and `admin` and the file server's `private`, each
+/// on a card of its own, by the PCI slot QEMU puts it in -- as an operator
+/// binds a machine whose wiring is known when it is built (Q-052, Q-119):
+/// `atomos test` of the gateway is given both, and each machine of the
+/// project is bound by the one that names it (roadmap M3.198). Answers the
+/// gateway's file and the `--settings` that give both files.
+pub(crate) fn flagship_bound(at: &Path) -> (PathBuf, Vec<String>) {
     let gateway = flagship_in(at);
-    let files = gateway.with_file_name("files.atomos.yaml");
-    for (file, network, socket) in [
-        (&gateway, "private", "pci-0000:00:10.0"),
-        (&gateway, "external", "pci-0000:00:11.0"),
-        (&files, "private", "pci-0000:00:12.0"),
-        (&gateway, "admin", "pci-0000:00:13.0"),
+    let mut given = Vec::new();
+    for (machine, bound) in [
+        (
+            "gw01",
+            &[
+                ("private", "pci-0000:00:10.0"),
+                ("external", "pci-0000:00:11.0"),
+                ("admin", "pci-0000:00:13.0"),
+            ][..],
+        ),
+        ("files", &[("private", "pci-0000:00:12.0")]),
     ] {
-        let text = std::fs::read_to_string(file).expect("the machine's file");
-        let entry = format!("  - network: {network}\n");
-        let bound = crate::common::fixtures::edited(
-            &text,
-            &entry,
-            &format!("{entry}    socket: {socket}\n    tagged: false\n"),
-        );
-        std::fs::write(file, bound).expect("the machine's file, bound");
+        let mut settings = format!("hostname: {machine}\nnetworks:\n");
+        for (network, socket) in bound {
+            writeln!(
+                settings,
+                "  - network: {network}\n    socket: {socket}\n    tagged: false"
+            )
+            .expect("a string takes it");
+        }
+        let file = at.join(format!("{machine}.settings.yaml"));
+        std::fs::write(&file, settings).expect("the machine's settings");
+        given.extend(["--settings".to_owned(), file.display().to_string()]);
     }
-    gateway
+    (gateway, given)
 }
 
 /// Build the flagship example as it ships, and the image made from it for a
