@@ -189,3 +189,12 @@ hardware that has it.
 - **Two builds of every program**, one per level, chosen when installing:
   twice the build time and the image's programs, and a machine moved to an
   older processor stops.
+
+## Noted 2026-12-28: the image programs' build removed
+
+Point 2's "the image programs' build" follows the baseline no longer:
+that build, `atomos_engine::programs::build`, was removed on 2026-12-26
+(decision 0045 as amended that day; roadmap M2.2, M2.36). The release
+programs are built by `cargo xtask release programs` with
+`.cargo/config.toml`, which a test holds to `BASELINE`, until the base
+line's Cargo recipe builds them (M2.2); the rest of this record stands.
