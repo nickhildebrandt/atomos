@@ -12,6 +12,7 @@ Before=sysinit.target shutdown.target
 [Service]
 Type=notify
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
@@ -86,6 +87,7 @@ After=atomos-keyring.service
 [Service]
 Type=oneshot
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
