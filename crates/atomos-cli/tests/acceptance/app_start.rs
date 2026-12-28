@@ -684,7 +684,7 @@ fn forked(desktop: &Desktop, loops: &str) -> i64 {
 /// The kernel's documented price, forks and exits made dearer: one loop at
 /// a time, and one loop on each processor at once, [`ROUNDS`] rounds each
 /// after one discarded.
-fn forks(desktop: &Desktop) {
+fn forks_measured(desktop: &Desktop) {
     for (label, loops) in [("serial", "1"), ("parallel", "$(nproc)")] {
         let mut rounds = Vec::new();
         for round in 0..=ROUNDS {
@@ -930,7 +930,7 @@ pub(crate) fn measured(at: &Path) {
     println!("{MEASURED} program {}", session.program);
     println!("{MEASURED} environment {}", session.env());
     guest_load(&desktop, "prices-before");
-    forks(&desktop);
+    forks_measured(&desktop);
     laid_for_the_build(&desktop);
     builds(&desktop);
     guest_load(&desktop, "prices-after");
