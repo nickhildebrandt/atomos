@@ -77,9 +77,9 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
         "# The modules of no one block.\n# kind: data\n# columns:\tpath\twhy\n\
          crates/atomos-config/src/expectations/unit_files.rs\tthe unit files a breaker lays\n",
     ),
-    // The fuzz targets' project, of no target yet, and the debts of the
-    // checksummed formats' rule and of the libraries' examples (\u{a7}7,
-    // \u{a7}5d rule 5).
+    // The fuzz targets' project, of no target yet, the debts of the
+    // checksummed formats' rule and of the libraries' examples, and the
+    // outermost readers of no row (\u{a7}7, \u{a7}5d rule 5).
     (
         "fuzz/Cargo.toml",
         "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
@@ -87,6 +87,10 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     (
         "ci/fuzz-checksums.tsv",
         "# The targets not past their checksums.\n# kind: exceptions\n# columns:\ttarget\twhy\n",
+    ),
+    (
+        "ci/outermost-readers.tsv",
+        "# The outermost readers.\n# kind: data\n# columns:\treader\traw\tbeside\twhy\n",
     ),
     (
         "ci/root-examples.tsv",

@@ -1036,9 +1036,10 @@ mod tests {
     /// The lists the lint rules read beside the records, each declared and
     /// of no row but the one a breaker lays (\u{a7}10), and the fuzz
     /// targets' project of no target.
-    const DECLARED: [(&str, &str); 11] = [
-        // The fuzz targets' project, of no target, and the debts of the
-        // checksummed formats' rule and of the libraries' examples.
+    const DECLARED: [(&str, &str); 12] = [
+        // The fuzz targets' project, of no target, the debts of the
+        // checksummed formats' rule and of the libraries' examples, and the
+        // outermost readers of no row.
         (
             "fuzz/Cargo.toml",
             "[package]\nname = \"atomos-fuzz\"\n\n[workspace]\n",
@@ -1046,6 +1047,10 @@ mod tests {
         (
             "ci/fuzz-checksums.tsv",
             "# kind: exceptions\n# columns:\ttarget\twhy\n",
+        ),
+        (
+            "ci/outermost-readers.tsv",
+            "# kind: data\n# columns:\treader\traw\tbeside\twhy\n",
         ),
         (
             "ci/root-examples.tsv",
