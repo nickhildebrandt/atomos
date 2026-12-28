@@ -8,18 +8,23 @@
 //! the device's identifier (`dm/uuid`) -- the UKI on the ESP whose command
 //! line names that root hash, the version systemd-boot says it started and
 //! the boot loader that started it -- the version inside the signed UKI, as
-//! every machine believes it (decision 0078 as amended 2026-12-23). The
-//! firmware judges the UKI's signer at the machine's next start; this
-//! module judges neither the signer nor the version before Setup writes
-//! (roadmap M8.51, not built).
+//! every machine believes it (decision 0078 as amended 2026-12-23).
+//!
+//! **Admitted before anything is written** (roadmap M8.51): the UKI read is
+//! held to the certificates the running image names as its project's, in
+//! its `/usr`, which dm-verity verified ([`atomos_image::admission`]) --
+//! signed by the project's key as atomos signs, never another project's,
+//! unsigned or damaged -- and its version is the one its signed `.osrel`
+//! says, never older than the version that runs, as its own os-release
+//! says it. What is judged are the bytes Setup holds and writes: nothing
+//! is read again between the judgement and the writing.
 //!
 //! Where on the ESP they are, and the settings that name the disks, the
 //! entry systemd-boot says it started tells ([`Origin`]): an installed
 //! disk's version, `atomos_<version>.efi@setup`, keeps its UKI under
 //! `EFI/Linux/` and its settings where an installation put them; an
 //! installer medium's entry of the machine, `<machine>.conf`, keeps them in
-//! the machine's directory there (`atomos_image::installer`), the version
-//! the name of the UKI that names the root.
+//! the machine's directory there (`atomos_image::installer`).
 //!
 //! Nothing is taken from a name alone: the UKI is the one whose signed
 //! command line names the root the kernel verified, and the system is what
@@ -78,6 +83,24 @@ pub(crate) enum Error {
         #[source]
         source: atomos_init::verity::identifier::Error,
     },
+    /// What the running image believes or says of itself, not read.
+    #[error(
+        "the certificates of its project or the version the running image names could not be \
+         read, and nothing has been written"
+    )]
+    Running(#[source] atomos_update::machine::Error),
+    /// The UKI that started the machine, refused (roadmap M8.51).
+    #[error(
+        "atomos Setup does not install {uki}, the UKI this machine started from: {refusal}. \
+         Write the medium again from the project's newest build with `atomos installer write`, \
+         and start the machine from it; nothing has been written"
+    )]
+    Refused {
+        /// Where the UKI was read.
+        uki: PathBuf,
+        /// What it was found to be.
+        refusal: atomos_image::admission::Refusal,
+    },
     /// The entry systemd-boot started names no version.
     #[error("{path}: nothing has been written")]
     Version {
@@ -93,13 +116,10 @@ pub(crate) enum Error {
 /// from, as the entry systemd-boot says it started tells.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Origin {
-    /// An installed disk, started in Setup's profile of the UKI of
-    /// `version`: its UKI under `EFI/Linux/`, its settings where every
-    /// installation puts them.
-    Installed {
-        /// The version, as the entry's name says it.
-        version: String,
-    },
+    /// An installed disk, started in Setup's profile of a version's UKI:
+    /// its UKI under `EFI/Linux/`, its settings where every installation
+    /// puts them.
+    Installed,
     /// An installer medium, started by the entry of `machine`, the machine
     /// the image declares: its UKI and its settings in its directory there.
     Medium {
@@ -123,7 +143,7 @@ impl Origin {
         let variable = read(&selected, "the entry systemd-boot says it started")?;
         let entry = atomos_init::slot::text(&variable).unwrap_or_default();
         match atomos_init::slot::version(&variable) {
-            Ok(version) => Ok((Self::Installed { version }, entry)),
+            Ok(_) => Ok((Self::Installed, entry)),
             Err(_) if entry.eq_ignore_ascii_case(&atomos_image::installer::entry_id(machine)) => {
                 Ok((
                     Self::Medium {
@@ -143,7 +163,7 @@ impl Origin {
     /// install onto.
     pub(crate) fn settings(&self, esp: &Path) -> PathBuf {
         esp.join(match self {
-            Self::Installed { .. } => atomos_installer::install::SETTINGS_ON_THE_ESP.to_owned(),
+            Self::Installed => atomos_installer::install::SETTINGS_ON_THE_ESP.to_owned(),
             Self::Medium { machine } => atomos_image::installer::settings(machine),
         })
     }
@@ -152,7 +172,7 @@ impl Origin {
     /// started the machine.
     fn images(&self, esp: &Path) -> PathBuf {
         esp.join(match self {
-            Self::Installed { .. } => atomos_init::esp::BOOT_IMAGES.to_owned(),
+            Self::Installed => atomos_init::esp::BOOT_IMAGES.to_owned(),
             Self::Medium { machine } => atomos_image::installer::directory(machine),
         })
     }
@@ -180,8 +200,8 @@ impl Started {
     /// # Errors
     ///
     /// What does not read, a UKI that names the root hash missing or not
-    /// alone -- or, on a medium, named as no version's UKI -- or a system
-    /// that does not hash to the root hash.
+    /// alone, a UKI the running image does not admit ([`Error::Refused`]),
+    /// or a system that does not hash to the root hash.
     pub(crate) fn read(
         root: &Path,
         (esp, efivars): (&Path, &Path),
@@ -195,10 +215,7 @@ impl Started {
                  a build of atomos writes it"
             ))
         })?;
-        let version = match origin {
-            Origin::Installed { version } => version.clone(),
-            Origin::Medium { .. } => named_version(&uki_at)?,
-        };
+        let version = admitted(root, (&uki_at, &uki))?.version;
         let loader = loader(esp, efivars)?;
         held_in_memory(root, (&verified, bytes))?;
         let image = whole(&verified, bytes)?;
@@ -237,30 +254,29 @@ impl Started {
     }
 }
 
-/// The version a medium's UKI at `uki` is of, as its name says it --
-/// `atomos_<version>.efi`, as the medium names a machine's UKI
-/// (`atomos_image::installer::boot_image`), in capitals as a moment is
-/// written: the name of the UKI whose signed command line names the root
-/// the kernel verified, as on an installed disk -- the medium trusts what
-/// every installed machine trusts, the UKI's signature and the version it
-/// carries (decision 0078 as amended 2026-12-23 and 2026-12-27). The
-/// firmware judges the signer at the machine's next start; Setup judges
-/// neither the signer nor this version before it writes (roadmap M8.51).
+/// The UKI `uki`, read at `at`, admitted to be written by the running image
+/// of the machine under `root` (roadmap M8.51): signed by a key whose
+/// certificate the image names as its project's, and saying a version in
+/// its signed `.osrel` that is not older than the one the image says of
+/// itself -- both read from the running root, as its updater reads them
+/// (`atomos_update::machine::Machine`).
 ///
 /// # Errors
 ///
-/// A name that is no version's UKI's.
-fn named_version(uki: &Path) -> Result<String, Error> {
-    uki.file_stem()
-        .and_then(std::ffi::OsStr::to_str)
-        .and_then(atomos_image::disk::version_of)
-        .map(str::to_ascii_uppercase)
-        .ok_or_else(|| {
-            Error::Unsaid(format!(
-                "{} names the root the machine was started with, and is named as no version's \
-                 UKI, atomos_<version>.efi",
-                uki.display()
-            ))
+/// [`Error::Running`] where the running image's certificates or version
+/// do not read, [`Error::Refused`] for a UKI it does not admit.
+fn admitted(
+    root: &Path,
+    (at, uki): (&Path, &[u8]),
+) -> Result<atomos_image::admission::Admitted, Error> {
+    let running = atomos_update::machine::Machine::under(root);
+    let signers = running.signers().map_err(Error::Running)?;
+    let own = running.version().map_err(Error::Running)?;
+    atomos_image::admission::admitted(uki, &signers)
+        .and_then(|admitted| admitted.not_older_than(&own))
+        .map_err(|refusal| Error::Refused {
+            uki: at.to_owned(),
+            refusal,
         })
 }
 
@@ -556,20 +572,51 @@ pub(crate) mod tests {
         stub[184..188].copy_from_slice(&4096u32.to_le_bytes());
         stub[188..192].copy_from_slice(&512u32.to_le_bytes());
         stub[212..216].copy_from_slice(&1024u32.to_le_bytes());
+        // Sixteen data directories, the certificate table's among them.
+        stub[260..264].copy_from_slice(&16u32.to_le_bytes());
         stub
     }
 
-    /// A UKI of `stub` whose command line is `line`, as a build closes one.
-    fn uki(line: &str) -> Vec<u8> {
+    /// The version the image of a test's machine says it is.
+    const VERSION: &str = "20261223T0900Z";
+
+    /// A UKI of `stub` whose command line is `line`, as a build closes one,
+    /// its `.osrel` `release`: unsigned.
+    fn unsigned(line: &str, release: &str) -> Vec<u8> {
         let (mut uki, opened) = atomos_image::uki::open(
             &stub(),
-            &[] as &[atomos_image::uki::Payload<'_>],
+            &[atomos_image::uki::Payload {
+                section: atomos_image::uki::Section::OsRelease,
+                data: release.as_bytes(),
+            }],
             atomos_image::uki::Section::Cmdline,
             &[],
         )
         .expect("opened");
         uki.extend_from_slice(line.as_bytes());
         opened.close(uki).expect("closed")
+    }
+
+    /// The os-release of an image of `version`.
+    fn release(version: &str) -> String {
+        format!("ID=atomos\nIMAGE_ID=box\nIMAGE_VERSION={version}\n")
+    }
+
+    /// `uki` signed with `key`, as a build signs one.
+    fn signed_with(uki: Vec<u8>, key: &atomos_testkit::secure_boot::DbKey) -> Vec<u8> {
+        atomos_image::signed_data::Signatory::of(&key.certificate)
+            .expect("a db certificate")
+            .signed(uki, &key.key)
+            .expect("signed")
+    }
+
+    /// A UKI whose command line is `line`, of [`VERSION`], signed with the
+    /// project's key.
+    fn uki(line: &str) -> Vec<u8> {
+        signed_with(
+            unsigned(line, &release(VERSION)),
+            &atomos_testkit::secure_boot::PROJECT,
+        )
     }
 
     /// A firmware variable holding `text` as systemd-boot sets one: four
@@ -776,6 +823,15 @@ pub(crate) mod tests {
             b"Node 0 MemTotal:        8388608 kB\nNode 0 MemFree:         4194304 kB\n",
         );
         made(&root.join("dev/dm-1"), &image);
+        // What the running image names and says of itself, in its /usr.
+        made(
+            &root.join(atomos_image::admission::SIGNERS.trim_start_matches('/')),
+            atomos_testkit::secure_boot::PROJECT.pem().as_bytes(),
+        );
+        made(
+            &root.join("usr/lib/os-release"),
+            release(VERSION).as_bytes(),
+        );
         Laid {
             esp,
             efivars,
@@ -984,6 +1040,123 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_uki_is_admitted_by_the_running_image_s_project_and_version_before_anything_is_written() {
+        // Requirement: roadmap M8.51 -- Setup writes no UKI another
+        // project's key signed, none unsigned or damaged, none that says no
+        // version or one older than its own, each refusal said in words
+        // with what to do; and a version signed by the project's next key
+        // where the running image names both. Technique: partition over
+        // the signer, the damage and the version, each refusal with its
+        // breaker (the running image naming the other key admits what it
+        // refused). Oracle: the certificates and the os-release the running
+        // root carries, and Authenticode as the build signs.
+        use atomos_testkit::secure_boot::{ANOTHER, NEXT, PROJECT};
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let laid = laid(root);
+        let line = format!("quiet {}", laid.built.verity.cmdline());
+        let at = laid
+            .esp
+            .join(atomos_init::esp::BOOT_IMAGES)
+            .join("atomos_20261223T0900Z.efi");
+        let signers = root.join(atomos_image::admission::SIGNERS.trim_start_matches('/'));
+        let tried = |uki: &[u8]| {
+            made(&at, uki);
+            started(root, &laid).map(|read| read.system().version.to_owned())
+        };
+        let refused = |uki: &[u8]| atomos_error::said(&tried(uki).expect_err("refused"));
+        let prefix = format!(
+            "atomos Setup does not install {}, the UKI this machine started from: ",
+            at.display()
+        );
+        let remedy = ". Write the medium again from the project's newest build with `atomos \
+                      installer write`, and start the machine from it; nothing has been written";
+        // Another project's key.
+        let foreign = signed_with(unsigned(&line, &release(VERSION)), &ANOTHER);
+        let said = refused(&foreign);
+        assert!(
+            said.starts_with(&format!(
+                "{prefix}the image is signed by another project's key, not by this project's ("
+            )) && said.ends_with(remedy),
+            "{said}"
+        );
+        // Breaker: the running image naming that key admits it.
+        made(&signers, ANOTHER.pem().as_bytes());
+        assert_eq!(tried(&foreign).expect("admitted"), VERSION);
+        made(&signers, PROJECT.pem().as_bytes());
+        // Unsigned.
+        assert_eq!(
+            refused(&unsigned(&line, &release(VERSION))),
+            format!(
+                "{prefix}the image is not signed: a machine of this project starts no image its \
+                 project did not sign, and it is not written{remedy}"
+            )
+        );
+        // Damaged: a byte of its command line changed after it was signed.
+        let mut damaged = uki(&line);
+        let word = damaged
+            .windows(5)
+            .position(|window| window == b"quiet")
+            .expect("its line");
+        damaged[word] = b'Q';
+        let said = refused(&damaged);
+        assert!(
+            said.starts_with(&format!(
+                "{prefix}the image is damaged -- its signature names the \
+                                       certificate "
+            )) && said.contains("the image was changed after it was signed"),
+            "{said}"
+        );
+        // Older than the version that runs, and saying none.
+        let older = signed_with(unsigned(&line, &release("20261101T0000Z")), &PROJECT);
+        assert_eq!(
+            refused(&older),
+            format!(
+                "{prefix}the image is version 20261101T0000Z, older than {VERSION}, the version \
+                 this system runs: nothing older than what runs is written{remedy}"
+            )
+        );
+        // Breaker: the running image older still.
+        made(
+            &root.join("usr/lib/os-release"),
+            release("20261001T0000Z").as_bytes(),
+        );
+        assert_eq!(tried(&older).expect("admitted"), "20261101T0000Z");
+        made(
+            &root.join("usr/lib/os-release"),
+            release(VERSION).as_bytes(),
+        );
+        let none = signed_with(unsigned(&line, "ID=atomos\n"), &PROJECT);
+        assert!(
+            refused(&none).contains("the image says no version in its signed os-release"),
+            "{}",
+            refused(&none)
+        );
+        // The project's next key, where the running image names both.
+        let next = signed_with(unsigned(&line, &release(VERSION)), &NEXT);
+        assert!(refused(&next).contains("signed by another project's key"));
+        made(
+            &signers,
+            format!("{}{}", PROJECT.pem(), NEXT.pem()).as_bytes(),
+        );
+        assert_eq!(tried(&next).expect("admitted"), VERSION);
+        assert_eq!(tried(&uki(&line)).expect("admitted"), VERSION);
+        // What the running image says of itself, not read: refused too.
+        std::fs::remove_file(&signers).expect("gone");
+        let said = refused(&uki(&line));
+        assert!(
+            said.starts_with(
+                "the certificates of its project or the version the running image names could \
+                 not be read, and nothing has been written: reading "
+            ),
+            "{said}"
+        );
+        made(&signers, PROJECT.pem().as_bytes());
+        std::fs::remove_file(root.join("usr/lib/os-release")).expect("gone");
+        assert!(refused(&uki(&line)).contains("usr/lib/os-release"));
+    }
+
+    #[test]
     fn on_a_medium_what_started_is_read_from_the_directory_of_the_machine_whose_entry_it_was() {
         // Requirement: decision 0133 as amended 2026-12-26 and M8.29 -- Setup
         // started from the project's medium by a machine's entry installs
@@ -1008,9 +1181,7 @@ pub(crate) mod tests {
         assert_eq!(
             origin("atomos_20261223T0900Z.efi@setup").expect("a version's"),
             (
-                Origin::Installed {
-                    version: version.to_owned()
-                },
+                Origin::Installed,
                 "atomos_20261223T0900Z.efi@setup".to_owned()
             )
         );
@@ -1047,15 +1218,12 @@ pub(crate) mod tests {
             medium.settings(esp),
             esp.join("EFI/atomos/box/settings.yml")
         );
-        let installed = Origin::Installed {
-            version: version.to_owned(),
-        };
         assert_eq!(
-            installed.settings(esp),
+            Origin::Installed.settings(esp),
             esp.join(atomos_installer::install::SETTINGS_ON_THE_ESP)
         );
         // The medium read whole: the UKI in the machine's directory, the
-        // version its name.
+        // version its signed os-release's.
         std::fs::remove_dir_all(esp.join(atomos_init::esp::BOOT_IMAGES)).expect("gone");
         let uki_at = esp.join(atomos_image::installer::boot_image("box", version));
         made(&uki_at, &laid.uki);
@@ -1068,20 +1236,18 @@ pub(crate) mod tests {
         assert_eq!(read.uki(), (uki_at.as_path(), laid.uki.as_slice()));
         assert_eq!(read.entry(), "box.conf");
         assert_eq!(read.system().version, version);
-        // Its UKI named as no version's: no version is taken from it.
-        let renamed = esp
-            .join(atomos_image::installer::directory("box"))
-            .join("box.efi");
-        std::fs::remove_file(&uki_at).expect("removed");
-        made(&renamed, &laid.uki);
-        let said = atomos_error::said(&started(root, &laid).expect_err("no version"));
-        assert_eq!(
-            said,
-            format!(
-                "{} names the root the machine was started with, and is named as no version's \
-                 UKI, atomos_<version>.efi: nothing has been written",
-                renamed.display()
-            )
-        );
+        // Its UKI under another version's name, or none: its version is
+        // still the one it says in its signed os-release, never a name's.
+        for name in ["atomos_20991231T2359Z.efi", "box.efi"] {
+            let renamed = esp
+                .join(atomos_image::installer::directory("box"))
+                .join(name);
+            std::fs::remove_file(&uki_at).ok();
+            std::fs::remove_file(&renamed).ok();
+            made(&renamed, &laid.uki);
+            let read = started(root, &laid).expect("what the medium started");
+            assert_eq!(read.system().version, version, "{name}");
+            std::fs::remove_file(&renamed).expect("removed");
+        }
     }
 }

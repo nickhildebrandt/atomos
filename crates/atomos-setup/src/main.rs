@@ -184,20 +184,82 @@ fn installed(
     ),
     output: &Output,
 ) -> Result<(), Error> {
-    let esp = root.join(ESP.trim_start_matches('/'));
-    let declared = declared::read(&read(
-        &root.join(declared::FILE.trim_start_matches('/')),
-        "what the image declares its installation is held to and lays out",
-    )?)?;
-    installation::not_sealed_yet(&declared.machine, declared.sealed)?;
-    let efivars = root.join(atomos_init::esp::EFIVARS.trim_start_matches('/'));
-    let (origin, entry) = started::Origin::read(&efivars, &declared.machine)?;
-    let settings_at = origin.settings(&esp);
-    let settings = read(
-        &settings_at,
-        "the settings on the ESP the machine started from, which name the disks to install",
-    )?;
-    let started = started::Started::read(root, (&esp, &efivars), (&origin, entry))?;
+    written(root, &Read::under(root)?, (named, processor), output)
+}
+
+/// What Setup reads of the machine under `root` before it writes anything:
+/// what the image declares, the firmware's variables, the settings on the
+/// ESP and where they are, and what the machine started from -- the UKI
+/// among it read once, its bytes admitted ([`started::Started::read`]).
+struct Read {
+    /// What the image declares its installation is held to and lays out.
+    declared: declared::Declared,
+    /// The firmware's variables.
+    efivars: PathBuf,
+    /// Where the settings are on the ESP.
+    settings_at: PathBuf,
+    /// The settings.
+    settings: String,
+    /// What the machine started from.
+    started: started::Started,
+}
+
+impl Read {
+    /// What Setup reads of the machine under `root`.
+    ///
+    /// # Errors
+    ///
+    /// What does not read, or is refused, as [`Error`] says: nothing has
+    /// been written.
+    fn under(root: &Path) -> Result<Self, Error> {
+        let esp = root.join(ESP.trim_start_matches('/'));
+        let declared = declared::read(&read(
+            &root.join(declared::FILE.trim_start_matches('/')),
+            "what the image declares its installation is held to and lays out",
+        )?)?;
+        installation::not_sealed_yet(&declared.machine, declared.sealed)?;
+        let efivars = root.join(atomos_init::esp::EFIVARS.trim_start_matches('/'));
+        let (origin, entry) = started::Origin::read(&efivars, &declared.machine)?;
+        let settings_at = origin.settings(&esp);
+        let settings = read(
+            &settings_at,
+            "the settings on the ESP the machine started from, which name the disks to install",
+        )?;
+        let started = started::Started::read(root, (&esp, &efivars), (&origin, entry))?;
+        Ok(Self {
+            declared,
+            efivars,
+            settings_at,
+            settings,
+            started,
+        })
+    }
+}
+
+/// The image the machine under `root` started, as Setup `read` it, installed
+/// as [`installed`] says: what is written is the UKI's bytes it read and
+/// admitted, never the ESP's file read again, which may hold others by now
+/// (roadmap M8.51).
+///
+/// # Errors
+///
+/// What [`Error`] says.
+fn written(
+    root: &Path,
+    read: &Read,
+    (named, processor): (
+        &BTreeMap<String, PathBuf>,
+        atomos_hardware::cpuid::Processor,
+    ),
+    output: &Output,
+) -> Result<(), Error> {
+    let Read {
+        declared,
+        efivars,
+        settings_at,
+        settings,
+        started,
+    } = read;
     let system = started.system();
     // The floor the image carries in its own tree, read as its updater
     // reads it.
@@ -207,7 +269,7 @@ fn installed(
     // What Setup installs is the image the machine started: the one that
     // runs here, whose microcode the processor took at this start.
     let needs = installation::Needs::declared(
-        &declared,
+        declared,
         &floor.minimum,
         started.uki().1,
         atomos_hardware::fitness::Running::TheImage,
@@ -216,15 +278,15 @@ fn installed(
     let here = Here {
         root,
         processor,
-        efivars: &efivars,
+        efivars,
         mounts: &mounts,
     };
     let mut front = Setup::new(efivars.clone(), started.entry().to_owned());
     let admitted = installation::admitted(
-        &declared,
+        declared,
         Settings {
-            at: &settings_at,
-            text: &settings,
+            at: settings_at,
+            text: settings,
         },
         (
             &here,
@@ -240,7 +302,7 @@ fn installed(
     )?;
     let installed = installation::installed(
         &Image {
-            declared: &declared,
+            declared,
             needs: &needs,
             uki: started.uki(),
             system,
@@ -486,6 +548,48 @@ mod tests {
         );
         let id = file("EFI/ATOMOS/MACHINE.ID").expect("the machine's ID");
         assert_eq!(id.len(), 33, "{id:?}");
+    }
+
+    #[test]
+    fn the_uki_written_is_the_one_admitted_whatever_the_esp_holds_by_then() {
+        // Requirement: roadmap M8.51 -- what Setup writes is the UKI it
+        // admitted, the bytes it read once: a file swapped on the ESP
+        // between the check and the write is never what a disk starts.
+        // Technique: fault injection between the two steps, the program's
+        // own: what it read and admitted, then the ESP's UKI replaced by
+        // other bytes, then the writing. Oracle: the disk read back by the
+        // image crate's reader, and the bytes the machine started from.
+        let directory = tempfile::tempdir().expect("a directory");
+        let settings = "pools:\n  - pool: data\n    disks: [S1]\n";
+        let (laid, named) = started(
+            directory.path(),
+            &format!("machine box\nnaming by-its-image\n{HARDWARE}pool data 1 67108864 internal\n"),
+            settings,
+        );
+        let root = directory.path().join("root");
+        let read = super::Read::under(&root).expect("read and admitted");
+        let (at, admitted) = read.started.uki();
+        assert_eq!(admitted, laid.uki.as_slice());
+        let swapped = b"MZ another image, swapped in after the check".to_vec();
+        std::fs::write(at, &swapped).expect("swapped");
+        let ended = super::written(
+            &root,
+            &read,
+            (&named, atomos_hardware::cpuid::Processor::default()),
+            &atomos_output::Output::new(false),
+        )
+        .expect_err("no boot entry");
+        assert!(
+            matches!(&ended, Error::NotFirst(why) if why.0.starts_with("a disk is a file")),
+            "{}",
+            atomos_error::said(&ended)
+        );
+        let written = atomos_image::read::image(&named["S1"]).expect("the disk read back");
+        assert!(
+            written.uki == laid.uki,
+            "the disk starts what the ESP held after the check"
+        );
+        assert!(written.uki != swapped);
     }
 
     #[test]

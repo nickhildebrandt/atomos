@@ -11,7 +11,10 @@
 //! by atomos-init's FAT32 code ([`atomos_init::esp::shared`]) -- and, where
 //! its fallback path is that system's, the firmware's boot entry that names
 //! atomos's loader ([`load_option`]), first in its boot order
-//! ([`boot_order`]). The qcow2 files written here no build or installer
+//! ([`boot_order`]). A UKI's Authenticode signature is made and believed
+//! here ([`signed_data`]), and an image is admitted to be written by the
+//! certificates the running image names and the version it says of itself
+//! ([`admission`]). The qcow2 files written here no build or installer
 //! ships: the disk `atomos test` starts a virtual machine's UKI from
 //! ([`disk::write`]), and the one it starts a disk image from, a qcow2 over
 //! the image ([`overlay`]).
@@ -22,9 +25,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod admission;
 pub mod authenticode;
 pub mod boot_order;
 pub mod btrfs;
+mod der;
 pub mod disk;
 pub mod fat;
 pub mod floor;
@@ -40,6 +45,7 @@ pub mod raw;
 pub mod read;
 pub mod sector;
 pub mod signature_list;
+pub mod signed_data;
 pub mod sparse;
 pub mod squashfs;
 pub mod uki;

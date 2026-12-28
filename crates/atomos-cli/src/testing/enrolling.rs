@@ -40,8 +40,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow};
 use atomos_engine::pcr_policy::PolicyKey;
-use atomos_engine::secure_boot::{Signer, Vouching};
+use atomos_engine::secure_boot::Signer;
 use atomos_image::load_option::LoadOption;
+use atomos_image::signed_data::Vouching;
 use atomos_output::Output;
 
 use super::Carried;
@@ -60,12 +61,25 @@ pub(crate) struct Enrolled {
     keys: PathBuf,
     /// The db certificate the firmware enrols.
     project: Vouching,
+    /// The certificates, in PEM, a version is admitted by on a machine the
+    /// test makes an image for: the project's, then the run's own key's.
+    signers: String,
 }
 
 impl Enrolled {
     /// The firmware it starts in.
     pub(crate) fn firmware(&self) -> &Firmware {
         &self.firmware
+    }
+
+    /// The certificates, in PEM, the image the test makes for a machine
+    /// lays over its own list of the keys a version is admitted by
+    /// ([`atomos_test_image::fitting::Fitting::Signers`]): the project's,
+    /// and the run's own key's, which signs what the test makes -- so that
+    /// atomos Setup and the updater of the machine admit a UKI the test
+    /// made, as they admit one the project signed (roadmap M8.51).
+    pub(crate) fn signers(&self) -> &str {
+        &self.signers
     }
 
     /// It, its firmware carrying `entry` where there is one: the boot entry
@@ -157,21 +171,35 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
             keys.display()
         )
     })?;
-    let project = Vouching::new(&certificate)
+    let project = Vouching::read_pem(&certificate)
         .with_context(|| format!("the db certificate in {}", keys.display()))?;
     let signer = Signer::of_a_test_run().context("a key of the run's own")?;
     let policy = PolicyKey::generate().context("a PCR policy key of the run's own")?;
     let blank = std::fs::read(atomos_qemu::VARIABLES)
         .context("reading OVMF's empty variables, which Debian's ovmf installs")?;
+    // The keys directory's first certificate as PK, KEK and db, any other
+    // it names in db beside it, and the run's own.
+    let beside: Vec<&[u8]> = project
+        .others()
+        .iter()
+        .map(atomos_image::signed_data::Signatory::certificate)
+        .chain([signer.certificate()])
+        .collect();
     let variables =
-        atomos_qemu::variables::enrolled(&blank, project.certificate(), &[signer.certificate()])
+        atomos_qemu::variables::enrolled(&blank, project.first().certificate(), &beside)
             .context("enrolling the db certificate in OVMF's variables")?;
+    let signers = project
+        .signatories()
+        .map(atomos_image::signed_data::Signatory::pem)
+        .chain([signer.certificate_pem()])
+        .collect();
     Ok(Enrolled {
         signer,
         policy,
         firmware: Firmware::of(variables)?,
         keys: keys.to_owned(),
         project,
+        signers,
     })
 }
 
@@ -198,7 +226,7 @@ pub(super) fn told(
         .starting(carried.image.entry.as_ref())
         .context(format!("{display}: the firmware it starts in"))?;
     if let Some(loader) = carried.loader() {
-        enrolled.project.vouches_for(loader).with_context(|| {
+        enrolled.project.vouched(loader).with_context(|| {
             format!(
                 "{display}: its boot loader, systemd-boot, is not one the db key of {} signed, \
                  and the firmware that trusts that key would not start it -- name the keys \

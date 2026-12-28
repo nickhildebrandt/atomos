@@ -346,12 +346,14 @@ kernel's own FAT, so neither write counts sectors of its own.
   sector option, and gets none: a virtual machine's sectors follow from its
   disk being laid out by the installer (M8.28). A medium carries no `vm`
   machine: a virtual machine's disk is the installer's own delivery
-  (decision 0141). Setup started from a medium takes the version from the
-  name of the UKI that names its root, in the machine's directory there,
-  as on an installed disk -- the UKI is signed, and the version is inside
-  it; the firmware judges the signer at the machine's next start, and
-  Setup judges neither the signer nor the version before it writes
-  (roadmap M8.51, not built); `atomos-init` itself is not
+  (decision 0141). Setup started from a medium installs the UKI that names
+  its root, in the machine's directory there, as on an installed disk --
+  the UKI is signed, and the version is inside it: Setup admits it before
+  it writes, its signer by the project's certificate in the running
+  image and its version by its signed `.osrel`, never older than the one
+  that runs (roadmap M8.51, built 2026-12-28; decision 0078 as amended
+  2026-12-28), and the firmware judges the signer again at the machine's
+  next start; `atomos-init` itself is not
   told a version by the entry, `laptop.conf`, and says so as a warning. What
   `atomos-init` writes to the medium's ESP at a Setup start -- the machine
   ID of the Setup session, `EFI/atomos/machine.id`, which no installation

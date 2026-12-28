@@ -9,8 +9,10 @@
 //! boot entry for it first in the firmware's boot order and starts the
 //! machine again; the disk it wrote then starts alone, the medium taken
 //! out, every claim holding -- its network up on the socket the settings
-//! name (Q-121). And its breaker: settings that name the very disk Setup
-//! started from are refused before anything is written.
+//! name (Q-121). And its breakers: settings that name the very disk Setup
+//! started from are refused before anything is written, and so is a UKI
+//! the image Setup runs does not admit -- another project's, or older than
+//! its own (roadmap M8.51).
 //!
 //! The machine is built with the settings, which bind its network in the
 //! image (`atomos build --settings`), and the medium carries the same
@@ -27,15 +29,18 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_image::uki::{Payload, Section};
 use atomos_qemu::machine::{self, Bus, Disk, Reboot};
 use atomos_testkit::qemu::{
-    Machine, booted_from, card, described, plain, serial_number, user_network, workspace,
+    Firmware, Machine, booted_from, card, described, plain, serial_number, user_network, workspace,
 };
+use atomos_testkit::secure_boot::ANOTHER;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{atomos_test_told, shared_with_every_test};
 use crate::acceptance::building::{
-    Starting, around, enrolled_firmware, every_machine_keyed, machine_keys, shipped, signed_with,
+    Starting, around, db_certificate, enrolled_firmware, every_machine_keyed, machine_keys,
+    shipped, signed_with,
 };
 use crate::acceptance::projects::INSTALLED;
 use crate::acceptance::vaulted::atomos_installed;
@@ -115,18 +120,21 @@ fn medium(at: &Path) -> (PathBuf, PathBuf, String) {
 
 /// The disk Setup is started from in `at`: an overlay of `medium` that
 /// holds its ESP again around the test image made from the machine's UKI
-/// on it -- the one its menu begins on -- signed with the
-/// machine's keys in `keys`; the medium's entry of the machine, which
-/// starts Setup's profile; and that test image, the UKI Setup starts and so
-/// installs.
-fn started_into_setup(at: &Path, medium: &Path, keys: &Path) -> (PathBuf, String, Vec<u8>) {
+/// on it -- the one its menu begins on -- as `signed` signs it: with the
+/// machine's keys ([`signed_with`]), or as a case makes it; the medium's
+/// entry of the machine, which starts Setup's profile; and that test
+/// image, the UKI Setup starts and so installs.
+fn started_into_setup(
+    at: &Path,
+    medium: &Path,
+    signed: impl FnOnce(&[u8]) -> Vec<u8>,
+) -> (PathBuf, String, Vec<u8>) {
     let read = atomos_image::read::image(medium).expect("the medium, read");
     assert!(
         read.started.is_some(),
         "the medium starts no machine's UKI by systemd-boot"
     );
-    let fitted = signed_with(
-        keys,
+    let fitted = signed(
         &atomos_test_image::tested(
             &read.uki,
             &atomos_test_image::fitting::TestFitting::alone(
@@ -157,22 +165,32 @@ fn utf_16(text: &str) -> Vec<u8> {
 /// The machine started from `disks` in `at` into Setup's entry `entry` --
 /// highlighted by `LoaderEntryOneShot`, which under `menu-force` starts
 /// nothing by itself, and chosen by Enter once the menu shows it -- under
-/// the machine's keys in `keys`, its firmware's variables kept in the
+/// the machine's keys in `keys` -- its firmware's db trusting `beside`'s
+/// certificates too, in DER -- its firmware's variables kept in the
 /// workspace: QEMU ends where the machine starts again. Its one card is in
 /// the slot the settings bind `lan` to, `pci-0000:00:10.0`: the wired port
 /// the image needs at the minimum, which Setup holds the machine to before
 /// it writes (decision 0099).
-fn booted_into_setup(at: &Path, keys: &Path, entry: &str, disks: Vec<Disk>) -> Machine {
-    let firmware = enrolled_firmware(keys, at).changed(at, "setup.vars.fd", |store| {
-        store
-            .set(
-                "LoaderEntryOneShot",
-                LOADER_VARIABLES,
-                atomos_qemu::variables::BOOT,
-                &utf_16(entry),
-            )
-            .expect("room");
-    });
+fn booted_into_setup(
+    at: &Path,
+    (keys, beside): (&Path, &[&[u8]]),
+    entry: &str,
+    disks: Vec<Disk>,
+) -> Machine {
+    let firmware = Firmware::enrolled_beside(&db_certificate(keys), beside, at).changed(
+        at,
+        "setup.vars.fd",
+        |store| {
+            store
+                .set(
+                    "LoaderEntryOneShot",
+                    LOADER_VARIABLES,
+                    atomos_qemu::variables::BOOT,
+                    &utf_16(entry),
+                )
+                .expect("room");
+        },
+    );
     let machine = Machine::start(
         &firmware,
         at,
@@ -280,7 +298,8 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     let at = workspace();
     let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
-    let (overlay, entry, fitted) = started_into_setup(&at, &medium, &keys);
+    let (overlay, entry, fitted) =
+        started_into_setup(&at, &medium, |tested| signed_with(&keys, tested));
     let target = at.join("target.raw");
     std::fs::File::create(&target)
         .and_then(|file| file.set_len(24 << 30))
@@ -289,7 +308,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let mut machine = booted_into_setup(
         &run,
-        &keys,
+        (&keys, &[]),
         &entry,
         vec![
             booted_from(&overlay),
@@ -395,7 +414,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     let at = workspace();
     let (project, medium, _) = medium(&at);
     let keys = machine_keys(&project, "box");
-    let (overlay, entry, _) = started_into_setup(&at, &medium, &keys);
+    let (overlay, entry, _) = started_into_setup(&at, &medium, |tested| signed_with(&keys, tested));
     let table = |disk: &Path| {
         let read = atomos_testkit::run::command("qemu-img")
             .args(["dd", "-O", "raw", "bs=512", "count=34"])
@@ -411,7 +430,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let machine = booted_into_setup(
         &run,
-        &keys,
+        (&keys, &[]),
         &entry,
         vec![named_by_its_serial(&overlay, machine::Format::Qcow2)],
     );
@@ -426,6 +445,151 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     // is all it ever wrote there.
     drop(machine);
     assert!(table(&overlay) == before, "the medium's table changed");
+}
+
+#[test]
+fn atomos_setup_refuses_a_uki_of_another_project_or_older_than_its_own_before_anything_is_written()
+{
+    // Roadmap M8.51, decision 0078 as amended 2026-12-27: before its first
+    // byte, Setup admits the UKI it would install by the db certificates
+    // the image it runs names in its verified root and by the version the
+    // UKI's signed `.osrel` says, never older than the one that runs. Two
+    // starts from the same medium. Technique: breaker, each a case of the
+    // partition -- the UKI signed by another project's key, which the
+    // firmware's db trusts beside the project's, so the machine starts it
+    // as a PC trusting more than one vendor does; and the UKI signed by the
+    // project's key, its `.osrel` saying a version older than the root's.
+    // The good case is the installation's own test above.
+    // Oracle: what Setup says, on the console the journal is handed to, and
+    // the disk the settings name read back blank.
+    let at = workspace();
+    let (project, medium, version) = medium(&at);
+    let keys = machine_keys(&project, "box");
+    let another = ANOTHER.certificate.der().expect("DER");
+    let older = format!("version {OLDER}, older than {version}");
+    // Each case: its name, whether its UKI is another project's -- else
+    // older -- the certificates the firmware's db trusts beside the
+    // project's, and what Setup says it found.
+    let cases: [(&str, bool, &[&[u8]], &str); 2] = [
+        (
+            "foreign",
+            true,
+            &[another.as_slice()],
+            "signed by another project's key",
+        ),
+        ("older", false, &[], &older),
+    ];
+    for (case, foreign, beside, found) in cases {
+        let at = at.join(case);
+        std::fs::create_dir_all(&at).expect("a directory for the case");
+        let (overlay, entry, _) = started_into_setup(&at, &medium, |tested| {
+            if foreign {
+                signed_by_another(&keys, tested)
+            } else {
+                signed_with(&keys, &saying(tested, OLDER))
+            }
+        });
+        let target = at.join("target.raw");
+        std::fs::File::create(&target)
+            .and_then(|file| file.set_len(24 << 30))
+            .expect("a blank disk of twenty-four gibibytes");
+        let run = at.join("setup");
+        std::fs::create_dir_all(&run).expect("a directory for the start");
+        let machine = booted_into_setup(
+            &run,
+            (&keys, beside),
+            &entry,
+            vec![
+                booted_from(&overlay),
+                named_by_its_serial(&target, machine::Format::Raw),
+            ],
+        );
+        let said = plain(&machine.until(&["nothing has been written"], setup_patience()));
+        drop(machine);
+        eprintln!("{case}:\n{said}");
+        assert!(
+            said.contains(found) && said.contains("nothing has been written"),
+            "{case}: Setup did not say {found:?}:\n{said}"
+        );
+        assert!(
+            blank(&target),
+            "{case}: the disk the settings name was written"
+        );
+    }
+}
+
+/// A version older than any build's: what the `.osrel` of the UKI in the
+/// older case says.
+const OLDER: &str = "20200101T0000Z";
+
+/// `tested`, a test image, signed as [`signed_with`] signs it under the
+/// machine's keys in `keys` -- its PCR policy theirs -- but with another
+/// project's db key ([`ANOTHER`]).
+fn signed_by_another(keys: &Path, tested: &[u8]) -> Vec<u8> {
+    let policy = atomos_engine::pcr_policy::PolicyKey::new(
+        &std::fs::read_to_string(keys.join("pcr-policy.key")).expect("the PCR policy key"),
+    )
+    .unwrap_or_else(|why| panic!("the test's PCR policy key: {why}"));
+    let fitted = atomos_engine::deliver::with_policy(tested, &policy)
+        .unwrap_or_else(|why| panic!("the test image, given its policy: {why}"));
+    atomos_image::signed_data::Signatory::of(&ANOTHER.certificate)
+        .and_then(|signatory| signatory.signed(fitted, &ANOTHER.key))
+        .unwrap_or_else(|why| panic!("the test image, signed by another project: {why}"))
+}
+
+/// `tested`, a test image, laid out again with its `.osrel` saying
+/// `IMAGE_VERSION=version` -- every other section its own, byte for byte,
+/// Setup's profile made again from its command line as a build makes it.
+fn saying(tested: &[u8], version: &str) -> Vec<u8> {
+    let carried = |section: Section| {
+        atomos_engine::deliver::section_of(tested, section)
+            .unwrap_or_else(|why| panic!("the test image's {}: {why}", section.word()))
+    };
+    let release = std::str::from_utf8(carried(Section::OsRelease)).expect("an os-release of text");
+    let release: String = release
+        .lines()
+        .map(|line| {
+            if line.starts_with("IMAGE_VERSION=") {
+                format!("IMAGE_VERSION={version}\n")
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect();
+    assert!(
+        release.contains(&format!("IMAGE_VERSION={version}\n")),
+        "the image's os-release says no version:\n{release}"
+    );
+    let measured: Vec<Payload<'_>> = atomos_engine::deliver::SECTIONS
+        .into_iter()
+        .map(|section| Payload {
+            section,
+            data: if section == Section::OsRelease {
+                release.as_bytes()
+            } else {
+                carried(section)
+            },
+        })
+        .collect();
+    atomos_engine::deliver::laid_out(
+        &atomos_image::uki::stub_of(tested).expect("the test image's stub"),
+        &measured,
+        (
+            (carried(Section::Linux), carried(Section::Initrd)),
+            &atomos_engine::deliver::setup_line(carried(Section::Cmdline)),
+        ),
+        None,
+    )
+    .unwrap_or_else(|why| panic!("the test image laid out again: {why}"))
+}
+
+/// Whether the first mebibyte of the disk in `file` is noughts: nothing
+/// written to it.
+fn blank(file: &Path) -> bool {
+    let disk = std::fs::File::open(file).expect("the disk");
+    let mut front = vec![0xff; 1 << 20];
+    std::os::unix::fs::FileExt::read_exact_at(&disk, &mut front, 0).expect("its first mebibyte");
+    front.iter().all(|&byte| byte == 0)
 }
 
 #[test]
@@ -471,13 +635,7 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
         !said.contains("Boot in"),
         "the menu counts down to an entry nobody chose:\n{said}"
     );
-    let blank = std::fs::File::open(&target).expect("the disk");
-    let mut front = vec![0xff; 1 << 20];
-    std::os::unix::fs::FileExt::read_exact_at(&blank, &mut front, 0).expect("its first mebibyte");
-    assert!(
-        front.iter().all(|&byte| byte == 0),
-        "the disk the settings name was written"
-    );
+    assert!(blank(&target), "the disk the settings name was written");
 }
 
 /// The targets `sysinit.target` reaches as Debian 13's systemd starts a

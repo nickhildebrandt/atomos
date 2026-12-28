@@ -10,8 +10,8 @@
 //! lie in the file; and what follows the last section, up to the certificate
 //! table -- zero-padded to a multiple of eight bytes, with the table after
 //! the padding. This module is the format's half: those ranges, and the table
-//! appended with the headers pointing at it. Making the signature is the
-//! build's, which has the key.
+//! appended with the headers pointing at it. The signature itself, made and
+//! believed, is [`crate::signed_data`]'s; the key is the build's.
 //!
 //! **Signed once, whole.** An image with a certificate table already is
 //! refused rather than signed beside it: the UKI is made from the unsigned
@@ -74,23 +74,40 @@ pub struct Unsigned {
     ranges: Vec<Range<usize>>,
 }
 
-/// A signed image read apart: the image as it was signed, with the ranges
-/// the signature covers, and the signature -- the `SignedData` its
-/// certificate table holds, as `WIN_CERTIFICATE` says how long it is.
+/// A signed image read apart, borrowed: the image as it was signed -- up to
+/// its certificate table -- with the ranges the signature covers.
+#[derive(Debug)]
+pub struct Covered<'a> {
+    image: &'a [u8],
+    ranges: Vec<Range<usize>>,
+}
+
+impl Covered<'_> {
+    /// What the signature covers, in order.
+    pub fn covered(&self) -> impl Iterator<Item = &[u8]> {
+        self.ranges.iter().map(|range| &self.image[range.clone()])
+    }
+}
+
+/// A signed image read apart, nothing of it copied: the image as it was
+/// signed, with the ranges the signature covers, and the signature -- the
+/// `SignedData` its certificate table holds, as `WIN_CERTIFICATE` says how
+/// long it is. The table is the file's end, eight-byte aligned as a signer
+/// puts it, and past the headers; every section lies before it.
 ///
 /// # Errors
 ///
 /// [`Error::NotAnImage`] for headers that do not describe the file, or a
-/// table that is not at its end or no `SignedData`, and
+/// table that is not at its end, not aligned, or no `SignedData`, and
 /// [`Error::Unsigned`] for an image without one.
-pub fn signed(image: &[u8]) -> Result<(Unsigned, Vec<u8>), Error> {
+pub fn signed(image: &[u8]) -> Result<(Covered<'_>, &[u8]), Error> {
     let not = |why: &str| Error::NotAnImage(why.to_owned());
-    let entry = match unsigned(image.to_vec()) {
+    let entry = match layout(image, image.len(), true) {
         Ok(_) => return Err(Error::Unsigned),
         Err(Error::Signed) => certificate_entry(image),
         Err(other) => return Err(other),
     };
-    // Each read where the headers [`unsigned`] read already say it is, and
+    // Each read where the headers [`layout`] read already say it is, and
     // the table's own within the file its end is held to.
     let word = |at: usize| {
         image.get(at..at + 4).map_or(0, |bytes| {
@@ -101,6 +118,11 @@ pub fn signed(image: &[u8]) -> Result<(Unsigned, Vec<u8>), Error> {
     if offset.checked_add(size) != Some(image.len()) || size < 8 {
         return Err(not("a certificate table that is not the file's end"));
     }
+    // Where a signer puts it: after the image padded to eight bytes, which
+    // the signature covers as they are in the file.
+    if offset % 8 != 0 {
+        return Err(not("a certificate table not aligned to eight bytes"));
+    }
     let length = word(offset);
     let header = image.get(offset + 4..offset + 8).unwrap_or_default();
     let mut kind = REVISION.to_le_bytes().to_vec();
@@ -108,14 +130,21 @@ pub fn signed(image: &[u8]) -> Result<(Unsigned, Vec<u8>), Error> {
     if header != kind || length < 8 || length > size {
         return Err(not("a certificate table that holds no PKCS #7 SignedData"));
     }
-    let signature = image[offset + 8..offset + length].to_vec();
-    let mut before = image[..offset].to_vec();
-    before[entry..entry + 8].fill(0);
-    Ok((unsigned(before)?, signature))
+    // The image before the table read again as it was signed: its headers
+    // and sections within it -- a table among the headers cuts them short.
+    let before = &image[..offset];
+    let Layout { ranges, .. } = layout(before, offset, false)?;
+    Ok((
+        Covered {
+            image: before,
+            ranges,
+        },
+        &image[offset + 8..offset + length],
+    ))
 }
 
 /// Where the certificate table's data-directory entry of `image` is: an
-/// image [`unsigned`] refused as signed has one.
+/// image [`layout`] refused as signed has one.
 fn certificate_entry(image: &[u8]) -> usize {
     let at = |from: usize, width: usize| {
         image.get(from..from + width).map_or(0, |bytes| {
@@ -141,6 +170,37 @@ fn certificate_entry(image: &[u8]) -> usize {
 /// [`Error::NotAnImage`] for headers that do not describe the file,
 /// [`Error::Signed`] for an image with a certificate table already.
 pub fn unsigned(mut image: Vec<u8>) -> Result<Unsigned, Error> {
+    // Padded: a signature covers the image as the firmware will find it,
+    // which is with the table eight-byte aligned after the padding.
+    let padded = image.len().next_multiple_of(8);
+    let Layout {
+        checksum,
+        entry,
+        ranges,
+    } = layout(&image, padded, true)?;
+    image.resize(padded, 0);
+    Ok(Unsigned {
+        image,
+        checksum,
+        entry,
+        ranges,
+    })
+}
+
+/// Where a signature's fields are in an image, and what it covers.
+struct Layout {
+    /// Where the optional header's checksum is.
+    checksum: usize,
+    /// Where the certificate table's data-directory entry is.
+    entry: usize,
+    ranges: Vec<Range<usize>>,
+}
+
+/// Where a signature's fields are in `image`, and what it covers once the
+/// image is `end` bytes long, noughts past its own end up to there:
+/// [`Error::Signed`] where `unsigned` asks for an image whose certificate
+/// table's entry is not empty.
+fn layout(image: &[u8], end: usize, unsigned: bool) -> Result<Layout, Error> {
     let not = |why: &str| Error::NotAnImage(why.to_owned());
     let u16_at = |image: &[u8], at: usize| {
         image
@@ -157,32 +217,31 @@ pub fn unsigned(mut image: Vec<u8>) -> Result<Unsigned, Error> {
     if image.get(..2) != Some(b"MZ".as_slice()) {
         return Err(not("no DOS header"));
     }
-    let pe = u32_at(&image, 0x3C)? as usize;
+    let pe = u32_at(image, 0x3C)? as usize;
     if image.get(pe..pe + 4) != Some(b"PE\0\0".as_slice()) {
         return Err(not("no PE signature where the DOS header points"));
     }
     let coff = pe + 4;
-    let sections = usize::from(u16_at(&image, coff + 2)?);
-    let optional_size = usize::from(u16_at(&image, coff + 16)?);
+    let sections = usize::from(u16_at(image, coff + 2)?);
+    let optional_size = usize::from(u16_at(image, coff + 16)?);
     let optional = coff + 20;
     // Where the data directories start, and where their count is: the two
     // shapes of the optional header differ in the width of four fields
     // before them.
-    let (directories, count) = match u16_at(&image, optional)? {
+    let (directories, count) = match u16_at(image, optional)? {
         0x20B => (optional + 112, optional + 108),
         0x10B => (optional + 96, optional + 92),
         magic => return Err(not(&format!("an optional header of kind {magic:#x}"))),
     };
     let entry = directories + CERTIFICATE_TABLE * 8;
-    if (u32_at(&image, count)? as usize) <= CERTIFICATE_TABLE
-        || entry + 8 > optional + optional_size
+    if (u32_at(image, count)? as usize) <= CERTIFICATE_TABLE || entry + 8 > optional + optional_size
     {
         return Err(not("no data-directory entry for a certificate table"));
     }
-    if u32_at(&image, entry)? != 0 || u32_at(&image, entry + 4)? != 0 {
+    if unsigned && (u32_at(image, entry)? != 0 || u32_at(image, entry + 4)? != 0) {
         return Err(Error::Signed);
     }
-    let headers = u32_at(&image, optional + 60)? as usize;
+    let headers = u32_at(image, optional + 60)? as usize;
     let table = optional + optional_size;
     if headers < table + sections * 40 || headers > image.len() {
         return Err(not(
@@ -190,21 +249,17 @@ pub fn unsigned(mut image: Vec<u8>) -> Result<Unsigned, Error> {
         ));
     }
 
-    // Padded first: a signature covers the image as the firmware will find
-    // it, which is with the table eight-byte aligned after the padding.
-    image.resize(image.len().next_multiple_of(8), 0);
-
     let checksum = optional + 64;
     let mut ranges = vec![0..checksum, checksum + 4..entry, entry + 8..headers];
     let mut raw = Vec::with_capacity(sections);
     for index in 0..sections {
         let header = table + index * 40;
-        let size = u32_at(&image, header + 16)? as usize;
-        let start = u32_at(&image, header + 20)? as usize;
+        let size = u32_at(image, header + 16)? as usize;
+        let start = u32_at(image, header + 20)? as usize;
         if size == 0 {
             continue;
         }
-        if start.checked_add(size).is_none_or(|end| end > image.len()) {
+        if start.checked_add(size).is_none_or(|stop| stop > end) {
             return Err(not(&format!("section {index} runs past the file")));
         }
         raw.push(start..start + size);
@@ -214,11 +269,10 @@ pub fn unsigned(mut image: Vec<u8>) -> Result<Unsigned, Error> {
     // as the format counts it.
     let hashed = headers + raw.iter().map(ExactSizeIterator::len).sum::<usize>();
     ranges.extend(raw);
-    if hashed < image.len() {
-        ranges.push(hashed..image.len());
+    if hashed < end {
+        ranges.push(hashed..end);
     }
-    Ok(Unsigned {
-        image,
+    Ok(Layout {
         checksum,
         entry,
         ranges,

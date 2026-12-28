@@ -862,12 +862,30 @@ fn a_signed_image_reads_apart_into_what_was_signed_and_its_signature() {
         entry,
         u32::try_from(whole.len() - 4).expect("small"),
     );
+    // A table four bytes past where a signer puts it, the file's end all
+    // the same: not aligned.
+    let mut unaligned = whole[..at].to_vec();
+    unaligned.extend_from_slice(&[0; 4]);
+    unaligned.extend_from_slice(&whole[at..]);
+    put32(&mut unaligned, entry, u32::try_from(at + 4).expect("small"));
+    // A table the entry says begins among the DOS header's own bytes, a
+    // SignedData's header there: the image before it is no image, refused
+    // rather than read past its end.
+    let mut among = whole.clone();
+    let rest = u32::try_from(whole.len() - 8).expect("small");
+    put32(&mut among, entry, 8);
+    put32(&mut among, entry + 4, rest);
+    put32(&mut among, 8, 16);
+    put16(&mut among, 12, 0x0200);
+    put16(&mut among, 14, 0x0002);
     for (case, said) in [
         (longer, "not the file's end"),
         (kind, "no PKCS #7 SignedData"),
         (short, "no PKCS #7 SignedData"),
         (past, "not the file's end"),
         (tiny, "not the file's end"),
+        (unaligned, "not aligned to eight bytes"),
+        (among, "cut short at byte 60"),
     ] {
         let error = signed(&case).expect_err("refused");
         assert!(

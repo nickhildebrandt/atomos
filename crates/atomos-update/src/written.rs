@@ -26,12 +26,32 @@
 //! 2. **The room**: the free slot's partitions hold the parts the manifest
 //!    names, and the ESP the new UKI beside the running one's -- asked
 //!    before anything is taken away.
-//! 3. **Nothing starts the free slot**: the UKI of every version but the
+//! 3. **The UKI admitted** before a byte of the version is written (roadmap
+//!    M8.51): asked once the room is, and held in memory whole, its size
+//!    and SHA-256 held to the manifest as it comes, then judged by the
+//!    running image ([`atomos_image::admission`]) -- signed by a key whose
+//!    certificate the running image names as its project's, as atomos
+//!    signs, never another project's, unsigned or damaged, and saying its
+//!    version in its signed
+//!    `.osrel` -- and what it says in its signed sections held to what the
+//!    manifest is signed for ([`starts_its_system`]): the root hash its
+//!    command line names, the version its `.osrel` says, which step 1 held
+//!    to the minimum, and the digest of what its image declares of whom its
+//!    machine trusts and how it brakes, so that a manifest that understates
+//!    it is refused before anything is written (decisions 0078 and 0097,
+//!    amended 2026-12-23). The bytes judged are the bytes staged in step 6:
+//!    nothing is asked again between the judgement and the writing. A UKI
+//!    refused here leaves the slot and the ESP as they were, but for a
+//!    version whose UKI is not what the manifest is signed for, which is
+//!    noted, not taken again (decision 0097); one the running image does
+//!    not admit notes nothing, and a push again is judged again and said
+//!    why.
+//! 4. **Nothing starts the free slot**: the UKI of every version but the
 //!    running one taken away -- the one the free slot held would otherwise
 //!    start what is being written over -- the ESP's directory synced, and
 //!    the free slot's verity partition's top block cleared, so that a
 //!    power cut from here on finds neither a UKI nor a slot to start.
-//! 4. **The system, then its verity partition**, each streamed into its
+//! 5. **The system, then its verity partition**, each streamed into its
 //!    partition, its size and SHA-256 held to the manifest as it comes, and
 //!    read back from the disk once synced, past the kernel's cache, which
 //!    keeps none of it afterwards. The
@@ -45,18 +65,11 @@
 //!    alone cleared, so that the next push takes the system up where it
 //!    was cut ([`crate::prefix`]) -- read back from the disk and held to
 //!    the note first, and the whole held to the manifest as before.
-//! 5. **The UKI** written onto the ESP under a name nothing starts, held to
-//!    the manifest, read back past the cache, and what it says in its
-//!    signed sections held to what the manifest is signed for
-//!    ([`starts_its_system`]): the root hash its command line names, the
-//!    version its `.osrel` says -- an image that says none is refused --
-//!    and the digest of what its image declares of whom its machine trusts
-//!    and how it brakes, so that a manifest that understates it is refused
-//!    before the version can start (decisions 0078 and 0097, amended
-//!    2026-12-23).
-//! 6. **The UKI put in place** under its version's name with three tries to
+//! 6. **The UKI** admitted in step 2 written onto the ESP under a name
+//!    nothing starts, held to the manifest and read back past the cache.
+//! 7. **The UKI put in place** under its version's name with three tries to
 //!    count, and the staged files of any write cut short taken away.
-//! 7. **The running version ranked below it**: given its fallback boot to
+//! 8. **The running version ranked below it**: given its fallback boot to
 //!    count, as systemd-boot would otherwise rank it above the new one
 //!    ([`crate::esp::Esp::ranked_below`]); from here systemd-boot starts the
 //!    new one. Last, so that a power cut before or in it leaves the new
@@ -409,6 +422,14 @@ pub enum Error {
     /// The ESP refused something.
     #[error(transparent)]
     Esp(#[from] crate::esp::Error),
+    /// The UKI pushed is not one the running image admits (roadmap M8.51).
+    #[error("the UKI pushed for {version}: {refusal}")]
+    Unadmitted {
+        /// The version the manifest is signed for.
+        version: String,
+        /// What the UKI was found to be.
+        refusal: atomos_image::admission::Refusal,
+    },
     /// The UKI starts another system than the manifest names.
     #[error(
         "the UKI's command line names the root hash {said}, and the manifest {named}: it starts \
@@ -748,8 +769,10 @@ pub fn written(
 }
 
 /// `manifest`, signed by `signer`, written into the free slot `slot` of
-/// `machine` from `source`: the partitions, then the UKI staged and put in
-/// place, then the version that runs ranked below it. What the machine's hardware and the brake said of
+/// `machine` from `source`: the room asked, the UKI asked and admitted,
+/// held in memory, before anything is written or taken away; then the
+/// partitions, then that UKI staged and put in place, then the version that
+/// runs ranked below it. What the machine's hardware and the brake said of
 /// it is the caller's to add: both were judged before this was asked.
 ///
 /// # Errors
@@ -763,6 +786,7 @@ fn write_newer(
     (manifest, signer): (Manifest, String),
 ) -> Result<Written, Error> {
     let running = machine.version()?;
+    let esp = Esp::at(&machine.path(machine::ESP));
     let paths = slot.links().map(|link| machine.link(&link));
     // Exclusively: a partition something holds -- the running slot's,
     // which dm-verity holds -- is refused by the kernel, whatever this was
@@ -772,10 +796,12 @@ fn write_newer(
     let lengths = partitions.each_ref().map(Partition::length);
     let parts = [Part::System, Part::Verity];
     held_by(&manifest, (lengths, &paths))?;
-    let esp = Esp::at(&machine.path(machine::ESP));
     clear_of_a_cut_rename(&esp, &manifest.version)?;
     let kept = [running.as_str(), running.as_str()];
     esp.has_room(manifest.uki.bytes, kept)?;
+    // Admitted before anything is written or taken away, the bytes held
+    // for the ESP.
+    let uki = uki_admitted(machine, (&esp, source), &manifest)?;
     let mut untidy = said(esp.tidied(kept));
     // What a push cut short left of this system in this slot, read back
     // before anything is written.
@@ -794,11 +820,9 @@ fn write_newer(
     {
         part_written((device, path), &manifest, part, source, begun).inspect_err(undone)?;
     }
-    let uki = uki_staged(&esp, source, &manifest).inspect_err(undone)?;
-    starts_its_system(&uki, &manifest).inspect_err(|error| {
-        esp.unstaged(&manifest.version);
-        undone(error);
-    })?;
+    esp.stage(&manifest.version, manifest.uki, &mut uki.as_slice())
+        .map_err(Error::from)
+        .inspect_err(undone)?;
     let placed = esp
         .put_in_place(&manifest.version)
         .map_err(Error::from)
@@ -1035,12 +1059,10 @@ fn refused(
     for (device, length) in devices.iter().zip(lengths) {
         let _ = cleared(device, length);
     }
-    if let Error::Unheld(_)
-    | Error::RootHash { .. }
-    | Error::OtherVersion { .. }
-    | Error::Understated { .. }
-    | Error::Esp(crate::esp::Error::Unheld(_)) = error
-    {
+    // A part whose bytes were not the manifest's. The UKI's were held to it
+    // as they came, before anything was written ([`uki_admitted`]): one the
+    // ESP reads back otherwise is the ESP's fault, not the version's.
+    if let Error::Unheld(_) = error {
         let _ = esp.refuse(&manifest.version);
     }
 }
@@ -1069,14 +1091,25 @@ pub fn cleared(device: &dyn Medium, length: u64) -> Result<(), std::io::Error> {
     device.settled()
 }
 
-/// The UKI of `manifest`, asked of `source` and staged on `esp` beside
-/// the UKIs there, held to its size and SHA-256: its bytes.
+/// The UKI of `manifest`, asked of `source` and held in memory whole -- its
+/// size and SHA-256 held to the manifest as it comes -- then admitted by
+/// the running image of `machine` ([`atomos_image::admission::admitted`],
+/// roadmap M8.51) and held to what the manifest is signed for
+/// ([`starts_its_system`]): its bytes, which are the ones written. Nothing
+/// is written but, for a UKI that is not what the manifest is signed for,
+/// the note on `esp` that its version is not taken again ([`noted`]).
 ///
 /// # Errors
 ///
-/// [`Error::Asked`] for a UKI `source` could not give, [`Error::Esp`] for
-/// one that does not hold or could not be staged.
-fn uki_staged(esp: &Esp, source: &dyn Source, manifest: &Manifest) -> Result<Vec<u8>, Error> {
+/// [`Error::Asked`] for a UKI `source` could not give, [`Error::Unheld`]
+/// for one that is not the manifest's, [`Error::Machine`] where the running
+/// image's certificates do not read, [`Error::Unadmitted`], and
+/// [`starts_its_system`]'s.
+fn uki_admitted(
+    machine: &Machine,
+    (esp, source): (&Esp, &dyn Source),
+    manifest: &Manifest,
+) -> Result<Vec<u8>, Error> {
     let request = Request::Part {
         version: manifest.version.clone(),
         part: Part::Uki,
@@ -1086,16 +1119,40 @@ fn uki_staged(esp: &Esp, source: &dyn Source, manifest: &Manifest) -> Result<Vec
         asked: request.file(),
         source,
     };
-    source
-        .open(&request)
-        .map_err(unasked)
-        .and_then(|mut reader| {
-            esp.stage(&manifest.version, manifest.uki, &mut *reader)
-                .map_err(|error| match error {
-                    crate::esp::Error::Asked(source) => unasked(source),
-                    error => Error::Esp(error),
-                })
-        })
+    let mut uki = Vec::with_capacity(usize::try_from(manifest.uki.bytes).unwrap_or_default());
+    let mut reader = source.open(&request).map_err(unasked)?;
+    streamed(
+        ("UKI", manifest.uki),
+        &mut Begun::default(),
+        &mut *reader,
+        |bytes, _| {
+            uki.extend_from_slice(bytes);
+            Ok::<(), Error>(())
+        },
+        unasked,
+    )
+    .inspect_err(|error| noted(esp, manifest, error))?;
+    let signers = machine.signers()?;
+    atomos_image::admission::admitted(&uki, &signers).map_err(|refusal| Error::Unadmitted {
+        version: manifest.version.clone(),
+        refusal,
+    })?;
+    starts_its_system(&uki, manifest).inspect_err(|error| noted(esp, manifest, error))?;
+    Ok(uki)
+}
+
+/// The version of `manifest` noted on `esp` as not to be taken again where
+/// `error` says its UKI is not what the manifest is signed for -- other
+/// bytes, another system, another version or another declaration (decisions
+/// 0078 and 0097): taken again, it would only be refused again.
+fn noted(esp: &Esp, manifest: &Manifest, error: &Error) {
+    if let Error::Unheld(_)
+    | Error::RootHash { .. }
+    | Error::OtherVersion { .. }
+    | Error::Understated { .. } = error
+    {
+        let _ = esp.refuse(&manifest.version);
+    }
 }
 
 /// `part` of `manifest`, asked of `source` from where `begun` ends --

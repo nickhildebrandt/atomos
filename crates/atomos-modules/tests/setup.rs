@@ -276,6 +276,10 @@ fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() 
         "\nDeviceAllow=block-sd rw\n",
         "\nDeviceAllow=block-device-mapper r\n",
         "\nReadWritePaths=/sys/firmware/efi/efivars\n",
+        // What it cannot start without, the certificates it admits the UKI
+        // by among them (roadmap M8.51): systemd refuses the unit where one
+        // is missing.
+        "\nReadOnlyPaths=/efi /usr/lib/atomos/installation /usr/lib/atomos/secure-boot-db.pem\n",
         "\nRuntimeDirectory=atomos-setup\n",
         "\nRuntimeDirectoryMode=0700\n",
         "\nStandardError=journal+console\n",

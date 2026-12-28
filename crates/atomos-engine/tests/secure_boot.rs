@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
-use atomos_engine::secure_boot::{Error, Signer, Vouching};
+use atomos_engine::secure_boot::{Error, Signer};
 
 /// A small PE32+ image, as a linker lays one out: headers, then two sections
 /// of code and data, each its own bytes.
@@ -78,6 +78,20 @@ fn what_is_not_a_key_or_a_certificate_is_refused_by_name() {
     };
     assert_eq!(what, "the db key");
     assert!(why.contains("CERTIFICATE block"), "{why}");
+    // An RSA key beside a certificate of a P-384 key, which no firmware
+    // verifies a signature by: the certificate refused by name.
+    let (key, _) = a_key_and_its_certificate(RsaBits::B2048);
+    let ec = self_signed(
+        &PrivateKey::generate(Kind::EcdsaP384).expect("an EC key"),
+        "not RSA",
+    );
+    let refused = Signer::new(&key, &ec).expect_err("an EC certificate");
+    let said = atomos_error::said(&refused);
+    assert!(
+        matches!(refused, Error::Signature(_))
+            && said.starts_with("secure boot: the db certificate: its key is no RSA key"),
+        "{said}"
+    );
 }
 
 #[test]
@@ -136,81 +150,6 @@ fn self_signed(key: &PrivateKey, name: &str) -> String {
 }
 
 #[test]
-fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
-    // What `atomos install --image` holds a finished build's UKI to.
-    let (key, certificate) = a_key_and_its_certificate(RsaBits::B2048);
-    let vouching = Vouching::new(&certificate).expect("a certificate");
-    assert!(format!("{vouching:?}").starts_with("Vouching"));
-    let db = Signer::new(&key, &certificate).expect("a key and its certificate");
-    assert_eq!(vouching.certificate(), db.certificate(), "one certificate");
-    let said = format!("{db:?}");
-    assert!(
-        said.starts_with("Signer { certificate: ") && !said.contains("key"),
-        "{said}"
-    );
-    let signed = db.sign(pe32_plus()).expect("signed");
-    vouching.vouches_for(&signed).expect("vouched for");
-    let unvouched = |image: &[u8]| match vouching.vouches_for(image) {
-        Err(Error::Unvouched(why)) => why,
-        other => panic!("{other:?}"),
-    };
-    // A byte of a section changed: another image.
-    let mut changed = signed.clone();
-    changed[0x400] ^= 1;
-    assert!(unvouched(&changed).contains("vouches for another image"));
-    // Signed by another key, of another size too.
-    for bits in [RsaBits::B2048, RsaBits::B4096] {
-        let (other_key, other_certificate) = a_key_and_its_certificate(bits);
-        let other = Signer::new(&other_key, &other_certificate)
-            .expect("another")
-            .sign(pe32_plus())
-            .expect("signed");
-        assert!(
-            unvouched(&other).contains("names another signer"),
-            "{bits:?}"
-        );
-    }
-    // The signature's last byte changed: no signature of the key's.
-    let (_, found) = atomos_image::authenticode::signed(&signed).expect("signed");
-    let last = signed
-        .windows(found.len())
-        .position(|window| window == found.as_slice())
-        .expect("the SignedData")
-        + found.len()
-        - 1;
-    let mut forged = signed.clone();
-    forged[last] ^= 1;
-    assert!(unvouched(&forged).contains("not made with the db certificate's key"));
-    // A signature shorter than the key's, and none at all.
-    let tiny = atomos_image::authenticode::unsigned(pe32_plus())
-        .expect("signable")
-        .signed(b"tiny")
-        .expect("fits");
-    assert!(unvouched(&tiny).contains("shorter than the key's"));
-    assert!(matches!(
-        vouching.vouches_for(&pe32_plus()),
-        Err(Error::Image(atomos_image::authenticode::Error::Unsigned))
-    ));
-    // What is no certificate, or one of no RSA key.
-    assert!(matches!(
-        Vouching::new("not pem"),
-        Err(Error::Unusable {
-            what: "the db certificate",
-            ..
-        })
-    ));
-    // A P-384 key, which signs its own certificate as ECDSA does.
-    let ec = self_signed(
-        &PrivateKey::generate(Kind::EcdsaP384).expect("an EC key"),
-        "not RSA",
-    );
-    let Err(Error::Unusable { why, .. }) = Vouching::new(&ec) else {
-        panic!("an EC certificate");
-    };
-    assert!(why.contains("no RSA key"), "{why}");
-}
-
-#[test]
 fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
     // Q-405, Q-202: what `atomos init` keeps for a project -- PKCS #8 and
     // X.509 in PEM, which the build reads back as its signer.
@@ -240,6 +179,9 @@ fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
     );
     let signer = Signer::new(key.expose_secret(), &certificate).expect("the build's signer");
     assert_eq!(signer.certificate(), read.der().expect("DER"));
+    // What every image it signs names as its project's (roadmap M8.51):
+    // the same certificate, in PEM.
+    assert_eq!(signer.certificate_pem(), certificate);
     assert!(signer.sign(pe32_plus()).is_ok());
     let (_, another) = atomos_engine::secure_boot::made_for_a_project("lobby").expect("again");
     assert_ne!(another, certificate, "every project's its own");
@@ -400,7 +342,9 @@ fn openssl_made_db_key_signs_an_image_once() {
     let signed = db.sign(pe32_plus()).expect("signed");
     assert!(matches!(
         db.sign(signed),
-        Err(Error::Image(atomos_image::authenticode::Error::Signed))
+        Err(Error::Signature(atomos_image::signed_data::Error::Image(
+            atomos_image::authenticode::Error::Signed
+        )))
     ));
 }
 

@@ -371,8 +371,9 @@ impl Boot<'_> {
     }
 
     /// The image made from the one that ships for a test: with the copy of
-    /// its vault, the access points of the WLANs it joins, and whether it
-    /// breaks what it claims.
+    /// its vault, the access points of the WLANs it joins, the certificates
+    /// a version is admitted by, the run's own key's among them, and
+    /// whether it breaks what it claims.
     fn made(&self, shadow: Option<&Shadow>, breaking: bool) -> Result<Vec<u8>, Error> {
         // Not of an image that keeps no package of what the daemon links.
         let carried = keeps_what_testd_links(self.path).map(|()| self.carried)?;
@@ -401,7 +402,11 @@ impl Boot<'_> {
                 // Where the TPM opens the vault, the test stands in for atomos
                 // Setup, which stages it sealed (decision 0258).
                 setup: stands_in_for_setup(shadow.map(|shadow| shadow.way)),
-                ..self.testd.booted(breaking).fitting()
+                ..self
+                    .testd
+                    .admitting(self.enrolled.signers())
+                    .booted(breaking)
+                    .fitting()
             },
         )
         .context("making the image a test boots")
@@ -438,7 +443,7 @@ impl Boot<'_> {
             (false, None, false) => Some(fitted_for_a_test(
                 self.root,
                 (self.path, &carried.image.uki),
-                self.testd,
+                self.testd.admitting(self.enrolled.signers()),
                 false,
             )?),
             (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
@@ -697,7 +702,9 @@ impl Boot<'_> {
                 neighbour.enrolled.signed(&fitted_for_a_test(
                     self.root,
                     (&neighbour.path, &carried.image.uki),
-                    self.testd.with(&neighbour.fixtures),
+                    self.testd
+                        .with(&neighbour.fixtures)
+                        .admitting(neighbour.enrolled.signers()),
                     stands_in_for_setup(carried.vault),
                 )?)?
             };

@@ -1045,11 +1045,20 @@ pub enum Retention {
 /// test, `fitted` -- the test fitting's, `atomos_test_image::kept_as`, which
 /// reaches this crate's delivery too -- and the two inputs' SHA-256 and
 /// whether it stands in for atomos Setup (`setup`, decision 0258: another
-/// image) -- so that a change to that code is a test image made again,
-/// never one of the old code served. An image whose tests place files is
-/// never kept (roadmap M3.151), so no file names one.
+/// image), and the SHA-256 of the certificates it admits a version by
+/// where it is handed them (`signers`, roadmap M8.51: the run's own key's
+/// among them, so another run's is another image) -- so that a change to
+/// that code is a test image made again, never one of the old code served.
+/// An image whose tests place files is never kept (roadmap M3.151), so no
+/// file names one.
 #[must_use]
-pub fn test_image_name(fitted: &[u8; 32], shipped: &[u8], testd: &[u8], setup: bool) -> String {
+pub fn test_image_name(
+    fitted: &[u8; 32],
+    shipped: &[u8],
+    testd: &[u8],
+    (setup, signers): (bool, Option<&str>),
+) -> String {
+    let signers = signers.map(|pem| content(pem.as_bytes()));
     let name = named(
         "atomos test image",
         &[
@@ -1057,6 +1066,7 @@ pub fn test_image_name(fitted: &[u8; 32], shipped: &[u8], testd: &[u8], setup: b
             &content(shipped),
             &content(testd),
             &[u8::from(setup)],
+            signers.as_ref().map_or(&[][..], |digest| &digest[..]),
         ],
     );
     format!("{name}{TESTS_ENDING}")

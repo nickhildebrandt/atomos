@@ -767,20 +767,16 @@ impl Esp {
 
     /// `reader`'s bytes written to [`Self::staged`] for `version`, held to
     /// `held`, settled as they come and read back from the disk, forgotten
-    /// as they are ([`crate::settled`]): the file there, whole, and the
-    /// bytes it holds -- in the writer's memory alone, never twice in the
-    /// kernel's cache beside it (measurement 0240).
+    /// as they are ([`crate::settled`]), and the bytes read back held to
+    /// `held` again as they come: the file there, whole -- the UKI in the
+    /// writer's memory once, as the writer admitted it, never a second time
+    /// beside it nor in the kernel's cache (measurement 0240).
     ///
     /// # Errors
     ///
     /// [`Error::Unheld`] where they are not the manifest's, and
     /// [`Error::Io`]; the staged file is taken away again on any of them.
-    pub fn stage(
-        &self,
-        version: &str,
-        held: Held,
-        reader: &mut dyn Read,
-    ) -> Result<Vec<u8>, Error> {
+    pub fn stage(&self, version: &str, held: Held, reader: &mut dyn Read) -> Result<(), Error> {
         let path = self.staged(version);
         std::fs::create_dir_all(self.images()).map_err(io("making", &self.images()))?;
         let staged = (|| {
@@ -804,11 +800,10 @@ impl Esp {
                 Error::Asked,
             )?;
             settling.finished().map_err(io("settling", &path))?;
-            let mut back = Vec::with_capacity(usize::try_from(held.bytes).unwrap_or_default());
-            read_back(&file, held.bytes, |bytes| back.extend_from_slice(bytes))
+            let mut back = atomos_cryptography::digest::Hashing::content();
+            read_back(&file, held.bytes, |bytes| back.update(bytes))
                 .map_err(io("reading back", &path))?;
-            hash_held("UKI", held, atomos_cryptography::digest::content(&back))?;
-            Ok(back)
+            Ok(hash_held("UKI", held, back.finish())?)
         })();
         if staged.is_err() {
             let _ = std::fs::remove_file(&path);
@@ -960,11 +955,6 @@ impl Esp {
             by: format!("`default` in {LOADER_CONF} on the ESP"),
             entry,
         })
-    }
-
-    /// The staged UKI of `version` taken away, where there is one.
-    pub fn unstaged(&self, version: &str) {
-        let _ = std::fs::remove_file(self.staged(version));
     }
 
     /// Every UKI of a version that is neither of `kept` taken away -- those
@@ -1261,10 +1251,12 @@ mod tests {
         let esp = Esp::at(directory.path());
         assert_eq!(esp.images_of_versions().expect("none yet"), []);
         let uki = b"MZ, the new version's UKI".to_vec();
-        let back = esp
-            .stage("20261213T1200Z", held(&uki), &mut uki.as_slice())
+        esp.stage("20261213T1200Z", held(&uki), &mut uki.as_slice())
             .expect("staged");
-        assert_eq!(back, uki);
+        assert_eq!(
+            std::fs::read(esp.staged("20261213T1200Z")).expect("staged"),
+            uki
+        );
         assert!(
             esp.staged("20261213T1200Z")
                 .ends_with("EFI/Linux/20261213T1200Z.new")
@@ -1863,7 +1855,6 @@ mod tests {
             "{}",
             atomos_error::said(&missing)
         );
-        esp.unstaged("20261213T1200Z");
         // An ESP whose directory of UKIs cannot be listed.
         let blocked = Esp::at(&directory.path().join("EFI/Linux/atomos_x.efi"));
         std::fs::create_dir_all(directory.path().join("EFI/Linux")).expect("made");

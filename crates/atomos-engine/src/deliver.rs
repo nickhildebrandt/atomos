@@ -150,6 +150,28 @@ pub fn stated(
     rootfs.write(OS_RELEASE, text.as_bytes(), 0o644)
 }
 
+/// The certificate of the key the build signs the UKI with, `certificates`
+/// in PEM, laid into the image's `/usr` ([`atomos_image::admission::SIGNERS`]):
+/// what the running system believes a UKI's signature by before atomos Setup
+/// or the updater writes one (roadmap M8.51) -- in the root dm-verity
+/// verifies against the root hash of the signed command line, so that the
+/// certificate believed is the one Secure Boot and dm-verity proved, never
+/// one beside an image on a medium or on the wire.
+///
+/// # Errors
+///
+/// What the root refused.
+pub fn signers(
+    rootfs: &mut Rootfs,
+    certificates: &str,
+) -> Result<(), atomos_modulekit::rootfs::Error> {
+    rootfs.write(
+        atomos_image::admission::SIGNERS,
+        certificates.as_bytes(),
+        0o644,
+    )
+}
+
 /// Where a test's parts are, in the archive written after the image's own:
 /// the paths below it are the root's, and `atomos-init` lays them over the
 /// root before it enters it (Q-184): [`atomos_image_names::TEST_LAYER`], as
@@ -1717,6 +1739,26 @@ mod tests {
         );
         // The field the writer reads the digest from, one name.
         assert_eq!(super::DECLARATION, atomos_brake::declaration::FIELD);
+    }
+
+    #[test]
+    fn the_db_certificate_is_laid_where_the_running_system_reads_it() {
+        // Roadmap M8.51, item 1: the certificate the build signs with, in
+        // the image's /usr, at the one path the admission reads -- readable
+        // by every unit, written by none. Technique: state transition, and a
+        // breaker: a directory at the path refuses the file. Oracle: the
+        // admission's own constant.
+        let pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        super::signers(&mut rootfs, pem).expect("laid");
+        assert_eq!(
+            rootfs.read(atomos_image::admission::SIGNERS),
+            Some(pem.as_bytes())
+        );
+        let mut held = atomos_modulekit::rootfs::Rootfs::new();
+        held.directory(atomos_image::admission::SIGNERS, 0o755, Owner::ROOT)
+            .expect("a directory there");
+        assert!(super::signers(&mut held, pem).is_err());
     }
 
     /// Verifies: REQ-ENGINE-4, REQ-ENGINE-5. Technique: partition. Oracle:

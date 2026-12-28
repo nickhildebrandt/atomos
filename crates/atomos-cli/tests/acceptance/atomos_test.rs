@@ -426,21 +426,47 @@ fn digests_in(directory: &Path) -> std::collections::BTreeMap<String, String> {
 /// which alone reaches it, so that no collection takes it while the image
 /// is what it was (decision 0091) -- as `atomos cache show` says it.
 pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: &Path, uki: &[u8]) {
-    // The name `fitted_for_a_test` keeps it under -- the shipped UKI's and
-    // the daemon's bytes, and no stand-in for atomos Setup, as the tested
-    // machine has no vault for one to stage -- and the seal every entry of
-    // the cache carries (Q-080).
-    let testd = std::fs::read(super::building::shipped("atomos-testd")).expect("the daemon");
-    let name = atomos_test_image::kept_as(uki, &testd, false);
+    // The one image made for the test, in the cache, whole under the seal
+    // every entry of the cache carries (Q-080).
     let directory = cache.join(atomos_cache::places::TESTS);
-    assert_eq!(
-        names_in(&directory),
-        [name.as_str()],
-        "the image made for the test, in the cache"
-    );
-    let kept = std::fs::read(directory.join(&name)).expect("the test image");
+    let names = names_in(&directory);
+    let [name] = names.as_slice() else {
+        panic!("the image made for the test, alone in the cache: {names:?}");
+    };
+    let kept = std::fs::read(directory.join(name)).expect("the test image");
     let fitted =
-        atomos_engine::store::opened_test_image(&name, &kept).expect("the test image, whole");
+        atomos_engine::store::opened_test_image(name, &kept).expect("the test image, whole");
+    // Named as `fitted_for_a_test` keeps it -- the shipped UKI's and the
+    // daemon's bytes, no stand-in for atomos Setup, as the tested machine
+    // has no vault for one to stage, and the certificates a version is
+    // admitted by its layer lays, the run's own key's among them (roadmap
+    // M8.51), which only the image says.
+    let initrd = |image| {
+        atomos_image::uki::carried(image, atomos_image::uki::Section::Initrd).expect("its initrd")
+    };
+    let layer = &initrd(fitted)[initrd(uki).len()..];
+    let signers = super::building::newc_members(layer)
+        .into_iter()
+        .find(|(path, _)| {
+            path.strip_prefix(atomos_engine::deliver::TEST_LAYER)
+                == Some(atomos_image::admission::SIGNERS)
+        })
+        .map(|(_, bytes)| std::str::from_utf8(bytes).expect("PEM").to_owned())
+        .expect("the certificates a version is admitted by, in the test's layer");
+    let testd = std::fs::read(super::building::shipped("atomos-testd")).expect("the daemon");
+    assert_eq!(
+        *name,
+        atomos_test_image::kept_as(uki, &testd, (false, Some(&signers))),
+        "the image made for the test, under the name its inputs give it"
+    );
+    assert_eq!(
+        atomos_image::signed_data::Vouching::read_pem(&signers)
+            .expect("certificates")
+            .signatories()
+            .count(),
+        2,
+        "the project's and the run's own:\n{signers}"
+    );
     let cmdline = atomos_image::uki::carried(fitted, atomos_image::uki::Section::Cmdline)
         .expect("its cmdline");
     assert!(

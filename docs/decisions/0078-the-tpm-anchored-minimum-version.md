@@ -112,7 +112,8 @@ read, no longer "by role".
 >      administrator's key proves nothing newer because it proves nothing
 >      at all. An update is still judged by its signer's days
 >      (`judged::Refusal`). Tests:
->      `secure_boot::an_image_the_db_key_signed_is_vouched_for_and_no_other`,
+>      `admission::an_image_the_db_key_signed_is_vouched_for_and_no_other`
+>      (`atomos-image`, moved there 2026-12-28),
 >      `judged::tests::a_signer_who_is_no_administrator_or_signs_no_more_is_refused`.
 >   3. **For this project and this machine.** It stopped another project's
 >      or another machine's manifest laid beside a UKI. Another project's
@@ -227,6 +228,50 @@ read, no longer "by role".
 > image, the version being the signed image's own, not a file's name; that admission, for
 > Setup and the update alike, is roadmap M8.51 (02-imageadmission), not
 > built.
+
+> **Amended 2026-12-28** (imageadmission, roadmap M8.51; the 2026-12-27
+> amendment above, now built): **atomos Setup and the update admit a UKI
+> before the first byte is written, by one check.** The anchor is
+> `/usr/lib/atomos/secure-boot-db.pem` in the running image's verified
+> root, which the build writes there as data: the project's db
+> certificate. The file is read as a list, and a version signed by any key
+> it names is admitted, as a rotation needs; but no build writes a second
+> certificate yet -- every image names the one key it was signed with.
+> The build that lays the project's next certificate beside the present
+> one is roadmap M3.345 (`key rotate secure-boot-db`); until it is built,
+> a running machine whose project changes its db key admits no version the
+> new key signs, and stays on the version it runs until it is installed
+> again. The check is `atomos_image::admission::admitted`: the
+> UKI's Authenticode signature believed by
+> `atomos_image::signed_data::Vouching` -- the one reader of it, which the
+> build's signer (`atomos_engine::secure_boot`) makes signatures with too
+> -- and the version the UKI's signed `.osrel` says, never a file's name
+> nor a manifest. It is refused, said in Setup's words and in the journal,
+> as another project's image, not signed, damaged, saying no version, or,
+> in Setup, older than the version the running image is; the update keeps
+> its minimum (above), which judges the version after the signature is
+> believed. The anchor is the image that runs, and so is the judge: a
+> medium whose image is wholly another project's runs that project's
+> Setup, which only the firmware's db judges; what Setup itself refuses is
+> a UKI another key signed than the ones the image it runs from names --
+> another project's UKI beside its own root, as a medium altered after it
+> was written would be -- and one older than that image. What is admitted
+> is what is written: the update holds the UKI
+> in memory from its admission to its write, Setup the bytes it read.
+> atomos believes less than firmware does: firmware starts any image whose
+> signature chains to a certificate in db (UEFI 2.11 §32.5.3), atomos
+> admits only a signature made as its own signer makes one -- the same
+> `SignedData`, byte for byte, by a key the list names. Where Setup took
+> the version from the UKI's file name (the amendment above), it takes it
+> from the signed `.osrel`. Tests: `atomos-image`'s `tests/admission.rs`
+> (the partition over signer, damage and version, and sbverify as the
+> differential oracle), `atomos-setup`'s
+> `started::tests::the_uki_is_admitted_by_the_running_image_s_project_and_version_before_anything_is_written`,
+> `atomos-update`'s
+> `writing::a_uki_the_running_image_does_not_admit_is_refused_before_anything_is_written`,
+> the fuzz target `admit_uki`, and the QEMU tests
+> `installed_by_setup::atomos_setup_refuses_a_uki_of_another_project_or_older_than_its_own_before_anything_is_written`
+> and `pushed::a_uki_another_project_signed_is_refused_before_anything_is_written`.
 > **Amended 2026-12-25** by [decision
 > 0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
 > (roadmap M5.121; the owner's F8, voice, 2026-12-20 about 02:50; research

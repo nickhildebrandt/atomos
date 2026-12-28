@@ -80,7 +80,7 @@ pub(crate) fn the_boot_image_holds_no_shell(uki: &[u8]) {
 /// Every member of the uncompressed newc archives laid end to end in
 /// `archive` (`cpio(5)`, "New ASCII Format"), as the kernel unpacks them:
 /// its name and its bytes.
-fn newc_members(archive: &[u8]) -> Vec<(String, &[u8])> {
+pub(crate) fn newc_members(archive: &[u8]) -> Vec<(String, &[u8])> {
     let mut members = Vec::new();
     let mut at = 0;
     while archive.get(at..at + 6) == Some(&b"070701"[..]) {

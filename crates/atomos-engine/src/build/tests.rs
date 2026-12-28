@@ -485,6 +485,33 @@ fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
 }
 
 #[test]
+fn the_signer_s_certificate_is_laid_in_the_root_or_the_build_stops_saying_so() {
+    // Roadmap M8.51: the root names the certificate of the key the UKI is
+    // signed with, where the running system reads it. Technique:
+    // partition -- a root that takes it, one that cannot. Oracle: the
+    // signer's own certificate.
+    let signer = crate::secure_boot::Signer::of_a_test_run().expect("a key");
+    let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+    super::signers_laid(&mut rootfs, &signer).expect("laid");
+    assert_eq!(
+        rootfs
+            .read(atomos_image::admission::SIGNERS)
+            .expect("there"),
+        signer.certificate_pem().as_bytes()
+    );
+    let mut blocked = atomos_modulekit::rootfs::Rootfs::new();
+    blocked
+        .write("/usr/lib", b"a file", 0o644)
+        .expect("written");
+    let refused = super::signers_laid(&mut blocked, &signer).expect_err("refused");
+    assert!(
+        matches!(refused, super::Error::Signers(_)),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+#[test]
 fn a_system_is_carried_in_a_disk_s_slot_as_it_was_built() {
     let image = vec![7; 3 * atomos_image::verity::BLOCK];
     let verity = atomos_image::verity::write(&image, [1; 32]).expect("held");

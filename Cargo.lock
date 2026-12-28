@@ -2053,6 +2053,7 @@ dependencies = [
  "atomos-pools",
  "atomos-syscall",
  "atomos-testkit",
+ "atomos-update-interface",
  "hex",
  "proptest",
  "tempfile",

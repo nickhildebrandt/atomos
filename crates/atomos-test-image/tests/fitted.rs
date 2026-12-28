@@ -78,6 +78,11 @@ fn made() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
+/// The certificates [`every_fitting`] has a version admitted by: the
+/// project's and the run's own key's, as `atomos test` hands them.
+const SIGNERS: &str = "-----BEGIN CERTIFICATE-----\nthe project's\n-----END CERTIFICATE-----\n\
+                       -----BEGIN CERTIFICATE-----\nthe run's\n-----END CERTIFICATE-----\n";
+
 /// A fitting that asks for every fitting there is.
 fn every_fitting() -> TestFitting<'static> {
     TestFitting {
@@ -90,6 +95,7 @@ fn every_fitting() -> TestFitting<'static> {
         breaking: true,
         short_periods: true,
         vault: Some("atomos vault\nthe shadow\n"),
+        signers: Some(SIGNERS),
         aired: &AIRED,
         setup: true,
         updates_said: true,
@@ -448,6 +454,9 @@ fn specified_every() -> Vec<(&'static str, u32, Fitting)> {
             ),
             // The test's copy of the vault, root's alone (Q-170).
             ("atomos/test/usr/lib/atomos/vault", 0o100_600, Fitting::Vault),
+            // The certificates a version is admitted by, the run's own key's
+            // among them, over the image's list, readable by all (M8.51).
+            ("atomos/test/usr/lib/atomos/secure-boot-db.pem", 0o100_644, Fitting::Signers),
             // The simulated radios and the access points, whose list holds
             // the passphrases and is root's alone (decision 0243).
             ("atomos/test/etc/modules-load.d/atomos-test-radios.conf", 0o100_644, Fitting::Radios),
@@ -525,6 +534,62 @@ fn a_test_image_says_every_part_it_lays_over_the_root() {
     );
 }
 
+/// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
+///
+/// The run's own certificate is the test layer's alone (roadmap M8.51):
+/// a test image handed the certificates a version is admitted by carries
+/// them once, at the image's list below `atomos/test`, which `atomos-init`
+/// lays over the root -- and the image that ships, which the test image is
+/// made from and leaves as it is, carries no byte of the run's certificate,
+/// nor does a test image handed none.
+#[test]
+fn the_run_s_certificate_is_in_the_test_layer_alone_and_never_in_the_image_that_ships() {
+    let held_in = |bytes: &[u8], what: &[u8]| {
+        bytes
+            .windows(what.len())
+            .filter(|window| *window == what)
+            .count()
+    };
+    let run_s = b"-----BEGIN CERTIFICATE-----\nthe run's\n-----END CERTIFICATE-----\n";
+    assert_eq!(held_in(SIGNERS.as_bytes(), run_s), 1);
+    for virtual_machine in [false, true] {
+        let shipped = uki_of(
+            &bootable(CAPABLE),
+            b"the root",
+            virtual_machine,
+            "the world\n",
+        )
+        .expect("an image");
+        assert_eq!(held_in(&shipped, run_s), 0);
+        let fitting = TestFitting {
+            signers: Some(SIGNERS),
+            ..TestFitting::alone(b"a daemon")
+        };
+        let tested = atomos_test_image::tested(&shipped, &fitting).expect("a test image");
+        assert_eq!(held_in(&tested, run_s), 1, "{virtual_machine}");
+        let laid: Vec<(String, Vec<u8>)> = moded_entries_of(&layer_of(&shipped, &tested))
+            .into_iter()
+            .filter(|(_, _, bytes)| held_in(bytes, run_s) > 0)
+            .map(|(path, _, bytes)| (path, bytes))
+            .collect();
+        assert_eq!(
+            laid,
+            [(
+                format!("atomos/test{}", atomos_image::admission::SIGNERS),
+                SIGNERS.as_bytes().to_vec()
+            )]
+        );
+        let unhanded = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
+            .expect("a test image");
+        assert_eq!(held_in(&unhanded, run_s), 0);
+        assert!(
+            !moded_entries_of(&layer_of(&shipped, &unhanded))
+                .iter()
+                .any(|(path, _, _)| path.ends_with(atomos_image::admission::SIGNERS))
+        );
+    }
+}
+
 /// Verifies: REQ-TESTIMAGE-1, REQ-TESTIMAGE-2, REQ-TESTIMAGE-3, REQ-TESTIMAGE-10. Technique: partition. Oracle: specification.
 ///
 /// Q-184's "what is tested is what ships", and archreview-r9 A-4/A-5: the
@@ -555,6 +620,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                     Fitting::ShortPeriods,
                     Fitting::UpdatesSaid,
                     Fitting::Vault,
+                    Fitting::Signers,
                     Fitting::Radios,
                     Fitting::SetupStandIn,
                     Fitting::Measured,

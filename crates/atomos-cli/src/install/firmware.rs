@@ -166,15 +166,16 @@ pub(super) fn secure_boot(efivars: &Efivars<'_>, certificate: &Path) -> Result<S
             certificate.display()
         )
     })?;
-    let der = atomos_engine::secure_boot::Vouching::new(&text)
-        .with_context(|| format!("{}", certificate.display()))?
-        .certificate()
-        .to_vec();
+    let vouching = atomos_image::signed_data::Vouching::read_pem(&text)
+        .with_context(|| format!("{}", certificate.display()))?;
     let db = efivars
         .value(signature_list::DATABASE, signature_list::DATABASE_VENDOR)?
         .unwrap_or_default();
     let lists = signature_list::read(&db).context("this machine's firmware's db")?;
-    if signature_list::certificates(&lists).any(|held| held == der) {
+    // Every certificate the file names, each a key a UKI may be signed by.
+    if vouching.signatories().all(|signatory| {
+        signature_list::certificates(&lists).any(|held| held == signatory.certificate())
+    }) {
         return Ok(SecureBoot::Trusted(certificate.to_path_buf()));
     }
     anyhow::bail!(
@@ -304,10 +305,11 @@ mod tests {
         std::fs::create_dir(&keys).expect("made");
         crate::testing::enrolling::tests::a_db_key(&keys);
         let certificate = keys.join("secure-boot-db.crt");
-        let der = atomos_engine::secure_boot::Vouching::new(
+        let der = atomos_image::signed_data::Vouching::read_pem(
             &std::fs::read_to_string(&certificate).expect("the certificate"),
         )
         .expect("a certificate")
+        .first()
         .certificate()
         .to_vec();
         let efivars = Efivars::at(at);

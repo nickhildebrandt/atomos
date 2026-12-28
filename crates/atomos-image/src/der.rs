@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! DER, written: the few shapes a certificate's extension and Authenticode's
-//! `SignedData` are made of (X.690).
+//! DER, written: the few shapes a PKCS #7 `SignedData` of a signed boot
+//! file is made of (X.690), for [`crate::signed_data`] -- Authenticode's in
+//! a UKI's certificate table, and the detached one the kernel reads after a
+//! module.
 //!
 //! A structure, not cryptography: what is signed and how is OpenSSL's
 //! (decision 0040), and OpenSSL's Rust bindings have no general writer for
 //! these. Each value is built bottom-up as bytes -- its tag, its length, its
 //! contents -- and what reads them back, in the tests, is OpenSSL and the
-//! firmware's own verifier.
+//! firmware's own verifier. It writes only: a signature is believed by
+//! being written again here and compared byte for byte, never by a reader
+//! of DER ([`crate::signed_data::Vouching`]).
 
 /// A value: its tag, its length in DER's definite form, and its contents.
 pub(crate) fn tagged(tag: u8, contents: &[u8]) -> Vec<u8> {
@@ -42,7 +46,7 @@ pub(crate) fn set_of(values: &[&[u8]]) -> Vec<u8> {
 }
 
 /// An object identifier's arcs: the first two apart, as X.690 has every
-/// identifier begin with two, and the rest.
+/// identifier begin with two, and the rest -- a record.
 pub(crate) struct Arcs(pub(crate) u64, pub(crate) u64, pub(crate) &'static [u64]);
 
 /// An `OBJECT IDENTIFIER` from its arcs: the first two as one, every arc in

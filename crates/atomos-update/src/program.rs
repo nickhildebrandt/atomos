@@ -1767,6 +1767,7 @@ fn refused(error: &written::Error) -> bool {
         | written::Error::Nothing { .. }
         | written::Error::Pinned { .. }
         | written::Error::Running { .. }
+        | written::Error::Unadmitted { .. }
         | written::Error::Manifest(_) => true,
         // A beginning taken up, and then what any pass is: a connection
         // cut before a byte of the rest came is refused, a rest that is not

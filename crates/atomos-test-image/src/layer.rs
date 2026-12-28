@@ -200,7 +200,7 @@ impl std::fmt::Debug for Entry {
 /// `said` of itself in its sections, its test line `line` -- in the order the archive holds
 /// them: the daemon and its parts, the tunnels' profiles with the test's
 /// devices, the world's trust, the keyring's short periods, the updater's
-/// words, the vault, the radios,
+/// words, the vault, the certificates a version is admitted by, the radios,
 /// the stand-in for Setup, the files a test stands in with, the fixtures,
 /// and the test's command line last.
 ///
@@ -261,6 +261,16 @@ pub fn entries(
             atomos_config::schema::vault::CARRIED,
             0o600,
             Content::File(vault.as_bytes().to_vec()),
+        );
+    }
+    // The certificates a version is admitted by, the run's own key's among
+    // them, over the image's list: what anyone may read, as the image's is.
+    if let Some(signers) = fitting.signers {
+        lay(
+            Fitting::Signers,
+            atomos_image::admission::SIGNERS,
+            0o644,
+            Content::File(signers.as_bytes().to_vec()),
         );
     }
     for (path, mode, content) in radios(fitting.aired) {
@@ -997,6 +1007,7 @@ mod tests {
             breaking: false,
             short_periods: false,
             vault: None,
+            signers: None,
             aired: &[],
             setup: false,
             updates_said: false,
@@ -1026,5 +1037,56 @@ mod tests {
             [(format!("{TEST_LAYER}{KEYRING_HELD_BACK}"), 0o644)]
         );
         assert_eq!(held_back(""), []);
+    }
+
+    /// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
+    ///
+    /// A fitting that names the certificates a version is admitted by lays
+    /// them over the image's list, in the test's layer alone, readable by
+    /// all, as they are handed; one that names none leaves the image's list
+    /// as it ships, laying nothing there (roadmap M8.51).
+    #[test]
+    fn a_layer_lays_the_run_s_certificates_over_the_image_s_list_where_it_is_handed_them() {
+        let laid = |signers: Option<&str>| {
+            let said = Testable {
+                claims: "",
+                networks: "",
+                world: "",
+                breakers: "",
+            };
+            entries(
+                &TestFitting {
+                    signers,
+                    ..TestFitting::alone(b"the daemon")
+                },
+                said,
+                "the test's line",
+            )
+            .expect("laid")
+            .into_iter()
+            .filter(|entry| {
+                entry.fitting == Fitting::Signers
+                    || entry.path.ends_with(atomos_image::admission::SIGNERS)
+            })
+            .map(|entry| match entry.content {
+                atomos_image::initramfs::Content::File(bytes) => {
+                    (entry.fitting, entry.path, entry.mode, bytes)
+                }
+                other => panic!("{other:?}"),
+            })
+            .collect::<Vec<_>>()
+        };
+        let pem = "-----BEGIN CERTIFICATE-----\nthe project's\n-----END CERTIFICATE-----\n\
+                   -----BEGIN CERTIFICATE-----\nthe run's\n-----END CERTIFICATE-----\n";
+        assert_eq!(
+            laid(Some(pem)),
+            [(
+                Fitting::Signers,
+                format!("{TEST_LAYER}{}", atomos_image::admission::SIGNERS),
+                0o644,
+                pem.as_bytes().to_vec()
+            )]
+        );
+        assert_eq!(laid(None), []);
     }
 }

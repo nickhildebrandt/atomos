@@ -172,7 +172,15 @@ fn service() -> Service {
     program.user = User::Root(Root::Install);
     program.devices = vec![Device::Disks, Device::VerifiedSystem];
     program.writable = vec![EFIVARS.to_owned()];
-    program.readable = vec!["/efi".to_owned(), declared::FILE.to_owned()];
+    // What it cannot start without: the ESP it reads the UKI from, what
+    // the image declares it lays out, and the certificates it admits the
+    // UKI by (roadmap M8.51) -- an image without one is refused by systemd,
+    // saying which, before the program runs.
+    program.readable = vec![
+        "/efi".to_owned(),
+        declared::FILE.to_owned(),
+        atomos_image::admission::SIGNERS.to_owned(),
+    ];
     program.directories.runtime = vec![SERVICE.to_owned()];
     program.directories.alone.runtime = true;
     // Its mark that it installed the machine, kept past its run for the

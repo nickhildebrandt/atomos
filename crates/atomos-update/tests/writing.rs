@@ -30,6 +30,10 @@ use common::{BEFORE, Handing, Machine, NEWER, RUNNING, Update};
 enum Left {
     /// Refused before a byte was written: slot B and the ESP as they were.
     AsItWas,
+    /// Refused before a byte of the version was written, its UKI not what
+    /// the manifest is signed for: slot B and the ESP's UKIs as they were,
+    /// and the version noted as not to be tried again.
+    Noted,
     /// Refused once writing began: slot B cleared, the ESP holding the
     /// running version's UKI alone -- and the version noted as not to be
     /// tried again, where `noted`.
@@ -84,6 +88,33 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
                 machine.esp_hashed(),
                 esp,
                 "the ESP changed: {}",
+                atomos_error::said(&error)
+            );
+        }
+        Left::Noted => {
+            assert!(
+                machine.slot_b() == slot_b,
+                "slot B changed: {}",
+                atomos_error::said(&error)
+            );
+            assert_eq!(
+                on_the_esp(&machine),
+                [
+                    format!("atomos_{BEFORE}.efi"),
+                    format!("atomos_{RUNNING}.efi")
+                ],
+                "{}",
+                atomos_error::said(&error)
+            );
+            let failed = written::newest(
+                &machine.updater(),
+                &Handing::of(Update::of(NEWER, &machine.key).served(&machine.key)),
+                common::pass(),
+            )
+            .expect("asked");
+            assert!(
+                matches!(failed, Newest::Failed { .. }),
+                "{}: {failed:?}",
                 atomos_error::said(&error)
             );
         }
@@ -240,12 +271,14 @@ fn the_free_slot_s_uki_goes_first_the_verity_partition_after_the_system_and_the_
         asked,
         [
             ("manifest".to_owned(), "true false false".to_owned()),
+            // The UKI asked first and admitted before anything is written
+            // (roadmap M8.51): nothing taken away or cleared yet.
+            (format!("{NEWER}.efi"), "true false false".to_owned()),
             (format!("{NEWER}.root.raw"), "false false true".to_owned()),
             (
                 format!("{NEWER}.root-verity.raw"),
                 "false false true".to_owned()
             ),
-            (format!("{NEWER}.efi"), "false false false".to_owned()),
         ]
     );
 }
@@ -522,7 +555,7 @@ fn a_verity_partition_or_a_uki_not_the_manifest_s_is_refused_too() {
         "{}",
         atomos_error::said(&error)
     );
-    let error = refused(Left::Cleared { noted: true }, |machine| {
+    let error = refused(Left::Noted, |machine| {
         let mut served = Update::of(NEWER, &machine.key).served(&machine.key);
         let uki = served.get_mut(&format!("{NEWER}.efi")).expect("the UKI");
         *uki.last_mut().expect("a byte") ^= 1;
@@ -770,9 +803,9 @@ fn error_kind(error: &Error) -> Option<&Refusal> {
 
 #[test]
 fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
-    let error = refused(Left::Cleared { noted: true }, |machine| {
+    let error = refused(Left::Noted, |machine| {
         let mut update = Update::of(NEWER, &machine.key);
-        update.uki = common::uki(&format!("roothash={}", "77".repeat(32)));
+        update.uki = common::image_uki(&[0x77; 32], NEWER, &update.manifest.declared);
         update.manifest.uki.bytes = update.uki.len() as u64;
         update.manifest.uki.sha256 = atomos_cryptography::digest::content(&update.uki);
         Handing::of(update.served(&machine.key))
@@ -787,9 +820,12 @@ fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
         "{}",
         atomos_error::said(&error)
     );
-    let none = refused(Left::Cleared { noted: true }, |machine| {
+    let none = refused(Left::Noted, |machine| {
         let mut update = Update::of(NEWER, &machine.key);
-        update.uki = b"MZ, but no PE".to_vec();
+        update.uki = common::uki_of(&[(
+            ".osrel",
+            common::os_release(NEWER, &update.manifest.declared).as_bytes(),
+        )]);
         update.manifest.uki.bytes = update.uki.len() as u64;
         update.manifest.uki.sha256 = atomos_cryptography::digest::content(&update.uki);
         Handing::of(update.served(&machine.key))
@@ -797,6 +833,102 @@ fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
     assert!(
         none.to_string().contains("names the root hash none"),
         "{none}"
+    );
+}
+
+/// Verifies: REQ-UPDATE-241. Technique: partition, fault-injection. Oracle: specification.
+///
+/// Requirement: roadmap M8.51 -- the writer writes no UKI the running
+/// image does not admit, however an administrator signed its manifest:
+/// none another project's key signed, none unsigned, none damaged after it
+/// was signed -- refused before a byte is written, the slot and the ESP as
+/// they were, nothing noted, and said back to whoever pushed it -- and it
+/// admits one signed by the project's next key where the running image
+/// names both. Technique: partition over the signer and the damage, each
+/// with its breaker (the running image naming the other key writes what it
+/// refused). Oracle: the certificates the running root carries, and
+/// Authenticode as the build signs.
+#[test]
+fn a_uki_the_running_image_does_not_admit_is_refused_before_anything_is_written() {
+    use atomos_testkit::secure_boot::{ANOTHER, NEXT, PROJECT};
+    // The update's UKI made anew of its own sections: signed by `key`, by
+    // none, or changed after it was signed.
+    let made = |key: Option<&'static atomos_testkit::secure_boot::DbKey>, changed: bool| {
+        move |machine: &Machine| {
+            let mut update = Update::of(NEWER, &machine.key);
+            let release = common::os_release(NEWER, &update.manifest.declared);
+            let line = format!(
+                "roothash={} systemd.verity_root_options=superblock=false",
+                hex::encode(update.manifest.root_hash)
+            );
+            let unsigned = common::unsigned_uki_of(&[
+                (".osrel", release.as_bytes()),
+                (".cmdline", line.as_bytes()),
+            ]);
+            update.uki = key.map_or(unsigned.clone(), |key| common::signed_with(unsigned, key));
+            if changed {
+                let at = update
+                    .uki
+                    .windows(8)
+                    .position(|window| window == b"roothash")
+                    .expect("its line");
+                update.uki[at] = b'R';
+            }
+            update.manifest.uki.bytes = update.uki.len() as u64;
+            update.manifest.uki.sha256 = atomos_cryptography::digest::content(&update.uki);
+            Handing::of(update.served(&machine.key))
+        }
+    };
+    for (served, says) in [
+        (
+            made(Some(&ANOTHER), false),
+            "the image is signed by another project's key, not by this project's",
+        ),
+        (made(None, false), "the image is not signed"),
+        (
+            made(Some(&PROJECT), true),
+            "the image is damaged -- its signature names the certificate",
+        ),
+        (
+            made(Some(&NEXT), false),
+            "the image is signed by another project's key",
+        ),
+    ] {
+        let error = refused(Left::AsItWas, served);
+        let said = atomos_error::said(&error);
+        assert!(
+            matches!(&error, Error::Unadmitted { version, .. } if version == NEWER)
+                && said.starts_with(&format!("the UKI pushed for {NEWER}: {says}")),
+            "{said}"
+        );
+    }
+    // Breakers: the running image naming another project's key, or the
+    // project's next beside its own, writes what it refused.
+    for (named, key) in [
+        (ANOTHER.pem(), &*ANOTHER),
+        (format!("{}{}", PROJECT.pem(), NEXT.pem()), &*NEXT),
+    ] {
+        let machine = Machine::new(Some(BEFORE));
+        machine.write(
+            atomos_image::admission::SIGNERS.trim_start_matches('/'),
+            &named,
+        );
+        let handing = made(Some(key), false)(&machine);
+        let written = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+            .expect("written");
+        assert_eq!(written.version, NEWER);
+    }
+    // No certificate named at all: refused, saying where it looked.
+    let machine = Machine::new(Some(BEFORE));
+    std::fs::remove_file(machine.path(atomos_image::admission::SIGNERS.trim_start_matches('/')))
+        .expect("gone");
+    let handing = made(Some(&PROJECT), false)(&machine);
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("refused");
+    assert!(
+        atomos_error::said(&error).contains("secure-boot-db.pem"),
+        "{}",
+        atomos_error::said(&error)
     );
 }
 
@@ -987,13 +1119,14 @@ fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
 /// Requirement: decision 0097, amended 2026-12-23 -- a manifest that
 /// understates the image it brings, whose UKI carries an administrator the
 /// manifest does not declare and the velocity brake did not count, is
-/// refused before its UKI is put in place: nothing starts it, the slot is
-/// cleared, and the version is noted refused, never tried again. And so a
+/// refused before a byte of it is written (roadmap M8.51): nothing starts
+/// it, the slot is as it was, and the version is noted refused, never
+/// tried again. And so a
 /// UKI that says another version than its manifest. Technique: a breaker
 /// end to end through the writer. Oracle: decision 0097.
 #[test]
 fn a_manifest_that_understates_its_image_is_refused_and_never_tried_again() {
-    let understated = refused(Left::Cleared { noted: true }, |machine| {
+    let understated = refused(Left::Noted, |machine| {
         let update = Update::of(NEWER, &machine.key);
         let mut carried = update.manifest.declared.clone();
         carried.administrators.push(stranger("mallory"));
@@ -1012,7 +1145,7 @@ fn a_manifest_that_understates_its_image_is_refused_and_never_tried_again() {
         "{}",
         atomos_error::said(&understated)
     );
-    let other = refused(Left::Cleared { noted: true }, |machine| {
+    let other = refused(Left::Noted, |machine| {
         let mut update = Update::of(NEWER, &machine.key);
         update.uki = common::image_uki(
             &update.manifest.root_hash,
@@ -1090,16 +1223,18 @@ fn taken_up_after_a_cut(
 /// writer asked, [`written::TakenUp`], and the slot's bytes.
 #[test]
 fn the_pass_after_a_cut_takes_the_system_up_where_the_disk_holds_it_as_noted() {
-    let asked = |names: &[String]| names[1..].to_vec();
+    // After the manifest and the UKI, admitted before anything is written
+    // (roadmap M8.51).
+    let asked = |names: &[String]| names[2..].to_vec();
     let machine = Machine::new(None);
     let (written, names) = taken_up_after_a_cut(&machine, |_| {});
     assert_eq!(written.taken_up, TakenUp::At(1000));
+    assert_eq!(names[1], format!("{NEWER}.efi"));
     assert_eq!(
         asked(&names),
         [
             format!("{NEWER}.root.raw 1000"),
             format!("{NEWER}.root-verity.raw"),
-            format!("{NEWER}.efi")
         ]
     );
     // A note that does not read.
@@ -1161,15 +1296,16 @@ fn the_pass_after_a_cut_takes_the_system_up_where_the_disk_holds_it_as_noted() {
 #[test]
 fn a_cut_whose_beginning_cannot_be_noted_clears_the_slot() {
     let error = refused(Left::Cleared { noted: false }, |machine| {
-        // The second question is the system's, once the pass read that
-        // nothing is noted.
+        // The third question is the system's -- after the manifest's and
+        // the UKI's, admitted first -- once the pass read that nothing is
+        // noted.
         let note = note_of(machine);
         let questions = std::cell::Cell::new(0);
         let mut handing = Handing::seeing(
             Update::of(NEWER, &machine.key).served(&machine.key),
             move || {
                 questions.set(questions.get() + 1);
-                if questions.get() == 2 {
+                if questions.get() == 3 {
                     std::fs::create_dir_all(note.join("kept")).expect("made");
                 }
                 String::new()
@@ -1325,7 +1461,8 @@ fn a_part_cut_short_is_tried_again() {
         "{}",
         atomos_error::said(&error)
     );
-    let error = refused(Left::Cleared { noted: false }, |machine| {
+    // The UKI, asked first: nothing written.
+    let error = refused(Left::AsItWas, |machine| {
         Handing::cutting(
             Update::of(NEWER, &machine.key).served(&machine.key),
             &format!("{NEWER}.efi"),
@@ -1349,7 +1486,7 @@ fn a_part_cut_short_is_tried_again() {
         "{}",
         atomos_error::said(&error)
     );
-    let error = refused(Left::Cleared { noted: false }, |machine| {
+    let error = refused(Left::AsItWas, |machine| {
         let mut served = Update::of(NEWER, &machine.key).served(&machine.key);
         served.remove(&format!("{NEWER}.efi"));
         Handing::of(served)
@@ -1359,9 +1496,9 @@ fn a_part_cut_short_is_tried_again() {
         "{}",
         atomos_error::said(&error)
     );
-    // The connection gone once the manifest came: the part not even
-    // asked.
-    let error = refused(Left::Cleared { noted: false }, |machine| {
+    // The connection gone once the manifest came: the UKI not even
+    // asked, and nothing written.
+    let error = refused(Left::AsItWas, |machine| {
         let mut handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
         handing.gone_after = Some(1);
         handing

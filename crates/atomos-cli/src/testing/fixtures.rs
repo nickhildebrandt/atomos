@@ -30,6 +30,10 @@ pub(crate) struct Daemon<'a> {
     /// The machine's own services a coverage run measures, by name: none in
     /// any other run (decision 0277 §9).
     measured: &'a [String],
+    /// The certificates, in PEM, a version is admitted by on the machine,
+    /// the run's own key's among them, where the image is handed them
+    /// ([`atomos_test_image::fitting::TestFitting::signers`]).
+    signers: Option<&'a str>,
 }
 
 impl<'a> Daemon<'a> {
@@ -39,7 +43,24 @@ impl<'a> Daemon<'a> {
             program,
             fixtures,
             measured: &[],
+            signers: None,
         }
+    }
+
+    /// The same daemon, its image handed `signers`, the certificates in PEM
+    /// a version is admitted by on the machine -- the project's and the
+    /// run's own key's, which signs what the test makes of an image
+    /// ([`super::enrolling::Enrolled::signers`], roadmap M8.51).
+    pub(crate) fn admitting(self, signers: &'a str) -> Self {
+        Self {
+            signers: Some(signers),
+            ..self
+        }
+    }
+
+    /// The certificates its image is handed, where it is.
+    pub(crate) fn signers(self) -> Option<&'a str> {
+        self.signers
     }
 
     /// The same daemon, for another image whose tests place `fixtures`:
@@ -75,6 +96,7 @@ impl<'a> Daemon<'a> {
         atomos_test_image::fitting::TestFitting {
             fixtures: self.fixtures.iter().map(Laid::part).collect(),
             measured: self.measured.iter().map(String::as_str).collect(),
+            signers: self.signers,
             ..atomos_test_image::fitting::TestFitting::alone(self.program)
         }
     }
