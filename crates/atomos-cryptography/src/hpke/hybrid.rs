@@ -235,8 +235,7 @@ impl PublicKey {
         // A draw at or past the order, which the sampling refuses, comes
         // once in more than 2^189 draws: refused, never drawn again.
         let mut random = SecretBox::new(Box::new([0u8; derive::P384_SCALAR]));
-        crate::random::private(random.expose_secret_mut())
-            .map_err(|unavailable| unavailable.why)?;
+        crate::random::private(random.expose_secret_mut())?;
         let (ephemeral, point) = p384_pair(&derive::p384_sampled_scalar(random.expose_secret())?)?;
         let p384 = agreed(&ephemeral, &self.p384)?;
         let secret = combined(&ml_kem, &p384, &point, self.point())?;

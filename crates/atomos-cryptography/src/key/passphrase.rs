@@ -89,8 +89,8 @@ impl PrivateKey {
         let mut salt = [0u8; SALT];
         let mut iv = [0u8; SALT];
         // Public values, from the policy's public generator.
-        crate::random::public(&mut salt).map_err(|unavailable| unavailable.why)?;
-        crate::random::public(&mut iv).map_err(|unavailable| unavailable.why)?;
+        crate::random::public(&mut salt)?;
+        crate::random::public(&mut iv)?;
         self.encrypted_with(passphrase, &salt, &iv)
     }
 

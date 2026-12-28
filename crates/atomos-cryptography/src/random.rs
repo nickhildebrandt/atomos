@@ -24,6 +24,14 @@ pub struct Unavailable {
     pub why: crate::Refused,
 }
 
+impl From<Unavailable> for crate::Refused {
+    /// What OpenSSL said, for a caller whose errors are OpenSSL's refusals:
+    /// a generator that produced nothing is one more of them.
+    fn from(unavailable: Unavailable) -> Self {
+        unavailable.why
+    }
+}
+
 /// `bytes` filled with randomness for what is to stay secret, in their place:
 /// a key's box, which a key made on the stack and moved in would leave a
 /// copy of behind.
@@ -234,5 +242,17 @@ mod tests {
             said.starts_with("this machine would not produce randomness: "),
             "{said}"
         );
+    }
+
+    /// Requirement: a caller whose errors are OpenSSL's refusals says the
+    /// generator's as OpenSSL said it, and nothing of its own. Technique:
+    /// equivalence partition, one refusal carried. Oracle: the refusal's
+    /// own words.
+    #[test]
+    fn a_machine_without_randomness_is_a_refusal_in_openssl_s_words() {
+        let refused = crate::Refused::from(Unavailable {
+            why: crate::Refused::policy("no randomness at all"),
+        });
+        assert_eq!(refused.to_string(), "no randomness at all");
     }
 }
