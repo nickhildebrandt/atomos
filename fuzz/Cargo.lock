@@ -1125,6 +1125,7 @@ dependencies = [
  "atomos-init",
  "atomos-installer",
  "atomos-instance-channel",
+ "atomos-instance-listener",
  "atomos-intake",
  "atomos-ip-address",
  "atomos-ipp",
@@ -1478,6 +1479,20 @@ dependencies = [
  "atomos-json",
  "atomos-namespace",
  "atomos-varlink",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-instance-listener"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-instance-channel",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-varlink",
+ "atomos-version",
  "thiserror",
 ]
 
