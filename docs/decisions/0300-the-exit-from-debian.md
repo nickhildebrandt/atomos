@@ -6,7 +6,9 @@ D-20261224-0010, -0014, -0016, -0025, -0027, -0130, -0200, -0205, -0207)
 and the coordinator's rulings within them (02:25, 06:15), each dated where
 it stands; amended 2026-12-25 by the owner (D-20261225-0413-5, -0414-9;
 points 7 and 12); amended 2026-12-27 by the owner (D-20261227-1045-3;
-point 4: util-linux's programs come from util-linux); accepted
+point 4: util-linux's programs come from util-linux); amended 2026-12-28
+by the owner (D-20261227-2310; point 4: util-linux as its maker builds it,
+fdisk included); accepted
 2026-12-23 -- decided by the owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
 03:53, 03:55, 04:01, 04:09, 04:13, 04:17, 04:22, 04:26, 04:39, 06:52; his direction of ~04:12: the
 exit starts now, second after CI in Rust); the plan's details
@@ -57,7 +59,9 @@ by:** the owner's words of 2026-12-24 (D-20261224-0010, -0014, -0016,
 (D-20261225-0413-5, -0414-9), written into points 7, 12 and 13 by the
 block transitionrecords on 2026-12-26, each dated as the decisions it
 carries; the owner's words of 2026-12-27 (D-20261227-1045-3), written
-into point 4 by the block utillinuxkept
+into point 4 by the block utillinuxkept; the owner's words of 2026-12-27
+23:10 (D-20261227-2310), written into point 4 by the block utillinuxwhole
+on 2026-12-28
 
 
 **Open (2026-12-25, foldtrain4):** a recipe-laid image's fixed accounts are
@@ -222,97 +226,101 @@ commands (0299) are estimated in their own record.
    rewrite things of it in Rust; that makes no sense." util-linux's
    programs are no interim: what an image carries of util-linux comes
    from util-linux's official release, built by atomos's recipe (M24.19),
-   and atomos writes no command of its own in its place unless a decision
-   answers the question another way (the list below names each: the one
-   pager answers to `more`, and D-20261227-1044 replaces PAM's log-in);
-   corecommands' record (0299), when it lands, plans no command for these
-   names. The rule that a command is never slower or worse than GNU's
-   binds the commands atomos writes, and none of these. The plan's clause
-   above, "util-linux's programs only where atomos's own code or claims
-   still call them", gives way to this list, by util-linux's own names
-   **(plan)**:
-   - **Built:** libblkid, libmount, libuuid and libsmartcols, and blkid,
-     findfs, mount, umount, swapon, swapoff, mkswap, findmnt, mountpoint,
-     isosize, wdctl, fallocate, hardlink, namei, rename (Debian calls it
-     `rename.ul`), exch, fadvise, fincore, flock, getopt, logger,
-     whereis, setterm, script, scriptlive, scriptreplay, cal, col,
-     colcrt, colrm, column, hexdump, look, rev, ul, choom, chrt, ionice,
-     taskset, uclampset, coresched, prlimit, renice, setsid, waitpid,
-     pipesz, ipcmk, ipcrm, ipcs, lsipc, lslocks, lsns, lsfd, lsirq, bits,
-     enosys, nsenter, unshare, setpriv, setarch with its `linux64` and
-     `x86_64` names, and nologin, every service account's shell.
-   - **Held until its question is answered:** fdisk, the one
-     partitioning tool for people's own media (D-20261223-0700-2), until
-     the owner has answered how that decision's refusal of the machine's
-     own disks holds for util-linux's fdisk, which refuses none of them
-     (the brief fdisk carries the question), and libfdisk with it, which
-     nothing else on an image links (`--disable-libfdisk` until then).
-   - **Not built, each for the decision that answers its question in
-     another way:** agetty, login and sulogin, since no console has a
-     text log-in, the serial line included, and administration is by SSH
-     (D-20261226-1715; sulogin is `emergency.service`'s log-in on the
-     console, and needs crypt(), `configure.ac:2525`); login, runuser and
-     su, which util-linux builds only with PAM (`configure.ac:2477, 2535,
-     2546` at the tag require `security/pam_appl.h`), since PAM is to be
-     replaced by atomos's own log-in (D-20261227-1044), so the claims
-     that open a log-in with `runuser -l` (atomos-config's `in_a_login`)
-     find another way there (su's install makes it set-user-ID besides,
-     which 0325, below, refuses); wipefs, blkzone (a zone's reset) and
-     blkpr (a disk's reservations), since changing the machine's disks is
-     configuration (D-20261223-0317), and a foreign disk is erased and
-     formatted by atomos's own means -- Disks and the storage commands --
-     which refuse the machine's own disks; hwclock, since changing the
-     machine's clock is configuration and `timedatectl` shows the
-     hardware clock (D-20261223-0317, one way per question); more, since
-     there is one pager, the process family's (M24.39), which answers to
-     the name `more` too (these by the coordinator's rulings of
-     2026-12-27 on the block's review); fsck and mkfs, which are atomos's
-     dispatcher (D-20261223-0353, M24.53); lsblk, lscpu and lsmem, which
-     lshardware answers (D-20261223-0335); dmesg, which `journalctl -k`
-     answers (D-20261223-0333); sfdisk, cfdisk, and partx with addpart,
-     delpart and resizepart -- one switch builds the four -- since fdisk
-     is the one partitioning tool and only for people's own media
-     (D-20261223-0317 as narrowed by D-20261223-0700-2; corecommands'
-     inventory had resizepart among the commands to write); the tools
-     that change the machine's own state, which is configuration
-     (D-20261223-0317): blkdiscard, blockdev, chcpu, chmem, fsfreeze,
-     fstrim (`zpool trim` trims the pools), losetup, pivot_root, rtcwake,
-     swaplabel and zramctl; switch_root (atomos-init switches the root
-     itself); ctrlaltdel (systemd's `ctrl-alt-del.target`); newgrp, chfn,
-     chsh, wall and write, which their install makes set-user-ID or
-     set-group-ID (no program raises a privilege,
-     [0325](0325-no-file-of-an-image-raises-a-privilege.md); becoming
-     root is run0, D-20261223-0818), and mesg, which serves wall and
-     write alone; lslogins (no user tools, D-20261223-0317); mcookie
-     (X11's), ldattach (serial line disciplines), readprofile (the
-     kernel's `profile=` profiling), the 32-bit personalities `i386` and
-     `linux32` (D-20261223-0229-3) with `uname26`; the tools of old file
-     systems (fsck.cramfs, fsck.minix, mkfs.bfs, mkfs.cramfs, mkfs.minix;
-     D-20261223-0532-2 names the file systems atomos supports); `kill`,
-     which the process family's own `kill` is (M24.39); and every other
-     program of util-linux, which no person's list and no caller of
-     atomos names (uuidd, uuidgen, eject, rfkill, last and the rest).
-   - Debian's `getty`, `hd` and `sg` are names Debian lays, as links to
-     agetty, hexdump and newgrp; util-linux installs none of them, so no
-     image has them (`hexdump -C` is `hd`).
-   - **The recipe:** one build of util-linux for its libraries and these
-     programs, before systemd, which links the libraries. Built
-     `--without-systemd` and `--without-udev`, the programs give up three
-     things alone: logger's `--journald` form and its test of whether
-     systemd runs for `--socket-errors=auto` (logger writes through
-     `/dev/log`, which journald serves), and findmnt's labels from udev's
-     database (it probes the device with libblkid, which a person without
-     root cannot read). Programs are switched on one by one after
-     `--disable-all-programs`, each by its own `--enable-`, and every
-     option whose default the build host decides is a switch. No file is
-     set-user-ID or set-group-ID (`--disable-makeinstall-setuid`,
-     `--disable-makeinstall-chown`), so mount and umount are root's
-     alone. The build form -- its switches and its `left_out` -- is
-     proven by name where the programs join the recipe (M24.19). What the
-     install lays and no switch of the release leaves out -- setarch's
-     `i386`, `linux32` and `uname26` names, the manual pages
-     (D-20261223-0309) and getopt's example scripts -- is the recipe's
-     `left_out`, laid by no image.
+   and atomos writes no command of its own in its place; corecommands'
+   record (0299), when it lands, plans no command for these names. The
+   rule that a command is never slower or worse than GNU's binds the
+   commands atomos writes, and none of these. The plan's clause above,
+   "util-linux's programs only where atomos's own code or claims still
+   call them", gave way to a list of what is built, held and not built,
+   by util-linux's own names, which the next amendment replaces.
+   **Amended 2026-12-28 (the owner, chat, 2026-12-27 23:10,
+   D-20261227-2310; written in by the block utillinuxwhole):** "That
+   belongs to util-linux, so we take the original. And generally
+   everything that comes from util-linux which we had begun to rebuild
+   or had planned: out of the plan, we do not rebuild it, we take it."
+   util-linux is built as its maker builds it, fdisk included: the
+   release's own defaults decide which of its programs an image carries,
+   and the lists of 2026-12-27 ("Built", "Held until its question is
+   answered", "Not built") are gone. What stays away is only what
+   another decision of the owner's forbids, each by its id:
+   - login, su and runuser, and chfn and chsh: util-linux builds them
+     only with PAM (`configure.ac:2456, 2477, 2535, 2546`@v2.42.4 require
+     `security/pam_appl.h`), whose end D-20261227-1044 decides -- atomos's
+     own log-in in Rust replaces it -- so the claims that open a log-in
+     with `runuser -l` (atomos-config's `in_a_login`) find another way
+     there; libuser, chfn's and chsh's other back end, goes with them;
+   - agetty and sulogin: no console has a text log-in, the serial line
+     included, and administration is by SSH (D-20261226-1715);
+   - no file is set-user-ID or set-group-ID
+     ([0325](0325-no-file-of-an-image-raises-a-privilege.md)): mount,
+     umount and wall are installed as every other program, root's and
+     `0755`, so what they do beyond a person's own rights is root's,
+     reached by `run0`, an administrator's (D-20261223-0818);
+   - setarch's 32-bit names `i386` and `linux32` (no 32-bit,
+     D-20261223-0229-3), the manual pages (on the web only,
+     D-20261223-0309) and getopt's example scripts (documentation, the
+     same decision): the release installs them with no switch to leave
+     them out, so they are the recipe's `left_out`, laid by no image;
+   - of the release's other parts: the bash completions
+     (D-20261223-0254), libmount's Python binding (D-20261213-0000-4),
+     SELinux, audit, libeconf and libcryptsetup (D-20261223-0556-4), and
+     lastlog2 with its library and PAM module (Q-145: no `wtmp.db`), each
+     by its switch;
+   - the tools of the cramfs, Minix and BFS file systems (fsck.cramfs,
+     mkfs.cramfs, fsck.minix, mkfs.minix, mkfs.bfs): they make and check
+     what the line's kernel refuses to mount (Q-074, its old and exotic
+     file systems; point 6 below), so they serve nobody
+     (`--disable-cramfs`, `--disable-minix`, `--disable-bfs`). Btrfs is
+     no such file system: a person's own disk may carry it (point 6), and
+     libmount is built with its support (`--with-btrfs`).
+
+   A program that merely has a second way in atomos is built: lsblk,
+   lscpu and lsmem beside `lshardware` (D-20261223-0335), dmesg beside
+   `journalctl -k` (D-20261223-0333), more beside the process family's
+   pager and kill beside its `kill` (M24.39), sfdisk, cfdisk and partx
+   beside fdisk, hwclock beside `timedatectl`, wipefs beside Disks, fsck
+   and mkfs as util-linux's front ends over the file systems' own tools
+   (M24.53). The release's defaults that build nothing stay so
+   (fdformat, tunelp, line, vipw, newgrp, pg and write are `no` at the
+   tag; raw is not built, its header having left the kernel's).
+
+   **What holds the machine's own disks** (D-20261223-0700-2 as amended
+   by D-20261227-2310: in the terminal a warning, no refusal) is the
+   machine's rights, never a program left out: every disk's node and its
+   partitions' are root's and the `disk` group's, readable and writable
+   by them alone, no account is in `disk` unless its entry gives it, and
+   nothing an account runs raises a privilege (0325), so the kernel
+   refuses a person's fdisk, wipefs or `dd` the disk, and only root,
+   reached by `run0`, writes it. Every machine claims it of each
+   account, `users:disks_refused/<name>` ([users](../modules/users.md);
+   REQ-PERM-282), and a guest shows it (the QEMU test `disks_held`:
+   ada's wipefs refused with "Permission denied", root's reading the
+   same disk). A
+   table an administrator changes on the machine's own disks is a
+   departure, detected and warned of, never repaired (the owner's
+   principle "detect and warn, never self-repair"; roadmap M24.76).
+
+   **The recipe** (`util-linux`, M24.19): one build of util-linux, its
+   libraries and its programs, before systemd, which links libblkid and
+   libmount. The release's defaults stand; a switch is set only for what
+   is above, where the build host would otherwise decide (every library
+   a program may link: ncursesw and its terminfo, libcap-ng, libutil's
+   `openpty`, each found or refused by its switch; zlib, which the cramfs
+   tools alone link, goes with them), and where the line
+   decides otherwise (translations on, D-20261220-2110; no static
+   archives; the programs in `/usr/bin` and `/usr/sbin`, where the
+   release would put some in `/bin` and `/sbin`). Built
+   `--without-systemd` and `--without-udev`, the programs give up
+   logger's `--journald` form and its test of whether systemd runs
+   (logger writes through `/dev/log`, which journald serves), the units
+   of uuidd and of fstrim's timer, which the release lays only with
+   systemd's support, and the device properties lsblk and findmnt would
+   read from udev's database: they probe the device with libblkid, which
+   a person without root cannot read. Two departures from the release's
+   defaults stay open, each until its library's recipe is laid (M24.19):
+   GNU Readline, which fdisk's, sfdisk's and cfdisk's dialogues would edit
+   lines with, and libmagic, by which `more` tells a binary file; no
+   recipe of the line lays either yet, so both are off.
 5. **Nothing atomos brings is compiled at the person's place.** **(owner,
    02:37, 02:41, 02:43)** The release builds everything, OpenZFS's kernel
    module included, and ships it finished beside atomos's own kernel, as

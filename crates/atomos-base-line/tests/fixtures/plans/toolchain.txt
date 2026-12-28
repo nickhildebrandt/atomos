@@ -224,6 +224,9 @@ output development file /usr/lib/libc.a 0644
 output development file /usr/lib/libm.a 0644
 output development file /usr/lib/libm-2.44.a 0644
 output development file /usr/lib/libmvec.a 0644
+output development file /usr/lib/libpthread.a 0644
+output development file /usr/lib/librt.a 0644
+output development file /usr/lib/libutil.a 0644
 output development link /usr/lib/libmvec.so -> libmvec.so.1
 output development link /usr/lib/libresolv.so -> libresolv.so.2
 output development link /usr/lib/libthread_db.so -> libthread_db.so.1

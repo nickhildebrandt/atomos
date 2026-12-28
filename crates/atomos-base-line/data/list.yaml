@@ -97,7 +97,7 @@ systemd:
   recipe: [systemd]
   development: [libudev-dev]
 util-linux:
-  recipe: [util-linux-libraries]
+  recipe: [util-linux]
 xz-utils:
   recipe: [xz]
   development: [liblzma-dev]

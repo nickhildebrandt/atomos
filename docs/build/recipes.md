@@ -235,22 +235,24 @@ and so of no key, and changing one rebuilds nothing. The golden of the
 plans prints each switch with its citation, its reason and what of the
 build's record it is held to.
 
-On the line today five of util-linux's switches are open departures:
-`--disable-nls` (D-20261220-2110: every package's translations stay on
-every image); `--enable-libfdisk` and `--enable-libsmartcols`
-(D-20261223-0556-4: only the functions needed are built; the recipe
-builds no consumer of either yet: libsmartcols' are programs -- findmnt,
-swapon, lsfd and others -- which join this build by
-[decision 0300](../decisions/0300-the-exit-from-debian.md), point 4 as
-amended 2026-12-27; libfdisk's is fdisk alone, which waits for the owner's
-answer there, so M24.19 switches libfdisk off until then);
-`--without-systemd` and `--disable-libmount-udev-support` (D-20261223-0720: systemd done properly
--- the libraries are built before systemd, which links them, so libmount
-reads no device's properties from udev; the programs are built in the
-same build, without libsystemd and libudev, which costs logger's
-`--journald` form and its test for a running systemd, and findmnt's labels
-from udev, alone (0300, point 4); so whether libmount is built again after
-systemd for its udev support stays open). Two of
+On the line today five of util-linux's switches are open departures.
+`--without-readline` and `--without-libmagic` wait for a library the line
+does not lay yet -- GNU Readline, which fdisk's, sfdisk's and cfdisk's
+dialogues would edit lines with, and libmagic, by which `more` tells a
+binary file -- and end when the recipes readline and libmagic are laid
+(D-20261227-2310: as its maker builds it; M24.19, "Open").
+`--without-systemd`, `--without-udev` and `--disable-libmount-udev-support`
+(D-20261223-0720: systemd done properly -- util-linux is built before
+systemd, which links its libraries, so libmount reads no device's
+properties from udev, and its programs, built in the same build without
+libsystemd and libudev, give up logger's `--journald` form and its test
+for a running systemd, the units of uuidd and of fstrim's timer, and the
+properties lsblk and findmnt would read from udev's database
+([decision 0300](../decisions/0300-the-exit-from-debian.md), point 4 as
+amended 2026-12-28); so whether util-linux is built again after systemd
+for its udev support stays open). Its departures on translations and on
+libsmartcols and libfdisk ended when its programs joined the build: it is
+built at its release's defaults (D-20261227-2310), translations on. Two of
 systemd's are: `-Dvmlinux-h=disabled` (D-20261223-0720: the BPF programs
 that need the kernel's types wait for a `vmlinux.h` from the line's
 kernel) and `-Dipe=false` (Q-578: IPE's policy loader waits for the
@@ -345,14 +347,33 @@ that no command of its configuration reads the host's `/etc`.
 Autotools also needs its `auto` and `check` defaults written as switches:
 util-linux's `./configure --help` does not say them, so they were read in
 `configure.ac` at the tag. Those that reach the libraries' sources are
-switches -- `--without-btrfs`, `--disable-libmount-udev-support` and
+switches -- `--with-btrfs` (Btrfs on a person's own disk, [decision
+0300](../decisions/0300-the-exit-from-debian.md), point 6),
+`--disable-libmount-udev-support` and
 `--enable-libmount-mountfd-support` in libmount, `--without-econf` in
 libblkid, `--enable-widechar` in libsmartcols (the build VM's host has
-`linux/btrfs.h` and the mount API's headers: left to `check` it built
-btrfs and the mount API into libmount). The others (udev, ncursesw,
-ncurses, tinfo, readline, cap-ng, plymouth, libz, libmagic, the hwclock's
-CMOS, libuser, libutil) reach programs alone, which this recipe does not
-build yet: each becomes a switch where the programs join it.
+`linux/btrfs.h` and the mount API's headers, which a host without them
+would leave out) -- and so is every library a program may link:
+`--with-ncursesw`, `--with-tinfo`, `--with-cap-ng` and `--with-util`
+found from the recipe's inputs and glibc's
+`libutil.a`, held so that a host without one fails rather than builds
+without the program (`--with-util` and `--with-cap-ng` end configure 0
+where the library is missing, and only the record says so); `--without-udev`,
+`--without-readline`, `--without-libmagic` and `--without-user` off;
+`--enable-hwclock-cmos`, which the target's architecture decides, on.
+`--disable-cramfs`, `--disable-minix` and `--disable-bfs` leave out the
+tools of what the line's kernel refuses to mount (Q-074); zlib, which the
+cramfs tools alone link, goes with them, its check changing nothing built.
+libuuid's per-thread cache of uuidd's UUIDs needs `pthread_atfork` in
+`-lpthread`, a check no switch decides: glibc's recipe ships the empty
+`libpthread.a` and `librt.a` beside `libutil.a`, so the line's build finds
+them as the record's host did, though no entry holds it.
+Its programs are left at the release's defaults, which its declared
+outputs hold: a program a weaker host would not build is an output the
+install did not lay. The release's own place for its essential programs
+is `/bin` and `/sbin` wherever its prefix is `/usr`
+(`configure.ac:73-82`), so `--bindir` and `--sbindir` are switches,
+held to configure's output variables.
 `--without-cryptsetup` is a switch
 although its default is `no` at the tag: libmount's dm-verity hook links or
 loads libcryptsetup where it is on, and the record proves it off.
@@ -434,12 +455,21 @@ recipes to it:
 - util-linux 2.42.4: `./configure` with the plan's arguments; every
   recorded switch held; an option the release lacks ended configure with
   "unrecognized options". The whole `config.log` of the plan's arguments
-  and environment (atomos-build5, 2026-12-24, Clang 19) is kept: every
+  and environment, its programs built at the release's defaults
+  (atomos-build8, 2026-12-28, Clang 19; the host's ncurses and libcap-ng
+  standing in for the inputs, and its PAM, Readline, libmagic,
+  libsystemd and libudev for what the switches refuse) is kept: every
   switch held, its summary among them, and its four run-checks -- whether
   it cross-compiles, thread-local storage three times -- each ran its
-  program. The trap sorts the output variables by line, so a value of
-  several lines comes apart among the others, and only whole one-line
-  values are entries.
+  program. At the release's defaults alone the same host built login, su,
+  runuser, chfn, chsh, agetty and sulogin. The trap sorts the output
+  variables by line, so a value of several lines comes apart among the
+  others, and only whole one-line values are entries. Its suite, `make
+  check` one test after another (`TESTS_PARALLEL=`), the whole suite,
+  ended 0, all 368 tests passed (159 skipping themselves, most for want of
+  root); run in parallel on 64 processors, flock's
+  test, which waits one second for its child, failed, and passed five
+  times of five alone.
 - glibc at 21db70be, the line's root's pass (the [toolchain](toolchain.md)
   pass 7): the whole `config.log` of its configure with the plan's
   arguments and `--enable-option-checking=fatal` (atomos-build12,
@@ -857,7 +887,9 @@ line, naming it. A configure or meson run-check against a `link` input
 cannot run its program; the hold step refuses such a check by its loader's
 refusal ([above](#the-effective-switches)), and the input is then declared
 `run`. libgcrypt's input libgpg-error and MPFR's GMP are not in the line
-yet; each is declared when its recipe is laid.
+yet; each is declared when its recipe is laid. util-linux is the first
+recipe of the line that names inputs: ncurses and libcap-ng, each
+`link`.
 
 ### Its key
 

@@ -262,6 +262,11 @@ mod judged;
 // (Q-125, amended 2026-12-24).
 #[path = "qemu/ids_kept.rs"]
 mod ids_kept;
+// The machine's own disks held by its rights: a person's wipefs refused
+// by the kernel, root's reading them (decision 0300, point 4 as amended
+// 2026-12-28).
+#[path = "qemu/disks_held.rs"]
+mod disks_held;
 
 use std::path::Path;
 

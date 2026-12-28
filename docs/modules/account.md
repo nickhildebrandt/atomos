@@ -166,6 +166,7 @@ the `users` block and answered on the booted machine:
 | `users:service_id/<name>`, `users:service_home/<name>` | L2 | A service user's id is below 1000 and its home is `/nonexistent` |
 | `users:no_password/<name>` | L2 | The account's entry in `/etc/shadow` is locked, as the test daemon reads it. The negative claim, and the one that matters |
 | `users:group/<name>/<group>` | L3 | A process running as the account has the group, as a whole word |
+| `users:disks_refused/<name>` | L3 | A process running as an account its entry does not give `disk` is refused every block device of the machine that is not removable, and the one that holds `/` though it is, and each of their partitions ([users](users.md); REQ-PERM-282) |
 
 The acceptance boot of the office gateway example answers these for its one
 account, `nick`.

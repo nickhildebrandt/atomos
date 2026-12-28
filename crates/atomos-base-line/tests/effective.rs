@@ -107,29 +107,60 @@ fn openssl_s_record_holds_every_switch_its_recipe_asks() {
     );
 }
 
-/// Requirement: util-linux's libraries' build took every switch its
-/// recipe asks, each read back from the conditional, definition or
-/// summary line it decides; the two options whose default is decided by
-/// the build host (`check`: btrfs, libeconf) are switches (brief
-/// recipeeffective, item 2 and test 5), and a switch the build ignored
-/// fails (the coordinator, 2026-12-24). Technique: integration over the
-/// whole `config.log` of `./configure` run with the plan's arguments and
-/// environment, util-linux 2.42.4 on a build VM (atomos-build5,
-/// 2026-12-24, Clang 19). Oracle: the upstream record itself.
+/// Verifies: REQ-BUILD-22, 0300. Technique: scenario. Oracle: reference.
+///
+/// util-linux's build took every switch its recipe asks, each read back
+/// from the output variable, conditional, definition, check or summary
+/// line it decides: the programs in `/usr/bin` and `/usr/sbin`, none of
+/// PAM's or the console's log-ins, no set-ID mode, every library a program
+/// links found by its switch and none the host holds taken by its default
+/// (D-20261227-2310; decision 0300, point 4 as amended 2026-12-28), and a
+/// switch the build ignored fails (the coordinator, 2026-12-24). The
+/// record is the whole `config.log` of `./configure` run with the plan's
+/// arguments, its compiler and its profile's flags, util-linux 2.42.4 on a
+/// build VM whose host holds PAM, GNU Readline, libmagic, libsystemd and
+/// libudev, and whose own ncurses and libcap-ng stand in for the
+/// recipe's inputs (atomos-build8, 2026-12-28, Clang 19); what decides
+/// is the upstream record itself.
 #[test]
 fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
-    let build = line_build("util-linux-libraries");
+    let build = line_build("util-linux");
     let effective = line_held(&build, &record("config.log")).expect("taken as asked");
     for (entry, value) in [
+        ("output bindir", "/usr/bin"),
+        ("output sbindir", "/usr/sbin"),
+        ("checked whether to build static libraries", "no"),
         ("conditional BUILD_LIBMOUNT", "true"),
-        ("conditional HAVE_BTRFS", "false"),
+        ("conditional BUILD_LIBFDISK", "true"),
+        ("conditional HAVE_BTRFS", "true"),
         ("conditional HAVE_ECONF", "false"),
         ("conditional BUILD_LIBLASTLOG2", "false"),
-        ("conditional BUILD_MOUNT", "false"),
         ("conditional HAVE_CRYPTSETUP", "false"),
         ("conditional USE_LIBMOUNT_UDEV_SUPPORT", "false"),
+        ("conditional HAVE_UDEV", "false"),
+        ("conditional BUILD_LOGIN", "false"),
+        ("conditional BUILD_SU", "false"),
+        ("conditional BUILD_RUNUSER", "false"),
+        ("conditional BUILD_CHFN_CHSH", "false"),
+        ("conditional HAVE_USER", "false"),
+        ("conditional BUILD_AGETTY", "false"),
+        ("conditional BUILD_SULOGIN", "false"),
+        ("conditional MAKEINSTALL_DO_SETUID", "false"),
+        ("conditional MAKEINSTALL_DO_CHOWN", "false"),
+        ("conditional MAKEINSTALL_DO_TTY_SETGID", "false"),
+        ("define HAVE_LIBNCURSESW", "1"),
+        ("define HAVE_LIBTINFO", "1"),
+        ("conditional HAVE_READLINE", "false"),
+        ("conditional HAVE_CAP_NG", "true"),
+        ("conditional BUILD_CRAMFS", "false"),
+        ("conditional BUILD_MINIX", "false"),
+        ("conditional BUILD_BFS", "false"),
+        ("conditional HAVE_UTIL", "true"),
+        ("conditional USE_HWCLOCK_GPLv3_DATETIME", "true"),
+        ("conditional USE_HWCLOCK_CMOS", "true"),
         ("define USE_LIBMOUNT_MOUNTFD_SUPPORT", "1"),
         ("define HAVE_WIDECHAR", "1"),
+        ("define ENABLE_NLS", "1"),
         ("summary Python", "no"),
         ("summary Systemd support", "no"),
         ("summary Wide-char support", "yes"),
@@ -140,43 +171,7 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
             "{entry}"
         );
     }
-    assert_eq!(effective.entries.get("define ENABLE_NLS"), None);
-    // The build VM's host has linux/btrfs.h: left to `check`, it would have
-    // built btrfs into libmount (the run's evidence). Taken so, the
-    // recipe's switch refuses it.
-    let decided_by_the_host =
-        record("config.log").replace("HAVE_BTRFS_TRUE='#'", "HAVE_BTRFS_TRUE=''");
-    assert_eq!(
-        differences(line_held(&build, &decided_by_the_host)),
-        ["--without-btrfs: requested false, effective true"]
-    );
-    // libcryptsetup found and taken into libmount's verity hook is refused
-    // by its switch.
-    let with_cryptsetup =
-        record("config.log").replace("HAVE_CRYPTSETUP_TRUE='#'", "HAVE_CRYPTSETUP_TRUE=''");
-    assert_eq!(
-        differences(line_held(&build, &with_cryptsetup)),
-        ["--without-cryptsetup: requested false, effective true"]
-    );
-    // A host without the mount API's headers would build libmount without
-    // it, and the switch refuses that.
-    let without_the_api =
-        record("config.log").replace("#define USE_LIBMOUNT_MOUNTFD_SUPPORT 1\n", "");
-    assert_eq!(
-        differences(line_held(&build, &without_the_api)),
-        ["--enable-libmount-mountfd-support: requested 1, effective not defined"]
-    );
-    // --without-python ignored: configure run without it on the same VM
-    // found the host's Python and said so in its summary ("Python:
-    // /usr/bin/python3"), which no conditional or definition records.
-    let python = record("config.log").replace(
-        "        Python:                    \n",
-        "        Python:                    /usr/bin/python3\n",
-    );
-    assert_eq!(
-        differences(line_held(&build, &python)),
-        ["--without-python: requested no, effective yes"]
-    );
+    assert_eq!(effective.entries.get("define HAVE_MAGIC"), None);
     // Its run-checks -- whether it cross-compiles, thread-local storage
     // three times -- each ran its program.
     let runs = ran(Log::Autoconf, &record("config.log")).expect("every program ran");
@@ -190,6 +185,74 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
             "whether the target supports thread-local storage",
         ]
     );
+}
+
+/// Verifies: REQ-BUILD-22, 0300. Technique: fault-injection. Oracle: reference.
+///
+/// A util-linux build that took a switch otherwise than its recipe asks is
+/// refused, each by the switch it ignored, read from the same record
+/// changed in one place: login built where the host holds PAM's headers (the
+/// same host at the release's defaults alone built login, su, runuser, chfn
+/// and chsh); a C library without libutil.a, which finds no openpty and
+/// builds no script; the release's own place for its essential programs,
+/// /bin; a host without linux/btrfs.h, whose libmount lacks Btrfs's
+/// subvolumes, which a person's own disk may carry; mkfs.minix built, a tool
+/// of what the line's kernel refuses to mount (Q-074); libcryptsetup taken
+/// into libmount's verity hook; a host without the mount API's headers; and
+/// the host's Python, which configure run without `--without-python` on
+/// the same VM found and said in its summary alone.
+#[test]
+fn a_util_linux_build_that_took_a_switch_otherwise_is_refused_by_it() {
+    let build = line_build("util-linux");
+    for (asked, taken, said) in [
+        (
+            "BUILD_LOGIN_TRUE='#'",
+            "BUILD_LOGIN_TRUE=''",
+            "--disable-login: requested false, effective true",
+        ),
+        (
+            "HAVE_UTIL_TRUE=''",
+            "HAVE_UTIL_TRUE='#'",
+            "--with-util: requested true, effective false",
+        ),
+        (
+            "bindir='/usr/bin'",
+            "bindir='/bin'",
+            "--bindir=/usr/bin: requested /usr/bin, effective /bin",
+        ),
+        (
+            "HAVE_BTRFS_TRUE=''",
+            "HAVE_BTRFS_TRUE='#'",
+            "--with-btrfs: requested true, effective false",
+        ),
+        (
+            "BUILD_MINIX_TRUE='#'",
+            "BUILD_MINIX_TRUE=''",
+            "--disable-minix: requested false, effective true",
+        ),
+        (
+            "HAVE_CRYPTSETUP_TRUE='#'",
+            "HAVE_CRYPTSETUP_TRUE=''",
+            "--without-cryptsetup: requested false, effective true",
+        ),
+        (
+            "#define USE_LIBMOUNT_MOUNTFD_SUPPORT 1\n",
+            "",
+            "--enable-libmount-mountfd-support: requested 1, effective not defined",
+        ),
+        (
+            "        Python:                    \n",
+            "        Python:                    /usr/bin/python3\n",
+            "--without-python: requested no, effective yes",
+        ),
+    ] {
+        let record = record("config.log");
+        assert!(record.contains(asked), "{asked}");
+        assert_eq!(
+            differences(line_held(&build, &record.replace(asked, taken))),
+            [said]
+        );
+    }
 }
 
 /// Requirement: kbd's build took every switch its recipe asks -- no

@@ -2268,41 +2268,68 @@ output left out /usr/lib/systemd/system/systemd-nsresourced.service
 output left out /usr/lib/systemd/system/systemd-nsresourced.socket
 effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 check: run in /build: meson test
-== util-linux-libraries 2.42.4 (v2.42.4, autotools build, check: make check)
+== util-linux 2.42.4 (v2.42.4, autotools build, check: make check TESTS_PARALLEL=)
 tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it
 release flags -O2 -- configure:5101,5107,7497,7503@v2.42.4
-switch --disable-all-programs -- configure.ac:896-897@v2.42.4 -- decision D-20261227-1045-3 -- held: conditional BUILD_MOUNT false
+switch --bindir=/usr/bin -- configure.ac:73-82@v2.42.4 -- row M24.19 -- held: output bindir /usr/bin
+switch --sbindir=/usr/sbin -- configure.ac:73-82@v2.42.4 -- row M24.19 -- held: output sbindir /usr/sbin
+switch --disable-static -- configure.ac:246@v2.42.4 m4/ltoptions.m4:214-246@v2.42.4 -- row M24.19 -- held: checked whether to build static libraries no
 switch --enable-libuuid -- configure.ac:1297-1301@v2.42.4 -- decision 0054 -- held: conditional BUILD_LIBUUID true
 switch --enable-libblkid -- configure.ac:1357-1361@v2.42.4 -- decision D-20261223-0720 -- held: conditional BUILD_LIBBLKID true
 switch --enable-libmount -- configure.ac:1379-1383@v2.42.4 -- decision D-20261223-0720 -- held: conditional BUILD_LIBMOUNT true
-switch --enable-libsmartcols -- configure.ac:1426-1430@v2.42.4 -- departure from D-20261223-0556-4, open -- held: conditional BUILD_LIBSMARTCOLS true
-switch --enable-libfdisk -- configure.ac:1440-1444@v2.42.4 -- departure from D-20261223-0556-4, open -- held: conditional BUILD_LIBFDISK true
+switch --enable-libsmartcols -- configure.ac:1426-1430@v2.42.4 -- decision D-20261227-2310 -- held: conditional BUILD_LIBSMARTCOLS true
+switch --enable-libfdisk -- configure.ac:1440-1444@v2.42.4 -- decision D-20261227-2310 -- held: conditional BUILD_LIBFDISK true
 switch --disable-liblastlog2 -- configure.ac:1318-1322@v2.42.4 -- decision Q-145 -- held: conditional BUILD_LIBLASTLOG2 false
 switch --disable-pylibmount -- configure.ac:2919-2923@v2.42.4 -- decision D-20261213-0000-4 -- held: conditional BUILD_PYLIBMOUNT false
 switch --without-python -- configure.ac:2877-2878@v2.42.4 -- decision D-20261213-0000-4 -- held: summary Python no
 switch --without-systemd -- configure.ac:2709-2712@v2.42.4 -- departure from D-20261223-0720, open -- held: conditional HAVE_SYSTEMD false
+switch --without-udev -- configure.ac:1105-1117@v2.42.4 -- departure from D-20261223-0720, open -- held: conditional HAVE_UDEV false
 switch --disable-libmount-udev-support -- configure.ac:1409-1412@v2.42.4 -- departure from D-20261223-0720, open -- held: conditional USE_LIBMOUNT_UDEV_SUPPORT false
 switch --enable-libmount-mountfd-support -- configure.ac:1405-1408@v2.42.4 -- decision D-20261223-0413 -- held: define USE_LIBMOUNT_MOUNTFD_SUPPORT 1
 switch --enable-widechar -- configure.ac:972-975@v2.42.4 -- decision D-20261220-2110 -- held: define HAVE_WIDECHAR 1
 switch --without-selinux -- configure.ac:1063-1064@v2.42.4 -- decision D-20261223-0556-4 -- held: conditional HAVE_SELINUX false
 switch --without-audit -- configure.ac:1090-1091@v2.42.4 -- decision D-20261223-0556-4 -- held: conditional HAVE_AUDIT false
-switch --without-btrfs -- configure.ac:2690-2692@v2.42.4 -- decision 0054 -- held: conditional HAVE_BTRFS false
+switch --with-btrfs -- configure.ac:2690-2706@v2.42.4 -- decision 0300 -- held: conditional HAVE_BTRFS true
 switch --without-econf -- configure.ac:2821-2823@v2.42.4 -- decision D-20261223-0556-4 -- held: conditional HAVE_ECONF false
 switch --without-cryptsetup -- configure.ac:3046-3053@v2.42.4 libmount/src/Makemodule.am:64-68@v2.42.4 -- decision D-20261223-0556-4 -- held: conditional HAVE_CRYPTSETUP false
+switch --disable-login -- configure.ac:2472-2481@v2.42.4 -- decision D-20261227-1044 -- held: conditional BUILD_LOGIN false
+switch --disable-su -- configure.ac:2530-2538@v2.42.4 -- decision D-20261227-1044 -- held: conditional BUILD_SU false
+switch --disable-runuser -- configure.ac:2541-2549@v2.42.4 -- decision D-20261227-1044 -- held: conditional BUILD_RUNUSER false
+switch --disable-chfn-chsh -- configure.ac:2447-2459@v2.42.4 -- decision D-20261227-1044 -- held: conditional BUILD_CHFN_CHSH false
+switch --without-user -- configure.ac:2422-2440@v2.42.4 -- decision D-20261227-1044 -- held: conditional HAVE_USER false
+switch --disable-agetty -- configure.ac:1711-1718@v2.42.4 -- decision D-20261226-1715 -- held: conditional BUILD_AGETTY false
+switch --disable-sulogin -- configure.ac:2520-2527@v2.42.4 -- decision D-20261226-1715 -- held: conditional BUILD_SULOGIN false
+switch --disable-makeinstall-setuid -- configure.ac:3022-3026@v2.42.4 sys-utils/Makemodule.am:398-412@v2.42.4 -- decision 0325 -- held: conditional MAKEINSTALL_DO_SETUID false
+switch --disable-makeinstall-chown -- configure.ac:3015-3019@v2.42.4 sys-utils/Makemodule.am:398-412@v2.42.4 -- decision 0325 -- held: conditional MAKEINSTALL_DO_CHOWN false
+switch --disable-makeinstall-tty-setgid -- configure.ac:3029-3033@v2.42.4 term-utils/Makemodule.am:108-115@v2.42.4 -- decision 0325 -- held: conditional MAKEINSTALL_DO_TTY_SETGID false
+switch --with-ncursesw -- configure.ac:1121-1158@v2.42.4 -- row M24.19 -- held: define HAVE_LIBNCURSESW 1
+switch --with-tinfo -- configure.ac:1236-1256@v2.42.4 -- row M24.19 -- held: define HAVE_LIBTINFO 1
+switch --without-readline -- configure.ac:1258-1277@v2.42.4 -- departure from D-20261227-2310, open -- held: conditional HAVE_READLINE false
+switch --with-cap-ng -- configure.ac:1669-1679@v2.42.4 -- row M24.19 -- held: conditional HAVE_CAP_NG true
+switch --without-libmagic -- configure.ac:1749-1760@v2.42.4 -- departure from D-20261227-2310, open -- held: define HAVE_MAGIC not defined
+switch --disable-cramfs -- configure.ac:1764-1770@v2.42.4 -- decision Q-074 -- held: conditional BUILD_CRAMFS false
+switch --disable-minix -- configure.ac:1781-1786@v2.42.4 -- decision Q-074 -- held: conditional BUILD_MINIX false
+switch --disable-bfs -- configure.ac:1773-1778@v2.42.4 -- decision Q-074 -- held: conditional BUILD_BFS false
+switch --with-util -- configure.ac:948-963@v2.42.4 -- row M24.19 -- held: conditional HAVE_UTIL true
+switch --enable-hwclock-gplv3 -- configure.ac:1820-1827@v2.42.4 sys-utils/Makemodule.am:564-566@v2.42.4 -- row M24.19 -- held: conditional USE_HWCLOCK_GPLv3_DATETIME true
+switch --enable-hwclock-cmos -- configure.ac:1808-1818@v2.42.4 -- row M24.19 -- held: conditional USE_HWCLOCK_CMOS true
 switch --disable-asciidoc -- configure.ac:909-913@v2.42.4 -- decision D-20261223-0309 -- held: conditional ENABLE_ASCIIDOC false
 switch --disable-poman -- configure.ac:936-940@v2.42.4 -- decision D-20261223-0309 -- held: conditional ENABLE_POMAN false
 switch --disable-bash-completion -- configure.ac:2856-2857@v2.42.4 -- decision D-20261223-0254 -- held: conditional BUILD_BASH_COMPLETION false
-switch --disable-nls -- configure.ac:303-304@v2.42.4 -- departure from D-20261220-2110, open -- held: define ENABLE_NLS not defined
+switch --enable-nls -- configure.ac:303-304@v2.42.4 m4/nls.m4:27-31@v2.42.4 -- decision D-20261220-2110 -- held: define ENABLE_NLS 1
 environment SOURCE_DATE_EPOCH=1789987631
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
-environment PKG_CONFIG_LIBDIR=
-run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-all-programs --enable-libuuid --enable-libblkid --enable-libmount --enable-libsmartcols --enable-libfdisk --disable-liblastlog2 --disable-pylibmount --without-python --without-systemd --disable-libmount-udev-support --enable-libmount-mountfd-support --enable-widechar --without-selinux --without-audit --without-btrfs --without-econf --without-cryptsetup --disable-asciidoc --disable-poman --disable-bash-completion --disable-nls
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ncurses/usr/include -I/inputs/libcap-ng/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ncurses/usr/include -I/inputs/libcap-ng/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/ncurses/usr/lib -L/inputs/libcap-ng/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/ncurses/usr/lib/pkgconfig:/inputs/ncurses/usr/share/pkgconfig:/inputs/libcap-ng/usr/lib/pkgconfig:/inputs/libcap-ng/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/ncurses/usr:/inputs/libcap-ng/usr
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --bindir=/usr/bin --sbindir=/usr/sbin --disable-static --enable-libuuid --enable-libblkid --enable-libmount --enable-libsmartcols --enable-libfdisk --disable-liblastlog2 --disable-pylibmount --without-python --without-systemd --without-udev --disable-libmount-udev-support --enable-libmount-mountfd-support --enable-widechar --without-selinux --without-audit --with-btrfs --without-econf --without-cryptsetup --disable-login --disable-su --disable-runuser --disable-chfn-chsh --without-user --disable-agetty --disable-sulogin --disable-makeinstall-setuid --disable-makeinstall-chown --disable-makeinstall-tty-setgid --with-ncursesw --with-tinfo --without-readline --with-cap-ng --without-libmagic --disable-cramfs --disable-minix --disable-bfs --with-util --enable-hwclock-gplv3 --enable-hwclock-cmos --disable-asciidoc --disable-poman --disable-bash-completion --enable-nls
 hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
-    conditional BUILD_MOUNT false
+    output bindir /usr/bin
+    output sbindir /usr/sbin
+    checked whether to build static libraries no
     conditional BUILD_LIBUUID true
     conditional BUILD_LIBBLKID true
     conditional BUILD_LIBMOUNT true
@@ -2312,18 +2339,40 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     conditional BUILD_PYLIBMOUNT false
     summary Python no
     conditional HAVE_SYSTEMD false
+    conditional HAVE_UDEV false
     conditional USE_LIBMOUNT_UDEV_SUPPORT false
     define USE_LIBMOUNT_MOUNTFD_SUPPORT 1
     define HAVE_WIDECHAR 1
     conditional HAVE_SELINUX false
     conditional HAVE_AUDIT false
-    conditional HAVE_BTRFS false
+    conditional HAVE_BTRFS true
     conditional HAVE_ECONF false
     conditional HAVE_CRYPTSETUP false
+    conditional BUILD_LOGIN false
+    conditional BUILD_SU false
+    conditional BUILD_RUNUSER false
+    conditional BUILD_CHFN_CHSH false
+    conditional HAVE_USER false
+    conditional BUILD_AGETTY false
+    conditional BUILD_SULOGIN false
+    conditional MAKEINSTALL_DO_SETUID false
+    conditional MAKEINSTALL_DO_CHOWN false
+    conditional MAKEINSTALL_DO_TTY_SETGID false
+    define HAVE_LIBNCURSESW 1
+    define HAVE_LIBTINFO 1
+    conditional HAVE_READLINE false
+    conditional HAVE_CAP_NG true
+    define HAVE_MAGIC not defined
+    conditional BUILD_CRAMFS false
+    conditional BUILD_MINIX false
+    conditional BUILD_BFS false
+    conditional HAVE_UTIL true
+    conditional USE_HWCLOCK_GPLv3_DATETIME true
+    conditional USE_HWCLOCK_CMOS true
     conditional ENABLE_ASCIIDOC false
     conditional ENABLE_POMAN false
     conditional BUILD_BASH_COMPLETION false
-    define ENABLE_NLS not defined
+    define ENABLE_NLS 1
 run in /source: make
 run in /source: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
@@ -2337,6 +2386,154 @@ output runtime file /usr/lib/libsmartcols.so.1.1.0 0644 licence LGPL-2.1-or-late
 output runtime link /usr/lib/libsmartcols.so.1 -> libsmartcols.so.1.1.0
 output runtime file /usr/lib/libuuid.so.1.3.0 0644 licence BSD-3-Clause
 output runtime link /usr/lib/libuuid.so.1 -> libuuid.so.1.3.0
+output runtime file /usr/bin/bits 0755
+output runtime file /usr/bin/cal 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/chmem 0755
+output runtime file /usr/bin/choom 0755
+output runtime file /usr/bin/chrt 0755 licence GPL-2.0-only AND GPL-2.0-or-later
+output runtime file /usr/bin/col 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/colcrt 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/colrm 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/column 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/copyfilerange 0755
+output runtime file /usr/bin/coresched 0755 licence EUPL-1.2 AND GPL-2.0-or-later
+output runtime file /usr/bin/dmesg 0755
+output runtime file /usr/bin/eject 0755
+output runtime file /usr/bin/enosys 0755
+output runtime file /usr/bin/exch 0755
+output runtime file /usr/bin/fadvise 0755
+output runtime file /usr/bin/fallocate 0755 licence GPL-1.0-or-later AND GPL-2.0-or-later
+output runtime file /usr/bin/fincore 0755
+output runtime file /usr/bin/findmnt 0755
+output runtime file /usr/bin/flock 0755 licence MIT AND GPL-2.0-or-later
+output runtime file /usr/bin/getino 0755
+output runtime file /usr/bin/getopt 0755
+output runtime file /usr/bin/hardlink 0755 licence MIT AND GPL-2.0-or-later
+output runtime file /usr/bin/hexdump 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/ionice 0755 licence GPL-2.0-only AND GPL-2.0-or-later
+output runtime file /usr/bin/ipcmk 0755
+output runtime file /usr/bin/ipcrm 0755
+output runtime file /usr/bin/ipcs 0755
+output runtime file /usr/bin/irqtop 0755 licence LGPL-2.1-or-later AND GPL-2.0-or-later
+output runtime file /usr/bin/isosize 0755
+output runtime file /usr/bin/kill 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/last 0755
+output runtime file /usr/bin/logger 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/look 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/lsblk 0755
+output runtime file /usr/bin/lsclocks 0755
+output runtime file /usr/bin/lscpu 0755
+output runtime file /usr/bin/lsfd 0755
+output runtime file /usr/bin/lsipc 0755
+output runtime file /usr/bin/lsirq 0755 licence LGPL-2.1-or-later AND GPL-2.0-or-later
+output runtime file /usr/bin/lslocks 0755
+output runtime file /usr/bin/lslogins 0755
+output runtime file /usr/bin/lsmem 0755
+output runtime file /usr/bin/lsns 0755
+output runtime file /usr/bin/mcookie 0755
+output runtime file /usr/bin/mesg 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/more 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/mount 0755
+output runtime file /usr/bin/mountpoint 0755
+output runtime file /usr/bin/namei 0755
+output runtime file /usr/bin/nsenter 0755 licence GPL-2.0-only AND GPL-2.0-or-later
+output runtime file /usr/bin/pipesz 0755 licence GPL-1.0-or-later AND GPL-2.0-or-later
+output runtime file /usr/bin/prlimit 0755
+output runtime file /usr/bin/rename 0755
+output runtime file /usr/bin/renice 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/rev 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/script 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/scriptlive 0755
+output runtime file /usr/bin/scriptreplay 0755
+output runtime file /usr/bin/setarch 0755
+output runtime file /usr/bin/setpgid 0755
+output runtime file /usr/bin/setpriv 0755
+output runtime file /usr/bin/setsid 0755
+output runtime file /usr/bin/setterm 0755
+output runtime file /usr/bin/taskset 0755 licence GPL-2.0-only AND GPL-2.0-or-later
+output runtime file /usr/bin/uclampset 0755 licence GPL-2.0-only AND GPL-2.0-or-later
+output runtime file /usr/bin/ul 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/umount 0755
+output runtime file /usr/bin/unshare 0755
+output runtime file /usr/bin/utmpdump 0755
+output runtime file /usr/bin/uuidgen 0755 licence GPL-1.0-or-later AND GPL-2.0-or-later
+output runtime file /usr/bin/uuidparse 0755 licence BSD-3-Clause AND GPL-2.0-or-later
+output runtime file /usr/bin/waitpid 0755
+output runtime file /usr/bin/wall 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/bin/wdctl 0755
+output runtime file /usr/bin/whereis 0755 licence BSD-4-Clause-UC AND GPL-2.0-or-later
+output runtime file /usr/sbin/addpart 0755
+output runtime file /usr/sbin/blkdiscard 0755
+output runtime file /usr/sbin/blkid 0755
+output runtime file /usr/sbin/blkpr 0755
+output runtime file /usr/sbin/blkzone 0755
+output runtime file /usr/sbin/blockdev 0755
+output runtime file /usr/sbin/cfdisk 0755
+output runtime file /usr/sbin/chcpu 0755
+output runtime file /usr/sbin/ctrlaltdel 0755
+output runtime file /usr/sbin/delpart 0755
+output runtime file /usr/sbin/fdisk 0755 licence GPL-1.0-or-later AND GPL-2.0-or-later
+output runtime file /usr/sbin/findfs 0755 licence GPL-1.0-or-later AND GPL-2.0-or-later
+output runtime file /usr/sbin/fsck 0755
+output runtime file /usr/sbin/fsfreeze 0755 licence GPL-1.0-or-later AND GPL-2.0-or-later
+output runtime file /usr/sbin/fstrim 0755
+output runtime file /usr/sbin/hwclock 0755 licence GPL-3.0-or-later
+output runtime file /usr/sbin/ldattach 0755
+output runtime file /usr/sbin/losetup 0755
+output runtime file /usr/sbin/mkfs 0755
+output runtime file /usr/sbin/mkswap 0755
+output runtime file /usr/sbin/nologin 0755
+output runtime file /usr/sbin/partx 0755
+output runtime file /usr/sbin/pivot_root 0755
+output runtime file /usr/sbin/readprofile 0755
+output runtime file /usr/sbin/resizepart 0755
+output runtime file /usr/sbin/rfkill 0755 licence ISC AND GPL-2.0-or-later
+output runtime file /usr/sbin/rtcwake 0755
+output runtime file /usr/sbin/sfdisk 0755 licence GPL-1.0-or-later AND GPL-2.0-or-later
+output runtime file /usr/sbin/swaplabel 0755
+output runtime file /usr/sbin/swapoff 0755
+output runtime file /usr/sbin/swapon 0755
+output runtime file /usr/sbin/switch_root 0755
+output runtime file /usr/sbin/uuidd 0755 licence GPL-1.0-or-later AND GPL-2.0-or-later
+output runtime file /usr/sbin/wipefs 0755
+output runtime file /usr/sbin/zramctl 0755 licence GPL-1.0-or-later AND GPL-2.0-or-later
+output runtime link /usr/bin/linux64 -> setarch
+output runtime link /usr/bin/uname26 -> setarch
+output runtime link /usr/bin/x86_64 -> setarch
+output runtime link /usr/bin/lastb -> last
+output runtime file /usr/share/locale/ar/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/ca/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/cs/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/da/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/de/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/es/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/et/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/eu/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/fi/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/fr/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/gl/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/hr/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/hu/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/id/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/it/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/ja/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/ka/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/ko/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/nl/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/pl/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/pt/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/pt_BR/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/ro/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/ru/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/sk/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/sl/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/sr/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/sv/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/tr/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/uk/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/vi/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/zh_CN/LC_MESSAGES/util-linux.mo 0644
+output runtime file /usr/share/locale/zh_TW/LC_MESSAGES/util-linux.mo 0644
 output development directory /usr/include/blkid licence LGPL-2.1-or-later
 output development directory /usr/include/libfdisk licence LGPL-2.1-or-later
 output development directory /usr/include/libmount licence LGPL-2.1-or-later
@@ -2352,8 +2549,17 @@ output development file /usr/lib/pkgconfig/fdisk.pc 0644
 output development file /usr/lib/pkgconfig/mount.pc 0644
 output development file /usr/lib/pkgconfig/smartcols.pc 0644
 output development file /usr/lib/pkgconfig/uuid.pc 0644
+output development file /usr/lib/libblkid.la 0644
+output development file /usr/lib/libfdisk.la 0644
+output development file /usr/lib/libmount.la 0644
+output development file /usr/lib/libsmartcols.la 0644
+output development file /usr/lib/libuuid.la 0644
+output left out /usr/bin/i386
+output left out /usr/bin/linux32
+output left out /usr/share/man
+output left out /usr/share/doc/util-linux
 effective /effective/switches read from /source/config.log, autoconf's config.log
-check: run in /source: make check
+check: run in /source: make check TESTS_PARALLEL=
 == xz 5.8.5 (v5.8.5, autotools build, check: make check)
 tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it beyond 0218's level
 release flags -O2 -- configure:6880,6886@v5.8.5

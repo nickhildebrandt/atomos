@@ -332,6 +332,75 @@ fn a_group_s_breaker_takes_the_account_out_of_its_members_and_its_mend_puts_it_b
     assert_eq!(seen.len(), 2, "{seen:?}");
 }
 
+/// Verifies: REQ-PERM-282. Technique: partition. Oracle: specification.
+///
+/// The breaker of an account's refusal of the machine's disks adds the
+/// account to `disk`'s members in `/etc/group` -- first of none, or after
+/// those it has -- and its mend puts every file back byte for byte
+/// (decision 0300, point 4 as amended 2026-12-28): a `disk` group with no
+/// member and with one, the breaker and the mend run as written against
+/// copies of the four files.
+#[test]
+fn a_disk_refusal_s_breaker_adds_the_account_to_disk_and_its_mend_takes_it_back() {
+    let config =
+        common::projects::alone("users:\n  - name: keeper\n    service: true\n").expect("accepted");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-disk-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let run = |command: &str| {
+        let command = command
+            .replace("/etc/", &format!("{}/etc/", at.display()))
+            .replace("/run/", &format!("{}/run/", at.display()));
+        let status = atomos_testkit::run::command("sh")
+            .args(["-c", &command])
+            .status()
+            .expect("sh runs");
+        assert!(status.success(), "{command}");
+    };
+    let claim = derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "users:disks_refused/keeper")
+        .expect("keeper's disks are claimed refused");
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{}: a breaker of commands", claim.id);
+    };
+    for (members, broken) in [("", "keeper"), ("ada", "ada,keeper")] {
+        let group = format!("root:x:0:\ndisk:x:6:{members}\nkeeper:x:998:\n");
+        let files = [
+            (
+                "passwd",
+                "keeper:x:998:998::/nonexistent:/usr/sbin/nologin\n".to_owned(),
+            ),
+            ("shadow", "keeper:!:20000::::::\n".to_owned()),
+            ("group", group),
+            ("gshadow", "keeper:!::\n".to_owned()),
+        ];
+        let _ = std::fs::remove_dir_all(at.join("etc"));
+        let _ = std::fs::remove_dir_all(at.join("run"));
+        std::fs::create_dir_all(at.join("etc")).expect("made");
+        std::fs::create_dir_all(at.join("run")).expect("made");
+        for (name, text) in &files {
+            std::fs::write(at.join("etc").join(name), text).expect("written");
+        }
+        run(breaks);
+        assert_eq!(
+            std::fs::read_to_string(at.join("etc/group")).expect("readable"),
+            format!("root:x:0:\ndisk:x:6:{broken}\nkeeper:x:998:\n"),
+            "{members:?}"
+        );
+        run(mends);
+        for (name, text) in &files {
+            assert_eq!(
+                &std::fs::read_to_string(at.join("etc").join(name)).expect("readable"),
+                text,
+                "{name} put back"
+            );
+        }
+    }
+}
+
 /// A project's network a session is dialled on, the internet reaching in.
 const DIALLED: &str = "networks:\n  - name: external\n    internet: exposed\n";
 

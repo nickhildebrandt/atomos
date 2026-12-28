@@ -1,0 +1,749 @@
+# util-linux 2.42.4 as its maker builds it, its five libraries and its
+# programs in one build (the owner, D-20261227-2310: util-linux is taken as
+# it is, fdisk included; decision 0300, point 4 as amended 2026-12-28): the
+# release's own defaults decide which programs are built. A switch is set
+# for three things alone, each with its reason:
+#
+# - what another decision of the owner's keeps away: login, su, runuser,
+#   chfn and chsh, which util-linux builds only with PAM, whose end
+#   D-20261227-1044 decides, and libuser with them; agetty and sulogin, the
+#   console's log-ins, which no console has (D-20261226-1715); every
+#   set-user-ID and set-group-ID mode the install would give mount, umount
+#   and wall (decision 0325); the manual pages (D-20261223-0309), the
+#   bash completions (D-20261223-0254), Python's binding
+#   (D-20261213-0000-4), wtmpdb's lastlog2 (Q-145), SELinux, audit,
+#   libeconf and libcryptsetup (D-20261223-0556-4); the tools of the
+#   cramfs, Minix and BFS file systems (fsck.cramfs, mkfs.cramfs,
+#   fsck.minix, mkfs.minix, mkfs.bfs), which make and check what the line's
+#   kernel refuses to mount (Q-074: old and exotic file systems, off in its
+#   configuration);
+# - what the build host would otherwise decide: every library a program
+#   may link is found or refused by its switch -- ncursesw and its
+#   terminfo (the line's ncurses) and libcap-ng, each an input, and
+#   libutil's openpty (glibc's); libsystemd and libudev, which systemd
+#   builds after this recipe, off -- and so does every feature the
+#   libraries' sources take from the host (Btrfs, which a person's own disk
+#   may carry and libmount knows -- decision 0300, point 6 --, the mount
+#   API, udev in libmount, libeconf, wide characters) and hwclock's
+#   access to the CMOS clock, which the target's architecture decides.
+#   Plymouth's support, which agetty and sulogin alone compile, is left to
+#   the release's check: it changes nothing built, and so is zlib, which
+#   the cramfs tools alone link. libuuid's per-thread cache of uuidd's
+#   UUIDs needs pthread_atfork in -lpthread, a check no switch decides:
+#   glibc's recipe ships the empty libpthread.a, as it ships libutil.a for
+#   openpty;
+# - where the line decides otherwise than the release: the programs in
+#   /usr/bin and /usr/sbin, where the release puts some in /bin and /sbin
+#   (configure.ac:73-82), as systemd's split-bin layout has them; no static
+#   archives; translations on (D-20261220-2110).
+#
+# Two departures stay open, each until its recipe is laid (M24.19, "Open"):
+# GNU Readline, whose line editing fdisk's, sfdisk's and cfdisk's
+# dialogues would take, and libmagic, by which `more` tells a binary file:
+# no recipe of the line lays either yet, so both are off, and the recipes
+# readline and libmagic end the departures (D-20261227-2310: as its maker
+# builds it).
+#
+# Built before systemd, which links libblkid and libmount, so without
+# libsystemd and libudev: logger gives up its --journald form and its test
+# of whether systemd runs (it writes through /dev/log, which journald
+# serves); uuidd's units and fstrim's timer are not installed, the release
+# laying them only with systemd's support; lsblk and findmnt probe a
+# device with libblkid where udev's database would have answered, which a
+# person without root cannot read. The release's defaults that build
+# nothing stay so (fdformat, tunelp, line, vipw, newgrp, pg, write); raw is
+# not built, linux/raw.h having left the kernel's headers.
+#
+# Each switch is read in configure.ac at the tag and held to what it
+# decides in config.log. The whole config.log of the plan's arguments, the
+# build VM's own ncurses and libcap-ng standing in for the recipe's
+# inputs (2026-12-28, Clang 19), is kept in
+# tests/fixtures/effective/config.log;
+# the same host built login, su, runuser, chfn, chsh, agetty, sulogin and
+# lastlog2 at the release's defaults alone, and the switches above none of
+# them.
+#
+# Check: the release's suite, run one test after another
+# (`TESTS_PARALLEL=`, tests/Makemodule.am:16-24): flock's own test waits
+# one second for its child to appear (tests/ts/flock/flock:68-69), which
+# the suite's parallel run on 64 processors overran (2 of 368 failed there;
+# alone it passed five times of five). Every test of the suite runs.
+#
+# Licences: a program's is its own source file's (README.licensing:1-30:
+# the licence at the start of each file, GPL-2.0-or-later where none is
+# written), with GPL-2.0-or-later beside it where they differ, for the
+# release's common code every program links; a file in the public domain
+# adds nothing. The other files a program compiles in are not traced one
+# by one.
+name: util-linux
+version: 2.42.4
+tag: v2.42.4
+released: 2026-09-21T10:47:11Z
+licence:
+  expression: GPL-2.0-or-later
+  verified_in: [README.licensing:30-31]
+source:
+  url: https://www.kernel.org/pub/linux/utils/util-linux/v2.42/util-linux-2.42.4.tar.xz
+  sha256: fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec
+  size: 10729748
+  signature:
+    url: https://www.kernel.org/pub/linux/utils/util-linux/v2.42/util-linux-2.42.4.tar.sign
+    over: decompressed
+    key:
+      file: util-linux.asc
+      sha256: 4929ab5bea3a5bc40426831ae44adc90eb559c1fa4a953748729ea8e48af39e5
+watch:
+  listing: https://www.kernel.org/pub/linux/utils/util-linux/
+  fixes_in: point
+inputs:
+  - link: ncurses
+    verified_in: ["configure.ac:1121-1158", "configure.ac:1236-1256"]
+  - link: libcap-ng
+    verified_in: ["configure.ac:1669-1679", "configure.ac:1685-1690"]
+build:
+  autotools:
+    switches:
+      - set: bindir
+        value: /usr/bin
+        verified_in: ["configure.ac:73-82"]
+        reason: {row: M24.19}
+        output: bindir
+        records: /usr/bin
+      - set: sbindir
+        value: /usr/sbin
+        verified_in: ["configure.ac:73-82"]
+        reason: {row: M24.19}
+        output: sbindir
+        records: /usr/sbin
+      - disable: static
+        verified_in: ["configure.ac:246", "m4/ltoptions.m4:214-246"]
+        reason: {row: M24.19}
+        checked: whether to build static libraries
+        records: "no"
+      - enable: libuuid
+        verified_in: [configure.ac:1297-1301]
+        reason: {decision: "0054"}
+        conditional: BUILD_LIBUUID
+      - enable: libblkid
+        verified_in: [configure.ac:1357-1361]
+        reason: {decision: D-20261223-0720}
+        conditional: BUILD_LIBBLKID
+      - enable: libmount
+        verified_in: [configure.ac:1379-1383]
+        reason: {decision: D-20261223-0720}
+        conditional: BUILD_LIBMOUNT
+      - enable: libsmartcols
+        verified_in: [configure.ac:1426-1430]
+        reason: {decision: D-20261227-2310}
+        conditional: BUILD_LIBSMARTCOLS
+      - enable: libfdisk
+        verified_in: [configure.ac:1440-1444]
+        reason: {decision: D-20261227-2310}
+        conditional: BUILD_LIBFDISK
+      - disable: liblastlog2
+        verified_in: [configure.ac:1318-1322]
+        reason: {decision: Q-145}
+        conditional: BUILD_LIBLASTLOG2
+      - disable: pylibmount
+        verified_in: [configure.ac:2919-2923]
+        reason: {decision: D-20261213-0000-4}
+        conditional: BUILD_PYLIBMOUNT
+      - without: python
+        verified_in: [configure.ac:2877-2878]
+        reason: {decision: D-20261213-0000-4}
+        summary: Python
+      - without: systemd
+        verified_in: [configure.ac:2709-2712]
+        reason: {open: D-20261223-0720}
+        conditional: HAVE_SYSTEMD
+      - without: udev
+        verified_in: [configure.ac:1105-1117]
+        reason: {open: D-20261223-0720}
+        conditional: HAVE_UDEV
+      - disable: libmount-udev-support
+        verified_in: [configure.ac:1409-1412]
+        reason: {open: D-20261223-0720}
+        conditional: USE_LIBMOUNT_UDEV_SUPPORT
+      - enable: libmount-mountfd-support
+        verified_in: [configure.ac:1405-1408]
+        reason: {decision: D-20261223-0413}
+        define: USE_LIBMOUNT_MOUNTFD_SUPPORT
+      - enable: widechar
+        verified_in: [configure.ac:972-975]
+        reason: {decision: D-20261220-2110}
+        define: HAVE_WIDECHAR
+      - without: selinux
+        verified_in: [configure.ac:1063-1064]
+        reason: {decision: D-20261223-0556-4}
+        conditional: HAVE_SELINUX
+      - without: audit
+        verified_in: [configure.ac:1090-1091]
+        reason: {decision: D-20261223-0556-4}
+        conditional: HAVE_AUDIT
+      # Btrfs on a person's own disk stays supported (decision 0300, point
+      # 6; D-20261223-0353): libmount's subvolumes, found by linux/btrfs.h,
+      # which the host would otherwise decide.
+      - with: btrfs
+        verified_in: [configure.ac:2690-2706]
+        reason: {decision: "0300"}
+        conditional: HAVE_BTRFS
+      - without: econf
+        verified_in: [configure.ac:2821-2823]
+        reason: {decision: D-20261223-0556-4}
+        conditional: HAVE_ECONF
+      - without: cryptsetup
+        verified_in: [configure.ac:3046-3053, libmount/src/Makemodule.am:64-68]
+        reason: {decision: D-20261223-0556-4}
+        conditional: HAVE_CRYPTSETUP
+      # PAM's programs (configure.ac:2456, 2477, 2535, 2546 require
+      # security/pam_appl.h), and libuser, chfn's and chsh's other back end.
+      - disable: login
+        verified_in: [configure.ac:2472-2481]
+        reason: {decision: D-20261227-1044}
+        conditional: BUILD_LOGIN
+      - disable: su
+        verified_in: [configure.ac:2530-2538]
+        reason: {decision: D-20261227-1044}
+        conditional: BUILD_SU
+      - disable: runuser
+        verified_in: [configure.ac:2541-2549]
+        reason: {decision: D-20261227-1044}
+        conditional: BUILD_RUNUSER
+      - disable: chfn-chsh
+        verified_in: [configure.ac:2447-2459]
+        reason: {decision: D-20261227-1044}
+        conditional: BUILD_CHFN_CHSH
+      - without: user
+        verified_in: [configure.ac:2422-2440]
+        reason: {decision: D-20261227-1044}
+        conditional: HAVE_USER
+      # The console's log-ins.
+      - disable: agetty
+        verified_in: [configure.ac:1711-1718]
+        reason: {decision: D-20261226-1715}
+        conditional: BUILD_AGETTY
+      - disable: sulogin
+        verified_in: [configure.ac:2520-2527]
+        reason: {decision: D-20261226-1715}
+        conditional: BUILD_SULOGIN
+      # No mode raises a privilege: mount and umount are installed
+      # set-user-ID and wall set-group-ID tty otherwise
+      # (sys-utils/Makemodule.am:398-412, term-utils/Makemodule.am:108-115).
+      - disable: makeinstall-setuid
+        verified_in: [configure.ac:3022-3026, sys-utils/Makemodule.am:398-412]
+        reason: {decision: "0325"}
+        conditional: MAKEINSTALL_DO_SETUID
+      - disable: makeinstall-chown
+        verified_in: [configure.ac:3015-3019, sys-utils/Makemodule.am:398-412]
+        reason: {decision: "0325"}
+        conditional: MAKEINSTALL_DO_CHOWN
+      - disable: makeinstall-tty-setgid
+        verified_in: [configure.ac:3029-3033, term-utils/Makemodule.am:108-115]
+        reason: {decision: "0325"}
+        conditional: MAKEINSTALL_DO_TTY_SETGID
+      # The libraries the programs link, each found or refused by its
+      # switch rather than by what the build host holds.
+      - with: ncursesw
+        verified_in: [configure.ac:1121-1158]
+        reason: {row: M24.19}
+        define: HAVE_LIBNCURSESW
+      - with: tinfo
+        verified_in: [configure.ac:1236-1256]
+        reason: {row: M24.19}
+        define: HAVE_LIBTINFO
+      # Open until the recipe readline is laid: no recipe of the line lays
+      # GNU Readline yet.
+      - without: readline
+        verified_in: [configure.ac:1258-1277]
+        reason: {open: D-20261227-2310}
+        conditional: HAVE_READLINE
+      - with: cap-ng
+        verified_in: [configure.ac:1669-1679]
+        reason: {row: M24.19}
+        conditional: HAVE_CAP_NG
+      # Open until the recipe libmagic is laid: no recipe of the line lays
+      # file's libmagic yet.
+      - without: libmagic
+        verified_in: [configure.ac:1749-1760]
+        reason: {open: D-20261227-2310}
+        define: HAVE_MAGIC
+      # What the line's kernel refuses to mount (Q-074): its tools would
+      # make and check media no atomos machine reads.
+      - disable: cramfs
+        verified_in: [configure.ac:1764-1770]
+        reason: {decision: Q-074}
+        conditional: BUILD_CRAMFS
+      - disable: minix
+        verified_in: [configure.ac:1781-1786]
+        reason: {decision: Q-074}
+        conditional: BUILD_MINIX
+      - disable: bfs
+        verified_in: [configure.ac:1773-1778]
+        reason: {decision: Q-074}
+        conditional: BUILD_BFS
+      - with: util
+        verified_in: [configure.ac:948-963]
+        reason: {row: M24.19}
+        conditional: HAVE_UTIL
+      # hwclock's date parsing, GPLv3 code (sys-utils/hwclock-parse-date.y:3),
+      # the release's default: a switch so that the record proves the
+      # licence hwclock's output declares.
+      - enable: hwclock-gplv3
+        verified_in: [configure.ac:1820-1827, sys-utils/Makemodule.am:564-566]
+        reason: {row: M24.19}
+        conditional: USE_HWCLOCK_GPLv3_DATETIME
+      # hwclock's direct access to the CMOS clock, which the release builds
+      # where the target is x86: a switch, so that the build host's
+      # architecture does not decide it unseen.
+      - enable: hwclock-cmos
+        verified_in: [configure.ac:1808-1818]
+        reason: {row: M24.19}
+        conditional: USE_HWCLOCK_CMOS
+      - disable: asciidoc
+        verified_in: [configure.ac:909-913]
+        reason: {decision: D-20261223-0309}
+        conditional: ENABLE_ASCIIDOC
+      - disable: poman
+        verified_in: [configure.ac:936-940]
+        reason: {decision: D-20261223-0309}
+        conditional: ENABLE_POMAN
+      - disable: bash-completion
+        verified_in: [configure.ac:2856-2857]
+        reason: {decision: D-20261223-0254}
+        conditional: BUILD_BASH_COMPLETION
+      - enable: nls
+        verified_in: [configure.ac:303-304, m4/nls.m4:27-31]
+        reason: {decision: D-20261220-2110}
+        define: ENABLE_NLS
+profile:
+  # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
+  # for it.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:5101,5107,7497,7503"]
+check:
+  command: [make, check, TESTS_PARALLEL=]
+outputs:
+  runtime:
+    - file: /usr/lib/libblkid.so.1.1.0
+      mode: "0644"
+      licence: LGPL-2.1-or-later
+    - link: /usr/lib/libblkid.so.1
+      target: libblkid.so.1.1.0
+    - file: /usr/lib/libfdisk.so.1.1.0
+      mode: "0644"
+      licence: LGPL-2.1-or-later
+    - link: /usr/lib/libfdisk.so.1
+      target: libfdisk.so.1.1.0
+    - file: /usr/lib/libmount.so.1.1.0
+      mode: "0644"
+      licence: LGPL-2.1-or-later
+    - link: /usr/lib/libmount.so.1
+      target: libmount.so.1.1.0
+    - file: /usr/lib/libsmartcols.so.1.1.0
+      mode: "0644"
+      licence: LGPL-2.1-or-later
+    - link: /usr/lib/libsmartcols.so.1
+      target: libsmartcols.so.1.1.0
+    - file: /usr/lib/libuuid.so.1.3.0
+      mode: "0644"
+      licence: BSD-3-Clause
+    - link: /usr/lib/libuuid.so.1
+      target: libuuid.so.1.3.0
+    # The programs, as the release's defaults build them (see the header).
+    - file: /usr/bin/bits
+      mode: "0755"
+    - file: /usr/bin/cal
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/chmem
+      mode: "0755"
+    - file: /usr/bin/choom
+      mode: "0755"
+    - file: /usr/bin/chrt
+      mode: "0755"
+      licence: GPL-2.0-only AND GPL-2.0-or-later
+    - file: /usr/bin/col
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/colcrt
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/colrm
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/column
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/copyfilerange
+      mode: "0755"
+    - file: /usr/bin/coresched
+      mode: "0755"
+      licence: EUPL-1.2 AND GPL-2.0-or-later
+    - file: /usr/bin/dmesg
+      mode: "0755"
+    - file: /usr/bin/eject
+      mode: "0755"
+    - file: /usr/bin/enosys
+      mode: "0755"
+    - file: /usr/bin/exch
+      mode: "0755"
+    - file: /usr/bin/fadvise
+      mode: "0755"
+    - file: /usr/bin/fallocate
+      mode: "0755"
+      licence: GPL-1.0-or-later AND GPL-2.0-or-later
+    - file: /usr/bin/fincore
+      mode: "0755"
+    - file: /usr/bin/findmnt
+      mode: "0755"
+    - file: /usr/bin/flock
+      mode: "0755"
+      licence: MIT AND GPL-2.0-or-later
+    - file: /usr/bin/getino
+      mode: "0755"
+    - file: /usr/bin/getopt
+      mode: "0755"
+    - file: /usr/bin/hardlink
+      mode: "0755"
+      licence: MIT AND GPL-2.0-or-later
+    - file: /usr/bin/hexdump
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/ionice
+      mode: "0755"
+      licence: GPL-2.0-only AND GPL-2.0-or-later
+    - file: /usr/bin/ipcmk
+      mode: "0755"
+    - file: /usr/bin/ipcrm
+      mode: "0755"
+    - file: /usr/bin/ipcs
+      mode: "0755"
+    - file: /usr/bin/irqtop
+      mode: "0755"
+      licence: LGPL-2.1-or-later AND GPL-2.0-or-later
+    - file: /usr/bin/isosize
+      mode: "0755"
+    - file: /usr/bin/kill
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/last
+      mode: "0755"
+    - file: /usr/bin/logger
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/look
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/lsblk
+      mode: "0755"
+    - file: /usr/bin/lsclocks
+      mode: "0755"
+    - file: /usr/bin/lscpu
+      mode: "0755"
+    - file: /usr/bin/lsfd
+      mode: "0755"
+    - file: /usr/bin/lsipc
+      mode: "0755"
+    - file: /usr/bin/lsirq
+      mode: "0755"
+      licence: LGPL-2.1-or-later AND GPL-2.0-or-later
+    - file: /usr/bin/lslocks
+      mode: "0755"
+    - file: /usr/bin/lslogins
+      mode: "0755"
+    - file: /usr/bin/lsmem
+      mode: "0755"
+    - file: /usr/bin/lsns
+      mode: "0755"
+    - file: /usr/bin/mcookie
+      mode: "0755"
+    - file: /usr/bin/mesg
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/more
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/mount
+      mode: "0755"
+    - file: /usr/bin/mountpoint
+      mode: "0755"
+    - file: /usr/bin/namei
+      mode: "0755"
+    - file: /usr/bin/nsenter
+      mode: "0755"
+      licence: GPL-2.0-only AND GPL-2.0-or-later
+    - file: /usr/bin/pipesz
+      mode: "0755"
+      licence: GPL-1.0-or-later AND GPL-2.0-or-later
+    - file: /usr/bin/prlimit
+      mode: "0755"
+    - file: /usr/bin/rename
+      mode: "0755"
+    - file: /usr/bin/renice
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/rev
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/script
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/scriptlive
+      mode: "0755"
+    - file: /usr/bin/scriptreplay
+      mode: "0755"
+    - file: /usr/bin/setarch
+      mode: "0755"
+    - file: /usr/bin/setpgid
+      mode: "0755"
+    - file: /usr/bin/setpriv
+      mode: "0755"
+    - file: /usr/bin/setsid
+      mode: "0755"
+    - file: /usr/bin/setterm
+      mode: "0755"
+    - file: /usr/bin/taskset
+      mode: "0755"
+      licence: GPL-2.0-only AND GPL-2.0-or-later
+    - file: /usr/bin/uclampset
+      mode: "0755"
+      licence: GPL-2.0-only AND GPL-2.0-or-later
+    - file: /usr/bin/ul
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/umount
+      mode: "0755"
+    - file: /usr/bin/unshare
+      mode: "0755"
+    - file: /usr/bin/utmpdump
+      mode: "0755"
+    - file: /usr/bin/uuidgen
+      mode: "0755"
+      licence: GPL-1.0-or-later AND GPL-2.0-or-later
+    - file: /usr/bin/uuidparse
+      mode: "0755"
+      licence: BSD-3-Clause AND GPL-2.0-or-later
+    - file: /usr/bin/waitpid
+      mode: "0755"
+    - file: /usr/bin/wall
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/bin/wdctl
+      mode: "0755"
+    - file: /usr/bin/whereis
+      mode: "0755"
+      licence: BSD-4-Clause-UC AND GPL-2.0-or-later
+    - file: /usr/sbin/addpart
+      mode: "0755"
+    - file: /usr/sbin/blkdiscard
+      mode: "0755"
+    - file: /usr/sbin/blkid
+      mode: "0755"
+    - file: /usr/sbin/blkpr
+      mode: "0755"
+    - file: /usr/sbin/blkzone
+      mode: "0755"
+    - file: /usr/sbin/blockdev
+      mode: "0755"
+    - file: /usr/sbin/cfdisk
+      mode: "0755"
+    - file: /usr/sbin/chcpu
+      mode: "0755"
+    - file: /usr/sbin/ctrlaltdel
+      mode: "0755"
+    - file: /usr/sbin/delpart
+      mode: "0755"
+    - file: /usr/sbin/fdisk
+      mode: "0755"
+      licence: GPL-1.0-or-later AND GPL-2.0-or-later
+    - file: /usr/sbin/findfs
+      mode: "0755"
+      licence: GPL-1.0-or-later AND GPL-2.0-or-later
+    - file: /usr/sbin/fsck
+      mode: "0755"
+    - file: /usr/sbin/fsfreeze
+      mode: "0755"
+      licence: GPL-1.0-or-later AND GPL-2.0-or-later
+    - file: /usr/sbin/fstrim
+      mode: "0755"
+    - file: /usr/sbin/hwclock
+      mode: "0755"
+      licence: GPL-3.0-or-later
+    - file: /usr/sbin/ldattach
+      mode: "0755"
+    - file: /usr/sbin/losetup
+      mode: "0755"
+    - file: /usr/sbin/mkfs
+      mode: "0755"
+    - file: /usr/sbin/mkswap
+      mode: "0755"
+    - file: /usr/sbin/nologin
+      mode: "0755"
+    - file: /usr/sbin/partx
+      mode: "0755"
+    - file: /usr/sbin/pivot_root
+      mode: "0755"
+    - file: /usr/sbin/readprofile
+      mode: "0755"
+    - file: /usr/sbin/resizepart
+      mode: "0755"
+    - file: /usr/sbin/rfkill
+      mode: "0755"
+      licence: ISC AND GPL-2.0-or-later
+    - file: /usr/sbin/rtcwake
+      mode: "0755"
+    - file: /usr/sbin/sfdisk
+      mode: "0755"
+      licence: GPL-1.0-or-later AND GPL-2.0-or-later
+    - file: /usr/sbin/swaplabel
+      mode: "0755"
+    - file: /usr/sbin/swapoff
+      mode: "0755"
+    - file: /usr/sbin/swapon
+      mode: "0755"
+    - file: /usr/sbin/switch_root
+      mode: "0755"
+    - file: /usr/sbin/uuidd
+      mode: "0755"
+      licence: GPL-1.0-or-later AND GPL-2.0-or-later
+    - file: /usr/sbin/wipefs
+      mode: "0755"
+    - file: /usr/sbin/zramctl
+      mode: "0755"
+      licence: GPL-1.0-or-later AND GPL-2.0-or-later
+    # setarch's names the install links (sys-utils/Makemodule.am:283-293):
+    # the 64-bit ones and uname26; the 32-bit ones are left out.
+    - link: /usr/bin/linux64
+      target: setarch
+    - link: /usr/bin/uname26
+      target: setarch
+    - link: /usr/bin/x86_64
+      target: setarch
+    - link: /usr/bin/lastb
+      target: last
+    - file: /usr/share/locale/ar/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/ca/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/cs/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/da/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/de/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/es/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/et/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/eu/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/fi/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/fr/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/gl/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/hr/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/hu/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/id/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/it/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/ja/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/ka/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/ko/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/nl/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/pl/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt_BR/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/ro/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/ru/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/sk/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/sl/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/sr/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/sv/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/tr/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/uk/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/vi/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh_CN/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh_TW/LC_MESSAGES/util-linux.mo
+      mode: "0644"
+  development:
+    - directory: /usr/include/blkid
+      licence: LGPL-2.1-or-later
+    - directory: /usr/include/libfdisk
+      licence: LGPL-2.1-or-later
+    - directory: /usr/include/libmount
+      licence: LGPL-2.1-or-later
+    - directory: /usr/include/libsmartcols
+      licence: LGPL-2.1-or-later
+    - directory: /usr/include/uuid
+      licence: BSD-3-Clause
+    - link: /usr/lib/libblkid.so
+      target: libblkid.so.1.1.0
+    - link: /usr/lib/libfdisk.so
+      target: libfdisk.so.1.1.0
+    - link: /usr/lib/libmount.so
+      target: libmount.so.1.1.0
+    - link: /usr/lib/libsmartcols.so
+      target: libsmartcols.so.1.1.0
+    - link: /usr/lib/libuuid.so
+      target: libuuid.so.1.3.0
+    - file: /usr/lib/pkgconfig/blkid.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/fdisk.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/mount.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/smartcols.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/uuid.pc
+      mode: "0644"
+    # libtool's archives: installed, no switch leaves them out.
+    - file: /usr/lib/libblkid.la
+      mode: "0644"
+    - file: /usr/lib/libfdisk.la
+      mode: "0644"
+    - file: /usr/lib/libmount.la
+      mode: "0644"
+    - file: /usr/lib/libsmartcols.la
+      mode: "0644"
+    - file: /usr/lib/libuuid.la
+      mode: "0644"
+  # The install lays these, and no switch of the release leaves them out.
+  left_out:
+    # setarch's 32-bit personalities (sys-utils/Makemodule.am:283-293).
+    - path: /usr/bin/i386
+      reason: {decision: D-20261223-0229-3}
+    - path: /usr/bin/linux32
+      reason: {decision: D-20261223-0229-3}
+    # The manual pages the release carries made (Makefile.am's MANPAGES),
+    # and getopt's example scripts (misc-utils/Makemodule.am:253-256): the
+    # documentation is on the web only.
+    - path: /usr/share/man
+      reason: {decision: D-20261223-0309}
+    - path: /usr/share/doc/util-linux
+      reason: {decision: D-20261223-0309}

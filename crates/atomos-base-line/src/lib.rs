@@ -25,7 +25,7 @@
 //! use std::collections::BTreeMap;
 //!
 //! use atomos_base_line::BASE;
-//! use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
+//! use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 //! use atomos_recipe::plan::plan;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,14 +34,19 @@
 //! // A kernel trusts the certificate its modules are signed for: the
 //! // release's, issued by its signer; here a test's.
 //! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
-//! let given = Given {
-//!     protocol: &[0; 32],
-//!     environment: &environment,
-//!     compilers: &compilers,
-//!     inputs: &BTreeMap::new(),
-//!     module_certificate: Some(&certificate),
-//! };
 //! for recipe in atomos_base_line::recipes()? {
+//!     // Its inputs' artefacts, which a build of the line has made before
+//!     // it (here each the same).
+//!     let built = Digests { output: [7; 32], interface: [8; 32] };
+//!     let inputs: BTreeMap<String, Digests> =
+//!         recipe.inputs.iter().map(|input| (input.recipe.to_string(), built)).collect();
+//!     let given = Given {
+//!         protocol: &[0; 32],
+//!         environment: &environment,
+//!         compilers: &compilers,
+//!         inputs: &inputs,
+//!         module_certificate: Some(&certificate),
+//!     };
 //!     // Every command and variable of its build, before anything runs.
 //!     let planned = plan(&recipe, &BASE);
 //!     // The key its result is kept under, of what its build reads.
@@ -121,8 +126,8 @@ const RECIPES: [(&str, &str); 26] = [
     ("pcre2", include_str!("../data/recipes/pcre2.yaml")),
     ("systemd", include_str!("../data/recipes/systemd.yaml")),
     (
-        "util-linux-libraries",
-        include_str!("../data/recipes/util-linux-libraries.yaml"),
+        "util-linux",
+        include_str!("../data/recipes/util-linux.yaml"),
     ),
     ("xz", include_str!("../data/recipes/xz.yaml")),
     ("zlib-rs", include_str!("../data/recipes/zlib-rs.yaml")),
