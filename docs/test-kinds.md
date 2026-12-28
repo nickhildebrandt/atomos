@@ -164,7 +164,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-metadata | yes | yes | yes | yes |
 | atomos-picture | yes | yes | yes | yes |
 | atomos-picture-loader | yes | yes | yes | yes |
-| atomos-colour | no -- the crate is a thin interface over the ICC engine, every item of it public and held by its integration tests, its property and its fuzz target | yes | yes | yes |
+| atomos-colour | yes | yes | yes | yes |
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-ingress-definition | yes | no -- data and pure readers, each held by its unit and property tests where it is, and what the build and the units make of them by atomos-modules' and atomos-config's integration tests | yes | yes |
 | atomos-init | yes | yes | yes | yes |
