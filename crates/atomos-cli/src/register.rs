@@ -838,6 +838,19 @@ fn said_alarms(alarms: &[Alarm], output: &Output) {
     }
 }
 
+/// The register of the project whose file is `project`, read whole as a
+/// push reads it -- the empty register where it keeps none, which names
+/// nobody who may sign: what the project ledger's entries are judged
+/// against (decision 0349 as amended on 2026-12-27).
+///
+/// # Errors
+///
+/// A project's file that does not read, and a register that does not read.
+pub(crate) fn held(project: &Path) -> Result<kept::Read, Error> {
+    let project_read = Project::read(project)?;
+    Ok(read(project, &project_read)?.unwrap_or_else(|| kept::Read::empty(&project_read.name)))
+}
+
 /// That the register of the project whose file is `project`, named
 /// `name`, lets a version be pushed to `machine`: it keeps no register, or
 /// its register does not name the machine, or names it admitted.
