@@ -23,6 +23,8 @@
 
 use std::fmt::Write as _;
 
+use atomos_statistics::Sample;
+
 /// The beginnings of the lines of a sleep's timeline the kernel writes
 /// without a device's name, after the record's header.
 pub const BEGINNINGS: [&str; 12] = [
@@ -228,19 +230,22 @@ pub fn table(timeline: &Timeline) -> String {
 /// took more. Nothing below a millisecond is said.
 #[must_use]
 pub fn compared(first: &Timeline, later: &[Timeline], most: usize) -> Vec<String> {
-    // The middle value, or the mean of the two middle ones.
-    let median = |values: &mut Vec<u64>| {
-        values.sort_unstable();
-        let lower = values
-            .get(values.len().saturating_sub(1) / 2)
-            .copied()
-            .unwrap_or(0);
-        let upper = values.get(values.len() / 2).copied().unwrap_or(0);
-        lower + (upper - lower) / 2
+    // The middle value, or the mean of the two middle ones, by the one
+    // definition (`atomos_statistics::Sample::median`), to the nearest
+    // microsecond; nought of none.
+    let median = |values: &[u64]| {
+        let values: Vec<i64> = values
+            .iter()
+            .map(|&value| i64::try_from(value).unwrap_or(i64::MAX))
+            .collect();
+        Sample::of_integers(&values)
+            .ok()
+            .and_then(|sample| u64::try_from(sample.median_rounded()).ok())
+            .unwrap_or(0)
     };
     let mut said = Vec::new();
     for (phase, microseconds) in &first.phases {
-        let mut others: Vec<u64> = later
+        let others: Vec<u64> = later
             .iter()
             .filter_map(|timeline| {
                 timeline
@@ -250,7 +255,7 @@ pub fn compared(first: &Timeline, later: &[Timeline], most: usize) -> Vec<String
                     .map(|(_, value)| *value)
             })
             .collect();
-        let more = microseconds.saturating_sub(median(&mut others));
+        let more = microseconds.saturating_sub(median(&others));
         if more >= 1_000 {
             said.push(format!(
                 "{phase} took {} ms more than the later sleeps' median",
@@ -262,7 +267,7 @@ pub fn compared(first: &Timeline, later: &[Timeline], most: usize) -> Vec<String
         .callbacks
         .iter()
         .filter_map(|callback| {
-            let mut others: Vec<u64> = later
+            let others: Vec<u64> = later
                 .iter()
                 .filter_map(|timeline| {
                     timeline
@@ -274,7 +279,7 @@ pub fn compared(first: &Timeline, later: &[Timeline], most: usize) -> Vec<String
                         .map(|each| each.microseconds)
                 })
                 .collect();
-            let more = callback.microseconds.saturating_sub(median(&mut others));
+            let more = callback.microseconds.saturating_sub(median(&others));
             (more >= 1_000).then_some((more, callback))
         })
         .collect();
