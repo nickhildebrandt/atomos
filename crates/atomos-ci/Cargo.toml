@@ -20,7 +20,7 @@ kind = "own"
 # a test's claims to what its machines said: a leaf on nothing of this
 # project.
 # A QEMU test's consoles in its record, gzip, read back by the workspace's
-# one decoder of a compressed stream (C-FORMATS-1), within its bounds, to
+# one decoder of a compressed stream (C-TECHNOLOGIES-1), within its bounds, to
 # compare two runs' claims (`records`): a leaf of this project's on
 # Debian's compression libraries alone, so that the driver still builds
 # while the product does not.
