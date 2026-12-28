@@ -16,11 +16,14 @@ of.
 
 ## The keys directory
 
-Every machine has a directory of keys of its own,
-`atomos.project.keys/<machine>/` beside the project file. Two machines of
-a project are two identities. The build reads the machine's keys there and
-writes what it makes there. The directory stays on the computer that
-builds, and `atomos init` adds it to `.gitignore`.
+The project keeps its keys in `atomos.project.keys/` beside the project
+file. What belongs to the whole project lies there: its Secure Boot db key,
+which every machine of the project is signed with, and the internal CA's
+root. Every machine has a directory of keys of its own beneath it,
+`atomos.project.keys/<machine>/`, since two machines of a project are two
+identities. The build reads the machine's keys there and writes what it
+makes there. The directory stays on the computer that builds, and
+`atomos init` adds it to `.gitignore`.
 
 A private key found there is trusted the way `ssh` trusts its own keys:
 
@@ -35,10 +38,13 @@ is a key the image would let in.
 
 ## Signed for Secure Boot
 
-The keys directory holds the **db key**, `secure-boot-db.key`, and its
-certificate `secure-boot-db.crt` beside it, which [The keys an image is
-signed with](trust-and-keys.md#the-keys-an-image-is-signed-with) describes.
-The build signs with the key:
+The project's keys directory, `atomos.project.keys/`, holds the **db
+key**, `secure-boot-db.key`, and its certificate `secure-boot-db.crt`
+beside it, which [The keys an image is signed
+with](trust-and-keys.md#the-keys-an-image-is-signed-with) describes. A
+project has one, for all its machines, and it lies in this one place: no
+machine's own directory holds a copy, and no command reads one there. The
+build signs with the key:
 
 - The unified kernel image, last and whole, with Authenticode, as the
   firmware checks it.
@@ -50,19 +56,55 @@ The signed command line names the root hash of the system in its slot, so
 one changed byte of the system is a byte the machine refuses to read. The
 summary names the directory of the key the image is signed with.
 
-No build is unsigned. A machine whose keys directory holds no db key is
+No build is unsigned. A project whose keys directory holds no db key is
 refused before anything is built, and the refusal names the directory and
-the two files. A project has one db key, made once: another machine of the
-project takes a copy of the first machine's key and certificate, and
-`atomos key create secure-boot-db` makes the pair for a project that has
-none. A key that does not belong to its
-certificate, or a certificate without its key, also stops the build before
-it starts.
+the two files. `atomos init` makes the db key, and `atomos key create
+secure-boot-db` makes the pair for a project that has none, later too. A
+machine added to the project needs nothing more: its build reads the
+project's key. A key that does not belong to its certificate, or a
+certificate without its key, also stops the build before it starts.
+
+The pair is two files, made as one. A command that makes it holds the
+pair's lock, `secure-boot-db.lock` in the project's keys directory, while it
+looks for the pair and lays it, and lays each file new, never over one that
+is there. Two commands at the same time lay one pair: the second finds the
+first's, and reads both files and holds them to each other. A command
+stopped between the two files, by a power cut for example, leaves half a
+pair, and the next command names the file that is there and the one that
+is missing. atomos never completes the pair, never makes a new one over the
+half, and deletes nothing. If nothing has been signed with the half yet, as
+after a first `atomos init` that did not finish, delete it and run the
+command again. Otherwise restore the missing file from your backup.
+
+A lost certificate can also be taken back from any image the key signed,
+because the image's signature carries it. A command for this is planned
+(M8.54). Until then, take it by hand with sbsigntool and OpenSSL, two
+tools of the development host's list, here from `office-gw.efi`, the
+unified kernel image a build of the machine wrote:
+
+```text
+$ sbattach --detach signature.p7 office-gw.efi
+$ openssl pkcs7 -inform DER -in signature.p7 -print_certs | openssl x509 -out atomos.project.keys/secure-boot-db.crt
+$ openssl x509 -noout -pubkey -in atomos.project.keys/secure-boot-db.crt
+$ openssl pkey -pubout -in atomos.project.keys/secure-boot-db.key
+```
+
+The last two commands must print the same public key. If they do not, the
+image was signed with another key: remove the certificate again.
+
+A project made before the key had its one place kept a copy in each
+machine's directory, `atomos.project.keys/<machine>/secure-boot-db.key`. No
+command reads such a copy, and none is moved for you. A build of that
+project is refused, and so is `atomos key create secure-boot-db`: each names
+the files it found by name and says to move the pair the machines' firmware
+trusts up into `atomos.project.keys/` and to remove the other copies. A new
+key is never made while a copy lies there. Every machine whose firmware
+trusts the old certificate would start nothing signed with a new key.
 
 ## The PCR policy key
 
-Beside the db key is the **PCR policy key**, `pcr-policy.key`, the
-machine's own, which [The keys an image is signed
+In the machine's own directory is the **PCR policy key**, `pcr-policy.key`,
+the machine's own, which [The keys an image is signed
 with](trust-and-keys.md#the-keys-an-image-is-signed-with) describes. Every
 build reads it, trusted as every private key in the directory is.
 
