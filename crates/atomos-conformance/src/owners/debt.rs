@@ -16,14 +16,15 @@
 
 use std::collections::BTreeMap;
 
-use atomos_tsv::list::{self, Misread, Row};
+use atomos_roadmap::Debt;
+use atomos_tsv::Refused;
+use atomos_tsv::list::{self, Row};
 
-use crate::lists::debt::Debt;
 use crate::lists::{DOUBLES, LAST_DOUBLE};
 
 /// A line of the table as the lists read it: a row, or why it is none of
 /// theirs.
-pub(crate) type Listed = Result<Row, Misread>;
+pub(crate) type Listed = Result<Row, Refused>;
 
 /// Each line of the table `text` as the lists read it (C-LISTS-1), a
 /// double's debt among its columns, or why it is no row of theirs, by its
@@ -33,13 +34,13 @@ pub(crate) fn listed(text: &str) -> BTreeMap<usize, Listed> {
     list::declaration(text, &super::COLUMNS).map_or_else(
         |_| BTreeMap::new(),
         |declaration| {
-            let (rows, misread) = list::rows(text, &declaration);
+            let (rows, refused) = list::rows(text, &declaration);
             rows.into_iter()
                 .map(|row| (row.line, Ok(row)))
                 .chain(
-                    misread
+                    refused
                         .into_iter()
-                        .map(|(line, misread)| (line, Err(misread))),
+                        .map(|refused| (refused.line(), Err(refused))),
                 )
                 .collect()
         },
@@ -97,7 +98,9 @@ pub(crate) fn read(row: &Row) -> Result<Option<Debt>, Misdated> {
         return Ok(None);
     };
     match crate::Day::written(LAST_DOUBLE) {
-        Some(last) if debt.until > last => Err(Misdated::Late(debt.until.to_string())),
+        Some(last) if crate::Day::from(debt.until) > last => {
+            Err(Misdated::Late(debt.until.to_string()))
+        }
         _ => Ok(Some(debt)),
     }
 }
@@ -127,7 +130,11 @@ mod tests {
         assert!(unread.is_empty(), "{unread:?}");
         let debt = table.rows[0].debt.as_ref().expect("the double's debt");
         assert_eq!(
-            (debt.until, debt.row.as_str(), debt.granted.as_deref()),
+            (
+                Day::from(debt.until),
+                debt.row.as_str(),
+                debt.granted.as_deref()
+            ),
             (
                 Day::written("2027-01-31").expect("a day"),
                 "M3.222",
@@ -203,8 +210,8 @@ mod tests {
                 (
                     8,
                     format!(
-                        "has more columns than its list declares, from `why` on: declare the \
-                         column in `# columns:`, or take it off{more}"
+                        "has more columns than are declared, from `why` on: declare the column, \
+                         or take it off{more}"
                     ),
                 ),
                 (
