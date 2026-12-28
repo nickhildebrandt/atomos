@@ -202,6 +202,12 @@ pub enum Shared {
     /// authority as k3s holds it, in hexadecimal, then `::` and the secret:
     /// what a joining member checks the servers' authority by.
     K3sJoinToken,
+    /// JA4's fingerprint of a TLS client (the JA4 specification,
+    /// BSD-3-Clause): its hashed parts the first twelve hexadecimal digits
+    /// of the SHA-256 of its sorted cipher suites and of its extensions and
+    /// signature algorithms, as every sensor and rule that names a JA4
+    /// computes it.
+    Ja4,
 }
 
 /// What a [`Hashing`] is of, which it says when it is printed.

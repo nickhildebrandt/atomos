@@ -87,6 +87,30 @@ fn common_name(name: &X509NameRef) -> Option<String> {
         .and_then(|entry| entry.data().to_string().ok())
 }
 
+/// `name` as one line of text: each attribute's short name in OpenSSL's
+/// table -- its dotted identifier where the table holds none -- an equals
+/// sign and its value as UTF-8, in the order the certificate holds them,
+/// apart by a comma and a space: `C=DE, O=Example, CN=example.test`.
+fn written_name(name: &X509NameRef) -> String {
+    name.entries()
+        .map(|entry| {
+            // OpenSSL's table names an object it does not know `UNDEF`, by
+            // the number 0; such an attribute is written by its identifier.
+            let nid = entry.object().nid();
+            let attribute = match nid.short_name() {
+                Ok(name) if nid != Nid::from_raw(0) => name.to_owned(),
+                _ => entry.object().to_string(),
+            };
+            // OpenSSL converts every value of a name to UTF-8 as it reads
+            // the certificate (its canonical form), and refuses one it
+            // cannot: a value read converts.
+            let value = entry.data().to_string().unwrap_or_default();
+            format!("{attribute}={value}")
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// `time` in seconds since 1970.
 fn seconds(time: &atomos_openssl::asn1::Asn1TimeRef) -> Result<i64, Refused> {
     let difference = Asn1Time::from_unix(0)?.diff(time)?;
@@ -171,6 +195,21 @@ impl Certificate {
     #[must_use]
     pub fn issuer_common_name(&self) -> Option<String> {
         common_name(self.x509.issuer_name())
+    }
+
+    /// Its subject's every attribute as one line of text, in the
+    /// certificate's order: `C=DE, O=Example, CN=example.test` -- what an
+    /// intrusion detection rule's `tls.cert_subject` inspects.
+    #[must_use]
+    pub fn subject_text(&self) -> String {
+        written_name(self.x509.subject_name())
+    }
+
+    /// Its issuer's every attribute as one line of text, written as
+    /// [`Self::subject_text`] writes the subject.
+    #[must_use]
+    pub fn issuer_text(&self) -> String {
+        written_name(self.x509.issuer_name())
     }
 
     /// The issuer's `Name`, DER: half of what Authenticode and the
@@ -1492,6 +1531,51 @@ mod tests {
                 &ipv6,
             ]
             .concat()
+        );
+    }
+
+    /// A certificate `openssl req -x509` wrote on 2026-12-28, Ed25519, its
+    /// subject and issuer `C=DE` (a `PrintableString`), `O=Example Org` and
+    /// `CN=example.test` (each a `UTF8String`), its serial `0x00C0FFEE`.
+    const NAMED: &str = "MIIBeTCCASugAwIBAgIEAMD/7jAFBgMrZXAwOjELMAkGA1UEBhMCREUxFDASBgNVBAoMC0V4YW1wbGUgT3JnMRUwEwYDVQQDDAxleGFtcGxlLnRlc3QwHhcNMjYxMjI4MDY0NTE4WhcNMjYxMjI5MDY0NTE4WjA6MQswCQYDVQQGEwJERTEUMBIGA1UECgwLRXhhbXBsZSBPcmcxFTATBgNVBAMMDGV4YW1wbGUudGVzdDAqMAUGAytlcAMhAO+ZOfcg7/m7HSOCcU/rjS6eELYv/FwsTHQXvJIL5brjo1MwUTAdBgNVHQ4EFgQU5BPfqEKchs9foPpFh8Davn78b7swHwYDVR0jBBgwFoAU5BPfqEKchs9foPpFh8Davn78b7swDwYDVR0TAQH/BAUwAwEB/zAFBgMrZXADQQBuXdide3s2eswKPtaAmN1WBqXoK2OD/hHhz58L+wOwo2JFQCgBxqt+JgzB6edJL5FnpSxS7J5ULRrrUb5pw6wF";
+
+    /// [`NAMED`] with `from`, the first time after the 118th byte (where
+    /// its subject begins) that it comes, made `to`: a change of as many
+    /// bytes, so every length around it stays right.
+    fn renamed(from: &[u8], to: &[u8]) -> Certificate {
+        let mut der = crate::base64::decode(NAMED).expect("base64");
+        let at = der[118..]
+            .windows(from.len())
+            .position(|window| window == from)
+            .expect("in the subject")
+            + 118;
+        der[at..at + to.len()].copy_from_slice(to);
+        Certificate::read_der(&der).expect("read")
+    }
+
+    /// Verifies: REQ-IDS-31. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_name_is_written_whole_in_its_order_each_attribute_by_its_short_name() {
+        // Partition: a name of three attributes as written; an attribute
+        // OpenSSL's table has no name for, by its dotted identifier.
+        let certificate =
+            Certificate::read_der(&crate::base64::decode(NAMED).expect("base64")).expect("read");
+        assert_eq!(
+            certificate.subject_text(),
+            "C=DE, O=Example Org, CN=example.test"
+        );
+        assert_eq!(
+            certificate.issuer_text(),
+            "C=DE, O=Example Org, CN=example.test"
+        );
+        let unnamed = renamed(&[6, 3, 0x55, 4, 0x0a], &[6, 3, 0x2a, 3, 4]);
+        assert_eq!(
+            unnamed.subject_text(),
+            "C=DE, 1.2.3.4=Example Org, CN=example.test"
+        );
+        assert_eq!(
+            unnamed.issuer_text(),
+            "C=DE, O=Example Org, CN=example.test"
         );
     }
 }
