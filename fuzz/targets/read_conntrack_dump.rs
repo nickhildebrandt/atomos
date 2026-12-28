@@ -26,14 +26,22 @@ const HEADERS: usize = 16 + 4;
 /// request -- the dump, which the seeds' messages answer.
 fn exercise(data: &[u8]) {
     let mut requests = Requests::default();
-    let mut answer = requests.framed(Asked::dump(), 0).answer();
+    let mut answer = requests.framed(&Asked::dump(), 0).answer();
     let mut found = Vec::new();
     if read(&mut answer, data, &mut found).is_ok() {
         for entry in &found {
             assert!(entry.named.len() <= data.len());
-            let asked = requests.framed(Asked::deletion(entry), 0);
-            assert_eq!(asked.bytes().len(), HEADERS + entry.named.len());
-            assert_eq!(&asked.bytes()[HEADERS..], entry.named.as_slice());
+            let asked = requests.framed(&Asked::deletion(entry), 0);
+            // The message's length counts its attributes as read; the
+            // frame pads it to netlink's four bytes.
+            let length = HEADERS + entry.named.len();
+            let said = asked
+                .bytes()
+                .get(..4)
+                .and_then(|bytes| bytes.try_into().ok());
+            assert_eq!(said.map(u32::from_ne_bytes), u32::try_from(length).ok());
+            assert_eq!(asked.bytes().len(), length.next_multiple_of(4));
+            assert_eq!(&asked.bytes()[HEADERS..length], entry.named.as_slice());
         }
     }
 }
