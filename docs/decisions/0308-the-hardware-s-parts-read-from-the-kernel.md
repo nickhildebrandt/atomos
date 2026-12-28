@@ -1,13 +1,18 @@
 # 0308 -- The hardware's parts, read from the kernel
 
-**Date:** 2026-12-23 · **Status:** accepted 2026-12-23, the implementation
+**Date:** 2026-12-23 · **Status:** amended 2026-12-28 by 0416 (M9.9's
+question answered: no firmware is updated before 1.0; below); accepted
+2026-12-23, the implementation
 details of roadmap M17.3's reader, decided by the developer session within
 Q-594, Q-497, Q-319 and Q-630; the departures from the row named below
 settled by the coordinator, 2026-12-23, on the owner's standing rules ·
 **Paragraphs:** §3, §5d rule 28, §7 ·
 roadmap M17.3, M8.40, M9.9 · [decision
 0099](0099-hardware-requirements-per-image.md) · [decision
-0046](0046-cyclonedx-only.md)
+0046](0046-cyclonedx-only.md) · **Amended by:**
+[0416](0416-no-firmware-updates-before-1-0.md)
+(M9.9's reopened question: no firmware updated before 1.0; the record
+shows the version and claims nothing about newer or unsafe ones)
 
 ## Context
 
@@ -193,3 +198,12 @@ TPM's to answer (M18.4); an adapter whose address the system set gets its
 permanent one through rtnetlink (`IFLA_PERM_ADDRESS`), and a network card's
 firmware through ethtool, when the program that reads them holds a netlink
 socket.
+
+**Amended 2026-12-28** ([decision 0416](0416-no-firmware-updates-before-1-0.md);
+the owner, 2026-12-28 03:20, D-20261228-0320-2): M9.9's question is
+answered: no firmware is updated before 1.0, by fwupd or any other way; a
+BIOS is updated at the machine, by its maker's way. This reader's versions
+are what atomos says about firmware until then: the record shows the
+version a machine has and claims nothing about a newer or an unsafe one,
+so the firmware's known vulnerabilities above are no longer the plane's
+before 1.0.

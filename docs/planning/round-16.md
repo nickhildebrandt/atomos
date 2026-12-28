@@ -180,6 +180,10 @@ A milestone of its own, built completely.
   every container image; atomos and its programs (RustSec); firmware CVEs
   (fwupd/LVFS); every configuration finding and best practice, acknowledged
   ones included.
+  *(Changed 2026-12-28 (firmwarerecord; D-20261228-0320-2, [decision
+  0416](../decisions/0416-no-firmware-updates-before-1-0.md)):
+  no firmware findings before 1.0: atomos shows a machine's firmware version
+  and claims nothing about newer or unsafe ones.)*
 - **Sources, fetched live:** Debian Security Tracker, OSV, NVD, CISA KEV,
   EPSS. Networks are online, so no offline database.
 - **Display:** a coloured table sorted by severity; acknowledged findings grey
@@ -221,6 +225,9 @@ pinned, checksummed, signature-checked (k3s, the OpenTelemetry Collector);
 **container images** by digest, Sigstore-verified (Traefik as k3s ships it,
 cert-manager, Rook/Ceph, CloudNativePG, VictoriaMetrics, VictoriaLogs,
 Grafana, KubeVirt).
+*(Changed 2026-12-28 (firmwarerecord; [decision
+0416](../decisions/0416-no-firmware-updates-before-1-0.md)): fwupd is in no image;
+no firmware is updated before 1.0.)*
 
 ## Clusters and high availability
 
@@ -408,6 +415,12 @@ project by default, or on one machine.
   (firmware rarely rolls back); laptops only on mains; not in VM images.
   *(Changed 2026-12-23 (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): only on mains power where a battery is
   present.)*
+  *(Changed 2026-12-28 (firmwarerecord; D-20261228-0320-2, [decision
+  0416](../decisions/0416-no-firmware-updates-before-1-0.md)):
+  "fwupd" was the word of the developer's proposal, which the owner
+  approved in principle on 2026-12-05. On 2026-12-28 he left firmware
+  updates out before 1.0: a mainboard's BIOS is updated at the machine, by
+  its maker's way, and the question is looked at again after 1.0.)*
 - **Restore drills**: about weekly the build service restores a backup into a
   test VM and checks the services come up with their data.
 - **`atomos docs`** regenerated after every publish.
@@ -532,7 +545,8 @@ An A-to-Z review of the plan, each point taken by the owner:
    0371](../decisions/0371-the-image-store.md) since 2026-12-27).
 7. Remote attestation (above).
 8. Restore drills (above).
-9. Firmware updates (above).
+9. Firmware updates (above; left out before 1.0 since 2026-12-28, decision
+   0416).
 10. Wake-on-LAN: not taken.
 11. `atomos docs`: a complete project document generated with Typst
     (embedded through its Rust crates, no external program) as a PDF with

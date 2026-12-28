@@ -55,6 +55,7 @@
   - [Manage administrators and the recovery key](guides/users/manage-administrators.md)
 - [Secrets and keys](guides/secrets/index.md)
   - [Manage Secure Boot keys and the TPM policy](guides/secrets/manage-secure-boot-keys.md)
+  - [Before you update the BIOS](guides/secrets/before-you-update-the-bios.md)
 - [Testing](guides/testing/index.md)
   - [Test an image](guides/testing/test-an-image.md)
   - [Write tests of your own](guides/testing/write-tests-of-your-own.md)

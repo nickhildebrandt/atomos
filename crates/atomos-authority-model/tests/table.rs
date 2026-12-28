@@ -321,7 +321,7 @@ fn a_package_rule_authorising_root_fails_the_build() {
     // An administrative group is the signed list's administrators: root's
     // to them is taken.
     let administrators = compiled(&rule(
-        "action.id == \"org.freedesktop.fwupd.update-internal\" && subject.isInGroup(\"sudo\")",
+        "action.id == \"org.freedesktop.packagekit.package-install\" && subject.isInGroup(\"sudo\")",
         "YES",
     ))
     .expect("taken");

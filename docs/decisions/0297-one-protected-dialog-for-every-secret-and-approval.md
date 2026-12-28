@@ -387,8 +387,10 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
     Every action of the image that a person who is no administrator
     could be granted `yes` or `auth_self`, by its defaults or by a rule,
     stands on one classification -- root-granting (`ROOT_GRANTING`, now
-    with libvirt's manage and API, mountfsd, fwupd, PackageKit, import1,
-    `machine1.manage-images` and realmd) or ordinary (`ORDINARY` and the
+    with libvirt's manage and API, mountfsd, PackageKit, import1,
+    `machine1.manage-images` and realmd; fwupd's row removed 2026-12-28 by
+    [decision 0416](0416-no-firmware-updates-before-1-0.md), since no image carries
+    it) or ordinary (`ORDINARY` and the
     image's own rows), each with its reason -- or the build fails by its
     name: a new package's action stops the build until someone
     classifies it. A package's rule keys only on a group the project
