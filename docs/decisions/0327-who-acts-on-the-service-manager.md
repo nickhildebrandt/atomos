@@ -94,6 +94,58 @@ units that seal to the TPM, each while it runs -- led them to the manager.
    in the keyring's runtime directory: the serial line's agent, started
    with the keyring and so before that directory is there, is shown the
    agents' directory alone.
+
+   **Amended 2026-12-28** (the coordinator's ruling on the flagship's red
+   in train S, its cause proven by QEMU): **the bus's directory is bound
+   always, never left out where it is not there yet**
+   (`BindReadOnlyPaths=/run/dbus`, no `-`), and the keyring's module makes
+   it before the keyring starts. What the directory is for: the system
+   bus's socket, `/run/dbus/system_bus_socket`, which `dbus.socket` binds
+   in it -- the directory, not the socket, is shown, as a restarted bus
+   makes its socket anew. Why the bind must not be optional: systemd makes
+   a unit's binds once, as the unit starts, into a `/run` of its own that
+   nothing else writes; a directory left out then is never there for the
+   unit, whatever is made in the machine's `/run` later. Where the TPM opens
+   the vault, the keyring starts before `sysinit.target` (decision 0258 as
+   amended 2026-12-23), and `dbus.socket` makes `/run/dbus` only after it:
+   the `-` left the directory out without a word, and the keyring's agent,
+   which waits for the socket by its event (decision 0032 as amended
+   2026-12-28), watched a `/run` in which the bus never appeared -- the
+   flagship's 27 claims red, NetworkManager never answered (the QEMU runs
+   of 2026-12-28 on the watch bind's tree: the wait said at 5.15 s, the
+   socket listening at 10.25 s, nothing after). So the directory is a rule
+   of `tmpfiles.d(5)` the keyring's module ships
+   (`/etc/tmpfiles.d/atomos-keyring.conf`, `d /run/dbus 0755 root root -`:
+   root's, `0755`, as `dbus.socket` makes it, `DirectoryMode=`'s default),
+   which `systemd-tmpfiles-setup.service` makes at every start; the
+   keyring's unit is ordered after that unit and wants it, whichever way
+   the vault opens. Neither Debian's `dbus` (1.16.2-2: its rule makes
+   `/var/lib/dbus` alone) nor systemd makes the directory before the
+   socket. It is the one `tmpfiles.d` rule of a module but storage's, and
+   CONTRIBUTING §12b names it beside them.
+   `systemd-tmpfiles-setup.service` comes after `local-fs.target`, so the
+   keyring the TPM opens starts after the local filesystems now, still
+   before `sysinit.target`; nothing `local-fs.target` waits for
+   waits for the keyring -- the mounts of a pool whose key the keyring
+   gives come after the vault's gate and are wanted by `local-fs.target`,
+   but have no default dependencies, so `local-fs.target` is not ordered
+   after them (systemd 257's `unit_add_default_target_dependency`). The
+   other unit shown the bus, the power service, starts after
+   `sockets.target`, where the directory is there; its bind is not
+   optional either. **Every `-` left among the binds of a `/run` of its
+   own says why its path may be missing**: the image's signed PCR policy
+   (an image that carries none hands none on, `atomos-init`), the early
+   key's directory (no early key where the first pool is not encrypted),
+   and what a unit the updater's units (0067) or a telemetry provider are
+   not required by left -- each said by the program that finds it missing.
+   logind's records, the brake's clock's directory for a writer, which
+   requires that unit, and the restart's reasons for the admission, which
+   starts on their directory's condition, are always there and bound
+   without one. Weighed against: `dbus.socket` ordered before the keyring
+   -- a cycle, the bus coming after `sysinit.target`; the agent split off
+   into a unit of its own -- a second unit holding the vault's secrets;
+   the machine's whole `/run` shown -- the manager's private socket with
+   it.
 2. **What of `/run/systemd` and the bus a caller may show is closed.** Of
    systemd's directory a caller shows the password agents' alone
    (`/run/systemd/ask-password`) and, to read, logind's records of the
