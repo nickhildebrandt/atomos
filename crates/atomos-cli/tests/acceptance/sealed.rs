@@ -109,28 +109,7 @@ impl Sealed {
 
     /// [`Self::started`], its machine starting again as `reboot` says.
     fn started_as(&self, at: &Path, firmware: &qemu::Firmware, reboot: machine::Reboot) -> Started {
-        let staged = super::building::staged_unlock_key(
-            &at.join("setup.credential"),
-            &at.join("first").join("keys"),
-            &its_vault_s_passphrase(at, &FLIPPED),
-        );
-        let (machine, port) = with_the_receiver_forwarded(|network| {
-            Machine::start(
-                firmware,
-                at,
-                &machine::Machine {
-                    disks: vec![machine::Disk {
-                        block: Size::Bytes512.block(),
-                        ..booted_from(&self.disk)
-                    }],
-                    cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
-                    credentials: vec![staged.clone()],
-                    reboot,
-                    ..described(at)
-                },
-            )
-        });
-        Started { machine, port }
+        sealed_started_from(&self.disk, at, firmware, reboot)
     }
 
     /// The bytes of the vault's seal on its disk's ESP, read by mtools
@@ -215,4 +194,37 @@ pub(crate) fn the_firmware(at: &Path, another: bool) -> qemu::Firmware {
             .enrol(&own, &[&beside])
             .expect("the store has room for a second certificate in db");
     })
+}
+
+/// The machine of [`FLIPPED`] whose vault its TPM opens, started from
+/// `disk` in `at` in `firmware` as [`Sealed::started`] starts it, starting
+/// again as `reboot` says: for a test that builds its one version itself.
+pub(crate) fn sealed_started_from(
+    disk: &Path,
+    at: &Path,
+    firmware: &qemu::Firmware,
+    reboot: machine::Reboot,
+) -> Started {
+    let staged = super::building::staged_unlock_key(
+        &at.join("setup.credential"),
+        &at.join("first").join("keys"),
+        &its_vault_s_passphrase(at, &FLIPPED),
+    );
+    let (machine, port) = with_the_receiver_forwarded(|network| {
+        Machine::start(
+            firmware,
+            at,
+            &machine::Machine {
+                disks: vec![machine::Disk {
+                    block: Size::Bytes512.block(),
+                    ..booted_from(disk)
+                }],
+                cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
+                credentials: vec![staged.clone()],
+                reboot,
+                ..described(at)
+            },
+        )
+    });
+    Started { machine, port }
 }
