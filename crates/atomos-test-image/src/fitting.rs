@@ -241,6 +241,10 @@ pub const ALWAYS: [Fitting; 8] = [
 /// Shown for debugging without what it lays: the vault's copy and the
 /// operator's files are secrets wherever they are printed.
 #[derive(Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each switch is a fitting of its own, asked for or not independently of the others"
+)]
 pub struct TestFitting<'a> {
     /// The assertion daemon's program ([`Fitting::Daemon`]).
     pub daemon: &'a [u8],
