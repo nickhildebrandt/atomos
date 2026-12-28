@@ -452,6 +452,18 @@ pub fn attacked() -> Credential {
     credential("atomos.attacks", "asked")
 }
 
+/// The start's round deferred until its line asks it (docs/boot/testd.md,
+/// "Asked on its line"): the system credential `atomos.deferred`, by which
+/// its daemon opens its line ([`asked`]), says `TESTD deferred until asked`
+/// and makes the round -- `TESTD round 1` to its summary, which
+/// [`Machine::ask_again`] reads -- once told `ask`: for a machine some of
+/// whose claims another machine answers for, which the test starts once
+/// the daemon waits.
+#[must_use]
+pub fn deferred() -> Credential {
+    credential("atomos.deferred", "asked")
+}
+
 /// The credential `name` of systemd's, `value` on QEMU's command line: for
 /// what a test hands a machine, never a secret of anybody's.
 #[must_use]

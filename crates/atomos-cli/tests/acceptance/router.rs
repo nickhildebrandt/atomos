@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A router that serves its network to a machine on it, its cables pulled
-//! and put back, with the prober standing as the world on its way out --
-//! the router measurement 0176 boots on QEMU's user network, too.
+//! A router that serves its network to a machine on it, its round asked
+//! once the machine on its bond stands, the bond's agreement broken from
+//! either end, its cables pulled and put back, with the prober standing as
+//! the world on its way out -- the router measurement 0176 boots on QEMU's
+//! user network, too.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use atomos_qemu::machine::{self, Network};
 use atomos_testkit::qemu::{
@@ -13,7 +14,7 @@ use atomos_testkit::qemu::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, reported, tail};
+use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported};
 use super::building::{built, built_answering, on_what_it_needs, started_from, wire};
 use super::kept::vault_secret;
 use super::prober::the_prober_built;
@@ -46,17 +47,12 @@ pub(crate) const CLIENT_SLOTS: [u8; 2] = [0x10, 0x11];
 /// stands as the world (Q-144).
 pub(crate) const WORLD_CARD: &str = "52:54:00:00:01:04";
 
-/// What the router does not make true when its daemon asks, and why: what
-/// needs the machine on the other end of its bond, which boots after it. A
-/// line here is a thing not there yet, not a thing broken: a failure off the
-/// list is a regression, and a line that matches nothing fails as well
-/// ([`every_claim_it_makes_about_itself`]).
-pub(crate) const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "networks:aggregated/private",
-    "the router's daemon asks before the client on the other end of the bond has booted, so \
-         no partner has answered yet; the client, booted after it, claims the same of its bond \
-         and proves the two agreed",
-)];
+/// What the router's daemon says once its round waits for its line
+/// (docs/boot/testd.md, "Asked on its line"): handed `atomos.deferred`
+/// ([`atomos_testkit::qemu::deferred`]), the router of a test with the
+/// client on its bond is asked once the client stands, which agrees on the
+/// bond with it.
+pub(crate) const DEFERRING: &str = "TESTD deferred until asked";
 
 /// The router's project copied into `router_at` with its vault made, as an
 /// operator makes it, and the settings that bind the router's networks to
@@ -190,12 +186,61 @@ pub(crate) fn on_wires_alone(machines: &[&machine::Machine]) {
     }
 }
 
+/// The bond's agreement broken from the other end (Q-116): the client's two
+/// cables pulled, so that its bond's ports are down while the router's stay
+/// up, and put back. The router's `networks:aggregated/private` is the
+/// partner's answer as much as its own: with the client's ports down it
+/// fails, its own bond still whole (`networks:bonded/private`); with them
+/// back, the client's every claim holds again, and the router's round after
+/// it waits for the two bonds to agree again ([`cables_pulled_and_reset`]).
+///
+/// The router is asked once the client's round has ended: a round whose
+/// live claims fail goes on sixty seconds past its first pass
+/// (docs/boot/testd.md, "A machine is given time to settle"), and the
+/// router's bond, in LACP's fast rate (`lacp_rate=fast`), takes a partner
+/// that sent nothing for three seconds for gone (IEEE 802.1AX's short
+/// timeout): the kernel tells no one when it does.
+pub(crate) fn the_partner_gone_and_back(router: &mut Machine, client: &mut Machine) {
+    for card in [0, 1] {
+        client
+            .cable(card, false)
+            .unwrap_or_else(|why| panic!("pulling the cable of the client's card {card}: {why}"));
+    }
+    let down = plain(&client.ask_again(Timeout::Scenario.duration()));
+    assert!(
+        reported(&down)
+            .iter()
+            .any(|line| line.starts_with("TESTD failed networks:bonded/private ")),
+        "with its cables out, the client's bond still had its ports up:\n{down}"
+    );
+    for (id, verdict) in [
+        ("networks:aggregated/private", "failed"),
+        ("networks:bonded/private", "ok"),
+    ] {
+        let answer = router.asked_once(id, Timeout::Scenario.duration());
+        assert!(
+            answer.starts_with(&format!("TESTD {verdict} {id} ")),
+            "with the client's cables out, the router answered {answer:?}, not {verdict}"
+        );
+    }
+
+    for card in [0, 1] {
+        client
+            .cable(card, true)
+            .unwrap_or_else(|why| panic!("plugging the client's card {card} in: {why}"));
+    }
+    let back = plain(&client.ask_again(Timeout::Scenario.duration()));
+    every_claim_it_makes_about_itself(&back, &[], 20);
+}
+
 /// The router asked again (docs/boot/testd.md, "Asked on its line") once the client
 /// is up, with its cables to the client pulled and put back, and after its
 /// reset button (round 14, W3: the environment as code). Once its partner is
 /// up, every claim holds, the bond's agreement with it among them; with the
 /// cables out, the network over them is down; put back, and after a reset,
-/// every claim holds again.
+/// every claim holds again -- the router started with its round deferred
+/// ([`atomos_testkit::qemu::deferred`]), as it is again after the reset,
+/// whose round is asked once its daemon waits.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
     let settled = plain(&router.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&settled, &[], 30);
@@ -222,30 +267,21 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
     every_claim_it_makes_about_itself(&back, &[], 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon
-    // answers on the way up as at its first boot.
+    // answers on the way up as at its first boot: once it waits, its round
+    // asked, the client on the bond standing all along.
     let from = router.said().len();
     router
         .reset()
         .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
-    let started = std::time::Instant::now();
-    let again = loop {
-        let said = router.said();
-        let since = said.get(from..).unwrap_or_default();
-        if let Some(at) = since.find("TESTD summary ")
-            && since[at..].contains('\n')
-        {
-            break plain(since);
-        }
-        assert!(
-            started.elapsed() < Timeout::Scenario.duration(),
-            "it did not answer again after its reset:\n{}",
-            tail(since)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): testd's summary after the reset, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    };
+    let started_again = router.waiting_for(
+        "its daemon waiting for its round again after the reset",
+        Timeout::Scenario.duration(),
+        |said| {
+            said.get(from..)
+                .is_some_and(|since| plain(since).contains(DEFERRING))
+        },
+    );
+    it_handed_over(&plain(started_again.get(from..).unwrap_or_default()));
+    let again = plain(&router.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
