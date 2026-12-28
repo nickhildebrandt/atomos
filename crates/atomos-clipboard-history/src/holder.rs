@@ -116,17 +116,24 @@ struct Write {
 impl Write {
     /// At most [`ATOMIC_WRITE`] more bytes written: whether the paste goes on
     /// -- bytes are left, or the write is to be tried again -- or ends,
-    /// written whole or its reader gone.
+    /// written whole or its reader gone ([`written_to`]).
     fn written(&mut self) -> bool {
-        let bytes = self.bytes.expose_secret();
-        let end = (self.at + ATOMIC_WRITE).min(bytes.len());
-        match self.to.write(&bytes[self.at..end]) {
-            Ok(written) => {
-                self.at += written;
-                self.at < bytes.len()
-            }
-            Err(error) => matches!(error.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock),
+        written_to(&mut self.to, self.bytes.expose_secret(), &mut self.at)
+    }
+}
+
+/// At most [`ATOMIC_WRITE`] more of `bytes`, from `at`, written to `to`,
+/// and `at` moved past what was: whether the paste goes on -- bytes are
+/// left, or the write is to be tried again (`EINTR`, `EAGAIN`) -- or ends,
+/// written whole or its reader gone (`EPIPE`, any other error).
+fn written_to(to: &mut File, bytes: &[u8], at: &mut usize) -> bool {
+    let end = (*at + ATOMIC_WRITE).min(bytes.len());
+    match to.write(&bytes[*at..end]) {
+        Ok(written) => {
+            *at += written;
+            *at < bytes.len()
         }
+        Err(error) => matches!(error.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock),
     }
 }
 
@@ -576,8 +583,76 @@ mod tests {
     //! equivalence partitioning of the lines said of a copy. Oracle: the
     //! lines as written, which carry a length or a reason and no more.
 
-    use super::{GIVEN_SAID, given, unkept};
+    use std::fs::File;
+    use std::io::Read as _;
+    use std::os::fd::OwnedFd;
+
+    use super::{ATOMIC_WRITE, GIVEN_SAID, given, nonblocking, unkept, written_to};
     use crate::keeping::Unkept;
+
+    /// A pipe: its reading end, and its writing end as the holder holds a
+    /// paste's descriptor, a file.
+    fn pipe() -> (std::io::PipeReader, File) {
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        (reader, File::from(OwnedFd::from(writer)))
+    }
+
+    #[test]
+    fn a_paste_goes_on_while_bytes_are_left_and_ends_with_its_last() {
+        // Requirement: a paste is written at most `ATOMIC_WRITE` bytes at a
+        // time until it is whole (the module's documentation). Technique:
+        // boundary, a paste of one write and a byte more. Oracle:
+        // the bytes the pipe's reader reads, and where the paste stands.
+        let (mut reader, mut to) = pipe();
+        let bytes = vec![b'a'; ATOMIC_WRITE + 1];
+        let mut at = 0;
+        assert!(written_to(&mut to, &bytes, &mut at), "one byte is left");
+        assert_eq!(at, ATOMIC_WRITE);
+        assert!(!written_to(&mut to, &bytes, &mut at), "the last is written");
+        assert_eq!(at, bytes.len());
+        drop(to);
+        let mut read = Vec::new();
+        reader.read_to_end(&mut read).expect("read");
+        assert_eq!(read, bytes);
+    }
+
+    #[test]
+    fn a_paste_whose_reader_is_gone_ends() {
+        // Requirement: a paste whose reader is gone ends, written no further
+        // (the module's documentation). Technique: fault-injection, the
+        // reading end closed: `EPIPE` (pipe(7); the test harness, as every
+        // Rust program, ignores `SIGPIPE`). Oracle: the paste ends where it
+        // stood.
+        let (reader, mut to) = pipe();
+        drop(reader);
+        let mut at = 0;
+        assert!(!written_to(&mut to, b"gone", &mut at));
+        assert_eq!(at, 0);
+    }
+
+    #[test]
+    fn a_paste_into_a_full_pipe_is_tried_again() {
+        // Requirement: a paste into a pipe that holds no more goes on, to be
+        // written once its reader takes some (the module's documentation).
+        // Technique: fault-injection, a non-blocking pipe filled to its
+        // capacity: `EAGAIN` (pipe(7)). Oracle: the paste goes on where it
+        // stood.
+        let (_reader, mut to) = pipe();
+        assert!(nonblocking(&OwnedFd::from(to.try_clone().expect("a copy"))));
+        // Filled a write of `PIPE_BUF` bytes at a time, each taken whole or
+        // not at all, until one is not: a pipe holds 64 KiB unless asked.
+        let filling = vec![0; ATOMIC_WRITE];
+        let full = (0..256).any(|_| {
+            let mut at = 0;
+            let goes_on = written_to(&mut to, &filling, &mut at);
+            assert!(at == 0 || at == filling.len(), "written in part: {at}");
+            goes_on
+        });
+        assert!(full, "the pipe took a mebibyte");
+        let mut stood = 0;
+        assert!(written_to(&mut to, b"more", &mut stood), "tried again");
+        assert_eq!(stood, 0);
+    }
 
     #[test]
     fn a_copy_s_line_says_its_length_or_why_and_never_its_text() {
