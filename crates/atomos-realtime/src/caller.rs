@@ -14,14 +14,17 @@
 //!   frames (R22.47).
 //!   It is granted priority 1 at most ([`COMPOSITOR_PRIORITY`], R22.47):
 //!   a frame waits on no sound.
-//! - **The sound server** of that person: a process of `pipewire.service`
-//!   or of `pipewire-pulse.service` -- PipeWire, and its server of
-//!   PulseAudio's protocol, whose data threads carry the sound of every
-//!   PulseAudio program -- in `session.slice` of the person's own service
-//!   manager, placed as polkitd places it in the person's display session,
-//!   and that session in front of the machine
-//!   ([`Rule::ActiveLocalSession`]). Its data threads move the sound
-//!   (M22.150), at up to
+//! - **The sound server** of the person in front: a process of
+//!   `pipewire.service` or of `pipewire-pulse.service` -- PipeWire, and
+//!   its server of PulseAudio's protocol, whose data threads carry the
+//!   sound of every PulseAudio program -- in `session.slice` of the
+//!   person's own service manager, while a session of theirs, whichever,
+//!   is in front of the machine: in the foreground of a seat, opened at
+//!   the machine ([`Rule::ActiveLocalUser`]). A text console's counts as
+//!   the desktop's: it is the same person at the same machine, and a sound
+//!   server that asked while they were at the console would run without
+//!   its priority once they return (decision 0253, as the coordinator ruled
+//!   on 2026-12-28). Its data threads move the sound (M22.150), at up to
 //!   [`crate::grant::MOST_PRIORITY`]. WirePlumber, which asks as well,
 //!   decides where sound goes and moves none: it is refused.
 //!
@@ -64,9 +67,13 @@ pub const SOUND_SERVERS: [Rule<'static>; 2] = [
     Rule::PersonUnit(PULSE_SERVER),
 ];
 
-/// The person in front of the machine: the one rule of atomos-peer's that
-/// says it.
+/// The process of the person in front of the machine: the one rule of
+/// atomos-peer's that says it, the compositor's.
 pub const IN_FRONT: [Rule<'static>; 1] = [Rule::ActiveLocalSession];
+
+/// The person in front of the machine, whichever process of theirs asks:
+/// the one rule of atomos-peer's that says it, the sound server's.
+pub const PERSON_IN_FRONT: [Rule<'static>; 1] = [Rule::ActiveLocalUser];
 
 /// The highest priority the compositor is granted: its KMS thread's,
 /// R22.47's.
@@ -161,17 +168,24 @@ pub fn asker(pidfd: &impl AsFd, process: u32, uid: u32, roots: &Roots) -> Result
             let behind = Refusal::Behind {
                 session: found.id.clone(),
             };
-            in_front(pidfd, uid, roots, behind).map(|()| Asker::Compositor { session: found.id })
+            in_front(pidfd, uid, roots, &IN_FRONT, behind)
+                .map(|()| Asker::Compositor { session: found.id })
         }
         Err(Judged::Sessionless { .. }) => sound_server(pidfd, process, uid, roots),
         Err(other) => Err(Refusal::Untold(other)),
     }
 }
 
-/// Whether the process `pidfd` names, running as `uid`, is of the person in
-/// front of the machine ([`IN_FRONT`]); `away` where not.
-fn in_front(pidfd: &impl AsFd, uid: u32, roots: &Roots, away: Refusal) -> Result<(), Refusal> {
-    match atomos_peer::admitted_pidfd(pidfd, uid, roots, &IN_FRONT) {
+/// Whether the process `pidfd` names, running as `uid`, is admitted by
+/// `rules` -- [`IN_FRONT`] or [`PERSON_IN_FRONT`]; `away` where not.
+fn in_front(
+    pidfd: &impl AsFd,
+    uid: u32,
+    roots: &Roots,
+    rules: &[Rule<'_>],
+    away: Refusal,
+) -> Result<(), Refusal> {
+    match atomos_peer::admitted_pidfd(pidfd, uid, roots, rules) {
         Ok(_) => Ok(()),
         Err(Judged::Unadmitted { .. }) => Err(away),
         Err(other) => Err(Refusal::Untold(other)),
@@ -187,9 +201,14 @@ fn sound_server(
     roots: &Roots,
 ) -> Result<Asker, Refusal> {
     match atomos_peer::admitted_pidfd(pidfd, uid, roots, &SOUND_SERVERS) {
-        Ok(_) => {
-            in_front(pidfd, uid, roots, Refusal::Unseated { uid }).map(|()| Asker::SoundServer)
-        }
+        Ok(_) => in_front(
+            pidfd,
+            uid,
+            roots,
+            &PERSON_IN_FRONT,
+            Refusal::Unseated { uid },
+        )
+        .map(|()| Asker::SoundServer),
         Err(Judged::Unadmitted { .. }) => Err(Refusal::Neither { process, uid }),
         Err(other) => Err(Refusal::Untold(other)),
     }
