@@ -10,6 +10,15 @@
 //! asked, and the program, where it cannot be read, is substituted --
 //! never a panic.
 //!
+//! Seeds: the crate's own writer's Type 1 programs, in each form, with
+//! subroutines, hint replacement and encrypted charstrings, and with
+//! `seac` (`crates/atomos-pdf-font/tests/type1_seeds.rs`); beside them
+//! Foxit's Sans (`foxit-sans.pfb`), a bare CFF program named `.pfb`,
+//! which skrifa reads by the same door.
+//!
+//! Dictionary: `fuzz/dict/type1.dict`, the words of a Type 1 program and
+//! PFB's markers, given to AFL with `-x`.
+//!
 //! Checksums: none.
 
 use std::sync::Arc;

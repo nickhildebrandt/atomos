@@ -112,9 +112,10 @@ impl StandardFont {
         }
     }
 
-    /// The bytes of the Foxit face that draws the font: a Type 1 program
-    /// in PFB form, compiled into the crate (`data/standard/`, under the
-    /// BSD-3-Clause licence beside it).
+    /// The bytes of the Foxit face that draws the font: a bare CFF program
+    /// (Adobe's Technical Note #5176) whose file PDFium named `.pfb`,
+    /// compiled into the crate (`data/standard/`, under the BSD-3-Clause
+    /// licence beside it).
     #[must_use]
     pub const fn face(self) -> &'static [u8] {
         match self {
