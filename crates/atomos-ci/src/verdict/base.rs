@@ -2141,6 +2141,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             directory: PathBuf::from(format!("/b/tree/crates/{krate}")),
             krate: krate.to_owned(),
             target: target.to_owned(),
+            tests: None,
         };
         let units = [
             unit("atomos-camera", "window-aa", "test/window"),

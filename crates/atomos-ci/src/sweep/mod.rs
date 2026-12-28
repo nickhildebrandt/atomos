@@ -387,7 +387,7 @@ pub fn users(repository: &Path, roots: &[PathBuf], table: &[Process]) -> Vec<Str
 }
 
 /// The profile directories under a build directory: each holds cargo's
-/// lock, three levels down at most (`llvm-cov-target/<target>/debug`). Not
+/// lock, three levels down at most (`llvm-cov-continuous/<build>/debug`). Not
 /// searched: what is inside one, and what is deeper -- a run's scratch,
 /// whatever it holds. No link followed.
 #[must_use]
@@ -770,7 +770,7 @@ mod tests {
     use super::verdicts::Reason;
     use super::{
         Machine, Process, System, Unheld, hold, lexical, members_by, named, on_disk, processes,
-        run_lock, users, within, words,
+        profiles, run_lock, users, within, words,
     };
     use crate::deps::metadata;
     use crate::process::Program;
@@ -783,6 +783,36 @@ mod tests {
             directory: directory.to_owned(),
             named: named.iter().map(|each| (*each).to_owned()).collect(),
         }
+    }
+
+    /// Verifies: REQ-CI-34. Technique: partition of the build directories
+    /// the plan names below `target/`. Oracle: specification -- each is a
+    /// profile directory of the `target` root the sweep sweeps, so that
+    /// its size counts toward the root's limit and what it built ages out
+    /// as the rest of the root's does: the test programs', the flakes
+    /// rounds', and clippy's two passes beside cargo's own.
+    #[test]
+    fn every_build_directory_the_plan_names_is_swept_with_the_target_root() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let named = [
+            crate::plan::TARGET,
+            crate::plan::TESTS,
+            crate::plan::FLAKES,
+            crate::plan::CLIPPY_PRODUCT,
+            crate::plan::CLIPPY_FUZZ,
+        ];
+        for build in named {
+            let profile = root.join(build).join("debug");
+            std::fs::create_dir_all(&profile).expect("made");
+            std::fs::write(profile.join(".cargo-lock"), b"").expect("written");
+        }
+        let mut expected: Vec<_> = named
+            .iter()
+            .map(|build| root.join(build).join("debug"))
+            .collect();
+        expected.sort();
+        assert_eq!(profiles(&root.join(crate::plan::TARGET)), expected);
     }
 
     /// Verifies: REQ-CI-34. Technique: partition. Oracle: specification.
