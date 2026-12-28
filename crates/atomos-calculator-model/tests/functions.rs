@@ -119,8 +119,8 @@ fn every_catalogued_function_is_found_by_its_name() {
             "upper case is lowered"
         );
     }
-    assert_eq!(builtin::CATEGORIES.len(), 6);
-    assert_eq!(builtin::all().count(), 51, "45 catalogued and 6 aliases");
+    assert_eq!(builtin::CATEGORIES.len(), 7);
+    assert_eq!(builtin::all().count(), 54, "48 catalogued and 6 aliases");
     assert!(functions.is_defined("log\u{2081}\u{2086}") && !functions.is_defined("logx"));
     let log = functions.get("log").map(|function| function.arity());
     assert_eq!(log, Some((2, false)));

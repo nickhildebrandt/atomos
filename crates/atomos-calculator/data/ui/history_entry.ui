@@ -53,11 +53,7 @@
             <property name="hexpand">true</property>
             <property name="wrap">true</property>
             <property name="wrap-mode">word-char</property>
-            <binding name="label">
-              <lookup name="answer" type="AtomosCalculatorHistoryItem">
-                <lookup name="item">AtomosCalculatorHistoryEntry</lookup>
-              </lookup>
-            </binding>
+            <!-- The label and its attributes are bound in the row's code, which draws a recurring decimal's period by a line of the label's own face. -->
             <style>
               <class name="heading"/>
               <class name="numeric"/>

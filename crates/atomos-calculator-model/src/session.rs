@@ -270,9 +270,11 @@ impl Session {
                 ..
             } => {
                 self.editor.set_status(None);
-                let history = self
-                    .editor
-                    .set_result(evaluation.value, evaluation.representation_base);
+                let history = self.editor.set_result(
+                    evaluation.value,
+                    evaluation.representation_base,
+                    evaluation.form,
+                );
                 Finished {
                     effect: evaluation.effect,
                     history: Some(history),

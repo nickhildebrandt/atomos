@@ -674,6 +674,9 @@ msgstr "主菜单"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "一个工作表最多容纳 %s 个函数：请先删除一个"
@@ -707,6 +710,12 @@ msgstr "阿伏伽德罗常量"
 
 msgid "Bars"
 msgstr "巴"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "比特"
@@ -779,6 +788,12 @@ msgstr "比较（克罗内克函数）"
 
 msgid "Complex"
 msgstr "复数"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "立方米"
@@ -891,6 +906,9 @@ msgstr "向下取整仅对实数有定义"
 
 msgid "Foot-Pounds"
 msgstr "英尺磅"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "频率"
@@ -1414,6 +1432,9 @@ msgstr "对一个数字求零次方根无意义"
 msgid "Thermodynamics"
 msgstr "热力学"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "吨"
 
@@ -1446,6 +1467,9 @@ msgstr "未知单位“%s”"
 
 msgid "Unknown variable “%s”"
 msgstr "未知变量“%s”"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "体积"
@@ -2474,6 +2498,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

@@ -127,10 +127,12 @@ impl Editor {
     }
 
     /// Switches the result the display shows to the next form it offers
-    /// (Q-601): the decimal, the improper fraction and the mixed number in
-    /// turn, one step of the history, so that undo shows the form before.
-    /// Nothing happens where the display shows no result, or one with a
-    /// single form.
+    /// (Q-601, M12.83): the decimal, the improper fraction, the mixed number
+    /// and the recurring decimal in turn, each where the result offers it;
+    /// from a continued fraction, which only `cfrac` asks for, to the
+    /// decimal. One step of the history, so that undo shows the form
+    /// before. Nothing happens where the display shows no result, or one
+    /// with a single form.
     pub fn switch_form(&mut self) {
         let forms = self.forms();
         if forms.len() < 2 {

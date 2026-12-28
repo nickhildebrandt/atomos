@@ -22,7 +22,6 @@ mod imp;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_calculator_model::equation::Settings;
-use atomos_calculator_model::form::Form;
 use atomos_calculator_model::history::Calculation;
 use atomos_calculator_model::workspace::worksheet::{Conversion, Worksheet};
 use gtk::gdk::{Key, ModifierType};
@@ -386,12 +385,14 @@ impl Sheet {
     }
 
     /// Adds a solve's answer to the history, shown as the display first
-    /// shows it: a decimal, marked where its text is not its value; its
-    /// exact value kept where it offers another form to switch to, so that
-    /// the worksheet holds no value longer than a text the display shows.
+    /// shows it: in the form the solve asked for, a decimal but for a call
+    /// of a function about another form, marked where its text is not its
+    /// value; its exact value kept where it offers another form to switch
+    /// to, so that the worksheet holds no value longer than a text the
+    /// display shows.
     fn answered(&self, answer: &Answer) {
         let equation = self.equation();
-        let shown = equation.shown(&answer.number, answer.base, Form::Decimal);
+        let shown = equation.shown(&answer.number, answer.base, answer.form);
         let value = answer
             .number
             .exact()
