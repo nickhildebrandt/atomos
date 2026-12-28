@@ -122,8 +122,8 @@ fn case(out: &mut String, entry: &Entry) {
     }
     let mut inside = Vec::new();
     let reason = || match (entry.outcome, entry.reason.is_empty()) {
-        (_, true) => entry.outcome.word().replace('_', " "),
-        (outcome, false) => format!("{}: {}", outcome.word().replace('_', " "), entry.reason),
+        (_, true) => entry.outcome.told().to_string(),
+        (outcome, false) => format!("{}: {}", outcome.told(), entry.reason),
     };
     if failure(entry.outcome) {
         let mut said = format!("declared at {}", declared(entry));

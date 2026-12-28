@@ -46,8 +46,8 @@ fn point(out: &mut String, number: usize, entry: &Entry) {
     let directive = match entry.outcome {
         Outcome::NotAsked | Outcome::NotBuilt | Outcome::NotBreakable => {
             let why = match entry.reason.as_str() {
-                "" => entry.outcome.word().replace('_', " "),
-                reason => format!("{}: {reason}", entry.outcome.word().replace('_', " ")),
+                "" => entry.outcome.told().to_string(),
+                reason => format!("{}: {reason}", entry.outcome.told()),
             };
             format!(" # SKIP {}", escaped(&one_line(&why)))
         }

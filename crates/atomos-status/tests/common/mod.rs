@@ -165,3 +165,32 @@ pub(crate) fn said(spec: &'static Spec, reading: &Reading<Vec<Fact>>) -> Item {
     };
     Item::new(id(spec, ""), judge(reading, &rule, now()))
 }
+
+/// A check of the runtime catalogue that judges by its source's states:
+/// the state the first word of the facts says, judged by the entry's own
+/// list.
+pub(crate) struct Stating(pub(crate) &'static Entry);
+
+impl Rule<Vec<Fact>> for Stating {
+    fn verdict(&self, value: &Vec<Fact>) -> Verdict {
+        match (self.state(value), self.0.check) {
+            (Some(word), Some(check)) => check.judge(&runtime::Observed::State(word)),
+            _ => Verdict::Unknown,
+        }
+    }
+
+    fn freshness(&self) -> Freshness {
+        FRESHNESS
+    }
+
+    fn entry(&self) -> Option<&'static Entry> {
+        Some(self.0)
+    }
+
+    fn state(&self, value: &Vec<Fact>) -> Option<&'static str> {
+        value.iter().find_map(|fact| match fact.value {
+            atomos_status::Value::Word(word) => Some(word),
+            _ => None,
+        })
+    }
+}

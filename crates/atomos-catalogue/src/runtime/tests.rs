@@ -558,3 +558,264 @@ fn no_text_of_what_to_do_names_a_tool_that_changes_the_machine_by_hand() {
         }
     }
 }
+
+/// The states `entry`'s check judges by.
+fn states_of(entry: &'static crate::Entry) -> &'static super::States {
+    match entry.check.map(|check| &check.rule) {
+        Some(Rule::States(states)) => states,
+        _ => panic!("{} judges by states", entry.id),
+    }
+}
+
+/// Each of a source's words against its documentation: the words `listed`
+/// are the source's, every one, and each meaning keeps what the source
+/// says of its word -- the terms given beside the source's own sentence --
+/// and is said with the word beside it; a word the list does not name is
+/// one atomos does not know.
+fn held_to<'word>(
+    listed: impl IntoIterator<Item = &'word str>,
+    of: impl Fn(&str) -> super::Meant<'_>,
+    source: &[(&str, &str, &[&str])],
+) {
+    assert_eq!(
+        listed.into_iter().collect::<BTreeSet<_>>(),
+        source
+            .iter()
+            .map(|(word, ..)| *word)
+            .collect::<BTreeSet<_>>(),
+        "the source's words, every one"
+    );
+    for (word, documented, terms) in source {
+        let meant = of(word);
+        let said = meant.to_string();
+        for term in *terms {
+            assert!(
+                meant.meaning.contains(term),
+                "{word}: {said:?} keeps {term:?} of {documented:?}"
+            );
+        }
+        assert_eq!(
+            said,
+            format!("{} ({}: {word})", meant.meaning, meant.source)
+        );
+        assert_ne!(meant.meaning, super::UNLISTED_MEANING, "{word}");
+    }
+    let unlisted = of("Bogus");
+    assert_eq!(
+        unlisted.to_string(),
+        format!("a word atomos does not know ({}: Bogus)", unlisted.source)
+    );
+}
+
+/// Requirement: a unit's state is said in what it means, systemd's word
+/// beside it -- `stopped with an error: ... (systemd: failed)` (brief
+/// outcomewords, Do 2; clarity round 12, X5). Technique: exhaustive over
+/// the states. Oracle: systemd 257's table of unit active states,
+/// `org.freedesktop.systemd1(5)` "Unit ACTIVE states" (`man/unit-states.xml`),
+/// each description quoted.
+#[test]
+fn a_unit_s_state_is_said_as_systemd_documents_it() {
+    let source: &[(&str, &str, &[&str])] = &[
+        (
+            "active",
+            "Started, bound, plugged in, ..., depending on the unit type.",
+            &["running", "started, bound or plugged in"],
+        ),
+        (
+            "inactive",
+            "Stopped, unbound, unplugged, ..., depending on the unit type.",
+            &["stopped", "unbound or unplugged"],
+        ),
+        (
+            "failed",
+            "Similar to inactive, but the unit failed in some way (process returned error code \
+             on exit, crashed, an operation timed out, or after too many restarts).",
+            &[
+                "stopped with an error",
+                "error code",
+                "crashed",
+                "timed out",
+                "restarted too often",
+            ],
+        ),
+        (
+            "activating",
+            "Changing from inactive to active.",
+            &["being started"],
+        ),
+        (
+            "deactivating",
+            "Changing from active to inactive.",
+            &["being stopped"],
+        ),
+        (
+            "maintenance",
+            "Unit is inactive and a maintenance operation is in progress.",
+            &["stopped", "maintenance operation is in progress"],
+        ),
+        (
+            "reloading",
+            "Unit is active and it is reloading its configuration.",
+            &["running", "reloading its configuration"],
+        ),
+        (
+            "refreshing",
+            "Unit is active and a new mount is being activated in its namespace.",
+            &["running", "new mount", "its namespace"],
+        ),
+    ];
+    let states = states_of(&super::entries::UNIT_FAILED);
+    held_to(
+        states.states.iter().map(|state| state.word),
+        |word| states.of(word),
+        source,
+    );
+    assert_eq!(
+        states.of("failed").to_string(),
+        "stopped with an error: its process exited with an error code or crashed, an operation \
+         timed out, or it was restarted too often (systemd: failed)"
+    );
+}
+
+/// Requirement: a pool's health is said in what it means, ZFS's word
+/// beside it -- `running without its full redundancy: a device of it is
+/// missing or failing ... (ZFS: DEGRADED)` (brief outcomewords, Do 2).
+/// Technique: exhaustive over the states. Oracle: OpenZFS 2.3's
+/// `zpoolconcepts(7)`, "Device Failure and Recovery", each state quoted,
+/// and `zpoolprops(7)`'s `failmode=wait` for a suspended pool, which
+/// `zpoolconcepts(7)` does not list.
+#[test]
+fn a_pool_s_health_is_said_as_zfs_documents_it() {
+    let source: &[(&str, &str, &[&str])] = &[
+        (
+            "ONLINE",
+            "The device is online and functioning.",
+            &["online", "working"],
+        ),
+        (
+            "DEGRADED",
+            "One or more component devices is in the degraded or faulted state, but sufficient \
+             replicas exist to continue functioning.",
+            &[
+                "without its full redundancy",
+                "missing or failing",
+                "enough copies remain",
+            ],
+        ),
+        (
+            "FAULTED",
+            "One or more component devices is in the faulted state, and insufficient replicas \
+             exist to continue functioning. The device could be opened, but the contents did not \
+             match expected values. The number of I/O errors exceeds acceptable levels.",
+            &[
+                "stopped",
+                "beyond its redundancy",
+                "does not match",
+                "too few copies",
+            ],
+        ),
+        (
+            "OFFLINE",
+            "The device was explicitly taken offline by the zpool offline command.",
+            &["taken offline on purpose", "zpool offline"],
+        ),
+        (
+            "REMOVED",
+            "The device was physically removed while the system was running.",
+            &["removed while the machine ran"],
+        ),
+        (
+            "UNAVAIL",
+            "The device could not be opened.",
+            &["could not be opened"],
+        ),
+        (
+            "SUSPENDED",
+            "failmode=wait: Blocks all I/O access until the device connectivity is recovered and \
+             the errors are cleared with zpool clear.",
+            &["input and output stopped", "errors are cleared"],
+        ),
+    ];
+    let states = states_of(&super::entries::POOL_HEALTH);
+    held_to(
+        states.states.iter().map(|state| state.word),
+        |word| states.of(word),
+        source,
+    );
+    assert_eq!(states.source, "ZFS");
+}
+
+/// Requirement: how a service's run ended is said in what it means,
+/// systemd's word beside it -- `its process exited with an error ...
+/// (systemd: exit-code)`. Technique: exhaustive over the results. Oracle:
+/// systemd 257's `systemd.exec(5)`, "Defined `$SERVICE_RESULT` values",
+/// each meaning quoted.
+#[test]
+fn a_service_s_result_is_said_as_systemd_documents_it() {
+    let source: &[(&str, &str, &[&str])] = &[
+        (
+            "success",
+            "The service ran successfully and exited cleanly.",
+            &["ran and ended cleanly"],
+        ),
+        (
+            "protocol",
+            "A protocol violation occurred: the service did not take the steps required by its \
+             unit configuration (specifically what is configured in its Type= setting).",
+            &["did not take the steps", "`Type=`"],
+        ),
+        (
+            "timeout",
+            "One of the steps timed out.",
+            &["one of its steps took longer"],
+        ),
+        (
+            "exit-code",
+            "Service process exited with a non-zero exit code.",
+            &["exited with an error", "exit code other than nought"],
+        ),
+        (
+            "signal",
+            "A service process was terminated abnormally by a signal, without dumping core.",
+            &["ended by a signal", "without dumping core"],
+        ),
+        (
+            "core-dump",
+            "A service process terminated abnormally with a signal and dumped core.",
+            &["crashed", "signal", "dumped core"],
+        ),
+        (
+            "watchdog",
+            "Watchdog keep-alive ping was enabled for the service, but the deadline was missed.",
+            &["watchdog", "deadline"],
+        ),
+        (
+            "exec-condition",
+            "Service did not run because ExecCondition= failed.",
+            &["did not run", "`ExecCondition=`"],
+        ),
+        (
+            "oom-kill",
+            "A service process was terminated by the Out-Of-Memory (OOM) killer.",
+            &["killed its process for want of memory"],
+        ),
+        (
+            "start-limit-hit",
+            "A start limit was defined for the unit and it was hit, causing the unit to fail to \
+             start.",
+            &["start limit", "not started again"],
+        ),
+        (
+            "resources",
+            "A catch-all condition in case a system operation failed.",
+            &["a system operation it needed failed"],
+        ),
+    ];
+    let results = &super::results::SERVICE_RESULTS;
+    held_to(
+        results.words.iter().map(|(word, _)| *word),
+        |word| results.of(word),
+        source,
+    );
+    assert_eq!(results.source, "systemd");
+}
