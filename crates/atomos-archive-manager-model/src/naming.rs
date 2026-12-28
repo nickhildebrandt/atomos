@@ -7,9 +7,8 @@
 
 use std::cmp::Ordering;
 
+use atomos_archive::name::{Name, Refusal};
 use atomos_matching::{Candidate, Pattern};
-
-use crate::path::Refusal;
 
 /// The order of two names for a list: case and accents of letters aside
 /// first, runs of digits by their value, then the names as written so that
@@ -101,28 +100,24 @@ pub fn matches_patterns(name: &str, patterns: &str) -> bool {
         })
 }
 
-/// Whether `name` is a name a person may give an entry: not empty, not `.`
-/// or `..`, and without `/`.
+/// Whether `name` is a name a person may give an entry: one component, as
+/// an entry's name is made of one ([`Name::child`]) -- not empty, not `.`
+/// or `..`, without a zero byte or `/`.
 ///
 /// # Errors
 ///
 /// The [`Refusal`] of a name that is none.
 pub(crate) fn checked(name: &str) -> Result<(), Refusal> {
-    match name {
-        "" | "." => Err(Refusal::Empty),
-        ".." => Err(Refusal::Parent),
-        _ if name.contains('/') => Err(Refusal::Separator),
-        _ if name.contains('\0') => Err(Refusal::Nul),
-        _ => Ok(()),
-    }
+    Name::root().child(name.as_bytes()).map(|_| ())
 }
 
 #[cfg(test)]
 mod tests {
     use std::cmp::Ordering;
 
+    use atomos_archive::name::Refusal;
+
     use super::{checked, compare, matches, matches_patterns};
-    use crate::path::Refusal;
 
     #[test]
     fn patterns_match_anywhere_case_aside_and_only_as_written() {
