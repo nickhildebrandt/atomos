@@ -38,17 +38,18 @@ Validate ./intranet.atomos.yaml · 6 steps
 error[finding-not-acknowledged]: ./intranet.atomos.yaml: warning[data-without-backup] holds the build until it is acknowledged
  --> ./intranet.atomos.yaml, line 11, pools
 ...
-  = mend it -- docs/warnings/data-without-backup.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
+  = mend it, or acknowledge it in the machine's file, with why it is right anyway:
       acknowledge:
         - warning: data-without-backup
           digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
           because: <why it is right anyway>
 error: refused: 1 refusal above
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for finding-not-acknowledged, data-without-backup
 ```
 
 The warning says what it found, where -- the file and the line its finding
-is raised at -- and the two ways on: mend it, as the page it names
-explains, or acknowledge it, with the lines to write. Mend it where
+is raised at -- and the two ways on: mend it, as the page the last
+note names explains, or acknowledge it, with the lines to write. Mend it where
 you can. Here the pages are kept in the office's repository too, and the
 pool mirrors its two disks, so the office accepts the warning.
 

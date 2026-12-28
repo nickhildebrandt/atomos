@@ -300,13 +300,12 @@ fn documented_projects() -> Vec<std::path::PathBuf> {
 /// are wrong, never that the project is.
 const RESOLVER_SILENT: &str = "note[resolver-silent-from-here]";
 
-/// Whether every line of `stderr` is one `validate` says of a project it
-/// finds valid in a network where each resolver it names answers (decision
-/// 0028: the status on standard error): a machine's route
-/// (`Validate <file> · <n> steps`), a step that ended well
-/// (` ✓ [1/6] ...`), or a finding the route notes (`warning[...]`,
-/// `note[...]`, but [`RESOLVER_SILENT`]) with its later lines under its
-/// first, indented.
+/// Whether every line of `stderr` is one `validate` says of a project it finds valid in a network
+/// where each resolver it names answers (decision 0028: the status on standard error): a machine's
+/// route (`Validate <file> · <n> steps`), a step that ended well (` ✓ [1/6] ...`), a finding the
+/// route notes (`warning[...]`, `note[...]`, but [`RESOLVER_SILENT`]) with its later lines under
+/// its first, indented, or the one note after the last finding that says where each one's page is
+/// (`note: what each means ...`, roadmap M14.8).
 fn only_routes_steps_and_findings(stderr: &str) -> Result<(), String> {
     let mut in_finding = false;
     for line in stderr.lines() {
@@ -318,6 +317,7 @@ fn only_routes_steps_and_findings(stderr: &str) -> Result<(), String> {
         }
         let finding = line.starts_with("warning[") || line.starts_with("note[");
         let owed = finding
+            || line.starts_with("note: what ")
             || line.starts_with("Validate ")
             || line.starts_with(" \u{2713} [")
             || (in_finding && line.starts_with("  "));
@@ -331,16 +331,16 @@ fn only_routes_steps_and_findings(stderr: &str) -> Result<(), String> {
 
 /// Verifies: REQ-CLI-282. Technique: partition. Oracle: specification.
 ///
-/// What [`only_routes_steps_and_findings`] takes and refuses, a class each:
-/// a route, a step, a warning and a note with a later line under it, taken;
-/// a resolver's silence, an error, a line indented under no finding and a
-/// panic's line, refused.
+/// What [`only_routes_steps_and_findings`] takes and refuses, a class each: a route, a step, a
+/// warning and a note with a later line under it, and the note of where their pages are, taken; a
+/// resolver's silence, an error, a line indented under no finding and a panic's line, refused.
 fn standard_error_holds_routes_steps_and_findings_and_no_resolver_s_silence() {
     let route = "Validate ../../examples/office/gw01.atomos.yaml \u{b7} 6 steps\n \u{2713} [1/6] \
                  Read configuration and resolve variables  0.0 s\n";
     let findings = "warning[unbuilt-journal-sealing]: the journal's seal is not built yet\n\
                     note[no-vault-to-check-against]: the secrets' names would be checked\n\
-                    \x20                              from dns.upstream:62\n";
+                    \x20                              from dns.upstream:62\n\
+                    note: what each means and what to do: <their pages>\n";
     assert_eq!(
         only_routes_steps_and_findings(&format!("{route}{findings}")),
         Ok(())

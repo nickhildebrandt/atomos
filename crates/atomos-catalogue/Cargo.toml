@@ -20,7 +20,6 @@ kind = "own"
 # speak the person's language, and its printf filler, which writes a count
 # in English: a leaf, beneath atomos-output as this crate is.
 atomos-gettext = { workspace = true }
-
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).

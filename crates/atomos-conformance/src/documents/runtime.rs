@@ -158,10 +158,10 @@ fn referenced(expression: &syn::Expr) -> &syn::Expr {
     }
 }
 
-/// The struct `Some(&S { .. })` or `S { .. }` holds.
+/// The struct `Explanation::Check(&S { .. })` or `S { .. }` holds.
 fn made(expression: &syn::Expr) -> Option<&syn::ExprStruct> {
     let inner = match expression {
-        syn::Expr::Call(call) if is_named(&call.func, "Some") => call.args.first()?,
+        syn::Expr::Call(call) if is_named(&call.func, "Check") => call.args.first()?,
         other => other,
     };
     match referenced(inner) {
@@ -999,7 +999,7 @@ pub(super) const CHECKS: Rule = Rule {
                 (STATUS, CATEGORIES),
                 (
                     ENTRIES,
-                    "pub static A: Entry = Entry { id: \"a\", check: None };\n",
+                    "pub static A: Entry = Entry { id: \"a\", explanation: Explanation::Written(&W) };\n",
                 ),
             ],
             links: &[],
@@ -1014,7 +1014,7 @@ pub(super) const CHECKS: Rule = Rule {
                 ),
                 (
                     ENTRIES,
-                    "pub static A: Entry = Entry { id: \"a\", check: Some(&Check { item: \
+                    "pub static A: Entry = Entry { id: \"a\", explanation: Explanation::Check(&Check { item: \
                      \"pools.x\", rule: Rule::Bounds(&rows::S), explanation: \"e\", unreadable: \
                      \"u\" }) };\n",
                 ),
@@ -1027,8 +1027,8 @@ pub(super) const CHECKS: Rule = Rule {
                 (STATUS, CATEGORIES),
                 (
                     ENTRIES,
-                    "const U: &str = \"\";\npub static A: Entry = Entry { id: \"a\", check: \
-                     Some(&Check { item: \"time\", rule: Rule::States(&States { because: \"\", \
+                    "const U: &str = \"\";\npub static A: Entry = Entry { id: \"a\", explanation: \
+                     Explanation::Check(&Check { item: \"time\", rule: Rule::States(&States { because: \"\", \
                      states: &[State { word: \"x\", verdict: Fault, remedy: None }], vectors: \
                      &[] }), explanation: \"e\", unreadable: U }) };\n",
                 ),
@@ -1041,7 +1041,7 @@ pub(super) const CHECKS: Rule = Rule {
                 (STATUS, CATEGORIES),
                 (
                     ENTRIES,
-                    "pub static A: Entry = Entry { id: \"a\", check: Some(&Check { item: \
+                    "pub static A: Entry = Entry { id: \"a\", explanation: Explanation::Check(&Check { item: \
                      \"hardware\", rule: Rule::Marks(&Marks { because: \"w\", unmarked: \"\", \
                      vectors: &[(M, Fine)] }), explanation: \"e\", unreadable: \"u\" }) };\n",
                 ),
@@ -1054,7 +1054,7 @@ pub(super) const CHECKS: Rule = Rule {
                 (STATUS, "pub enum Category {}\n"),
                 (
                     ENTRIES,
-                    "pub static A: Entry = Entry { id: \"a\", check: None };\n",
+                    "pub static A: Entry = Entry { id: \"a\", explanation: Explanation::Written(&W) };\n",
                 ),
             ],
             links: &[],
@@ -1070,17 +1070,17 @@ pub(super) const CHECKS: Rule = Rule {
                 (STATUS, CATEGORIES),
                 (
                     ENTRIES,
-                    "pub static B: Entry = Entry { check: Some(&Check { item: \"time\", rule: \
+                    "pub static B: Entry = Entry { explanation: Explanation::Check(&Check { item: \"time\", rule: \
                      RULE, explanation: concat!(\"e\"), unreadable: \"u\" }) };\npub static C: \
-                     Entry = Entry { id: \"c\", check: Some(&Check { item: \"time\", rule: \
+                     Entry = Entry { id: \"c\", explanation: Explanation::Check(&Check { item: \"time\", rule: \
                      Rule::Bounds(), explanation: \"e\", unreadable: \"u\" }) };\npub static D: \
-                     Entry = Entry { id: \"d\", check: Some(&Check { item: \"time\", rule: \
+                     Entry = Entry { id: \"d\", explanation: Explanation::Check(&Check { item: \"time\", rule: \
                      Rule::Bounds(&made()), explanation: \"e\", unreadable: \"u\" }) };\npub \
-                     static E: Entry = Entry { id: \"e\", check: Some(&Check { item: \"time\", \
+                     static E: Entry = Entry { id: \"e\", explanation: Explanation::Check(&Check { item: \"time\", \
                      rule: Rule::States(&STATES), explanation: \"e\", unreadable: \"u\" }) \
-                     };\npub static F: Entry = Entry { id: \"f\", check: Some(&Check { item: \
+                     };\npub static F: Entry = Entry { id: \"f\", explanation: Explanation::Check(&Check { item: \
                      \"time\", explanation: \"e\", unreadable: \"u\" }) };\npub static G: Entry \
-                     = Entry { id: \"g\", check: Some(&Check { item: \"time\", rule: \
+                     = Entry { id: \"g\", explanation: Explanation::Check(&Check { item: \"time\", rule: \
                      Rule::States(&States { because: \"w\", states: &[ONLINE], unlisted: \"l\", vectors: &[(\"x\", \
                      Fine)] }), explanation: \"e\", unreadable: \"u\" }) };\npub static H: \
                      Entry = H;\n",
@@ -1097,14 +1097,14 @@ pub(super) const CHECKS: Rule = Rule {
                     ENTRIES,
                     "const W: &str = \"\";\nconst L: &str = \"\";\nconst X: State = State { word: \
                      \"x\", verdict: Fault, remedy: None };\npub static A: Entry = Entry { id: \
-                     \"a\", check: Some(&Check { item: \"time\", rule: Rule::States(&States { \
+                     \"a\", explanation: Explanation::Check(&Check { item: \"time\", rule: Rule::States(&States { \
                      because: W, states: &[X], unlisted: L, vectors: &[(\"x\", Fault)] }), \
                      explanation: \"e\", unreadable: \"u\" }) };\nconst Y: State = \
-                     state();\npub static B: Entry = Entry { id: \"b\", check: Some(&Check { item: \
+                     state();\npub static B: Entry = Entry { id: \"b\", explanation: Explanation::Check(&Check { item: \
                      \"time\", rule: Rule::States(&States { because: \"w\", states: &[Y], \
                      unlisted: \"l\", vectors: &[(\"x\", Fine)] }), explanation: \"e\", \
-                     unreadable: \"u\" }) };\npub static C: Entry = Entry { id: \"c\", check: \
-                     Some(&Check { item: \"time\", rule: Rule::States(&States { because: \"w\", \
+                     unreadable: \"u\" }) };\npub static C: Entry = Entry { id: \"c\", explanation: \
+                     Explanation::Check(&Check { item: \"time\", rule: Rule::States(&States { because: \"w\", \
                      states: &[state()], unlisted: \"l\", vectors: &[(\"x\", Fine)] }), \
                      explanation: \"e\", unreadable: \"u\" }) };\n",
                 ),
@@ -1125,7 +1125,7 @@ pub(super) const CHECKS: Rule = Rule {
                 ),
                 (
                     ENTRIES,
-                    "pub static A: Entry = Entry { id: \"a\", check: Some(&Check { item: \
+                    "pub static A: Entry = Entry { id: \"a\", explanation: Explanation::Check(&Check { item: \
                      \"time\", rule: Rule::Bounds(&rows::R), explanation: \"e\", unreadable: \
                      \"u\" }) };\n",
                 ),
@@ -1155,20 +1155,20 @@ pub(super) const CHECKS: Rule = Rule {
             (
                 ENTRIES,
                 "const U: Action = Action::run(\"u\", \"atomos status storage\");\npub static \
-                 A: Entry = Entry { id: \"a\", check: Some(&Check { item: \
+                 A: Entry = Entry { id: \"a\", explanation: Explanation::Check(&Check { item: \
                  \"storage.pool.<pool>\", rule: Rule::Bounds(&rows::R), explanation: \"e\", \
-                 unreadable: U }) };\npub static B: Entry = Entry { id: \"b\", check: \
-                 Some(&Check { item: \"time\", rule: Rule::States(&States { because: \"w\", \
+                 unreadable: U }) };\npub static B: Entry = Entry { id: \"b\", explanation: \
+                 Explanation::Check(&Check { item: \"time\", rule: Rule::States(&States { because: \"w\", \
                  states: &[State { word: \"x\", verdict: Fine, remedy: None }, State { word: \
                  \"y\", verdict: Fault, remedy: Some(Action::said(\"r\")) }], unlisted: \
                  Action::run(\"l\", \"atomos status time\"), vectors: &[(\"x\", Fine)] }), \
                  explanation: \"e\", unreadable: Action::said(\"u\") }) };\npub static C: \
-                 Entry = Entry { id: \"c\", check: Some(&Check { item: \"hardware\", rule: \
+                 Entry = Entry { id: \"c\", explanation: Explanation::Check(&Check { item: \"hardware\", rule: \
                  Rule::Marks(&Marks { because: \"w\", unmarked: \"m\", vectors: &[(M, Fine)] \
                  }), explanation: \"e\", unreadable: \"u\" }) };\nconst W: &str = \"w\";\nconst \
                  L: Action = Action::said(\"l\");\nconst CLEAR: State = State { word: \
                  \"clear\", verdict: Fine, remedy: None };\npub static D: Entry = Entry { id: \
-                 \"d\", check: Some(&Check { item: \"hardware\", rule: Rule::States(&States { \
+                 \"d\", explanation: Explanation::Check(&Check { item: \"hardware\", rule: Rule::States(&States { \
                  because: W, states: &[CLEAR, State { word: \"y\", verdict: Fault, remedy: \
                  Some(Action::said(\"r\")) }], unlisted: L, vectors: &[(\"clear\", Fine)] }), \
                  explanation: \"e\", unreadable: U }) };\n",
@@ -1461,7 +1461,7 @@ fn check_checks(tree: &Tree) -> Vec<Finding> {
         let id = field(entry, "id")
             .and_then(string)
             .unwrap_or_else(|| name.to_string());
-        let Some(check) = field(entry, "check").and_then(made) else {
+        let Some(check) = field(entry, "explanation").and_then(made) else {
             findings.push(finding(ENTRIES, line, format!("\"{id}\" has no check")));
             continue;
         };

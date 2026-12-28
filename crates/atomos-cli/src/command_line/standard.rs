@@ -61,6 +61,10 @@ pub const TOP_LEVEL: &[Verb] = &[
         changes: false,
     },
     Verb {
+        word: "format",
+        changes: true,
+    },
+    Verb {
         word: "build",
         changes: true,
     },
@@ -90,6 +94,10 @@ pub const TOP_LEVEL: &[Verb] = &[
     },
     Verb {
         word: "diff",
+        changes: false,
+    },
+    Verb {
+        word: "language-server",
         changes: false,
     },
     Verb {

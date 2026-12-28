@@ -391,7 +391,7 @@ error[finding-not-acknowledged]: ./gw.atomos.yaml: warning[vulnerable-package] h
  --> ./gw.atomos.yaml
   = gw: CVE-2026-6 of zfs-linux (OpenZFS 2.4.5), rated medium by its sources: 2.4.6 mends it
   = severity: low -- what is at stake on the machine, against its project's scale
-  = mend it -- docs/warnings/vulnerable-package.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
+  = mend it, or acknowledge it in the machine's file, with why it is right anyway:
       acknowledge:
         - warning: vulnerable-package
           subject: zfs-linux 2.4.5
