@@ -764,7 +764,7 @@ mod tests {
         let mut rootfs = Rootfs::new();
         install(&mut rootfs, "ada", &unit(&["The broker's", "place."])).expect("written");
         let app = Unit::App {
-            identifier: "de.ts13.atomos.Clocks".to_owned(),
+            profile: AppProfile::new("de.ts13.atomos.Clocks".parse().expect("an app's ID")),
             description: "Clocks".to_owned(),
             program: "/usr/bin/atomos-clocks".to_owned(),
         };
