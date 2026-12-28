@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/pkey_ctx.rs`; ML-KEM's encapsulation and
+//! decapsulation.
+//!
 //! The context of an operation with an asymmetric key (`EVP_PKEY_CTX`):
 //! key generation, and the key encapsulation and decapsulation of a KEM
 //! such as ML-KEM, which atomos added (`encapsulate`, `decapsulate`); and

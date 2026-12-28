@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `wayland-scanner`: `src/util.rs`; its documentation attributes,
+//! rewritten to keep the protocol's prose as plain text.
+//!
 //! A protocol's prose as Rust documentation.
 //!
 //! The XML's descriptions are plain text, laid out by their authors with

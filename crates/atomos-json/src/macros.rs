@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/macros.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/macros.rs`; changed for atomos, its values handed
+//! to `json_value`.
+//!
 //! The `json!` macro: a [`Value`](crate::Value) written in JSON's own syntax.
 
 /// Construct a `atomos_json::Value` from a JSON literal.

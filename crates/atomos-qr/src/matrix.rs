@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After rqrr 0.11.0's `BitGrid`, `SimpleGrid` and `MirroredGrid` by
-// WanzenBug, under the MIT licence (ATTRIBUTION.md): the modules sampled
-// once into a matrix, rather than looked up through the homography at
-// every read, are atomos's own.
 
+//! Follows `rqrr`: `src/lib.rs`; the modules sampled once into a matrix, rather
+//! than looked up through the homography at every read, are atomos's own.
+//!
 //! A symbol's modules, sampled: a square of dark and light, read by row
 //! and column.
 

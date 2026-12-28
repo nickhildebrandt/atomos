@@ -1,25 +1,43 @@
 # Photographs and pictures of QR codes as others met them: the real inputs tests/photographs.rs reads, each file
-# unchanged from its source (its SHA-256 below), downloaded 2026-12-24.
+# unchanged from its source (its SHA-256 below), downloaded 2026-12-24 -- but rqrr's GIFs, each decoded once to a
+# PNG, and rqrr's four pictures of its default branch (below).
 #
 # Sources and licences:
-# - rqrr, https://github.com/WanzenBug/rqrr at a62fda575254a1de532c8eaf5785c3d74f4eeb1a (release 0.11.0), the
-#   JPEG and PNG files of tests/data/full and tests/data/errors; MIT OR Apache-2.0 (its LICENSE-MIT and
-#   LICENSE-APACHE; its copyright notice is in ATTRIBUTION.md), taken under Apache-2.0. Its GIFs (full/superlong.gif,
-#   errors/invalid_version.gif) are left out: atomos decodes no GIF.
+# - rqrr, https://github.com/WanzenBug/rqrr at a62fda575254a1de532c8eaf5785c3d74f4eeb1a (release 0.11.0), every
+#   picture of tests/data, tests/data/full and tests/data/errors; and at 496e730c15edfc1ea0b594eeebc19d4097b25e3b,
+#   its default branch after the release, the four pictures added there (tests/data/gs1.png, tests/data/gs1_percent.png,
+#   tests/data/full/asymmetric_capstones.png, tests/data/errors/should_detect_grid.png), each unchanged. MIT OR
+#   Apache-2.0 (its LICENSE-MIT and LICENSE-APACHE; its copyright holder is named in ATTRIBUTION.md), taken under
+#   Apache-2.0.
+#   Its seven GIFs are each decoded once to a PNG pixel for pixel, since atomos decodes no GIF: the palette and its
+#   transparent entry kept, by Pillow 11.1.0's Image.open(gif).save(png, format="PNG"), and the GIF and the PNG
+#   decoded by Pillow to the same RGBA pixels. Their rows name the GIF as the upstream path and the PNG's SHA-256;
+#   the GIFs' SHA-256 at a62fda5 are:
+#     7ef98968d05e59bf0d6b93ac282737f39557067e29942a2b5f360d64a1bfb54a  tests/data/github.gif
+#     d2f7f960575831b2d25a0d288fd9079283ac102643954420bb1e89d7cdd0a0e7  tests/data/mirrored.gif
+#     70036c03982de3d69efb376454ff8dc4b8a23440a0a65dd63928ceec63d97405  tests/data/number.gif
+#     9a47be89b1b2581b47c35b28462df462f6f093661ffccd950e02cfbe4937c788  tests/data/rqrr.gif
+#     dfa4296ce7a50615f2033baa2199aadc951ce31d55dd89522e203b82ddf26392  tests/data/rqrr_incomplete.gif
+#     b8d2773090f8ee89ab358e6b73c4396e4d40f42380fdbc5b27e6298e3cd76340  tests/data/full/superlong.gif
+#     a9ec4fdde38cce36eca964886f4cde19df57d9afbc45f537c15fb1e5fead1f40  tests/data/errors/invalid_version.gif
 # - ZXing, https://github.com/zxing/zxing at 5c99cfafcd2969632355731fc1c29e9de383b862, the black-box sets
 #   core/src/test/resources/blackbox/qrcode-2 and qrcode-5 whole, each image with its expected text (the
 #   .metadata.txt files left out); Apache-2.0 (its LICENSE; Copyright the ZXing authors). qrcode-1 (4.9 MB),
-#   qrcode-3, qrcode-4 and qrcode-6 are left out to keep the corpus under 6 MB.
+#   qrcode-3, qrcode-4 and qrcode-6 are left out to keep the corpus near 7 MB.
 #
 # The expected payloads: ZXing's .txt beside each image, byte for byte -- the UTF-8 text its
 # AbstractBlackBoxTestCase compares the text read with; rqrr's, the strings its tests assert, without a final
-# newline. Each is kept as the hexadecimal of its bytes, two lower-case digits a byte on one line, in a .hex
+# newline -- of github.gif, number.gif and rqrr.gif, whose tests (tests/test_load.rs) assert the grid sampled module
+# by module, the payloads src/lib.rs's tests test_github, test_number and test_rqrr assert of those same grids.
+# Each is kept as the hexadecimal of its bytes, two lower-case digits a byte on one line, in a .hex
 # file of the image's name: the files are ASCII as atomos's sources are (CONTRIBUTING section 1), and a
 # carriage return in a text stays a byte. The form of the column:
 # - "hex:<file> ...": every symbol named is read with that payload, and no other payload is read;
-# - "none: <why>": the reference reads no payload from the image, and none is to be read;
+# - "none: <why>": the reference reads no payload from the image, and none is to be read -- of gs1.png and
+#   gs1_percent.png, which rqrr's default branch reads, none while decision 0265 reads FNC1 as an unknown mode;
 # - "unjudged: <why>": the reference asserts no payload; the image is only read without a panic.
-# The condition is the set: ZXing names none per image, rqrr its directory.
+# The condition is the set: ZXing names none per image, rqrr its directory -- and full for the pictures of
+# tests/data itself, which rqrr's tests read whole (tests/test_full.rs, tests/test_load.rs).
 #
 # ZXing's own floors, the images its MultiFormatReader must read at rotation 0/90/180/270 (without and with
 # TRY_HARDER alike; QRCodeBlackBox2TestCase.java and QRCodeBlackBox5TestCase.java at that commit), against
@@ -28,17 +46,29 @@
 # The margin: "corrected" holds the codewords atomos-qr corrects reading the image upright and turned by 90,
 # 180 and 270 degrees, all its symbols together, "-" where it does not read it as expected (a text in a character
 # set the test does not convert included); reading one with more is a thinner margin, and fails as a floor missed
-# does. Measured 2026-12-24 on atomos-build19 by the block threshold with the midpoint as its fallback.
+# does. Measured 2026-12-24 on atomos-build19 by the block threshold with the midpoint as its fallback; the rows of
+# rqrr's GIFs and of its default branch's four pictures record none yet ("- - - -"), to be measured.
 #
 # path	source	commit	upstream path	licence	sha256	condition	expected	expected from	corrected
 rqrr/full/gogh.jpg	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/full/gogh.jpg	MIT OR Apache-2.0	1c7faf8da120e1c41c6c5dacdedeaa132547640d60a7a7089aaf32fe7159aa51	rqrr/full	hex:rqrr/full/gogh-1.hex hex:rqrr/full/gogh-2.hex hex:rqrr/full/gogh-3.hex	rqrr tests/test_full.rs test_full_time, as a set	0 0 2 -
 rqrr/full/multiple.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/full/multiple.png	MIT OR Apache-2.0	2658e7a9a2909151bf0303d66705f53fe78468ebcab27fcd86b39bbdf8cf80e0	rqrr/full	hex:rqrr/full/multiple-1.hex hex:rqrr/full/multiple-2.hex hex:rqrr/full/multiple-3.hex	rqrr tests/test_full.rs test_full_multi	0 0 0 0
 rqrr/full/multiple_rotated.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/full/multiple_rotated.png	MIT OR Apache-2.0	fa8ee64988a54938b96a7729afc09f4753757ccb4e84516cd79b547b270bd5d4	rqrr/full	hex:rqrr/full/multiple-1.hex hex:rqrr/full/multiple-2.hex hex:rqrr/full/multiple-3.hex	rqrr tests/test_full.rs test_full_multi_rotated	0 0 0 0
+rqrr/full/superlong.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/full/superlong.gif	MIT OR Apache-2.0	5b94a3018645762556d6bb88835f3600c277947ca191979b537d88e04a60c8af	rqrr/full	hex:rqrr/full/superlong.hex	rqrr tests/test_full.rs test_full_large_version	- - - -
+rqrr/full/asymmetric_capstones.png	https://github.com/WanzenBug/rqrr	496e730c15edfc1ea0b594eeebc19d4097b25e3b	tests/data/full/asymmetric_capstones.png	MIT OR Apache-2.0	f54349644239021633ed1799c3cb469cc1baa5d5a49096b8a5d570944432eb62	rqrr/full	hex:rqrr/full/asymmetric_capstones.hex	rqrr tests/test_full.rs test_full_asymmetric_capstones at 496e730	- - - -
+rqrr/github.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/github.gif	MIT OR Apache-2.0	1094e564c0072fe432534234be48b0adf043dc07f748f75055f4ec9025408129	rqrr/full	hex:rqrr/github.hex	rqrr src/lib.rs's documentation example; tests/test_load.rs test_small_github, whose grid src/lib.rs test_github reads	- - - -
+rqrr/mirrored.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/mirrored.gif	MIT OR Apache-2.0	1050a60621ae3b78cea9db30ce6e9dd32fe0c2c17dd201bc2613a5abb3aff3f8	rqrr/full	hex:rqrr/rqrr.hex	rqrr tests/test_full.rs test_mirrored	- - - -
+rqrr/number.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/number.gif	MIT OR Apache-2.0	ed993ef654b26a66afd92d22aee98fa1a4e34592dae38962473b5916d377eebd	rqrr/full	hex:rqrr/number.hex	rqrr tests/test_load.rs test_small_number, whose grid src/lib.rs test_number reads	- - - -
+rqrr/rqrr.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/rqrr.gif	MIT OR Apache-2.0	29ec12ea9fa131146eb22f48c0688bc80053c92a6eee718578384d06c8b907b9	rqrr/full	hex:rqrr/rqrr.hex	rqrr tests/test_load.rs test_small_rqrr, whose grid src/lib.rs test_rqrr reads	- - - -
+rqrr/rqrr_incomplete.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/rqrr_incomplete.gif	MIT OR Apache-2.0	ce1fb4fb2d6cc96907f224f9ba1063088bb1085b3b3122bc417252fbb7f245ff	rqrr/full	hex:rqrr/rqrr.hex	rqrr tests/test_load.rs test_out_of_bound_grids	- - - -
+rqrr/gs1.png	https://github.com/WanzenBug/rqrr	496e730c15edfc1ea0b594eeebc19d4097b25e3b	tests/data/gs1.png	MIT OR Apache-2.0	da75b4b7fd662039794e7a3b5a18b912a92dc56181b12b15e2ac00eabbb676ad	rqrr/full	none: one symbol, its data FNC1 in the first position, an unknown mode (decision 0265)	rqrr tests/test_full.rs test_gs1 at 496e730, which reads 010950600013435210ABC123, GS (0x1d), 21SER42	- - - -
+rqrr/gs1_percent.png	https://github.com/WanzenBug/rqrr	496e730c15edfc1ea0b594eeebc19d4097b25e3b	tests/data/gs1_percent.png	MIT OR Apache-2.0	f5bbf195cc6d341694d8d2b3a17370102a9b86d692db0eb3eb7dc1c4fb5042ce	rqrr/full	none: one symbol, its data FNC1 in the first position, an unknown mode (decision 0265)	rqrr tests/test_full.rs test_gs1 at 496e730, which reads 010950600013435210AB%12, GS (0x1d), 21SER42	- - - -
 rqrr/errors/data_ecc.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/errors/data_ecc.png	MIT OR Apache-2.0	d77b4ca0f9db1975bf2063486f1d8c83d8f512e923b6b2943e887803203de73a	rqrr/errors	none: one symbol, its data past correction	rqrr tests/test_errors.rs test_data_ecc: DeQRError::DataEcc	- - - -
 rqrr/errors/format_ecc.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/errors/format_ecc.png	MIT OR Apache-2.0	50377dbd978c4018bc0c038186b4c1291eafd5340a56ef5cf85199f15e73c131	rqrr/errors	none: one symbol, its format information past correction	rqrr tests/test_errors.rs test_format_ecc: DeQRError::FormatEcc	- - - -
 rqrr/errors/io_error.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/errors/io_error.png	MIT OR Apache-2.0	999c90b1cb6d5f3f111db886ee3f63d0f6d46311ce57a5fd4ebfb7b17be98d58	rqrr/errors	unjudged: one symbol, its payload not asserted	rqrr tests/test_errors.rs test_io_error	- - - -
 rqrr/errors/should-not-panic-1.jpg	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/errors/should-not-panic-1.jpg	MIT OR Apache-2.0	6a11fb270aa752917527734fae3d4dd743044fa5d39e23e1ec85f719dee50046	rqrr/errors	unjudged: none asserted, must not panic	rqrr tests/test_errors.rs test_should_not_panic	- - - -
 rqrr/errors/should-not-panic-2.jpg	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/errors/should-not-panic-2.jpg	MIT OR Apache-2.0	863ce287f15e17ba990dca6f7ab584ce162c782c399da2a60f7d36bafa3c17e4	rqrr/errors	unjudged: none asserted, must not panic	rqrr tests/test_errors.rs test_should_not_panic	- - - -
+rqrr/errors/invalid_version.png	https://github.com/WanzenBug/rqrr	a62fda575254a1de532c8eaf5785c3d74f4eeb1a	tests/data/errors/invalid_version.gif	MIT OR Apache-2.0	882eabb0f36687dab197d624a578bee59b55fed048a06caa280db244621e61be	rqrr/errors	none: no symbol found, its version invalid	rqrr tests/test_errors.rs test_invalid_version: no grid	- - - -
+rqrr/errors/should_detect_grid.png	https://github.com/WanzenBug/rqrr	496e730c15edfc1ea0b594eeebc19d4097b25e3b	tests/data/errors/should_detect_grid.png	MIT OR Apache-2.0	24bb2a918fb5ab75b4f294aabb2e8f39cf345e8ad0021c4e34bbaf40e0416269	rqrr/errors	unjudged: a symbol found, its payload not asserted	rqrr tests/test_errors.rs test_should_detect_grid at 496e730: a grid found	- - - -
 zxing/qrcode-2/1.png	https://github.com/zxing/zxing	5c99cfafcd2969632355731fc1c29e9de383b862	core/src/test/resources/blackbox/qrcode-2/1.png	Apache-2.0	68e418d6cb318eb10a6554470af1fa3bb09ee08a58983b6862adef060a899809	zxing/qrcode-2	hex:zxing/qrcode-2/1.hex	ZXing qrcode-2/1.txt	0 0 0 0
 zxing/qrcode-2/2.png	https://github.com/zxing/zxing	5c99cfafcd2969632355731fc1c29e9de383b862	core/src/test/resources/blackbox/qrcode-2/2.png	Apache-2.0	9a3538ab4614db98c65c58bfcc9527630a6f7e1e126a0fd8652bd8d766cbbf23	zxing/qrcode-2	hex:zxing/qrcode-2/2.hex	ZXing qrcode-2/2.txt	0 0 0 0
 zxing/qrcode-2/4.png	https://github.com/zxing/zxing	5c99cfafcd2969632355731fc1c29e9de383b862	core/src/test/resources/blackbox/qrcode-2/4.png	Apache-2.0	72579281a3e1df1a61b2bba8aa2241c3c4dab82c72b55b2c56f864685dc174d7	zxing/qrcode-2	hex:zxing/qrcode-2/4.hex	ZXing qrcode-2/4.txt	0 0 0 0

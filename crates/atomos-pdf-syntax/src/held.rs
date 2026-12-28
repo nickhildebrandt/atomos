@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Lists and tallies whose memory is reserved from the document's budget
 //! before it grows (REQ-PDF-5). The cross-reference data, the repair's
 //! scan, the revisions and the page index grow with the file a person

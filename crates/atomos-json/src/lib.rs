@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/lib.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/lib.rs`; changed for atomos, without features and
+//! with `json_value` its own.
+//!
 //! atomos's one JSON: text read into Rust values and written from them
 //! through serde's `Deserialize` and `Serialize`, the one interface of
 //! serialisation the workspace shares (decision 0007). It is `serde_json`
-//! 1.0.157 adopted (roadmap M3.104) -- its reader, its writer, its untyped
+//! adopted (roadmap M3.104) -- its reader, its writer, its untyped
 //! [`Value`] and the [`json!`] macro -- with what no member calls taken out,
 //! every float read back to exactly the one written, and no `unsafe`. Beside
 //! it, [`canonical`] writes and reads RFC 8785's canonical form, the one

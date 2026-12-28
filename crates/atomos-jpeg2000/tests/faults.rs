@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own.
 
+//! atomos's own.
+//!
 //! Small fixtures damaged in every place: cut after each byte, and each
 //! byte in turn set to 0x00, to 0xFF and to itself with one bit flipped.
 //! Every damaged stream is read and decoded on a budget; none may panic,

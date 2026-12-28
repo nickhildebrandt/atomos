@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From rar-reader 0.1.0, adopted and changed for atomos as decision 0339
-// records, which ported libarchive's archive_read_support_format_rar.c (libarchive 3.8.11):
-// archive_read_format_rar_read_header, read_header, read_exttime and read_symlink_stored.
+// The notice of the upstream code this file follows, as its source
+// carries it:
 //
 // Copyright (c) 2003-2007 Tim Kientzle
 // Copyright (c) 2011 Andres Mejia
@@ -29,6 +28,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+//! Follows `rar-reader`: `src/rar4/header.rs`; `libarchive`:
+//! `libarchive/archive_read_support_format_rar.c`; each header read whole and
+//! held to its CRC and the crate's bounds.
+//!
 //! RAR 1.5 to 4.x block headers: the marker, the main header, file
 //! headers and the blocks passed over -- comments, authenticity, recovery,
 //! the end -- each held to its CRC.

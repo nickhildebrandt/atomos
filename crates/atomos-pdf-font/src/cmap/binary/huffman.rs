@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-cmap's `bcmap/huffman.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the checked sums of a table's counts are atomos's own.
 
+//! Follows `hayro-cmap`: `hayro-cmap/src/bcmap/huffman.rs`; the checked index
+//! into a table is atomos's own.
+//!
 //! The two canonical Huffman tables of the binary `CMap` form: one for the
 //! gaps between the codes of consecutive entries, one for the lengths of
 //! ranges. A table is given by how many codes there are of each length,

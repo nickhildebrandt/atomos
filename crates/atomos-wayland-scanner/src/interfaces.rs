@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-scanner 0.31.11 (`src/interfaces.rs`) by Elinor Berger and
-// the wayland-rs contributors, under the MIT licence, whose notice is in
-// this crate's ATTRIBUTION.md; restructured for atomos.
 
+//! Follows `wayland-scanner`: `src/interfaces.rs`; restructured for atomos.
+//!
 //! Each interface's table: what `wayland-backend` reads and checks every
 //! message by -- its name, its version, and for each request and event its
 //! signature, the version it came in, whether it destroys the object, the

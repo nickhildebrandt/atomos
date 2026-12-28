@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::run_length` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the decode into the budgeted output, run by run, and
-// the reading of a truncated run are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/run_length.rs`; the decode
+//! into the budgeted output, run by run, and the reading of a truncated run are
+//! atomos's own.
+//!
 //! `RunLengthDecode` (ISO 32000-2 section 7.4.5).
 //!
 //! The data is a sequence of runs, each starting with a length byte: a

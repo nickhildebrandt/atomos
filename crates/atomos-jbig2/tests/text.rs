@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/text.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the grouping by partition and the streams written by
-// hand are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/text.rs`; the grouping by
+//! partition and the streams written by hand are atomos's own.
+//!
 //! Text regions (T.88 section 6.4): every reference corner, transposed
 //! and not, refinement of the placed symbols, placements at the edges of
 //! what the integers allow, and the refusals of the symbols a region

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `quinn-proto`: `src/cid_generator.rs`; its test written for the one
+//! generator, with atomos's own of the IDs it refuses.
+//!
 //! The connection IDs an endpoint issues: its own taken for its own, every
 //! other refused.
 
