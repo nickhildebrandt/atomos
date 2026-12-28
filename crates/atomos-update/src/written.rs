@@ -10,9 +10,10 @@
 //!    hands a push to the free slot's alone; the writer holds it to that
 //!    again, so that one started for the slot the machine runs from writes
 //!    nothing.
-//! 1. **The manifest**, read whole, held to an administrator's signature, to
-//!    this project and machine, to its day, and to the system and the
-//!    version that run ([`newest`]) -- the version that runs as its signed
+//! 1. **The manifest**, taken whole, its signatures split off and held to an
+//!    administrator's key over its raw bytes before any line of it is read,
+//!    then held to this project and machine, to its day, and to the system
+//!    and the version that run ([`newest`]) -- the version that runs as its signed
 //!    image says it, in the running root's `os-release`
 //!    ([`crate::release::Stated`]); where it is refused, the minimum alone -- the
 //!    version that runs not on trial,
@@ -78,7 +79,7 @@ use crate::machine::{self, Machine, SlotName};
 use crate::manifest::{self, LARGEST, Manifest, Part};
 use crate::settled::{Device, Settling, read_back};
 use crate::source::{Request, Source, bounded};
-use crate::verifier::Ed25519;
+use crate::verifier::{Ed25519, Verifier, Vouched};
 
 /// When a pass of the writer's judges what it is offered: the day a
 /// manifest's and its signer's days are held to, and the clocks the
@@ -425,6 +426,30 @@ fn braked_newer(
     })
 }
 
+/// The manifest `handed` holds, opened in the order of decision 0067
+/// (REQ-SIGN-215): its signatures held apart from its lines by their mark
+/// alone, checked by `verifier` over the lines' raw bytes on `today`, and
+/// only then the lines `read` -- [`manifest::read`], which takes nothing a
+/// verifier did not vouch for -- so that a manifest no administrator of the
+/// image signed reaches no reader of its lines. The one way a manifest
+/// handed to a machine is opened, by the writer and by whatever stands in
+/// for it.
+///
+/// # Errors
+///
+/// [`Error::Manifest`] for signatures that do not read or lines that do
+/// not, [`Error::Refused`] for signatures that do not hold.
+pub fn verified_then_read<'a, T>(
+    handed: &'a [u8],
+    verifier: &'a impl Verifier,
+    today: Day,
+    read: impl FnOnce(&Vouched<'a>) -> Result<T, manifest::Error>,
+) -> Result<T, Error> {
+    let apart = manifest::separated(handed)?;
+    let vouched = verifier.signer(&apart, today)?;
+    Ok(read(&vouched)?)
+}
+
 /// What the newest version offered is to the machine `machine`, asked of
 /// `source` and judged as `pass` says.
 ///
@@ -460,8 +485,8 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
         asked: Request::Manifest.file(),
         source,
     })?;
-    let signed = manifest::read(&handed)?;
     let verifier = Ed25519 { administrators };
+    let offered = verified_then_read(&handed, &verifier, today, manifest::read)?;
     // What the hardware's unit recorded last: none where it could not read
     // the machine, which then is held to nothing it has, and said why.
     let hardware = machine.hardware();
@@ -471,7 +496,7 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
         floor,
         hardware: hardware.as_ref().ok(),
     };
-    match judged(&signed, &verifier, (&settings, judging), today)? {
+    match judged(&offered, (&settings, judging), today)? {
         Verdict::Running => Ok(Newest::Running { version: running }),
         Verdict::Newer {
             manifest,
@@ -988,4 +1013,253 @@ pub fn starts_its_system(uki: &[u8], manifest: &Manifest) -> Result<(), Error> {
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use atomos_vault::administrator::{Administrator, Day, PrivateKey, Schemed, Signature};
+
+    use super::{Error, verified_then_read};
+    use crate::judged::Refusal;
+    use crate::manifest::{self, Declared, Held, LARGEST_SIGNATURES, Manifest, NAMESPACE, Signed};
+    use crate::verifier::{Ed25519, Vouched};
+
+    /// The reader's stand-in: it counts each call, then reads as the
+    /// manifest's reader does.
+    #[derive(Default)]
+    struct Counted {
+        /// How often it was called.
+        calls: Cell<usize>,
+    }
+
+    impl Counted {
+        fn read<'a>(&self, vouched: &Vouched<'a>) -> Result<Signed<'a>, manifest::Error> {
+            self.calls.set(self.calls.get() + 1);
+            manifest::read(vouched)
+        }
+    }
+
+    fn administrator(key: &PrivateKey) -> Administrator {
+        Administrator {
+            name: "nick".to_owned(),
+            key: key.public().expect("public"),
+            created: "2026-12-01".parse().expect("a day"),
+            expires: "2027-12-01".parse().expect("a day"),
+        }
+    }
+
+    /// A manifest the image's administrator, `key`'s, declares.
+    fn manifest(key: &PrivateKey) -> Manifest {
+        let held = Held {
+            bytes: 4096,
+            sha256: [7; 32],
+        };
+        Manifest {
+            project: "office".to_owned(),
+            machine: "gw".to_owned(),
+            version: "20261213T1200Z".to_owned(),
+            requires: None,
+            root_hash: [9; 32],
+            system: held,
+            verity: held,
+            uki: held,
+            requirements: atomos_hardware::requirements::Requirements::default(),
+            expires: "2027-01-12".parse().expect("a day"),
+            declared: Declared::administrators(vec![administrator(key)]),
+        }
+    }
+
+    fn today() -> Day {
+        "2026-12-13".parse().expect("a day")
+    }
+
+    /// What the writer comes to with `handed`, the image listing
+    /// `administrators`, on `today`: the signer's name, or why not -- and
+    /// how often the reader was called.
+    fn opened(
+        handed: &[u8],
+        administrators: &[Administrator],
+        today: Day,
+    ) -> (Result<String, Error>, usize) {
+        let reader = Counted::default();
+        let verifier = Ed25519 { administrators };
+        let opened = verified_then_read(handed, &verifier, today, |vouched| reader.read(vouched))
+            .map(|signed| signed.signer().name.clone());
+        (opened, reader.calls.get())
+    }
+
+    /// What `opened` came to: the signer's name, or the failure said.
+    fn outcome(opened: &Result<String, Error>) -> String {
+        opened
+            .as_ref()
+            .map_or_else(|error| atomos_error::said(error), Clone::clone)
+    }
+
+    /// `statement` signed by `key` for an update, its signature after it.
+    fn signed_by(statement: &[u8], key: &PrivateKey) -> Vec<u8> {
+        let signature = Signature::made(key, NAMESPACE, statement).expect("signed");
+        [
+            statement,
+            Schemed::Ed25519(signature).to_string().as_bytes(),
+        ]
+        .concat()
+    }
+
+    /// Verifies: REQ-SIGN-215. Technique: partition. Oracle: specification.
+    /// A manifest the image's administrator signed reaches the reader once, and
+    /// what it reads is what was signed.
+    #[test]
+    fn a_manifest_an_administrator_signed_reaches_the_reader_once() {
+        let key = PrivateKey::generate().expect("a key");
+        let administrators = [administrator(&key)];
+        let written = manifest(&key).signed(&key).expect("signed");
+        let reader = Counted::default();
+        let verifier = Ed25519 {
+            administrators: &administrators,
+        };
+        let signed = verified_then_read(written.as_bytes(), &verifier, today(), |vouched| {
+            reader.read(vouched)
+        })
+        .expect("opened");
+        assert_eq!(reader.calls.get(), 1);
+        assert_eq!(signed.manifest(), &manifest(&key));
+        assert_eq!(signed.signer().name, "nick");
+        // Lines that do not read, signed all the same, reach it once too --
+        // after the signature held -- and are refused there.
+        let unread = signed_by(b"atomos-update\nproject Office\n", &key);
+        let (opened, calls) = opened(&unread, &administrators, today());
+        assert_eq!(calls, 1);
+        assert!(
+            matches!(
+                opened,
+                Err(Error::Manifest(manifest::Error::Line { line: 2, .. }))
+            ),
+            "{}",
+            outcome(&opened)
+        );
+    }
+
+    /// Verifies: REQ-SIGN-215. Technique: fault-injection. Oracle: specification.
+    /// A manifest badly signed -- a byte of its lines changed, a key the image
+    /// does not hold, a key past its days, a signature cut short, signatures
+    /// past their bound, none at all -- is refused, and the reader is never
+    /// called.
+    #[test]
+    fn a_badly_signed_manifest_never_reaches_the_reader() {
+        let key = PrivateKey::generate().expect("a key");
+        let stranger = PrivateKey::generate().expect("a key");
+        let administrators = [administrator(&key)];
+        let written = manifest(&key).signed(&key).expect("signed");
+        let statement = manifest(&key).statement();
+        let signature = &written[statement.len()..];
+        let refused = |handed: &[u8], today: Day| {
+            let (opened, calls) = opened(handed, &administrators, today);
+            assert_eq!(calls, 0, "{}", outcome(&opened));
+            opened.expect_err("refused")
+        };
+        // One byte of the lines changed.
+        let changed = written.replacen("machine gw", "machine gx", 1);
+        assert!(matches!(
+            refused(changed.as_bytes(), today()),
+            Error::Refused(Refusal::Tampered(_))
+        ));
+        // Signed by a key the image does not hold, over the very lines.
+        let strangers = manifest(&key).signed(&stranger).expect("signed");
+        assert!(matches!(
+            refused(strangers.as_bytes(), today()),
+            Error::Refused(Refusal::Signer(_))
+        ));
+        // By the administrator's key, on a day after it expired.
+        assert!(matches!(
+            refused(written.as_bytes(), "2027-12-02".parse().expect("a day")),
+            Error::Refused(Refusal::Signer(_))
+        ));
+        // A signature cut short: its armour ends nowhere, or within.
+        let cut = &written[..written.len() - 10];
+        assert!(matches!(
+            refused(cut.as_bytes(), today()),
+            Error::Manifest(manifest::Error::Line { .. })
+        ));
+        let mut armour: Vec<&str> = signature.lines().collect();
+        armour.remove(2);
+        let shortened = format!("{statement}{}\n", armour.join("\n"));
+        assert!(matches!(
+            refused(shortened.as_bytes(), today()),
+            Error::Manifest(manifest::Error::Signature(_))
+        ));
+        // Signatures past their bound, the administrator's first among them.
+        let many = signature.repeat(LARGEST_SIGNATURES / signature.len() + 1);
+        let long = format!("{statement}{many}");
+        assert!(matches!(
+            refused(long.as_bytes(), today()),
+            Error::Manifest(manifest::Error::Long { .. })
+        ));
+        // None at all.
+        assert!(matches!(
+            refused(statement.as_bytes(), today()),
+            Error::Manifest(manifest::Error::Unsigned)
+        ));
+        // Lines that are no manifest, signed by nobody the image lists.
+        let nonsense = signed_by(b"\xffnot a manifest\n", &stranger);
+        assert!(matches!(
+            refused(&nonsense, today()),
+            Error::Refused(Refusal::Signer(_))
+        ));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-SIGN-215. Technique: property. Oracle: specification.
+        /// Whatever the lines, and whatever follows them that no administrator
+        /// of the image signed over them -- a stranger's signature, the
+        /// administrator's over other lines, or any bytes after a signature's
+        /// mark -- the reader is never called.
+        #[test]
+        fn lines_no_administrator_signed_never_reach_the_reader(
+            body: Vec<u8>,
+            other: Vec<u8>,
+            tail: Vec<u8>,
+        ) {
+            let key = PrivateKey::generate().expect("a key");
+            let stranger = PrivateKey::generate().expect("a key");
+            let administrators = [administrator(&key)];
+            let theirs = |signed: &[u8]| {
+                Schemed::Ed25519(Signature::made(&key, NAMESPACE, signed).expect("signed"))
+                    .to_string()
+            };
+            // Lines, each ended, none of them a signature's: the signature
+            // after them begins a line, and is what the verifier is given.
+            let lines = [body.as_slice(), b"\n"].concat();
+            proptest::prop_assume!(
+                !lines.starts_with(b"signature ")
+                    && !lines.windows(11).any(|window| window == b"\nsignature ")
+            );
+            proptest::prop_assume!(lines != other);
+            // A stranger's signature over the very lines, and the
+            // administrator's over other lines: each held by the verifier,
+            // and refused there.
+            let (strangers, calls) = opened(&signed_by(&lines, &stranger), &administrators, today());
+            proptest::prop_assert_eq!(calls, 0, "{}", outcome(&strangers));
+            proptest::prop_assert!(
+                matches!(strangers, Err(Error::Refused(Refusal::Signer(_)))),
+                "{}",
+                outcome(&strangers)
+            );
+            let over_other = [lines.as_slice(), theirs(&other).as_bytes()].concat();
+            let (tampered, calls) = opened(&over_other, &administrators, today());
+            proptest::prop_assert_eq!(calls, 0, "{}", outcome(&tampered));
+            proptest::prop_assert!(
+                matches!(tampered, Err(Error::Refused(Refusal::Tampered(_)))),
+                "{}",
+                outcome(&tampered)
+            );
+            // Any bytes after a signature's mark: refused however they are.
+            let marked = [lines.as_slice(), b"signature ed25519\n", &tail].concat();
+            let (opened, calls) = opened(&marked, &administrators, today());
+            proptest::prop_assert_eq!(calls, 0, "{}", outcome(&opened));
+        }
+    }
 }

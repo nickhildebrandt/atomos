@@ -41,12 +41,12 @@ use atomos_brake::approval::{self, Approval, Named, Refusal, Statement};
 use atomos_brake::decision::Decided;
 use atomos_output::{Output, Summary};
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
-use atomos_update::manifest::{Declared, Signed};
-use atomos_update::verifier::Verifier as _;
-use atomos_vault::administrator::{Day, PrivateKey, PublicKey};
+use atomos_update::manifest::Declared;
+use atomos_vault::administrator::{Administrator, Day, PrivateKey, PublicKey};
 
 use crate::brake::{self, Forecast};
 use crate::command_line::arguments::ApproveArguments;
+use crate::publish::kept;
 use crate::publish::store::{self, BEFORE, MANIFEST, PLANNED};
 use crate::{reading, vault};
 
@@ -92,10 +92,8 @@ struct Target {
     directory: PathBuf,
     /// Whether it is held back.
     planned: bool,
-    /// Its manifest's bytes, as kept.
-    bytes: Vec<u8>,
-    /// What they say.
-    signed: Signed,
+    /// Its publication, as kept: held to the owners, then read.
+    kept: kept::Publication,
     /// What the version the machine runs declares.
     before: Declared,
 }
@@ -187,7 +185,7 @@ pub(crate) fn approved(
         .map(|recovery| (recovery.key, recovery.scope));
     let targets = targets(project, &name, arguments)?;
     let now = brake::now();
-    let forecasts = forecasts(project, &administrators, &targets, &now)?;
+    let forecasts = forecasts(project, &targets, &now)?;
     let statements: Vec<Statement> = forecasts
         .iter()
         .map(|forecast| Statement {
@@ -278,37 +276,27 @@ pub(crate) fn approved(
 }
 
 /// Each of `targets` counted as its machine counts it, against the
-/// project's record of it as of `now`, its signer one of `administrators`.
+/// project's record of it as of `now`, by the owner who signed it.
 ///
 /// # Errors
 ///
-/// A publication signed by none of them, or a record that does not read.
+/// A record that does not read.
 fn forecasts(
     project: &Path,
-    administrators: &[atomos_vault::administrator::Administrator],
     targets: &[Target],
     now: &atomos_brake::clock::Reading,
 ) -> Result<Vec<Forecast>, Error> {
-    let verifier = atomos_update::verifier::Ed25519 { administrators };
     let mut forecasts = Vec::with_capacity(targets.len());
     for target in targets {
-        let signer = verifier
-            .authenticated(
-                target.signed.manifest.statement().as_bytes(),
-                &target.signed.signatures,
-            )
-            .with_context(|| {
-                format!(
-                    "the publication to {} is signed by no administrator {} admits",
-                    target.machine,
-                    project.display()
-                )
-            })?;
         let ledger = brake::record(project, &target.machine)?;
         forecasts.push(brake::forecast(
             &ledger,
-            (Some(&target.before), &target.signed.manifest, &target.bytes),
-            &signer.name,
+            (
+                Some(&target.before),
+                &target.kept.manifest,
+                &target.kept.bytes,
+            ),
+            &target.kept.signer,
             now,
         ));
     }
@@ -415,14 +403,16 @@ fn completed(
 /// The publications `arguments` names, of the project `name` whose file is
 /// `project`, as the versions kept of each machine hold them, each with
 /// what the machine runs: the statements first, then the machines, each
-/// machine once.
+/// machine once. Each publication, and what it is counted against, is held
+/// to the project's owners by every key its file names for them
+/// ([`crate::admin::signers`]) before a line of it is read (REQ-SIGN-215).
 ///
 /// # Errors
 ///
 /// Nothing named, a statement that is none, or that no publication kept
-/// is; a machine with nothing to approve; a publication of another project
-/// or machine; `--against` or `--keys` for more than one; or one with
-/// nothing to count against.
+/// is; a machine with nothing to approve; a publication no owner signed,
+/// or of another project or machine; `--against` or `--keys` for more than
+/// one; or one with nothing to count against.
 fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<Vec<Target>, Error> {
     anyhow::ensure!(
         !(arguments.statements.is_empty() && arguments.machines.is_empty()),
@@ -477,32 +467,33 @@ fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<V
          its own",
         found.len()
     );
+    let signers = crate::admin::signers(project)?;
     let mut targets = Vec::with_capacity(found.len());
     for (machine, file) in found {
         let directory = store(&machine)?;
-        let (bytes, signed) = brake::manifest_in(&directory, file)?.with_context(|| {
+        let kept = kept::manifest_in(&directory, file, &signers)?.with_context(|| {
             format!(
                 "{machine} has no publication kept in {} to approve",
                 directory.display()
             )
         })?;
+        let manifest = &kept.manifest;
         anyhow::ensure!(
-            (
-                signed.manifest.project.as_str(),
-                signed.manifest.machine.as_str()
-            ) == (name, machine.as_str()),
+            (manifest.project.as_str(), manifest.machine.as_str()) == (name, machine.as_str()),
             "{} is of {} of {}, and is approved only as {machine} of {name}",
             directory.join(file).display(),
-            signed.manifest.machine,
-            signed.manifest.project
+            manifest.machine,
+            manifest.project
         );
-        let before = counted_against((&machine, &directory, file), arguments.against.as_deref())?;
+        let before = counted_against(
+            (&machine, &directory, file),
+            (arguments.against.as_deref(), &signers),
+        )?;
         targets.push(Target {
             machine,
             directory,
             planned: file == PLANNED,
-            bytes,
-            signed,
+            kept,
             before,
         });
     }
@@ -512,25 +503,23 @@ fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<V
 /// What the publication kept as `file` in `directory`, of `machine`, is
 /// counted against: the manifest `against` names, or else the one published
 /// before it -- the one in place where it is held back, the one kept
-/// before where it is in place.
+/// before where it is in place -- each held to `signers` before it is read.
 ///
 /// # Errors
 ///
-/// `against` unread, or nothing published before.
+/// `against` unread, unsigned by any of `signers` or not a manifest, or
+/// nothing published before.
 fn counted_against(
     (machine, directory, file): (&str, &Path, &str),
-    against: Option<&Path>,
+    (against, signers): (Option<&Path>, &[Administrator]),
 ) -> Result<Declared, Error> {
     if let Some(against) = against {
         let bytes =
             std::fs::read(against).with_context(|| format!("reading {}", against.display()))?;
-        return Ok(atomos_update::manifest::read(&bytes)
-            .with_context(|| format!("{} does not read", against.display()))?
-            .manifest
-            .declared);
+        return Ok(kept::opened(against, bytes, signers)?.manifest.declared);
     }
     let before = if file == PLANNED { MANIFEST } else { BEFORE };
-    Ok(brake::manifest_in(directory, before)?
+    Ok(kept::manifest_in(directory, before, signers)?
         .with_context(|| {
             format!(
                 "nothing was published to {machine} before this publication kept in {}, and its \
@@ -539,7 +528,6 @@ fn counted_against(
                 directory.display()
             )
         })?
-        .1
         .manifest
         .declared)
 }
@@ -651,7 +639,7 @@ fn proposed(
         summary.section(format!(
             "{}, {} {}",
             target.machine,
-            target.signed.manifest.version,
+            target.kept.manifest.version,
             if target.planned {
                 "held back"
             } else {

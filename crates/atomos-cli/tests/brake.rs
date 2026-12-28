@@ -431,22 +431,31 @@ fn three_granted(label: &str) -> (Workspace, String, [u8; 32]) {
     (at, name, statement)
 }
 
+/// The manifest at `file`, as ada of the project in `at` signed it: held
+/// to her key, then read, as atomos reads one (REQ-SIGN-215).
+fn signed_by_ada(at: &Path, file: &Path) -> Manifest {
+    let bytes = std::fs::read(file).expect("the manifest");
+    let ada = opened(&common::administrator_key(at));
+    let administrators = [administrator("ada", ada.public().expect("public"))];
+    let verifier = atomos_update::verifier::Ed25519 {
+        administrators: &administrators,
+    };
+    let apart = atomos_update::manifest::separated(&bytes).expect("held apart");
+    let vouched =
+        atomos_update::verifier::Verifier::authenticated(&verifier, &apart).expect("ada's");
+    atomos_update::manifest::read(&vouched)
+        .expect("it reads")
+        .manifest()
+        .clone()
+}
+
 /// The release of `name` under `at`'s `published`, of `statement`,
 /// recorded in the project's record as a machine blocks it: three grants
 /// to a project of one want the recovery key.
 fn recorded_blocked(at: &Path, name: &str, statement: [u8; 32]) {
-    let to = at.join("atomos.project.keys");
-    let manifest = atomos_update::manifest::read(
-        &std::fs::read(to.join(name).join("published").join("manifest")).expect("the manifest"),
-    )
-    .expect("it reads")
-    .manifest;
-    let before = atomos_update::manifest::read(
-        &std::fs::read(to.join(name).join("published").join("manifest.before"))
-            .expect("the manifest"),
-    )
-    .expect("it reads")
-    .manifest;
+    let kept = at.join("atomos.project.keys").join(name).join("published");
+    let manifest = signed_by_ada(at, &kept.join("manifest"));
+    let before = signed_by_ada(at, &kept.join("manifest.before"));
     let mut ledger = atomos_brake::ledger::Ledger::default();
     let acts = atomos_update::braked::acts(
         &before.declared,
@@ -505,6 +514,43 @@ fn what_is_blocked_is_said_first_by_every_run() {
         shown.contains(&format!("ALERT: {}", &alert[name.len() + 2..])),
         "{shown}"
     );
+}
+
+/// Verifies: REQ-SIGN-219. Technique: scenario. Oracle: specification.
+/// A publication the project keeps is held to its owners by every key the
+/// project's file names for them before a line of it is read: one an owner
+/// signed before renewing their key is read, and shown, after.
+#[test]
+fn a_publication_kept_is_read_by_the_key_that_signed_it_after_a_renewal() {
+    let (at, name) = project_of_ada("renewed");
+    let ada = common::administrator_key(&at);
+    let key = opened(&ada);
+    let to = at.join("atomos.project.keys");
+    let statement = published(
+        (&to, &name),
+        ("manifest", "20261216T0100Z"),
+        Declared::administrators(vec![administrator("ada", key.public().expect("public"))]),
+        &key,
+    );
+    let line = format!(
+        "{name}: 20261216T0100Z published, {}",
+        hex::encode(statement)
+    );
+    let (ok, shown) = run(&at, &["brake", "show"], &[]);
+    assert!(ok && shown.contains(&line), "{shown}");
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
+    // The key it was signed with is now the one the file keeps under
+    // `renewed`.
+    assert!(ok && said.contains("Key renewed"), "{said}");
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let old = key.public().expect("public").to_string();
+    let old = old.split(' ').nth(1).expect("its key");
+    assert!(
+        project.contains(&format!("    renewed:\n      - key: ssh-ed25519 {old}")),
+        "{project}"
+    );
+    let (ok, shown) = run(&at, &["brake", "show"], &[]);
+    assert!(ok && shown.contains(&line), "{shown}");
 }
 
 #[test]
@@ -723,7 +769,41 @@ fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
         &[PHRASE],
     );
     assert!(
-        !ok && said.contains("is signed by no administrator"),
+        !ok && said.contains("is signed by no owner of the project"),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-SIGN-219. Technique: fault-injection. Oracle: specification.
+/// What `--against` names is held to the project's owners before a line of it
+/// is read, as the publication is: one signed by a key the project does not
+/// admit is refused by the check that refused.
+#[test]
+fn what_against_names_is_held_to_the_owners_before_a_line_of_it_is_read() {
+    let (at, name, _) = three_granted("against");
+    let ada = common::administrator_key(&at);
+    let foreign = PrivateKey::generate().expect("a key");
+    let elsewhere = at.join("elsewhere");
+    published(
+        (&elsewhere, &name),
+        ("manifest", "20261216T0200Z"),
+        Declared::administrators(vec![administrator(
+            "eve",
+            foreign.public().expect("public"),
+        )]),
+        &foreign,
+    );
+    let against = elsewhere.join(&name).join("published").join("manifest");
+    let against = against.display().to_string();
+    let (ok, said) = approving(&at, &ada, &["--machine", &name, "--against", &against]);
+    assert!(
+        !ok && said.contains(&format!(
+            "{against} is signed by no owner of the project by any key its file names for them"
+        )),
+        "{said}"
+    );
+    assert!(
+        said.contains("which no administrator of the project holds"),
         "{said}"
     );
 }

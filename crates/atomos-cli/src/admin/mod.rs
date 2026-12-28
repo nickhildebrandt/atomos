@@ -73,6 +73,22 @@ pub(crate) fn owners(project: &Path) -> Result<Vec<Administrator>, Error> {
     ))
 }
 
+/// The owners of the project whose file is `project` by every key its file
+/// names for them (`atomos_config::schema::administrators::signers`): whose
+/// signature a publication the project keeps is held to before a line of it
+/// is read (REQ-SIGN-219).
+///
+/// # Errors
+///
+/// As [`read`].
+pub(crate) fn signers(project: &Path) -> Result<Vec<Administrator>, Error> {
+    let read = read(project)?;
+    Ok(atomos_config::schema::administrators::signers(
+        &project.display().to_string(),
+        &read.administrators,
+    ))
+}
+
 /// The administrator key `asking` opens, held to `administrators`: the key,
 /// and the administrator holding it, whose key signs on `today`.
 ///

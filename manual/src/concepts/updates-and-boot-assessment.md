@@ -63,7 +63,17 @@ connection on. The writer has no network and writes only the free slot.
 Before a byte is written, the manifest has to hold:
 
 - It is signed by one of the project's administrators, for this project
-  and this machine.
+  and this machine. The signature follows the manifest's lines, from the
+  first line that begins with the word `signature` and a space, and is
+  read only up to 4 KiB. The writer checks it over the bytes of the lines
+  before it reads a single one of them: a manifest nobody your machine
+  trusts signed is refused without being read, so a flaw in reading one
+  cannot be reached by a stranger. `atomos publish`, `atomos approve` and
+  `atomos brake show` read the manifests your project keeps the same way:
+  each is checked against your project's owners first, by every key they
+  held, a key renewed since included. One signed by an owner you removed
+  since is said as an alert, and `atomos publish` signs the version anew
+  rather than pushing it again.
 - Its version is newer than the running one, so an attacker cannot send an
   older version with a known flaw.
 - Its version, and what it declares of the administrators, the recovery
