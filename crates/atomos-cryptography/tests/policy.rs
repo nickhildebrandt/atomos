@@ -101,6 +101,8 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             Purpose::LinkKeyAgreement,
             Purpose::QuicPacketProtection,
             Purpose::ProtocolChecksum,
+            Purpose::VerifiedSignatures,
+            Purpose::OneTimePasswords,
         ]
     );
     // What a planned row's code does today is said too, and is not the

@@ -3,6 +3,7 @@
 //! The server half driven by the client half and by requests of a test's
 //! own, against the reference store and authority.
 
+use atomos_cryptography::jose::Signer as _;
 use atomos_cryptography::mac;
 use jiff::{SignedDuration, Timestamp};
 
@@ -13,7 +14,7 @@ use crate::harness::Software;
 use crate::harness::{Memory, Open};
 use crate::http::{Method, Pause, Request, Response};
 use crate::json;
-use crate::jws::{Signer as _, sign};
+use crate::jws::sign;
 use crate::nonce::Nonce;
 use crate::problem::{Kind, Problem};
 use crate::renewal::{CertificateIdentifier, RenewalInformation, Window};
