@@ -6,7 +6,7 @@
 use std::time::Instant;
 
 use atomos_error::said;
-use atomos_journal::message::time::HYPERVISOR_CLOCK_UNREAD;
+use atomos_journal::message::time::{HYPERVISOR_CLOCK_AWAITED, HYPERVISOR_CLOCK_UNREAD};
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::configuration::{SourceConfiguration, SourceId};
 use atomos_ntp::packet::NtpLeapIndicator;
@@ -30,7 +30,7 @@ impl Synchroniser {
     /// it woke the round: its source made at its first reading, its absence
     /// said once the kernel says it holds none, its wait once as it
     /// begins, each other reason once.
-    pub(super) fn hypervisor(&mut self, clock: &mut dyn Reads, journal: &mut dyn Write) {
+    pub(super) fn hypervisor(&mut self, clock: &mut dyn Reads, journal: &mut dyn Journal) {
         let guest_id = self.guest_id();
         let Some(guest) = self.guest.as_mut() else {
             return;
@@ -72,9 +72,9 @@ impl Synchroniser {
             Err(error @ Unread::Unnamed) => {
                 let reason = said(&error);
                 if guest.reason.as_deref() != Some(reason.as_str()) {
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Info,
+                        &HYPERVISOR_CLOCK_AWAITED,
                         format_args!("the hypervisor's clock is awaited: {reason}"),
                     );
                 }
@@ -139,7 +139,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use atomos_journal::message::time::HYPERVISOR_CLOCK_UNREAD;
+    use atomos_journal::message::time::{HYPERVISOR_CLOCK_AWAITED, HYPERVISOR_CLOCK_UNREAD};
     use atomos_journal::{Priority, Recording};
     use atomos_ntp::packet::NtpLeapIndicator;
     use atomos_ntp::time::NtpDuration;
@@ -158,6 +158,17 @@ mod tests {
         debian_suffixes, due, responder, said, steering, synchroniser,
     };
     use crate::synchronise::timestamp;
+
+    /// The texts of the hypervisor's clock's awaited entries in `journal`,
+    /// each said at [`Priority::Info`].
+    fn awaited(journal: &Recording) -> Vec<&str> {
+        journal
+            .of(&HYPERVISOR_CLOCK_AWAITED)
+            .into_iter()
+            .inspect(|entry| assert_eq!(entry.priority, Priority::Info, "{entry:?}"))
+            .map(|entry| entry.text.as_str())
+            .collect()
+    }
 
     /// Verifies: REQ-TIME-38. Technique: partition. Oracle: specification.
     #[test]
@@ -434,7 +445,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let (responder, address) = responder();
         let mut synchroniser = synchroniser(&["localhost"], true, directory.path());
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let mut hypervisor = Prepared(VecDeque::from([
             Err(Unread::Unnamed),
             Ok(Reading {
@@ -450,13 +461,12 @@ mod tests {
         synchroniser.asking(0, agreed, address, &mut journal);
         synchroniser.hypervisor(&mut hypervisor, &mut journal);
         // Its wait said once as it begins.
-        assert!(
-            said(&journal).contains(
-                "<6>atomos-time: the hypervisor's clock is awaited: the kernel holds it, and udev \
-                 has not named it yet\n"
-            ),
-            "{}",
-            said(&journal)
+        assert_eq!(
+            awaited(&journal),
+            [
+                "the hypervisor's clock is awaited: the kernel holds it, and udev has not named it yet"
+            ],
+            "{journal:?}"
         );
         synchroniser.timers(&mut journal);
         answered(&responder, &opening, &sealing);
@@ -510,7 +520,7 @@ mod tests {
             Err(Unread::Unregistered),
             reading(1),
         ]));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.hypervisor(&mut hypervisor, &mut journal);
         due(&mut synchroniser);
         synchroniser.hypervisor(&mut hypervisor, &mut journal);
@@ -519,16 +529,20 @@ mod tests {
         assert!(next.is_some_and(|next| next <= Instant::now()), "{next:?}");
         synchroniser.hypervisor(&mut hypervisor, &mut journal);
         assert_eq!(synchroniser.guest.as_ref().expect("a guest").next, None);
-        let lines = said(&journal);
+        let unread = journal.of(&HYPERVISOR_CLOCK_UNREAD);
         assert!(
-            lines.contains(
-                "<4>atomos-time: the hypervisor's clock could not be read: the kernel took it away"
-            ),
-            "{lines}"
+            unread
+                .iter()
+                .any(|entry| entry.priority == Priority::Warning
+                    && entry.text
+                        == "the hypervisor's clock could not be read: the kernel took it away"),
+            "{journal:?}"
         );
         assert!(
-            lines.contains("the hypervisor's clock is not there"),
-            "{lines}"
+            unread.iter().any(|entry| entry
+                .text
+                .starts_with("the hypervisor's clock is not there")),
+            "{journal:?}"
         );
         // Back: read, and its absence may be said anew should it go again.
         due(&mut synchroniser);
@@ -557,7 +571,7 @@ mod tests {
         let path = dev.join("ptp_kvm");
         let mut device = Device::at(&path, &clocks);
         let mut synchroniser = synchroniser(&[], true, directory.path());
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.round(&mut device, Duration::ZERO, &mut journal);
         assert!(device.awaited().is_some());
         std::os::unix::fs::symlink("/dev/null", &path).expect("named");
@@ -568,11 +582,12 @@ mod tests {
         synchroniser.round(&mut device, Duration::ZERO, &mut journal);
         assert!(device.awaited().is_none());
         assert!(
-            said(&journal).contains(
-                "the hypervisor's clock could not be read: the kernel refused to read it"
-            ),
-            "{}",
-            said(&journal)
+            journal
+                .of(&HYPERVISOR_CLOCK_UNREAD)
+                .iter()
+                .any(|entry| entry.text
+                    == "the hypervisor's clock could not be read: the kernel refused to read it"),
+            "{journal:?}"
         );
     }
 
@@ -595,11 +610,12 @@ mod tests {
         .expect("written");
         let mut device = Device::at(&dev.join("ptp_kvm"), &clocks);
         let mut synchroniser = synchroniser(&[], true, directory.path());
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.round(&mut device, Duration::ZERO, &mut journal);
-        let awaited = "<6>atomos-time: the hypervisor's clock is awaited: the kernel holds it, and \
-                       udev has not named it yet\n";
-        assert_eq!(said(&journal), awaited);
+        let said_once = [
+            "the hypervisor's clock is awaited: the kernel holds it, and udev has not named it yet",
+        ];
+        assert_eq!(awaited(&journal), said_once, "{journal:?}");
         std::fs::write(dev.join("tty1"), "").expect("made");
         let longest = Timeout::Answer.duration();
         let waited = Instant::now();
@@ -615,7 +631,8 @@ mod tests {
             guest.reason.as_deref(),
             Some("the kernel holds it, and udev has not named it yet")
         );
-        assert_eq!(said(&journal), awaited);
+        assert_eq!(awaited(&journal), said_once, "{journal:?}");
+        assert_eq!(said(&journal), ["hypervisor-clock-awaited"], "{journal:?}");
     }
 
     /// Verifies: REQ-TIME-42, REQ-TIME-199, M5.189, M5.250. Technique: state-transition. Oracle: specification.

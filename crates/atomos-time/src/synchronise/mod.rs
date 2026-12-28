@@ -40,9 +40,9 @@ use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
-    SERVER_CERTIFICATE_PROVISIONAL, TIME_CONFIGURATION_UNREADABLE, TIME_REQUEST_FAILED,
-    TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVICE_NOT_STARTED, TIME_SOCKETS_UNPOLLED,
-    TIME_SYNCHRONISATION_STARTED,
+    SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_CONFIGURATION_UNREADABLE,
+    TIME_REQUEST_FAILED, TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVICE_NOT_STARTED,
+    TIME_SOCKETS_UNPOLLED, TIME_SYNCHRONISATION_STARTED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::ClockAction;
@@ -697,9 +697,10 @@ impl Synchroniser {
                 asked.silent = false;
             } else if asked_before && !asked.silent {
                 asked.silent = true;
-                say(
+                said_of_server(
                     journal,
-                    Priority::Info,
+                    (Priority::Info, &SERVER_SILENT),
+                    &server.name,
                     format_args!(
                         "no answer of {}'s to its last request was taken: it is asked again",
                         server.name
@@ -1130,7 +1131,7 @@ mod tests {
     use atomos_journal::message::Message;
     use atomos_journal::message::time::{
         NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
-        SERVER_CERTIFICATE_PROVISIONAL, TIME_REQUEST_FAILED, TIME_SERVER_LOOP,
+        SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_REQUEST_FAILED, TIME_SERVER_LOOP,
         TIME_SERVER_REFUSED_CLIENT, TIME_SYNCHRONISATION_STARTED,
     };
     use atomos_journal::{Priority, Recording};
@@ -1754,15 +1755,9 @@ mod tests {
                 // Its silence said once, as it began, and not at every
                 // request after.
                 assert_eq!(
-                    said(&journal)
-                        .matches(
-                            "<6>atomos-time: no answer of localhost's to its last request was \
-                             taken: it is asked again\n"
-                        )
-                        .count(),
-                    1,
-                    "{}",
-                    said(&journal)
+                    servers(&journal, &SERVER_SILENT),
+                    ["localhost"],
+                    "{journal:?}"
                 );
                 // And the ninth time, the session is given up.
                 timed_out(&mut synchroniser, 0);
@@ -1816,7 +1811,7 @@ mod tests {
     fn a_session_s_first_request_unanswered_is_said_at_its_second() {
         let directory = tempfile::tempdir().expect("a directory");
         let (responder, address) = responder();
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let mut synchroniser = synchroniser(
             // A server of no known operator beside a known one never
             // reached: its answer is measured and outvoted, and sets nothing.
@@ -1826,9 +1821,14 @@ mod tests {
         );
         let (agreed, opening, sealing) = agreed(8);
         synchroniser.asking(0, agreed, address, &mut journal);
-        let silence = "<6>atomos-time: no answer of localhost's to its last request was taken: \
-                       it is asked again\n";
-        let silences = |journal: &[u8]| said(journal).matches(silence).count();
+        let silence = "no answer of localhost's to its last request was taken: it is asked again";
+        let silences = |journal: &Recording| {
+            journal
+                .of(&SERVER_SILENT)
+                .iter()
+                .filter(|entry| entry.priority == Priority::Info && entry.text == silence)
+                .count()
+        };
         let mut datagram = [0_u8; 2048];
         // The first request goes, and is lost: nothing said yet.
         synchroniser.timers(&mut journal);
@@ -1838,26 +1838,26 @@ mod tests {
         timed_out(&mut synchroniser, 0);
         synchroniser.timers(&mut journal);
         heard(&responder, &mut datagram);
-        assert_eq!(silences(&journal), 1, "{}", said(&journal));
+        assert_eq!(silences(&journal), 1, "{journal:?}");
         // The third goes, the silence lasting: not said again. It is
         // answered.
         timed_out(&mut synchroniser, 0);
         synchroniser.timers(&mut journal);
         answered(&responder, &opening, &sealing);
         synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
-        assert_eq!(silences(&journal), 1, "{}", said(&journal));
+        assert_eq!(silences(&journal), 1, "{journal:?}");
         assert!(synchroniser.status().sources[0].offset.is_some());
         // The fourth goes after an answer: nothing to say. It is lost.
         timed_out(&mut synchroniser, 0);
         synchroniser.timers(&mut journal);
         heard(&responder, &mut datagram);
-        assert_eq!(silences(&journal), 1, "{}", said(&journal));
+        assert_eq!(silences(&journal), 1, "{journal:?}");
         // The fifth: said anew; the sixth, the silence lasting: not again.
         for _ in 0..2 {
             timed_out(&mut synchroniser, 0);
             synchroniser.timers(&mut journal);
             heard(&responder, &mut datagram);
-            assert_eq!(silences(&journal), 2, "{}", said(&journal));
+            assert_eq!(silences(&journal), 2, "{journal:?}");
         }
     }
 

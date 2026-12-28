@@ -541,7 +541,8 @@ mod tests {
 
     use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
     use atomos_journal::message::keyring::{
-        KEYRING_EARLY_PASSPHRASE_REFUSED, KEYRING_EARLY_REFUSED, KEYRING_PASSPHRASE_REFUSED,
+        KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_PASSPHRASE_REFUSED, KEYRING_EARLY_REFUSED,
+        KEYRING_PASSPHRASE_REFUSED,
     };
     use atomos_journal::{Priority, Recording};
     use atomos_secret::SecretBox;
@@ -655,13 +656,24 @@ mod tests {
         ] {
             let giving = giving(held.0, held.1, held.2);
             assert_eq!(giving.first_held(), named);
+            let mut journal = Recording::default();
             let ended = serve_from(
                 |_| panic!("no connection is asked for once the time is past"),
                 giving,
                 std::time::Instant::now(),
                 |_| panic!("nothing is waited out once the time is past"),
+                &mut journal,
             );
             assert!(ended.is_ok(), "{named}");
+            assert_eq!(
+                journal.said(),
+                [KEYRING_EARLY_NOT_ASKED_FOR.name],
+                "{named}"
+            );
+            assert!(
+                journal.entries[0].text.starts_with(named),
+                "{named}: {journal:?}"
+            );
         }
     }
 

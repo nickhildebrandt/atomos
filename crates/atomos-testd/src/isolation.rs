@@ -108,7 +108,8 @@ fn said(network: &str, provider: &str) -> Answer {
     if let Err(why) = run(&["ip", "neigh", "del", &peer, "dev", network]) {
         return Answer::Failed(format!("said ({}), and {why}", shorten(first)));
     }
-    Answer::Ok
+    // The evidence: the entry the observer said.
+    Answer::Ok(crate::answer::value(first))
 }
 
 /// The observer's present run: its invocation's identifier, where it is

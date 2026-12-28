@@ -185,6 +185,9 @@ atomos-config = { features = ["recommended"], workspace = true }
 # The language a test's project recovery key is written in, as the vault
 # makes one by the recovery engine (decision 0060, amended 2026-12-24).
 atomos-recovery = { workspace = true }
+# The kernel's account of the memory, read by its one parser (§5d rule
+# 28): the machine a test of the claims' memory runs on.
+atomos-syscall-process = { workspace = true }
 # The stand-ins a claim's script runs, written so that starting one is never
 # refused as busy (§5d rule 36); and whether the run compares with its
 # golden files or blesses them, the one reading of `ATOMOS_BLESS` (§5d rule
