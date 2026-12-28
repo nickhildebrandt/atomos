@@ -320,7 +320,7 @@ mod tests {
         assert_eq!(IDS.to_vec(), expected);
         let stated = IDS.len() - STATED.len();
         assert_eq!(
-            IDS[stated - 10..stated],
+            IDS[stated - 11..stated],
             [
                 "C-LISTS-1",
                 "C-LISTS-2",
@@ -331,7 +331,8 @@ mod tests {
                 "C-BUDGETS-2",
                 "C-LEGACY-1",
                 "C-LEGACY-2",
-                "C-SPEC-6"
+                "C-SPEC-6",
+                "C-BENCH-3"
             ]
         );
         assert_eq!(IDS[stated], "C-COMPOSITION-1");
