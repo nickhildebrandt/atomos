@@ -469,7 +469,7 @@ fn a_session_s_state_is_said_by_its_file_alone(desktop: &Desktop) {
     // the session opened, which comes after every signal of the session's
     // own.
     let monitor = "atomos-0407";
-    let since = cursor(desktop);
+    let since = journal_cursor(|script| desktop.as_root(script));
     desktop.as_root(&format!(
         "systemd-run --quiet --unit={monitor} busctl monitor --system \
          --match \"type='signal',sender='org.freedesktop.login1',\
@@ -542,7 +542,7 @@ fn presence_relayed(desktop: &Desktop, at: &Path, session: (&str, &str), named_b
     assert_eq!(lines, ["atomos-hotplug-relay", "0000000000000000"], "{its}");
 
     // Started again, unlocked: gone, locked, connected, unlocked.
-    let since = cursor(desktop);
+    let since = journal_cursor(|script| desktop.as_root(script));
     desktop.as_root(&format!("systemctl restart {RELAY}"));
     let said = service_said_after(desktop, &since, UNLOCKED);
     let states: Vec<&str> = said
@@ -559,12 +559,12 @@ fn presence_relayed(desktop: &Desktop, at: &Path, session: (&str, &str), named_b
 
     // Started again, locked: the lock holds until its hint is shown and
     // taken away.
-    let since = cursor(desktop);
+    let since = journal_cursor(|script| desktop.as_root(script));
     desktop.as_root(&format!("loginctl lock-session {}", session.0));
     line_after(desktop, &since, &format!("-o cat -u {SERVICE}"), |line| {
         line == LOCKED
     });
-    let since = cursor(desktop);
+    let since = journal_cursor(|script| desktop.as_root(script));
     desktop.as_root(&format!("systemctl restart {RELAY}"));
     line_after(desktop, &since, &format!("-o cat -u {SERVICE}"), |line| {
         line.starts_with("atomos-hotplug: the relay is connected")
@@ -580,7 +580,7 @@ fn presence_relayed(desktop: &Desktop, at: &Path, session: (&str, &str), named_b
 
     // Asleep: the sleep waited for the service's round, which counted
     // the machine locked; a stick plugged into the sleeping machine.
-    let since = cursor(desktop);
+    let since = journal_cursor(|script| desktop.as_root(script));
     let before_the_sleep = desktop.machine.said().len();
     let mut qmp = desktop.machine.monitor().expect("QMP");
     desktop.as_root("systemd-run -q --no-block --on-active=2 systemctl suspend");
@@ -625,7 +625,7 @@ fn presence_relayed(desktop: &Desktop, at: &Path, session: (&str, &str), named_b
         ),
     );
     stands(desktop, &asleep, "0 -");
-    let since = cursor(desktop);
+    let since = journal_cursor(|script| desktop.as_root(script));
     shown_and_taken_away(desktop, session);
     service_said_after(desktop, &since, UNLOCKED);
     said_by(
