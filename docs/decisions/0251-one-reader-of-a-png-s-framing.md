@@ -3,8 +3,9 @@
 **Date:** 2026-12-22 · **Status:** accepted 2026-12-22 by the coordinator
 (the editor2 block, after the openraster block's review); amended
 2026-12-25 (below: the manual builder's pixels through `png`, and so
-"atomos's own code") and 2026-12-27 (below: the pixels of atomos's own
-pictures in `atomos-png`) · **Paragraphs:** §4, §5, §5d
+"atomos's own code"), 2026-12-27 (below: the pixels of atomos's own
+pictures in `atomos-png`) and 2026-12-28 (below: the rows deflated
+through `atomos-archive-encoder`) · **Paragraphs:** §4, §5, §5d
 rule 28, §7
 
 ## Context
@@ -132,3 +133,20 @@ longer depends on `atomos-crc` alone: it links the bounded decoder and
 page -- stays the decode helper's, which reads every colour type and
 depth in a confined process of its own (decision 0247); `picture` reads
 only what atomos made.
+
+## Amendment of 2026-12-28 (the coordinator's ruling of 2026-12-28, 05:22): the rows deflated through `atomos-archive-encoder`
+
+`atomos-png` inflated a picture's rows through the one bounded decoder
+and deflated them through `flate2` itself, which put it on the list of
+crates that may name `flate2` (`ci/owners.tsv`) beside the encoders' own
+crate. The coordinator ruled that `atomos-png` deflates through
+`atomos-archive-encoder`, as it inflates through `atomos-archive-decoder`:
+the encoder gains zlib's own wrapper (RFC 1950) beside gzip,
+`Encoding::Zlib`, at a level of 0 to 9, and is a foundation every crate
+that writes a compressed stream may use -- the Archive Manager's, the
+build's cache and `atomos-png`. `atomos-png` names `flate2` no more, and
+the number of crates that may name it does not rise.
+
+The level stays zlib's best, 9, so a picture is the same file it was:
+Debian's zlib writes the same stream through either crate, and no golden
+picture changes.
