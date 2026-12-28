@@ -31,10 +31,12 @@ use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedbac
     Kind, WpPresentationFeedback,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::GlobalId;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::GlobalId;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
 
-use crate::compositor::{exhausted, with_inner};
+use crate::compositor::{NO_MEMORY, with_inner};
 use crate::output::Output;
 use crate::quota;
 
@@ -181,7 +183,10 @@ pub(crate) fn surface_destroyed(surface: &WlSurface) {
 
 impl<D> GlobalDispatch<WpPresentation, (), D> for PresentationState
 where
-    D: GlobalDispatch<WpPresentation, ()> + Dispatch<WpPresentation, ()> + 'static,
+    D: GlobalDispatch<WpPresentation, ()>
+        + Dispatch<WpPresentation, ()>
+        + Make<WpPresentation, ()>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -190,70 +195,84 @@ where
         resource: New<WpPresentation>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        let presentation = data_init.init(resource, ());
+    ) -> Taken {
+        let (presentation, taken) = data_init.init(resource, ());
         presentation.clock_id(CLOCK_MONOTONIC);
+        taken
     }
 }
 
 impl<D> Dispatch<WpPresentation, (), D> for PresentationState
 where
-    D: Dispatch<WpPresentation, ()> + Dispatch<WpPresentationFeedback, ()> + 'static,
+    D: Dispatch<WpPresentation, ()> + 'static,
 {
     fn request(
         _state: &mut D,
-        client: &Client,
+        _client: &Client,
         _presentation: &WpPresentation,
         request: wp_presentation::Request,
         _data: &(),
-        handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        if let wp_presentation::Request::Feedback { surface, callback } = request {
-            feedback(client, handle, &surface, callback, data_init);
+        match request {
+            // The objects it made live on.
+            wp_presentation::Request::Destroy => {}
         }
-        // Destroy: the objects it made live on.
+    }
+}
+
+impl<D> Make<WpPresentation, (), D> for PresentationState
+where
+    D: Make<WpPresentation, ()> + Dispatch<WpPresentationFeedback, ()> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _presentation: &WpPresentation,
+        making: wp_presentation::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let wp_presentation::Making::Feedback { surface, callback } = making;
+        feedback(&surface, callback, data_init)
     }
 }
 
 /// `wp_presentation.feedback`: a feedback object added to `surface`'s
 /// next commit, within [`quota::PRESENTATION_FEEDBACK`] together with what
-/// its cache holds.
+/// its cache holds; refused, the client ended as out of memory, past it.
 fn feedback<D>(
-    client: &Client,
-    handle: &DisplayHandle,
     surface: &WlSurface,
     callback: New<WpPresentationFeedback>,
     data_init: &mut DataInit<'_, D>,
-) where
+) -> Taken
+where
     D: Dispatch<WpPresentationFeedback, ()> + 'static,
 {
-    let feedback = data_init.init(callback, ());
-    // No event may end the object in the request that makes it: the
-    // backend sets the new object's data after the handler returns, and
-    // panics on an object already gone. A client past the bound is ended
-    // instead, which ends its objects with it.
-    let exceeded = with_inner(surface, |inner| {
-        let held = inner.pending.presentation_feedback.len()
+    let held = with_inner(surface, |inner| {
+        inner.pending.presentation_feedback.len()
             + inner
                 .cached
                 .as_ref()
-                .map_or(0, |cached| cached.state.presentation_feedback.len());
-        if held < quota::PRESENTATION_FEEDBACK {
-            inner.pending.presentation_feedback.push(feedback);
-        }
-        held >= quota::PRESENTATION_FEEDBACK
+                .map_or(0, |cached| cached.state.presentation_feedback.len())
     });
-    if exceeded == Some(true) {
-        exhausted(
-            client,
-            handle,
-            &format!(
+    if held.is_some_and(|held| held >= quota::PRESENTATION_FEEDBACK) {
+        return data_init.refuse_on_display(
+            callback,
+            NO_MEMORY,
+            format!(
                 "a surface may hold {} presentation feedbacks not yet applied",
                 quota::PRESENTATION_FEEDBACK
             ),
         );
     }
+    let (feedback, taken) = data_init.init(callback, ());
+    with_inner(surface, |inner| {
+        inner.pending.presentation_feedback.push(feedback);
+    });
+    taken
 }
 
 /// Delegates presentation-time's interfaces to [`PresentationState`] for
@@ -261,9 +280,10 @@ fn feedback<D>(
 #[macro_export]
 macro_rules! delegate_presentation {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation: ()] => $crate::presentation::PresentationState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation: ()] => $crate::presentation::PresentationState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback: ()] => $crate::compositor::Inert);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation: ()] => $crate::presentation::PresentationState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation: ()] => $crate::presentation::PresentationState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation: ()] => $crate::presentation::PresentationState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback: ()] => $crate::compositor::Inert);
     };
 }
 

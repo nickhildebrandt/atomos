@@ -45,8 +45,8 @@ use atomos_wayland::fractional_scale;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::output::{Identity, Output};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::DisplayHandle;
-use wayland_server::backend::GlobalId;
+use atomos_wayland_server::DisplayHandle;
+use atomos_wayland_server::GlobalId;
 
 use super::pointer::whole;
 use super::{Changed, Desktop, Placed};
@@ -256,7 +256,7 @@ impl Desktop {
         for gone in std::mem::replace(&mut self.outputs, kept) {
             // Its surfaces are on it no more.
             gone.output.leave_all();
-            display.disable_global::<Self>(gone.global.clone());
+            display.disable_global(&gone.global);
             self.retired
                 .push((gone.global, now_us.saturating_add(RETIRED_FOR)));
         }
@@ -277,7 +277,7 @@ impl Desktop {
             .partition(|&(_, at_us)| at_us <= now_us);
         self.retired = waiting;
         for (global, _) in due {
-            display.remove_global::<Self>(global);
+            display.remove_global(&global);
         }
     }
 
