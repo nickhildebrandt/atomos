@@ -1223,7 +1223,7 @@ Nothing.
 
 ### What it says
 
-The build packed the finished tree into the root file system and the image, and says how many paths it packed, how large each of the two is and how long the packing took.
+The build packed the finished tree into the root file system and the image, and says how many paths it packed and how large each of the two is; the stage's own line says how long it took.
 
 ### What to do
 
@@ -1235,7 +1235,7 @@ Nothing.
 
 ### What it says
 
-The build wrote its files -- the image and what is recorded beside it -- where the command was told to, and says which it wrote and how long that took.
+The build wrote its files -- the image and what is recorded beside it -- where the command was told to, and says which it wrote; the stage's own line says how long that took.
 
 ### What to do
 

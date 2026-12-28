@@ -139,7 +139,7 @@ impl Account {
                     Some(before) if counts.follows(before.counts) => {
                         grown = grown
                             .saturating_add(counts.waited.saturating_sub(before.counts.waited));
-                        let moved = if counts.moved_from(before.counts) {
+                        let moved = if counts.moved_since(before.counts) {
                             at
                         } else {
                             before.moved
