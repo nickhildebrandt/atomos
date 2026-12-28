@@ -37,12 +37,15 @@
 //! - [`asked`]: a question put to a resolver, and its answer read -- what
 //!   `atomos dns why` asks the machine and the resolvers it asks upstream
 //!   with; the reader pure and fuzzed.
+//! - [`command_line`]: the program's command line, its tree, by which it
+//!   reads its words and answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
 
 pub mod addresses;
 pub mod asked;
 pub mod collection;
+pub mod command_line;
 pub mod conntrack;
 pub mod countries;
 pub mod feed;
