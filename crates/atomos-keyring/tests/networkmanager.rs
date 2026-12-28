@@ -16,22 +16,29 @@
 //! And the agent's end: the bus gone under it, said once and shown as the
 //! unit's status, while the keyring's own socket goes on giving from the
 //! same vault.
+//!
+//! And the pace of a `PPPoE` session (decision 0032, amended 2026-12-27):
+//! held back once its password was given, let dial again at once where its
+//! activation came up, and only after a wait that doubles where one after
+//! another ended without coming up -- NetworkManager's word of each
+//! activation's state, and nobody else's, followed.
 
 mod common;
 mod made;
 
+use std::num::NonZeroU32;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, mpsc};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::password::Cost;
 use atomos_dbus::connection::{Connection, Error, QUEUED_BYTES};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
-use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE, MONITORING, PEER};
+use atomos_dbus::specified::{ACCESS_DENIED, BUS, BUS_PATH, INTROSPECTABLE, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::message::keyring::{
     KEYRING_AGENT_BUS_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_AGENT_TAKEN,
@@ -48,7 +55,9 @@ use atomos_keyring::networkmanager::{self, IDENTIFIER, Secrets};
 use atomos_keyring::secrets::{self, Table};
 use atomos_keyring::state::Cause;
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_pppoe::redial::{REFUSED_FIRST, REFUSED_LONGEST, SPREAD};
 use atomos_secret::{Buffer, SecretBox};
+use atomos_serving::Backoff;
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
@@ -141,6 +150,12 @@ struct NetworkManager {
     /// Whether the keyring, taken, lets the PPPoE sessions dial: where its
     /// vault is open.
     dials: bool,
+    /// Its activations, by path, the uuid of their profile and their state.
+    activations: Vec<(String, String, u32)>,
+    /// The PPPoE session's `connection.autoconnect` in its memory.
+    autoconnect: bool,
+    /// The method or property it refuses to answer, where one.
+    refusing: Option<&'static str>,
 }
 
 impl NetworkManager {
@@ -161,6 +176,9 @@ impl NetworkManager {
             connection,
             updated: None,
             dials: true,
+            activations: Vec::new(),
+            autoconnect: false,
+            refusing: None,
         }
     }
 
@@ -227,10 +245,11 @@ impl NetworkManager {
     }
 
     /// The keyring's letting the PPPoE sessions of [`secrets_table`] dial,
-    /// answered as NetworkManager answers it: the profile of [`EXTERNAL`]
-    /// found, its settings read, and written back -- the others, of no
-    /// profile this NetworkManager holds, refused as it refuses them. What
-    /// the keyring wrote back, once it did: its settings and flags.
+    /// or holding them back, answered as NetworkManager answers it: the
+    /// profile of [`EXTERNAL`] found, its settings read, and written back
+    /// -- the others, of no profile this NetworkManager holds, refused as it
+    /// refuses them. What the keyring wrote back, once it did: its settings
+    /// and flags.
     fn sessions_let_dial(&mut self) -> (Value, u32) {
         loop {
             let call = self
@@ -238,52 +257,223 @@ impl NetworkManager {
                 .receive(PATIENCE)
                 .expect("the bus")
                 .expect("the keyring lets the sessions dial");
-            if call.kind() != Kind::MethodCall {
-                continue;
+            if let Some(written) = self.serve(&call) {
+                return written;
             }
-            let body = call.body().expect("its body").to_vec();
-            let member = call.member().map_or_else(String::new, ToString::to_string);
-            let answer = match (member.as_str(), &body[..]) {
-                ("GetConnectionByUuid", [uuid]) if uuid.string() == Some(EXTERNAL) => {
-                    Message::method_return(&call)
-                        .and_then(|answer| answer.with_body(vec![profile()]))
-                        .expect("an answer")
-                }
-                ("GetConnectionByUuid", [_]) => Message::error(
-                    &call,
-                    freedesktop("org.freedesktop.NetworkManager.Settings.InvalidConnection"),
-                    "No connection with the UUID was found.",
-                )
-                .expect("a refusal"),
-                ("GetSettings", []) => {
-                    assert_eq!(
-                        call.path().map(ToString::to_string),
-                        profile().string_or_path().map(ToOwned::to_owned)
-                    );
-                    Message::method_return(&call)
-                        .and_then(|answer| answer.with_body(vec![session_settings(false)]))
-                        .expect("an answer")
-                }
-                ("Update2", [settings, flags, _]) => {
-                    let written = (settings.clone(), flags.uint32().expect("flags of a number"));
-                    let answer = Message::method_return(&call)
-                        .and_then(|answer| {
-                            answer.with_body(vec![Array::variant_dictionary(Vec::new()).into()])
-                        })
-                        .expect("an answer");
-                    self.connection.send(&answer, PATIENCE).expect("answered");
-                    return written;
-                }
-                _ => panic!("not a question NetworkManager answers here: {member} {body:?}"),
-            };
-            self.connection.send(&answer, PATIENCE).expect("answered");
         }
+    }
+
+    /// `call` of the keyring's answered as NetworkManager answers it: a
+    /// profile looked up, read and written back -- what was written, its
+    /// settings and flags, returned -- and the activations and their
+    /// profiles' uuids asked for; refused where it asks for what
+    /// [`Self::refusing`] names. Anything but a call is let be.
+    fn serve(&mut self, call: &Message) -> Option<(Value, u32)> {
+        if call.kind() != Kind::MethodCall {
+            return None;
+        }
+        let body = call.body().expect("its body").to_vec();
+        let member = call.member().map_or_else(String::new, ToString::to_string);
+        let path = call.path().map_or_else(String::new, ToString::to_string);
+        let answered = |values: Vec<Value>| {
+            Message::method_return(call)
+                .and_then(|answer| answer.with_body(values))
+                .expect("an answer")
+        };
+        let asked = match (member.as_str(), &body[..]) {
+            ("Get", [_, property]) => property.string().map(ToOwned::to_owned),
+            _ => Some(member.clone()),
+        };
+        let mut written = None;
+        let answer = match (member.as_str(), &body[..]) {
+            _ if asked
+                .as_deref()
+                .is_some_and(|asked| self.refusing == Some(asked)) =>
+            {
+                Message::error(call, ACCESS_DENIED, "refused").expect("a refusal")
+            }
+            ("GetConnectionByUuid", [uuid]) if uuid.string() == Some(EXTERNAL) => {
+                answered(vec![profile()])
+            }
+            ("GetConnectionByUuid", [_]) => Message::error(
+                call,
+                freedesktop("org.freedesktop.NetworkManager.Settings.InvalidConnection"),
+                "No connection with the UUID was found.",
+            )
+            .expect("a refusal"),
+            ("GetSettings", []) => {
+                assert_eq!(
+                    Some(path.as_str()),
+                    profile().string_or_path(),
+                    "the profile found"
+                );
+                answered(vec![session_settings(self.autoconnect)])
+            }
+            ("Update2", [settings, flags, _]) => {
+                self.autoconnect = autoconnect_of(settings);
+                written = Some((settings.clone(), flags.uint32().expect("flags of a number")));
+                answered(vec![Array::variant_dictionary(Vec::new()).into()])
+            }
+            ("Get", [interface, property]) => {
+                let value: Value = match (interface.string(), property.string()) {
+                    (Some("org.freedesktop.NetworkManager"), Some("ActiveConnections")) => {
+                        let paths = self
+                            .activations
+                            .iter()
+                            .map(|(path, _, _)| ObjectPath::read(path).expect("a path").into())
+                            .collect();
+                        Array::new(Type::ObjectPath, paths).expect("paths").into()
+                    }
+                    (Some("org.freedesktop.NetworkManager.Connection.Active"), Some(property)) => {
+                        let (_, uuid, state) = self
+                            .activations
+                            .iter()
+                            .find(|(activation, _, _)| *activation == path)
+                            .expect("an activation of this NetworkManager's");
+                        match property {
+                            "Uuid" => uuid.as_str().into(),
+                            "State" => (*state).into(),
+                            _ => panic!("not a property of an activation asked here: {property}"),
+                        }
+                    }
+                    _ => panic!("not a property NetworkManager is asked here: {body:?}"),
+                };
+                answered(vec![Value::Variant(Box::new(value))])
+            }
+            _ => panic!("not a question NetworkManager answers here: {member} {body:?}"),
+        };
+        self.connection.send(&answer, PATIENCE).expect("answered");
+        written
+    }
+
+    /// [`EXTERNAL`]'s PPPoE password asked of the keyring at `agent`, as
+    /// NetworkManager asks it while its activation `activation` waits for
+    /// it -- the activation known from now on --, the keyring's questions
+    /// meanwhile answered: the password, or the error's name.
+    fn asked_for_the_session(&mut self, agent: &str, activation: &str) -> Result<Value, String> {
+        let serial = self.asking(agent, activation);
+        loop {
+            let message = self
+                .connection
+                .receive(PATIENCE)
+                .expect("the bus")
+                .expect("the keyring answers");
+            if message.reply_serial() == Some(serial) {
+                return match message.kind() {
+                    Kind::MethodReturn => Ok(message.body().expect("its body")[0].clone()),
+                    _ => Err(message
+                        .error_name()
+                        .map_or_else(String::new, ToString::to_string)),
+                };
+            }
+            assert_eq!(
+                self.serve(&message),
+                None,
+                "nothing written before the answer"
+            );
+        }
+    }
+
+    /// [`Self::asked_for_the_session`]'s question sent, and not waited on:
+    /// its serial.
+    fn asking(&mut self, agent: &str, activation: &str) -> NonZeroU32 {
+        self.activations
+            .push((activation.to_owned(), EXTERNAL.to_owned(), ACTIVATING));
+        let hints = Array::new(Type::String, Vec::new()).expect("no hints");
+        let call = get_secrets(
+            agent,
+            vec![
+                settings(Some(EXTERNAL)),
+                profile(),
+                "pppoe".into(),
+                hints.into(),
+                1_u32.into(),
+            ],
+        );
+        self.connection.send(&call, PATIENCE).expect("asked")
+    }
+
+    /// The keyring's next call, of `member`, answered as [`Self::serve`]
+    /// answers it, writing nothing.
+    fn served(&mut self, member: &str) {
+        let call = self.next_call();
+        assert_eq!(
+            call.member().map(ToString::to_string).as_deref(),
+            Some(member)
+        );
+        assert_eq!(self.serve(&call), None, "nothing written");
+    }
+
+    /// The keyring's next call to NetworkManager, whatever else came first
+    /// let be.
+    fn next_call(&mut self) -> Message {
+        loop {
+            let message = self
+                .connection
+                .receive(PATIENCE)
+                .expect("the bus")
+                .expect("the keyring asks");
+            if message.kind() == Kind::MethodCall {
+                return message;
+            }
+        }
+    }
+
+    /// The activation at `path` said to be in `state` now, as
+    /// NetworkManager says it: `StateChanged` of its interface, with a
+    /// reason.
+    fn activation_is(&mut self, path: &str, state: u32) {
+        for activation in &mut self.activations {
+            if activation.0 == path {
+                activation.2 = state;
+            }
+        }
+        state_changed(&mut self.connection, path, state);
+    }
+
+    /// What the keyring writes next of the PPPoE session's
+    /// `connection.autoconnect`, and how long it took to.
+    fn written_next(&mut self) -> (bool, Duration) {
+        let asked = Instant::now();
+        let (settings, flags) = self.sessions_let_dial();
+        assert_eq!(flags, 0x2, "in NetworkManager's memory alone");
+        (autoconnect_of(&settings), asked.elapsed())
     }
 
     /// The next agent to register, taken.
     fn registration(&mut self) -> (String, String) {
         self.registration_answered(|call| Some(Message::method_return(call).expect("an answer")))
     }
+}
+
+/// The `connection.autoconnect` written in `settings`, `a{sa{sv}}`.
+fn autoconnect_of(settings: &Value) -> bool {
+    settings
+        .array()
+        .and_then(|settings| settings.entry("connection"))
+        .and_then(Value::array)
+        .and_then(|identity| identity.entry("autoconnect"))
+        .and_then(Value::variant)
+        .and_then(Value::boolean)
+        .expect("connection.autoconnect written")
+}
+
+/// An activation's state, as NetworkManager's `StateChanged` of it says
+/// it: under way, activated, and ended.
+const ACTIVATING: u32 = 1;
+const ACTIVATED: u32 = 2;
+const DEACTIVATED: u32 = 4;
+
+/// `StateChanged` of the activation at `path`, in `state`, sent on `on`.
+fn state_changed(on: &mut Connection, path: &str, state: u32) {
+    let signal = Message::signal(
+        path,
+        freedesktop("org.freedesktop.NetworkManager.Connection.Active"),
+        "StateChanged",
+    )
+    .and_then(|signal| signal.with_body(vec![state.into(), 1_u32.into()]))
+    .expect("a signal");
+    on.send(&signal, PATIENCE).expect("said");
 }
 
 /// A vault holding a PPPoE password, a WLAN's passphrase, and an entry that
@@ -357,24 +547,51 @@ impl Watching {
     }
 }
 
-/// The keyring, answering on `bus` from its own thread from the open vault;
-/// `known` is told each time NetworkManager took it. What ended it, once it
+/// The one rule's waits after a refused session (quirk Q-11), as atomos
+/// waits them out.
+const REFUSED: Backoff = Backoff::new(REFUSED_FIRST, REFUSED_LONGEST).spread(SPREAD);
+
+/// The keyring, answering on `bus` from its own thread from the open vault,
+/// a refused session waited out as atomos waits it out; `known` is told each
+/// status it gives, once NetworkManager took it. What ended it, once it
 /// ended.
-fn agent(bus: &Bus, known: mpsc::Sender<()>) -> JoinHandle<Error> {
-    heard_agent(
-        bus,
-        known,
-        Secrets::Open(vault_of_secrets()),
-        Recording::default(),
-    )
+fn agent(bus: &Bus, known: mpsc::Sender<String>) -> JoinHandle<Error> {
+    pacing(bus, known, REFUSED)
+}
+
+/// [`agent`], a refused session waited out by `refused`.
+fn pacing(bus: &Bus, known: mpsc::Sender<String>, refused: Backoff) -> JoinHandle<Error> {
+    answering(bus, known, Secrets::Open(vault_of_secrets()), refused)
+}
+
+/// [`agent`], answering from `secrets`, a refused session waited out by
+/// `refused`.
+fn answering(
+    bus: &Bus,
+    known: mpsc::Sender<String>,
+    secrets: Secrets,
+    refused: Backoff,
+) -> JoinHandle<Error> {
+    heard_pacing(bus, known, (secrets, refused), Recording::default())
 }
 
 /// [`agent`], answering from `secrets` and saying what it says into
 /// `heard`.
 fn heard_agent(
     bus: &Bus,
-    known: mpsc::Sender<()>,
+    known: mpsc::Sender<String>,
     secrets: Secrets,
+    heard: impl Journal + Send + 'static,
+) -> JoinHandle<Error> {
+    heard_pacing(bus, known, (secrets, REFUSED), heard)
+}
+
+/// [`agent`], answering from `secrets`, a refused session waited out by
+/// `refused`, and saying what it says into `heard`.
+fn heard_pacing(
+    bus: &Bus,
+    known: mpsc::Sender<String>,
+    (secrets, refused): (Secrets, Backoff),
     mut heard: impl Journal + Send + 'static,
 ) -> JoinHandle<Error> {
     let address = bus.address().to_owned();
@@ -383,9 +600,10 @@ fn heard_agent(
             Some(&address),
             secrets,
             secrets_table(),
-            &mut || {
-                let _ = known.send(());
-            },
+            refused,
+            (&mut || {}, &mut |status| {
+                let _ = known.send(status.to_owned());
+            }),
             &mut heard,
         );
         ended
@@ -450,6 +668,9 @@ fn session_settings(autoconnect: bool) -> Value {
     .expect("settings")
     .into()
 }
+
+/// An activation's path, as NetworkManager names it.
+const ACTIVATION: &str = "/org/freedesktop/NetworkManager/ActiveConnection/1";
 
 /// The profile's path, as NetworkManager names it.
 fn profile() -> Value {
@@ -538,15 +759,19 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     // alone (`NM_SETTINGS_UPDATE2_FLAG_IN_MEMORY`), and every other key as
     // it was -- having said the two it does not hold.
     assert_eq!(nm.updated, Some((session_settings(true), 0x2)));
-    let mut nm = nm.connection;
 
-    let answer = ask(&mut nm, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
+    let answer = nm
+        .asked_for_the_session(&agent_name, ACTIVATION)
+        .expect("the PPPoE password");
     assert_eq!(
         answer.array().map(|settings| settings.items().len()),
         Some(1),
         "that setting alone: {answer:?}"
     );
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
+    // Given, the session is held back until its activation ended.
+    assert!(!nm.written_next().0, "held back");
+    let mut nm = nm.connection;
     let answer = ask(&mut nm, &agent_name, OFFICE, "802-11-wireless-security")
         .expect("the wireless passphrase");
     assert_eq!(
@@ -643,12 +868,7 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
 fn a_shut_vault_answers_network_manager_at_once_that_it_has_no_secret_and_why() {
     let bus = network_manager_s_bus("shut");
     let (known, taken) = mpsc::channel();
-    heard_agent(
-        &bus,
-        known,
-        Secrets::Shut(Cause::NoCredential),
-        Recording::default(),
-    );
+    answering(&bus, known, Secrets::Shut(Cause::NoCredential), REFUSED);
     let mut nm = NetworkManager::start_for_a_shut_vault(&bus);
     let (agent_name, _) = nm.registration();
     taken.recv_timeout(PATIENCE).expect("taken");
@@ -878,7 +1098,9 @@ fn a_stranger_s_message_that_breaks_the_rules_ends_the_stranger_and_never_the_ke
     // The keyring is still there: it answers another's Ping, and
     // NetworkManager.
     called(&mut common::connected(bus.address()), &ping).expect("answered after the signal");
-    let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
+    let answer = nm
+        .asked_for_the_session(&agent_name, ACTIVATION)
+        .expect("answered");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
 
@@ -891,7 +1113,9 @@ fn network_manager_there_first_is_registered_with_at_once() {
     let (agent_name, identifier) = nm.registration();
     assert_eq!(identifier, IDENTIFIER.word());
     taken.recv_timeout(PATIENCE).expect("taken");
-    let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
+    let answer = nm
+        .asked_for_the_session(&agent_name, ACTIVATION)
+        .expect("answered");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
 
@@ -950,7 +1174,7 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
         Some(Message::method_return(call).expect("an answer"))
     });
     taken.recv_timeout(PATIENCE).expect("taken");
-    let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe");
+    let answer = nm.asked_for_the_session(&agent_name, ACTIVATION);
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     trickle
         .into_inner()
@@ -961,12 +1185,13 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
         secret(&answer.expect("answered"), "pppoe", "password"),
         "the ISP's password"
     );
+    assert!(!nm.written_next().0, "held back once given");
     // What was let go is asked again of the bus, and said, counted; and the
     // keyring goes on past the question: a secret asked after it is
     // answered, which its one loop does only once it has taken the bus's
     // answer.
     watching.asked(NETWORK_MANAGER);
-    let again = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe");
+    let again = nm.asked_for_the_session(&agent_name, &activation(2));
     assert_eq!(
         secret(&again.expect("answered after"), "pppoe", "password"),
         "the ISP's password"
@@ -996,8 +1221,9 @@ fn network_manager_coming_back_is_registered_with_again() {
     let (agent_name, _) = second.registration();
     taken.recv_timeout(PATIENCE).expect("taken again");
     assert_ne!(second.connection.unique_name().to_string(), gone);
-    let answer =
-        ask(&mut second.connection, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
+    let answer = second
+        .asked_for_the_session(&agent_name, ACTIVATION)
+        .expect("the PPPoE password");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
 
@@ -1097,6 +1323,403 @@ fn the_bus_going_while_a_session_is_let_dial_ends_the_answering() {
         matches!(ended, Error::Closed),
         "{}",
         atomos_error::said(&ended)
+    );
+}
+
+/// What the keyring's status says while NetworkManager takes it.
+const ASKED: &str = "NetworkManager asks it for its networks' secrets";
+
+/// The waits a refused session is waited out by in these tests: the
+/// rule's shape, in a test's time.
+const SHORT: Backoff =
+    Backoff::new(Duration::from_millis(400), Duration::from_millis(800)).spread(SPREAD);
+
+/// The activation of [`EXTERNAL`] numbered `number`.
+fn activation(number: u32) -> String {
+    format!("/org/freedesktop/NetworkManager/ActiveConnection/{number}")
+}
+
+/// What the keyring's status says of [`EXTERNAL`] after `count` activations
+/// in a row that did not come up, `waiting` to be dialled again or not, and
+/// what to do where its password is refused.
+fn refused(count: u32, waiting: bool) -> String {
+    let waits = if waiting {
+        ", and waits to be dialled again"
+    } else {
+        ""
+    };
+    format!(
+        "{ASKED}; the provider took no session of external in {count} activations in a \
+         row{waits} (where it refuses the password: `atomos vault set isp`)"
+    )
+}
+
+/// The session asked for as activation `number`, held back, and that
+/// activation ended without coming up: how long after its end the session
+/// was let dial again.
+fn refused_once(nm: &mut NetworkManager, agent_name: &str, number: u32) -> Duration {
+    let path = activation(number);
+    nm.asked_for_the_session(agent_name, &path)
+        .expect("the PPPoE password");
+    assert!(!nm.written_next().0, "held back once given");
+    let ended = Instant::now();
+    nm.activation_is(&path, DEACTIVATED);
+    let (on, _) = nm.written_next();
+    assert!(on, "let dial again");
+    ended.elapsed()
+}
+
+/// Verifies: REQ-VAULT-354. Technique: state-transition. Oracle:
+/// specification. A `PPPoE` session NetworkManager was given the password
+/// of is held back until its activation ends; one that ended without coming
+/// up is let dial again only after a wait that doubles with each one in a
+/// row up to the last, which each one past it waits, shown as the keyring's
+/// status while it lasts; one that came up is let dial again at once, and
+/// its line's later end counts for nothing -- over NetworkManager's
+/// `StateChanged` of each activation, beside another profile's activation.
+/// Each wait is at least its stated length less the spread; a loaded host
+/// judges liveness only, so no wait is bounded from above (the waits' exact
+/// lengths past the last doubling are the `dials` unit test's).
+#[test]
+fn a_session_that_does_not_come_up_is_dialled_again_only_after_a_wait_that_doubles() {
+    let bus = network_manager_s_bus("paced");
+    let (known, told) = mpsc::channel();
+    pacing(&bus, known, SHORT);
+    let mut nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
+    assert_eq!(told.recv_timeout(PATIENCE).expect("taken"), ASKED);
+    assert!(nm.autoconnect, "let dial once taken");
+    // Another profile's activation, which is passed over.
+    nm.activations
+        .push((activation(1), OFFICE.to_owned(), ACTIVATED));
+
+    // Past the last doubling: the third and fourth refusals in a row wait
+    // the last wait, no shorter.
+    for (count, number) in [(0, 2), (1, 3), (2, 4), (3, 5)] {
+        let waited = refused_once(&mut nm, &agent_name, number);
+        let least = SHORT.pause(count) * (100 - SPREAD) / 100;
+        assert!(
+            waited >= least,
+            "dialled again after {waited:?}, before {least:?}"
+        );
+        assert_eq!(
+            told.recv_timeout(PATIENCE).expect("a status"),
+            refused(count + 1, true)
+        );
+        assert_eq!(
+            told.recv_timeout(PATIENCE).expect("a status"),
+            refused(count + 1, false)
+        );
+    }
+
+    // The next one comes up: let dial again at once, the refusals
+    // forgotten.
+    let up = activation(6);
+    nm.asked_for_the_session(&agent_name, &up)
+        .expect("the PPPoE password");
+    assert!(!nm.written_next().0, "held back once given");
+    nm.activation_is(&up, ACTIVATED);
+    assert!(nm.written_next().0, "let dial again once up");
+    assert_eq!(told.recv_timeout(PATIENCE).expect("a status"), ASKED);
+
+    // Its line gone, NetworkManager dials it again at once by itself; that
+    // one does not come up, and counts as the first in a row: the line's
+    // end counted for nothing -- no status told once the keyring read it,
+    // which its answer to NetworkManager's next call proves.
+    nm.activation_is(&up, DEACTIVATED);
+    let ping = agent_call(&agent_name, PEER, "Ping", Vec::new());
+    called(&mut nm.connection, &ping).expect("answered");
+    assert_eq!(told.try_recv(), Err(mpsc::TryRecvError::Empty));
+    let waited = refused_once(&mut nm, &agent_name, 7);
+    assert!(waited >= SHORT.pause(0) * (100 - SPREAD) / 100);
+    assert_eq!(
+        told.recv_timeout(PATIENCE).expect("a status"),
+        refused(1, true)
+    );
+}
+
+/// Verifies: REQ-VAULT-354, REQ-VAULT-128. Technique: partition. Oracle:
+/// specification. The pace follows NetworkManager's word of its
+/// activations, and nobody else's -- a stranger who says a refused session
+/// came up would have it dialled again at once -- nor a word of no state:
+/// the stranger's `StateChanged` sent to the keyring alone, which no match
+/// rule keeps away, before NetworkManager's word, and NetworkManager's of a
+/// text where its state belongs. The activation ended without coming up,
+/// as NetworkManager says, and is waited out.
+#[test]
+fn a_stranger_s_word_of_an_activation_or_a_word_of_no_state_changes_nothing() {
+    let bus = network_manager_s_bus("paced-stranger");
+    let (known, told) = mpsc::channel();
+    pacing(&bus, known, SHORT);
+    let mut nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
+    assert_eq!(told.recv_timeout(PATIENCE).expect("taken"), ASKED);
+    let path = activation(7);
+    nm.asked_for_the_session(&agent_name, &path)
+        .expect("the PPPoE password");
+    assert!(!nm.written_next().0, "held back once given");
+    let mut stranger = common::connected(bus.address());
+    let lie = Message::signal(
+        &path,
+        freedesktop("org.freedesktop.NetworkManager.Connection.Active"),
+        "StateChanged",
+    )
+    .and_then(|signal| signal.with_destination(&agent_name))
+    .and_then(|signal| signal.with_body(vec![ACTIVATED.into(), 1_u32.into()]))
+    .expect("a signal");
+    stranger.send(&lie, PATIENCE).expect("said");
+    // Its lie handled before NetworkManager's word: the stranger's next
+    // call is answered only once the keyring read what came before it.
+    let ping = agent_call(&agent_name, PEER, "Ping", Vec::new());
+    called(&mut stranger, &ping).expect("answered");
+    let wordless = Message::signal(
+        &path,
+        freedesktop("org.freedesktop.NetworkManager.Connection.Active"),
+        "StateChanged",
+    )
+    .and_then(|signal| signal.with_body(vec!["activated".into()]))
+    .expect("a signal");
+    nm.connection.send(&wordless, PATIENCE).expect("said");
+    let ended = Instant::now();
+    nm.activation_is(&path, DEACTIVATED);
+    assert_eq!(
+        told.recv_timeout(PATIENCE).expect("a status"),
+        refused(1, true)
+    );
+    assert!(nm.written_next().0, "let dial again");
+    assert!(ended.elapsed() >= SHORT.pause(0) * (100 - SPREAD) / 100);
+}
+
+/// Verifies: REQ-VAULT-354. Technique: fault-injection. Oracle:
+/// specification. NetworkManager's refusal of each question the pace asks
+/// is said and gone on from: an activation it does not tell of leaves the
+/// session to it -- nothing written, which the next password given would
+/// meet --, a profile it does not give is said as a session not held back
+/// or not let dial, the wait's status told all the same, and the next
+/// activation's session is held back once NetworkManager answers again.
+#[test]
+fn network_manager_refusing_the_pace_s_questions_is_said_and_gone_on_from() {
+    let bus = network_manager_s_bus("paced-refused");
+    let (known, told) = mpsc::channel();
+    pacing(&bus, known, SHORT);
+    let mut nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
+    assert_eq!(told.recv_timeout(PATIENCE).expect("taken"), ASKED);
+
+    // Another profile's activation, and the profile of each not told: no
+    // activation of the session's found, and nothing held back.
+    nm.activations
+        .push((activation(1), OFFICE.to_owned(), ACTIVATED));
+    nm.refusing = Some("Uuid");
+    nm.asked_for_the_session(&agent_name, &activation(2))
+        .expect("the PPPoE password");
+    nm.refusing = None;
+    nm.activation_is(&activation(2), DEACTIVATED);
+
+    // Its profile not given -- asked before the password is answered --:
+    // not held back, said; nor let dial at the wait's end, said, and asked
+    // again after another wait, the status the wait's all along.
+    nm.refusing = Some("GetConnectionByUuid");
+    nm.asked_for_the_session(&agent_name, &activation(3))
+        .expect("the PPPoE password");
+    nm.activation_is(&activation(3), DEACTIVATED);
+    assert_eq!(
+        told.recv_timeout(PATIENCE).expect("a status"),
+        refused(1, true)
+    );
+    let tried = Instant::now();
+    nm.served("GetConnectionByUuid");
+    nm.refusing = None;
+    assert!(nm.written_next().0, "let dial on the next try");
+    assert!(tried.elapsed() >= SHORT.pause(1) * (100 - SPREAD) / 100);
+    assert_eq!(
+        told.recv_timeout(PATIENCE).expect("a status"),
+        refused(1, false)
+    );
+
+    // NetworkManager answering again: the next password given holds the
+    // session back, and nothing was written of the first.
+    nm.refusing = None;
+    nm.asked_for_the_session(&agent_name, &activation(4))
+        .expect("the PPPoE password");
+    assert!(!nm.written_next().0, "held back once given");
+}
+
+/// Verifies: REQ-VAULT-354. Technique: fault-injection. Oracle:
+/// specification. The bus going while the pace asks NetworkManager -- for
+/// the activation and the profile while it waits for a session's password,
+/// to hold the session back once it was given, and for an activation's
+/// state again once its word may have been let go in a stranger's flood --
+/// ends the answering as `Closed`, as the registration's does, never said
+/// as an activation not found or a session not held back.
+#[test]
+fn the_bus_going_while_the_pace_asks_network_manager_ends_the_answering() {
+    for (topic, stage) in [
+        ("gone-looking", "Get"),
+        ("gone-holding", "Update2"),
+        ("gone-asking-again", "State"),
+    ] {
+        let bus = flooded_network_manager_s_bus(topic);
+        let (known, told) = mpsc::channel();
+        let answering = pacing(&bus, known, SHORT);
+        let mut nm = NetworkManager::start(&bus);
+        let (agent_name, _) = nm.registration();
+        assert_eq!(told.recv_timeout(PATIENCE).expect("taken"), ASKED);
+        if stage == "Get" {
+            nm.asking(&agent_name, &activation(1));
+        } else {
+            nm.asked_for_the_session(&agent_name, &activation(1))
+                .expect("the PPPoE password");
+        }
+        if stage == "State" {
+            let hold = nm.next_call();
+            flood(&bus, &agent_name);
+            nm.serve(&hold);
+        }
+        // Asked, and never answered: the bus goes first.
+        let call = nm.next_call();
+        let member = call.member().map(ToString::to_string);
+        assert_eq!(
+            member.as_deref(),
+            Some(if stage == "Update2" { "Update2" } else { "Get" })
+        );
+        drop(bus);
+        let ended = answering.join().expect("the keyring's thread");
+        assert!(
+            matches!(ended, Error::Closed),
+            "{topic}: {}",
+            atomos_error::said(&ended)
+        );
+    }
+}
+
+/// More than the keyring keeps while a call waits, sent to it at `agent`
+/// by a stranger, and passed on by the bus before whatever NetworkManager
+/// says next.
+fn flood(bus: &Bus, agent: &str) {
+    let mut stranger = common::connected(bus.address());
+    let mebibyte = Message::signal("/a", atomos_namespace::name!("Test", "Flood"), "Flood")
+        .and_then(|signal| signal.with_destination(agent))
+        .and_then(|signal| signal.with_body(vec!["a".repeat(1 << 20).into()]))
+        .expect("a signal");
+    for _ in 0..=QUEUED_BYTES >> 20 {
+        stranger.send(&mebibyte, PATIENCE).expect("sent");
+    }
+    stranger
+        .name_owner(BUS.word(), PATIENCE)
+        .expect("the bus passed the flood on");
+}
+
+/// Verifies: REQ-VAULT-354. Technique: fault-injection. Oracle:
+/// specification. Where messages were let go in a stranger's flood while
+/// the keyring held a session back, the state of the activation it waits
+/// for is asked again once the flood is handled -- its word may have been
+/// among them: an activation that ended without coming up is waited out,
+/// and one NetworkManager does not tell of is taken as ended -- the session
+/// never held back for good.
+#[test]
+fn an_activation_s_end_let_go_in_a_flood_is_asked_again_and_waited_out() {
+    let bus = flooded_network_manager_s_bus("paced-flood");
+    let (known, told) = mpsc::channel();
+    pacing(&bus, known, SHORT);
+    let mut nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
+    assert_eq!(told.recv_timeout(PATIENCE).expect("taken"), ASKED);
+    for (number, count, telling) in [(1, 1, true), (2, 2, false)] {
+        let path = activation(number);
+        nm.asked_for_the_session(&agent_name, &path)
+            .expect("the PPPoE password");
+        // The session's hold waits for NetworkManager while the flood
+        // comes; the activation ends, and its word is lost -- never sent
+        // here, as a word let go never arrives.
+        let hold = nm.next_call();
+        flood(&bus, &agent_name);
+        if telling {
+            for activation in &mut nm.activations {
+                if activation.0 == path {
+                    activation.2 = DEACTIVATED;
+                }
+            }
+        } else {
+            nm.refusing = Some("State");
+        }
+        let written = nm
+            .serve(&hold)
+            .map(|(settings, _)| autoconnect_of(&settings));
+        assert_eq!(written, Some(false), "held back once given");
+        nm.served("Get");
+        assert_eq!(
+            told.recv_timeout(PATIENCE).expect("a status"),
+            refused(count, true)
+        );
+        nm.refusing = None;
+        assert!(nm.written_next().0, "let dial again");
+        assert_eq!(
+            told.recv_timeout(PATIENCE).expect("a status"),
+            refused(count, false)
+        );
+    }
+}
+
+/// Verifies: REQ-VAULT-354. Technique: state-transition. Oracle:
+/// specification. A NetworkManager that goes while the keyring holds a
+/// session back for an activation of its -- restarted mid-dial -- never
+/// tells of that activation's end: the session is not let dial when the
+/// next one registers, as one whose activation came up would be, nor held
+/// back for good, but let dial after the first wait. Not let dial at the
+/// registration is shown by the keyring's answer to the next
+/// NetworkManager's call sent right behind its answer to the registration:
+/// a session let dial there would be asked of it first, as the table's
+/// other sessions are.
+#[test]
+fn a_session_held_back_when_network_manager_goes_is_let_dial_after_a_wait() {
+    let bus = network_manager_s_bus("paced-restarted");
+    let (known, told) = mpsc::channel();
+    pacing(&bus, known, SHORT);
+    let mut first = NetworkManager::start(&bus);
+    let (agent_name, _) = first.registration();
+    assert_eq!(told.recv_timeout(PATIENCE).expect("taken"), ASKED);
+    first
+        .asked_for_the_session(&agent_name, &activation(1))
+        .expect("the PPPoE password");
+    assert!(!first.written_next().0, "held back once given");
+    let gone = Instant::now();
+    drop(first);
+
+    let mut second = NetworkManager::start(&bus);
+    let taking = std::cell::RefCell::new(None);
+    second.registration_answered(|call| {
+        taking.replace(Some(Message::method_return(call).expect("an answer")));
+        None
+    });
+    let taking = taking.into_inner().expect("the registration answered");
+    second.connection.send(&taking, PATIENCE).expect("answered");
+    let ping = agent_call(&agent_name, PEER, "Ping", Vec::new());
+    let serial = second.connection.send(&ping, PATIENCE).expect("asked");
+    loop {
+        let message = second
+            .connection
+            .receive(PATIENCE)
+            .expect("the bus")
+            .expect("the keyring answers");
+        if message.reply_serial() == Some(serial) {
+            break;
+        }
+        // The table's other sessions, never held back, are let dial: their
+        // profiles, which this NetworkManager does not hold, refused.
+        let external = message
+            .body()
+            .is_ok_and(|body| body.iter().any(|value| value.string() == Some(EXTERNAL)));
+        assert!(!external, "{EXTERNAL} not let dial at the registration");
+        assert_eq!(second.serve(&message), None, "nothing written");
+    }
+    let (on, _) = second.written_next();
+    assert!(on, "let dial after the wait");
+    let least = SHORT.pause(0) * (100 - SPREAD) / 100;
+    let waited = gone.elapsed();
+    assert!(
+        waited >= least,
+        "dialled again {waited:?} after NetworkManager went, before {least:?}"
     );
 }
 
@@ -1219,8 +1842,11 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
     watching.asked(NETWORK_MANAGER);
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, _) = nm.registration();
-    let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
+    let answer = nm
+        .asked_for_the_session(&agent_name, ACTIVATION)
+        .expect("answered");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
+    assert!(!nm.written_next().0, "held back");
 
     drop(bus);
     // Taken, said at info; then ended by the bus's end in order, said once,

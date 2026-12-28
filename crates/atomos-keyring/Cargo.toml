@@ -51,19 +51,26 @@ atomos-namespace = { workspace = true }
 # a socket named by its pidfd, its control group read, and the process
 # still there after (decision 0216, amended 2026-12-22).
 atomos-peer = { workspace = true }
+# The one rule's numbers a refused PPPoE session is dialled again by
+# (quirk Q-11), the PPPoE client's too, by which it paces NetworkManager's
+# dials until atomos's own network manager replaces it (decision 0032,
+# amended 2026-12-27).
+atomos-pppoe = { workspace = true }
 # Every secret it holds -- a passphrase, an unlock key, the hypervisor's
 # credential -- in the one box, wiped when it goes and never printed, and
 # read whole into a buffer made once at its bound (decision 0156).
 atomos-secret = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
-# out and said (atomos_serving::accepting).
+# out and said (atomos_serving::accepting); and the one doubling backoff a
+# refused PPPoE session is waited out by.
 atomos-serving = { workspace = true }
 # The filesystem the device vault is on (decision 0033).
 atomos-syscall = { workspace = true }
 # The device vault's and a request's files replaced whole, the one way
 # (atomos_syscall_process::replacement::replace); and the error a named
 # pipe nobody reads answers a writer that would not wait on it (`ENXIO`,
-# fifo(7)), by its one definition: tests/device_vault.rs.
+# fifo(7)), by its one definition: tests/device_vault.rs; and the kernel's
+# randomness a wait before a dial is spread by.
 atomos-syscall-process = { workspace = true }
 # systemd asked to restart a unit given a new intermediate, through the one
 # client of its manager.

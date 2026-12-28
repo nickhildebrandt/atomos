@@ -403,6 +403,11 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-deciding-ended`](#keyring-deciding-ended) | `atomos-keyring` | The device vault's units are answered no more |
 | [`keyring-agent-waits-for-bus`](#keyring-agent-waits-for-bus) | `atomos-keyring` | The keyring waits for the system bus to answer NetworkManager |
 | [`keyring-agent-taken`](#keyring-agent-taken) | `atomos-keyring` | NetworkManager took the keyring as its secret agent |
+| [`keyring-dial-refused`](#keyring-dial-refused) | `atomos-keyring` | The provider took no PPPoE session with its password |
+| [`keyring-dial-up-again`](#keyring-dial-up-again) | `atomos-keyring` | A PPPoE session came up after refusals |
+| [`keyring-dial-unfollowed`](#keyring-dial-unfollowed) | `atomos-keyring` | A PPPoE session's activation was not found |
+| [`keyring-dial-let-again`](#keyring-dial-let-again) | `atomos-keyring` | A PPPoE session is let dial again, its wait over |
+| [`keyring-dial-not-held`](#keyring-dial-not-held) | `atomos-keyring` | A PPPoE session could not be held back |
 | [`location-service-not-started`](#location-service-not-started) | `atomos-location` | The location service could not start |
 | [`location-service-started`](#location-service-started) | `atomos-location` | The location service started |
 | [`location-offset-drawn-afresh`](#location-offset-drawn-afresh) | `atomos-location` | The location service drew its offset afresh |
@@ -5645,6 +5650,66 @@ NetworkManager registered the keyring as the agent it asks for its networks' sec
 ### What to do
 
 Nothing.
+
+## keyring-dial-refused
+
+**The provider took no PPPoE session with its password.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3bb127976b0c4ec1a585749279a4d579`
+
+### What it says
+
+NetworkManager was given the PPPoE session's password, and its activation ended without coming up: most likely the provider refused the password. A provider may lock an account that keeps trying (quirk Q-11), so the keyring lets the session dial again only after half a minute, doubling with each refusal in a row to five minutes. The first refusal of a row is said; the keyring's status shows the count while it lasts.
+
+### What to do
+
+Where the password is wrong, set the vault's entry the entry names (`atomos vault set` and the entry) where the configuration is, and install the image built with it.
+
+## keyring-dial-up-again
+
+**A PPPoE session came up after refusals.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e3499a18f44c4879b81291d0aea1a3d0`
+
+### What it says
+
+The PPPoE session the entry names came up after activations in a row that did not: the provider took its password, and the keyring lets it dial again at once whenever its line is gone.
+
+### What to do
+
+Nothing.
+
+## keyring-dial-unfollowed
+
+**A PPPoE session's activation was not found.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=98a7a0e2b8794ce585a622189bba52c3`
+
+### What it says
+
+NetworkManager was given the PPPoE session's password, but no activation of the session was found to follow: whether the provider takes the password is not known, and a refusal is dialled again at once, as NetworkManager does by itself.
+
+### What to do
+
+Nothing, where it does not repeat. Where it does, read NetworkManager's entries for the session's activations.
+
+## keyring-dial-let-again
+
+**A PPPoE session is let dial again, its wait over.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=de63365956ed4c88bf4198b1c8f7cf67`
+
+### What it says
+
+The wait after the provider took no session with the PPPoE session's password is over: the keyring let the session the entry names dial again.
+
+### What to do
+
+Nothing.
+
+## keyring-dial-not-held
+
+**A PPPoE session could not be held back.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8f90b1c75c734c8d94ad9c588242888a`
+
+### What it says
+
+The keyring holds a PPPoE session back from dialling by itself while its activation decides whether the provider takes its password, and NetworkManager refused to change its profile or did not answer: a refusal may be dialled again at once.
+
+### What to do
+
+Read NetworkManager's entries. Where the provider refuses the password, set the vault's entry, so that it is not dialled without end.
 
 ## location-service-not-started
 

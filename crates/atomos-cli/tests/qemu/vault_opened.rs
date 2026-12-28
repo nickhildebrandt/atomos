@@ -4,8 +4,13 @@
 //! hypervisor hands it (Q-120, Q-123), and by a passphrase asked on its
 //! console, again until it is the one.
 
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_config::expectations::traffic;
 use atomos_config::requirements::{
@@ -14,6 +19,7 @@ use atomos_config::requirements::{
 };
 use atomos_config::schema::update::RAISE;
 use atomos_journal::message::keyring::KEYRING_PASSPHRASE_REFUSED;
+use atomos_pppoe::redial::REFUSED_FIRST;
 use atomos_provider_simulator::{Concentrator, Proof, Refusal};
 use atomos_qemu::machine::{self, Capture, Card, Credential};
 use atomos_test_image::fitting::Laid;
@@ -33,6 +39,7 @@ use crate::acceptance::building::{
 };
 use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
 use crate::acceptance::keyring_order;
+use crate::acceptance::login::output_as;
 use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, ISP_PASSWORD, OPERATORS_TESTS_OF_THE_CLOCK, ROOT_READS_THE_JOURNAL,
@@ -41,6 +48,7 @@ use crate::acceptance::vaulted::{
     the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
     vaulted_office, vaulted_office_on, with_root_over_ssh,
 };
+use crate::acceptance::vm::root_logs_in;
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::edited;
 
@@ -159,14 +167,222 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let root = at.join("keys/ssh-root");
     crate::acceptance::vm::root_logs_in(&machine, port, &root);
     crate::asked::nothing_answers_on_the_line(&machine, port, &root);
+    refused_cut_and_restarted(&at, &provider, &machine, port);
     // Read once the keyring gave NetworkManager the password the provider
     // took.
     let journal = its_journal_and_powered_off(&at, &mut machine, port);
     every_secret_reaches_only_its_consumer(&at, &own, (&said, &journal));
+    refusals_said_once(&journal);
 
     runs_on_without_its_secrets(&at, &configuration);
 
     the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
+}
+
+/// The provider's verdict numbered `number`, waited for up to `within`:
+/// when it was given, and whether it let the account in.
+fn verdict(provider: &Concentrator, number: usize, within: Duration) -> (Instant, bool) {
+    provider.verdict(number, within).unwrap_or_else(|| {
+        panic!(
+            "no verdict {number} within {within:?}: {:?}",
+            provider.seen()
+        )
+    })
+}
+
+/// How far a wait before a dial may run over what the rule states, on a
+/// QEMU machine: liveness only -- NetworkManager's activation, discovery
+/// and LCP before the password is asked again, on a loaded host.
+const DIALLING: Timeout = Timeout::Answer;
+
+/// How many looks for its provider a machine is counted by down a dead
+/// line: two dials of three PADIs each, and the first of the next.
+const LOOKS: usize = 7;
+
+/// What NetworkManager says once the PPPoE session's activation came up.
+const ACTIVATED: &str = "device (external): state change: secondaries -> activated";
+
+/// What each of the provider's verdicts so far took from the machine's last
+/// look for the provider before it: discovery, LCP, and the password asked
+/// of the keyring and sent -- what the keyring adds to a dial is in it.
+fn dialled(provider: &Concentrator) -> Vec<Duration> {
+    let looks = provider.looks();
+    provider
+        .verdicts()
+        .into_iter()
+        .filter_map(|(at, _)| {
+            looks
+                .iter()
+                .rev()
+                .find(|look| **look <= at)
+                .map(|look| at.duration_since(*look))
+        })
+        .collect()
+}
+
+/// How often the machine said its PPPoE session's activation came up, so
+/// far.
+fn activated(machine: &Machine) -> usize {
+    plain(&machine.said()).matches(ACTIVATED).count()
+}
+
+/// Verifies: REQ-VAULT-354, REQ-PPPOE-12. Technique: scenario. Oracle:
+/// specification. A session the provider refuses is dialled again only
+/// after the one rule's waits, half a minute and then a minute, while its
+/// line gone is dialled again at once; a dead line's dials, which reach no
+/// password, are made again at once, one after the other; and a restart of
+/// NetworkManager costs the session no refusal (decision 0032, amended
+/// 2026-12-27; quirk Q-11). On the wire: the provider hangs up and refuses
+/// the account twice, then takes it again; once the keyring says the
+/// session came up, the line goes dead and is hung up, and comes back after
+/// seven looks for the provider; once NetworkManager says the session came
+/// up, it is restarted by root. Counted at the provider: the hang-up's dial
+/// within less than the least first wait, each wait at least its stated
+/// length less the fifth it is spread by, and within that fifth over it and
+/// [`DIALLING`] (liveness, a QEMU machine); no gap between a dead line's
+/// looks as long as the least first wait -- pppd looks again after 5 and
+/// 10 s, and a dial that found no provider is given up after 30 s and the
+/// next made at once (looks 5.0, 10.0 and 15.0 s apart, 2026-12-28), where a
+/// dial waited out as a refusal would leave a gap of 39 s at the least. What
+/// each dial took from its last look to its verdict is printed: the time the
+/// keyring adds to a dial is in it.
+fn refused_cut_and_restarted(at: &Path, provider: &Concentrator, machine: &Machine, port: u16) {
+    let within = |stated: Duration| stated * 6 / 5 + DIALLING.duration();
+    // The first wait after a refusal, and the second: the first doubled
+    // (quirk Q-11), each spread by a fifth either way.
+    let least = REFUSED_FIRST * 4 / 5;
+    provider.refuse_the_account();
+    let first = provider.verdicts().len();
+    let hung_up = Instant::now();
+    provider.hang_up();
+    let (refused, taken) = verdict(provider, first, DIALLING.duration());
+    let at_once = refused.duration_since(hung_up);
+    eprintln!("the hang-up's dial refused {at_once:?} after the hang-up");
+    assert!(!taken, "the account refused");
+    assert!(
+        at_once < least,
+        "the hang-up's dial waited {at_once:?}, as a refusal's would: {:?}",
+        provider.verdicts()
+    );
+    let (again, taken) = verdict(provider, first + 1, within(REFUSED_FIRST));
+    assert!(!taken, "the account refused again");
+    provider.take_the_account_again();
+    let (up, taken) = verdict(provider, first + 2, within(REFUSED_FIRST * 2));
+    assert!(taken, "the account taken again: {:?}", provider.verdicts());
+    let waits = [again.duration_since(refused), up.duration_since(again)];
+    eprintln!(
+        "the dials so far, from the last look to the verdict: {:?}",
+        dialled(provider)
+    );
+    for (wait, stated) in waits.into_iter().zip([REFUSED_FIRST, REFUSED_FIRST * 2]) {
+        assert!(
+            wait >= stated * 4 / 5 && wait <= within(stated),
+            "a wait of {wait:?} where {stated:?} is stated: {:?}",
+            provider.verdicts()
+        );
+    }
+    eprintln!("refused at the hang-up's dial, then dialled again after waits of {waits:?}");
+    // Its activation up, as the keyring says, once: no hang-up meets the
+    // session before it came up.
+    let came_up = "external came up after 2 activations in a row that did not";
+    let said = plain(&machine.until(&[came_up], Timeout::Scenario.duration()));
+    assert_eq!(said.matches(came_up).count(), 1, "said once");
+
+    // The line dead, and the session hung up: the machine's dials reach no
+    // password, and none is waited out as a refusal's.
+    let activations = activated(machine);
+    let looked = provider.looks().len();
+    provider.go_silent();
+    let cut = Instant::now();
+    provider.hang_up();
+    let looks: Vec<Instant> = (looked..looked + LOOKS)
+        .map(|number| {
+            provider
+                .look(number, Timeout::Scenario.duration())
+                .unwrap_or_else(|| panic!("no look {number}: {:?}", provider.seen()))
+        })
+        .collect();
+    provider.speak_again();
+    let back = provider.verdicts().len();
+    let (_, taken) = verdict(provider, back, Timeout::Boot.duration());
+    let gaps: Vec<Duration> = std::iter::once(cut)
+        .chain(looks.iter().copied())
+        .collect::<Vec<_>>()
+        .windows(2)
+        .map(|pair| pair[1].duration_since(pair[0]))
+        .collect();
+    eprintln!("the line dead, the machine looked for its provider after {gaps:?}");
+    assert!(taken, "the account taken once the line is back");
+    let longest = gaps.iter().max().copied().unwrap_or_default();
+    assert!(
+        longest < least,
+        "a dead line's dial waited {longest:?}, as a refusal's would: {gaps:?}"
+    );
+    // Up, as NetworkManager says: a restart meets no activation under way.
+    let up_again = machine.waiting_for(
+        "the session's activation up again",
+        Timeout::Boot.duration(),
+        |said| plain(said).matches(ACTIVATED).count() > activations,
+    );
+    assert!(plain(&up_again).contains(ACTIVATED));
+
+    let key = at.join("keys/ssh-root");
+    root_logs_in(machine, port, &key);
+    let restart = provider.verdicts().len();
+    let restarted = Instant::now();
+    output_as(
+        "root",
+        port,
+        &key,
+        "systemctl restart NetworkManager.service",
+        Timeout::Start,
+    );
+    let (verdict_at, taken) = verdict(provider, restart, Timeout::Boot.duration());
+    eprintln!(
+        "dialled after NetworkManager's restart, judged {:?} after it; the dials, from the last \
+         look to the verdict: {:?}",
+        verdict_at.duration_since(restarted),
+        dialled(provider)
+    );
+    assert!(
+        taken,
+        "dialled after NetworkManager's restart and refused: {:?}",
+        provider.verdicts()
+    );
+}
+
+/// Verifies: REQ-VAULT-354. Technique: scenario. Oracle: specification.
+/// A refusal is said once, at its first, with the vault's entry, and the
+/// session's coming up after it said too; the line's end and a dead line's
+/// dials were dialled again at once -- only the two refusals' waits were
+/// waited out -- and nothing was refused after NetworkManager's restart:
+/// read from the boot's journal, in the decision's words (decision 0032,
+/// amended 2026-12-27).
+fn refusals_said_once(journal: &[u8]) {
+    let count = |words: &str| {
+        journal
+            .windows(words.len())
+            .filter(|window| *window == words.as_bytes())
+            .count()
+    };
+    assert_eq!(
+        count("the provider took no session of external with the password"),
+        1,
+        "the refusal said once"
+    );
+    assert_eq!(
+        count("the vault's entry isp is not the account's password"),
+        1
+    );
+    assert_eq!(
+        count("external came up after 2 activations in a row that did not"),
+        1
+    );
+    assert_eq!(
+        count("external: NetworkManager dials it again, its wait being over"),
+        2,
+        "the line's end and the dead line's dials dialled again at once, each refusal waited out"
+    );
 }
 
 /// The vaulted machine of `at`'s disk booted with a credential that is not

@@ -170,25 +170,8 @@ fn carried(frame: &[u8]) -> &[u8] {
 /// password; and IPCP, the provider's request and the machine's
 /// acknowledged, the machine's asking for what the provider hands out.
 fn bring_up(machine: &Card) {
-    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x19, 0, &[])));
-    let confirmed = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
-    assert_eq!(confirmed[15], 0x65, "PADS");
-    machine.send(&session(&ppp(0xc021, 1, 1, &[5, 6, 1, 2, 3, 4])));
-    let (mut acknowledged, mut asked) = (false, None);
-    while !acknowledged || asked.is_none() {
-        let frame = machine.until(|frame| frame[20..22] == [0xc0, 0x21]);
-        match frame[22] {
-            1 => asked = Some(frame),
-            2 => acknowledged = true,
-            other => panic!("LCP's code {other} where a request and an Ack belong"),
-        }
-    }
-    let asked = asked.expect("the provider's LCP request");
-    assert_eq!(&carried(&asked)[..4], &[3, 4, 0xc0, 0x23], "PAP asked for");
-    machine.send(&session(&ppp(0xc021, 2, asked[23], carried(&asked))));
-    let pap = [&[6][..], b"atomos", &[18], b"the ISP's password"].concat();
-    machine.send(&session(&ppp(0xc023, 1, 1, &pap)));
-    let accepted = machine.until(|frame| frame[20..22] == [0xc0, 0x23]);
+    asked_for_the_password(machine);
+    let accepted = the_password_answered(machine);
     assert_eq!(accepted[22], 2, "PAP accepted");
     let told = machine.until(|frame| frame[20..22] == [0x80, 0x21] && frame[22] == 1);
     assert_eq!(
@@ -209,6 +192,78 @@ fn bring_up(machine: &Card) {
     machine.send(&session(&ppp(0x8021, 1, 2, &ipcp)));
     let taken = machine.until(|frame| frame[20..22] == [0x80, 0x21] && frame[22] == 2);
     assert_eq!(taken[23], 2, "IPCP acknowledged");
+}
+
+/// Discovery and LCP, as [`bring_up`] begins: the provider asks for PAP,
+/// and the machine agreed.
+fn asked_for_the_password(machine: &Card) {
+    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x19, 0, &[])));
+    let confirmed = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
+    assert_eq!(confirmed[15], 0x65, "PADS");
+    machine.send(&session(&ppp(0xc021, 1, 1, &[5, 6, 1, 2, 3, 4])));
+    let (mut acknowledged, mut asked) = (false, None);
+    while !acknowledged || asked.is_none() {
+        let frame = machine.until(|frame| frame[20..22] == [0xc0, 0x21]);
+        match frame[22] {
+            1 => asked = Some(frame),
+            2 => acknowledged = true,
+            other => panic!("LCP's code {other} where a request and an Ack belong"),
+        }
+    }
+    let asked = asked.expect("the provider's LCP request");
+    assert_eq!(&carried(&asked)[..4], &[3, 4, 0xc0, 0x23], "PAP asked for");
+    machine.send(&session(&ppp(0xc021, 2, asked[23], carried(&asked))));
+}
+
+/// The account and its password sent by PAP: the provider's answer.
+fn the_password_answered(machine: &Card) -> Vec<u8> {
+    let pap = [&[6][..], b"atomos", &[18], b"the ISP's password"].concat();
+    machine.send(&session(&ppp(0xc023, 1, 1, &pap)));
+    machine.until(|frame| frame[20..22] == [0xc0, 0x23])
+}
+
+/// Verifies: REQ-PPPOE-13. Technique: state-transition. Oracle:
+/// specification. The provider refuses an account on the wire until it
+/// takes it again -- what a machine is to wait out (quirk Q-11) -- and a
+/// test is told each verdict, with its time, to count a machine's tries by
+/// at the provider: RFC 1334's Authenticate-Nak and -Ack.
+#[test]
+fn a_refused_account_is_refused_on_the_wire_until_taken_again_and_each_verdict_is_told() {
+    let place = Place::new("refused");
+    let concentrator = Concentrator::start(&place.path(), terms(false)).expect("started");
+    let machine = Card::of(&place, concentrator.card());
+    concentrator.refuse_the_account();
+    asked_for_the_password(&machine);
+    let refused = the_password_answered(&machine);
+    assert_eq!(refused[22], 3, "PAP refused, with its password");
+    let patience = Timeout::Answer.duration();
+    let (at, taken) = concentrator.verdict(0, patience).expect("a verdict");
+    assert!(!taken, "refused");
+    assert_eq!(
+        concentrator.verdict(1, Duration::ZERO),
+        None,
+        "only one yet"
+    );
+    concentrator.take_the_account_again();
+    let accepted = the_password_answered(&machine);
+    assert_eq!(accepted[22], 2, "PAP accepted");
+    let (then, taken) = concentrator.verdict(1, patience).expect("a verdict");
+    assert!(taken && then >= at, "taken, after the refusal");
+    assert_eq!(concentrator.verdicts(), [(at, false), (then, true)]);
+    let said: Vec<String> = concentrator
+        .seen()
+        .into_iter()
+        .filter(|line| line.starts_with("PAP ") || line.starts_with("the account"))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "the account is refused",
+            "PAP refused: account \"atomos\", a password of 18 bytes",
+            "the account is taken again",
+            "PAP accepted",
+        ]
+    );
 }
 
 /// Verifies: REQ-PPPOE-10. Technique: scenario. Oracle: specification.
@@ -352,9 +407,12 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
     drop(concentrator);
 }
 
-/// Verifies: REQ-PPPOE-10. Technique: scenario. Oracle: specification.
-/// A provider that hangs up tells LCP and ends the session on the
-/// machine's wire; a dead line answers nothing until it is back.
+/// Verifies: REQ-PPPOE-10, REQ-PPPOE-13. Technique: scenario. Oracle:
+/// specification. A provider that hangs up tells LCP and ends the session on
+/// the machine's wire; a dead line answers nothing until it is back -- and
+/// each look of the machine's for a provider is kept with its time,
+/// answered or not, for a test to count its dials by where no password is
+/// reached.
 #[test]
 fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_back() {
     let place = Place::new("ugly");
@@ -390,6 +448,14 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
     machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &[])));
     let offered = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
     assert_eq!(offered[15], 0x07, "PADO");
+    // Two looks -- the session was dialled by a PADR alone --: the dead
+    // line's, and the one answered again.
+    let patience = Timeout::Answer.duration();
+    let last = concentrator.look(1, patience).expect("the second look");
+    let looks = concentrator.looks();
+    assert_eq!(looks.len(), 2, "{looks:?}");
+    assert!(looks[0] <= last && looks[1] == last, "{looks:?}");
+    assert_eq!(concentrator.look(2, Duration::ZERO), None, "only two yet");
 
     let seen = concentrator.seen();
     for step in [
