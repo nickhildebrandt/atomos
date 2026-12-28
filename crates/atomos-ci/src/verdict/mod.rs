@@ -48,6 +48,8 @@ use atomos_conformance::quarantine::{self, Admitted, Entry, Standing};
 
 use self::log::{Came, Read};
 use crate::process::Program;
+use crate::programs::bound::program_name;
+use crate::programs::forking::{self, Sharing};
 use crate::programs::recorded::Recorded;
 use crate::run::Outcome;
 
@@ -78,9 +80,12 @@ pub const STARTS: &str = "programs";
 /// The program started to run the test `name` alone: its arguments but
 /// any filter of names, and the name, exactly; its environment and
 /// directory as cargo gave them, an instrumented program's profiles
-/// written into `profiles`, never beside the stage's own.
+/// written into `profiles`, never beside the stage's own; and told
+/// `sharing`, where it is said, as the runner told the run it failed in
+/// ([`crate::programs::forking`]): a test the runner ran beside others,
+/// refused there for the process it would start, is refused again.
 #[must_use]
-pub fn alone(start: &Recorded, name: &str, profiles: &Path) -> Program {
+pub fn alone(start: &Recorded, name: &str, profiles: &Path, sharing: Option<Sharing>) -> Program {
     let mut arguments = Vec::new();
     let mut taken = start.arguments.iter();
     while let Some(argument) = taken.next() {
@@ -101,7 +106,11 @@ pub fn alone(start: &Recorded, name: &str, profiles: &Path) -> Program {
         "--exact".to_owned(),
         "--include-ignored".to_owned(),
     ]);
-    started(start, arguments, profiles)
+    let program = started(start, arguments, profiles);
+    match sharing {
+        Some(sharing) => program.env(forking::VARIABLE, sharing.word()),
+        None => program,
+    }
 }
 
 /// The program started as its stage started it: its arguments whole,
@@ -370,6 +379,12 @@ pub struct Verdict {
     /// past a bound, while it waited behind others -- by its names, its
     /// test none: none of its tests ran, so none passed or failed.
     pub not_started: Vec<program::Failed>,
+    /// Why the list of the tests that start a process ([`forking::LIST`])
+    /// could not be read, where it could not: every failed test was then
+    /// run again told that its tests share its process, as a program the
+    /// list does not name is -- a start refused beside other tests stays
+    /// broken, never passes alone as flaky (REQ-CI-6132).
+    pub unread: Option<String>,
 }
 
 impl Verdict {
@@ -506,7 +521,23 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
     let read = log::read(whole.as_deref().unwrap_or(&said));
     let starts = starts(judging.run);
     let profiles = judging.run.join("repeated");
+    // The list the stage's runner read: which failed test ran alone. One
+    // that cannot be read is said, and every repetition told `shared`.
+    let (apart, unread) = match forking::Forking::read(&judging.root.join(forking::LIST)) {
+        Ok(list) => (Some(list), None),
+        Err(error) => (None, Some(atomos_error::said(&error))),
+    };
     let repeated = |start: &Recorded, name: &str| -> Vec<Option<String>> {
+        let sharing = apart.as_ref().map_or(Sharing::Shared, |list| {
+            list.sharing(
+                start
+                    .environment
+                    .get("CARGO_PKG_NAME")
+                    .map_or("-", String::as_str),
+                &program_name(&start.program),
+                name,
+            )
+        });
         let _ = std::fs::create_dir_all(&profiles);
         let mut again = Vec::new();
         for _ in 1..REPETITIONS {
@@ -514,7 +545,7 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
             if left.is_zero() {
                 break;
             }
-            let said = alone(start, name, &profiles)
+            let said = alone(start, name, &profiles, Some(sharing))
                 .until(Arc::clone(&judging.stop))
                 .output(REPETITION_WITHIN.min(left));
             let text = said.as_ref().map_or_else(
@@ -551,7 +582,7 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
             .filter(|said| said.exit.success())
             .map(|said| listed_in(&String::from_utf8_lossy(&said.output)))
     };
-    judge(
+    let verdict = judge(
         &Said::of(&read, &stage),
         judging,
         &judging.entries,
@@ -561,7 +592,8 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
             listed: &listed,
             evidence: &evidence,
         },
-    )
+    );
+    Verdict { unread, ..verdict }
 }
 
 /// How one repetition of the test `name` came out, from what its program
@@ -810,6 +842,7 @@ fn judge(
         found: said.found,
         foreign,
         not_started: not_started(read, starts),
+        unread: None,
     }
 }
 
@@ -890,6 +923,7 @@ mod tests {
         Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Recorded, Said,
         Unrepeatable, Verdict, alone, judge, kept_whole, listed_in, outcome, starts, whole,
     };
+    use crate::programs::forking::{self, Sharing};
     use crate::run::Outcome;
 
     /// The program every case's tests run in.
@@ -1010,6 +1044,7 @@ mod tests {
                 ]),
                 built: BTreeMap::new(),
                 target: Target::of("test/window"),
+                features: Vec::new(),
             },
         )])
     }
@@ -1148,6 +1183,7 @@ mod tests {
             found: true,
             foreign: Vec::new(),
             not_started: Vec::new(),
+            unread: None,
         };
         let named_as = |test: Option<&str>, unrepeated| super::program::Failed {
             krate: Some("atomos-files".to_owned()),
@@ -1669,6 +1705,7 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
             environment: BTreeMap::from([("TZ".to_owned(), "UTC".to_owned())]),
             built: BTreeMap::new(),
             target: None,
+            features: Vec::new(),
         };
         let whole = whole(&start, Path::new("/r/repeated")).said();
         assert!(
@@ -1678,12 +1715,112 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
             ),
             "{whole}"
         );
-        let said = alone(&start, "a::b", Path::new("/r/repeated")).said();
+        let said = alone(&start, "a::b", Path::new("/r/repeated"), None).said();
         assert!(
             said.contains(
                 "/w/t-01 --skip slow --test-threads 4 --nocapture a::b --exact --include-ignored"
             ),
             "{said}"
+        );
+    }
+
+    /// Verifies: REQ-CI-6132. Technique: scenario. Oracle: specification.
+    /// A failed test's repetition told how the runner ran the run it failed
+    /// in, over what its recorded environment says, and its recorded word
+    /// kept where the list was not read.
+    #[test]
+    fn a_repetition_is_told_whether_its_test_ran_beside_others() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let program = directory.path().join("t-01");
+        atomos_testkit::executable::write(
+            &program,
+            "#!/bin/sh\nprintf %s \"${ATOMOS_TEST_PROCESS-untold}\"\n",
+            0o755,
+        );
+        let start = Recorded {
+            program: program.display().to_string(),
+            arguments: Vec::new(),
+            directory: "/".to_owned(),
+            environment: BTreeMap::from([(forking::VARIABLE.to_owned(), "recorded".to_owned())]),
+            built: BTreeMap::new(),
+            target: None,
+            features: Vec::new(),
+        };
+        for (sharing, told) in [
+            (Some(Sharing::Shared), "shared"),
+            (Some(Sharing::Alone), "alone"),
+            (None, "recorded"),
+        ] {
+            let said = alone(&start, "a::b", directory.path(), sharing)
+                .output(atomos_testkit::timeout::Timeout::Start.duration())
+                .expect("the repetition");
+            assert_eq!(String::from_utf8_lossy(&said.output), told, "{sharing:?}");
+        }
+    }
+
+    /// Verifies: REQ-CI-6132. Technique: error guessing -- the list of the
+    /// tests that start a process, read and then unreadable where a job is
+    /// judged. Oracle: the requirement -- a test the list names is told it
+    /// runs alone, and passes so: flaky; where the list cannot be read,
+    /// every repetition is told `shared`, a start refused beside other
+    /// tests stays broken, and the verdict says why.
+    #[test]
+    fn a_list_that_cannot_be_read_is_said_and_its_repetitions_told_shared() {
+        let root = tempfile::tempdir().expect("a directory");
+        let program = root.path().join("closer-01");
+        atomos_testkit::executable::write(
+            &program,
+            "#!/bin/sh\ncase \"$*\" in *--list*) printf 'closes: test\\n\\n1 test, 0 \
+             benchmarks\\n'; exit 0 ;; esac\ntest \"$ATOMOS_TEST_PROCESS\" = shared && exit 101\n\
+             echo 'test closes ... ok'\n",
+            0o755,
+        );
+        let program = program.display();
+        let log_path = root.path().join("affected-legacy.log");
+        std::fs::write(
+            &log_path,
+            format!(
+                "     Running {program}\ntest closes ... FAILED\nerror: test failed: {program} of \
+                 atomos-files ended with status 101\n"
+            ),
+        )
+        .expect("written");
+        std::fs::create_dir(root.path().join(super::STARTS)).expect("made");
+        std::fs::write(
+            root.path().join("programs/1-a-0.recorded"),
+            format!(
+                "{{\"program\":\"{program}\",\"arguments\":[],\"directory\":\"/\",\
+                 \"environment\":{{\"CARGO_PKG_NAME\":\"atomos-files\"}}}}\n"
+            ),
+        )
+        .expect("written");
+        std::fs::create_dir(root.path().join("ci")).expect("made");
+        let list = root.path().join(forking::LIST);
+        std::fs::write(
+            &list,
+            "# kind: data\n# columns:\tcrate\ttarget\ttest\tfeatures\twhy\n\
+             atomos-files\ttest/closer\tcloses\t-\tstarts sh\n",
+        )
+        .expect("written");
+        let read = super::judged(&Judging {
+            log: &log_path,
+            ..judging(root.path(), "2026-12-24")
+        });
+        assert_eq!(read.tests[0].class, Some(Class::Flaky));
+        assert_eq!(read.unread, None);
+        std::fs::write(&list, "atomos-files\ttest/closer\tcloses\n").expect("written");
+        let unread = super::judged(&Judging {
+            log: &log_path,
+            ..judging(root.path(), "2026-12-24")
+        });
+        assert_eq!(unread.tests[0].class, Some(Class::Broken));
+        assert!(
+            unread
+                .unread
+                .as_deref()
+                .is_some_and(|why| why.contains(forking::LIST)),
+            "{:?}",
+            unread.unread
         );
     }
 
@@ -1849,7 +1986,14 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
         let root = tempfile::tempdir().expect("a directory");
         let log_path = root.path().join("affected-legacy.log");
         // A program that fails whatever it is asked, its start kept: run
-        // again four times, it failed five of five, broken.
+        // again four times, it failed five of five, broken -- its
+        // repetitions told as the runner's list says it ran.
+        std::fs::create_dir(root.path().join("ci")).expect("made");
+        std::fs::write(
+            root.path().join(forking::LIST),
+            "# kind: data\n# columns:\tcrate\ttarget\ttest\tfeatures\twhy\n",
+        )
+        .expect("written");
         let fails = "/usr/bin/false";
         std::fs::write(
             &log_path,
@@ -1997,6 +2141,7 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
                 environment: BTreeMap::from([("CARGO_PKG_NAME".to_owned(), package.to_owned())]),
                 built: BTreeMap::new(),
                 target: Target::of(target),
+                features: Vec::new(),
             },
         )
     }

@@ -295,7 +295,7 @@ impl Admission {
     fn pending(&self, unit: usize) -> Pending {
         self.needs.get(unit).copied().unwrap_or(Pending {
             need: 1.0,
-            measured: true,
+            known: true,
         })
     }
 
@@ -329,7 +329,7 @@ impl Admission {
 
     /// Whether the machine's history measured program `unit`.
     fn measured(&self, unit: usize) -> bool {
-        self.pending(unit).measured
+        self.pending(unit).known
     }
 
     /// Every token held given back, as the rounds end.
@@ -998,10 +998,7 @@ mod tests {
             read: reading.as_raw_fd(),
             write: writing.as_raw_fd(),
         };
-        let measured = |need| Pending {
-            need,
-            measured: true,
-        };
+        let measured = |need| Pending { need, known: true };
         let mut admission = Admission {
             drawing: Some(pool::Admission::looking(
                 Some(Pool::opened(&named).expect("opened")),
@@ -1082,7 +1079,7 @@ mod tests {
             needs: vec![
                 Pending {
                     need: 1.0,
-                    measured: true,
+                    known: true,
                 };
                 3
             ],

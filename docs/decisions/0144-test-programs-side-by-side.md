@@ -77,7 +77,21 @@ seconds of one core, 177 s.
    things hold that: the runnable threads admit no program while the
    machine is full, whatever need it was measured at, and its need is the
    most of its last five runs, so that one run on a quieter machine raises
-   it for the runs after. The order and the
+   it for the runs after. A test run alone (below, amended 2026-12-28) that
+   the history never measured waits for no settling: its threads are one
+   test's (`--test-threads 1`), and it needs what its program, as cargo
+   recorded it, was measured at, its share where that never passed either.
+   The half second before each of the 1,590 such runs cost a machine's
+   first run of the workspace's L1-L2 step about 890 s: 1,560 s, the
+   load of its last minute 26 at its start on one build VM of 64 cores,
+   where develop's runner, without the list, took 670 s (load 190). With
+   no settle for them, the first run on an empty history took 1,533 s
+   (3,099 runs, load 223 at its start, past the cores, so that the
+   programs waited for room), develop's runner 4,104 s on another such
+   VM under load 304: under the never-measured step's bound of 1,800 s
+   (`STEP_UNMEASURED`), so the settle of the programs that do need it
+   stays half a second. The listings the list asks for took 1.2 s of it
+   (376 programs, 16 at once). The order and the
    cores are the machine's, not a tree's:
    `$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, in the history of
    the machine the CI's driver keeps (decision 0200), the XDG base
@@ -451,6 +465,63 @@ another tier and on another machine, each left to its end; and a cut
 program's record kept before its first signal, after its output, with
 its last lines, a record's reader past its bound cut and said, and the
 grace counted after the record however long it took.
+
+*Amended 2026-12-28 by the coordinator* (raceclasses1, roadmap M0.558;
+the quality concept's study, strand D's brief R3 part 1, taken by the
+owner, D-20261228-0320-5; the test system the coordinator's,
+D-20261227-1953-6): **a test that starts a process runs in a process of
+its own.** "Why not" refuses a process per test, and keeps a program's
+tests in its one process, for a desktop test program's one compositor and
+a `harness = false` target's tests, which need its main thread. Neither
+reason applies to a test that starts a process, and the side by side of
+one process is the cause of a class of its own: a program such a test
+starts is a fork that holds every descriptor of the process until it
+executes, those of the tests beside it too -- a file another test still
+writes cannot be executed (`ETXTBSY`), a listener another closed still
+takes connections, a pipe another closed does not end. The class was
+mended one test at a time eight times between 2026-12-13 and 12-21
+(0aced341da1, d027f1dcb71, 4c537f4242c, 129aefe2549, 9e797d50b5d,
+6fa85eb5c20, db630326667, 2859f69de81; [the escape
+ledger](../escapes.md), ESC-13).
+
+So `ci/forking-tests.tsv` lists every test that starts a process, with
+the features of its crate it is compiled with, and the runner
+(`atomos_ci::programs::forking`) leaves each out of its program's runs
+side by side (`--skip`) and runs it alone where the step asks for it,
+`<test> --exact --test-threads 1`, as the verdict runs a failed test
+again. Which tests a step asks for is the program's own answer (`--list`,
+under the step's words), asked of a program with a listed test alone,
+the listings taken as many at once as programs run: a test only a listed
+one's name took away (`--skip` without `--exact` takes away every test
+whose name holds it) runs in a run of its own, named exactly, and a run
+asked for no test is none. A row goes with its test: a program whose
+listing lacks a test the list names of its target, where the step's words
+choose none of its tests and cargo built it with the row's features (as
+its artifact message says them), is not started, the test named -- a renamed
+test's row would otherwise stay behind, and the test run unlisted. A
+`harness = false` target that starts a process is listed whole: its
+tests run one after another in its one process (`--test-threads 1`),
+none beside another, for the reasons above.
+
+Every program the runner starts is told which it is
+(`ATOMOS_TEST_PROCESS`, `shared` or `alone`), and the testkit's one way
+to start a program, `atomos_testkit::run::command`, refuses in a process
+whose tests share it, naming the test and the list (CONTRIBUTING §5d
+rule 55). The verdict tells each repetition of a failed test the same, so
+that a start refused beside other tests is broken, never flaky; where it
+cannot read the list it says so and tells every repetition `shared`.
+
+The list was made from the testkit's own record of every program a test
+started -- the workspace's test programs, its network and feature-gated
+steps run once each -- from every fork any code of a test made, the test
+programs run under `strace` one test after another, and from the oracles'
+ignore, every oracle asking a program. Its counts, and the runner's cost
+measured over the workspace's L1-L2 step, are roadmap M0.558's; point 3's
+amendment below is what the cost asked of the admission. A program
+another way starts -- the code under test's own `Command`, its
+`pidfd_spawn` -- is not seen by the testkit; review holds it, and a
+kernel's filter on the side-by-side processes' forks would (the report
+of raceclasses1).
 
 ## Consequences
 
