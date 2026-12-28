@@ -335,13 +335,13 @@ pub fn admitted(
     let located = located(&read, (here, &sources, disks.named), front, output)?;
     let (targets, admitted) =
         install::targets(&read, &located, disks.files, (&sources, disks.reader))?;
-    let machines = under(here.root);
+    let places = under(here.root);
     let whose = install::destination(
         disks.another,
         targets.iter().map(|target| {
             (
                 target.device,
-                install::external(&machines, (target.device, target.numbers), &devices),
+                install::external(&places, (target.device, target.numbers), &devices),
             )
         }),
     );
@@ -382,10 +382,10 @@ pub fn installed(
         ..
     } = admitted;
     hardware_held(image, &whose, here, output)?;
-    let machines = under(here.root);
+    let places = under(here.root);
     let devices = here.root.join(install::DEVICES.trim_start_matches('/'));
     let id = install::machine_id()?;
-    let listed = install::listed(declared, (&targets, &machines, &devices), &machine)?;
+    let listed = install::listed(declared, (&targets, &places, &devices), &machine)?;
     let beside = install::beside(&id, text.as_bytes(), &listed);
     let layouts = install::laid_out(
         declared,
@@ -420,18 +420,14 @@ pub fn installed(
 }
 
 /// The machine whose root is `root`, as the pools find its disks: every
-/// path of [`atomos_pools_model::Machine::this`] under it.
-fn under(root: &Path) -> atomos_pools_model::Machine {
-    let this = atomos_pools_model::Machine::this();
+/// path of [`atomos_pool_members::Places::this`] under it.
+fn under(root: &Path) -> atomos_pool_members::Places {
+    let this = atomos_pool_members::Places::this();
     let at = |path: &Path| root.join(path.strip_prefix("/").unwrap_or(path));
-    atomos_pools_model::Machine {
+    atomos_pool_members::Places {
         block: at(&this.block),
         dev: at(&this.dev),
-        hostid: at(&this.hostid),
-        record: at(&this.record),
         members: at(&this.members),
-        arc_share: at(&this.arc_share),
-        arc_parameter: at(&this.arc_parameter),
     }
 }
 
