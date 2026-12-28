@@ -95,6 +95,7 @@ pub mod obsolete;
 pub mod oracles;
 pub mod order;
 pub mod origin;
+mod outermost;
 pub mod owners;
 mod pages;
 mod panics;
@@ -586,6 +587,7 @@ pub const RULES: &[Rule] = &[
     names::WORDS,
     names::PARSERS,
     checksums::RULE,
+    outermost::RULE,
     examples::RULE,
     names::TEXT,
     names::MODULES,
@@ -947,6 +949,7 @@ mod tests {
         "C-NAMES-1",
         "C-NAMES-2",
         "C-CHECKSUMS-1",
+        "C-FUZZ-2",
         "C-EXAMPLES-1",
         "C-NAMES-3",
         "C-NAMES-4",
