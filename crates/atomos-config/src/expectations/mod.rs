@@ -1028,7 +1028,8 @@ pub enum Check {
         /// The network whose address of this machine is audited.
         on: String,
     },
-    /// A TLS server of this machine's -- the keys of its clock -- at its
+    /// A TLS server of this machine's -- the keys of its clock, its resolver
+    /// over TLS -- at its
     /// address on `on`, asked from `network` as a client meets it, holds to
     /// atomos's narrow idea of safe (Q-249): TLS 1.3 agreed and nothing
     /// older; the key agreed in the post-quantum hybrid with a client that
@@ -1437,14 +1438,19 @@ pub enum Speaks {
     /// the machine's, in the hybrid where the client offers it (decision
     /// 0066).
     Nts,
+    /// The router's resolver over TLS on port 853 (Q-634, RFC 7858), served
+    /// by `atomos-resolver-tls`: met as its clients meet it, `dot` offered by
+    /// ALPN, its key agreed as every TLS server's of the machine's.
+    Dot,
 }
 
 impl Speaks {
-    /// How the wire writes it: `nts`.
+    /// How the wire writes it: `nts`, `dot`.
     #[must_use]
     pub fn written(self) -> &'static str {
         match self {
             Self::Nts => "nts",
+            Self::Dot => "dot",
         }
     }
 }

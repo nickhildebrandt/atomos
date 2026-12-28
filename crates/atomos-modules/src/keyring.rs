@@ -66,6 +66,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Device, Failing, Kind, Network, Output, PASSWORD_QUESTIONS, PCR_POLICY, Patience,
@@ -95,6 +96,77 @@ pub const LINKS: [&str; 6] = [
     systemd::TPM_STACK[3],
     "libtss2-tctildr0t64",
 ];
+
+/// A certificate the keyring is to issue a server's unit at every start,
+/// for its names, from the instance's CA (Q-263): what its table's `issue`
+/// line says (`atomos_keyring::credentials`).
+#[derive(Debug, Clone, Copy)]
+pub struct Issue<'a> {
+    /// The table it is said in: a file of the keyring's tables, named for
+    /// the unit, as every table is.
+    pub table: &'a str,
+    /// The unit it is issued to.
+    pub unit: &'a str,
+    /// The credential the certificate is given as, the chain a client is
+    /// handed.
+    pub certificate: &'a str,
+    /// The credential its key is given as.
+    pub key: &'a str,
+    /// The names it is for, each a name and never an address (Q-365).
+    pub names: &'a [String],
+    /// Why, for whoever reads the table.
+    pub why: &'a str,
+}
+
+/// The line of a table that has the keyring issue `issue`: the one writer
+/// of an `issue` line, which the clock's server and the resolver are
+/// issued theirs by.
+#[must_use]
+pub fn issue_line(issue: &Issue<'_>) -> String {
+    format!(
+        "issue\t{}\t{}\t{}\t{}\n",
+        issue.unit,
+        issue.certificate,
+        issue.key,
+        issue.names.join(",")
+    )
+}
+
+/// The columns a line of the table's reason fills at most, but for a word
+/// longer than a line alone.
+const REASON_WIDTH: usize = 80;
+
+/// `issue`'s reason as the table's comment: `# Written by atomos:`, the
+/// reason and a full stop, its words wrapped at [`REASON_WIDTH`].
+fn reason(issue: &Issue<'_>) -> String {
+    let mut out = String::new();
+    let mut line = String::from("# Written by atomos:");
+    for word in issue.why.split_whitespace() {
+        if line.len() + 1 + word.len() > REASON_WIDTH && line != "#" {
+            out.push_str(&line);
+            out.push('\n');
+            line = String::from("#");
+        }
+        line.push(' ');
+        line.push_str(word);
+    }
+    out.push_str(&line);
+    out.push_str(".\n");
+    out
+}
+
+/// Write `issue`'s table into `image`, for `module`: its reason, then its
+/// line ([`issue_line`]), the keyring's alone to read.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the table, where it cannot be written.
+pub fn issue(image: &mut Rootfs, module: ModuleId, issue: &Issue<'_>) -> Result<(), Error> {
+    let table = format!("{}{}", reason(issue), issue_line(issue));
+    image
+        .write(issue.table, table.as_bytes(), 0o600)
+        .map_err(|error| Error::tree(module, "a table of the keyring's certificates", error))
+}
 
 /// The module.
 #[derive(Debug)]
@@ -700,8 +772,8 @@ mod tests {
     use atomos_program_manifest::{ProgramManifest, Root, Shown};
 
     use super::{
-        DEVICE_VAULT, EARLY_POOL, KEPT, Keyring, NOT_KEPT, UNLOCK, early_key, holding_a_key,
-        keyring, serial_watch, services,
+        DEVICE_VAULT, EARLY_POOL, Issue, KEPT, Keyring, NOT_KEPT, REASON_WIDTH, UNLOCK, early_key,
+        holding_a_key, keyring, reason, serial_watch, services,
     };
 
     /// Where the unit module writes a unit.
@@ -1735,6 +1807,51 @@ mod tests {
                     .collect();
                 assert_eq!(declared, written, "{way:?} on {pool:?}");
             }
+        }
+    }
+
+    /// Technique: property. Oracle: the words given.
+    ///
+    /// The one writer of a table's `issue` line says its reason in lines of
+    /// at most [`REASON_WIDTH`] columns, each a comment, the reason's words
+    /// in their order and a full stop after them; a word longer than a line
+    /// is a line alone, never split.
+    #[test]
+    fn a_table_s_reason_is_its_words_in_comment_lines_no_wider_than_its_width() {
+        let long = "x".repeat(REASON_WIDTH + 5);
+        for why in [
+            "short",
+            "the resolver is issued a certificate for this machine's names, and its key, from \
+             the instance's CA at every start, to serve DNS over TLS with (Q-634)",
+            long.as_str(),
+        ] {
+            let issue = Issue {
+                table: "/t",
+                unit: "u.service",
+                certificate: "c.pem",
+                key: "c.key",
+                names: &[],
+                why,
+            };
+            let said = reason(&issue);
+            let lines: Vec<&str> = said.lines().collect();
+            for line in &lines {
+                assert!(line.starts_with('#'), "{said}");
+                assert!(
+                    line.len() <= REASON_WIDTH || !line[1..].trim().contains(' '),
+                    "{said}"
+                );
+            }
+            let words: Vec<&str> = said
+                .split_whitespace()
+                .filter(|word| *word != "#")
+                .collect();
+            let mut expected = vec!["Written", "by", "atomos:"];
+            expected.extend(why.split_whitespace());
+            let last = expected.len() - 1;
+            let stopped = format!("{}.", expected[last]);
+            expected[last] = &stopped;
+            assert_eq!(words, expected, "{said}");
         }
     }
 }

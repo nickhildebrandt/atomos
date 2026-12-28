@@ -24,6 +24,9 @@ pub enum Of {
     Resolver,
     /// The same, over TCP, for an answer too long for one packet.
     ResolverOverTcp,
+    /// The same over TLS (DNS over TLS, RFC 7858), port 853: what the
+    /// project's machines ask it by, under its name there (Q-634).
+    ResolverOverTls,
     /// The addresses this machine hands out.
     Dhcp,
     /// The clock this machine keeps.
@@ -354,6 +357,7 @@ impl Limit {
         match of {
             Of::Resolver => RESOLVER,
             Of::ResolverOverTcp => RESOLVER_OVER_TCP,
+            Of::ResolverOverTls => RESOLVER_OVER_TLS,
             Of::Dhcp => DHCP,
             Of::Clock => CLOCK,
             Of::ClockKeys => CLOCK_KEYS,
@@ -426,6 +430,18 @@ pub const RESOLVER_OVER_TCP: Limit = Limit {
     reason: "the resolver's own ceiling, counted by connection: a question over TCP is a \
              handshake and several packets",
     ..RESOLVER
+};
+
+/// The same over TLS (RFC 7858): a connection each, counted as
+/// [`RESOLVER_OVER_TCP`]'s are. A client keeps its connection open and asks
+/// every question over it (RFC 7858 section 3.4), so it makes far fewer
+/// connections than questions; the handshake a new one costs is what a
+/// flood would spend the resolver on.
+pub const RESOLVER_OVER_TLS: Limit = Limit {
+    counts: "the same, over TLS",
+    reason: "the resolver's own ceiling, counted by connection: a client keeps one open and \
+             asks over it, and a new one costs the resolver a handshake",
+    ..RESOLVER_OVER_TCP
 };
 
 /// How often one piece of hardware may ask for an address.
@@ -653,6 +669,7 @@ pub fn kinds() -> Vec<(Of, Protocol)> {
     vec![
         (Of::Resolver, Protocol::Udp),
         (Of::ResolverOverTcp, Protocol::Tcp),
+        (Of::ResolverOverTls, Protocol::Tcp),
         (Of::Dhcp, Protocol::Udp),
         (Of::Clock, Protocol::Udp),
         (Of::ClockKeys, Protocol::Tcp),
@@ -678,6 +695,7 @@ impl Of {
         match (self, protocol) {
             (Self::Resolver, _) => "DNS, the resolver",
             (Self::ResolverOverTcp, _) => "DNS over TCP",
+            (Self::ResolverOverTls, _) => "DNS over TLS",
             (Self::Dhcp, _) => "DHCP",
             (Self::Clock, _) => "NTP, the clock",
             (Self::ClockKeys, _) => "NTS key exchange",
@@ -704,7 +722,7 @@ impl Of {
     #[must_use]
     pub fn service(&self) -> String {
         match self {
-            Self::Resolver | Self::ResolverOverTcp => "resolver".to_owned(),
+            Self::Resolver | Self::ResolverOverTcp | Self::ResolverOverTls => "resolver".to_owned(),
             Self::Dhcp => "dhcp".to_owned(),
             Self::Clock | Self::ClockKeys => "clock".to_owned(),
             Self::Ssh => "ssh".to_owned(),
@@ -748,6 +766,7 @@ impl Of {
             | Self::Link(_) => Some(true),
             Self::Resolver
             | Self::ResolverOverTcp
+            | Self::ResolverOverTls
             | Self::Dhcp
             | Self::Clock
             | Self::ClockKeys
@@ -806,6 +825,7 @@ impl Of {
             )),
             Self::Resolver
             | Self::ResolverOverTcp
+            | Self::ResolverOverTls
             | Self::Dhcp
             | Self::Clock
             | Self::ClockKeys
@@ -962,6 +982,15 @@ fn served(config: &Config) -> Vec<Opening> {
                 53,
                 "the same, for an answer too long for one packet",
                 Of::ResolverOverTcp,
+            ),
+            // DNS over TLS beside it, under the name the internal CA
+            // vouches for there, which the project's machines ask it by
+            // (Q-634, Q-263, Q-278).
+            (
+                Protocol::Tcp,
+                crate::schema::dns::TLS_PORT,
+                "the same over TLS, which the project's machines ask it by",
+                Of::ResolverOverTls,
             ),
             (
                 Protocol::Udp,
@@ -1432,18 +1461,19 @@ mod tests {
         match of {
             Of::Resolver => 0,
             Of::ResolverOverTcp => 1,
-            Of::Dhcp => 2,
-            Of::Clock => 3,
-            Of::ClockKeys => 4,
-            Of::Ssh => 5,
-            Of::Receiver => 6,
-            Of::WireGuard(_) => 7,
-            Of::Link(_) => 8,
-            Of::Service(_) => 9,
-            Of::Backup(_) => 10,
-            Of::Failover(_) => 11,
-            Of::Reflector => 12,
-            Of::Cluster(_) => 13,
+            Of::ResolverOverTls => 2,
+            Of::Dhcp => 3,
+            Of::Clock => 4,
+            Of::ClockKeys => 5,
+            Of::Ssh => 6,
+            Of::Receiver => 7,
+            Of::WireGuard(_) => 8,
+            Of::Link(_) => 9,
+            Of::Service(_) => 10,
+            Of::Backup(_) => 11,
+            Of::Failover(_) => 12,
+            Of::Reflector => 13,
+            Of::Cluster(_) => 14,
         }
     }
 
@@ -1503,12 +1533,14 @@ mod tests {
         // whether a client proves itself before it is served -- SSH's user
         // authentication, RFC 4252; WireGuard's static keys, its whitepaper
         // section 5; TLS's client certificate, RFC 8446 section 4.4.2, for
-        // the receiver and the failover; none in DNS, RFC 1035, DHCP, RFC
-        // 2131, NTP, RFC 5905, or NTS's key exchange, which proves the
-        // server alone, RFC 8915 section 4; and not on every path of a
-        // cluster's API port, where k3s's supervisor serves `/ping` and
-        // `/cacerts` to a client with no certificate).
+        // the receiver and the failover; none in DNS, RFC 1035, nor over
+        // TLS, its server sending no CertificateRequest, RFC 8446 section
+        // 4.3.2, DHCP, RFC 2131, NTP, RFC 5905, or NTS's key exchange,
+        // which proves the server alone, RFC 8915 section 4; and not on
+        // every path of a cluster's API port, where k3s's supervisor serves
+        // `/ping` and `/cacerts` to a client with no certificate).
         let expected = [
+            ("resolver", Some(false)),
             ("resolver", Some(false)),
             ("resolver", Some(false)),
             ("dhcp", Some(false)),

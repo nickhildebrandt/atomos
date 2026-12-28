@@ -812,6 +812,8 @@ pub const fn state_name(state: u8) -> &'static str {
     }
 }
 
+/// `TCP_ESTABLISHED`: a connection, both ends having agreed it.
+pub const ESTABLISHED: u8 = 1;
 /// `TCP_LISTEN`.
 pub const LISTEN: u8 = 10;
 /// `TCP_CLOSE`: a datagram, raw or Unix datagram socket not connected.

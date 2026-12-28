@@ -17,7 +17,8 @@ use std::time::{Duration, SystemTime};
 
 use super::entries::{
     BACKUP_LATE, BATTERY_LOW, CERTIFICATE_EXPIRING, CLOCK_OFFSET, FILE_SYSTEM_ROOM, IO_PRESSURE,
-    MEMORY_PRESSURE, POOL_HEALTH, POOL_ROOM, TEMPERATURE_HIGH, UNIT_FAILED, UNIT_RESTARTING,
+    MEMORY_PRESSURE, POOL_HEALTH, POOL_ROOM, PROJECT_RESOLVER_UNREACHED, TEMPERATURE_HIGH,
+    UNIT_FAILED, UNIT_RESTARTING,
 };
 use super::{Exact, Judged, Marked, Observed};
 use crate::status::Verdict;
@@ -200,14 +201,59 @@ pub fn unit_restarting(unit: &str, restarts: Option<u32>) -> Judged {
     Judged::of(&UNIT_RESTARTING, Some(unit), &observed)
 }
 
+/// `project-resolver-unreached`: the project's resolver at `resolver`,
+/// read from what `unbound-control dump_infra` printed, `dump`
+/// ([`infra_failures`]); none where it could not be asked. Unbound counts
+/// as it fails, from its own failure -- a handshake refused, a name or an
+/// authority that does not hold, a time-out -- and counts nought again at
+/// its next answer: a reading is its count when asked, and nothing waits
+/// for one.
+#[must_use]
+pub fn project_resolver_unreached(resolver: &str, dump: Option<&str>) -> Judged {
+    let observed = dump.map_or(Observed::Unreadable, |dump| {
+        Observed::Exact(Exact::whole(i64::from(infra_failures(dump, resolver))))
+    });
+    Judged::of(&PROJECT_RESOLVER_UNREACHED, Some(resolver), &observed)
+}
+
+/// The tries Unbound counts of the resolver at `resolver` since it last
+/// answered, in what `unbound-control dump_infra` printed, `dump`: of its
+/// lines for the address on port 853 (`<address>@853 <zone> ...`), one for
+/// each zone it is asked for, the least of the three kinds -- `tA`,
+/// `tAAAA` and `tother`, each a word followed by its count -- summed: a
+/// zone it answered for since is the resolver reached, whatever another
+/// zone, not asked again yet, still counts (measured on Unbound 1.26.3,
+/// 2026-12-28: once port 853 answered again, the zone asked counted nought
+/// and the root's, asked before it, three). Nought where
+/// no line names the address on that port: Unbound has not asked it since
+/// it started, or forgot it, and remembers no try that failed -- what it
+/// printed was read all the same, which an account that cannot be read is
+/// not.
+#[must_use]
+pub fn infra_failures(dump: &str, resolver: &str) -> u32 {
+    let at = format!("{resolver}@853 ");
+    dump.lines()
+        .filter(|line| line.starts_with(&at))
+        .map(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            words
+                .windows(2)
+                .filter(|pair| matches!(pair[0], "tA" | "tAAAA" | "tother"))
+                .filter_map(|pair| pair[1].parse::<u32>().ok())
+                .fold(0, u32::saturating_add)
+        })
+        .min()
+        .unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{
         backup_late, battery_low, certificate_expiring, clock_offset, file_system_room,
-        io_pressure, memory_pressure, pool_health, pool_room, temperature_high, unit_failed,
-        unit_restarting,
+        infra_failures, io_pressure, memory_pressure, pool_health, pool_room,
+        project_resolver_unreached, temperature_high, unit_failed, unit_restarting,
     };
     use crate::runtime::Marked;
     use crate::runtime::entries::{ENTRIES, TEMPERATURE_HIGH, entry};
@@ -491,6 +537,60 @@ mod tests {
         assert_eq!((judged.verdict, judged.item()), (Unknown, None));
     }
 
+    /// Unbound's own count read from `dump_infra` as Unbound 1.26.3 printed
+    /// it in the resolvers oracle's breaker and mend (2026-12-28).
+    /// Technique: equivalence partitioning -- a line of the address on port
+    /// 853 failing, mended, of each kind; two zones, the most taken; a
+    /// line of the address on port 53, or of another address, which is no
+    /// reading; nothing printed. Oracle: the captured lines, by hand.
+    #[test]
+    fn unbound_s_count_of_the_resolver_on_port_853_is_read_from_its_infrastructure_cache() {
+        let failing = "192.168.10.1@853 lab.example.com. ttl 899 ping 0 var 94 rtt 376 rto \
+                       12032 tA 3 tAAAA 0 tother 0 ednsknown 0 edns 0 delay 14 lame dnssec 0 \
+                       rec 0 A 0 other 0";
+        let mended = "192.168.10.1@853 lab.example.com. ttl 885 ping 0 var 71 rtt 284 rto 284 \
+                      tA 0 tAAAA 0 tother 0 ednsknown 0 edns 0 delay 0 lame dnssec 0 rec 0 A \
+                      0 other 0";
+        assert_eq!(infra_failures(failing, "192.168.10.1"), 3);
+        assert_eq!(infra_failures(mended, "192.168.10.1"), 0);
+        // Each kind counts, and the zone that failed least is the reading:
+        // one answered since is the resolver reached.
+        let two = format!(
+            "{failing}\n192.168.10.1@853 10.168.192.in-addr.arpa. tA 1 tAAAA 1 tother 2 A 0 other 0\n"
+        );
+        assert_eq!(infra_failures(&two, "192.168.10.1"), 3);
+        // Answered again for the zone asked, the root's not asked since:
+        // reached (the breakers' mend in atomos-testd's resolvers.rs).
+        let root = failing.replace(" lab.example.com. ", " . ");
+        assert_eq!(
+            infra_failures(&format!("{root}\n{mended}\n"), "192.168.10.1"),
+            0
+        );
+        // Port 53, another address, nothing: no try it remembers failed.
+        for none in [
+            failing.replace("@853", ""),
+            failing.replace("192.168.10.1", "192.168.10.2"),
+            String::new(),
+        ] {
+            assert_eq!(infra_failures(&none, "192.168.10.1"), 0, "{none}");
+        }
+        // Judged: three a fault, nought fine -- and an account that names
+        // it nowhere fine too: read, and nothing of it failed. One that
+        // could not be read is unknown (below).
+        assert_eq!(
+            said(&project_resolver_unreached("192.168.10.1", Some(failing))).2,
+            Fault
+        );
+        assert_eq!(
+            said(&project_resolver_unreached("192.168.10.1", Some(mended))).2,
+            Fine
+        );
+        assert_eq!(
+            said(&project_resolver_unreached("192.168.10.1", Some(""))).2,
+            Fine
+        );
+    }
+
     /// Verifies: REQ-OBSERVE-371. Technique: exhaustive. Oracle:
     /// specification -- the check's own text of what to do where its
     /// source cannot be read.
@@ -513,6 +613,7 @@ mod tests {
             temperature_high("s", None).expect("an unread sensor is judged"),
             unit_failed("kea.service", None),
             unit_restarting("kea.service", None),
+            project_resolver_unreached("192.168.10.1", None),
         ];
         let evaluated: std::collections::BTreeSet<&str> =
             unread.iter().map(|judged| judged.entry.id).collect();

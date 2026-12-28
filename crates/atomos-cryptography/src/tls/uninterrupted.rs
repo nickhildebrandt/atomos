@@ -170,6 +170,12 @@ impl<S: Socket> Uninterrupted<S> {
         self.deadline = deadline;
     }
 
+    /// The deadline it was last given; none, for the bound alone.
+    #[must_use]
+    pub const fn deadline(&self) -> Option<Instant> {
+        self.deadline
+    }
+
     /// The socket under it, for what is no read or write: an address, a
     /// shutdown, a look that must not wait.
     #[must_use]
@@ -529,6 +535,7 @@ mod tests {
         let started = std::time::Instant::now();
         let deadline = started + Duration::from_millis(50);
         socket.set_deadline(Some(deadline));
+        assert_eq!(socket.deadline(), Some(deadline));
         let mut read = 0;
         let ended = loop {
             match socket.read(&mut [0; 1]) {
@@ -557,6 +564,7 @@ mod tests {
         }
         // Without it, the bound is the only limit again.
         socket.set_deadline(None);
+        assert_eq!(socket.deadline(), None);
         assert_eq!(socket.read(&mut [0; 1]).expect("read on"), 1);
         assert_eq!(
             socket.get_ref().taken().last(),

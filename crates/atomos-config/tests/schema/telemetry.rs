@@ -440,7 +440,7 @@ fn every_machine_of_a_project_with_a_receiver_trusts_the_internal_ca_s_root() {
     let config = shipping(POOLED);
     let trust = config.trust.as_ref().expect("the root trusted");
     assert!(trust.for_telemetry);
-    assert_eq!(trust.for_clocks, Vec::<String>::new());
+    assert_eq!(trust.for_servers, Vec::<String>::new());
     assert_eq!(
         trust.because(),
         "the project's telemetry receiver is checked against it by every machine that ships \
@@ -455,15 +455,15 @@ fn every_machine_of_a_project_with_a_receiver_trusts_the_internal_ca_s_root() {
 #[test]
 fn a_root_trusted_for_a_clock_and_the_receiver_says_both() {
     let trust = atomos_config::project::Trust {
-        for_clocks: vec!["gw".to_owned()],
+        for_servers: vec!["gw".to_owned()],
         for_telemetry: true,
         entered: Location { line: 1, column: 1 },
         root: None,
     };
     assert_eq!(
         trust.because(),
-        "the clock of gw is served with a certificate of the internal CA, and every machine of \
-         the project may ask it; and the project's telemetry receiver is checked against it by \
-         every machine that ships its journal there"
+        "the clock and the resolver of gw are served with a certificate of the internal CA, and \
+         every machine of the project may ask them; and the project's telemetry receiver is \
+         checked against it by every machine that ships its journal there"
     );
 }

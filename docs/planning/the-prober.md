@@ -169,7 +169,8 @@ from the keys directory, it logs in over SSH from the first network SSH
 answers on, and asks the server who it let in (`ssh:logs_in`).
 
 **The daemon's own TLS checker** (Q-249) audits every TLS server the machine
-runs -- each site, the keys of its clock -- from the network a client meets
+runs -- each site, the keys of its clock, its resolver over TLS -- from the
+network a client meets
 it on (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)):
 a handful of handshakes, well under a second a server, where `testssl.sh`
 took about forty seconds a site.

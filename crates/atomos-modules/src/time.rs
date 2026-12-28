@@ -105,7 +105,9 @@ use atomos_program_manifest::{
     Capability, ClockAccess, Device, Directories, Kind, Limits, Network, ProgramManifest, Restart,
     User,
 };
-use atomos_time::configuration::{Configuration, Hypervisor, Server};
+use atomos_time::configuration::{
+    Configuration, Hypervisor, NamesOverTls, ResolverOverTls, Server,
+};
 use atomos_time::hypervisor::KVM_CLOCK;
 use atomos_time::program::Context;
 
@@ -162,6 +164,12 @@ const RUNTIME: &str = "atomos-time";
 /// The step's input that says whether anything can set the machine's clock
 /// ([`atomos_config::schema::time::settable`]): `true` or `false`.
 const SETTABLE: &str = "settable";
+
+/// The step's input that names what the time service asks its servers'
+/// names of over TLS itself, where it does ([`crate::unbound::names_over_tls`];
+/// decision 0207, "names over TLS"): the root's file, then each resolver's
+/// address and name, apart by spaces.
+const NAMES_OVER_TLS: &str = "names_over_tls";
 
 /// How long `atomos-time-wait.service` waits for the kernel to say the
 /// clock is set, in seconds: three minutes, the bound Debian sets its own
@@ -259,7 +267,7 @@ impl Legacy for Time {
             .map(|server| server.value.as_str())
             .collect();
         let kept = |summary: String| {
-            systemd::Failed::carried(
+            let step = systemd::Failed::carried(
                 apt::installing(
                     Step::new(ID, summary, crate::limits::INSTALLS),
                     [AUTHORITIES, SUFFIXES],
@@ -271,7 +279,21 @@ impl Legacy for Time {
             .with(
                 SETTABLE,
                 atomos_config::schema::time::settable(config).to_string(),
-            )
+            );
+            match crate::unbound::names_over_tls(config) {
+                Some((resolvers, root)) => step.with(
+                    NAMES_OVER_TLS,
+                    std::iter::once(root.to_owned())
+                        .chain(
+                            resolvers
+                                .iter()
+                                .map(|resolver| format!("{} {}", resolver.address, resolver.name)),
+                        )
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                ),
+                None => step,
+            }
         };
         if !atomos_config::schema::time::serves(config) {
             let step = kept("Configure time synchronisation over NTS (atomos-time)".to_owned());
@@ -324,7 +346,18 @@ impl Legacy for Time {
                 });
             }
         };
-        kept_by_the_time_service(step, build, servers, routers, settable == "true")?;
+        let over_tls = step
+            .inputs
+            .get(NAMES_OVER_TLS)
+            .map(String::as_str)
+            .map(names_over_tls)
+            .transpose()?;
+        kept_by_the_time_service(
+            step,
+            build,
+            (servers, routers, over_tls),
+            settable == "true",
+        )?;
         if let Some((addresses, networks)) = serving {
             let nts = step.inputs.get(NTS).map_or("", String::as_str);
             served(build.image, addresses, networks, nts)?;
@@ -333,18 +366,55 @@ impl Legacy for Time {
     }
 }
 
+/// What the time service asks its servers' names of over TLS, as the
+/// step's input [`NAMES_OVER_TLS`] says it: the root's file, then each
+/// resolver's address and name.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for an input that names no resolver, or one
+/// without its name, which the planner does not produce.
+fn names_over_tls(said: &str) -> Result<NamesOverTls, Error> {
+    let words: Vec<&str> = said.split(' ').filter(|word| !word.is_empty()).collect();
+    let unsaid = || Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "a step of the time service whose names over TLS are no root and resolvers, each its \
+             address and its name: {said:?}"
+        ),
+    };
+    let (root, resolvers) = words.split_first().ok_or_else(unsaid)?;
+    let resolvers: Vec<ResolverOverTls> = resolvers
+        .chunks(2)
+        .map(|pair| match pair {
+            [address, name] => Some(ResolverOverTls {
+                address: (*address).to_owned(),
+                name: (*name).to_owned(),
+            }),
+            _ => None,
+        })
+        .collect::<Option<_>>()
+        .filter(|resolvers: &Vec<ResolverOverTls>| !resolvers.is_empty())
+        .ok_or_else(unsaid)?;
+    Ok(NamesOverTls {
+        root: (*root).to_owned(),
+        resolvers,
+    })
+}
+
 /// The clock kept by the time service, on every machine (decision 0207):
 /// the authorities and the Public Suffix List it reads, the account it
-/// synchronises as, its file -- read back as the program reads it before
-/// the image has it -- the image's date where PID 1 reads it, the place it
-/// keeps the last time it knew, and its units: the steerer and the
-/// synchronising one, a check of the boot's assessment (Q-383), always;
-/// the wait for the clock where anything can set it (`settable`).
+/// synchronises as, its file -- `servers`, `routers` and what it asks its
+/// servers' names of over TLS, `over_tls`, where it does, read back as the
+/// program reads it before the image has it -- the image's date where PID 1
+/// reads it, the place it keeps the last time it knew, and its units: the
+/// steerer and the synchronising one, a check of the boot's assessment
+/// (Q-383), always; the wait for the clock where anything can set it
+/// (`settable`).
 fn kept_by_the_time_service(
     step: &Step,
     build: &mut Build<'_>,
-    servers: &str,
-    routers: &str,
+    (servers, routers, over_tls): (&str, &str, Option<NamesOverTls>),
     settable: bool,
 ) -> Result<(), Error> {
     apt::install(build, &Request::of([AUTHORITIES, SUFFIXES])?)?;
@@ -375,10 +445,12 @@ fn kept_by_the_time_service(
         }
     }
     let epoch = image_date(build);
+    let root = over_tls.as_ref().map(|over_tls| over_tls.root.clone());
     let configuration = Configuration {
         servers: named,
         hypervisor: guest.then_some(Hypervisor::Kvm),
         epoch,
+        names_over_tls: over_tls,
     };
     let written = configuration.written();
     // What the program would refuse at its start, the build refuses now.
@@ -421,7 +493,11 @@ fn kept_by_the_time_service(
     }
     dated(build.image, ids.into())?;
     systemd::install(build.image, ID, &steerer(&places))?;
-    systemd::install(build.image, ID, &synchroniser(&places, guest))?;
+    systemd::install(
+        build.image,
+        ID,
+        &synchroniser(&places, guest, root.as_deref()),
+    )?;
     // The wait for the clock, where anything can set it: elsewhere it is a
     // verdict delayed and never changed, `time-sync.target` and every
     // calendar timer behind it held back at every boot for nothing -- as
@@ -534,7 +610,9 @@ fn steerer(places: &Context) -> Service {
 /// (`atomos_time::synchronise::routes`), and reads the machine's resolvers
 /// anew at every key exchange. On a virtual machine whose hypervisor is
 /// KVM, the hypervisor's clock too, to read -- once its driver is loaded.
-fn synchroniser(places: &Context, guest: bool) -> Service {
+/// Where it asks its servers' names over TLS itself, the project's root it
+/// proves their resolvers by, `root`, which it does not start without.
+fn synchroniser(places: &Context, guest: bool, root: Option<&str>) -> Service {
     let mut after = vec!["nss-lookup.target".to_owned()];
     let mut wants = Vec::new();
     if guest {
@@ -550,10 +628,13 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
             runtime_preserved: atomos_program_manifest::Preserved::Yes,
             ..Directories::default()
         },
-        readable: vec![
+        readable: [
             places.configuration.display().to_string(),
             places.suffixes.display().to_string(),
-        ],
+        ]
+        .into_iter()
+        .chain(root.map(str::to_owned))
+        .collect(),
         // The last time it knew the clock, kept where a pool keeps it and
         // never waited for: left out where it is not there.
         writable: vec![format!("-{SAVED_TIME}")],
@@ -639,14 +720,21 @@ fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Res
     )?;
     let certified = !nts.is_empty();
     if certified {
-        let table = format!(
-            "# Written by atomos: the time service's server is issued a certificate for this\n\
-             # machine's names, and its key, from the instance's CA at every start, to serve NTS\n\
-             # with (Q-263).\n\
-             issue\t{SERVER_UNIT}\t{NTS_CERTIFICATE}\t{NTS_KEY}\t{nts}\n"
-        );
-        let written = image.write(&server_table(), table.as_bytes(), 0o600);
-        written.map_err(|error| Error::tree(ID, "the table of the clock's certificate", error))?;
+        let names: Vec<String> = nts.split(',').map(str::to_owned).collect();
+        crate::keyring::issue(
+            image,
+            ID,
+            &crate::keyring::Issue {
+                table: &server_table(),
+                unit: SERVER_UNIT,
+                certificate: NTS_CERTIFICATE,
+                key: NTS_KEY,
+                names: &names,
+                why: "the time service's server is issued a certificate for this machine's \
+                      names, and its key, from the instance's CA at every start, to serve NTS \
+                      with (Q-263)",
+            },
+        )?;
     }
     systemd::install(
         image,

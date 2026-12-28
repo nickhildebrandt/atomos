@@ -115,8 +115,9 @@ with what each machine says, until a segment can be told its ports' modes.
    excuses the claim.
    The name is built too: `networks:named/<network>` on every single
    machine on a network another machine of the project runs -- its name
-   asked of that network's resolver alone, the router's address there, and
-   answered with an address the machine has there: written, or the lease
+   asked of that network's resolver alone, the router's address there,
+   over TLS under the router's name there, its certificate checked against
+   the project's root (M5.132), and answered with an address the machine has there: written, or the lease
    only the machine knows ([unbound](../modules/unbound.md#tests)). Once
    per router: the router gives a name to one lease, the first to ask for
    it while it lasts, and a machine on two of its networks is answered on

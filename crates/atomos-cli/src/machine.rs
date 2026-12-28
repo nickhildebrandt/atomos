@@ -590,11 +590,6 @@ fn declared(config: &Config) -> Vec<Declared> {
                 .gateway
                 .as_ref()
                 .map(|gateway| gateway.value.clone()),
-            resolvers: config
-                .profile_resolver(network)
-                .map(str::to_owned)
-                .into_iter()
-                .collect(),
             wlan: network.wifi.as_ref().map(|wifi| Wlan {
                 ssid: wifi.ssid.value.clone(),
                 entry: wifi.passphrase.value.entry().to_owned(),
@@ -645,7 +640,6 @@ fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
         way_out: false,
         place: None,
         gateway: None,
-        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     }
@@ -1858,7 +1852,6 @@ mod tests {
         )
         .expect("it assembles");
         assert!(super::declared(&behind)[0].way_out, "a way out");
-        assert_eq!(super::declared(&behind)[0].resolvers, Vec::<String>::new());
         assert_eq!(super::declared(&behind)[0].place, None, "its only one");
         // Of several, each at the metric, in the table and under the rules
         // its place derives (Q-272).
@@ -1885,40 +1878,6 @@ mod tests {
                 Some((100, 1_001, 33_001, 34_001, 35_001))
             ]
         );
-        // A fixed address there is told no resolver: its `dns` block names
-        // the resolvers its own resolver asks, and its profile names none --
-        // the machine asks itself.
-        let fixed = on(
-            "networks:\n  - name: home\n    internet: outbound\n",
-            "desk",
-            "networks:\n  - network: home\n    address: 192.168.1.20/24\n    gateway: \
-             192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n",
-        )
-        .expect("it assembles");
-        assert_eq!(super::declared(&fixed)[0].resolvers, Vec::<String>::new());
-        // Where the project runs the network, and the machine has no
-        // resolver of its own, its provider's address is the resolver its
-        // profile names, which knows the project's names.
-        let mut provided = fixed;
-        provided.dns = None;
-        provided.networks[0].named_by = Some(atomos_config::project::NamedBy {
-            resolver: "192.168.1.1".to_owned(),
-            entered: atomos_config::error::Location { line: 1, column: 1 },
-            also: Vec::new(),
-
-            hardware: None,
-            domain: None,
-            clock: None,
-        });
-        assert_eq!(super::declared(&provided)[0].resolvers, ["192.168.1.1"]);
-        // A fixed address with no way out and none written is told none.
-        let storage = on(
-            "networks:\n  - name: storage\n    internet: none\n",
-            "files",
-            "networks:\n  - network: storage\n    address: 10.0.0.2/24\n",
-        )
-        .expect("it assembles");
-        assert_eq!(super::declared(&storage)[0].resolvers, Vec::<String>::new());
     }
 
     /// `text` written as the settings file `name` in `directory`: its path.

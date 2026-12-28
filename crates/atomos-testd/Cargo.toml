@@ -227,6 +227,10 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The runtime catalogue's reading of Unbound's own count of a project's
+# resolver it cannot reach, which the resolvers oracle's breaker is judged
+# by (tests/resolvers.rs).
+atomos-catalogue = { workspace = true }
 # What a kept domain is, as the configuration says it: the provider's tests
 # stand for the one the machine keeps it with -- every choice a test leaves
 # out written as recommended (decision 0100).

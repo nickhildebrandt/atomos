@@ -52,6 +52,7 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
         servers: Vec::new(),
         hypervisor: None,
         epoch: 0,
+        names_over_tls: None,
     };
     std::fs::write(&context.configuration, configuration.written())?;
     let server = Server::self_certified("localhost")?;

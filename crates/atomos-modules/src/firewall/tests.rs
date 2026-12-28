@@ -470,7 +470,7 @@ mod walled {
     }
 
     /// The router's ruleset, as its step writes it, and its evaluation.
-    fn evaluated(config: &Config) -> (String, Evaluation) {
+    pub(super) fn evaluated(config: &Config) -> (String, Evaluation) {
         let step = Firewall
             .steps(config, &Generated::default())
             .expect("its steps, the proof before the version among them")
@@ -582,6 +582,294 @@ mod walled {
             let named = ("unbound", "uplink", protocol, quad9, 53);
             assert!(left(&fates(&in_the_clear, named)));
             assert!(at_the_wall(&over_tls, &fates(&over_tls, named)));
+        }
+    }
+}
+
+/// Unbound's port of the resolver's front, which the front's account alone
+/// reaches (Q-634; the coordinator's ruling of 2026-12-28).
+mod reserved {
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_ruleset::evaluation::{Fate, Load, Outcome};
+    use atomos_ruleset::rules::{Interval, families, protocols, states};
+    use atomos_ruleset::space::{Atoms, Dimension};
+
+    use super::super::reserved::reserved;
+    use super::super::{Firewall, rendered};
+
+    /// A router of `lan` whose vault opens at boot: it serves DNS over TLS.
+    const ROUTER: &str =
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n";
+
+    /// Its project's networks.
+    const NETWORKS: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    \
+                            range: 192.168.10.0/24\n    internet: none\n";
+
+    /// The ruleset the firewall module writes for `source`, and its claims.
+    fn written(source: &str) -> (String, Vec<atomos_config::expectations::Expectation>) {
+        let config =
+            atomos_config::recommended::on(NETWORKS, source).expect("the configuration reads");
+        let step = Firewall
+            .steps(&config, &Generated::default())
+            .expect("its steps")
+            .remove(0);
+        (
+            rendered(&step).expect("rendered"),
+            atomos_config::expectations::derive(&config),
+        )
+    }
+
+    /// Requirement: where the machine serves DNS over TLS, every account's
+    /// connection to Unbound's port of the front is reset and its datagram
+    /// dropped but the front's account's, and what leaves the port is
+    /// Unbound's account's alone, each by its name, over IPv4 and IPv6
+    /// (the family `inet`), in the output chain -- and each claim's breaker
+    /// takes away exactly its protocol's rule; where it serves none,
+    /// nothing of the port is written. Technique: equivalence partitioning
+    /// -- a router, a machine of its network that serves it nothing; TCP
+    /// and UDP. Oracle: the one declaration both are written from,
+    /// `crate::unbound::FRONT_ONLY`, and the claims' own needles.
+    #[test]
+    fn the_front_s_account_alone_reaches_unbound_s_port_of_it() {
+        assert_eq!(reserved(None), "");
+        let answers = "\t\toifname \"lo\" tcp sport 8853 meta skuid != \"unbound\" drop\n\
+                       \t\toifname \"lo\" udp sport 8853 meta skuid != \"unbound\" drop\n";
+        assert!(
+            reserved(Some(crate::unbound::FRONT_ONLY)).contains(answers),
+            "{}",
+            reserved(Some(crate::unbound::FRONT_ONLY))
+        );
+        let rules = "\t\toifname \"lo\" meta l4proto { tcp, udp } th dport 8853 meta skuid \
+                     \"atomos-resolver-tls\" accept\n\
+                     \t\toifname \"lo\" tcp dport 8853 tcp flags & (syn|ack) == syn reject \
+                     with tcp reset\n\
+                     \t\toifname \"lo\" udp dport 8853 meta skuid != \"atomos-resolver-tls\" \
+                     ct direction original drop\n";
+        assert!(
+            reserved(Some(crate::unbound::FRONT_ONLY)).ends_with(rules),
+            "{}",
+            reserved(Some(crate::unbound::FRONT_ONLY))
+        );
+        let (ruleset, claims) = written(ROUTER);
+        let output = ruleset
+            .find("hook output priority filter")
+            .expect("its output chain");
+        let at = ruleset.find(rules).expect("the rules for the port");
+        assert!(output < at, "{ruleset}");
+        // Each breaker's needle, as its claim writes it, finds its
+        // protocol's one line and no other -- the answers' its two
+        // protocols' lines.
+        for (id, needle, line, lines) in [
+            (
+                "dns:proxied_for_the_front_alone",
+                "tcp dport 8853",
+                "reject with tcp reset",
+                1,
+            ),
+            (
+                "dns:proxied_datagrams_for_the_front_alone",
+                "udp dport 8853",
+                "ct direction original drop",
+                1,
+            ),
+            (
+                "dns:answered_by_unbound_alone",
+                "sport 8853",
+                "meta skuid != \"unbound\" drop",
+                2,
+            ),
+        ] {
+            let claim = claims
+                .iter()
+                .find(|claim| claim.id == id)
+                .unwrap_or_else(|| panic!("{id} claimed"));
+            let atomos_config::expectations::Breaker::Commands { breaks, .. } = &claim.breaker
+            else {
+                panic!("broken by commands: {:?}", claim.breaker);
+            };
+            assert!(
+                breaks.contains(&format!("grep -F -- '{needle}'")),
+                "{breaks}"
+            );
+            let found: Vec<&str> = ruleset
+                .lines()
+                .filter(|found| found.contains(needle))
+                .collect();
+            assert!(
+                found.len() == lines && found.iter().all(|found| found.ends_with(line)),
+                "{id}: {found:?}"
+            );
+        }
+        let (alone, _) = written("networks:\n  - network: lan\n    address: 192.168.10.5\n");
+        assert!(!alone.contains("8853"), "{alone}");
+    }
+
+    /// Requirement: what the machine sends to the port on a connection it
+    /// did not open passes -- an administrator whose own port is 8853 has
+    /// sshd's answers leave, established, which the proof follows out by
+    /// the loopback (decision 0309, V2: the case that refused a reset of
+    /// every packet to the port, `proof.rs`'s mutant) -- and another
+    /// account's first packet of a connection and its datagram do not; the
+    /// front's account's datagram passes, and so does another account's
+    /// answer -- root's, established, the reply's way -- to a client of the
+    /// machine's own whose port is 8853. Technique: equivalence
+    /// partitioning by account, protocol, state, direction and flags.
+    /// Oracle: the rules' own tests, through the router's whole ruleset by
+    /// the proof's evaluation.
+    #[test]
+    fn an_administrator_whose_port_is_unbound_s_has_its_answers_and_another_account_nothing() {
+        let config =
+            atomos_config::recommended::on(NETWORKS, ROUTER).expect("the configuration reads");
+        let (text, evaluation) = super::walled::evaluated(&config);
+        let space = evaluation.space();
+        let point = |dimension, value| space.covering(dimension, &[Interval::of(value)]);
+        let (original, reply) = (0, 1);
+        let fates = |owner: &str, protocol, (state, direction), flags: Option<u128>| {
+            let class = space
+                .everything()
+                .narrowed(
+                    Dimension::SocketUser,
+                    &Atoms::only(space.size(Dimension::SocketUser), space.account(owner)),
+                )
+                .narrowed(Dimension::OutputInterface, &space.matching("lo"))
+                .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+                .narrowed(Dimension::Protocol, &point(Dimension::Protocol, protocol))
+                .narrowed(Dimension::SourcePort, &point(Dimension::SourcePort, 22))
+                .narrowed(
+                    Dimension::DestinationPort,
+                    &point(Dimension::DestinationPort, 8853),
+                )
+                .narrowed(Dimension::State, &point(Dimension::State, state))
+                .narrowed(
+                    Dimension::Direction,
+                    &point(Dimension::Direction, direction),
+                );
+            let class = match flags {
+                Some(flags) => class.narrowed(Dimension::Flags, &point(Dimension::Flags, flags)),
+                None => class,
+            };
+            evaluation.sending(&class, Load::Within)
+        };
+        let each_dropped_is = |outcomes: &[Outcome], dropped: bool| {
+            !outcomes.is_empty()
+                && outcomes
+                    .iter()
+                    .all(|outcome| matches!(outcome.fate, Fate::Dropped(_)) == dropped)
+        };
+        let (syn, ack, syn_ack) = (2, 16, 18);
+        // An administrator's answers: sshd's, root's socket, established.
+        for flags in [syn_ack, ack] {
+            let left = fates(
+                "root",
+                protocols::TCP,
+                (states::ESTABLISHED, reply),
+                Some(flags),
+            );
+            assert!(each_dropped_is(&left, false), "{flags}: {left:?}\n{text}");
+        }
+        // Another account's first packet of a connection: reset; the
+        // front's: let through.
+        let reset = fates("root", protocols::TCP, (states::NEW, original), Some(syn));
+        assert!(each_dropped_is(&reset, true), "{reset:?}\n{text}");
+        let front = fates(
+            "atomos-resolver-tls",
+            protocols::TCP,
+            (states::NEW, original),
+            Some(syn),
+        );
+        assert!(each_dropped_is(&front, false), "{front:?}\n{text}");
+        // Datagrams: another account's dropped; the front's account's let
+        // through.
+        for (owner, dropped) in [
+            ("root", true),
+            ("nobody", true),
+            ("atomos-resolver-tls", false),
+        ] {
+            let sent = fates(owner, protocols::UDP, (states::NEW, original), None);
+            assert!(each_dropped_is(&sent, dropped), "{owner}: {sent:?}\n{text}");
+        }
+        // Another account's answer to a client of the machine's own whose
+        // port is 8853: root's, established, the reply's way.
+        let answer = fates("root", protocols::UDP, (states::ESTABLISHED, reply), None);
+        assert!(each_dropped_is(&answer, false), "{answer:?}\n{text}");
+    }
+
+    /// Requirement: what leaves Unbound's port of the front is Unbound's
+    /// alone (the coordinator's ruling of 2026-12-29) -- Unbound's answers,
+    /// a handshake's and the rest, over TCP and UDP, pass; another
+    /// account's, root's and the front's among them, are dropped; and what
+    /// no account's socket sends there -- the kernel's reset for the port
+    /// closed, a SYN cookie's SYN-ACK -- passes, so that a client of the
+    /// port closed is refused at once (measured on Linux 6.12, 2026-12-29:
+    /// the kernel gives a SYN-ACK the listening socket's account and a
+    /// reset none). Technique: equivalence partitioning by account,
+    /// protocol and flags. Oracle: the rules' own tests, through the
+    /// router's whole ruleset by the proof's evaluation.
+    #[test]
+    fn what_leaves_unbound_s_port_of_the_front_is_unbound_s_alone() {
+        let config =
+            atomos_config::recommended::on(NETWORKS, ROUTER).expect("the configuration reads");
+        let (text, evaluation) = super::walled::evaluated(&config);
+        let space = evaluation.space();
+        let point = |dimension, value| space.covering(dimension, &[Interval::of(value)]);
+        let reply = 1;
+        let fates = |owner: usize, protocol, flags: Option<u128>| {
+            let class = space
+                .everything()
+                .narrowed(
+                    Dimension::SocketUser,
+                    &Atoms::only(space.size(Dimension::SocketUser), owner),
+                )
+                .narrowed(Dimension::OutputInterface, &space.matching("lo"))
+                .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+                .narrowed(Dimension::Protocol, &point(Dimension::Protocol, protocol))
+                .narrowed(Dimension::SourcePort, &point(Dimension::SourcePort, 8853))
+                .narrowed(
+                    Dimension::DestinationPort,
+                    &point(Dimension::DestinationPort, 40_000),
+                )
+                .narrowed(
+                    Dimension::State,
+                    &point(Dimension::State, states::ESTABLISHED),
+                )
+                .narrowed(Dimension::Direction, &point(Dimension::Direction, reply));
+            let class = match flags {
+                Some(flags) => class.narrowed(Dimension::Flags, &point(Dimension::Flags, flags)),
+                None => class,
+            };
+            evaluation.sending(&class, Load::Within)
+        };
+        let each_dropped_is = |outcomes: &[Outcome], dropped: bool| {
+            !outcomes.is_empty()
+                && outcomes
+                    .iter()
+                    .all(|outcome| matches!(outcome.fate, Fate::Dropped(_)) == dropped)
+        };
+        let (ack, rst, syn_ack) = (16, 4, 18);
+        for (owner, dropped) in [
+            ("unbound", false),
+            ("nobody", true),
+            ("root", true),
+            ("atomos-resolver-tls", true),
+        ] {
+            for flags in [syn_ack, ack] {
+                let left = fates(space.account(owner), protocols::TCP, Some(flags));
+                assert!(
+                    each_dropped_is(&left, dropped),
+                    "{owner} {flags}: {left:?}\n{text}"
+                );
+            }
+            let left = fates(space.account(owner), protocols::UDP, None);
+            assert!(each_dropped_is(&left, dropped), "{owner}: {left:?}\n{text}");
+        }
+        for flags in [rst, syn_ack] {
+            let left = fates(
+                atomos_ruleset::space::NO_SOCKET,
+                protocols::TCP,
+                Some(flags),
+            );
+            assert!(each_dropped_is(&left, false), "{flags}: {left:?}\n{text}");
         }
     }
 }

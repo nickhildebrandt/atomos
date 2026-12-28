@@ -894,7 +894,7 @@ mod tests {
         // The image's claim of its wires, as the build writes it: it answers
         // on no port, asks for names over TLS and provides no link.
         let claimed = format!(
-            "{}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-;-;-\n",
+            "{}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-\n",
             super::WIRES
         );
         let carried = wired("", &claimed, vec![wire("52:54:00:00:00:02", "lan")]);
@@ -1009,7 +1009,7 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let claimed = format!(
-            "{}\t4\ttraffic:-\twires-encrypted\t-;of-the-network;-;-;-\n",
+            "{}\t4\ttraffic:-\twires-encrypted\t-;of-the-network;-\n",
             super::WIRES
         );
         let mut carried = wired("", &claimed, vec![wire("52:54:00:00:00:02", "shop")]);
@@ -1069,7 +1069,7 @@ mod tests {
         // wires or none. Oracle: round 14's security scan, which reads the
         // frames of the first boot alone where the claim is asked.
         let claimed = format!(
-            "{}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-;-;-\n",
+            "{}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-\n",
             super::WIRES
         );
         let wires = || vec![wire("52:54:00:00:00:02", "lan")];

@@ -804,6 +804,7 @@ fn the_time_service_asks_its_router_first_and_is_answered_by_it() {
     let mut config = atomos_config::recommended::on(OUTSIDE, OUT_THERE).expect("it reads");
     config.networks[0].named_by = Some(atomos_config::project::NamedBy {
         resolver: "192.168.10.1".to_owned(),
+        name: "gw.home.arpa".to_owned(),
         entered: atomos_config::error::Location { line: 7, column: 5 },
         also: Vec::new(),
 
@@ -923,6 +924,7 @@ fn a_router_that_serves_time_asks_the_router_of_its_own_way_out_first() {
     let mut config = atomos_config::recommended::on(LAN, LAN_ROUTER).expect("it reads");
     config.networks[0].named_by = Some(atomos_config::project::NamedBy {
         resolver: "192.168.10.254".to_owned(),
+        name: "up.home.arpa".to_owned(),
         entered: atomos_config::error::Location { line: 9, column: 5 },
         also: Vec::new(),
 

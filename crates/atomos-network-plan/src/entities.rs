@@ -87,9 +87,6 @@ pub struct Network {
     pub addressing: Addressing,
     /// Whether the machine leaves through it, and in which place.
     pub way_out: Option<WayOut>,
-    /// The resolvers it is told to ask beside an address of its own, which
-    /// no server of the network tells it.
-    pub resolvers: Vec<IpAddr>,
 }
 
 /// How a network is addressed.

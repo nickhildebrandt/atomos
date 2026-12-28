@@ -17,7 +17,8 @@ use crate::answer::{Answer, Ran, Said, content, output_within};
 /// 443 where none is written -- and how it is met, by the server of the
 /// machine's that port is: as a page on 443, with its headers asked; as the
 /// clock's key exchange on 4460, `ntske/1` offered by ALPN as its clients
-/// offer it (RFC 8915 section 4); bare on any other.
+/// offer it (RFC 8915 section 4); as the resolver on 853, `dot` offered by
+/// ALPN (RFC 7858); bare on any other.
 fn tls_target(target: &str) -> Option<(&str, u16, &'static str)> {
     let (name, port) = match target.rsplit_once(':') {
         Some((name, port)) => (name, port.parse::<u16>().ok().filter(|port| *port > 0)?),
@@ -26,6 +27,7 @@ fn tls_target(target: &str) -> Option<(&str, u16, &'static str)> {
     let how = match port {
         443 => "page",
         4460 => "nts",
+        853 => "dot",
         _ => "bare",
     };
     Some((name, port, how))
@@ -362,6 +364,10 @@ mod tests {
         assert_eq!(
             tls_target("gw.example.org:4460"),
             Some(("gw.example.org", 4460, "nts"))
+        );
+        assert_eq!(
+            tls_target("gw.example.org:853"),
+            Some(("gw.example.org", 853, "dot"))
         );
         assert_eq!(
             tls_target("db.example.org:5432"),

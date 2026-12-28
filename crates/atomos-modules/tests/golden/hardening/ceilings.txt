@@ -391,6 +391,12 @@ atomos-reflect@ssdp.service 1.4
     RestrictAddressFamilies_AF_INET_INET6
     RestrictAddressFamilies_AF_UNIX
     IPAddressDeny
+atomos-resolver-tls.service 1.4
+    PrivateNetwork
+    RestrictAddressFamilies_AF_INET_INET6
+    RestrictAddressFamilies_AF_UNIX
+    RestrictAddressFamilies_AF_NETLINK
+    IPAddressDeny
 atomos-restore-check-projects.service 1.8
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN

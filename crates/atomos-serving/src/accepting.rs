@@ -216,6 +216,23 @@ pub fn serve<S>(
     }
 }
 
+/// Each connection a TCP `listener` that waits in `accept(2)` accepts, in
+/// turn, for [`serve`]: a program that answers each connection on a thread
+/// of its own takes its connections here, so that its accept is this
+/// module's, its failures [`serve`]'s to wait out and say. Its sockets onto
+/// the serving loop's [`Accepting`] are the block tcpaccepting's
+/// (dispatch/queue/01-tcpaccepting.brief, due 2027-01-08).
+pub fn connections(
+    listener: &std::net::TcpListener,
+) -> impl Iterator<Item = Result<std::net::TcpStream, io::Error>> + '_ {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-serving's one paused accept (decision 0381)"
+    )]
+    let connections = listener.incoming();
+    connections
+}
+
 /// A listening socket the loop accepts from.
 pub trait Listener: AsFd {
     /// A connection accepted from it.

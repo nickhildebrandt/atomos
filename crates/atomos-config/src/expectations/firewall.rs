@@ -36,12 +36,18 @@ use crate::schema::firewall::{
 };
 use crate::schema::networks::{BACKEND_UNIT, Fixed, Isolation, Network, Role};
 
-/// The services atomos runs on a network it provides.
+/// The services atomos runs on a network it provides, each by the port a
+/// client there asks it on: the resolver, the same over TLS (Q-634), and
+/// the clock.
 ///
 /// DHCP is deliberately absent from the cross-network half: it is not routed
 /// at all, by anybody, so "reachable from another network" is not a state it
 /// can be in and a claim about it would be noise.
-const CORE_SERVICES: &[(&str, u16)] = &[("resolver", 53), ("ntp", 123)];
+const CORE_SERVICES: &[(&str, Port)] = &[
+    ("resolver", Port::udp(53)),
+    ("resolver_tls", Port::tcp(crate::schema::dns::TLS_PORT)),
+    ("ntp", Port::udp(123)),
+];
 
 /// DHCP's server port.
 const DHCP: u16 = 67;
@@ -176,14 +182,11 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
 /// What the configuration declares of the machine's traffic, for the
 /// classification of its wires ([`super::traffic`]): the protocol it
 /// answers in on each port it opens, by what the opening is for, and how it
-/// asks for names -- its own resolver over TLS, a declared upstream with no
-/// exemption (STD-SEC-59, Q-634), or one a network it joins names where it
-/// runs none ([`Config::resolution`]) -- the links it provides, by its own
-/// address on each: a wire's, never a tunnel's, whose peers are reached over
-/// another network; and the resolvers of its project it asks, each machine's
-/// of its project that runs a network it is on (`networks.named_by`), with
-/// the zones of the project's names its own resolver asks them for
-/// ([`Config::project_zones`]).
+/// asks for names -- its own resolver over TLS, a declared upstream and the
+/// project's resolvers with no exemption (STD-SEC-59, Q-634), or one a
+/// network it joins names where it runs none ([`Config::resolution`]) --
+/// and the links it provides, by its own address on each: a wire's, never
+/// a tunnel's, whose peers are reached over another network.
 fn declared_traffic(config: &Config) -> super::traffic::Declared {
     use super::traffic::{Declared, NamesAsked, Speaks};
     use crate::schema::dns::Resolution;
@@ -209,26 +212,10 @@ fn declared_traffic(config: &Config) -> super::traffic::Declared {
         .provided_links()
         .map(|(_, fixed)| (fixed.host(), fixed.prefix()))
         .collect();
-    let mut project_resolvers: Vec<Ipv4Addr> = config
-        .networks
-        .iter()
-        .filter_map(|network| network.named_by.as_ref()?.resolver.parse().ok())
-        .collect();
-    project_resolvers.sort_unstable();
-    project_resolvers.dedup();
-    let mut project_zones: Vec<String> = config
-        .project_zones()
-        .into_iter()
-        .map(|zone| zone.zone)
-        .collect();
-    project_zones.sort_unstable();
-    project_zones.dedup();
     Declared {
         answers,
         names,
         provides,
-        project_resolvers,
-        project_zones,
     }
 }
 
@@ -724,7 +711,7 @@ const MARKING: &str = "meta mark set iifname";
 
 /// atomos's table saved and the rules of `chain` that hold `needle` taken
 /// out, by their handles -- mended by the table put back.
-fn without_rules(chain: &str, needle: &str) -> Breaker {
+pub(crate) fn without_rules(chain: &str, needle: &str) -> Breaker {
     without_rules_of(&[(chain, needle)])
 }
 
@@ -1321,7 +1308,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                         check: Check::PortReachableFrom {
                             network: target.clone(),
                             on: target.clone(),
-                            port: Port::udp(*port),
+                            port: *port,
                         },
                     });
                     continue;
@@ -1345,7 +1332,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                     check: Check::PortNotReachableFrom {
                         network: from.name.value.clone(),
                         on: target.clone(),
-                        port: Port::udp(*port),
+                        port: *port,
                     },
                 });
             }

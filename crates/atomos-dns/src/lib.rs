@@ -37,6 +37,9 @@ pub mod name;
 pub mod tcp;
 pub mod tsig;
 
+/// The port DNS over TLS is asked on (RFC 7858 section 3.1).
+pub const TLS_PORT: u16 = 853;
+
 /// Why bytes or text are no DNS message or name, or a value is none a
 /// message carries: the rule broken, and the byte it was found at -- of the
 /// message or text read, or of the message being written.

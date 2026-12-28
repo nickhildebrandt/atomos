@@ -15,11 +15,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_ruleset::evaluation::{Evaluation, Fate, Included, Load, Outcome};
+use atomos_ruleset::proof;
 use atomos_ruleset::rules::{
     self, AddressKind, ChainKind, Field, Hook, Interval, Match, Meter, Policy, Ruleset, Statement,
     Term, Values, Verdict, families, protocols, states,
 };
-use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, NO_SOCKET, Space};
+use atomos_ruleset::space::{Atoms, Boundaries, Class, Dimension, NO_INTERFACE, NO_SOCKET, Space};
 use proptest::prelude::*;
 
 /// One concrete packet: a value of every field a generated rule reads.
@@ -201,6 +202,7 @@ const RULES: &[&str] = &[
     "@th,0,8 7 accept",
     "tcp window 0 drop",
     "tcp window != { 1-599, 601-65535 } accept",
+    "tcp dport 853 reject with tcp reset",
 ];
 
 /// The rules a chain before the connection tracker draws from: no
@@ -439,7 +441,9 @@ fn interpreted(
             }
             match verdict {
                 Some((Verdict::Accept, _)) => {}
-                Some((Verdict::Drop, number)) => return Ok((1, Some((0, *index, Some(number))))),
+                Some((Verdict::Drop | Verdict::Reset, number)) => {
+                    return Ok((1, Some((0, *index, Some(number)))));
+                }
                 Some((Verdict::Synproxy, number)) => {
                     return Ok((2, Some((0, *index, Some(number)))));
                 }
@@ -699,6 +703,8 @@ const SENT: &[&str] = &[
     "ip daddr @k drop",
     "meta skuid \"v\" log prefix \"seen \" level warn",
     "meta skuid != { \"u\", \"v\" } accept",
+    "tcp flags & (syn|ack) == syn|ack drop",
+    "tcp flags & (syn|ack) == ack meta skuid \"u\" accept",
 ];
 
 /// The rules the output hook's chain before the connection tracker draws
@@ -850,6 +856,92 @@ fn each_rule_of_what_the_machine_sends_alone_meets_the_interpreter() {
     for rule in 0..LEAVING.len() {
         let text = sending_ruleset(&[], &[], &[rule], (true, false));
         assert_eq!(differing_sent(&text, &text), None, "{text}");
+    }
+}
+
+/// The TCP flags of the answer to a connection's first packet, `syn|ack`,
+/// and of one on its connection, `ack`.
+const ANSWERS: [u128; 2] = [0b1_0010, 0b1_0000];
+
+/// The first refusal of `class`'s answers as V2's way back named it when it
+/// walked each answer alone, in order -- the answer to the first packet,
+/// then one on its connection --: which answer, the rule that decided it,
+/// and its packet. The oracle of the walk in one class, and only that.
+fn refused_apart(evaluation: &Evaluation, class: &Class) -> Option<(usize, String, String)> {
+    let space = evaluation.space();
+    ANSWERS.iter().enumerate().find_map(|(index, flags)| {
+        let alone = class.clone().narrowed(
+            Dimension::Flags,
+            &space.covering(Dimension::Flags, &[Interval::of(*flags)]),
+        );
+        let outcomes = evaluation.sending(&alone, Load::Within);
+        let refused = outcomes
+            .iter()
+            .find(|outcome| outcome.fate != Fate::Accepted)?;
+        Some((
+            index,
+            evaluation.decision(refused).to_string(),
+            refused.class.packet(space).to_string(),
+        ))
+    })
+}
+
+/// The same, walked as the way back walks it now: every answer in one
+/// class, named by [`proof::first_refused`].
+fn refused_together(evaluation: &Evaluation, class: &Class) -> Option<(usize, String, String)> {
+    let space = evaluation.space();
+    let parts: Vec<Atoms> = ANSWERS
+        .iter()
+        .map(|flags| space.covering(Dimension::Flags, &[Interval::of(*flags)]))
+        .collect();
+    let flags: Vec<Interval> = ANSWERS.iter().map(|flags| Interval::of(*flags)).collect();
+    let together = class
+        .clone()
+        .narrowed(Dimension::Flags, &space.covering(Dimension::Flags, &flags));
+    let outcomes = evaluation.sending(&together, Load::Within);
+    let (index, refused, held) = proof::first_refused(&outcomes, Dimension::Flags, &parts)?;
+    Some((
+        index,
+        evaluation.decision(refused).to_string(),
+        held.packet(space).to_string(),
+    ))
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-FIREWALL-2. Technique: property (rulesets generated
+    /// from the family of what the machine sends, among them rules that
+    /// tell the answer to a first packet from one on its connection by its
+    /// flags), against the walk it replaced. Oracle: equivalence -- the
+    /// answers walked in one class name the same answer, the same rule
+    /// and the same packet as each answer walked alone, in order, or
+    /// neither does (decision 0309).
+    #[test]
+    fn the_answers_walked_in_one_class_are_refused_as_each_walked_alone(
+        early in prop::collection::vec(0..SENT_EARLY.len(), 0..3),
+        output in prop::collection::vec(0..SENT.len(), 0..7),
+        leaving in prop::collection::vec(0..LEAVING.len(), 0..3),
+        policies in (any::<bool>(), any::<bool>()),
+    ) {
+        let text = sending_ruleset(&early, &output, &leaving, policies);
+        let ruleset = rules::read(&text).expect("the family reads");
+        let mut bounds = domain();
+        for flags in ANSWERS {
+            bounds.intervals.push((Dimension::Flags, Interval::of(flags)));
+        }
+        let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &bounds)
+            .expect("the family is modelled");
+        let space = evaluation.space();
+        let class = space.everything().narrowed(
+            Dimension::Protocol,
+            &space.covering(Dimension::Protocol, &[Interval::of(protocols::TCP)]),
+        );
+        prop_assert_eq!(
+            refused_together(&evaluation, &class),
+            refused_apart(&evaluation, &class),
+            "{}",
+            text
+        );
     }
 }
 

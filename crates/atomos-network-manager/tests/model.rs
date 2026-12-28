@@ -710,7 +710,6 @@ fn a_session_s_network_is_configured_once_its_link_is_up_and_addressed() {
         link: name("dsl"),
         addressing: Addressing::Session,
         way_out: None,
-        resolvers: Vec::new(),
     });
     let plan = plan.ordered().expect("an order");
     let session = |observed: &Observed| {

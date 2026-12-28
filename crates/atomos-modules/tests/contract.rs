@@ -106,7 +106,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "unbound",
-        claims: Claimed::Ids(&["dns:", "services:resolver/"]),
+        claims: Claimed::Ids(&["dns:", "services:resolver/", "services:resolver_tls/"]),
         oracle: Tests(&[
             "unbound_reads_every_file_this_build_writes_for_it",
             "a_client_s_lease_is_named_as_kea_hands_it_out",
@@ -432,6 +432,7 @@ const ROWS: &[Row] = &[
             "firewall:",
             "traffic:",
             "services:resolver_closed/",
+            "services:resolver_tls_closed/",
             "services:ntp_closed/",
         ]),
         oracle: Tests(&[
