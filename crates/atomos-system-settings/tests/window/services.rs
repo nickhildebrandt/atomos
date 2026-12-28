@@ -17,10 +17,11 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use atomos_desktop_testkit::wait;
 use atomos_varlink::message::{self, Call, Message, Reply};
 use gio::prelude::*;
 
-use super::{drained, said, until};
+use super::said;
 
 /// What a service answers a call with: its replies, in order.
 pub(crate) type Answering = dyn Fn(&Call) -> Vec<Reply> + Send + Sync;
@@ -552,10 +553,8 @@ impl Buses {
 
     /// Runs the main context until every call the window's connection sent
     /// before now has been answered by these services, and the answers
-    /// taken in: these services are pinged from that connection, and the
-    /// bus hands each connection's messages on in the order it sent them --
-    /// the calls before the ping, their answers before its answer -- and
-    /// then what the answers' dispatch made ready is run.
+    /// taken in: these services are pinged from that connection
+    /// ([`wait::answered_through`]).
     pub(crate) fn answered(&self) {
         let name = self
             .connection
@@ -563,28 +562,7 @@ impl Buses {
             .unwrap_or_else(|| panic!("the services' connection has no name"));
         let window = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let pinged: Rc<RefCell<Option<Result<(), String>>>> = Rc::default();
-        let kept = pinged.clone();
-        window.call(
-            Some(&name),
-            "/",
-            "org.freedesktop.DBus.Peer",
-            "Ping",
-            None,
-            None,
-            gio::DBusCallFlags::NONE,
-            // The bus's own bound.
-            -1,
-            gio::Cancellable::NONE,
-            move |answer| {
-                kept.replace(Some(answer.map(drop).map_err(|error| said(&error))));
-            },
-        );
-        until("the services' ping answered", || pinged.borrow().is_some());
-        if let Some(Err(why)) = pinged.take() {
-            panic!("the services' ping: {why}");
-        }
-        drained();
+        wait::answered_through(&window, &name);
     }
 
     /// Whether accountsservice refuses to find the person.

@@ -152,6 +152,13 @@ impl Window {
         imp.reading.get() || imp.file_systems_reading.get()
     }
 
+    /// Whether signals are being sent now, what refused them not yet said:
+    /// for the tests.
+    #[must_use]
+    pub fn is_sending(&self) -> bool {
+        self.imp().sending.get() > 0
+    }
+
     /// The interval of the table's readings now, which the smooth refresh
     /// lengthens while the monitor itself is busy: for the tests.
     #[must_use]
@@ -725,12 +732,16 @@ impl Window {
     /// Sends `action` to `targets` through `sampler`, says what could not
     /// be sent, and reads the processes again.
     fn sent(&self, sampler: Sampler, targets: Vec<Target>, action: Action) {
+        let sending = &self.imp().sending;
+        sending.set(sending.get().saturating_add(1));
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
             async move {
                 let refused = sampler.send(targets, action).await;
                 window.refused(&refused);
+                let sending = &window.imp().sending;
+                sending.set(sending.get().saturating_sub(1));
                 window.refresh();
             }
         ));

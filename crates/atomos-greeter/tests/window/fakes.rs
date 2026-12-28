@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_cryptography::tpm::Lockout;
-use atomos_desktop_testkit::wait::until_undrained;
+use atomos_desktop_testkit::wait::{followed, until_undrained};
 use atomos_greeter::greeter::Greeter;
 use atomos_greeter::program;
 use atomos_greeter::window::{Journal, Window};
@@ -832,10 +832,21 @@ impl Logind {
 }
 
 impl Drop for Logind {
+    /// logind gone from the bus: a test after this one asks a logind of
+    /// its own, or none, never this one on its way out. Followed from a
+    /// connection of its own, since logind's own sees nothing once closed;
+    /// not while a test is failing, whose panic is the one to say.
     fn drop(&mut self) {
+        let watcher = (!std::thread::panicking()).then(connection);
+        let leaving = watcher
+            .as_ref()
+            .map(|watcher| followed(watcher, atomos_greeter::power::LOGIND));
         if let Some(registration) = self.registration.take() {
             let _ = self.connection.unregister_object(registration);
         }
         let _ = self.connection.close_sync(gio::Cancellable::NONE);
+        if let Some(leaving) = leaving {
+            leaving.until_gone();
+        }
     }
 }

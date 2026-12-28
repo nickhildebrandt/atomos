@@ -7569,6 +7569,15 @@ again to write it (`atomos_syscall_process::file::openat2`,
     list and its marks to each other, both ways, and a debt's row is its
     file's grant in the owner table, which names both lists as ledgers
     (§7a rule 17): the grant ends with the row.
+    **A judgement waits for the fact it judges** (roadmap M0.313):
+    `drained` has run what was ready, never what is on its way, so what
+    a bus, a thread or a child brings is waited for by its own event;
+    where it is to change nothing (a refusal said to the journal alone,
+    an answer passed over), by the peer's answers to pings sent after it,
+    which come after it (`answered_through`), one exchange to a wait: what
+    the code under test asks in answer to what it took in is waited for
+    again; and a peer let go is followed until the bus says it is gone
+    (`followed`), since a call before then still reaches it.
 
     **Enforcement** of a window test's waits: the lint stage's repository
     rule (`atomos-conformance`, decision 0200), C-WAITS-1 (§5d rule 44
