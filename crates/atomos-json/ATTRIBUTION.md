@@ -161,6 +161,11 @@ paragraph of its documentation, naming the files it follows.
   long run of escaped solidi is counted once. It is the one canonical JSON of atomos:
   the release document model (decision 0314) reads and writes its
   documents by it and keeps no reader or writer of its own.
+  Its `to_string_escaping` writes the characters a caller picks inside a
+  JSON text's strings as JSON's `\u` escapes, the same value, as the
+  release document's page carries the model in an HTML data block with no
+  `<` in it (block docsjson2), which held a second writer of escapes of its
+  own.
 - **A refusal's place is atomos's one place type** (CONTRIBUTING §6, "A
   refusal names its place"; decision 0248): `Error::location` gives
   `atomos-text-location`'s `Location`, its column counted in characters

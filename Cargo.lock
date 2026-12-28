@@ -1310,6 +1310,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-palette",
  "atomos-peer",
+ "atomos-srgb",
  "atomos-statistics",
  "atomos-test-harness",
  "atomos-testkit",
@@ -1429,6 +1430,25 @@ version = "0.1.0"
 dependencies = [
  "atomos-testkit",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-doc-html"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-doc-model",
+ "atomos-font",
+ "atomos-gettext",
+ "atomos-json",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-xml",
+ "hex",
+ "html5ever",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -4565,6 +4585,14 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-srgb"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
