@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# What the seam protocol's codec includes beyond //base: Chromium's CBOR
+# reader and writer, and the fuzz test's framework in its unit test.
+
+include_rules = [
+  "+components/cbor",
+]
+
+specific_include_rules = {
+  "protocol_unittest\.cc": [
+    "+third_party/fuzztest/src/fuzztest/fuzztest.h",
+  ],
+}

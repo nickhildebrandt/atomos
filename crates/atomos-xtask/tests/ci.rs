@@ -244,7 +244,15 @@ impl Fixture {
                  # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
                  Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
                  fuzz/Cargo.lock\tcargo update --manifest-path fuzz/Cargo.toml\t\
-                 fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n",
+                 fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n\
+                 crates/atomos-web-protocol/src/generated/\tcargo xtask generate web-protocol\t\
+                 crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's Rust\n\
+                 engine/web/protocol/protocol.h\tcargo xtask generate web-protocol\t\
+                 crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
+                 engine/web/protocol/protocol.cc\tcargo xtask generate web-protocol\t\
+                 crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
+                 engine/web/protocol/protocol_unittest.cc\tcargo xtask generate web-protocol\t\
+                 crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n",
             ),
             (
                 "docs/README.md",
@@ -388,6 +396,12 @@ impl Fixture {
         for (path, text) in CONFORMANT {
             self.write(path, text);
         }
+        // The browser's seam protocol, which C-GENERATED-3 generates again
+        // from its schema and compares; each of its paths a row of the
+        // fixture's ci/generated.tsv.
+        for (path, text) in atomos_conformance::generated_protocols::PROTOCOL {
+            self.write(path, text);
+        }
         // Its deny.toml, the deps fixture's: the licence rule's list is
         // §11's table, which the graph job holds it to.
         self.write("deny.toml", &deps_fixture::deny());
@@ -428,6 +442,12 @@ impl Fixture {
         // The tree stage 1 passes, which the workspace's crates join: its
         // table of test kinds and its records' index gain their rows.
         for (path, text) in CONFORMANT {
+            self.write(path, text);
+        }
+        // The browser's seam protocol, which C-GENERATED-3 generates again
+        // from its schema and compares; each of its paths a row of the
+        // fixture's ci/generated.tsv.
+        for (path, text) in atomos_conformance::generated_protocols::PROTOCOL {
             self.write(path, text);
         }
         deps_fixture::audited(&self.root());

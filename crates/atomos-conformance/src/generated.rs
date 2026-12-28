@@ -82,6 +82,7 @@ const PLACES: &[&str] = &[
     "ci/",
     "crates/",
     "docs/",
+    "engine/",
     "fuzz/Cargo.lock",
     "fuzz/corpus/",
     "manual/",

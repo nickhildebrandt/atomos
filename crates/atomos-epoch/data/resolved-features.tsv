@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	e4ccb517735b82e1
+inputs	a7efc9526c521c52
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -46,6 +46,7 @@ workspace	atomos-camera-model 0.1.0	-
 workspace	atomos-cargo 0.1.0	-
 workspace	atomos-catalogue 0.1.0	-
 workspace	atomos-cbor 0.1.0	-
+workspace	atomos-cddl 0.1.0	-
 workspace	atomos-ci 0.1.0	-
 workspace	atomos-cli 0.1.0	-
 workspace	atomos-clocks 0.1.0	-
@@ -275,6 +276,7 @@ workspace	atomos-wayland-protocols 0.1.0	client,default,server
 workspace	atomos-wayland-scanner 0.1.0	-
 workspace	atomos-weather 0.1.0	-
 workspace	atomos-weather-model 0.1.0	-
+workspace	atomos-web-protocol 0.1.0	-
 workspace	atomos-xml 0.1.0	-
 workspace	atomos-xtask 0.1.0	-
 workspace	atomos-yaml 0.1.0	-
@@ -624,6 +626,7 @@ workspace-tests	atomos-camera-model 0.1.0	-
 workspace-tests	atomos-cargo 0.1.0	-
 workspace-tests	atomos-catalogue 0.1.0	-
 workspace-tests	atomos-cbor 0.1.0	-
+workspace-tests	atomos-cddl 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
 workspace-tests	atomos-clocks 0.1.0	-
@@ -852,6 +855,7 @@ workspace-tests	atomos-wayland-protocols 0.1.0	client,default,server
 workspace-tests	atomos-wayland-scanner 0.1.0	-
 workspace-tests	atomos-weather 0.1.0	-
 workspace-tests	atomos-weather-model 0.1.0	-
+workspace-tests	atomos-web-protocol 0.1.0	-
 workspace-tests	atomos-xml 0.1.0	-
 workspace-tests	atomos-xtask 0.1.0	-
 workspace-tests	atomos-yaml 0.1.0	-
@@ -1376,6 +1380,7 @@ atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-
+atomos-manual-build	atomos-cddl 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-code-coverage 0.1.0	-
 atomos-manual-build	atomos-colour 0.1.0	-
@@ -1467,6 +1472,7 @@ atomos-manual-build	atomos-s3-generator 0.1.0	-
 atomos-manual-build	atomos-scan 0.1.0	-
 atomos-manual-build	atomos-scand 0.1.0	-
 atomos-manual-build	atomos-secret 0.1.0	-
+atomos-manual-build	atomos-secret-patterns 0.1.0	-
 atomos-manual-build	atomos-security-documents 0.1.0	-
 atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-

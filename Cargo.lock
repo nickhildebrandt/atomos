@@ -533,6 +533,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-cddl"
+version = "0.1.0"
+dependencies = [
+ "atomos-crc",
+ "atomos-secret-patterns",
+ "atomos-testkit",
+ "atomos-yaml",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
@@ -931,8 +943,10 @@ name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
+ "atomos-cddl",
  "atomos-error",
  "atomos-journal",
+ "atomos-secret-patterns",
  "atomos-testkit",
  "atomos-tsv",
  "atomos-xml",
@@ -2271,6 +2285,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
+ "atomos-cddl",
  "atomos-cli",
  "atomos-compliance",
  "atomos-config",
@@ -4535,6 +4550,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-secret-patterns",
  "atomos-testkit",
  "atomos-xml",
  "atomos-yaml",
@@ -4590,6 +4606,19 @@ dependencies = [
  "jiff",
  "proptest",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-web-protocol"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-confinement",
+ "atomos-syscall",
+ "atomos-testkit",
+ "hex",
+ "proptest",
  "thiserror",
 ]
 

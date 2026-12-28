@@ -58,9 +58,14 @@ use atomos_output::Output;
 use crate::repository;
 
 /// The protocols' generated code, not measured: the one rule for generated
-/// code (CONTRIBUTING §7, roadmap M22.74), which stage 2 holds to its
-/// generator byte for byte; another crate's `src/generated/` is measured.
-pub const GENERATED: &str = "crates/atomos-wayland-protocols/src/generated/";
+/// code (CONTRIBUTING §7, roadmap M22.74 and M22.701) -- the Wayland
+/// protocols', which stage 2 holds to its generator byte for byte, and the
+/// browser's seam protocol's, which the lint stage holds to its schema
+/// (C-GENERATED-3); another crate's `src/generated/` is measured.
+pub const GENERATED: [&str; 2] = [
+    "crates/atomos-wayland-protocols/src/generated/",
+    "crates/atomos-web-protocol/src/generated/",
+];
 
 /// The variable that names the scope: `change` or `whole`.
 pub const SCOPE: &str = "ATOMOS_COVERAGE_SCOPE";
@@ -145,7 +150,9 @@ pub fn is_measured(path: &str) -> bool {
             .within
             .strip_prefix("src/")
             .is_some_and(|file| !file.is_empty())
-    }) && !path.starts_with(GENERATED)
+    }) && !GENERATED
+        .iter()
+        .any(|generated| path.starts_with(generated))
 }
 
 /// What the exports `exports` measured of the tree at `root`, `tree` its

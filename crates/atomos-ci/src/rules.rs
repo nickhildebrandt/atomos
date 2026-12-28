@@ -699,6 +699,18 @@ mod tests {
     /// Stage 1's bound, in its list's form.
     const BOUND: &str = "# kind: data\n# columns:\tbound\tstep\twhy\n240\tM0.213\tmeasured\n";
 
+    /// The registry of generated files, which C-GENERATED-1 reads: a row
+    /// for each file of the browser's seam protocol [`linted`] holds.
+    const GENERATED: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n\
+        crates/atomos-web-protocol/src/generated/\tcargo xtask generate web-protocol\t\
+        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's Rust\n\
+        engine/web/protocol/protocol.h\tcargo xtask generate web-protocol\t\
+        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
+        engine/web/protocol/protocol.cc\tcargo xtask generate web-protocol\t\
+        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
+        engine/web/protocol/protocol_unittest.cc\tcargo xtask generate web-protocol\t\
+        crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n";
+
     /// The roadmap, its row M0.8 planned.
     const ROADMAP: &str = "| M0.8 | planned | 1 | 0 | x |\n";
 
@@ -791,10 +803,6 @@ mod tests {
     /// line and each rule named with its id, its class and its paragraph
     /// (decision 0279's form).
     #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one index built and broken a rule at a time, its states read top to bottom"
-    )]
     fn the_rules_pass_a_clean_index_and_fail_a_broken_one() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
@@ -829,11 +837,7 @@ mod tests {
             staged(root, &path, &text);
         }
         // The registry of generated files, which C-GENERATED-1 reads.
-        staged(
-            root,
-            "ci/generated.tsv",
-            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
-        );
+        staged(root, "ci/generated.tsv", GENERATED);
         // No bound of stage 1's in the index: the lint stage's finding.
         let log = root.join("unbounded.log");
         assert_eq!(
@@ -969,7 +973,8 @@ mod tests {
              | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-test-image | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
-             | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+             | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-web-protocol | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ), // The places of the rules of single files: the processor's level,
         // the modules' contract, and the manual's one directory the kit's
         // Help and a desktop session both name.
@@ -1010,8 +1015,8 @@ mod tests {
 
     /// What every lint rule passes beside the records ([`RECORDS`]): what
     /// [`LINTED`] and [`DECLARED`] hold, a crate's root and one file of its
-    /// source, the protocols' generated code, the programs that write the
-    /// journal, the unit module with its page and the unit writers it
+    /// source, the protocols' generated code and the browser's seam
+    /// protocol with its schema, the programs that write the journal, the unit module with its page and the unit writers it
     /// excepts, an owner table of no rows with the entries it generates, and
     /// a format table of no rows.
     fn linted() -> Vec<(String, String)> {
@@ -1084,6 +1089,10 @@ mod tests {
                 .map(|(path, text)| ((*path).to_owned(), (*text).to_owned())),
         )
         .chain(character_database())
+        .chain(
+            atomos_conformance::generated_protocols::PROTOCOL
+                .map(|(path, text)| (path.to_owned(), text.to_owned())),
+        )
         .collect()
     }
 
@@ -1160,7 +1169,7 @@ mod tests {
         ),
         (
             "ci/foreign-words.tsv",
-            "# kind: data\n# columns:\twords\twhy\n",
+            "# kind: data\n# columns:\twords\twhy\nErr\tstd's Result::Err\n",
         ),
         (
             "ci/parser-names.tsv",
@@ -1524,11 +1533,7 @@ mod tests {
             staged(root, &path, &text);
         }
         // The registry of generated files, which C-GENERATED-1 reads.
-        staged(
-            root,
-            "ci/generated.tsv",
-            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
-        );
+        staged(root, "ci/generated.tsv", GENERATED);
         // The accuracy statement's list, which its rule reads: it holds no crate.
         staged(
             root,
@@ -2021,11 +2026,7 @@ mod tests {
         }
         staged(root, "ci/stage-one.tsv", BOUND);
         // The registry of generated files, which C-GENERATED-1 reads.
-        staged(
-            root,
-            "ci/generated.tsv",
-            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
-        );
+        staged(root, "ci/generated.tsv", GENERATED);
         // The accuracy statement's list, which its rule reads: it holds no crate.
         staged(
             root,
