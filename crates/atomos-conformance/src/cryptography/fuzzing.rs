@@ -23,7 +23,7 @@
 //! its tests' dependencies, and each program whose build works out a cache
 //! epoch -- to leave every feature it names off, as the file of what cargo
 //! resolves says (`crates/atomos-epoch/data/resolved-features.tsv`, which
-//! the `deps` stage's job of the resolved features holds byte for byte to
+//! the `deps` stage's job of the derived files holds byte for byte to
 //! cargo's own resolution, decision 0159). So a crate that turns the
 //! feature on, by its dependency's features, the workspace's entry, a
 //! feature of its own or a test's dependency, is found however it does:

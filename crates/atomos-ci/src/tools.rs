@@ -830,8 +830,9 @@ pub fn page(tools: &[Tool]) -> String {
          `cargo xtask setup` installs what the machine lacks: the packages, Vale, \
          the devices' access and the settings through `ci/host-setup.sh`, as root, \
          the one part that needs it, and the programs cargo installs as the person, \
-         at the versions pinned below. `cargo xtask setup --check` only says what is \
-         missing. `--for` names the stages or groups to set up for -- `--for package` \
+         at the versions pinned below; and it writes the fold's merge drivers into \
+         the repository's configuration ([the CI](ci.md#folding-a-batch)). `cargo xtask \
+         setup --check` only says what is missing. `--for` names the stages or groups to set up for -- `--for package` \
          what building and packaging atomos needs, as the README does -- and none, \
          every stage. Every run of `cargo xtask ci` looks first at what its stages need, \
          and starts no job on a machine that lacks any of it. A device only the \
