@@ -1377,6 +1377,7 @@ dependencies = [
  "atomos-wayland-scanner",
  "atomos-wayland-server",
  "atomos-weather-model",
+ "atomos-web-model",
  "atomos-web-protocol",
  "atomos-xml",
  "atomos-yaml",
@@ -3667,6 +3668,18 @@ dependencies = [
  "atomos-matching",
  "atomos-places",
  "jiff",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-web-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-append",
+ "atomos-cbor",
+ "atomos-matching",
+ "atomos-publicsuffix",
+ "atomos-syscall-process",
  "thiserror",
 ]
 
