@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-node` answers as a program: `--version`, the one line every
-//! atomos program says (decision 0068); its usage, asked anything else; and
-//! `ship-journal` and `ship-metrics` where their unit gave them nothing,
-//! and `observe-isolation` and `observe-overlap` without their settings,
-//! none of which starts.
+//! What `atomos-node` answers as a program: its command line, as its tree
+//! says; `ship-journal` and `ship-metrics` where their unit gave them
+//! nothing, and `observe-isolation` and `observe-overlap` without their
+//! settings, none of which starts; and the cluster's commands outside a
+//! member.
 
 use atomos_testkit::run::Run;
 
@@ -17,45 +17,19 @@ fn run(arguments: &[&str]) -> std::process::Output {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_node::command_line::COMMAND_LINE`: the help, the version line
+/// of decision 0068, GNU's refusal with the usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = run(&["--version"]);
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-node"))
+        atomos_testkit::command_line::unanswered(
+            std::path::Path::new(env!("CARGO_BIN_EXE_atomos-node")),
+            &atomos_node::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
-}
-
-#[test]
-fn the_program_asked_anything_else_says_how_it_is_run() {
-    for arguments in [
-        &[][..],
-        &["ship"],
-        &["ship-journal", "now"],
-        &["ship-metrics", "now"],
-        &["observe-isolation", "now"],
-        &["observe-overlap", "now"],
-        &["cluster-authorities", "now"],
-        &["cluster-join"],
-        &["cluster-join", "leader"],
-        &["cluster-join", "member", "nowhere"],
-        &["cluster-pods"],
-        &["cluster-pods", "10.42.0.0/16"],
-        &["cluster-pods", "10.42.0.0", "0"],
-        &["cluster-pods", "10.42.0.0/16", "soon"],
-        &["cluster-pods", "10.42.0.0/16", "0", "more"],
-    ] {
-        let out = run(arguments);
-        assert_eq!(out.status.code(), Some(2), "{arguments:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stderr),
-            "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
-             observe-overlap | cluster-authorities | cluster-join \
-             founder|member <address>... | cluster-pods <range> <seconds>\n"
-        );
-    }
 }
 
 #[test]

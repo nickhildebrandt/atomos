@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The agent's command line, `atomos-node COMMAND`, read by its tree in
+//! `atomos-arguments`' model before anything starts (the owner,
+//! 2026-12-23, D-20261223-0659-4), so that `--help` and `--version` are
+//! answered as every program of atomos answers them and any other word is
+//! refused in GNU's words with the usage status:
+//!
+//! - `ship-journal`, `ship-metrics`: the journal and the metrics shipped,
+//!   each as its unit runs it ([`crate::program`], [`crate::sampling`]);
+//! - `observe-isolation`: the networks kept apart watched for a device
+//!   that reaches the machine directly ([`crate::isolation::program`]);
+//! - `observe-overlap`: the ways out whose address a lease hands them
+//!   watched for a network that overlaps what a tunnel of the project
+//!   carries ([`crate::overlap::program`]);
+//! - `cluster-authorities`, `cluster-join founder|member [ADDRESS]...`,
+//!   `cluster-pods RANGE SECONDS`: what a member of a site's cluster does
+//!   around k3s's start ([`crate::cluster`], [`crate::pods`]).
+//!
+//! [`role`] reads an invocation of the tree as the [`Role`] the program
+//! runs.
+
+use std::ffi::OsStr;
+use std::net::Ipv4Addr;
+use std::time::Duration;
+
+use atomos_arguments::{
+    Argument, Arity, Choice, Command, Exit, FAILURE, FromArgument, Invocation, Kind, Operand,
+    Program, SUCCESS, USAGE, Unreadable,
+};
+
+use crate::cluster::Told;
+use crate::pods::Network;
+
+/// The agent's command line.
+pub static COMMAND_LINE: Program = Program {
+    root: &ROOT,
+    usage: USAGE.status,
+    exits: &EXITS,
+};
+
+/// Every status the program ends with.
+static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
+
+/// The program.
+static ROOT: Command = Command {
+    description: "The agent every machine runs: it ships the machine's journal and the metrics \
+                  of atomos's own programs, and on a member of a site's cluster lays the \
+                  cluster's authorities down, says how k3s joins and the addresses its pods \
+                  send from. Its units start each command; what it says goes to the journal.",
+    commands: &[
+        &SHIP_JOURNAL,
+        &SHIP_METRICS,
+        &OBSERVE_ISOLATION,
+        &OBSERVE_OVERLAP,
+        &CLUSTER_AUTHORITIES,
+        &CLUSTER_JOIN,
+        &CLUSTER_PODS,
+    ],
+    exits: &EXITS,
+    ..Command::named("atomos-node", "Ship the machine's journal and metrics")
+};
+
+/// `ship-journal`.
+pub static SHIP_JOURNAL: Command = Command {
+    description: "Reads the machine's journal from journald's own files and ships it to the \
+                  receiver the build names, keeping its cursor beside it.",
+    exits: &EXITS,
+    ..Command::named("ship-journal", "Ship the machine's journal")
+};
+
+/// `ship-metrics`.
+pub static SHIP_METRICS: Command = Command {
+    description: "Reads every provider's metric families by io.systemd.Metrics every minute and \
+                  ships them, or keeps them until the receiver takes them.",
+    exits: &EXITS,
+    ..Command::named("ship-metrics", "Ship the metrics of atomos's own programs")
+};
+
+/// `observe-isolation`.
+pub static OBSERVE_ISOLATION: Command = Command {
+    description: "Watches the networks the build names, whose provider keeps their clients \
+                  apart, for a device that reaches the machine directly, for as long as the \
+                  machine runs, and says each finding raised and cleared.",
+    exits: &EXITS,
+    ..Command::named(
+        "observe-isolation",
+        "Watch the networks kept apart for a direct reach",
+    )
+};
+
+/// `observe-overlap`.
+pub static OBSERVE_OVERLAP: Command = Command {
+    description: "Watches the ways out the build names, whose address a lease hands them, for a \
+                  network that overlaps what a tunnel of the project carries, for as long as \
+                  the machine runs, and says each overlap raised and cleared.",
+    exits: &EXITS,
+    ..Command::named(
+        "observe-overlap",
+        "Watch the ways out for a network a tunnel carries",
+    )
+};
+
+/// `cluster-authorities`.
+pub static CLUSTER_AUTHORITIES: Command = Command {
+    description: "Lays the cluster's authorities down where k3s finds them, from the credential \
+                  the keyring gave the unit.",
+    exits: &EXITS,
+    ..Command::named("cluster-authorities", "Lay the cluster's authorities down")
+};
+
+/// Whether a member founds the cluster where nobody answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// It founds the cluster where no other member's API server answers.
+    Founder,
+    /// It joins a member that answers, and waits for one.
+    Member,
+}
+
+/// The standings by their words.
+impl Choice for Standing {
+    const NAMES: &'static [&'static [&'static str]] = &[&["founder"], &["member"]];
+    const VALUES: &'static [Self] = &[Self::Founder, Self::Member];
+}
+
+/// An IPv4 address, as `cluster-join` takes another member's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Address(pub Ipv4Addr);
+
+impl FromArgument for Address {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        String::from_argument(word)?
+            .parse()
+            .map(Self)
+            .map_err(|_| Unreadable::because("not an IPv4 address"))
+    }
+}
+
+/// `cluster-join STANDING [ADDRESS]...`.
+pub static CLUSTER_JOIN: Command = Command {
+    description: "Says how k3s joins the cluster, as a drop-in of its configuration: from \
+                  etcd's data it holds, by joining another member whose API server answers, \
+                  or, a founder, by founding it where none does.",
+    operands: &[
+        Operand::new(
+            Argument::choice::<Standing>("STANDING"),
+            Arity::One,
+            "founder: founds the cluster where nobody answers; member: joins one that does",
+        ),
+        Operand::new(
+            Argument::new("ADDRESS", Kind::Text).read_as::<Address>(),
+            Arity::Any,
+            "another member's IPv4 address, in the project's order",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("cluster-join", "Say how k3s joins the cluster")
+};
+
+impl FromArgument for Network {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        Self::read(&String::from_argument(word)?)
+            .ok_or_else(|| Unreadable::because("not an IPv4 network, ADDRESS/LENGTH"))
+    }
+}
+
+/// `cluster-pods RANGE SECONDS`.
+pub static CLUSTER_PODS: Command = Command {
+    description: "Writes the addresses this member's pods send from, of the pods' range, where \
+                  the ruleset includes them, once flannel says them, waiting the seconds at \
+                  most.",
+    operands: &[
+        Operand::new(
+            Argument::new("RANGE", Kind::Text).read_as::<Network>(),
+            Arity::One,
+            "the cluster's pods' range, ADDRESS/LENGTH",
+        ),
+        Operand::new(
+            Argument::new("SECONDS", Kind::Number),
+            Arity::One,
+            "how long flannel is waited for to say the member's subnet",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named(
+        "cluster-pods",
+        "Write the addresses this member's pods send from",
+    )
+};
+
+/// What the program runs, as its command line says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Role {
+    /// `ship-journal`.
+    ShipJournal,
+    /// `ship-metrics`.
+    ShipMetrics,
+    /// `observe-isolation`.
+    ObserveIsolation,
+    /// `observe-overlap`.
+    ObserveOverlap,
+    /// `cluster-authorities`.
+    ClusterAuthorities,
+    /// `cluster-join`: what it is told.
+    ClusterJoin(Told),
+    /// `cluster-pods`: the pods' range, and how long flannel is waited for.
+    ClusterPods(Network, Duration),
+}
+
+/// The role `invocation` asks for; none where it names no command of the
+/// tree's or its operands do not read as the tree declares them, which the
+/// tree's reading never gives.
+#[must_use]
+pub fn role(invocation: &Invocation) -> Option<Role> {
+    let command = invocation.command();
+    if std::ptr::eq(command, &raw const SHIP_JOURNAL) {
+        Some(Role::ShipJournal)
+    } else if std::ptr::eq(command, &raw const SHIP_METRICS) {
+        Some(Role::ShipMetrics)
+    } else if std::ptr::eq(command, &raw const OBSERVE_ISOLATION) {
+        Some(Role::ObserveIsolation)
+    } else if std::ptr::eq(command, &raw const OBSERVE_OVERLAP) {
+        Some(Role::ObserveOverlap)
+    } else if std::ptr::eq(command, &raw const CLUSTER_AUTHORITIES) {
+        Some(Role::ClusterAuthorities)
+    } else if std::ptr::eq(command, &raw const CLUSTER_JOIN) {
+        let standing = invocation.operand::<Standing>(0).ok()?.into_iter().next()?;
+        Some(Role::ClusterJoin(Told {
+            founder: standing == Standing::Founder,
+            others: invocation.operand::<String>(1).ok()?,
+        }))
+    } else if std::ptr::eq(command, &raw const CLUSTER_PODS) {
+        let range = invocation.operand::<Network>(0).ok()?.into_iter().next()?;
+        let seconds = invocation.operand::<u64>(1).ok()?.into_iter().next()?;
+        Some(Role::ClusterPods(range, Duration::from_secs(seconds)))
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use atomos_arguments::{Invocation, faults};
+    use atomos_testkit::command_line::started;
+
+    use super::{COMMAND_LINE, Role, role};
+    use crate::cluster::Told;
+    use crate::pods::Network;
+
+    /// The role `words` start, or why they start none.
+    fn played(words: &[&str]) -> Result<Option<Role>, String> {
+        started(&COMMAND_LINE, words)
+            .map(|invocation| role(&invocation))
+            .map_err(|why| why.to_string())
+    }
+
+    /// Verifies: REQ-ARG-8. Technique: partition (the tree as declared).
+    /// Oracle: specification (`faults` names no fault).
+    #[test]
+    fn the_tree_has_no_fault() {
+        assert_eq!(faults(&COMMAND_LINE), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition, boundary -- each
+    /// command; a founder with two others and a member with none; a range
+    /// given as a network and as an address in it, and 0 seconds. Oracle:
+    /// specification (decision 0148's join; a range is the network its
+    /// address is in).
+    #[test]
+    fn every_command_is_reached_with_its_operands() {
+        let others = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
+        let range = |text| Network::read(text).unwrap_or_else(|| panic!("{text}"));
+        let cases: [(&[&str], Role); 9] = [
+            (&["ship-journal"], Role::ShipJournal),
+            (&["ship-metrics"], Role::ShipMetrics),
+            (&["observe-isolation"], Role::ObserveIsolation),
+            (&["observe-overlap"], Role::ObserveOverlap),
+            (&["cluster-authorities"], Role::ClusterAuthorities),
+            (
+                &["cluster-join", "founder", "10.0.0.12", "10.0.0.13"],
+                Role::ClusterJoin(Told {
+                    founder: true,
+                    others: others(&["10.0.0.12", "10.0.0.13"]),
+                }),
+            ),
+            (
+                &["cluster-join", "member"],
+                Role::ClusterJoin(Told {
+                    founder: false,
+                    others: Vec::new(),
+                }),
+            ),
+            (
+                &["cluster-pods", "10.42.0.0/16", "120"],
+                Role::ClusterPods(range("10.42.0.0/16"), Duration::from_secs(120)),
+            ),
+            (
+                &["cluster-pods", "10.42.1.5/16", "0"],
+                Role::ClusterPods(range("10.42.0.0/16"), Duration::ZERO),
+            ),
+        ];
+        for (words, expected) in cases {
+            assert_eq!(played(words), Ok(Some(expected)), "{words:?}");
+        }
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- no command, an unknown
+    /// one, a word more, an operand missing, a standing of no word, an
+    /// address that is none, a range without its length, seconds that are
+    /// none and seconds with a sign. Oracle: specification (GNU's refusals,
+    /// as `atomos-arguments` words them).
+    #[test]
+    fn every_wrong_command_line_is_refused_in_gnu_s_words() {
+        let cases: [(&[&str], &str); 14] = [
+            (&[], "missing command"),
+            (&["upload"], "unknown command 'upload'"),
+            (
+                &["ship"],
+                "unknown command 'ship'\nThe nearest command is 'ship-journal'.",
+            ),
+            (&["ship-journal", "now"], "extra operand 'now'"),
+            (&["observe-isolation", "now"], "extra operand 'now'"),
+            (&["observe-overlap", "now"], "extra operand 'now'"),
+            (&["cluster-authorities", "now"], "extra operand 'now'"),
+            (&["cluster-join"], "missing standing operand"),
+            (
+                &["cluster-join", "leader"],
+                "invalid argument 'leader' for 'STANDING'\nValid arguments are:\n  - \
+                 'founder'\n  - 'member'",
+            ),
+            (
+                &["cluster-join", "member", "nowhere"],
+                "invalid argument 'nowhere' for 'ADDRESS': not an IPv4 address",
+            ),
+            (&["cluster-pods", "10.42.0.0/16"], "missing seconds operand"),
+            (
+                &["cluster-pods", "10.42.0.0", "0"],
+                "invalid argument '10.42.0.0' for 'RANGE': not an IPv4 network, ADDRESS/LENGTH",
+            ),
+            (
+                &["cluster-pods", "10.42.0.0/16", "soon"],
+                "invalid argument 'soon' for 'SECONDS': not a decimal number",
+            ),
+            (
+                &["cluster-pods", "10.42.0.0/16", "+5"],
+                "invalid argument '+5' for 'SECONDS': not a decimal number",
+            ),
+        ];
+        for (words, why) in cases {
+            let refused = played(words).err();
+            let said = refused
+                .as_deref()
+                .and_then(|refused| refused.split_once("is refused by its tree: "))
+                .map(|(_, why)| why);
+            assert_eq!(said, Some(why), "{words:?}: {refused:?}");
+        }
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of the
+    /// root, and of `cluster-join` and `cluster-pods` with no operand,
+    /// which only a hand-made invocation is. Oracle: specification (no
+    /// role: the program ends with the usage status).
+    #[test]
+    fn an_invocation_the_tree_never_gives_plays_no_role() {
+        let of = |path| Invocation {
+            path,
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        assert_eq!(role(&of(vec![COMMAND_LINE.root])), None);
+        assert_eq!(
+            role(&of(vec![COMMAND_LINE.root, &super::CLUSTER_JOIN])),
+            None
+        );
+        assert_eq!(
+            role(&of(vec![COMMAND_LINE.root, &super::CLUSTER_PODS])),
+            None
+        );
+        let ranged = Invocation {
+            operands: vec!["10.42.0.0/16".into()],
+            assigned: vec![0],
+            ..of(vec![COMMAND_LINE.root, &super::CLUSTER_PODS])
+        };
+        assert_eq!(role(&ranged), None);
+    }
+}

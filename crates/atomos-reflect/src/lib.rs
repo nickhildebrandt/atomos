@@ -23,9 +23,12 @@
 //!   are.
 //! - [`limit`]: each sender's and each network's budget.
 //! - [`serving`]: the sockets, the loop and what is said to the journal.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod limit;
 pub mod mdns;
 pub mod serving;

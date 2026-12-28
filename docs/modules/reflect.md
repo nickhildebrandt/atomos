@@ -51,7 +51,9 @@ What the build writes for it, where anything is reflected:
 - **Two units**, `atomos-reflect@mdns.service` and
   `atomos-reflect@ssdp.service`, through [`systemd-unit`](systemd-unit.md) and
   so under the baseline every unit carries, each running
-  `/usr/lib/atomos/atomos-reflect <mdns|ssdp> /usr/lib/atomos/reflect/table.json`.
+  `/usr/lib/atomos/atomos-reflect <mdns|ssdp> /usr/lib/atomos/reflect/table.json`
+  (its command line, `atomos-reflect PROTOCOL TABLE`; it answers `--help` and
+  `--version` as every program does).
 
 The program is one atomos ships beside the `atomos` binary in a release, or
 in the directory `atomos build --programs` names ([the CLI](../../manual/src/reference/commands.md)); the

@@ -21,15 +21,20 @@
 //! be reached is asked again a minute later. The last address kept is kept;
 //! none is guessed (§13). What it says goes to the journal, each line with
 //! its priority.
+//!
+//! It takes no word of its own ([`atomos_dyndns::command_line`]) and
+//! answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
 
 use std::convert::Infallible;
 use std::net::Ipv4Addr;
+use std::ops::ControlFlow;
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_cryptography::base64;
+use atomos_dyndns::command_line::COMMAND_LINE;
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::settings::{self, Keeping, Settings, Source};
 use atomos_dyndns::{address, service, tsig, update};
@@ -171,8 +176,8 @@ struct Kept<'a> {
 }
 
 fn main() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         return ExitCode::from(status);
     }
     match run() {

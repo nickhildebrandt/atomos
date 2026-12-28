@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # HMAC-SHA256 for TSIG, the randomness of a message's id, base64, and the
 # TLS client RFC 2136's DNS over TLS is spoken with: the policy's (decision
 # 0074).
@@ -43,6 +46,9 @@ atomos-journal = { workspace = true }
 # The kernel's addresses over route netlink: the dump framed and read by
 # the one netlink layer over the route family's messages (decision 0312).
 atomos-netlink = { workspace = true }
+# Its command line answered on its streams: `--help` and `--version` on
+# standard output, a refusal on standard error (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The provider's secret, read as systemd hands it (the one credential
 # reader) and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }

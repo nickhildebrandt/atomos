@@ -42,12 +42,15 @@
 //!   the catalogue with its licence, fetched by a project's router and
 //!   served to its machines, or by a machine without one, then compiled,
 //!   gated and swapped whole on the machine that reads them.
+//! - [`command_line`]: the program's command line, its tree, by which it
+//!   reads its words and answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
 
 pub mod addresses;
 pub mod asked;
 pub mod collection;
+pub mod command_line;
 pub mod conntrack;
 pub mod countries;
 pub mod data;

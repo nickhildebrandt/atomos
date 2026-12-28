@@ -16,7 +16,7 @@
 //! one reader of what the fetcher keeps, and no reader of `nft`'s language.
 //! A connection that cannot be forgotten is said at `error`, and the run
 //! ends well all the same, as the loader's does; one where what the sets
-//! hold cannot be put in place for the monitoring exits 2.
+//! hold cannot be put in place for the monitoring exits 1.
 
 use std::path::{Path, PathBuf};
 
@@ -36,7 +36,7 @@ pub fn pending(metrics: &Path) -> PathBuf {
 }
 
 /// The settling's run with `settings`, in `context`, saying what it does to
-/// `journal`: its exit status -- 0, or 2 where what the sets hold could not
+/// `journal`: its exit status -- 0, or 1 where what the sets hold could not
 /// be put where the monitoring reads it.
 pub fn run(
     settings: &Settings,
@@ -78,7 +78,7 @@ pub fn run(
                 atomos_error::said(&error)
             ),
         );
-        return 2;
+        return 1;
     }
     0
 }

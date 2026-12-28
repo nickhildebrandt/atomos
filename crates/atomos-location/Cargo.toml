@@ -21,6 +21,9 @@ serves = ["de.ts13.atomos.Location"]
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The machine's private randomness, which the offset is drawn from
 # (decision 0074).
 atomos-cryptography = { workspace = true }
@@ -43,6 +46,10 @@ atomos-json = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # Who may call, judged by the peer's pidfd: a logged-in person's process in
 # a unit the settings name (rulebook R22.35, decision 0216).
 atomos-peer = { workspace = true }
