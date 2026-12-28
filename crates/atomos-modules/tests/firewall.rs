@@ -1709,7 +1709,17 @@ fn the_receiver_s_ipv6_senders_are_counted_by_their_64_where_ipv6_is_on() {
     config.published = Some(atomos_config::schema::update::Published {
         project: "home".to_owned(),
         at: atomos_config::error::Location { line: 1, column: 1 },
-        administrators: Vec::new(),
+        // An administrator who signs the versions pushed: a list of nobody
+        // is one the updater refuses, and the build with it.
+        administrators: vec![atomos_vault::administrator::Administrator {
+            name: "nick".to_owned(),
+            key: atomos_vault::administrator::PublicKey::read(
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER",
+            )
+            .expect("a key"),
+            created: "2026-12-12".parse().expect("a day"),
+            expires: "2027-12-12".parse().expect("a day"),
+        }],
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
     });

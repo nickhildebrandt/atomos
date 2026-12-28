@@ -13,15 +13,17 @@
 //! TESTD measured memory user@1000.service 214958080
 //! ```
 //!
-//! A reading is a line that begins with [`MARK`], whole as the daemon said
-//! it: its transcript has one writer, the daemon, and carries each line in
-//! a record of its own ([`atomos_test_world::transcript`]), so no other
-//! writer's words stand in one (roadmap M0.648). Any text after a value, a
-//! value that is no whole number, a reading twice, fewer or more `memory`
-//! lines than `units` says, a moment whose processor time is none, or
-//! readiness whose clock comes before the start's, and that reading is
-//! refused: a measurement partly there, or one no machine could have
-//! taken, is none.
+//! A reading is a line that begins with `TESTD measured `, whole as the
+//! daemon said it: its transcript has one writer, the daemon, and carries
+//! each line in a record of its own ([`atomos_test_world::transcript`]), so
+//! no other writer's words stand in one (roadmap M0.648). Each line is read
+//! by the one definition the daemon writes it by,
+//! [`atomos_test_world::measured`]. A line of the readings that does not
+//! read -- any text after a value among it --, a reading twice, fewer or
+//! more `memory` lines than `units` says, a moment whose processor time is
+//! none, or readiness whose clock comes before the start's, and that
+//! reading is refused: a measurement partly there, or one no machine could
+//! have taken, is none.
 //!
 //! The start is the one reading a gate judges: where it is refused, so are
 //! the readings, and the run is the bench's to fail. Readiness and the
@@ -33,18 +35,7 @@
 //! did nearly all the work between the two, their difference may fall
 //! below nothing by a tick.
 
-/// What begins every line of the readings.
-pub const MARK: &str = "TESTD measured ";
-
-/// One moment of coming up, in nanoseconds since the kernel's start.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Moment {
-    /// The kernel's monotonic clock: a wall clock's, said and never judged.
-    pub clock: u64,
-    /// The processor time the machine had spent, its daemon's own taken
-    /// out.
-    pub processor: u64,
-}
+use atomos_test_world::measured::{Garbled, Measured, Moment, Word};
 
 /// What coming up took the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,63 +101,7 @@ pub enum Unread {
     Malformed(String),
 }
 
-/// `text` as a whole number, where it is digits alone.
-fn whole(text: &str) -> Option<u64> {
-    let digits = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
-    digits.then(|| text.parse().ok()).flatten()
-}
-
-/// A moment, `<clock> <processor>`.
-fn moment(text: &str) -> Option<Moment> {
-    let (clock, processor) = text.split_once(' ')?;
-    Some(Moment {
-        clock: whole(clock)?,
-        processor: whole(processor)?,
-    })
-}
-
-/// A unit's name as systemd writes one: no space and no control character.
-fn unit(text: &str) -> Option<&str> {
-    let named = !text.is_empty()
-        && text
-            .chars()
-            .all(|character| !character.is_control() && character != ' ');
-    named.then_some(text)
-}
-
-/// One reading, or the reason the machine gave for none.
-enum Line<'a> {
-    /// `started <clock> <processor>`.
-    Started(Moment),
-    /// `ready <clock> <processor>`.
-    Ready(Moment),
-    /// `units <count>`.
-    Units(u64),
-    /// `memory <unit> <bytes>`.
-    Memory(&'a str, u64),
-    /// `nothing<TAB><why>`.
-    Nothing(&'a str),
-}
-
-/// The reading `rest` says, the line after its [`MARK`].
-fn line(rest: &str) -> Option<Line<'_>> {
-    if let Some(why) = rest.strip_prefix("nothing\t") {
-        return Some(Line::Nothing(why));
-    }
-    let (word, rest) = rest.split_once(' ')?;
-    match word {
-        "started" => Some(Line::Started(moment(rest)?)),
-        "ready" => Some(Line::Ready(moment(rest)?)),
-        "units" => Some(Line::Units(whole(rest)?)),
-        "memory" => {
-            let (name, bytes) = rest.split_once(' ')?;
-            Some(Line::Memory(unit(name)?, whole(bytes)?))
-        }
-        _ => None,
-    }
-}
-
-/// Which reading a line of the readings is part of, by its first word.
+/// Which reading a line of the readings is part of.
 #[derive(Clone, Copy)]
 enum Part {
     /// `started`.
@@ -177,14 +112,14 @@ enum Part {
     Memory,
 }
 
-/// The reading the line after a [`MARK`], `rest`, is part of, where its
-/// first word says one.
-fn part(rest: &str) -> Option<Part> {
-    match rest.split(' ').next() {
-        Some("started") => Some(Part::Started),
-        Some("ready") => Some(Part::Ready),
-        Some("units" | "memory") => Some(Part::Memory),
-        _ => None,
+/// The reading a line of the readings that names `word` is part of, where
+/// it names one but `nothing`, which is no part of any.
+fn part(word: Option<Word>) -> Option<Part> {
+    match word? {
+        Word::Started => Some(Part::Started),
+        Word::Ready => Some(Part::Ready),
+        Word::Units | Word::Memory => Some(Part::Memory),
+        Word::Nothing => None,
     }
 }
 
@@ -231,40 +166,43 @@ struct Gathered {
 }
 
 impl Gathered {
-    /// `rest`, the line after its [`MARK`], taken in.
+    /// A line of the readings, `said`, taken in.
     ///
     /// # Errors
     ///
     /// The readings' refusal: the machine's own reason, or a start twice or
     /// that does not read.
-    fn taken(&mut self, rest: &str) -> Result<(), Unread> {
-        let Some(said) = line(rest) else {
-            let malformed = Unread::Malformed(rest.to_owned());
-            match part(rest) {
-                Some(Part::Started) => return Err(malformed),
-                Some(Part::Ready) => spoil(&mut self.ready_spoilt, malformed),
-                Some(Part::Memory) => spoil(&mut self.memory_spoilt, malformed),
-                None => {
-                    spoil(&mut self.ready_spoilt, malformed.clone());
-                    spoil(&mut self.memory_spoilt, malformed);
+    fn taken(&mut self, said: Result<Measured, Garbled>) -> Result<(), Unread> {
+        let said = match said {
+            Ok(said) => said,
+            Err(Garbled { text, word }) => {
+                let malformed = Unread::Malformed(text);
+                match part(word) {
+                    Some(Part::Started) => return Err(malformed),
+                    Some(Part::Ready) => spoil(&mut self.ready_spoilt, malformed),
+                    Some(Part::Memory) => spoil(&mut self.memory_spoilt, malformed),
+                    None => {
+                        spoil(&mut self.ready_spoilt, malformed.clone());
+                        spoil(&mut self.memory_spoilt, malformed);
+                    }
                 }
+                return Ok(());
             }
-            return Ok(());
         };
         match said {
-            Line::Nothing(why) => return Err(Unread::Nothing(why.to_owned())),
-            Line::Started(moment) => once(&mut self.started, moment, "started")?,
-            Line::Ready(moment) => {
-                if let Err(twice) = once(&mut self.ready, moment, "ready") {
+            Measured::Nothing(why) => return Err(Unread::Nothing(why)),
+            Measured::Started(moment) => once(&mut self.started, moment, Word::Started.word())?,
+            Measured::Ready(moment) => {
+                if let Err(twice) = once(&mut self.ready, moment, Word::Ready.word()) {
                     spoil(&mut self.ready_spoilt, twice);
                 }
             }
-            Line::Units(count) => {
-                if let Err(twice) = once(&mut self.units, count, "units") {
+            Measured::Units(count) => {
+                if let Err(twice) = once(&mut self.units, count, Word::Units.word()) {
                     spoil(&mut self.memory_spoilt, twice);
                 }
             }
-            Line::Memory(name, bytes) => self.memory.push((name.to_owned(), bytes)),
+            Measured::Memory { unit, bytes } => self.memory.push((unit, bytes)),
         }
         Ok(())
     }
@@ -281,16 +219,13 @@ pub fn read(said: &str) -> Result<Readings, Unread> {
     let mut gathered = Gathered::default();
     // Each line as the daemon said it, ended by a line feed alone: a
     // carriage return before it is part of the line.
-    for rest in said
-        .split_terminator('\n')
-        .filter_map(|line| line.strip_prefix(MARK))
-    {
-        gathered.taken(rest)?;
+    for line in said.split_terminator('\n').filter_map(Measured::read) {
+        gathered.taken(line)?;
     }
-    let started = spent(gathered.started, "started")?;
+    let started = spent(gathered.started, Word::Started.word())?;
     let ready = match gathered.ready_spoilt {
         Some(why) => Err(why),
-        None => spent(gathered.ready, "ready").and_then(|ready| {
+        None => spent(gathered.ready, Word::Ready.word()).and_then(|ready| {
             if ready.clock < started.clock {
                 return Err(Unread::Disordered);
             }
@@ -299,7 +234,7 @@ pub fn read(said: &str) -> Result<Readings, Unread> {
     };
     let memory = match (gathered.memory_spoilt, gathered.units) {
         (Some(why), _) => Err(why),
-        (None, None) => Err(Unread::Missing("units")),
+        (None, None) => Err(Unread::Missing(Word::Units.word())),
         (None, Some(counted)) if u64::try_from(gathered.memory.len()).ok() != Some(counted) => {
             Err(Unread::Uncounted {
                 counted,
@@ -319,34 +254,35 @@ pub fn read(said: &str) -> Result<Readings, Unread> {
 mod tests {
     //! The daemon's readings held to docs/boot/testd.md's grammar.
 
+    use atomos_test_world::measured::{Measured, Moment, PREFIX};
     use proptest::prelude::*;
 
-    use super::{MARK, Moment, Readings, Unread, read};
+    use super::{Readings, Unread, read};
 
     /// The specification's example, as `docs/boot/testd.md` shows it.
     fn specified() -> String {
         let page = include_str!("../../../../docs/boot/testd.md");
         page.lines()
-            .filter(|line| line.starts_with(MARK))
+            .filter(|line| line.starts_with(PREFIX))
             .flat_map(|line| [line, "\n"])
             .collect()
     }
 
-    /// Readings written a line each, as the specification's example is.
+    /// Readings written a line each, as the daemon writes them.
     fn written(started: Moment, ready: Moment, memory: &[(String, u64)]) -> String {
+        let units = u64::try_from(memory.len()).expect("a count");
         let mut lines = vec![
-            format!("{MARK}started {} {}", started.clock, started.processor),
-            format!("{MARK}ready {} {}", ready.clock, ready.processor),
-            format!("{MARK}units {}", memory.len()),
+            Measured::Started(started),
+            Measured::Ready(ready),
+            Measured::Units(units),
         ];
-        lines.extend(
-            memory
-                .iter()
-                .map(|(unit, bytes)| format!("{MARK}memory {unit} {bytes}")),
-        );
+        lines.extend(memory.iter().map(|(unit, bytes)| Measured::Memory {
+            unit: unit.clone(),
+            bytes: *bytes,
+        }));
         lines
             .iter()
-            .flat_map(|line| [line.as_str(), "\n"])
+            .flat_map(|line| [line.written(), "\n".to_owned()])
             .collect()
     }
 
@@ -650,8 +586,8 @@ mod tests {
             // Taken out until none is left: one taken out of the middle of
             // another leaves a mark of the two halves.
             let mut said = said;
-            while said.contains(MARK) {
-                said = said.replace(MARK, "");
+            while said.contains(PREFIX) {
+                said = said.replace(PREFIX, "");
             }
             prop_assert_eq!(read(&said), Err(Unread::Missing("started")));
         }
