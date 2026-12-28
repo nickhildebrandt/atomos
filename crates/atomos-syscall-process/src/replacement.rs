@@ -707,9 +707,19 @@ fn named_without_replacing(
             // A name taken in between refuses the directory; what is put
             // into it, or in its place, meanwhile fails the rename.
             mkdirat(to_at, to, 0o700)?;
-            (kernel.renamed)(from_at, from, to_at, to, 0).inspect_err(|_| {
-                let _ = unlinkat(to_at, to, flags(libc::AT_REMOVEDIR));
-            })
+            (kernel.renamed)(from_at, from, to_at, to, 0)
+                .inspect_err(|_| {
+                    let _ = unlinkat(to_at, to, flags(libc::AT_REMOVEDIR));
+                })
+                // The one made, filled meanwhile, is a name taken: said as
+                // `RENAME_NOREPLACE` says it, whatever the file system
+                // answers -- rename(2) onto a directory that is not empty
+                // fails with [EEXIST] or [ENOTEMPTY], POSIX allowing either
+                // (XFS answers the first, ext4 and tmpfs the second).
+                .map_err(|error| match error {
+                    Errno::NOTEMPTY => Errno::EXIST,
+                    other => other,
+                })
         }
         Err(Errno::INVAL) => {
             // A name taken in between refuses the second name.
@@ -2118,7 +2128,9 @@ mod tests {
                 Existing::Refused,
             )
             .expect_err("filled between");
-            assert_eq!(error.raw_os_error(), Some(libc::ENOTEMPTY));
+            // Taken, as the flag says it: the file system answers EEXIST
+            // or ENOTEMPTY, POSIX allowing either, tmpfs the second.
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
             assert_eq!(held(at, "folder"), "a directory of [\"inside\"]");
             assert_eq!(held(at, "folder moved"), "a directory of [\"theirs\"]");
             // An empty one the fallback made is taken away again where the
