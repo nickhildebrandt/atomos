@@ -183,20 +183,28 @@ the power icon where there is no battery -- and the charge where
 gnome-shell's order.
 
 - **The items.** `atomos-shell-model::quick_settings::Item` is every item
-  the menu can hold, in gnome-shell's order; `rows` lays those shown into
-  two columns (`QuickSettingsLayout._getRows`), a whole-width item alone
-  in its row, toggles two to a row. The menu lays each row across the
-  whole width and has no empty half beside a toggle alone in its row:
-  every half toggle is shown today and they pair, so none is ever alone;
-  the first toggle shown only sometimes -- the power profile (M12.51),
-  Bluetooth (M22.20) -- brings that empty half back, as gnome-shell's
-  grid keeps a lone toggle to its column, with a window test of the odd
-  count (noted at both rows, 2026-12-25). A later row adds its toggle or
+  the menu can hold, in gnome-shell's order, each a row marked built of
+  the rulebook's R21.9 (the one list of the tiles and buttons, built,
+  planned and left out, with their owners and carriers); `rows` lays
+  those shown into two columns (`QuickSettingsLayout._getRows`), a
+  whole-width item alone in its row, toggles two to a row. A toggle
+  alone in its row keeps its column, an empty half beside it, as
+  gnome-shell's grid keeps a lone toggle to its column. *Amended
+  2026-12-28* (the coordinator's ruling of 2026-12-25 on the block
+  keepawake's review held that every half toggle was shown and paired,
+  so that the grid had no empty half, until the first toggle shown only
+  sometimes brought it back with a window test of the odd count): that
+  toggle is Do Not Disturb, shown only where an image lays its daemon
+  (`Item::laid`, R21.9; the coordinator, 2026-12-28), so keep awake is
+  alone in its row on every image today, beside the empty half, and the
+  window test `a_toggle_is_shown_where_its_service_is_laid_and_alone_keeps_its_column`
+  holds it. A later row adds its toggle or
   slider as a variant, and the compiler then asks for its arm in
   `quick_settings_menu::shown`, the menu's `widget_of`, `Item::has_submenu`
   and, for a menu toggle, `QuickSettingsMenu::submenu_of`: the network and
-  airplane mode (the third part), the power profile (M12.51), Bluetooth
-  (M22.20) and the location (M12.67). Keep awake (M12.41) is the first
+  airplane mode (the third part), the power profile (M12.51) and the
+  location (M12.67); Bluetooth has none, left out of atomos 1.0
+  (D-20261227-1045, R21.9). Keep awake (M12.41) is the first
   such toggle: `Item::KeepAwake` after Do Not Disturb, the power profile's
   place before it.
 - **Keep awake** (M12.41; the owner, 2026-12-20; new in the port, GNOME's
@@ -320,8 +328,8 @@ gnome-shell's order.
   item opens its menu itself, as the system row's power item does; a
   slider opens its devices' menu by its arrow, `submenu_of` naming the
   opener -- a toggle's or the arrow -- and the revealer alike. A menu
-  closes as its slider hides or its devices fall to one. The network's,
-  Bluetooth's and the power profiles' toggles are its next users.
+  closes as its slider hides or its devices fall to one. The network's
+  and the power profiles' toggles are its next users.
 - **Motion** (decision 0257): a submenu expands in place under its row,
   pushing the rows below down as gnome-shell's overlay does --
   disclosure, the `GtkRevealer`'s own slide -- and the rest of the grid is
@@ -462,8 +470,9 @@ one translated in some catalogue, taken from the `gnome-shell-common`
 - The notification list in the date menu, the media controls (MPRIS,
   M22.79): later slices. Of the quick settings, the network and airplane
   mode (the third part), and the toggles of later rows (section 3b).
-- The volume menu's "Sound Settings" item: the Settings have no action
-  that opens their Sound page yet (as the battery's button, below).
+- The volume menu's "Sound Settings" item: it asks the Settings'
+  `app.show-panel` for `sound` once the quick settings are ported onto the
+  library (M22.576), as the battery's button asks for `power` (below).
 - The sound played as the volume changes (`_notifyVolumeChange`'s
   feedback): the shell plays no sound.
 - Overamplification (`allow-volume-above-100-percent`): the daemon's
@@ -477,7 +486,7 @@ one translated in some catalogue, taken from the `gnome-shell-common`
 - The system row's screenshot button: the screenshot tool is the
   compositor's and the portal's (decision 0219), a later slice.
 - Switch User: the greeter (M22.17) has no switching of a running
-  session yet.
+  session yet, and it stays out until it has (R21.9).
 - The brightness slider's submenu of one slider per monitor
   (`BrightnessSliderMenu`): the settings daemon drives the panel's one
   backlight (decision 0215).
@@ -485,9 +494,10 @@ one translated in some catalogue, taken from the `gnome-shell-common`
   `always-show-log-out`: no atomos machine sets them; Log Out is offered
   wherever the session manager answers, where gnome-shell hides it for a
   single local account.
-- The battery opens the Settings, not their Power panel at once:
-  `atomos-system-settings` takes a panel on its command line, which D-Bus
-  activation does not carry, and has no `launch-panel` action yet.
+- The battery opens the Settings, not their Power panel at once: the
+  Settings' `app.show-panel` (upstream's `launch-panel`, decision 0262
+  point 5) opens a panel by its word, and the quick settings' port onto
+  the library (M22.576) asks it for `power`, as R21.9 says.
 - Upstream's events in the calendar (Evolution Data Server): none on the
   atomos Desktop; the days are not interactive, as upstream's are only with
   an event source.

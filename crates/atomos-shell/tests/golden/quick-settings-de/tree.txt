@@ -47,8 +47,5 @@ Window GtkWindow
         ToggleButton GtkToggleButton
           Generic GtkBox
             Img GtkImage
-            Label GtkLabel "Nicht st\u{f6}ren" [named]
-        ToggleButton GtkToggleButton
-          Generic GtkBox
-            Img GtkImage
             Label GtkLabel "Keep Awake" [named]
+        Generic GtkBox

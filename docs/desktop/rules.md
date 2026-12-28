@@ -2380,7 +2380,12 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
   | --- | --- | --- | --- | --- |
   | [0274](../decisions/0274-one-permission-model-one-store-two-ways-to-grant.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-616; M22.11; M22.12; M22.44 | in force; not met until M22.12 | functional.completeness | major | test: scenario, boundary, syntax, fault-injection |
 - **R21.3 Do Not Disturb.**
-  - One switch, in the notification list and in Settings.
+  - One switch, in the quick settings and in Settings, as in the newest
+    GNOME (gnome-shell main's `js/ui/status/doNotDisturb.js`). *Amended
+    2026-12-28* (D-20261227-1526-21, the owner's answer of 2026-12-27
+    15:26 to clarity round 3's cl3-3, chosen with its cost stated: this
+    rule changed): the switch was "in the notification list and in
+    Settings". The quick settings' tile is a row of R21.9's table.
   - While it is on: no banners and no sounds, every notification goes to
     the list, and a mark in the top bar says so. Critical urgency (a low
     battery) still shows, as in GNOME.
@@ -2634,6 +2639,93 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0205](../decisions/0205-the-central-search-s-names-index.md); M22.49; M22.50 | in force; not met until M22.50 | functional.correctness | major | test: partition, boundary, property, scenario |
+- **R21.9 The quick settings' tiles and buttons** (roadmap M22.719; the
+  clarity review's third round, root Q1). The table below is the one list
+  of what the quick settings hold -- the system row's buttons, the
+  sliders and the toggles -- and of the tiles that wait for their carrier
+  or are left out, as decision 0340's table is the one list of the
+  Settings' pages. A row's columns: the tile or button; its item of the
+  shell's model (`atomos_shell_model::quick_settings::Item`), `-` where
+  none is built; its owner, the one service it acts through (decision
+  0217); the program that serves it, by its name in atomos's table of
+  programs (`atomos-programs`), and the image that lays that program as
+  that table derives it -- `every image`, `desktop` the atomos Desktop,
+  `by its module` where a module of a machine's configuration lays it,
+  `none` while no image does; its roadmap rows; its carrier, the block
+  that builds or lays what is missing; its state, `built`, `planned` or
+  `out` and why; when it shows; and what pressing it does. The shell
+  model's test (`quick_settings::tests`) reads the table: every item has
+  a row marked built, in the menu's order; every row marked built names
+  an item and every other row none; every program and its image are the
+  table of programs' own; and every row the rule below concerns says how
+  it stands to it.
+  - **A tile or button whose service no image lays is not shown** (*the
+    coordinator, 2026-12-28*, on clarity round 25's C25-b (5): the
+    owner's reason for apps, D-20261227-1526-22 -- an app whose service is
+    missing comes into the image only once it works -- reaches a tile, and
+    a switch that flips back is the same thing in small; no tile is
+    exempt). It is one rule with the Lock's, not offered until the
+    compositor locks the screen (M22.109), and with the session's ends,
+    none offered that would end nothing: nothing is offered that does
+    nothing. A service laid that does not answer is another case, a state
+    of the machine: its tile shows what its owner answered, as the power
+    menu's entries are greyed with why (M22.377). The model holds it: an
+    item's `service` is the program it acts through, and `laid` says
+    whether an image lays it, from atomos's table of programs; a toggle is
+    shown only where its service is laid, and a slider only once its
+    service has said what it shows, which one no image lays never does.
+    Every built row whose program no image lays begins its "Shows" with
+    `not shown in any image yet`. Were such a tile to be shown greyed with
+    its reason instead, this sentence and those rows' "Shows" would
+    change, and the arm of `shown` that asks `laid`.
+  - **The battery opens the Settings' Power page**, as gnome-shell main's
+    battery item opens `gnome-power-panel.desktop` (`status/system.js`).
+    The Settings have the half that opens a page: their application
+    action `app.show-panel` opens the page its word names (upstream's
+    `launch-panel`, decision 0262 point 5), and their port onto the
+    library (M22.544) keeps it. The quick settings' port onto the library
+    (M22.576) asks it for `power`, and the volume's "Sound Settings" item
+    for `sound`; until then the battery and the Settings button both
+    start the Settings as their window opens: at the page shown last, at
+    the first where none was, an open window at its page.
+  - *The coordinator, 2026-12-26* (rulings on clarity round 3, point 3):
+    Switch User stays out until the greeter switches sessions, which it
+    does not (M22.17), and the seamless start's block is told; its
+    carrier comes with that switching.
+  - *Proposed 2026-12-28 for the coordinator's ruling* (block
+    quicksettingstiles): the power mode, which R21.4 promises in the top
+    bar and no block builds in the shell, is built with the quick
+    settings' port onto the library (M22.576), its item beside the others
+    in `atomos-shell-model`, reading the power service's profiles
+    (M12.51). The ruling of 2026-12-26 (point 3) named this block as its
+    carrier, which builds no tile ([decision
+    0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md):
+    no new GTK view until the library).
+
+  | Tile or button | Item | Owner | Program | Laid | Roadmap | Carrier | State | Shows | Act |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Battery | `Item::System` | the settings daemon's `de.ts13.atomos.SettingsDaemon.Power`, read from the power service (decision 0215) | `atomos-settingsd` | none | M22.12, M22.72 | M22.72 lays its service; brief batterytimeshown says its time left | built | not shown in any image yet; where laid, where the daemon says there is a battery: its icon and charge, the power icon in the top bar where there is none | opens the Settings' Power page (above); today the Settings as their window opens |
+  | Screenshot | - | the compositor's screenshot interface (decision 0219, R21.5) | `atomos-compositor` | desktop | M22.13 | brief uiportshell6 (the library's plan), with screen recording | planned | not offered until built | opens the screenshot interface (R21.5) |
+  | Settings | `Item::System` | the Settings, `de.ts13.atomos.SystemSettings`, started by D-Bus activation (decision 0238) | `atomos-system-settings` | desktop | M22.18 | - | built | where the Settings' entry is installed and activatable | starts the Settings: at the page shown last, at the first where none was |
+  | Lock | - | the compositor's lock, on logind's `Lock` | `atomos-compositor` | desktop | M22.109 | brief lockclient1 | planned: withheld until the compositor locks the screen, as a button that looked as if it locked and did not would leave a machine open | not offered until M22.109 | locks the screen |
+  | The power menu: Suspend, Restart, Power Off, Log Out | `Item::System` | the session manager, `org.gnome.SessionManager` (M22.94) | `atomos-session-manager` | desktop | M22.94, M22.377 | brief sessionends: an end offered only where the session manager carries it out as asked | built | each as the session manager's `CanSuspend`, `CanReboot` and `CanShutdown` answer, greyed with why where it could not answer (M22.377); none where it serves no end | asks the session manager's `Suspend`, `Reboot`, `Shutdown` or `Logout` |
+  | Switch User | - | the greeter, which switches no running session (M22.17) | `atomos-greeter` | desktop | M22.17 | - | out until the greeter switches sessions (the coordinator, 2026-12-26, above) | never offered | - |
+  | Output volume | `Item::Output` | the settings daemon's `de.ts13.atomos.SettingsDaemon.Sound` (decision 0215) | `atomos-settingsd` | none | M22.12, M22.19, M22.72 | M22.72 lays its service | built | not shown in any image yet; where laid, while there is a default output | its slider sets the level, its icon mutes, its arrow chooses the device |
+  | Input volume | `Item::Input` | the settings daemon's `de.ts13.atomos.SettingsDaemon.Sound` (decision 0215) | `atomos-settingsd` | none | M22.12, M22.19, M22.72 | M22.72 lays its service | built | not shown in any image yet; where laid, while there is a default input and an app records (the daemon's `Recording`) | its slider sets the level, its icon mutes, its arrow chooses the device |
+  | Brightness | `Item::Brightness` | the settings daemon's `de.ts13.atomos.SettingsDaemon.Power` (decision 0215) | `atomos-settingsd` | none | M22.12, M22.72 | M22.72 lays its service | built | not shown in any image yet; where laid, where the panel has a backlight | its slider sets the panel's brightness |
+  | Location | - | the location service (M12.67) | `atomos-location` | none | M12.67 | M12.67's remainder, no brief yet (brief locationconsent names it) | planned | not offered until built | the toggle M12.67 names |
+  | Wired, Wi-Fi and WireGuard | - | the atomos Network Manager's interface for the desktop (M21.31) | `atomos-network-manager` | none | M22.12, M21.31 | brief quicksettings, M22.12's third part | planned | not offered until built | connects and disconnects the person's profiles; Wi-Fi's submenu lists the networks seen |
+  | Bluetooth | - | - | - | - | M22.20 | - | out: Bluetooth is left out of atomos 1.0 wholly, for security (the owner, 2026-12-27, D-20261227-1045) | never offered | - |
+  | Do Not Disturb | `Item::DoNotDisturb` | the notification daemon's `de.ts13.atomos.Notifications1` | `atomos-notifications` | none | M22.12 | brief uiportshell4 (M22.576), with whose banners the daemon is laid (the coordinator, 2026-12-26) | built | not shown in any image yet; where laid, always, dimmed until the daemon says its state | asks the daemon's `SetDoNotDisturb` |
+  | Airplane mode | - | the atomos Network Manager's interface for the desktop (M21.31) | `atomos-network-manager` | none | M22.12, M21.31 | brief quicksettings, M22.12's third part | planned | not offered until built | turns every radio off and on |
+  | Power mode | - | the power service's profiles, `de.ts13.atomos.Power` (decision 0202) | `atomos-power` | every image | M12.51 | brief uiportshell4 (M22.576), proposed above | planned | not offered until built | chooses the profile, with why performance is held back and who holds one (R21.4) |
+  | Keep awake | `Item::KeepAwake` | the shell's own inhibition, `KeptAwake`, which the session holds and forwards to logind (decision 0209, R23.15) | `atomos-session-manager` | desktop | M12.41 | - | built | always | keeps the screen lit and the machine awake while it is on |
+  | Night light | - | - | - | - | - | - | out: R1.6 (the owner, 2026-12-18) | never offered | - |
+  | Dark style | - | - | - | - | M22.18 | - | out: read as out of the quick settings, light or dark chosen on the Settings' Appearance page (D-20261224-1421-2); the owner's ruling on that reading is asked (decision 0340, point 7) | never offered | - |
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.12; M22.719 | in force; not met until M22.576 | functional.completeness | major | test: partition, decision-table |
 
 ## 22. Quality rules
 
@@ -4060,7 +4152,7 @@ cleared -- so that the target's later tests do not pay for it.
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations, on the library motion by `atomos-motion`'s values alone, by construction |
 | R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them; on the library, each kind made by the library |
-| R21.1-R21.8 | §7 | the desktop shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher, the search's ranking from use |
+| R21.1-R21.9 | §7 | the desktop shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher, the search's ranking from use, the quick settings' tiles and buttons |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number; on the library, media in the confined helper and frames through the external-buffer surface |
 | R22.61 | §12 | the screen lock no key switches off (decision 0340) |
 | R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, written on change on the library, the interaction review; the test kit's checks that hold them |

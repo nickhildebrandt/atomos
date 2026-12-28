@@ -102,7 +102,7 @@ fn the_shell_in_german() {
         menu.submenu_of(atomos_shell_model::quick_settings::Item::System)
             .is_some_and(|(_, power)| power.is_child_revealed())
     });
-    assert!(texts(&menu).contains(&"Nicht st\u{f6}ren".to_owned()));
+    assert!(texts(&menu).contains(&"Bereitschaft".to_owned()));
     looks(&window, "quick-settings-de");
     window.destroy();
     drop(owners);
