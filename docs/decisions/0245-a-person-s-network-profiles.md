@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-21 · **Status:** amended; accepted 2026-12-25 (the coordinator, on the
 review of M0.129: built, a detail of the implementation); before: proposed (lane wifi, roadmap M21.31's
-first part) · **Paragraphs:** §3, §5, §7 · roadmap M21.31, M21.5, M12.4 ·
+first part) · **Amended by:**
+[0433](0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) (2026-12-28:
+the hotspot not in 1.0) · **Paragraphs:** §3, §5, §7 · roadmap M21.31, M21.5, M12.4 ·
 decisions [0094](0094-one-state-model.md),
 [0243](0243-wi-fi-personal-over-wpa-supplicant.md) · research
 atomos-network-manager §4.6 (layer U), §4.8, §4.9 (T0); A-10 (2026-12-18) ·
@@ -181,7 +183,8 @@ interface, so nothing asks for NetworkManager's form any more.
   bound, every misplaced secret, every refusal of the plan, the directory's
   atomicity, mode, order, bounds and failures.
 - **Left** (roadmap M21.31): the desktop's Varlink interface -- scans,
-  access points, activation, airplane mode, the hotspot, connectivity --
+  access points, activation, airplane mode, connectivity (the hotspot is
+  not in 1.0, decision 0433) --
   and its authorisation per call (polkit, or atomos-peer's judgment of the
   calling unit, [decision 0216](0216-a-peer-s-identity-by-its-pidfd.md)); the secret-prompt protocol for the
   desktop's network agent against the person's Secret Service, tested

@@ -1,0 +1,30 @@
+[package]
+name = "atomos-port-access"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Port-based network access control as a router's port authenticates (decision 0433): EAPOL's PDUs (IEEE 802.1X) and EAP's packets as an authenticator in pass-through reads them (RFC 3748), read and written once, and the authenticator of a port -- its port access control and RFC 4137's pass-through backend for each station -- as a state machine that decides and does nothing"
+
+[package.metadata.atomos]
+domain = "network"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The codecs and the authenticator held to their laws over any input (§7);
+# the afl targets are fuzz/targets/read_eapol_pdu.rs and
+# drive_port_authenticator.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true
