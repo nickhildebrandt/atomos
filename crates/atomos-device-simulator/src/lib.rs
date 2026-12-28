@@ -694,7 +694,14 @@ impl<S> Log<S> {
 /// No request beyond those already read came within a log's wait
 /// ([`Log::after`]), and the device still stands: what was waited for, and
 /// what came instead.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "no request beyond the first {beyond} came within {} ms; heard: {}; refused by the server \
+     itself: {}",
+    .within.as_millis(),
+    listed(.heard),
+    listed(.refused)
+)]
 pub struct Unheard {
     /// The requests read before the wait.
     pub beyond: usize,
@@ -708,28 +715,14 @@ pub struct Unheard {
     pub refused: Vec<String>,
 }
 
-impl std::fmt::Display for Unheard {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let listed = |all: &[String]| {
-            if all.is_empty() {
-                "none".to_owned()
-            } else {
-                all.join("; ")
-            }
-        };
-        write!(
-            formatter,
-            "no request beyond the first {} came within {} ms; heard: {}; refused by the \
-             server itself: {}",
-            self.beyond,
-            self.within.as_millis(),
-            listed(&self.heard),
-            listed(&self.refused)
-        )
+/// The requests `all` names, one after another, or that there were none.
+fn listed(all: &[String]) -> String {
+    if all.is_empty() {
+        "none".to_owned()
+    } else {
+        all.join("; ")
     }
 }
-
-impl std::error::Error for Unheard {}
 
 /// Where a device takes connections, until it is stopped: the address its
 /// listener got, the listener, the writing end of the pipe whose closing

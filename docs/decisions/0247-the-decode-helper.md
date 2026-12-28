@@ -8,7 +8,7 @@ the image editor research's E1; libjpeg-turbo stays out under decision
 0235, ruled 2026-12-22) ·
 **Amended by:**
 [0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md) (§5: the
-engine's record in its own encoding) ·
+engine's record in its own encoding);
 [0421](0421-one-picture-library-of-atomos-s-own.md) (its decoders and
 `moxcms` adopted, the protocol's raster, region and planes, the open
 point carried) · **Paragraphs:** §3, §4, §5, §7 · **Builds on:**
