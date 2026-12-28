@@ -67,6 +67,9 @@ atomos-etcd = { workspace = true }
 # connections, its timer and the time service's record -- by the one loop's
 # own kind (decision 0149).
 atomos-event-loop = { workspace = true }
+# A neighbour's hardware address, the provider's among them, held, read and
+# written by the one hardware address (roadmap M3.339).
+atomos-hardware-address = { workspace = true }
 # A file's identity in the cursor, as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The coding each request is sent in, named by the one table of HTTP's

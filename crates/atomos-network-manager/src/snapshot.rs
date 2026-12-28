@@ -40,13 +40,14 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::str::FromStr;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_ip_address::Prefix;
 use atomos_journal::notify::notify_with;
 use atomos_network_plan::InterfaceName;
 use atomos_syscall_process::bounded;
 use serde::{Deserialize, Serialize};
 
-use crate::intended::{Hardware, Lease, LeaseRoute, Served};
+use crate::intended::{Lease, LeaseRoute, Served};
 use crate::model::{Enforced, Kind, LINEAGE_DIGITS, Model, Object, is_lineage, lineage_of};
 use crate::profile::layer::Retained;
 use crate::transaction::Layers;
@@ -195,7 +196,7 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
                 let network =
                     InterfaceName::try_from(served.network.clone()).map_err(|_| refused())?;
                 let address: Ipv4Addr = word(&served.address, &named)?;
-                let hardware: Hardware = word(&served.hardware, &named)?;
+                let hardware: HardwareAddress = word(&served.hardware, &named)?;
                 if served
                     .hostname
                     .as_deref()
