@@ -1,6 +1,7 @@
 atomos-arguments 0.1.0
 atomos-catalogue 0.1.0
 atomos-cbor 0.1.0
+atomos-checksum 0.1.0
 atomos-cryptography 0.1.0
 atomos-dns 0.1.0
 atomos-error 0.1.0

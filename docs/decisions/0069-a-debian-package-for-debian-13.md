@@ -11,7 +11,9 @@ command line and its release) · **Amends:**
 [0039](0039-linked-against-debian.md) (its host command line restored) ·
 **Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: a scope
 note: it stands for the host command line's package; the image programs come
-with the base line); the owner's decision of 2026-12-27 19:12
+with the base line); the owner's decision of 2026-12-25 09:26
+(D-20261225-0926-6: no `.deb` or `.rpm` of atomos; recorded 2026-12-27);
+the owner's decision of 2026-12-27 19:12
 (D-20261227-1912-7: atomos has no manual pages), built by roadmap M14.64 on
 2026-12-28
 
@@ -32,6 +34,27 @@ with the base line); the owner's decision of 2026-12-27 19:12
 > (`atomos-init`, `atomos-update` and the others) are built against the
 > base line's SDK and come with the base line's artefacts, not from this
 > package, once the image programs move (roadmap M24.4, M24.8).
+
+> **Amended 2026-12-27** (the owner, in writing, 2026-12-25 09:26,
+> D-20261225-0926-6; recorded by block onerelease): "we no longer build deb
+> and rpm packages, that can be removed." atomos goes to every supported
+> distribution as one archive (D-20261225-0414-9), installed and updated
+> by atomos itself (`atomos self install`, roadmap M2.26), and what builds,
+> checks and publishes this package is removed (brief packagesout, after
+> hoststore). Whether a cargo plugin should make the archive was checked
+> against their newest releases' documentation and code (2026-12-27):
+> cargo-dist 0.34.0 installs only through a generated shell script, checks
+> no signature of a project's own on Linux, puts libraries flat beside the
+> program and keeps one version; cargo-binstall 1.31.0 checks standard
+> signatures (minisign, OpenPGP, SSH, Sigstore) but installs the
+> binaries alone, into one directory, keeps no versions and needs a
+> crate's metadata on the person's computer. Neither carries the
+> project's composite signature, the libraries beside the program, versions
+> side by side and a store outside `~/.cargo` together, so the archive's
+> installer stays atomos's own: one line on the web page loads the archive
+> with curl, unpacks it with tar and starts `atomos self install`, with how
+> to check the signature beside it. Until packagesout lands, this record
+> describes what is still built.
 
 ## Context
 
