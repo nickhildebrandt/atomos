@@ -7,7 +7,7 @@
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, attacked, booted_from, card, described, enclosing, plain, workspace,
+    Machine, asked, attacked, booted_from, card, deferred, described, enclosing, plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -17,8 +17,8 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
 use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
 use crate::acceptance::router::{
-    CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, WORLD_CARD, cables_pulled_and_reset,
-    on_wires_alone, router_client_and_world_built, the_router,
+    CLIENT_CARDS, CLIENT_SLOTS, DEFERRING, WORLD_CARD, cables_pulled_and_reset, on_wires_alone,
+    router_client_and_world_built, the_partner_gone_and_back, the_router,
 };
 use crate::common::fixtures::WAY_OUT;
 
@@ -56,16 +56,12 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     let (router_file, own) = router_client_and_world_built(&router_at, &client_at, &world_at);
 
     let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
-    // The bond's agreement, which fails only before the client is up, is
-    // waited for -- though its first round waits out the settling time for
-    // it: what the daemon is told fails holds for the whole boot, and the
-    // round after the cables come back has to wait for the bond to agree
-    // again, which is what proves it does: told it failed, that round failed
-    // in a merge tier.
-    // The router's effect test of the attacks (decision 0152):
-    // its start asks their round.
+    // The router's effect test of the attacks (decision 0152): its start
+    // asks their round. Its round deferred until the client stands: the
+    // bond's agreement is the client's answer as much as the router's, and
+    // asked before the client is up it could only fail.
     let mut its_router = the_router(&router_at, &own, the_world_s_wire(&world_at), &[]);
-    its_router.credentials.push(attacked());
+    its_router.credentials.extend([attacked(), deferred()]);
     let router_described = machine::Machine {
         // On the prober's wire: started in the test's workspace, which
         // holds both machines' directories.
@@ -87,6 +83,8 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
                 wire(&router_at, 1, false),
             ),
         ],
+        // Asked again on its line, its cables pulled and put back.
+        ports: vec![asked(&client_at)],
         // On the router's wires: started in the test's workspace, which
         // holds both machines' directories.
         directory: enclosing(&[&router_at, &client_at]),
@@ -103,13 +101,19 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &router_at,
         &router_described,
     );
-    let router_said = plain(&router.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-    // The client once the router answers, so that what it is handed is the
-    // router's and not a timeout's.
-    let client = Machine::start(
+    // The client once the router's daemon waits: its unit is ordered after
+    // the target the router starts into, by which Kea and Unbound have
+    // started on the bond, so that what the client is handed is the
+    // router's; what it asks before they answer it asks again while its own
+    // claims settle.
+    let target = "Reached target multi-user.target";
+    let waiting = plain(&router.until(&[target, DEFERRING], Timeout::Boot.duration()));
+    assert!(
+        waiting.find(target) < waiting.find(DEFERRING),
+        "the router's daemon waited before its machine reached its target:\n{}",
+        tail(&waiting)
+    );
+    let mut client = Machine::start(
         &enrolled_firmware(&client_at.join("keys"), &client_at),
         &client_at,
         &client_described,
@@ -118,6 +122,10 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &["TESTD summary", "Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
+    // And the router's round once the client stands: every claim, the
+    // bond's agreement with the client among them, and the attacks.
+    let router_round = plain(&router.ask_again(Timeout::Boot.duration()));
+    let router_said = plain(&router.said());
 
     for said in [&router_said, &client_said] {
         it_handed_over(said);
@@ -130,8 +138,8 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
             "something failed to start: {failures:?}"
         );
     }
-    every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
-    every_attack_made(&router_said);
+    every_claim_it_makes_about_itself(&router_round, &[], 30);
+    every_attack_made(&router_round);
     every_claim_it_makes_about_itself(&client_said, &[], 20);
     // The world stood up whole: past its first line, the prober waits for
     // the router on its wire -- three minutes at most, then it goes on
@@ -149,5 +157,6 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         "the prober did not stand as the router's world:\n{}",
         tail(&stood)
     );
+    the_partner_gone_and_back(&mut router, &mut client);
     cables_pulled_and_reset(&mut router);
 }

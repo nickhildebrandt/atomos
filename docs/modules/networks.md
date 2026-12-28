@@ -323,9 +323,14 @@ an address on each over it, so that its `networks:up/guests` is a lease that
 crossed both bonds tagged. The router is bound by a settings file, by hardware
 address; the client binds itself, in its configuration, by the **PCI slots** of
 its cards and with no settings file at all (Q-119). The client, booted
-second, claims `networks:aggregated/lan` and holds it — the two bonds agreed on
-one aggregator across both wires. The router asks the same before the client
-is up, and excuses it by name for that reason. The router's way out is a
+second, claims `networks:aggregated/private` and holds it — the two bonds
+agreed on one aggregator across both wires. The router's round is deferred
+until the client stands (`atomos.deferred`, [atomos-testd](../boot/testd.md#asked-on-its-line)),
+so that it asks the same once its partner can answer, and holds every claim:
+a claim that could only fail when asked is not asked then. With the client's
+cables pulled, its ports down and the router's up, the router's claim fails
+-- the partner's answer, not its own links -- and holds again once they are
+back. The router's way out is a
 third wire, to the prober, which stands as the world there as it does
 behind a machine `atomos test` tests, asking nothing of the router -- the
 network that hands the router its address, and beyond it

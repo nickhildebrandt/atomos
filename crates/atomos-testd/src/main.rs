@@ -114,7 +114,8 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 const LEFT_OUT: &str = "/run/credentials/@system/atomos.left-out";
 
 /// The claims a test knows fail where it boots the machine -- a world it
-/// does not stand for, a partner it boots later -- each an id, or the
+/// does not stand for, another TPM than the one its key is sealed to; a
+/// partner it boots later defers the round instead ([`DEFERRED`]) -- each an id, or the
 /// beginning of ids ending in `/` or `:`, apart by spaces or lines, read by
 /// the rule the test checks them by ([`atomos_test_world::selection`]): a
 /// system credential, as [`LEFT_OUT`] is. Each is asked and said as any
@@ -131,6 +132,13 @@ const FAILING: &str = "/run/credentials/@system/atomos.failing";
 /// processor for half a minute and more, which every other claim of the
 /// start, and every test that watches it, would meet.
 const ATTACKING: &str = "/run/credentials/@system/atomos.attacks";
+
+/// Whether the start's round waits until the line asks it (docs/boot/testd.md,
+/// "Asked on its line"): the system credential `atomos.deferred`, whatever it
+/// holds, as [`ATTACKING`] is -- handed by a test whose machine claims what
+/// another machine it starts later answers for, a bond's partner, so that
+/// every claim is asked once that machine stands ([`asked::deferred`]).
+const DEFERRED: &str = "/run/credentials/@system/atomos.deferred";
 
 /// How long `systemctl reboot` is given to hand the reboot to systemd, which
 /// is all it does before it returns.
@@ -204,12 +212,20 @@ fn main() -> ExitCode {
     // round's first (decision 0152).
     let attacks = attacks::Round::begun();
     let say = |line: &str| println!("{line}");
+    // The machine under test's round, where its test defers it, once the
+    // line asks it -- a prober's never: it is asked on its own line. A start
+    // deferred says nothing of what coming up took, which would hold the
+    // test's wait.
+    let under_test = matches!(handed, Ok(None));
+    let told = under_test && std::path::Path::new(DEFERRED).exists();
+    let (deferred, line) =
+        asked::deferred(told, told.then(asked::opened).flatten(), asked::pause, &say);
     let (held, failed) = round(
         &claims,
         (&unreadable, &failing, attacking),
         &Monotonic,
         attacks.asking(ask),
-        matches!(handed, Ok(None)).then_some(&measuring),
+        (under_test && !deferred).then_some(&measuring),
         &say,
     );
 
@@ -232,7 +248,7 @@ fn main() -> ExitCode {
     // prober asks it.
     let mut rounds = 1;
     let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::MACHINE);
-    asked::serve(|command| match command {
+    asked::serve(line, |command| match command {
         asked::Command::Round => {
             rounds += 1;
             println!("TESTD round {rounds}");
