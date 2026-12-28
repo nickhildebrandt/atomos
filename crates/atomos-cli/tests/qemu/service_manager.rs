@@ -262,3 +262,27 @@ fn refused_without_privileges(port: u16, root: &Path, key: &Path) {
     );
     assert_eq!(state.trim(), "running");
 }
+
+/// Verifies: REQ-ARG-17. Technique: partition -- every question the test
+/// asks the client, each as its script writes it after [`ASK`]. Oracle:
+/// specification (atomos-testd's tree,
+/// `atomos_testd::command_line::COMMAND_LINE`).
+#[test]
+fn every_question_is_asked_as_the_daemon_s_tree_reads_it() {
+    for (question, asked) in [
+        (format!("unit {PROBE}"), "unit"),
+        ("list active *.timer".to_owned(), "list"),
+        (format!("start {PROBE}"), "start"),
+        ("unit-of 812".to_owned(), "unit-of"),
+        (format!("freeze {PROBE}"), "freeze"),
+        (format!("thaw {PROBE}"), "thaw"),
+    ] {
+        let line = format!("{ASK} {question}");
+        let words: Vec<&str> = line.split(' ').collect();
+        assert_eq!(
+            crate::testd_reads(&words).0,
+            ["service-manager", asked],
+            "{line}"
+        );
+    }
+}

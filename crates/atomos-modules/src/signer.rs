@@ -279,6 +279,30 @@ mod tests {
         )));
     }
 
+    /// Verifies: REQ-ARG-17. Technique: partition (every start line of the
+    /// signer's unit). Oracle: specification (systemd.service(5)'s command
+    /// line, read by the signer's tree,
+    /// `atomos_device_signer::command_line::COMMAND_LINE`, as a command to
+    /// run).
+    #[test]
+    fn every_start_line_of_the_signer_s_unit_is_read_by_its_tree() {
+        use atomos_device_signer::command_line::COMMAND_LINE;
+        use atomos_testkit::command_line::{started, unit_commands};
+
+        let image = rendered(&admitted());
+        let unit = text(&image, &format!("{UNITS}/atomos-device-signer.service"));
+        let lines = unit_commands(&unit, "ExecStart").unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(lines.len(), 1, "{unit}");
+        for (_, words) in lines {
+            let (program, words) = words.split_first().unwrap_or_else(|| panic!("{unit}"));
+            assert!(
+                program.ends_with(&format!("/{}", COMMAND_LINE.root.name)),
+                "{program}"
+            );
+            started(&COMMAND_LINE, words).unwrap_or_else(|why| panic!("{why}"));
+        }
+    }
+
     /// Verifies: REQ-TPM-10. Technique: partition. Oracle: specification.
     /// The expected directives are proc(5)'s `hidepid=` and systemd.exec(5)'s
     /// `ProcSubset=` and `%b`.
