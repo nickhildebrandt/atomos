@@ -89,6 +89,7 @@ mod network_state;
 mod nts;
 mod page;
 mod pool_services;
+mod pressed;
 mod probe;
 mod provider;
 mod quorum;
@@ -612,6 +613,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // the attack of `exhaustion:memory_bomb` and `memory_files`
         // (decision 0152).
         Some("fill-memory") => fill::fill_memory(rest),
+        // A trigger armed on the machine's own pressure and each time the
+        // kernel woke it over a span: what a QEMU test holds the node's
+        // trigger to (roadmap M7.93).
+        Some("pressed") => pressed::pressed(rest),
         // A program the daemon starts, at the weight it is given before it
         // becomes the program: what the daemon starts through itself
         // (`answer::weighing`).
@@ -1694,6 +1699,7 @@ mod tests {
             "ask-scanner",
             "weighed",
             "grant-device",
+            "pressed",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
@@ -1742,6 +1748,21 @@ mod tests {
         // A listener told no ports listens on nothing, and is done.
         assert_eq!(
             super::subcommand(&arguments(&["atomos-testd", "listen", "127.0.0.1"])).map(exit),
+            Some(exit(std::process::ExitCode::SUCCESS))
+        );
+        // A trigger of the machine's own pressure waited on for no span:
+        // armed, said, and done.
+        assert_eq!(
+            super::subcommand(&arguments(&[
+                "atomos-testd",
+                "pressed",
+                "memory",
+                "full",
+                "2000000",
+                "2",
+                "0",
+            ]))
+            .map(exit),
             Some(exit(std::process::ExitCode::SUCCESS))
         );
         // A claims file, or none, is the daemon's own run.

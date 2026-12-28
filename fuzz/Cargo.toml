@@ -264,7 +264,8 @@ atomos-error = { path = "../crates/atomos-error" }
 # parts it is made of (`read_hardware_parts`), and what its health watch
 # reads -- its sensors (`read_hwmon_attributes`), its memory controllers
 # (`check_edac_labels`) and the kernel's announcements of its devices
-# (`read_kernel_announcements`).
+# (`read_kernel_announcements`) --, and what the readers of waiting take of
+# the kernel's text (`read_waiting`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
 # The CRC32 a GPT's header and entry array carry, taken anew over a
 # mutated table so that the fuzzer reaches what lies behind them
@@ -512,10 +513,11 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 # A control group's `cpu.stat` and `memory.peak`
-# (`read_control_group_files`); a process's limits: every target's
-# fixed stack (`hold_the_fixed_stack`) and the address space a decoder's
-# target lowers (`decode_*`); and the kernel's account of the machine's
-# memory, read by its one parser (`read_meminfo`).
+# (`read_control_group_files`); a pressure file, the machine's too, read by
+# its one reader (`read_control_group_files`, `read_waiting`); a process's
+# limits: every target's fixed stack (`hold_the_fixed_stack`) and the
+# address space a decoder's target lowers (`decode_*`); and the kernel's
+# account of the machine's memory, read by its one parser (`read_meminfo`).
 atomos-syscall-process = { path = "../crates/atomos-syscall-process" }
 atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
@@ -3004,6 +3006,10 @@ path = "targets/read_effect.rs"
 [[bin]]
 name = "read_hardware_parts"
 path = "targets/read_hardware_parts.rs"
+
+[[bin]]
+name = "read_waiting"
+path = "targets/read_waiting.rs"
 
 [[bin]]
 name = "read_gpu_metrics"

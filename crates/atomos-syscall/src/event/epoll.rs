@@ -33,6 +33,11 @@ bitflags! {
         /// Unix stream socket, once at most a quarter of its send buffer is
         /// unread by its peer.
         const OUT = libc::EPOLLOUT as u32;
+        /// `EPOLLPRI`: something exceptional -- for a pressure trigger,
+        /// that its stall was reached within its window; for a file of
+        /// the kernel's that it notifies, such as a control group's
+        /// `cgroup.events`, that it changed since it was last read.
+        const PRI = libc::EPOLLPRI as u32;
         /// `EPOLLERR`: the descriptor failed -- reported whether asked for
         /// or not.
         const ERROR = libc::EPOLLERR as u32;
@@ -441,6 +446,7 @@ mod tests {
         use linux_raw_sys::general as kernel;
         assert_eq!(EventFlags::IN.bits(), kernel::EPOLLIN);
         assert_eq!(EventFlags::OUT.bits(), kernel::EPOLLOUT);
+        assert_eq!(EventFlags::PRI.bits(), kernel::EPOLLPRI);
         assert_eq!(EventFlags::ERROR.bits(), kernel::EPOLLERR);
         assert_eq!(EventFlags::HUP.bits(), kernel::EPOLLHUP);
         assert_eq!(libc::EPOLL_CLOEXEC.cast_unsigned(), kernel::EPOLL_CLOEXEC);

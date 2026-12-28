@@ -207,6 +207,10 @@ mod real_world;
 // What wakes an idle router's health watch, measured (measurement 0373).
 #[path = "qemu/woken.rs"]
 mod woken;
+// A pressure trigger on a real guest: fired under a squeeze, never at rest
+// (roadmap M7.93).
+#[path = "qemu/pressed.rs"]
+mod pressed;
 // A server behind somebody else's router asks the resolvers it names
 // through its own (M3.188).
 #[path = "qemu/resolving.rs"]

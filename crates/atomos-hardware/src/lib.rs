@@ -56,7 +56,33 @@
 //!   creation read;
 //! - [`free`]: the memory a machine has free now, its control group's room
 //!   among it, which `atomos test` sizes how many machines it boots at once
-//!   by.
+//!   by;
+//! - the readers of waiting (M7.93), which atomos-node's collector alone
+//!   calls, at the pace its readers ask: [`pressure`], how much of the
+//!   time work waited for the processor, memory, I/O and interrupts, and
+//!   the trigger the kernel wakes when a stall is reached; [`processes`],
+//!   the threads counted by what they do and by their control group, each
+//!   waiting in the kernel by name; [`usage`], the load beside the runnable
+//!   count, what reclaim cost and each processor's clock against the
+//!   most it runs at; [`cgroups`], a control group's pressure, limit events, I/O
+//!   and the files whose change the kernel notifies; [`network`], listen
+//!   queues, retransmissions, backlogs and connection tracking;
+//!   [`storage`], each block device's waits and in-flight operations and a
+//!   file system's inodes beside its blocks -- each file read through
+//!   [`kernel_file`], bounded, a file gone said apart from one refused.
+//!
+//! ```
+//! use std::time::Duration;
+//!
+//! use atomos_hardware::pressure::{Threshold, Window};
+//!
+//! // A pressure trigger's threshold: a stall of a microsecond or more,
+//! // at most its window, which is a multiple of two seconds up to ten.
+//! let threshold = Threshold::new(Duration::from_millis(150), Window::Two)
+//!     .expect("within its window");
+//! assert_eq!(threshold.window().length(), Duration::from_secs(2));
+//! assert_eq!(Threshold::new(Duration::from_secs(3), Window::Two), None);
+//! ```
 //!
 //! ## Why it is a crate of its own
 //!
@@ -65,8 +91,16 @@
 //! held the responsibility (§5d rule 28). It depends on nothing of this
 //! project but `atomos-error`, the leaf every crate may reach, by which a
 //! file of the hardware's throttling that does not read is said with every
-//! cause under it (§5d rule 39), and on nothing that reaches a process or
-//! the network: what it reads, it reads under a root it is handed, and the
+//! cause under it (§5d rule 39); `atomos-syscall-process`, whose one
+//! readers of `/proc/meminfo` and of a control group's bound and what it
+//! holds say the memory a machine has free ([`free`]), whose
+//! `control_group` is the one reader of a control group's `cpu.stat`,
+//! `memory.stat` and `memory.events` and of every pressure file, the
+//! machine's too, and whose error numbers tell a file gone from one
+//! refused; `atomos-syscall`, for statvfs(3); and
+//! `atomos-event-loop`, whose source a pressure trigger and a group's
+//! notifying file are waited on as (M7.93). It reaches no process and no
+//! network: what it reads, it reads under a root it is handed, and the
 //! processor's answer to CPUID; the one cryptography library's SHA-256,
 //! which [`parts`] takes a digest with, it is handed by its caller.
 
@@ -74,6 +108,7 @@
 
 pub mod asked;
 pub mod capability;
+pub mod cgroups;
 pub mod cpuid;
 pub mod cpulist;
 pub mod disk;
@@ -86,18 +121,24 @@ pub mod hwmon;
 pub mod hypervisor;
 pub mod inventory;
 pub mod judged;
+pub mod kernel_file;
 pub mod level;
 pub mod memory;
+pub mod network;
 pub mod parts;
+pub mod pressure;
+pub mod processes;
 pub mod redundancy;
 pub mod requirements;
 pub mod serial;
 pub mod signatures;
 pub mod smbios;
+pub mod storage;
 pub mod sysfs;
 pub mod throttling;
 pub mod transport;
 pub mod uevent;
+pub mod usage;
 pub mod vulnerability;
 
 /// The finding a disk the settings name is refused by where it holds the
