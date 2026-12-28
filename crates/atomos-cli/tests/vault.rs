@@ -25,7 +25,7 @@ use std::process::ExitCode;
 
 use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::watched::Openings;
 

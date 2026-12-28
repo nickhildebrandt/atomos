@@ -12721,6 +12721,19 @@ it runs in: an owner it reads is the one its namespace shows (the overflow
 ID for one it does not map, user_namespaces(7)), an ID it writes is one its
 namespace maps, and an interface it needs it adds in a network namespace of
 its own; one that does not is mended, and listed with why only until it is.
+Nor does a test hold by the control group its runner placed it in: a gate's
+unit, the flakes stage's scope in `app.slice`, a terminal's shell each
+place it elsewhere, and a service that tells its callers by their groups
+(R22.35, decision 0227) rightly tells them apart. A target whose tests
+start such a program and call it from their own process has
+`atomos_testkit::peers::run_rooted` as its `main`, which gives the process
+a control group namespace of its own rooted at its own group: the program
+reads every process of the test's at the root, the host, under every
+runner (notifysender, 2026-12-28: seven tests of the notification daemon
+refused in the flakes stage alone); a test of another place writes the
+process files the service reads (`atomos_testkit::peers::placed`). The
+flakes stage, whose job runs in such a scope, finds a target that holds
+by its runner's place: it is refused there and passes in a gate's unit.
 
 A program's run is bounded by three times what it took the first time it
 passed under the same row, five minutes at the least, and by half an hour

@@ -19,7 +19,7 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketAddrLink, SocketType, eth};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::card::{self, Error};
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
 use netlink_packet_route::link::{
     InfoData, InfoKind, InfoMacVlan, InfoVlan, LinkInfo, MacVlanMode,

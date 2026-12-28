@@ -74,7 +74,8 @@
 //! or nothing, and a call that names another is refused with
 //! `org.freedesktop.DBus.Error.AccessDenied` and changes nothing --, a
 //! process of the person's outside every app's unit as the app it names,
-//! and a sender that cannot be told is refused the same way. The shell is
+//! and a sender that cannot be told is refused the same way, the error
+//! saying why ([`crate::caller::Error`]). The shell is
 //! still told by the name it owns: any process of the person's may own
 //! [`SHELL`] before the shell does, until the shell's parts are told by
 //! their place too (roadmap M22.385); the broker refusing a confined app
@@ -86,7 +87,7 @@ use atomos_dbus::specified;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 
-use crate::caller::Caller;
+use crate::caller::{self, Caller};
 use crate::store::{ActivationToken, Change, Notification, Origin, Reason, Store, Urgency};
 
 /// The shell's interface.
@@ -129,7 +130,7 @@ pub const CAPABILITIES: [&str; 5] = [
 pub const SPECIFICATION: &str = "1.2";
 
 /// Why a call is refused, as the bus's error says it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug)]
 enum Refusal {
     /// A method the daemon does not serve.
     UnknownMethod,
@@ -138,8 +139,9 @@ enum Refusal {
     /// A call of the shell's interface from a connection that is not the
     /// shell's.
     AccessDenied,
-    /// A notification whose sender could not be told.
-    Untold,
+    /// A notification whose sender could not be told: why, as
+    /// [`crate::caller`] says it.
+    Unidentified(caller::Error),
     /// A notification that names another app than the one its sender runs
     /// as.
     AnotherApp,
@@ -147,25 +149,30 @@ enum Refusal {
 
 impl Refusal {
     /// The error's name on the bus.
-    const fn name(self) -> ReverseDomainName {
+    const fn name(&self) -> ReverseDomainName {
         match self {
             Self::UnknownMethod => specified::UNKNOWN_METHOD,
             Self::InvalidArgs => specified::INVALID_ARGS,
-            Self::AccessDenied | Self::Untold | Self::AnotherApp => specified::ACCESS_DENIED,
+            Self::AccessDenied | Self::Unidentified(_) | Self::AnotherApp => {
+                specified::ACCESS_DENIED
+            }
         }
     }
 
-    /// What the error's message says of the call to `method`.
-    fn text(self, method: &str) -> String {
+    /// What the error's message says of the call to `method`: of a sender
+    /// that could not be told, the one of [`caller::Error`]'s reasons that
+    /// held, with every cause under it.
+    fn text(&self, method: &str) -> String {
         match self {
             Self::UnknownMethod => format!("{method} is no method of the daemon's"),
             Self::InvalidArgs => format!("{method} is not answered with these arguments"),
             Self::AccessDenied => {
                 format!("{method} is answered to the owner of {SHELL} alone")
             }
-            Self::Untold => {
-                format!("{method} is taken from a sender the bus and the kernel tell alone")
-            }
+            Self::Unidentified(why) => format!(
+                "{method} is taken from a sender the bus and the kernel tell alone, and {}",
+                atomos_error::said(why)
+            ),
             Self::AnotherApp => {
                 format!("{method} may name the app its sender runs as, and no other")
             }
@@ -203,14 +210,15 @@ pub struct Answer {
 
 /// `call` answered on `store` at `time_us`, with `version` as the
 /// server's; `shell` the connection that owns [`SHELL`], where one does.
-/// Who sent it, `told`, is asked only of a notification's call: `None`
-/// where the sender could not be told ([`crate::caller`]).
+/// Who sent it, `told`, is asked only of a notification's call: why not
+/// where the sender could not be told ([`crate::caller`]), which the
+/// refusal says.
 #[must_use]
 pub fn answer(
     store: &mut Store,
     call: &Message,
     shell: Option<&str>,
-    told: impl FnOnce() -> Option<Caller>,
+    told: impl FnOnce() -> Result<Caller, caller::Error>,
     time_us: i64,
     version: &str,
 ) -> Answer {
@@ -305,12 +313,12 @@ type Outcome = Result<(Vec<Value>, Vec<Change>), Refusal>;
 /// The app a notification is of, which names `named` and was sent by the
 /// caller `told` says: an app's own, which names that app or none; the
 /// host's, which names any.
-fn appointed(told: Option<Caller>, named: &str) -> Result<String, Refusal> {
+fn appointed(told: Result<Caller, caller::Error>, named: &str) -> Result<String, Refusal> {
     match told {
-        Some(Caller::App(app)) if named.is_empty() || named == app.as_str() => Ok(app.to_string()),
-        Some(Caller::App(_)) => Err(Refusal::AnotherApp),
-        Some(Caller::Host) => Ok(named.to_owned()),
-        None => Err(Refusal::Untold),
+        Ok(Caller::App(app)) if named.is_empty() || named == app.as_str() => Ok(app.to_string()),
+        Ok(Caller::App(_)) => Err(Refusal::AnotherApp),
+        Ok(Caller::Host) => Ok(named.to_owned()),
+        Err(why) => Err(Refusal::Unidentified(why)),
     }
 }
 
@@ -321,7 +329,7 @@ fn notify(
     store: &mut Store,
     arguments: &[Value],
     sender: &str,
-    told: impl FnOnce() -> Option<Caller>,
+    told: impl FnOnce() -> Result<Caller, caller::Error>,
     time_us: i64,
 ) -> Outcome {
     let [
@@ -414,7 +422,7 @@ fn add_notification(
     store: &mut Store,
     arguments: &[Value],
     sender: &str,
-    told: impl FnOnce() -> Option<Caller>,
+    told: impl FnOnce() -> Result<Caller, caller::Error>,
     time_us: i64,
 ) -> Outcome {
     let [

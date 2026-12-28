@@ -13,7 +13,7 @@
 
 use std::process::ExitCode;
 
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 

@@ -51,7 +51,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
 
 use common::command_lines::{atomos_words, commands_of, lines_run, refused, shown_in};
