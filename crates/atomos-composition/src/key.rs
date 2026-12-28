@@ -537,9 +537,10 @@ mod tests {
     use crate::footprint::{Grants, Place, Read, Resolved};
     use crate::node::ResourceKind;
     use crate::realise::{Identifiers, Instance, View};
+    use crate::realisers::Realisers;
     use crate::resource::{
-        Account, Class, Command, Content, Edit, File, Form, Format, Identifier, Mode, Owner, Owns,
-        Structured, Sysctl,
+        Account, Class, Command, Content, Directory, Edit, File, Form, Format, Identifier, Mode,
+        Owner, Owns, Structured, Sysctl,
     };
 
     /// A composition's every answer, one per read, each changed alone by
@@ -554,6 +555,7 @@ mod tests {
         projects: BTreeMap<String, Vec<u8>>,
         contributions: Vec<Resource>,
         pins: BTreeMap<String, [u8; 32]>,
+        downloads: BTreeMap<String, Vec<u8>>,
         source_date: u64,
     }
 
@@ -590,6 +592,10 @@ mod tests {
             self.pins.get(download.text()).copied()
         }
 
+        fn download(&mut self, download: &Name) -> Option<Vec<u8>> {
+            self.downloads.get(download.text()).cloned()
+        }
+
         fn source_date(&mut self) -> u64 {
             self.source_date
         }
@@ -621,6 +627,9 @@ mod tests {
         world.projects.insert("other".to_owned(), b"other".to_vec());
         world.pins.insert("zfs".to_owned(), [3; 32]);
         world.pins.insert("kea".to_owned(), [4; 32]);
+        world
+            .downloads
+            .insert("zfs".to_owned(), b"zfs's bytes".to_vec());
         world.contributions.push(account(true));
         world.source_date = 1_766_000_000;
         world
@@ -713,6 +722,15 @@ mod tests {
         vec![
             file(Content::Project(ProjectPath::read("motd").expect("a path"))),
             file(Content::Download(name("zfs"))),
+            Resource::Directory(Directory {
+                path: path("/var/lib/kea"),
+                mode: Mode::new(0o750).expect("a mode"),
+                owner: Owner {
+                    user: name("kea"),
+                    group: name("video"),
+                },
+                exclusive: false,
+            }),
             Resource::Edit(Edit {
                 path: path("/usr/lib/os-release"),
                 format: Format::KeyValue,
@@ -739,6 +757,51 @@ mod tests {
             }
         }
         resolved
+    }
+
+    /// Verifies: REQ-BUILD-727, REQ-RESOURCE-39. Technique: scenario --
+    /// every resource of [`resources`] a realiser of the crate makes,
+    /// realised through the world its key is made in. Oracle: decision 0275
+    /// point 7 (a result is kept under a key that answers everything it was
+    /// made of): every read the registry recorded of a realisation is one
+    /// whose answer, changed alone, moves the resource's key; and the
+    /// realisers make at least a file of a download's bytes and a
+    /// directory, so the check is never empty.
+    #[test]
+    fn every_read_a_built_realiser_makes_is_one_its_key_answers() {
+        let realisers = Realisers::built();
+        let mut made = BTreeSet::new();
+        for resource in resources() {
+            if realisers.unmade(&resource).is_some() {
+                continue;
+            }
+            let realised = realisers
+                .realise(&resource, &mut world())
+                .expect("realised in the world its key is made in");
+            let before =
+                super::resource(&resource, &FactsRead::new(), &mut world()).expect("keyed");
+            for read in &realised.reads {
+                let (_, change) = changes()
+                    .into_iter()
+                    .find(|(changed, _)| changed == read)
+                    .expect("a change of the world's answer to every read");
+                let mut changed = world();
+                change(&mut changed);
+                assert_ne!(
+                    super::resource(&resource, &FactsRead::new(), &mut changed).expect("keyed"),
+                    before,
+                    "{} read {read:?}",
+                    resource.canonical()
+                );
+            }
+            made.insert(resource.kind());
+        }
+        assert_eq!(
+            made,
+            [ResourceKind::File, ResourceKind::Directory]
+                .into_iter()
+                .collect()
+        );
     }
 
     /// Verifies: REQ-BUILD-727. Technique: combinatorial, metamorphic --

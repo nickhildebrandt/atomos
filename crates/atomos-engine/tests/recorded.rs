@@ -356,6 +356,7 @@ fn a_prepared_build_is_the_record_s_only_with_the_same_plan() {
             &with_debian(),
             &sources,
             atomos_engine::material::Material::default(),
+            None,
         )
         .expect("prepared")
     };

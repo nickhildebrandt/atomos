@@ -183,6 +183,12 @@ pub(crate) fn fixture(topic: &str, name: &str) -> Vec<u8> {
     .expect("a fixture")
 }
 
+/// A fetch that must not happen: what a download the lock list pins is
+/// resolved without.
+pub(crate) fn unasked(url: &str, _: u64) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+    panic!("{url} was asked for")
+}
+
 /// The SHA-256 of `bytes`, in hex, as an index or a release file names one.
 pub(crate) fn sha256(bytes: &[u8]) -> String {
     atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
