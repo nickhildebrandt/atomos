@@ -690,9 +690,9 @@ mod tests {
     use atomos_vault::administrator::{
         Administrator, Appointment, PrivateKey, Recovery, RecoveryUse,
     };
+    use atomos_yaml_edit::Value;
 
     use super::{Admission, Change, Error, appointed, changed};
-    use atomos_yaml_edit::Value;
 
     const PROJECT: &str = "name: office\n# the machines\nmachines:\n  - name: gw\n";
 

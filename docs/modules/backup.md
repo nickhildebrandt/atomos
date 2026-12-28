@@ -40,7 +40,32 @@ the machine's own key (`backup_signer_<machine>`, SSHSIG, namespace
 <guid>`, the signature kept in the snapshot's property
 `atomos:backup-signed`, which the hub receives with it. Its snapshots are
 kept two weeks, its bookmarks ten years, the longest a hub keeps a backup;
-the newest of each is never destroyed, and one a send holds stays. The
+the newest of each is never destroyed, and one a send holds stays.
+
+**Nothing is destroyed by a clock the machine cannot trust** (the
+coordinator's ruling of 2026-12-27; [decision
+0207](../decisions/0207-the-time-service.md)). Every age is measured by the
+time the time service trusts, which `atomos-time trusted` tells: its clock
+synchronised and its record fresh, by the rule its NTP server answers by.
+Each snapshot is dated by that time as it is taken (`atomos:backup-taken`)
+and aged by its date, never by ZFS's `creation`, which is the clock as it
+stood; a bookmark, which takes no property of a user's, is aged by its
+creation. Where no time is trusted -- a clock not yet set, a real-time clock
+years ahead with no time source -- or where **the clock jumped ahead in
+this boot**, further than the time service's own steering moves it since
+the boot's last trusted moment, the snapshots are taken all the same and
+nothing is dated or destroyed; `atomos-time` says why at the warning level.
+Where it ends otherwise -- not there, or killed -- that is a fault: said as
+an error, nothing dated or destroyed, and the run failed.
+A clock set back is no trusted time either (`5`; the coordinator's ruling
+of 2026-12-27): set back a day an hour after the time service last trusted
+it, it would date a snapshot a day early and age it a day too old, so
+nothing is dated or destroyed by it -- it only ever thins less.
+A jump holds for the boot; the next boot judges anew, so a machine that was
+off for weeks thins as its keeping says, with nobody asked. A snapshot
+taken while no time was trusted is dated by the first trusted run, and so
+kept from then: longer, never shorter ([decision
+0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)'s rule). The
 pool's datasets, a line each with where it is mounted and which key opens
 it, are `/etc/atomos/backup/datasets/<pool>`: every one of them, and the
 only ones any program of the backup's snapshots, sends, delegates powers
@@ -73,13 +98,17 @@ nor the bookmark the newest generation goes on from -- a pool made anew, a
 restore -- begins a new generation, whole, and says so in its journal
 (`<4>`). Each snapshot received is held to the GUID it was listed with and
 to being no clone, given the time the hub received it
-(`atomos:backup-received`, the hub's clock) and the signature it was listed
+(`atomos:backup-received`, the time the hub's time service trusts, none
+where none is) and the signature it was listed
 with, and the newest held (`atomos-newest`), every earlier hold of the
 pull's let go.
 
-**The hub thins by its own clock**: a snapshot received longer ago than
-`backup.keep` is destroyed, never the newest of the newest generation; an
-earlier generation is thinned whole, and destroyed once it holds nothing.
+**The hub thins by its own trusted time**: a snapshot received longer ago
+than `backup.keep` is destroyed, never the newest of the newest generation;
+an earlier generation is thinned whole, and destroyed once it holds nothing.
+As on the machine, nothing is destroyed where no time is trusted or the
+clock jumped in this boot, and a snapshot received without a date is dated
+at the first trusted thinning and kept from then.
 **Each machine's part is bounded** by a quota, its share of nine tenths of
 the pool (`used + available`, split evenly between the machines pulled), so
 that a machine sending without end fills its own share and no other's. The
@@ -96,12 +125,19 @@ restore:
 | `atomos-backup-endpoint.service` | `atomos-backup`, its shell `send-a-backup` | `sshd` with `/etc/atomos/backup/sshd_config`: keys alone, `authorized_keys` its own, every key forced to one scope | `hold,release,send:encrypted` on each of the machine's datasets; on a hub, on what it received |
 | `atomos-backup-snapshot-<pool>.service`, by its timer | `atomos-snapshot`, no network | `snapshot-a-pool <pool>`: the snapshots, their bookmarks and signatures, and what is past keeping | `bookmark,destroy,mount,snapshot,userprop` on each dataset |
 | `atomos-backup-pull-<machine>.service`, by its timer, on the hub | `atomos-receive-<n>`, one per machine | `pull-a-backup <machine>` | `create,hold,mount,receive:append,release,userprop` below that machine's part alone |
-| `atomos-backup-thin.service`, daily, on the hub | `atomos-thin`, no network | `thin-the-backups` | `destroy,mount` below `atomos-backups` |
+| `atomos-backup-thin.service`, daily, on the hub | `atomos-thin`, no network | `thin-the-backups` | `destroy,mount,userprop` below `atomos-backups` |
 | `atomos-restore-fetch-<pool>.service` | `atomos-restore` | `fetch-a-restore <pool> newest`: what an earlier fetch left taken away, then every dataset of the pool's key received whole from the hub as of **one moment** -- the newest at which the hub holds every one -- below `<pool>/atomos-restore` | `create,destroy,mount,receive:append,userprop` there |
 | `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own | `check-a-restore <pool> asked`: each dataset fetched held to being sealed, to being a snapshot this machine took, and read whole | -- |
 | `atomos-restore-release-<pool>.service`, as the machine starts | `atomos-restore`, no network | `release-a-restore <pool>`: what a fetch left taken away, but what is kept for a restore order not carried out | as the fetch |
 | `atomos-restore-order-fetch-<pool>.service`, `-order-check-`, `-order-restart-`, as the machine starts, where its image carries a restore order | as the fetch and the check; the restart no command at all, started on the check's mark (`ConditionPathExists=`) | the order's fetch and check, the check's mark, and a restart (`SuccessAction=reboot`) once both are done | -- |
 | `atomos-restore-<pool>.service`, early, after the pool is imported and before its key is loaded | root, `Root::Storage`, no network | `restore-a-pool <pool>`: the order carried out, below | -- |
+
+`userprop` lets the thinning set any property of a user's, the signature a
+received snapshot carries (`atomos:backup-signed`) among them: a thinning
+taken over could blank it, and every restore would then refuse that copy. It
+holds the power to date what was received while no time was trusted, and the
+coordinator accepted it (ruling of 2026-12-27), as `destroy`, which its work
+needs, already lets it do worse: destroy the copy itself.
 
 `send:encrypted` is the kernel's: a stream in the clear is refused whatever
 a receiver asks, a resume token it crafted among it (OpenZFS #14153).
@@ -451,12 +487,16 @@ the grammar allows. The fuzz targets `read_backup_scope` and
 **The programs, run** (`crates/atomos-modules/src/backup/programs.rs`),
 against a model of `zfs` -- datasets, snapshots, bookmarks, holds,
 properties, generations and streams, every call kept -- and stand-ins of
-`ssh`, `ssh-keygen`, `mount` and `date` -- a snapshot holding what its
+`ssh`, `ssh-keygen`, `mount`, `date` and `atomos-time` -- a snapshot holding what its
 mountpoint held, carried by its streams: each dataset of the pool's key
 given its moment marker before the one snapshot, and none snapshotted where
 a marker cannot be written; the marker's directory made anew, a link in its
 place never followed; every dataset snapshotted by one
-call, bookmarked, signed, thinned but the newest; the endpoint's list with
+call, bookmarked, signed, dated by the trusted time and thinned by it but
+the newest, nothing dated or destroyed where none is trusted or the clock
+jumped, a snapshot or a received one without a date dated at the first
+trusted run and kept from then, a bookmark aged by its creation on a
+trusted run alone; the endpoint's list with
 signatures and bookmarks and its raw send held while it runs and let go when
 it is cut short, from the bookmark whose GUID it is asked for, an unknown
 base said, the hub's endpoint sending a machine its own alone, and every
@@ -464,7 +504,7 @@ login, scope and request it does not have refused; a first pull whole, a
 pull step by step from bookmarks, its newest alone held, a broken chain
 beginning a new generation; a list that is none of the backup's, a snapshot
 received as another than listed and a clone each refused; the thinning by
-the hub's clock, never the newest, an earlier generation whole; a fetch of
+the hub's trusted time, never the newest, an earlier generation whole; a fetch of
 one moment for the whole pool, the newest or the one asked, a tampered
 stream and a GUID other than listed refused; an older snapshot handed back
 under a newer name, or under a newer GUID besides, and one without its
@@ -532,9 +572,11 @@ monitoring asks (broken by setting the time each was received to the epoch's
 first second, and back); and `backup:thinned/<pool>`, the thinning run on a
 part of the claim's own below the received backups, named as no machine can
 be (`atomos_thinning`) -- an earlier generation and the current one, a
-snapshot each, received at the epoch's first second -- removing the earlier
-whole and keeping the current one's newest, and the part taken away again
-(broken by a thinning that runs and removes nothing). Each says why it fails,
+snapshot each, received at the epoch's first second, and before the current
+one's another with no received time -- removing the earlier whole, keeping
+the current one's newest, dating the one with no received time by the
+trusted time and keeping it, and the part taken away again (broken by a
+thinning that runs and removes nothing). Each says why it fails,
 which the breaking run says of its breaker.
 
 **Scenario (L3-L4).**
@@ -678,6 +720,29 @@ an order's fetch follows, so the order's own path takes no second one. A
 byte turned in the snapshot the hub *holds*, before an order fetches it --
 the hostile hub, where on a pool made anew the MACs are what is left -- is
 owed by M10.31's executor (08-restoreexec), which replaces this fetch.
+
+**Scenario: a clock the backup cannot trust (L3).**
+`a_backup_destroys_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trusts`
+and `a_hub_thins_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trusts`
+(`crates/atomos-cli/tests/qemu.rs`, roadmap M10.54): `files` alone, started
+three times on its own pool, each case dating a snapshot past keeping so that
+a thinning by the clock as it stands would destroy it. A trusted clock thins
+it (the control). The wall clock set five minutes ahead after the time was
+trusted destroys nothing, each run saying why, and the record says `jumped
+yes`; the next start, with a trusted time, thins what the jump held back,
+nobody asked; the clock then set ten years ahead destroys nothing; and a start
+with the real-time clock ten years ahead and no time source at all destroys
+nothing, as no time is trusted. `keeper`, the hub, started alone twice,
+its vault opened by the hypervisor rather than a passphrase typed at its
+console, has a part of the test's own laid below what it received -- named
+as no machine can be, an earlier generation and the current one's older
+snapshot received past keeping: with the clock set five minutes ahead inside
+its boot its thinning destroys nothing and says why; the next start, with a
+trusted time, destroys both and keeps the current one's newest; and with the
+clock then set ten years ahead it destroys nothing again. Their oracle
+reads the thinning unit's own lines by the unit, never by its run's
+invocation: journald names none for a line of `atomos-time trusted`, which
+ends before journald reads who sent it.
 
 ## Pitfalls
 

@@ -564,6 +564,55 @@ fn parted(committed: &[u8], written: &[u8]) -> String {
     format!("line {}: committed (nothing), generated {other:?}", at + 1)
 }
 
+/// Whether anything of `paths` changed since the base `named` resolves to,
+/// in the repository at `root`, and that base as the job says it; or the
+/// job failed for `file`, saying why, where there is no base or Git cannot
+/// compare.
+fn changed_since(
+    root: &Path,
+    named: Option<&str>,
+    paths: &[&str],
+    file: &str,
+) -> Result<(bool, String), (Vec<String>, Outcome)> {
+    let base = match base::resolved(root, named) {
+        Ok(base) => base,
+        Err(baseless) => {
+            return Err(failed(
+                format!(
+                    "the generated binding {file}: the change has no base to compare with: {} \
+                     ({DECISION})",
+                    atomos_error::said(&baseless)
+                ),
+                &baseless.remedy(),
+            ));
+        }
+    };
+    let diff = [&["diff", "--name-only", base.compared(), "--"][..], paths].concat();
+    let untracked = [
+        &["ls-files", "--others", "--exclude-standard", "--"][..],
+        paths,
+    ]
+    .concat();
+    let changed = repository::asked(root, &diff, None).and_then(|changed| {
+        repository::asked(root, &untracked, None)
+            .map(|added| !changed.is_empty() || !added.is_empty())
+    });
+    let changed = match changed {
+        Ok(changed) => changed,
+        Err(error) => {
+            return Err(failed(
+                format!(
+                    "the generated binding {file}: Git cannot compare the tree with its base: {} \
+                     ({DECISION})",
+                    atomos_error::said(&error)
+                ),
+                "make the repository readable (git status says why) and run the stage again",
+            ));
+        }
+    };
+    Ok((changed, base.commit().unwrap_or("the start").to_owned()))
+}
+
 /// What the job finds of `binding` in the repository at `root`, and how
 /// it comes out for it, `named` the base `ATOMOS_AFFECTED_BASE` names.
 fn checked(
@@ -604,43 +653,10 @@ fn checked(
         .chain(answered_by(binding))
         .collect();
     let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
-    let base = match base::resolved(root, named) {
-        Ok(base) => base,
-        Err(baseless) => {
-            return failed(
-                format!(
-                    "the generated binding {file}: the change has no base to compare with: {} \
-                     ({DECISION})",
-                    atomos_error::said(&baseless)
-                ),
-                &baseless.remedy(),
-            );
-        }
+    let (changed, base) = match changed_since(root, named, &paths, &file) {
+        Ok(found) => found,
+        Err(said) => return said,
     };
-    let diff = [&["diff", "--name-only", base.compared(), "--"][..], &paths].concat();
-    let untracked = [
-        &["ls-files", "--others", "--exclude-standard", "--"][..],
-        &paths,
-    ]
-    .concat();
-    let changed = repository::asked(root, &diff, None).and_then(|changed| {
-        repository::asked(root, &untracked, None)
-            .map(|added| !changed.is_empty() || !added.is_empty())
-    });
-    let changed = match changed {
-        Ok(changed) => changed,
-        Err(error) => {
-            return failed(
-                format!(
-                    "the generated binding {file}: Git cannot compare the tree with its base: {} \
-                     ({DECISION})",
-                    atomos_error::said(&error)
-                ),
-                "make the repository readable (git status says why) and run the stage again",
-            );
-        }
-    };
-    let base = base.commit().unwrap_or("the start").to_owned();
     if let (false, Source::Sysroot { component, .. }) = (changed, binding.source) {
         return (
             vec![format!(

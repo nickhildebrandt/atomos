@@ -68,15 +68,14 @@ pub(crate) fn judge(arguments: &[String]) -> ExitCode {
             ),
         );
     }
-    let phases = match recorded.map(|(records, phases)| recorded_phases(records, phases, &results))
-    {
-        Some(Err(error)) => return failed(&output, &atomos_error::said(&error)),
-        Some(Ok((phases, anew))) => {
-            if let Some((_, file)) = recorded {
+    let phases = match recorded {
+        Some((records, file)) => match recorded_phases(records, file, &results) {
+            Ok((phases, anew)) => {
                 left.extend(left_behind(anew, file));
+                Some(phases)
             }
-            Some(phases)
-        }
+            Err(error) => return failed(&output, &atomos_error::said(&error)),
+        },
         None => None,
     };
     // Said once, whichever of the two was left behind.

@@ -261,6 +261,13 @@ pub struct Synchroniser {
     /// ([`Synchroniser::found`]), or by the steerer since. Only while it
     /// is not are certificates judged by the image's dates.
     set: bool,
+    /// This boot's last trusted moment, and whether its clock jumped since
+    /// ([`crate::trust::carried`]): what its record carries, taken from the
+    /// record it finds as it starts -- this boot's, since the record lies
+    /// in the runtime directory -- so that a process started again within
+    /// the boot forgets no jump.
+    trusted: Option<atomos_time_record::BootMoment>,
+    jumped: bool,
     key_exchange: u16,
     done: Sender<Exchanged>,
     finished: Receiver<Exchanged>,
@@ -345,6 +352,7 @@ impl Synchroniser {
             .collect();
         let quorum = configuration.quorum(suffixes);
         let (done, finished) = channel();
+        let (trusted, jumped) = remembered(&context.status, crate::trust::read().ok());
         Self {
             system: System::new(
                 Synchronisation {
@@ -370,6 +378,8 @@ impl Synchroniser {
             epoch: configuration.epoch,
             resolvers,
             set: false,
+            trusted,
+            jumped,
             key_exchange: context.key_exchange,
             done,
             finished,
@@ -853,6 +863,25 @@ impl Synchroniser {
         );
         self.source_actions(index, actions, journal);
     }
+}
+
+/// What this boot's record at `path` remembers -- its last trusted moment
+/// and whether its clock jumped -- as the clocks read `now`: nothing where
+/// there is no record, it cannot be read, or its trusted moment was read
+/// later in the boot than now, which no record of this boot's was.
+fn remembered(
+    path: &std::path::Path,
+    now: Option<atomos_time_record::BootMoment>,
+) -> (Option<atomos_time_record::BootMoment>, bool) {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| atomos_time_record::Status::read(&text).ok())
+        .filter(|status| {
+            status
+                .trusted
+                .is_none_or(|trusted| now.is_some_and(|now| trusted.boottime <= now.boottime))
+        })
+        .map_or((None, false), |status| (status.trusted, status.jumped))
 }
 
 /// `nanoseconds` as seconds.

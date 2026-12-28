@@ -9,12 +9,17 @@
 //! `swtpm` and `tpm2-tools`, which give the TPM its storage parent, its
 //! owner's authorization and an index of another program's.
 
+use std::cell::RefCell;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tpm::{self as binding, Device, NvWriter, Step, Tpm, Trial};
+use atomos_monotonic::{Clock, Moved};
 use atomos_testkit::tpm::{
-    Emulator, Interposed, TPM_CC_NV_INCREMENT, TPM_CC_NV_READ_PUBLIC, TPM_CC_NV_WRITE,
-    TPM_RC_FAILURE, TPM_RC_NV_RATE, TPM_RC_RETRY, TPM_RC_TESTING,
+    Emulator, Interposed, TPM_CC_GET_CAPABILITY, TPM_CC_NV_INCREMENT, TPM_CC_NV_READ_PUBLIC,
+    TPM_CC_NV_WRITE, TPM_RC_FAILURE, TPM_RC_NV_RATE, TPM_RC_RETRY, TPM_RC_TESTING,
 };
 use atomos_tpm::Error;
 use atomos_tpm::nv::{self, Held};
@@ -67,6 +72,28 @@ fn refusal_of<T: std::fmt::Debug>(answered: Result<T, binding::Error>) -> (&'sta
 fn pcr7_policy(tpm: &mut Tpm) -> [u8; 32] {
     let value = tpm.pcrs(&[7]).expect("PCR 7")[0];
     policy_pcr(&[0u8; 32], &[7], &[value])
+}
+
+/// A clock that only its pauses move, and that keeps each of them: what a
+/// wait of Setup's provisioning took, never a while of the test's own
+/// (§5d rule 45).
+#[derive(Debug, Default)]
+struct Paused {
+    /// The clock the pauses move.
+    moved: Moved,
+    /// Each pause, in its order.
+    pauses: RefCell<Vec<Duration>>,
+}
+
+impl Clock for Paused {
+    fn now(&self) -> Instant {
+        self.moved.now()
+    }
+
+    fn pause(&self, pause: Duration) {
+        self.pauses.borrow_mut().push(pause);
+        self.moved.pause(pause);
+    }
 }
 
 /// The write policy `index` is defined with on `tpm`.
@@ -284,14 +311,38 @@ fn an_index_is_defined_only_by_the_owner_s_authorization() {
     let emulator = machine(directory.path());
     emulator.tool("tpm2_changeauth", &["-c", "o", "escrowed-by-setup"]);
     let (mut tpm, parent) = opened(&emulator);
-    // Without it: refused by the TPM (TPM_RC_BAD_AUTH), nothing defined.
-    assert!(matches!(
-        nv::define(&mut tpm, &parent, NvIndex::Minimum, &[]),
+    // Without it: refused by the TPM (TPM_RC_BAD_AUTH), whose it is said,
+    // nothing defined.
+    match nv::define(&mut tpm, &parent, NvIndex::Minimum, &[]) {
         Err(Error::Tpm(binding::Error::Refused {
             command: "TPM2_NV_DefineSpace",
-            ..
-        }))
-    ));
+            answer,
+        })) => assert!(
+            answer.starts_with("authorization failure without DA implications")
+                && answer.ends_with(
+                    ": the owner hierarchy's authorization is not the one given -- another \
+                     system set one"
+                ),
+            "{answer}"
+        ),
+        other => panic!("defined without the owner's authorization: {other:?}"),
+    }
+    // Setup's one call says the same and lays nothing.
+    let laid = nv::lay(
+        Device::Emulator {
+            port: emulator.port(),
+        },
+        3,
+        &Paused::default(),
+    );
+    assert!(
+        matches!(
+            &laid,
+            Err(Error::Tpm(binding::Error::Refused { command: "TPM2_NV_DefineSpace", answer }))
+                if answer.contains("the owner hierarchy's authorization is not the one given")
+        ),
+        "{laid:?}"
+    );
     assert_eq!(
         nv::held(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("read"),
         Held::Absent
@@ -340,10 +391,11 @@ fn setup_provisions_every_index_once_and_the_record_is_written_where_pcr_7_holds
     let pcr_7 = tpm.pcrs(&[7]).expect("PCR 7")[0];
     tpm.owner(b"escrowed-by-setup").expect("given");
     // Setup's act, twice: the second leaves everything as the first did.
-    let first = nv::provision(&mut tpm, &parent, 360, &pcr_7).expect("provisioned");
+    let first =
+        nv::provision(&mut tpm, &parent, 360, &pcr_7, &Paused::default()).expect("provisioned");
     assert!(first.minimum >= 360, "{first:?}");
     assert_eq!(first.proven, 360);
-    let again = nv::provision(&mut tpm, &parent, 360, &pcr_7).expect("again");
+    let again = nv::provision(&mut tpm, &parent, 360, &pcr_7, &Paused::default()).expect("again");
     assert_eq!(again, first);
     let policy = nv::proven_policy(&pcr_7);
     assert_eq!(
@@ -590,4 +642,139 @@ fn a_counter_the_tpm_cannot_count_for_now_is_said_busy() {
         nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
         Held::Unwritten
     );
+}
+
+/// Verifies: REQ-TPM-23. Technique: fault injection -- Setup's act with
+/// every other count of the minimum answered `TPM_RC_NV_RATE`. Oracle:
+/// specification (TPM 2.0 Part 2, `TPM_RC_NV_RATE` and
+/// `TPM_PT_NV_WRITE_RECOVERY`): each busy answer is waited out by the time
+/// the TPM itself names, the act asked again from where it stood, and
+/// every index laid as without the waits, the minimum counted once to the
+/// installed day.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn setup_waits_out_a_tpm_that_limits_its_nv_writes_by_the_time_it_names() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-rate").expect("a directory");
+    let emulator = machine(directory.path());
+    let (interposed, mut tpm, parent) = behind_a_stand_in(&emulator);
+    let recovery = tpm.nv_write_recovery().expect("asked").unwrap_or_default();
+    let pcr_7 = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    let refused = Arc::new(AtomicUsize::new(0));
+    let refusing = Arc::clone(&refused);
+    let mut counts = 0_usize;
+    interposed.answering(move |code| {
+        if code != TPM_CC_NV_INCREMENT {
+            return None;
+        }
+        counts += 1;
+        let busy = counts % 2 == 1;
+        refusing.fetch_add(usize::from(busy), Ordering::SeqCst);
+        busy.then_some(TPM_RC_NV_RATE)
+    });
+    let clock = Paused::default();
+    let _forgotten = interposed.asked(TPM_CC_GET_CAPABILITY);
+    let laid = nv::provision(&mut tpm, &parent, 5, &pcr_7, &clock).expect("laid");
+    interposed.answering(|_| None);
+    let refused = refused.load(Ordering::SeqCst);
+    assert!(refused >= 1, "a count refused first: {refused}");
+    // Each refused count asked again once, the time asked of the TPM
+    // before each wait, and waited.
+    assert_eq!(
+        interposed.asked_each([TPM_CC_NV_INCREMENT, TPM_CC_GET_CAPABILITY]),
+        [2 * refused, refused]
+    );
+    assert_eq!(*clock.pauses.borrow(), vec![recovery; refused]);
+    assert_eq!(laid.proven, 5);
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("read"),
+        Held::Written(laid.minimum)
+    );
+    assert!(laid.minimum >= 5, "{laid:?}");
+    let policy = nv::proven_policy(&pcr_7);
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Written(5)
+    );
+}
+
+/// Verifies: REQ-TPM-23. Technique: fault injection -- Setup's act with
+/// every count of the minimum answered `TPM_RC_NV_RATE`, and with the
+/// record's write answered so. Oracle: specification: a TPM busy again,
+/// after the time it named, with nothing written since its last wait is
+/// said busy -- the wait bounded by the act's progress, one wait each.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_tpm_busy_again_with_nothing_written_since_its_wait_is_said_busy() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-rate-bound").expect("a directory");
+    let emulator = machine(directory.path());
+    let (interposed, mut tpm, parent) = behind_a_stand_in(&emulator);
+    let pcr_7 = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    for (command, named) in [
+        (TPM_CC_NV_INCREMENT, "TPM2_NV_Increment"),
+        (TPM_CC_NV_WRITE, "TPM2_NV_Write"),
+    ] {
+        interposed.answering(move |code| (code == command).then_some(TPM_RC_NV_RATE));
+        let _forgotten = interposed.asked(command);
+        let clock = Paused::default();
+        match nv::provision(&mut tpm, &parent, 5, &pcr_7, &clock) {
+            Err(Error::Tpm(binding::Error::Busy { command, .. })) => {
+                assert_eq!(command, named);
+            }
+            other => panic!("{named}: {other:?}"),
+        }
+        assert_eq!(clock.pauses.borrow().len(), 1, "{named}: waited once");
+        assert_eq!(interposed.asked(command), 2, "{named}: asked again once");
+        interposed.answering(|_| None);
+        // Counted to the day before the record's write is asked.
+        nv::raised(&mut tpm, &parent, Counter::Minimum, 5).expect("counted");
+    }
+    // Every index defined on the way, the record never written.
+    let policy = nv::proven_policy(&pcr_7);
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Unwritten
+    );
+}
+
+/// Verifies: REQ-TPM-23. Technique: fault injection -- the first count of
+/// the minimum answered `TPM_RC_NV_RATE`, and then the read of how far the
+/// act came (`TPM2_NV_ReadPublic`), or of the time the TPM names before
+/// another write (`TPM2_GetCapability`), refused (`TPM_RC_FAILURE`); and
+/// the read of the TPM's permanent attributes refused so. Oracle:
+/// specification: where what the act came to or the time does not read,
+/// the TPM's busy answer is what is said -- no wait, not the later
+/// refusal -- and a refused read of the attributes is said refused by its
+/// command's name.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_tpm_busy_whose_progress_or_time_does_not_read_is_said_busy() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-rate-unread").expect("a directory");
+    let emulator = machine(directory.path());
+    let (interposed, mut tpm, parent) = behind_a_stand_in(&emulator);
+    let pcr_7 = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    for unread in [TPM_CC_NV_READ_PUBLIC, TPM_CC_GET_CAPABILITY] {
+        let mut busy = false;
+        interposed.answering(move |code| {
+            if code == TPM_CC_NV_INCREMENT && !busy {
+                busy = true;
+                return Some(TPM_RC_NV_RATE);
+            }
+            (busy && code == unread).then_some(TPM_RC_FAILURE)
+        });
+        let clock = Paused::default();
+        match nv::provision(&mut tpm, &parent, 5, &pcr_7, &clock) {
+            Err(Error::Tpm(binding::Error::Busy { command, .. })) => {
+                assert_eq!(command, "TPM2_NV_Increment", "{unread:#x}");
+            }
+            other => panic!("{unread:#x}: {other:?}"),
+        }
+        assert!(clock.pauses.borrow().is_empty(), "{unread:#x}: no wait");
+        interposed.answering(|_| None);
+    }
+    interposed.answering(|code| (code == TPM_CC_GET_CAPABILITY).then_some(TPM_RC_FAILURE));
+    let (command, answer) = refusal_of(tpm.owner_authorization_set());
+    assert_eq!(command, "TPM2_GetCapability");
+    assert!(answer.contains("TPM failure"), "{answer}");
+    interposed.answering(|_| None);
+    assert!(!tpm.owner_authorization_set().expect("read"));
 }

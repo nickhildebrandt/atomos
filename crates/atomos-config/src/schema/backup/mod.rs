@@ -160,8 +160,15 @@ pub const SNAPSHOTS: &str = "bookmark,destroy,mount,snapshot,userprop";
 pub const RECEIVES: &str = "create,hold,mount,receive:append,release,userprop";
 
 /// The powers a hub's thinning account holds below [`RECEIVED`]: destroying
-/// what is past keeping, which a hold refuses it for the newest.
-pub const THINS: &str = "destroy,mount";
+/// what is past keeping, which a hold refuses it for the newest, and dating
+/// a snapshot received while no time was trusted ([`RECEIVED_AT`]) by the
+/// time it first trusts. `userprop` lets it set any property of a user's,
+/// the signature a snapshot was received with ([`SIGNED`]) among them: a
+/// thinning taken over could blank it, and every restore would then refuse
+/// that copy. The coordinator accepted the power on 2026-12-27, as
+/// `destroy`, which the thinning needs for its work, already lets it do
+/// worse: destroy the copy itself.
+pub const THINS: &str = "destroy,mount,userprop";
 
 /// The powers the restore's account holds below [`STAGING`]: receiving a
 /// pool's backups there, saying which moment they are of, and taking them
@@ -225,10 +232,19 @@ pub const MARKED_MOMENT: &str = "its moment marker names it";
 /// hub as it receives it, from the machine's list.
 pub const SIGNED: &str = "atomos:backup-signed";
 
-/// The user property a hub keeps on each snapshot it received: when, by its
-/// own clock, in seconds since the epoch -- what it thins by, never the time
-/// the machine says it took the snapshot.
+/// The user property a hub keeps on each snapshot it received: when, by the
+/// time its time service trusts (decision 0207), in seconds since the epoch
+/// -- what it thins by, never the time the machine says it took the
+/// snapshot. One received while no time was trusted is dated by its
+/// thinning's first trusted run, and kept from then.
 pub const RECEIVED_AT: &str = "atomos:backup-received";
+
+/// The user property a machine keeps on each snapshot it took: when, by
+/// the time its time service trusts (decision 0207), in seconds since the
+/// epoch -- what it thins its own snapshots by, never ZFS's `creation`, the
+/// clock as it stood. One taken while no time was trusted is dated by the
+/// first trusted run after, and kept from then.
+pub const TAKEN_AT: &str = "atomos:backup-taken";
 
 /// The user property of a pool's [`STAGING`] that says which moment what it
 /// holds is of.

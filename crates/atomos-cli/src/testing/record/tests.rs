@@ -445,11 +445,6 @@ mod outcomes {
                 Broken::Unmended("it did not hold again".to_owned()),
             ),
             (
-                "ssh:reachable/uplink",
-                "ssh.reachable_from:20",
-                Broken::Unheld("it was open before anything was broken".to_owned()),
-            ),
-            (
                 "time:servers/0",
                 "atomos.project.yaml: time.servers:3:5",
                 Broken::None("nothing breaks a server afar".to_owned()),
@@ -482,10 +477,6 @@ mod outcomes {
                 (
                     "dns:reaches/9.9.9.9",
                     (Outcome::Failed, "it did not hold again")
-                ),
-                (
-                    "ssh:reachable/uplink",
-                    (Outcome::Failed, "it was open before anything was broken")
                 ),
                 (
                     "time:servers/0",
@@ -541,6 +532,35 @@ mod outcomes {
             .map(|entry| entry.outcome)
             .collect();
         assert_eq!(reached, BTreeSet::from(Outcome::ALL));
+    }
+
+    /// Requirement: a claim that did not hold before its breaker ran is no
+    /// verdict of the breaker's, and fails the test (the manual's "How a
+    /// machine is tested"). Technique: example of the breaking run's one
+    /// remaining outcome. Oracle: the outcome and reason the record keeps.
+    #[test]
+    fn a_claim_that_did_not_hold_before_its_break_fails() {
+        let run = kept_run();
+        let unheld = Broken::Unheld("it was open before anything was broken".to_owned());
+        let said = report::broken_line(
+            "ssh:reachable/uplink",
+            "ssh.reachable_from:20",
+            &unheld,
+            NO_TIME,
+        ) + "\n";
+        let entries =
+            subject(run.path()).broken(&report::every_broken(&said), &BTreeMap::new(), CLAIMS);
+        assert_eq!(
+            entries
+                .iter()
+                .map(|entry| (entry.id.as_str(), entry.outcome, entry.reason.as_str()))
+                .collect::<Vec<_>>(),
+            [(
+                "ssh:reachable/uplink",
+                Outcome::Failed,
+                "it was open before anything was broken"
+            )]
+        );
     }
 
     #[test]

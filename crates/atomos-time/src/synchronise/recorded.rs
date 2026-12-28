@@ -12,14 +12,22 @@ use atomos_ntp::configuration::SourceId;
 use atomos_ntp::packet::NtpLeapIndicator;
 use atomos_ntp::source::OneWaySource;
 use atomos_ntp::time::NtpTimestamp;
-use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_syscall::time::Timespec;
 use atomos_time_record::{LeapSecond, State, Status};
 
 use super::{Standing, Synchroniser, nanoseconds, timestamp};
 use crate::program::say;
 
+/// What the synchronising process says as it first finds the clock jumped
+/// in the boot ([`crate::trust`]).
+pub(super) const JUMPED: &str = "the clock ran ahead of the time since this boot's last trusted moment \
+                          by more than the time service's steering moves it: nothing is destroyed \
+                          by the clock until the next boot";
+
 impl Synchroniser {
-    /// The status record, as the system and every source stand.
+    /// The status record, as the system and every source stand: this boot's
+    /// last trusted moment and whether its clock jumped carried to the
+    /// moment it is of ([`crate::trust::carried`]).
     #[must_use]
     pub fn status(&self) -> Status {
         let used = self.system.used_sources();
@@ -76,10 +84,16 @@ impl Synchroniser {
                 .get(usize::try_from(first.0).unwrap_or(usize::MAX))
                 .and_then(|source| source.offset)
         });
-        // One reading of the clock: the moment the record is of, and the
-        // root dispersion's at it.
-        let read = clock_gettime(ClockId::Realtime).ok();
-        let now = read.map_or_else(NtpTimestamp::default, timestamp);
+        // One reading of the clocks: the moment the record is of, the root
+        // dispersion's at it, and the boot's clock beside it, which this
+        // boot's last trusted moment is read with.
+        let reading = crate::trust::read().ok();
+        let now = reading.map_or_else(NtpTimestamp::default, |reading| {
+            timestamp(Timespec {
+                tv_sec: reading.realtime.div_euclid(1_000_000_000),
+                tv_nsec: reading.realtime.rem_euclid(1_000_000_000),
+            })
+        });
         let synchronised = snapshot.synchronised;
         let dispersion =
             synchronised.then(|| nanoseconds(snapshot.time_snapshot.root_dispersion(now)));
@@ -90,7 +104,7 @@ impl Synchroniser {
         // clock slewing back an hour after a pause is so no clock to follow.
         let root_dispersion = dispersion
             .map(|dispersion| dispersion.saturating_add(first.map_or(0, i64::saturating_abs)));
-        Status {
+        let mut status = Status {
             synchronised,
             offset: first,
             uncertainty: dispersion,
@@ -99,20 +113,31 @@ impl Synchroniser {
             reference: u32::from_be_bytes(snapshot.reference_id.to_bytes()),
             root_delay: synchronised.then(|| nanoseconds(snapshot.time_snapshot.root_delay)),
             root_dispersion,
-            updated: read.filter(|_| synchronised).map(|time| {
-                time.tv_sec
-                    .saturating_mul(1_000_000_000)
-                    .saturating_add(time.tv_nsec)
-            }),
+            updated: reading
+                .filter(|_| synchronised)
+                .map(|reading| reading.realtime),
             leap: leap_second(snapshot.time_snapshot.leap_indicator),
+            trusted: self.trusted,
+            jumped: self.jumped,
             sources,
+        };
+        if let Some(reading) = reading {
+            (status.trusted, status.jumped) =
+                crate::trust::carried(&status, (self.trusted, self.jumped), reading);
         }
+        status
     }
 
     /// The status record written as [`atomos_time_record::write`] writes it: whole,
-    /// and everyone's to read.
-    pub(super) fn recorded(&self, journal: &mut dyn Write) {
-        if let Err(error) = atomos_time_record::write(&self.status, &self.status()) {
+    /// and everyone's to read -- and what it carries of the boot kept for
+    /// the next, a jump said as it is first found.
+    pub(super) fn recorded(&mut self, journal: &mut dyn Write) {
+        let status = self.status();
+        if status.jumped && !self.jumped {
+            say(journal, Priority::Warning, JUMPED);
+        }
+        (self.trusted, self.jumped) = (status.trusted, status.jumped);
+        if let Err(error) = atomos_time_record::write(&self.status, &status) {
             say(
                 journal,
                 Priority::Warning,
@@ -219,9 +244,10 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use atomos_ntp::packet::NtpLeapIndicator;
-    use atomos_time_record::{LeapSecond, State};
+    use atomos_time_record::{BootMoment, LeapSecond, State, Status};
 
-    use super::{leap_second, standing};
+    use super::{JUMPED, leap_second, standing};
+    use crate::synchronise::remembered;
     use crate::synchronise::tests::{Ahead, EPOCH, NANOSECONDS, due, said, steering, synchroniser};
 
     /// Verifies: REQ-TIME-229. Technique: boundary, decision-table. Oracle: specification.
@@ -388,5 +414,104 @@ mod tests {
         ] {
             assert_eq!(leap_second(indicator), leap, "{indicator:?}");
         }
+    }
+
+    /// Verifies: M10.54, decision 0207. Technique: equivalence classes. Oracle: the
+    /// ruling's answer (i), a jump held for the boot.
+    #[test]
+    fn a_record_of_this_boot_is_remembered_and_none_of_another_or_none_at_all() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("status");
+        let now = BootMoment {
+            realtime: 1_800_000_000 * NANOSECONDS,
+            boottime: 7200 * NANOSECONDS,
+        };
+        // No record yet: nothing remembered.
+        assert_eq!(remembered(&path, Some(now)), (None, false));
+        let earlier = BootMoment {
+            realtime: now.realtime - 3600 * NANOSECONDS,
+            boottime: now.boottime - 3600 * NANOSECONDS,
+        };
+        let record = Status {
+            trusted: Some(earlier),
+            jumped: true,
+            ..Status::default()
+        };
+        atomos_time_record::write(&path, &record).expect("written");
+        assert_eq!(remembered(&path, Some(now)), (Some(earlier), true));
+        // Its trusted moment read later in the boot than now: no record of
+        // this boot's, forgotten -- and so where the boot's clock is not
+        // read at all.
+        let before = BootMoment {
+            boottime: earlier.boottime - 1,
+            ..now
+        };
+        assert_eq!(remembered(&path, Some(before)), (None, false));
+        assert_eq!(remembered(&path, None), (None, false));
+        // What is no record is forgotten.
+        std::fs::write(&path, "synchronised maybe\n").expect("written");
+        assert_eq!(remembered(&path, Some(now)), (None, false));
+    }
+
+    /// Verifies: M10.54, decision 0207. Technique: state transition. Oracle: the
+    /// ruling's answer (i).
+    #[test]
+    fn a_synchroniser_started_again_in_the_boot_forgets_no_jump_and_says_a_new_one_once() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let now = crate::trust::read().expect("the clocks");
+        // A record of this boot that says the clock jumped: a synchroniser
+        // started again takes it up, and writes it on.
+        let record = Status {
+            trusted: Some(BootMoment {
+                realtime: now.realtime - NANOSECONDS,
+                boottime: now.boottime - NANOSECONDS,
+            }),
+            jumped: true,
+            ..Status::default()
+        };
+        atomos_time_record::write(&directory.path().join("status"), &record).expect("written");
+        let mut started = synchroniser(&[], false, directory.path());
+        let mut journal = Vec::new();
+        started.recorded(&mut journal);
+        let written = std::fs::read_to_string(directory.path().join("status")).expect("read");
+        let read = Status::read(&written).expect("a record");
+        assert!(read.jumped, "{written}");
+        assert_eq!(read.trusted, record.trusted);
+        // Taken up, not found: nothing said.
+        assert_eq!(said(&journal), "");
+
+        // One that trusted the clock an hour of the boot ago, its wall
+        // clock a minute further on since: the clock jumped, said as it is
+        // found and not again.
+        let mut started = synchroniser(&[], false, directory.path());
+        started.jumped = false;
+        started.trusted = Some(BootMoment {
+            realtime: now.realtime - 3660 * NANOSECONDS,
+            boottime: now.boottime - 3600 * NANOSECONDS,
+        });
+        let mut journal = Vec::new();
+        started.recorded(&mut journal);
+        started.recorded(&mut journal);
+        assert_eq!(
+            said(&journal).matches(JUMPED).count(),
+            1,
+            "{}",
+            said(&journal)
+        );
+        assert!(said(&journal).starts_with("<4>atomos-time: the clock ran ahead"));
+        assert!(started.status().jumped);
+
+        // Within steering of the moment: no jump, and an unsynchronised
+        // clock moves no trusted moment.
+        let mut started = synchroniser(&[], false, directory.path());
+        let moment = BootMoment {
+            realtime: now.realtime - 3600 * NANOSECONDS,
+            boottime: now.boottime - 3600 * NANOSECONDS,
+        };
+        started.jumped = false;
+        started.trusted = Some(moment);
+        let status = started.status();
+        assert!(!status.jumped);
+        assert_eq!(status.trusted, Some(moment));
     }
 }

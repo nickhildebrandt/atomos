@@ -180,6 +180,11 @@ mod cut_off;
 // resolver alone (roadmap M5.245).
 #[path = "qemu/pods_asking.rs"]
 mod pods_asking;
+// The units that ask a cluster's etcd handed each credential of k3s's
+// client of it from k3s's file, whatever the machine was handed, and one
+// whose file does not exist its default (roadmap M5.244).
+#[path = "qemu/uncredentialed.rs"]
+mod uncredentialed;
 // A unit a claim's breaker stops, held stopped while the claim is asked
 // (Q-230, measurement 0392).
 #[path = "qemu/held.rs"]
@@ -208,6 +213,10 @@ mod resolving;
 // its starts (Q-300, M10.43).
 #[path = "qemu/backed_up.rs"]
 mod backed_up;
+// The backup destroys nothing by a clock it cannot trust: a jump inside a
+// boot, a clock ten years ahead, a start with no time source (M10.54).
+#[path = "qemu/thinned_by_trusted_time.rs"]
+mod thinned_by_trusted_time;
 // Realtime scheduling, the sound server's alone (decision 0253).
 #[path = "qemu/realtime.rs"]
 mod realtime;
