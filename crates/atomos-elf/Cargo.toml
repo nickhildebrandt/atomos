@@ -26,6 +26,8 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# An ld.so.conf include's pattern matched as ldconfig's glob(3) does.
+atomos-fnmatch = { workspace = true }
 # The one writer of a test's ELF files, and the one way a test starts a
 # program, `readelf` and the loader among them, which the oracles hold the
 # reader to (CONTRIBUTING.md §7).
