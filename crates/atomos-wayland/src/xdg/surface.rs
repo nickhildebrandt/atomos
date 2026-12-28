@@ -245,6 +245,7 @@ where
         pending: crate::xdg::ToplevelConfigure::default(),
         sent: VecDeque::new(),
         acknowledged: None,
+        acknowledged_serial: None,
         capabilities,
         retained: None,
     }));
@@ -377,7 +378,10 @@ fn acknowledge(role: &RoleState, xdg_surface: &XdgSurface, serial: Serial) {
             return;
         }
         Kind::Toplevel(state) => taken(&mut state.sent, serial)
-            .map(|configure| state.acknowledged = Some(configure))
+            .map(|configure| {
+                state.acknowledged = Some(configure);
+                state.acknowledged_serial = Some(serial);
+            })
             .is_some(),
         Kind::Popup(state) => taken(&mut state.sent, serial)
             .map(|configure| state.acknowledged = Some(configure))

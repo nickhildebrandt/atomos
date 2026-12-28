@@ -22,11 +22,11 @@
 
 use std::time::Duration;
 
+use atomos_session_driver::input::{finger_added, fingers_down, fingers_up, surface_pressed};
 use atomos_syscall::uinput::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, Event, KEY_ESCAPE};
 
 use crate::command::Settings;
 use crate::injection::{Hardware, Touching, Typing};
-use crate::input::{Uinput, finger_added, fingers_down, fingers_up, surface_pressed};
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -252,7 +252,7 @@ const fn button_name(button: u16) -> &'static str {
 /// The claim asked of the machine.
 #[must_use]
 pub fn run(machine: &Machine, _settings: &Settings) -> Record {
-    let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
+    let mut drive = Hardware::new(machine, machine.uinput(), Wall);
     played(&mut drive, &clicks())
 }
 
@@ -344,6 +344,9 @@ pub fn played(drive: &mut (impl Touching + Typing), clicks: &[Click]) -> Record 
 mod tests {
     use std::time::Duration;
 
+    use atomos_session_driver::input::{
+        self, TOUCHPAD_HEIGHT, TOUCHPAD_RESOLUTION, TOUCHPAD_WIDTH,
+    };
     use atomos_syscall::uinput::{
         BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, Event, KEY_ESCAPE, Kind, MULTITOUCH_POSITION_X,
         MULTITOUCH_POSITION_Y,
@@ -356,7 +359,6 @@ mod tests {
     };
     use crate::command::Settings;
     use crate::injection::{Drive, Error, Touching, Typing};
-    use crate::input::{self, TOUCHPAD_HEIGHT, TOUCHPAD_RESOLUTION, TOUCHPAD_WIDTH};
     use crate::machine::Machine;
     use crate::record::Verdict;
 

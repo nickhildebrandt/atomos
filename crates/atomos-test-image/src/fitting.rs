@@ -124,6 +124,14 @@ pub enum Fitting {
     /// vault (decision 0258), and for one that takes updates, whose NV
     /// indices Setup defines (decision 0094 as amended 2026-12-26).
     SetupStandIn,
+    /// The session road (D-20261227-1526-4, roadmap M22.709): the marker
+    /// at [`atomos_image_names::ROAD`] that names the test agent's unit,
+    /// to which alone the desktop's compositor then tells what the session
+    /// shows -- its read-only observation, which the agent drives the
+    /// session by as a person drives it, typing through the kernel. Asked
+    /// for, never laid unasked: a test image without it serves no
+    /// observation.
+    Road,
     /// The files a test stands in with for a part the image does not carry
     /// yet -- a module no configuration asks for before its first caller,
     /// rendered by that module's own function -- or with which it sets a
@@ -156,7 +164,7 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Breaking,
         Self::SelinuxFirst,
         Self::Console,
@@ -172,6 +180,7 @@ impl Fitting {
         Self::Signers,
         Self::Radios,
         Self::SetupStandIn,
+        Self::Road,
         Self::Laid,
         Self::Fixtures,
         Self::Measured,
@@ -200,6 +209,7 @@ impl Fitting {
             Self::Signers => "roadmap M8.51",
             Self::Radios => "decision 0243",
             Self::SetupStandIn => "decision 0258, decision 0094",
+            Self::Road => "roadmap M22.709",
             Self::Laid => "roadmap M4.69",
             Self::Fixtures => "roadmap M3.151",
             Self::Measured => "decision 0277",
@@ -226,6 +236,7 @@ impl Fitting {
             | Self::Signers
             | Self::Radios
             | Self::SetupStandIn
+            | Self::Road
             | Self::Laid
             | Self::Fixtures
             | Self::Measured
@@ -255,6 +266,7 @@ impl Fitting {
             | Self::Signers
             | Self::Radios
             | Self::SetupStandIn
+            | Self::Road
             | Self::Laid
             | Self::Fixtures
             | Self::Measured
@@ -343,6 +355,10 @@ pub struct TestFitting<'a> {
     /// as Setup defines them at installation, where the TPM holds no
     /// minimum yet -- nothing at run time defines one.
     pub provisioning: Option<Provisioning<'a>>,
+    /// Whom the desktop's compositor tells what the session shows
+    /// ([`Fitting::Road`]): the test agent's unit where the test drives the
+    /// session as a person does.
+    pub road: Observer,
     /// Whether the machine is one an administrator pushes versions to
     /// ([`Fitting::UpdatesSaid`]).
     pub updates_said: bool,
@@ -374,6 +390,7 @@ impl std::fmt::Debug for TestFitting<'_> {
                 "provisioning",
                 &self.provisioning.map(|(_, installed)| installed),
             )
+            .field("road", &self.road)
             .field("updates_said", &self.updates_said)
             .field(
                 "laid",
@@ -400,6 +417,7 @@ impl<'a> TestFitting<'a> {
             aired: &[],
             setup: None,
             provisioning: None,
+            road: Observer::Nobody,
             updates_said: false,
             laid: &[],
             measured: Vec::new(),
@@ -551,6 +569,18 @@ impl Laid {
             content,
         })
     }
+}
+
+/// Whom a desktop's compositor tells what its session shows
+/// ([`TestFitting::road`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Observer {
+    /// Nobody: it serves no observation, as a shipped image's compositor.
+    #[default]
+    Nobody,
+    /// The test agent's unit, which drives the session as a person does
+    /// ([`Fitting::Road`]).
+    Agent,
 }
 
 /// A file an operator's test places (roadmap M3.151), as the test's layer
@@ -841,11 +871,12 @@ mod tests {
             Fitting::Signers => 12,
             Fitting::Radios => 13,
             Fitting::SetupStandIn => 14,
-            Fitting::Laid => 15,
-            Fitting::Fixtures => 16,
-            Fitting::Measured => 17,
-            Fitting::CommandLine => 18,
-            Fitting::Policy => 19,
+            Fitting::Road => 15,
+            Fitting::Laid => 16,
+            Fitting::Fixtures => 17,
+            Fitting::Measured => 18,
+            Fitting::CommandLine => 19,
+            Fitting::Policy => 20,
         }
     }
 
@@ -954,7 +985,8 @@ mod tests {
             "TestFitting { daemon: 8 bytes, fixtures: [Fixture { to: \"/srv/import/key.pem\", \
              mode: 600, content: 25 bytes }], breaking: false, exclusive_module: AsShipped, \
              short_periods: false, vault: Some(\"the test's copy\"), signers: None, aired: [], \
-             setup: false, provisioning: None, updates_said: false, laid: [], measured: [] }"
+             setup: false, provisioning: None, road: Nobody, updates_said: false, laid: [], \
+             measured: [] }"
         );
         let entries = [
             crate::layer::Entry {

@@ -911,6 +911,33 @@ fn desktop_writes_its_goldens() {
     built.golden("hardening", "hardening/a-person");
 }
 
+/// Requirement: the session is observed only in an image fitted for a test
+/// (the session road, D-20261227-1526-4; the coordinator's condition of
+/// 2026-12-31 on coretech-r116 N-E1): a machine's own image -- a person's
+/// desktop, as its modules build it -- lays no road marker, so its
+/// compositor binds no observation socket and admits nobody, the test
+/// agent's unit run as root among them, wherever such a unit runs.
+/// Technique: scenario. Oracle: the compositor reads the marker at
+/// `atomos_image_names::ROAD` alone (`observation::admission::declared`),
+/// and a root without it serves nothing (atomos-compositor's
+/// tests/observation.rs).
+#[test]
+fn a_machine_s_own_desktop_image_lays_no_road_to_observe_it_by() {
+    let built = built(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+    );
+    assert!(
+        built
+            .image
+            .entries()
+            .iter()
+            .all(|(path, _)| !path.starts_with(atomos_image_names::ROAD)),
+        "a road below {}",
+        atomos_image_names::ROAD
+    );
+}
+
 /// Requirement: REQ-LOGIN-169 -- every unit the kiosk's and the desktop's
 /// modules write that holds a terminal is one the image's audit lets hold
 /// one, so that a module's console and the audit's declared set cannot part.

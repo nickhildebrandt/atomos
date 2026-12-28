@@ -95,6 +95,8 @@ mod desktop_places;
 // (Q-575, Q-577).
 #[path = "qemu/traced.rs"]
 mod traced;
+#[path = "qemu/session_road.rs"]
+mod session_road;
 
 // The project's SSH host certificates: a machine taken by its certificate,
 // re-keyed too, and refused foreign or revoked (decision 0268).

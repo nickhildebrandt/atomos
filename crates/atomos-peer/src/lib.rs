@@ -10,8 +10,8 @@
 //! judged by the service's [`Rule`]s into an [`Admitted`] caller
 //! ([`Caller::admitted`], [`admission`]) -- the power service, the Network
 //! Manager, the broker that wakes the machine (decision 0138), the location
-//! service (decision 0201), the login daemon and the compositor's bus
-//! callers ([`admitted_pidfd`]) --, or placed where its process runs ([`mod@unit`]: the
+//! service (decision 0201), the login daemon, the compositor's observer and
+//! the compositor's bus callers ([`admitted_pidfd`]) --, or placed where its process runs ([`mod@unit`]: the
 //! keyring's system units, the Secret Service's and the portal's person's
 //! units). A service's handler of a connection's requests takes the one or
 //! the other as a parameter its type requires. **The policy is each
@@ -171,7 +171,8 @@ pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
 /// In a user's session slice ([`unit::session_slices`]), a group of
 /// root's that no process of the user's can join (D-20261223-0720-3,
 /// D-20261223-0822), it runs as the user whose slice it is; in the
-/// system's slice ([`unit::system_group`]), as the [`Account`] it names.
+/// system's slice ([`unit::system_group`]) or another slice of the system's
+/// manager ([`unit::slice_group`]), as the [`Account`] it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SystemUnit<'a> {
     /// A system unit of its own run as its user -- the login screen:
@@ -189,6 +190,17 @@ pub enum SystemUnit<'a> {
     /// a person's credential store, whichever account. Its name is one
     /// component of a path, as [`SystemUnit::Own`]'s is.
     System(&'a str, Account),
+    /// A unit in another slice of the system's manager than
+    /// `system.slice`, `<slice>/<name>` with the slice nested by its name's
+    /// dashes as systemd places it ([`unit::slice_groups`]), run as the
+    /// account named: the test agent in `atomos-test.slice`, the session's
+    /// one observer (the session road, D-20261227-1526-4). Its slice is
+    /// one systemd takes below the root and never `system.slice`, whose
+    /// units are [`SystemUnit::System`]'s alone, so that no unit has two
+    /// spellings; its slice and its name are each one component of a path
+    /// -- each refused otherwise before any file is read
+    /// ([`Refusal::Unnamable`]).
+    Slice(&'a str, &'a str, Account),
 }
 
 impl<'a> SystemUnit<'a> {
@@ -197,20 +209,21 @@ impl<'a> SystemUnit<'a> {
     #[must_use]
     pub const fn name(&self) -> &'a str {
         match self {
-            Self::Own(name) | Self::System(name, _) => name,
+            Self::Own(name) | Self::System(name, _) | Self::Slice(_, name, _) => name,
             Self::Person(service) => service.word(),
         }
     }
 
-    /// Its control group for user `uid`, as [`unit::session_group`] and
-    /// [`unit::system_group`] write it: the person's instance for a session
-    /// service.
+    /// Its control group for user `uid`, as [`unit::session_group`],
+    /// [`unit::system_group`] and [`unit::slice_group`] write it: the
+    /// person's instance for a session service.
     #[must_use]
     pub fn group(&self, uid: u32) -> String {
         match self {
             Self::Own(name) => unit::session_group(uid, name),
             Self::Person(service) => unit::session_group(uid, &service.instance(uid)),
             Self::System(name, _) => unit::system_group(name),
+            Self::Slice(slice, name, _) => unit::slice_group(slice, name),
         }
     }
 
@@ -221,12 +234,13 @@ impl<'a> SystemUnit<'a> {
     pub const fn runs_as(&self, uid: u32) -> bool {
         match self {
             Self::Own(_) | Self::Person(_) => true,
-            Self::System(_, account) => account.is(uid),
+            Self::System(_, account) | Self::Slice(_, _, account) => account.is(uid),
         }
     }
 }
 
-/// The account a [`SystemUnit::System`]'s process must run as.
+/// The account a [`SystemUnit::System`]'s or a [`SystemUnit::Slice`]'s
+/// process must run as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Account {
     /// Whichever account: the unit's group alone says the process.
@@ -1919,11 +1933,12 @@ mod tests {
         };
         assert_eq!(judged(Account::Any), Ok(()));
         assert_eq!(judged(Account::Uid(uid)), Ok(()));
+        // Another account: refused by it, before anything of the process.
         let other = uid.wrapping_add(1);
         assert_eq!(
             judged(Account::Uid(other)),
             Err(format!(
-                "process {own} of user {uid} is admitted by none of the rules: {STORE} runs as \
+                "a process of user {uid} is admitted by none of the rules: {STORE} runs as \
                  user {other}, not as user {uid}"
             ))
         );
