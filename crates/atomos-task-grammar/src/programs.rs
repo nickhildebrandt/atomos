@@ -58,6 +58,13 @@ pub static JOBSERVER: Flag = Flag::long(
 )
 .takes(Argument::new("JOBSERVER", Kind::Choice(&JOBSERVERS)));
 
+/// `--forking`: the list of the tests that start a process.
+pub static FORKING: Flag = Flag::long(
+    "forking",
+    "run each test the list in FILE names alone, in a process of its own",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
 /// A recording of a step's programs.
 pub const RECORDED: Operand = Operand::new(
     Argument::new("RECORDED", Kind::Path),
@@ -177,7 +184,8 @@ pub static RUN: Command = Command {
                   its deadline, its recording and its network -- run side by side, the slowest \
                   first, each admitted from the jobserver --jobserver says and run in its \
                   network, its time kept in --timings and its step's files written in \
-                  --results.",
+                  --results. Each test --forking lists, one that starts a process, runs alone, \
+                  in a process of its own.",
     flags: &[
         &JOBS,
         &FLOOR,
@@ -189,6 +197,7 @@ pub static RUN: Command = Command {
         &RESULTS,
         &MACHINE_BOUND,
         &JOBSERVER,
+        &FORKING,
     ],
     relations: &[
         Relation::AtLeastOne(&[&JOBS]),
@@ -201,6 +210,7 @@ pub static RUN: Command = Command {
         Relation::AtLeastOne(&[&RESULTS]),
         Relation::AtLeastOne(&[&MACHINE_BOUND]),
         Relation::AtLeastOne(&[&JOBSERVER]),
+        Relation::AtLeastOne(&[&FORKING]),
     ],
     exits: RUN_EXITS,
     ..Command::named(

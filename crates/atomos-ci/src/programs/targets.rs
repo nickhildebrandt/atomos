@@ -63,6 +63,9 @@ struct Artifact {
     target: Option<Named>,
     /// The program it linked, where it linked one.
     executable: Option<String>,
+    /// The features of its crate it was built with.
+    #[serde(default)]
+    features: Vec<String>,
 }
 
 /// A target as an artifact message names it.
@@ -93,7 +96,8 @@ pub(crate) fn target_of(kinds: &[String], name: &str) -> Option<Target> {
 
 /// `recorded`, each program given the target `messages` -- cargo's
 /// standard output under `--message-format json`, a message a line -- says
-/// it built it from: the artifact message whose `executable` is its file.
+/// it built it from, and the features it built it with: the artifact
+/// message whose `executable` is its file.
 /// A line that is no artifact message is passed over.
 ///
 /// # Errors
@@ -102,16 +106,17 @@ pub(crate) fn target_of(kinds: &[String], name: &str) -> Option<Target> {
 /// identity names, else [`Error::Unsaid`] naming every program no message
 /// names.
 pub fn targeted(recorded: &[Recorded], messages: &str) -> Result<Vec<Recorded>, Error> {
-    let mut built: BTreeMap<String, Named> = BTreeMap::new();
+    let mut built: BTreeMap<String, (Named, Vec<String>)> = BTreeMap::new();
     for line in messages.lines() {
         if let Ok(Artifact {
             reason,
             target: Some(target),
             executable: Some(executable),
+            features,
         }) = atomos_json::from_str::<Artifact>(line)
             && reason == "compiler-artifact"
         {
-            built.insert(executable, target);
+            built.insert(executable, (target, features));
         }
     }
     let mut unsaid = Vec::new();
@@ -119,7 +124,8 @@ pub fn targeted(recorded: &[Recorded], messages: &str) -> Result<Vec<Recorded>, 
     for program in recorded {
         let mut program = program.clone();
         match built.get(&program.program) {
-            Some(named) => {
+            Some((named, features)) => {
+                program.features.clone_from(features);
                 program.target =
                     Some(
                         target_of(&named.kind, &named.name).ok_or_else(|| Error::Unnamed {
@@ -222,6 +228,53 @@ mod tests {
         );
         assert_eq!(taken[0].program, library);
         assert_eq!(targeted(&[], ""), Ok(Vec::new()));
+    }
+
+    /// Verifies: REQ-CI-6131. Technique: equivalence partitioning of the
+    /// features a unit was built with -- some, none, none said. Oracle:
+    /// specification -- the Cargo Book's JSON messages, `features`: each
+    /// program takes its artifact message's, kept in its recording's line.
+    #[test]
+    fn each_program_takes_the_features_its_artifact_message_names() {
+        let networked = "/t/build/atomos-modules/1/out/drivers_packages-1";
+        let plain = "/t/build/atomos-modules/2/out/drivers_packages-2";
+        let unsaid = "/t/build/atomos-modules/3/out/media_packages-3";
+        let featuring = |executable: &str, features: &[&str]| {
+            atomos_json::json!({
+                "reason": "compiler-artifact",
+                "target": {"kind": ["test"], "name": "drivers_packages"},
+                "features": features,
+                "executable": executable
+            })
+            .to_string()
+        };
+        let messages = [
+            featuring(networked, &["network", "default"]),
+            featuring(plain, &[]),
+            artifact(&["test"], "media_packages", unsaid),
+        ]
+        .join("\n");
+        let taken = targeted(
+            &[program(networked), program(plain), program(unsaid)],
+            &messages,
+        )
+        .expect("every program said");
+        let features: Vec<&[String]> = taken
+            .iter()
+            .map(|program| program.features.as_slice())
+            .collect();
+        assert_eq!(
+            features,
+            [&["network".to_owned(), "default".to_owned()][..], &[], &[]]
+        );
+        let line = taken[0].line();
+        assert!(
+            line.contains("\"features\":[\"network\",\"default\"]"),
+            "{line}"
+        );
+        assert!(!taken[1].line().contains("features"), "{}", taken[1].line());
+        let read: Recorded = atomos_json::from_str(line.trim_end()).expect("the line reads");
+        assert_eq!(read, taken[0]);
     }
 
     /// Verifies: REQ-CI-673. Technique: fault injection over what cargo
