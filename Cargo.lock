@@ -292,7 +292,6 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-graph",
- "atomos-hardware",
  "atomos-json",
  "atomos-recipe",
  "atomos-release-index",
@@ -432,6 +431,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-matching",
  "atomos-namespace",
  "atomos-programs",
  "atomos-shell-interface",
@@ -521,6 +521,7 @@ dependencies = [
  "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
+ "atomos-matching",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -743,10 +744,10 @@ dependencies = [
  "atomos-version",
  "atomos-wayland",
  "atomos-wayland-protocols",
+ "atomos-wayland-server",
  "proptest",
  "thiserror",
  "wayland-client",
- "wayland-server",
 ]
 
 [[package]]
@@ -763,6 +764,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-matching",
  "atomos-namespace",
  "atomos-palette",
  "atomos-places",
@@ -836,6 +838,7 @@ dependencies = [
  "atomos-matching",
  "atomos-palette",
  "atomos-places",
+ "atomos-syscall-process",
  "atomos-testkit",
  "jiff",
  "proptest",
@@ -938,6 +941,7 @@ dependencies = [
  "atomos-version",
  "atomos-wayland",
  "atomos-wayland-protocols",
+ "atomos-wayland-server",
  "gtk4",
  "hex",
  "input",
@@ -947,7 +951,6 @@ dependencies = [
  "tempfile",
  "thiserror",
  "wayland-client",
- "wayland-server",
  "xcursor",
  "xkbcommon",
 ]
@@ -968,6 +971,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-archive-decoder",
  "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
@@ -993,6 +997,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-lease-names-definition",
  "atomos-mdns",
  "atomos-mounts",
  "atomos-namespace",
@@ -1003,6 +1008,8 @@ dependencies = [
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",
+ "atomos-replication",
+ "atomos-secret",
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
@@ -1540,9 +1547,11 @@ dependencies = [
 name = "atomos-elf"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-error",
  "atomos-json",
  "atomos-testkit",
+ "hex",
  "proptest",
  "thiserror",
 ]
@@ -1603,6 +1612,7 @@ dependencies = [
  "atomos-objects",
  "atomos-oci",
  "atomos-peer",
+ "atomos-plugin-registries",
  "atomos-programs",
  "atomos-recipe",
  "atomos-recipe-runner",
@@ -2018,6 +2028,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-json",
+ "atomos-matching",
  "atomos-namespace",
  "atomos-testkit",
  "proptest",
@@ -2543,6 +2554,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-lease-names"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-ingress-definition",
+ "atomos-journal",
+ "atomos-lease-names-definition",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-unbound-control",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-lease-names-definition"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-error",
+ "atomos-ingress-definition",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -2754,6 +2797,7 @@ dependencies = [
  "atomos-error",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-matching",
  "atomos-testkit",
  "gio",
  "glib",
@@ -2831,6 +2875,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-debian",
  "atomos-desktop-entry",
+ "atomos-dns",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
@@ -2849,6 +2894,7 @@ dependencies = [
  "atomos-kernel-firmware",
  "atomos-kernel-modules",
  "atomos-keyring",
+ "atomos-lease-names-definition",
  "atomos-mdns",
  "atomos-metrics",
  "atomos-modulekit",
@@ -3445,6 +3491,18 @@ dependencies = [
  "atomos-testkit",
  "jiff",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-plugin-registries"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-json",
+ "atomos-testkit",
+ "proptest",
+ "serde",
  "thiserror",
 ]
 
@@ -4239,20 +4297,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-session-driver"
-version = "0.1.0"
-dependencies = [
- "atomos-compositor-interface",
- "atomos-json",
- "atomos-syscall",
- "atomos-syscall-process",
- "atomos-testkit",
- "atomos-varlink",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
 name = "atomos-session-manager"
 version = "0.1.0"
 dependencies = [
@@ -4319,11 +4363,11 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "atomos-wayland-protocols",
+ "atomos-wayland-server",
  "proptest",
  "tempfile",
  "thiserror",
  "wayland-client",
- "wayland-server",
 ]
 
 [[package]]
@@ -4358,6 +4402,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-matching",
  "atomos-namespace",
  "atomos-notifications",
  "atomos-palette",
@@ -4372,6 +4417,7 @@ dependencies = [
  "atomos-version",
  "atomos-wayland",
  "atomos-wayland-protocols",
+ "atomos-wayland-server",
  "gio",
  "gio-unix",
  "glib",
@@ -4382,7 +4428,6 @@ dependencies = [
  "tempfile",
  "thiserror",
  "wayland-client",
- "wayland-server",
 ]
 
 [[package]]
@@ -4817,7 +4862,6 @@ dependencies = [
  "atomos-reflect",
  "atomos-secret",
  "atomos-serving",
- "atomos-session-driver",
  "atomos-signer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4846,6 +4890,7 @@ dependencies = [
  "atomos-attestation",
  "atomos-bus",
  "atomos-bus-policy",
+ "atomos-cargo",
  "atomos-config",
  "atomos-crc",
  "atomos-cryptography",
@@ -4958,6 +5003,7 @@ name = "atomos-time"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-config",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -5258,13 +5304,12 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-testkit",
  "atomos-wayland-protocols",
+ "atomos-wayland-server",
  "hex",
  "proptest",
  "tempfile",
  "thiserror",
- "wayland-backend",
  "wayland-client",
- "wayland-server",
  "xkbcommon",
 ]
 
@@ -5274,11 +5319,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-wayland-scanner",
+ "atomos-wayland-server",
  "tempfile",
  "thiserror",
  "wayland-backend",
  "wayland-client",
- "wayland-server",
 ]
 
 [[package]]
@@ -5300,6 +5345,20 @@ dependencies = [
  "syn 3.0.10",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-wayland-server"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+ "wayland-backend",
 ]
 
 [[package]]
@@ -8427,19 +8486,6 @@ dependencies = [
  "proc-macro2",
  "quick-xml",
  "quote",
-]
-
-[[package]]
-name = "wayland-server"
-version = "0.31.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0dde9c29be0f723a573977de51ee455bf3dfa03652730a74f9dd3b337e374d75"
-dependencies = [
- "bitflags",
- "downcast-rs 1.2.1",
- "rustix",
- "wayland-backend",
- "wayland-scanner",
 ]
 
 [[package]]

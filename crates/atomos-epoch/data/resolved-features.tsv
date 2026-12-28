@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	0906ffba9f6b3b66
+inputs	a7088bbe4073adc0
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -90,6 +90,7 @@ workspace	atomos-dhcp 0.1.0	-
 workspace	atomos-diagram 0.1.0	-
 workspace	atomos-diff 0.1.0	-
 workspace	atomos-directories 0.1.0	-
+workspace	atomos-disk-self-test 0.1.0	-
 workspace	atomos-display-scale 0.1.0	-
 workspace	atomos-dns 0.1.0	-
 workspace	atomos-doc-model 0.1.0	-
@@ -151,11 +152,14 @@ workspace	atomos-jpeg 0.1.0	-
 workspace	atomos-jpeg2000 0.1.0	-
 workspace	atomos-json 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
+workspace	atomos-kernel-firmware 0.1.0	-
 workspace	atomos-kernel-modules 0.1.0	-
 workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
 workspace	atomos-kms 0.1.0	-
 workspace	atomos-kubernetes 0.1.0	-
+workspace	atomos-lease-names 0.1.0	-
+workspace	atomos-lease-names-definition 0.1.0	-
 workspace	atomos-ledger 0.1.0	-
 workspace	atomos-location 0.1.0	-
 workspace	atomos-login 0.1.0	-
@@ -176,7 +180,6 @@ workspace	atomos-monotonic 0.1.0	-
 workspace	atomos-motion 0.1.0	-
 workspace	atomos-mounts 0.1.0	-
 workspace	atomos-multiprecision 0.1.0	-
-workspace	atomos-name-order 0.1.0	-
 workspace	atomos-namespace 0.1.0	-
 workspace	atomos-netlink 0.1.0	-
 workspace	atomos-network-manager 0.1.0	-
@@ -207,9 +210,11 @@ workspace	atomos-picture 0.1.0	-
 workspace	atomos-picture-loader 0.1.0	-
 workspace	atomos-pipewire 0.1.0	-
 workspace	atomos-places 0.1.0	-
+workspace	atomos-plugin-registries 0.1.0	-
 workspace	atomos-png 0.1.0	-
 workspace	atomos-polkit-agent 0.1.0	-
 workspace	atomos-polkit-agent-model 0.1.0	-
+workspace	atomos-pool-members 0.1.0	-
 workspace	atomos-pooler 0.1.0	-
 workspace	atomos-pools 0.1.0	-
 workspace	atomos-pools-model 0.1.0	-
@@ -255,7 +260,6 @@ workspace	atomos-secret-patterns 0.1.0	-
 workspace	atomos-secret-service 0.1.0	-
 workspace	atomos-security-documents 0.1.0	-
 workspace	atomos-serving 0.1.0	-
-workspace	atomos-session-driver 0.1.0	-
 workspace	atomos-session-manager 0.1.0	-
 workspace	atomos-setting-lines 0.1.0	-
 workspace	atomos-settings 0.1.0	-
@@ -303,6 +307,7 @@ workspace	atomos-trial-generator 0.1.0	-
 workspace	atomos-tsv 0.1.0	-
 workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
+workspace	atomos-unbound-reload 0.1.0	-
 workspace	atomos-update 0.1.0	-
 workspace	atomos-update-interface 0.1.0	-
 workspace	atomos-uri 0.1.0	-
@@ -315,6 +320,7 @@ workspace	atomos-wake-interface 0.1.0	-
 workspace	atomos-wayland 0.1.0	-
 workspace	atomos-wayland-protocols 0.1.0	client,default,server
 workspace	atomos-wayland-scanner 0.1.0	-
+workspace	atomos-wayland-server 0.1.0	-
 workspace	atomos-weather 0.1.0	-
 workspace	atomos-weather-model 0.1.0	-
 workspace	atomos-xml 0.1.0	-
@@ -470,7 +476,7 @@ workspace	libz-sys 1.1.33	-
 workspace	linebender_resource_handle 0.1.1	std
 workspace	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 workspace	lock_api 0.4.14	atomic_usize,default
-workspace	log 0.4.34	alloc,std
+workspace	log 0.4.34	-
 workspace	markup5ever 0.39.0	-
 workspace	mbox 0.7.1	default,stable_deref_trait,std
 workspace	mdbook-core 0.5.4	-
@@ -486,9 +492,6 @@ workspace	miniz_oxide 0.8.9	default,simd,simd-adler32,with-alloc
 workspace	miniz_oxide 0.9.1	default,simd,simd-adler32,with-alloc
 workspace	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
 workspace	muldiv 1.0.1	-
-workspace	netlink-packet-core 0.9.0	-
-workspace	netlink-packet-route 0.34.0	-
-workspace	netlink-packet-sock-diag 0.5.0	-
 workspace	new_debug_unreachable 1.0.6	-
 workspace	num-derive 0.4.2	-
 workspace	num-integer 0.1.47	i128
@@ -611,11 +614,10 @@ workspace	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace	version-compare 0.2.2	-
 workspace	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 workspace	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
-workspace	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
+workspace	wayland-backend 0.3.17	-
 workspace	wayland-client 0.31.15	-
 workspace	wayland-scanner 0.31.11	-
-workspace	wayland-server 0.31.14	-
-workspace	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
+workspace	wayland-sys 0.31.11	-
 workspace	web_atoms 0.2.6	-
 workspace	winnow 1.0.5	-
 workspace	winnow 1.0.5	alloc,ascii,binary,default,parser,std
@@ -624,8 +626,6 @@ workspace	xkbcommon 0.9.0	-
 workspace	xkeysym 0.2.1	-
 workspace	yoke 0.8.4	alloc,default,derive,zerofrom
 workspace	yoke-derive 0.8.4	-
-workspace	zerocopy 0.8.66	derive,zerocopy-derive
-workspace	zerocopy-derive 0.8.66	-
 workspace	zerofrom 0.1.8	alloc,derive
 workspace	zerofrom-derive 0.1.8	-
 workspace	zeroize 1.9.2	alloc,default,zeroize_derive
@@ -717,6 +717,7 @@ workspace-tests	atomos-dhcp 0.1.0	-
 workspace-tests	atomos-diagram 0.1.0	-
 workspace-tests	atomos-diff 0.1.0	-
 workspace-tests	atomos-directories 0.1.0	-
+workspace-tests	atomos-disk-self-test 0.1.0	-
 workspace-tests	atomos-display-scale 0.1.0	-
 workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-doc-model 0.1.0	-
@@ -778,11 +779,14 @@ workspace-tests	atomos-jpeg 0.1.0	-
 workspace-tests	atomos-jpeg2000 0.1.0	-
 workspace-tests	atomos-json 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
+workspace-tests	atomos-kernel-firmware 0.1.0	-
 workspace-tests	atomos-kernel-modules 0.1.0	-
 workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
 workspace-tests	atomos-kms 0.1.0	-
 workspace-tests	atomos-kubernetes 0.1.0	-
+workspace-tests	atomos-lease-names 0.1.0	-
+workspace-tests	atomos-lease-names-definition 0.1.0	-
 workspace-tests	atomos-ledger 0.1.0	-
 workspace-tests	atomos-location 0.1.0	-
 workspace-tests	atomos-login 0.1.0	-
@@ -803,7 +807,6 @@ workspace-tests	atomos-monotonic 0.1.0	-
 workspace-tests	atomos-motion 0.1.0	-
 workspace-tests	atomos-mounts 0.1.0	-
 workspace-tests	atomos-multiprecision 0.1.0	-
-workspace-tests	atomos-name-order 0.1.0	-
 workspace-tests	atomos-namespace 0.1.0	-
 workspace-tests	atomos-netlink 0.1.0	-
 workspace-tests	atomos-network-manager 0.1.0	-
@@ -834,9 +837,11 @@ workspace-tests	atomos-picture 0.1.0	-
 workspace-tests	atomos-picture-loader 0.1.0	-
 workspace-tests	atomos-pipewire 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
+workspace-tests	atomos-plugin-registries 0.1.0	-
 workspace-tests	atomos-png 0.1.0	-
 workspace-tests	atomos-polkit-agent 0.1.0	-
 workspace-tests	atomos-polkit-agent-model 0.1.0	-
+workspace-tests	atomos-pool-members 0.1.0	-
 workspace-tests	atomos-pooler 0.1.0	-
 workspace-tests	atomos-pools 0.1.0	-
 workspace-tests	atomos-pools-model 0.1.0	-
@@ -882,7 +887,6 @@ workspace-tests	atomos-secret-patterns 0.1.0	-
 workspace-tests	atomos-secret-service 0.1.0	-
 workspace-tests	atomos-security-documents 0.1.0	-
 workspace-tests	atomos-serving 0.1.0	-
-workspace-tests	atomos-session-driver 0.1.0	-
 workspace-tests	atomos-session-manager 0.1.0	-
 workspace-tests	atomos-setting-lines 0.1.0	-
 workspace-tests	atomos-settings 0.1.0	-
@@ -930,6 +934,7 @@ workspace-tests	atomos-trial-generator 0.1.0	-
 workspace-tests	atomos-tsv 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
+workspace-tests	atomos-unbound-reload 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-update-interface 0.1.0	-
 workspace-tests	atomos-uri 0.1.0	-
@@ -942,6 +947,7 @@ workspace-tests	atomos-wake-interface 0.1.0	-
 workspace-tests	atomos-wayland 0.1.0	harness
 workspace-tests	atomos-wayland-protocols 0.1.0	client,default,server
 workspace-tests	atomos-wayland-scanner 0.1.0	-
+workspace-tests	atomos-wayland-server 0.1.0	-
 workspace-tests	atomos-weather 0.1.0	-
 workspace-tests	atomos-weather-model 0.1.0	-
 workspace-tests	atomos-xml 0.1.0	-
@@ -1101,7 +1107,7 @@ workspace-tests	libz-sys 1.1.33	-
 workspace-tests	linebender_resource_handle 0.1.1	std
 workspace-tests	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,io_uring,ioctl,landlock,net,netlink,no_std,prctl,ptrace,std,xdp
 workspace-tests	lock_api 0.4.14	atomic_usize,default
-workspace-tests	log 0.4.34	alloc,std
+workspace-tests	log 0.4.34	-
 workspace-tests	markup5ever 0.39.0	-
 workspace-tests	mbox 0.7.1	default,stable_deref_trait,std
 workspace-tests	mdbook-core 0.5.4	-
@@ -1117,9 +1123,6 @@ workspace-tests	miniz_oxide 0.8.9	default,simd,simd-adler32,with-alloc
 workspace-tests	miniz_oxide 0.9.1	default,simd,simd-adler32,with-alloc
 workspace-tests	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
 workspace-tests	muldiv 1.0.1	-
-workspace-tests	netlink-packet-core 0.9.0	-
-workspace-tests	netlink-packet-route 0.34.0	-
-workspace-tests	netlink-packet-sock-diag 0.5.0	-
 workspace-tests	new_debug_unreachable 1.0.6	-
 workspace-tests	num-derive 0.4.2	-
 workspace-tests	num-integer 0.1.47	i128
@@ -1178,6 +1181,7 @@ workspace-tests	rustix 1.1.7	alloc,default,event,fs,net,process,std
 workspace-tests	rustversion 1.0.23	-
 workspace-tests	scopeguard 1.2.0	-
 workspace-tests	serde 1.0.228	alloc,default,derive,serde_derive,std
+workspace-tests	serde 1.0.228	default,derive,serde_derive,std
 workspace-tests	serde_bytes 0.11.19	default,std
 workspace-tests	serde_core 1.0.228	alloc,result,std
 workspace-tests	serde_derive 1.0.228	default
@@ -1243,11 +1247,10 @@ workspace-tests	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
 workspace-tests	version-compare 0.2.2	-
 workspace-tests	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 workspace-tests	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
-workspace-tests	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
+workspace-tests	wayland-backend 0.3.17	-
 workspace-tests	wayland-client 0.31.15	-
 workspace-tests	wayland-scanner 0.31.11	-
-workspace-tests	wayland-server 0.31.14	-
-workspace-tests	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
+workspace-tests	wayland-sys 0.31.11	-
 workspace-tests	web_atoms 0.2.6	-
 workspace-tests	winnow 1.0.5	-
 workspace-tests	winnow 1.0.5	alloc,ascii,binary,default,parser,std
@@ -1287,6 +1290,7 @@ release	atomos-archive-manager-model 0.1.0	-
 release	atomos-archive-read 0.1.0	-
 release	atomos-archive-reader 0.1.0	-
 release	atomos-backup-moment 0.1.0	-
+release	atomos-base-line 0.1.0	-
 release	atomos-brake 0.1.0	-
 release	atomos-budget 0.1.0	-
 release	atomos-bus-policy 0.1.0	-
@@ -1309,7 +1313,6 @@ release	atomos-code-coverage 0.1.0	-
 release	atomos-colour 0.1.0	-
 release	atomos-compliance 0.1.0	-
 release	atomos-composition 0.1.0	-
-release	atomos-compositor-interface 0.1.0	-
 release	atomos-config 0.1.0	-
 release	atomos-confinement 0.1.0	-
 release	atomos-connection-table 0.1.0	-
@@ -1328,6 +1331,7 @@ release	atomos-desktop-kit 0.1.0	-
 release	atomos-device-simulator 0.1.0	-
 release	atomos-dhcp 0.1.0	-
 release	atomos-directories 0.1.0	-
+release	atomos-disk-self-test 0.1.0	-
 release	atomos-display-scale 0.1.0	-
 release	atomos-dns 0.1.0	-
 release	atomos-doc-model 0.1.0	-
@@ -1370,9 +1374,12 @@ release	atomos-journal 0.1.0	-
 release	atomos-jpeg 0.1.0	-
 release	atomos-json 0.1.0	-
 release	atomos-jsonpath 0.1.0	-
+release	atomos-kernel-firmware 0.1.0	-
 release	atomos-kernel-modules 0.1.0	-
 release	atomos-keyring 0.1.0	-
 release	atomos-kiosk-options 0.1.0	-
+release	atomos-lease-names 0.1.0	-
+release	atomos-lease-names-definition 0.1.0	-
 release	atomos-ledger 0.1.0	-
 release	atomos-login 0.1.0	-
 release	atomos-login-client 0.1.0	-
@@ -1388,7 +1395,6 @@ release	atomos-monotonic 0.1.0	-
 release	atomos-motion 0.1.0	-
 release	atomos-mounts 0.1.0	-
 release	atomos-multiprecision 0.1.0	-
-release	atomos-name-order 0.1.0	-
 release	atomos-namespace 0.1.0	-
 release	atomos-netlink 0.1.0	-
 release	atomos-network-plan 0.1.0	-
@@ -1410,7 +1416,9 @@ release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
 release	atomos-places 0.1.0	-
+release	atomos-plugin-registries 0.1.0	-
 release	atomos-png 0.1.0	-
+release	atomos-pool-members 0.1.0	-
 release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
 release	atomos-power 0.1.0	-
@@ -1430,6 +1438,7 @@ release	atomos-recovery 0.1.0	-
 release	atomos-reflect 0.1.0	-
 release	atomos-register 0.1.0	-
 release	atomos-removal 0.1.0	-
+release	atomos-replication 0.1.0	-
 release	atomos-resample 0.1.0	-
 release	atomos-revision 0.1.0	-
 release	atomos-roadmap 0.1.0	-
@@ -1444,7 +1453,6 @@ release	atomos-secret 0.1.0	-
 release	atomos-secret-service 0.1.0	-
 release	atomos-security-documents 0.1.0	-
 release	atomos-serving 0.1.0	-
-release	atomos-session-driver 0.1.0	-
 release	atomos-session-manager 0.1.0	-
 release	atomos-setting-lines 0.1.0	-
 release	atomos-settings 0.1.0	-
@@ -1485,6 +1493,7 @@ release	atomos-trial-generator 0.1.0	-
 release	atomos-tsv 0.1.0	-
 release	atomos-tui 0.1.0	-
 release	atomos-unbound-control 0.1.0	-
+release	atomos-unbound-reload 0.1.0	-
 release	atomos-update 0.1.0	-
 release	atomos-update-interface 0.1.0	-
 release	atomos-uri 0.1.0	-
@@ -1497,6 +1506,7 @@ release	atomos-wake-interface 0.1.0	-
 release	atomos-wayland 0.1.0	-
 release	atomos-wayland-protocols 0.1.0	client,server
 release	atomos-wayland-scanner 0.1.0	-
+release	atomos-wayland-server 0.1.0	-
 release	atomos-xml 0.1.0	-
 release	atomos-yaml 0.1.0	-
 release	atomos-yaml-edit 0.1.0	-
@@ -1622,7 +1632,7 @@ release	liblzma-sys 0.4.9	bindgen
 release	libz-sys 1.1.33	-
 release	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 release	lock_api 0.4.14	atomic_usize,default
-release	log 0.4.34	alloc,std
+release	log 0.4.34	-
 release	markup5ever 0.39.0	-
 release	mbox 0.7.1	default,stable_deref_trait,std
 release	mdbook-core 0.5.4	-
@@ -1638,9 +1648,6 @@ release	miniz_oxide 0.8.9	default,simd,simd-adler32,with-alloc
 release	miniz_oxide 0.9.1	default,simd,simd-adler32,with-alloc
 release	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
 release	muldiv 1.0.1	-
-release	netlink-packet-core 0.9.0	-
-release	netlink-packet-route 0.34.0	-
-release	netlink-packet-sock-diag 0.5.0	-
 release	new_debug_unreachable 1.0.6	-
 release	num-derive 0.4.2	-
 release	num-integer 0.1.47	i128
@@ -1753,18 +1760,15 @@ release	vcpkg 0.2.15	-
 release	version-compare 0.2.2	-
 release	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
 release	vte4-sys 0.10.0	v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
-release	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
+release	wayland-backend 0.3.17	-
 release	wayland-client 0.31.15	-
 release	wayland-scanner 0.31.11	-
-release	wayland-server 0.31.14	-
-release	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
+release	wayland-sys 0.31.11	-
 release	web_atoms 0.2.6	-
 release	winnow 1.0.5	-
 release	winnow 1.0.5	alloc,ascii,binary,default,parser,std
 release	yoke 0.8.4	alloc,default,derive,zerofrom
 release	yoke-derive 0.8.4	-
-release	zerocopy 0.8.66	derive,zerocopy-derive
-release	zerocopy-derive 0.8.66	-
 release	zerofrom 0.1.8	alloc,derive
 release	zerofrom-derive 0.1.8	-
 release	zeroize 1.9.2	alloc,default,zeroize_derive
@@ -1784,6 +1788,7 @@ atomos-cli	atomos-archive-decoder 0.1.0	bzip2
 atomos-cli	atomos-archive-encoder 0.1.0	-
 atomos-cli	atomos-archive-read 0.1.0	-
 atomos-cli	atomos-backup-moment 0.1.0	-
+atomos-cli	atomos-base-line 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-bus-policy 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
@@ -1837,9 +1842,11 @@ atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
 atomos-cli	atomos-json 0.1.0	-
 atomos-cli	atomos-jsonpath 0.1.0	-
+atomos-cli	atomos-kernel-firmware 0.1.0	-
 atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-keyring 0.1.0	-
 atomos-cli	atomos-kiosk-options 0.1.0	-
+atomos-cli	atomos-lease-names-definition 0.1.0	-
 atomos-cli	atomos-ledger 0.1.0	-
 atomos-cli	atomos-matching 0.1.0	-
 atomos-cli	atomos-mdns 0.1.0	-
@@ -1859,6 +1866,8 @@ atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
+atomos-cli	atomos-plugin-registries 0.1.0	-
+atomos-cli	atomos-pool-members 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
@@ -1875,6 +1884,7 @@ atomos-cli	atomos-recovery 0.1.0	-
 atomos-cli	atomos-reflect 0.1.0	-
 atomos-cli	atomos-register 0.1.0	-
 atomos-cli	atomos-removal 0.1.0	-
+atomos-cli	atomos-replication 0.1.0	-
 atomos-cli	atomos-revision 0.1.0	-
 atomos-cli	atomos-ruleset 0.1.0	-
 atomos-cli	atomos-scan 0.1.0	-
@@ -1913,6 +1923,7 @@ atomos-cli	atomos-version 0.1.0	-
 atomos-cli	atomos-wake-interface 0.1.0	-
 atomos-cli	atomos-wayland 0.1.0	-
 atomos-cli	atomos-wayland-protocols 0.1.0	server
+atomos-cli	atomos-wayland-server 0.1.0	-
 atomos-cli	atomos-xml 0.1.0	-
 atomos-cli	atomos-yaml 0.1.0	-
 atomos-cli	atomos-yaml-edit 0.1.0	-
@@ -1955,13 +1966,9 @@ atomos-cli	liblzma 0.4.8	bindgen,default
 atomos-cli	liblzma-sys 0.4.9	bindgen
 atomos-cli	libz-sys 1.1.33	-
 atomos-cli	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
-atomos-cli	log 0.4.34	alloc,std
+atomos-cli	log 0.4.34	-
 atomos-cli	mbox 0.7.1	default,stable_deref_trait,std
-atomos-cli	memchr 2.8.3	alloc,default,std
 atomos-cli	memchr 2.8.3	alloc,std
-atomos-cli	netlink-packet-core 0.9.0	-
-atomos-cli	netlink-packet-route 0.34.0	-
-atomos-cli	netlink-packet-sock-diag 0.5.0	-
 atomos-cli	num-derive 0.4.2	-
 atomos-cli	num-traits 0.2.19	default,std
 atomos-cli	oid 0.2.1	default,serde,serde_support,std
@@ -1972,7 +1979,6 @@ atomos-cli	picky-asn1-x509 0.15.6	-
 atomos-cli	pin-project-lite 0.2.19	-
 atomos-cli	pkg-config 0.3.34	-
 atomos-cli	proc-macro2 1.0.107	default,proc-macro
-atomos-cli	quick-xml 0.41.0	default
 atomos-cli	quote 1.0.47	default,proc-macro
 atomos-cli	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 atomos-cli	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
@@ -2009,13 +2015,9 @@ atomos-cli	tss-esapi-sys 0.6.0	-
 atomos-cli	unicode-ident 1.0.26	-
 atomos-cli	unicode-normalization 0.1.26	std
 atomos-cli	vcpkg 0.2.15	-
-atomos-cli	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
-atomos-cli	wayland-scanner 0.31.11	-
-atomos-cli	wayland-server 0.31.14	-
-atomos-cli	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
+atomos-cli	wayland-backend 0.3.17	-
+atomos-cli	wayland-sys 0.31.11	-
 atomos-cli	winnow 1.0.5	-
-atomos-cli	zerocopy 0.8.66	derive,zerocopy-derive
-atomos-cli	zerocopy-derive 0.8.66	-
 atomos-cli	zeroize 1.9.2	alloc,default,zeroize_derive
 atomos-cli	zeroize_derive 1.5.0	-
 atomos-cli	zmij 1.0.23	-
@@ -2035,6 +2037,7 @@ atomos-manual-build	atomos-archive-decoder 0.1.0	bzip2
 atomos-manual-build	atomos-archive-encoder 0.1.0	-
 atomos-manual-build	atomos-archive-read 0.1.0	-
 atomos-manual-build	atomos-backup-moment 0.1.0	-
+atomos-manual-build	atomos-base-line 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-budget 0.1.0	-
 atomos-manual-build	atomos-bus-policy 0.1.0	-
@@ -2092,9 +2095,11 @@ atomos-manual-build	atomos-journal 0.1.0	-
 atomos-manual-build	atomos-jpeg 0.1.0	-
 atomos-manual-build	atomos-json 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-
+atomos-manual-build	atomos-kernel-firmware 0.1.0	-
 atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-keyring 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-
+atomos-manual-build	atomos-lease-names-definition 0.1.0	-
 atomos-manual-build	atomos-ledger 0.1.0	-
 atomos-manual-build	atomos-manual-build 0.1.0	-
 atomos-manual-build	atomos-matching 0.1.0	-
@@ -2120,7 +2125,9 @@ atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
+atomos-manual-build	atomos-plugin-registries 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
+atomos-manual-build	atomos-pool-members 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
@@ -2137,6 +2144,7 @@ atomos-manual-build	atomos-recovery 0.1.0	-
 atomos-manual-build	atomos-reflect 0.1.0	-
 atomos-manual-build	atomos-register 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
+atomos-manual-build	atomos-replication 0.1.0	-
 atomos-manual-build	atomos-resample 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-
 atomos-manual-build	atomos-roadmap 0.1.0	-
@@ -2180,6 +2188,7 @@ atomos-manual-build	atomos-wake-interface 0.1.0	-
 atomos-manual-build	atomos-wayland 0.1.0	-
 atomos-manual-build	atomos-wayland-protocols 0.1.0	server
 atomos-manual-build	atomos-wayland-scanner 0.1.0	-
+atomos-manual-build	atomos-wayland-server 0.1.0	-
 atomos-manual-build	atomos-xml 0.1.0	-
 atomos-manual-build	atomos-yaml 0.1.0	-
 atomos-manual-build	atomos-yaml-edit 0.1.0	-
@@ -2250,7 +2259,7 @@ atomos-manual-build	liblzma-sys 0.4.9	bindgen
 atomos-manual-build	libz-sys 1.1.33	-
 atomos-manual-build	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 atomos-manual-build	lock_api 0.4.14	atomic_usize,default
-atomos-manual-build	log 0.4.34	alloc,std
+atomos-manual-build	log 0.4.34	-
 atomos-manual-build	markup5ever 0.39.0	-
 atomos-manual-build	mbox 0.7.1	default,stable_deref_trait,std
 atomos-manual-build	mdbook-core 0.5.4	-
@@ -2264,9 +2273,6 @@ atomos-manual-build	memchr 2.8.3	alloc,default,std
 atomos-manual-build	miniz_oxide 0.8.9	default,simd,simd-adler32,with-alloc
 atomos-manual-build	miniz_oxide 0.9.1	default,simd,simd-adler32,with-alloc
 atomos-manual-build	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
-atomos-manual-build	netlink-packet-core 0.9.0	-
-atomos-manual-build	netlink-packet-route 0.34.0	-
-atomos-manual-build	netlink-packet-sock-diag 0.5.0	-
 atomos-manual-build	new_debug_unreachable 1.0.6	-
 atomos-manual-build	num-derive 0.4.2	-
 atomos-manual-build	num-modular 0.6.5	-
@@ -2301,7 +2307,6 @@ atomos-manual-build	pulldown-cmark 0.13.6	html,pulldown-cmark-escape
 atomos-manual-build	pulldown-cmark-escape 0.11.0	-
 atomos-manual-build	pxfm 0.2.2	default
 atomos-manual-build	quick-error 2.0.1	-
-atomos-manual-build	quick-xml 0.41.0	default
 atomos-manual-build	quote 1.0.47	default,proc-macro
 atomos-manual-build	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 atomos-manual-build	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
@@ -2354,14 +2359,10 @@ atomos-manual-build	unicase 2.10.0	-
 atomos-manual-build	unicode-ident 1.0.26	-
 atomos-manual-build	unicode-normalization 0.1.26	std
 atomos-manual-build	vcpkg 0.2.15	-
-atomos-manual-build	wayland-backend 0.3.17	libwayland_server_1_22,libwayland_server_1_23
-atomos-manual-build	wayland-scanner 0.31.11	-
-atomos-manual-build	wayland-server 0.31.14	-
-atomos-manual-build	wayland-sys 0.31.11	libwayland_server_1_22,libwayland_server_1_23
+atomos-manual-build	wayland-backend 0.3.17	-
+atomos-manual-build	wayland-sys 0.31.11	-
 atomos-manual-build	web_atoms 0.2.6	-
 atomos-manual-build	winnow 1.0.5	-
-atomos-manual-build	zerocopy 0.8.66	derive,zerocopy-derive
-atomos-manual-build	zerocopy-derive 0.8.66	-
 atomos-manual-build	zeroize 1.9.2	alloc,default,zeroize_derive
 atomos-manual-build	zeroize_derive 1.5.0	-
 atomos-manual-build	zmij 1.0.23	-
