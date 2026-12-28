@@ -298,7 +298,7 @@ answers on its line as ever: a round, one claim, a step's mark or act. `atomos t
 it to a test of steps' world whose machines started from the images its
 first boot did, each by its digest: that boot's round answered every claim
 of the same machine already, and its record says which held, which the
-world is held to ([`atomos test`](../cli.md#a-tests-steps)). The gateway's
+world is held to ([`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-tests-steps)). The gateway's
 eight tests of steps waited 300 to 435 seconds each for that round again,
 2792 seconds of a run of 5762 (the effect run of 2026-12-26).
 
