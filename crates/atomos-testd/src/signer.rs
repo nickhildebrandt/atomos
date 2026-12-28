@@ -25,7 +25,7 @@
 //! said; the boot is the one systemd hands on ([`atomos_signer::BOOT`],
 //! `%b`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_cryptography::public_key::{self, Curve as KeyCurve};
@@ -64,32 +64,57 @@ const PART: usize = 4096;
 /// made to the template.
 const EXPORTED: [&str; 2] = ["exportable", "fixed"];
 
-/// What `ask-signer` is asked as, said where it is asked otherwise.
-const USAGE: &str = "asked as `early <file>`, `attesting <file>`, `late <file>`, \
-                     `attest <file>`, `exporter <directory>` or `stranger`";
-
 /// Where the kernel reads a PCR of the SHA-256 bank, its number appended.
 const PCR: &str = "/sys/class/tpm/tpm0/pcr-sha256/";
 
-/// `ask-signer <early|attesting|late|attest> <kept key's file>`,
-/// `ask-signer exporter <directory>` or `ask-signer stranger`: the signer
-/// at its socket asked as the mode says, its answers said; 0 where each
-/// answer is the one the mode expects.
+/// How the signer is asked: in the moment, after it -- each with the file
+/// the key is kept in --, for the attestation key made and kept, for a
+/// quote by it, with the directory of two keys made outside the signer, or
+/// by a unit admitted to nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// `early KEPT`.
+    Early(PathBuf),
+    /// `attesting KEPT`.
+    Attesting(PathBuf),
+    /// `late KEPT`.
+    Late(PathBuf),
+    /// `attest KEPT`.
+    Attest(PathBuf),
+    /// `exporter DIRECTORY`.
+    Exporter(PathBuf),
+    /// `stranger`.
+    Stranger,
+}
+
+impl Mode {
+    /// Its command's word, which each line it says names.
+    fn word(&self) -> &'static str {
+        match self {
+            Self::Early(_) => "early",
+            Self::Attesting(_) => "attesting",
+            Self::Late(_) => "late",
+            Self::Attest(_) => "attest",
+            Self::Exporter(_) => "exporter",
+            Self::Stranger => "stranger",
+        }
+    }
+}
+
+/// `ask-signer early|attesting|late|attest KEPT`, `ask-signer exporter
+/// DIRECTORY` or `ask-signer stranger`: the signer at its socket asked as
+/// `mode` says, its answers said; 0 where each answer is the one the mode
+/// expects.
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn ask(arguments: &[String]) -> ExitCode {
+pub(crate) fn ask(mode: &Mode) -> ExitCode {
     let boot = std::env::var(atomos_signer::BOOT).ok();
-    let mode = arguments.first().map_or("", String::as_str);
-    let kept = arguments.get(1).map(Path::new);
     let asker = |request: &Request| client::ask(Path::new(atomos_signer::SOCKET), request);
-    let (lines, came) = match (mode, kept) {
-        ("attest", Some(kept)) => attested(kept, asker, qualifying(), |path| std::fs::read(path)),
-        _ => asked(mode, kept, boot.as_deref(), asker),
-    };
+    let (lines, came) = asked(mode, boot.as_deref(), asker);
     for line in lines {
-        println!("{SAID} {mode} {line}");
+        println!("{SAID} {} {line}", mode.word());
     }
     ExitCode::from(u8::from(!came))
 }
@@ -97,19 +122,22 @@ pub(crate) fn ask(arguments: &[String]) -> ExitCode {
 /// The lines `mode` says, asking by `asker`, and whether every answer was
 /// the one expected.
 fn asked(
-    mode: &str,
-    kept: Option<&Path>,
+    mode: &Mode,
     boot: Option<&str>,
     mut asker: impl FnMut(&Request) -> Result<Answer, client::Error>,
 ) -> (Vec<String>, bool) {
     let mut lines = Vec::new();
-    let came = match (mode, kept) {
-        ("early", Some(kept)) => early(kept, boot, &mut asker, &mut lines),
-        ("attesting", Some(kept)) => attesting(kept, &mut asker, &mut lines),
-        ("late", Some(kept)) => late(kept, boot, &mut asker, &mut lines),
-        ("exporter", Some(directory)) => exporter(directory, &mut asker, &mut lines),
-        ("stranger", None) => stranger(&mut asker, &mut lines),
-        _ => Err(USAGE.to_owned()),
+    let came = match mode {
+        Mode::Early(kept) => early(kept, boot, &mut asker, &mut lines),
+        Mode::Attesting(kept) => attesting(kept, &mut asker, &mut lines),
+        Mode::Late(kept) => late(kept, boot, &mut asker, &mut lines),
+        // Its own lines, over fresh qualifying data and what the machine
+        // measured.
+        Mode::Attest(kept) => {
+            return attested(kept, asker, qualifying(), |path| std::fs::read(path));
+        }
+        Mode::Exporter(directory) => exporter(directory, &mut asker, &mut lines),
+        Mode::Stranger => stranger(&mut asker, &mut lines),
     };
     match came {
         Ok(()) => (lines, true),
@@ -394,7 +422,7 @@ mod tests {
     use atomos_signer::client;
     use atomos_signer::protocol::{Answer, CheckpointHead, Curve, KeyPublic, Pcrs, Request};
 
-    use super::{USAGE, asked, attested};
+    use super::{Mode, asked, attested};
 
     /// The boot of every case: as systemd says one.
     const BOOT: &str = "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a";
@@ -463,7 +491,7 @@ mod tests {
             Request::SignBootStart { .. } => Answer::Signed(signature()),
             _ => Answer::Refused("unasked".to_owned()),
         });
-        let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert!(came, "{lines:?}");
         assert_eq!(
             lines,
@@ -499,7 +527,7 @@ mod tests {
             },
             _ => Answer::Signed(another.clone()),
         });
-        let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert!(!came);
         assert_eq!(
             lines.last().map(String::as_str),
@@ -513,7 +541,7 @@ mod tests {
             (Answer::Signed(vec![1]), "failed: no key made: Signed([1])"),
         ] {
             let (asker, _) = signer(move |_| answer.clone());
-            let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+            let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
             assert!(!came);
             assert_eq!(lines, [said]);
         }
@@ -524,7 +552,7 @@ mod tests {
             },
             _ => Answer::Refused("the TPM refused".to_owned()),
         });
-        let (lines, _) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, _) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert_eq!(
             lines.last().map(String::as_str),
             Some("failed: not signed: Refused(\"the TPM refused\")")
@@ -541,7 +569,7 @@ mod tests {
             },
             _ => Answer::Signed(signature()),
         });
-        let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert!(!came, "{lines:?}");
         assert!(
             lines
@@ -555,14 +583,18 @@ mod tests {
             kept: KEPT.to_vec(),
             public: public(),
         });
-        let (lines, _) = asked("early", Some(directory.path()), Some(BOOT), asker);
+        let (lines, _) = asked(
+            &Mode::Early(directory.path().to_path_buf()),
+            Some(BOOT),
+            asker,
+        );
         assert!(lines[0].contains("not written"), "{lines:?}");
         // A kept key whose public area is cut short: no area to say.
         let (asker, _) = signer(move |_| Answer::Created {
             kept: vec![0, 9, 1],
             public: public(),
         });
-        let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert!(!came);
         assert_eq!(
             lines,
@@ -578,7 +610,7 @@ mod tests {
             },
             _ => Answer::Signed(vec![0x30]),
         });
-        let (lines, came) = asked("early", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Early(kept.clone()), Some(BOOT), asker);
         assert!(!came, "{lines:?}");
     }
 
@@ -593,7 +625,7 @@ mod tests {
             Request::CheckJournalAnchor { .. } => Answer::Checked(public()),
             _ => Answer::Refused("the TPM refused: a policy check failed".to_owned()),
         });
-        let (lines, came) = asked("late", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Late(kept.clone()), Some(BOOT), asker);
         assert!(came, "{lines:?}");
         assert_eq!(
             lines,
@@ -613,19 +645,18 @@ mod tests {
             Request::CheckJournalAnchor { .. } => Answer::Checked(public()),
             _ => Answer::Signed(vec![1]),
         });
-        let (lines, came) = asked("late", Some(&kept), Some(BOOT), asker);
+        let (lines, came) = asked(&Mode::Late(kept.clone()), Some(BOOT), asker);
         assert!(!came);
         assert_eq!(
             lines.last().map(String::as_str),
             Some("failed: answered after the moment: Signed([1])")
         );
         let (asker, _) = signer(|_| Answer::Refused("no".to_owned()));
-        let (lines, _) = asked("late", Some(&kept), Some(BOOT), asker);
+        let (lines, _) = asked(&Mode::Late(kept.clone()), Some(BOOT), asker);
         assert_eq!(lines, ["failed: not checked: Refused(\"no\")"]);
         let (asker, _) = signer(|_| Answer::Refused("no".to_owned()));
         let (lines, _) = asked(
-            "late",
-            Some(&directory.path().join("none")),
+            &Mode::Late(directory.path().join("none")),
             Some(BOOT),
             asker,
         );
@@ -636,11 +667,11 @@ mod tests {
     #[test]
     fn a_stranger_expects_to_be_refused_and_fails_where_it_is_answered() {
         let (asker, _) = signer(|_| Answer::Refused("not admitted".to_owned()));
-        let (lines, came) = asked("stranger", None, None, asker);
+        let (lines, came) = asked(&Mode::Stranger, None, asker);
         assert!(came);
         assert_eq!(lines, ["refused: not admitted"]);
         let (asker, _) = signer(|_| Answer::Checked(public()));
-        let (lines, came) = asked("stranger", None, None, asker);
+        let (lines, came) = asked(&Mode::Stranger, None, asker);
         assert!(!came);
         assert!(lines[0].starts_with("failed: answered a unit admitted to nothing"));
     }
@@ -659,35 +690,23 @@ mod tests {
                 "failed: \"not hex\" is no boot's identifier",
             ),
         ] {
-            assert_eq!(asked("early", Some(&kept), boot, never).0, [said]);
-            assert_eq!(asked("late", Some(&kept), boot, never).0, [said]);
+            assert_eq!(asked(&Mode::Early(kept.clone()), boot, never).0, [said]);
+            assert_eq!(asked(&Mode::Late(kept.clone()), boot, never).0, [said]);
         }
         // With dashes, as the kernel says it, the same boot.
         let (asker, requests) = signer(|_| Answer::Refused("no".to_owned()));
         asked(
-            "early",
-            Some(&kept),
+            &Mode::Early(kept.clone()),
             Some("5a5a5a5a-5a5a-5a5a-5a5a-5a5a5a5a5a5a"),
             asker,
         );
         assert_eq!(requests.borrow().len(), 1);
-        for (mode, kept) in [
-            ("early", None),
-            ("attesting", None),
-            ("exporter", None),
-            ("stranger", Some(kept.as_path())),
-            ("", None),
-        ] {
-            let (lines, came) = asked(mode, kept, Some(BOOT), never);
-            assert!(!came);
-            assert_eq!(lines, [format!("failed: {USAGE}")]);
-        }
         let unasked = |_: &Request| -> Result<Answer, client::Error> {
             Err(client::Error::Unasked(std::io::Error::from(
                 std::io::ErrorKind::NotFound,
             )))
         };
-        let (lines, came) = asked("stranger", None, None, unasked);
+        let (lines, came) = asked(&Mode::Stranger, None, unasked);
         assert!(!came);
         assert!(
             lines[0].starts_with("failed: the signer could not be asked"),
@@ -741,20 +760,24 @@ mod tests {
             kept: b"kept".to_vec(),
             area: vec![1, 2],
         });
-        let (lines, came) = asked("attesting", Some(&kept), None, asker);
+        let (lines, came) = asked(&Mode::Attesting(kept.clone()), None, asker);
         assert!(came, "{lines:?}");
         assert_eq!(lines, ["area 0102"]);
         assert_eq!(std::fs::read(&kept).expect("kept"), b"kept");
         assert_eq!(*requests.borrow(), [Request::CreateAttestation]);
         let (asker, _) = signer(|_| Answer::Refused("no".to_owned()));
-        let (lines, came) = asked("attesting", Some(&kept), None, asker);
+        let (lines, came) = asked(&Mode::Attesting(kept.clone()), None, asker);
         assert!(!came);
         assert_eq!(lines, ["failed: no attestation key made: Refused(\"no\")"]);
         let (asker, _) = signer(|_| Answer::Attesting {
             kept: b"kept".to_vec(),
             area: vec![1, 2],
         });
-        let (lines, came) = asked("attesting", Some(directory.path()), None, asker);
+        let (lines, came) = asked(
+            &Mode::Attesting(directory.path().to_path_buf()),
+            None,
+            asker,
+        );
         assert!(!came);
         assert!(lines[0].contains("not written"), "{lines:?}");
     }
@@ -888,7 +911,7 @@ mod tests {
             ),
             _ => Answer::Signed(vec![5]),
         });
-        let (lines, came) = asked("exporter", Some(directory.path()), None, asker);
+        let (lines, came) = asked(&Mode::Exporter(directory.path().to_path_buf()), None, asker);
         assert!(came, "{lines:?}");
         assert_eq!(
             lines,
@@ -926,14 +949,14 @@ mod tests {
         let directory = atomos_testkit::shallow::directory("testd").expect("a directory");
         exported(directory.path());
         let (asker, _) = signer(|_| Answer::Signed(vec![5]));
-        let (lines, came) = asked("exporter", Some(directory.path()), None, asker);
+        let (lines, came) = asked(&Mode::Exporter(directory.path().to_path_buf()), None, asker);
         assert!(!came);
         assert_eq!(
             lines,
             ["failed: answered with a key that can leave the TPM: Signed([5])"]
         );
         let (asker, _) = signer(|_| Answer::Refused("no".to_owned()));
-        let (lines, came) = asked("exporter", Some(directory.path()), None, asker);
+        let (lines, came) = asked(&Mode::Exporter(directory.path().to_path_buf()), None, asker);
         assert!(!came);
         assert_eq!(
             lines,
@@ -945,7 +968,7 @@ mod tests {
         for missing in ["exportable.public", "fixed.private"] {
             std::fs::remove_file(directory.path().join(missing)).expect("removed");
             let (asker, _) = signer(|_| Answer::Refused("no".to_owned()));
-            let (lines, came) = asked("exporter", Some(directory.path()), None, asker);
+            let (lines, came) = asked(&Mode::Exporter(directory.path().to_path_buf()), None, asker);
             assert!(!came);
             let said = format!(
                 "failed: {} not read: ",

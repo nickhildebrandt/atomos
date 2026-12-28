@@ -15,7 +15,8 @@
 //!   bus cannot start, once the tree reads the app's words;
 //! - the program itself answering `--version`, `--help` and a word it does
 //!   not know as every program of atomos answers them, before it opens a
-//!   display ([`unanswered`]).
+//!   display: `atomos_testkit::command_line::unanswered`, which every
+//!   program of atomos is held to.
 //!
 //! Each says what breaks a rule, one sentence each, so that a test asserts
 //! the list empty.
@@ -24,7 +25,6 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use atomos_arguments::{APP_SERVICE, APP_SERVICE_NAME, Asked, Environment, Program, read};
-use atomos_testkit::run::Run;
 
 /// The file a launcher hands for a field code of a file or a URL: one,
 /// whichever the code -- a list of one is a list.
@@ -121,16 +121,9 @@ fn start_line(line: &Program, exec: &str) -> Option<String> {
             Err(unfilled) => return Some(atomos_error::said(&unfilled)),
         }
     }
-    match read(line, &given, &Environment::default()) {
-        Ok(Asked::Run(_)) => None,
-        Ok(Asked::Help(_) | Asked::Version) => {
-            Some("it asks for the help or the version, and starts nothing".to_owned())
-        }
-        Err(refused) => Some(format!(
-            "the tree refuses it: {}",
-            String::from_utf8_lossy(&refused.refusal.text())
-        )),
-    }
+    atomos_testkit::command_line::started(line, &given)
+        .err()
+        .map(|unstarted| atomos_error::said(&unstarted))
 }
 
 /// A word of a start line that a launcher would not hand on as it stands.
@@ -177,73 +170,6 @@ fn filled(word: &str) -> Result<OsString, Unfilled> {
     Ok(OsString::from(out))
 }
 
-/// What breaks the rule in how `binary`, the program of `line`, answers its
-/// command line: `--version` its one line, `--help` the tree's help of its
-/// root, each on standard output and with 0, and a word it does not know
-/// refused on standard error in GNU's words with the tree's usage status --
-/// each before the program opens a display, which the test gives it none
-/// of. One sentence each; empty where nothing does.
-#[must_use]
-pub fn unanswered(binary: &Path, line: &Program) -> Vec<String> {
-    let name = line.root.name;
-    let called = binary.display().to_string();
-    let unknown = "--atomos-no-such-option";
-    let asked: [(&str, i32, String, String); 3] = [
-        (
-            "--version",
-            0,
-            format!("{name} {}\n", atomos_version::STATED),
-            String::new(),
-        ),
-        (
-            "--help",
-            0,
-            atomos_arguments::help(line, &[line.root]),
-            String::new(),
-        ),
-        (
-            unknown,
-            i32::from(line.usage),
-            String::new(),
-            format!(
-                "{called}: unrecognized option '{unknown}'\nTry '{called} --help' for more \
-                 information.\n"
-            ),
-        ),
-    ];
-    let mut found = Vec::new();
-    for (word, status, out, error) in asked {
-        let ran = Run::new(binary)
-            .args([word])
-            .env_remove("WAYLAND_DISPLAY")
-            .env_remove("DISPLAY")
-            .output();
-        let said = match ran {
-            Ok(said) => said,
-            Err(error) => {
-                found.push(format!(
-                    "{name} {word} did not end: {}",
-                    atomos_error::said(&error)
-                ));
-                continue;
-            }
-        };
-        let got = (
-            said.status.code(),
-            String::from_utf8_lossy(&said.stdout).into_owned(),
-            String::from_utf8_lossy(&said.stderr).into_owned(),
-        );
-        if got != (Some(status), out.clone(), error.clone()) {
-            found.push(format!(
-                "{name} {word} ended {:?} saying {:?} and {:?} on its two streams, and is to \
-                 end {status} saying {out:?} and {error:?}",
-                got.0, got.1, got.2
-            ));
-        }
-    }
-    found
-}
-
 /// What breaks the rule that the tree `line` takes the switch every app's
 /// unit starts the app with -- [`APP_SERVICE`], the word the unit's writer
 /// writes from the same declaration (decision 0239) --: read alone, it is
@@ -271,14 +197,12 @@ pub fn unserved(line: &Program) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use atomos_arguments::{
         APP_SERVICE, Argument, Arity, Command, FAILURE, Flag, Kind, Operand, Program, SUCCESS,
         USAGE,
     };
 
-    use super::{unanswered, unread, unserved};
+    use super::{unread, unserved};
 
     /// `--tab`.
     static TAB: Flag = Flag::long("tab", "open a tab");
@@ -412,18 +336,19 @@ mod tests {
             [
                 "a.desktop.in: Exec=atomos-other: it starts atomos-other, and the tree is \
                  atomos-opener's",
-                "a.desktop.in: Exec=atomos-opener --help: it asks for the help or the version, \
-                 and starts nothing",
-                "a.desktop.in: Exec=atomos-opener --tab=%%: the tree refuses it: option \
-                 '--tab' doesn't allow an argument",
+                "a.desktop.in: Exec=atomos-opener --help: atomos-opener [\"--help\"] asks for \
+                 the help or the version, and starts nothing",
+                "a.desktop.in: Exec=atomos-opener --tab=%%: atomos-opener [\"--tab=%\"] is \
+                 refused by its tree: option '--tab' doesn't allow an argument",
                 "a.desktop.in: Exec=atomos-opener \"%f\": its word \"%f\" is quoted, which no \
                  start line here is",
                 "a.desktop.in: Exec=atomos-opener %i: its word %i holds the field code %i, \
                  which the app is not started with",
                 "a.desktop.in: Exec=atomos-opener %: its word % holds the field code %, which \
                  the app is not started with",
-                "b.service: Exec=/usr/bin/atomos-opener --gapplication-service: the tree \
-                 refuses it: unrecognized option '--gapplication-service'",
+                "b.service: Exec=/usr/bin/atomos-opener --gapplication-service: atomos-opener \
+                 [\"--gapplication-service\"] is refused by its tree: unrecognized option \
+                 '--gapplication-service'",
             ]
         );
         let none =
@@ -431,33 +356,5 @@ mod tests {
         let said = unread(&LINE, none.path());
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(said[0].starts_with("the app's data "), "{said:?}");
-    }
-
-    /// Verifies: REQ-ARG-15. Technique: partition -- a program that
-    /// answers nothing as it should, and one that cannot be started.
-    /// Oracle: specification (the GNU Coding Standards, 4.8: `--version`
-    /// and `--help` on standard output with 0, a usage error on standard
-    /// error with the usage status). The kept case is the shell's today,
-    /// and every app's once the own application library reads its words
-    /// (05-uiapplication1).
-    #[test]
-    fn a_program_that_does_not_answer_as_its_tree_says_is_said_each_way() {
-        let said = unanswered(Path::new("/bin/true"), &LINE);
-        assert_eq!(said.len(), 3, "{said:?}");
-        for (place, word) in ["--version", "--help", "--atomos-no-such-option"]
-            .into_iter()
-            .enumerate()
-        {
-            assert!(
-                said[place].starts_with(&format!("atomos-opener {word} ended Some(0) saying")),
-                "{said:?}"
-            );
-        }
-        let gone = unanswered(Path::new("/nonexistent/atomos-opener"), &LINE);
-        assert_eq!(gone.len(), 3, "{gone:?}");
-        assert!(
-            gone.iter().all(|line| line.contains(" did not end: ")),
-            "{gone:?}"
-        );
     }
 }

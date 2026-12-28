@@ -28,29 +28,32 @@
 //! its port closed, as its `tls` is broken.
 
 use std::net::SocketAddrV4;
+use std::num::NonZeroU64;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
 
-/// The usage `horizon` says when it is called otherwise.
-const USAGE: &str = "horizon: <host> <port> <name> <roots> <seconds> [--at <instant>]";
-
-/// `horizon <host> <port> <name> <roots> <seconds> [--at <instant>]`:
-/// whether the certificate the server at the host serves for the name,
-/// trusted by the roots, lasts that many seconds from now -- or from the
-/// instant, in seconds since the Unix epoch, where one is given: the
-/// breaking run's, one second past the last at which it lasts. Where it
-/// does, its end is printed, in seconds since the Unix epoch; where it
-/// does not, why, on standard error.
+/// `horizon [--at=INSTANT] HOST PORT NAME ROOTS SECONDS`: whether the
+/// certificate the server at the host serves for the name, trusted by the
+/// roots, lasts that many seconds from now -- or from the instant, in
+/// seconds since the Unix epoch, where one is given: the breaking run's,
+/// one second past the last at which it lasts. Where it does, its end is
+/// printed, in seconds since the Unix epoch; where it does not, why, on
+/// standard error.
 #[expect(
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn verb(arguments: &[String]) -> ExitCode {
-    match asked(arguments) {
+pub(crate) fn verb(
+    server: (&str, u16),
+    trusted: (&str, &Path),
+    seconds: NonZeroU64,
+    at: Option<i64>,
+) -> ExitCode {
+    match asked(server, trusted, seconds, at) {
         Ok(ends) => {
             println!("{ends}");
             ExitCode::SUCCESS
@@ -64,26 +67,16 @@ pub(crate) fn verb(arguments: &[String]) -> ExitCode {
 
 /// [`verb`]'s answer: the certificate's end where it lasts, and why where
 /// it does not or could not be asked.
-pub(crate) fn asked(arguments: &[String]) -> Result<i64, String> {
-    let (host, port, name, roots, seconds, at) = match arguments {
-        [host, port, name, roots, seconds] => (host, port, name, roots, seconds, None),
-        [host, port, name, roots, seconds, flag, at] if flag == "--at" => {
-            (host, port, name, roots, seconds, Some(at))
-        }
-        _ => return Err(USAGE.to_owned()),
-    };
-    let port = port
-        .parse::<u16>()
-        .map_err(|_| format!("{port:?} is no port: {USAGE}"))?;
-    let valid_for = seconds
-        .parse::<i64>()
-        .ok()
-        .filter(|seconds| *seconds > 0)
-        .ok_or_else(|| format!("{seconds:?} is no number of seconds: {USAGE}"))?;
+pub(crate) fn asked(
+    (host, port): (&str, u16),
+    (name, roots): (&str, &Path),
+    seconds: NonZeroU64,
+    at: Option<i64>,
+) -> Result<i64, String> {
+    // Past `i64`'s seconds no certificate lasts: as long as a horizon gets.
+    let valid_for = i64::try_from(seconds.get()).unwrap_or(i64::MAX);
     let at = match at {
-        Some(at) => at
-            .parse::<i64>()
-            .map_err(|_| format!("{at:?} is no instant: {USAGE}"))?,
+        Some(at) => at,
         None => SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .ok()
@@ -91,7 +84,7 @@ pub(crate) fn asked(arguments: &[String]) -> Result<i64, String> {
             .ok_or("the clock is before 1970")?,
     };
     let address = address_of(host, port)?;
-    held(address, (name, Path::new(roots)), valid_for, at)
+    held(address, (name, roots), valid_for, at)
 }
 
 /// Whether the certificate the server at `address` serves for `name`,
@@ -163,7 +156,11 @@ fn spoken(seconds: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{asked, judged, lasts, spoken};
+    use std::num::NonZeroU64;
+    use std::path::Path;
+    use std::process::ExitCode;
+
+    use super::{asked, judged, lasts, spoken, verb};
 
     /// A day, in seconds.
     const DAY: i64 = 86_400;
@@ -217,60 +214,37 @@ mod tests {
         assert_eq!(spoken(-3_600), "-1h");
     }
 
-    /// Equivalence partition of the verb's words, the oracle its usage:
-    /// five words, a port, a number of seconds above nought, and after
-    /// them `--at` and an instant or nothing; a host with no
-    /// IPv4 address, and one that is no name, are said as such, before
-    /// anything is asked of it.
+    /// Verifies: M3.150. Technique: partition. Oracle: specification.
+    ///
+    /// Equivalence partition of the host: one with no IPv4 address, and
+    /// one that is no name, are said as such before anything is asked of
+    /// it, now or at an instant given. Oracle: specification (the verb
+    /// asks an IPv4 address alone, as every client of the machine asks).
     #[test]
-    fn the_verb_refuses_what_is_no_host_port_name_roots_and_seconds() {
-        let words = |words: &[&str]| -> Vec<String> {
-            words.iter().map(|word| (*word).to_owned()).collect()
-        };
-        assert!(
-            asked(&words(&["a", "443", "a", "/r"]))
-                .is_err_and(|why| why.starts_with("horizon: <host>"))
-        );
-        assert!(
-            asked(&words(&["a", "x", "a", "/r", "60"]))
-                .is_err_and(|why| why.starts_with("\"x\" is no port"))
-        );
-        for seconds in ["0", "-1", "x"] {
-            assert!(
-                asked(&words(&["a", "443", "a", "/r", seconds]))
-                    .is_err_and(|why| why.contains("is no number of seconds")),
-                "{seconds}"
-            );
-        }
+    fn the_verb_refuses_a_host_that_is_no_ipv4_address_or_name() {
+        let sixty = NonZeroU64::new(60).expect("not nought");
+        let roots = Path::new("/r");
         // An address of IPv6 alone: none a client of the machine's asks by.
         assert_eq!(
-            asked(&words(&["::1", "443", "a", "/r", "60"])),
+            asked(("::1", 443), ("a", roots), sixty, None),
+            Err("::1 has no IPv4 address".to_owned())
+        );
+        assert_eq!(
+            asked(("::1", 443), ("a", roots), sixty, Some(0)),
             Err("::1 has no IPv4 address".to_owned())
         );
         // A name no resolver can be asked, refused before any is: one
         // holding a NUL, which no C string carries.
         assert!(
-            asked(&words(&["a\0b", "443", "a", "/r", "60"]))
+            asked(("a\0b", 443), ("a", roots), sixty, None)
                 .is_err_and(|why| why.starts_with("a\0b: ")),
         );
-        // An instant: seconds since the epoch, after `--at` alone, read
-        // before the host is.
-        assert!(
-            asked(&words(&["::1", "443", "a", "/r", "60", "--at", "x"]))
-                .is_err_and(|why| why.starts_with("\"x\" is no instant")),
-        );
         assert_eq!(
-            asked(&words(&["::1", "443", "a", "/r", "60", "--at", "0"])),
-            Err("::1 has no IPv4 address".to_owned())
+            format!(
+                "{:?}",
+                verb(("::1", 443), ("a", roots), sixty, Some(i64::MAX))
+            ),
+            format!("{:?}", ExitCode::FAILURE)
         );
-        for words_given in [
-            &["a", "443", "a", "/r", "60", "--on", "0"][..],
-            &["a", "443", "a", "/r", "60", "--at"],
-        ] {
-            assert!(
-                asked(&words(words_given)).is_err_and(|why| why.starts_with("horizon: <host>")),
-                "{words_given:?}"
-            );
-        }
     }
 }
