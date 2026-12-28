@@ -1042,3 +1042,25 @@ seen before it is shipped.
 - **The founder's double fault** [above](#how-a-member-starts).
 - **etcd's encryption key** is k3s's own, on the member's encrypted pool,
   until M5.36.
+
+## Noted 2026-12-28: a restart for its voter down can take a second voter
+
+"No restart of atomos's takes a second voter" and the model's "at most one
+voter is ever away" (*Amended 2026-12-26* above) do not hold for every
+schedule. The model check of the turn with time and faults,
+`crates/atomos-etcd/tests/model.rs` (roadmap M0.139, amended 2026-12-28),
+found the rule that admits a server whose own etcd took no connection at
+every look of its wait taking a voter the cluster counts: nothing holds
+k3s stopped after the last look, so where it answers again before the
+machine is back, another server holding the turn sees that voter reached,
+is admitted, and stops while the first starts -- two of three voters
+away. `tests/turns.rs` follows the questions' orders without time and
+with every member's etcd answering, and so never meets the rule. The
+schedule is
+written out in `docs/specification/updates.md` ("Known violation"),
+against REQ-UPDATE-248 and REQ-UPDATE-249. Its mending, roadmap M5.274,
+is ruled (the coordinator, 2026-12-28): k3s held stopped from the
+admission's last look until the machine stops, for every restart that
+counts its own voter down. Until it lands the model passes over this one
+case, counts it, and holds that the unmended rule breaks one restart at a
+time.

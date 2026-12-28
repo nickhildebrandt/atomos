@@ -270,3 +270,33 @@ the levels of the modules that implement it are the README's.
 | REQ-UPDATE-245 | When a version on trial starts on a machine whose card has a link and whose network never answers (neither a DHCP server nor a router), the machine shall reach `boot-complete.target` and mark the version good with no unit failed, `NetworkManager-wait-online.service` never started where nothing the image starts wants `network-online.target`. | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); the coordinator's ruling of 2026-12-26 17:36 under D-20261226-1701; M9.98 | in force | reliability.availability | critical | test: fault-injection, scenario |
 | REQ-UPDATE-246 | The build shall refuse to finish an image in which a target the boot's assessment waits for -- `multi-user.target`, `graphical.target`, `boot-complete.target`, `default.target` -- waits for `network-online.target` through any chain of the units the image starts, of any writer, drop-ins read, as systemd orders them, but a unit whose wait a block of its own is recorded to carry. | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); the coordinator's ruling of 2026-12-26 17:36 under D-20261226-1701; M9.98 | in force | reliability.availability | critical | test: partition, state-transition |
 | REQ-UPDATE-247 | When the machine starts, the updater shall hold each network the machine is administered or updated on that it binds to a card to NetworkManager's word of it, before `boot-complete.target` and never after `network-online.target`, waited on by its signals within a bound of 20 s, its verdict by the state said when the bound ends: the check shall fail where the network's profile is not loaded, where its device failed for a reason of the configuration's (`NMDeviceStateReason` 4, 9, 12, 15, 50, 65, 66, 68), or where a wired card with its link is never brought up or is left alone; and shall not fail where the card has no link, where the network does not answer, or where NetworkManager knows no device of the network's interface -- the last said at the journal's critical priority. | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md), amended 2026-12-28; [0078](../decisions/0078-the-tpm-anchored-minimum-version.md); Q-383; the coordinator's ruling Q1 (a) of 2026-12-28 | in force | reliability.recoverability | critical | test: state-transition, decision-table, partition, fault-injection |
+| REQ-UPDATE-248 | Where a site's cluster has three voters or more and no server is paused for longer than what is left of the cluster's turn's lease, at no moment shall more than one of its voters be away by a restart of atomos's that no fault keeps away already. | [0148](../decisions/0148-k3s-the-cluster-of-a-site.md), amended 2026-12-26; M5.244, M0.139 | in force; not met until M5.274 | reliability.availability | critical | test: exhaustive, property, scenario, boundary, fault-injection |
+| REQ-UPDATE-249 | Where no two members of a site's cluster reach each other and no link between two of them is cut alone, each of its voters that a restart of atomos's keeps away shall have been admitted on a look that a fault on another member began after, or within the five seconds etcd's streams take to see it before. | [0148](../decisions/0148-k3s-the-cluster-of-a-site.md), amended 2026-12-26; M5.244, M0.139 | in force; not met until M5.274 | reliability.availability | critical | test: exhaustive, property, fault-injection |
+
+## Known violation
+
+The model check of the cluster's turn (roadmap M0.139, M5.244;
+`crates/atomos-etcd/tests/model.rs`, 2026-12-28) found REQ-UPDATE-248
+and REQ-UPDATE-249 broken by the rule of decision 0148, amended
+2026-12-26, that a server whose own etcd took no connection at every
+look of its admission's wait is admitted without the turn, its voter
+"down already, and a restart takes nothing more". The restart is decided on what was, and nothing holds the
+voter down until the machine stops: where k3s answers again before the
+machine is back, the restart takes a voter the cluster counts, which no
+turn and no look of the others' admitted. The first schedule the
+exhaustive exploration met, of one fault, written out as
+`returned_before_its_stop` there: server `a`'s k3s takes no connection
+from 6 s to 262 s; `a`'s admission, begun at 20 s, finds it so at every
+look and is admitted at its bound, at 260 s, for its voter down;
+server `b`'s, begun at 60 s, holds the turn and waits for `a`'s voter. k3s
+answers again at 262 s, before `a` has stopped: `b` sees `a` reached, is
+admitted at 264 s and stops at 270 s, while `a` starts -- two voters away,
+and the cluster of three without its quorum. The exploration found the same
+where `a`'s k3s answers again only after `a` stopped and before it is
+back, a voter of the others lost already: the restart keeps away for a
+whole start a voter that would have answered. Until roadmap M5.274 mends
+the rule, the model passes over a restart admitted for its voter down at
+the moments it takes a voter, and counts them: the case above is held to
+show that this pass, and no other, covers the schedule, and that the same
+schedule with the voter down until the machine is back is passed over at
+no moment.
