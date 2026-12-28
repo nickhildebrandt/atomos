@@ -421,6 +421,11 @@ mod tests {
         "BPF_OBJ_GET_INFO_BY_FD",
         "BPF_LINK_CREATE",
         "BPF_PROG_GET_FD_BY_ID",
+        // the crash handler's own account become (roadmap M4.208, the
+        // review of crashsecrets): the real, effective and saved group
+        // and user, every thread's, `setresgid(3)` and `setresuid(3)`.
+        "setresgid",
+        "setresuid",
     ];
 
     #[test]

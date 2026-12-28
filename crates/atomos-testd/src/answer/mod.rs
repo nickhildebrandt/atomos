@@ -31,7 +31,6 @@ mod ownership;
 mod password;
 mod running;
 pub(crate) mod suite;
-mod systemd_setting;
 
 /// What came of asking.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -245,7 +244,7 @@ pub(crate) fn about_in(claim: &Claim, accounts: &Database) -> Answer {
     {
         return answer;
     }
-    if let Some(answer) = systemd_setting::about(Path::new("/"), kind, &fields) {
+    if let Some(answer) = crate::crash::about(kind, &fields) {
         return answer;
     }
     if let Some(answer) = suite::about(&claim.id, kind, &fields) {

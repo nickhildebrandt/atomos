@@ -7,11 +7,10 @@
 //! anybody ([`segment`]), and what a desktop session's claims read of the
 //! machine's files: a desktop entry or a `mimeapps.list` ([`keyfile`]) and
 //! a page of the manual ([`manual`]); a kernel setting's name, as a
-//! claim, a breaker and the prober name one ([`setting`]); a
-//! configuration file of systemd's with its drop-ins, as systemd reads it
-//! ([`configuration`]); and what a cluster's etcd answers, its members and
-//! the other members its streams reach ([`etcd`]), which a claim that
-//! takes this server's voter asks first.
+//! claim, a breaker and the prober name one ([`setting`]); and what a
+//! cluster's etcd answers, its members and the other members its streams
+//! reach ([`etcd`]), which a claim that takes this server's voter asks
+//! first.
 //! The rest is the program's, `src/main.rs`, and no crate can link it. The
 //! checker's handshake, which offers what the policy refuses, is
 //! atomos-cryptography's `tls::audit`, behind the feature `audit` that this
@@ -19,7 +18,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod configuration;
 pub mod etcd;
 pub mod kexinit;
 pub mod keyfile;

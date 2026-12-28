@@ -556,6 +556,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "atomos-activation",
+ "atomos-archive",
  "atomos-bluetooth",
  "atomos-brake",
  "atomos-cache",
@@ -813,6 +814,7 @@ dependencies = [
  "atomos-brake",
  "atomos-catalogue",
  "atomos-config",
+ "atomos-crash-handler",
  "atomos-cryptography",
  "atomos-debian",
  "atomos-dns",
@@ -971,6 +973,25 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-crash-handler"
+version = "0.1.0"
+dependencies = [
+ "atomos-confinement",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "hex",
+ "libtest-mimic",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 

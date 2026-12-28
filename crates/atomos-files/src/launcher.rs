@@ -25,7 +25,9 @@
 //! its type's app as above. The URI is read strictly ([`path_of`]): a
 //! `file:` URI of no host and nothing to resolve, of a file beneath the
 //! home folder, and nothing else; what is refused, or could not be
-//! opened, the journal says.
+//! opened, the journal says -- never which file: a result's URI is a
+//! person's document's name, which no line of the journal holds
+//! (D-20261225-0413, roadmap M22.439).
 
 use std::path::{Path, PathBuf};
 
@@ -121,14 +123,18 @@ pub fn path_of(home: &Path, uri: &str) -> Result<PathBuf, Refusal> {
 /// service asks: a folder, or a link to one, in a window of Files, any
 /// other file in its type's app by D-Bus activation. A URI [`path_of`]
 /// refuses, a file gone, a file no app opens and an app that does not
-/// answer open nothing, and the journal says which.
+/// answer open nothing, and the journal says which of these it was --
+/// never which file, nor what an app answered in words of its own.
 pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
     let path = match path_of(home, uri) {
         Ok(path) => path,
         Err(refusal) => {
             journal::say(
                 Priority::Warning,
-                &format!("{uri:?} is not opened: {}", atomos_error::said(&refusal)),
+                &format!(
+                    "a result of the search is not opened: {}",
+                    atomos_error::said(&refusal)
+                ),
             );
             return;
         }
@@ -146,21 +152,82 @@ pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
             Some((_, bus_name)) => {
                 let uris = [uri.to_owned()];
                 if let Err(error) = activation::ask(&bus_name, Request::Open(&uris), None).await {
-                    journal::failed(
-                        Priority::Warning,
-                        &format!("{uri:?} could not be opened"),
-                        &error,
-                    );
+                    journal::say(Priority::Warning, &unanswered(&error));
                 }
             }
-            None => journal::say(
-                Priority::Warning,
-                &format!("{uri:?} is not opened: no app opens {content_type}"),
-            ),
+            None => journal::say(Priority::Warning, &unopened(&content_type)),
         },
         None => journal::say(
             Priority::Warning,
-            &format!("{uri:?} is not opened: the file is gone"),
+            "a result of the search is not opened: the file is gone",
         ),
+    }
+}
+
+/// What the journal says of a result of the search of the type
+/// `content_type` that no app opens: its type, never which result -- a
+/// result's identifier is its file's URI, a person's document's name
+/// (D-20261225-0413, roadmap M22.439).
+fn unopened(content_type: &str) -> String {
+    format!("a result of the search is not opened: no app opens the type {content_type}")
+}
+
+/// What the journal says of an app that did not open a result: the name
+/// of the D-Bus error it answered, or GIO's kind of error -- never its
+/// message, which the app writes and may give the file's name in
+/// (D-20261225-0413, roadmap M22.439).
+fn unanswered(error: &glib::Error) -> String {
+    let kind = gio::DBusError::remote_error(error)
+        .map(|name| name.as_str().to_owned())
+        .or_else(|| {
+            error
+                .kind::<gio::IOErrorEnum>()
+                .map(|kind| format!("GIO's {kind:?}"))
+        })
+        .unwrap_or_else(|| error.domain().as_str().as_str().to_owned());
+    format!("a result of the search could not be opened: {kind}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{unanswered, unopened};
+
+    /// Verifies: REQ-SEC-238. Technique: example, an app's refusal that
+    /// names the file, a bus that could not be reached, and an error of
+    /// another domain. Oracle:
+    /// specification (D-20261225-0413: the error's name or kind, never
+    /// its message).
+    #[test]
+    fn an_app_that_does_not_open_a_result_is_said_by_its_error_s_name_alone() {
+        let refused = gio::DBusError::new_for_dbus_error(
+            "org.freedesktop.DBus.Error.Failed",
+            "could not open /home/ada/Documents/Diagnosis.odt",
+        );
+        assert_eq!(
+            unanswered(&refused),
+            "a result of the search could not be opened: org.freedesktop.DBus.Error.Failed"
+        );
+        let closed = glib::Error::new(gio::IOErrorEnum::Closed, "/home/ada/Documents");
+        assert_eq!(
+            unanswered(&closed),
+            "a result of the search could not be opened: GIO's Closed"
+        );
+        // An error of neither, said by its domain's name alone.
+        let other = glib::Error::new(glib::FileError::Noent, "/home/ada/Documents/Diagnosis.odt");
+        assert_eq!(
+            unanswered(&other),
+            "a result of the search could not be opened: g-file-error-quark"
+        );
+    }
+
+    /// Verifies: REQ-SEC-238. Technique: example, a type no app opens.
+    /// Oracle: specification (D-20261225-0413: the type, never which
+    /// result).
+    #[test]
+    fn a_result_no_app_opens_is_said_by_its_type_alone() {
+        assert_eq!(
+            unopened("application/x-tex"),
+            "a result of the search is not opened: no app opens the type application/x-tex"
+        );
     }
 }

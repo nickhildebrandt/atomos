@@ -1568,10 +1568,15 @@ fn crate_with(entry: Option<&str>) -> tempfile::TempDir {
     directory
 }
 
+/// Verifies: REQ-SEC-239. Technique: partition, an entry that keeps every
+/// rule, `%%` among its options, and one that breaks each. Oracle:
+/// specification (the Desktop Entry Specification's keys and field codes).
 fn unreachable() {
     // Registered, activatable, its actions its own, opening the types it
-    // names: nothing is said. A key of another group, a comment and spaces
-    // around `=` are read as the specification reads them.
+    // names, its command line the program and its options -- `%%` a
+    // percent sign, no field code: nothing is said. A key of another
+    // group, a comment and spaces around `=` are read as the specification
+    // reads them.
     let application = program::application(&ACTIVATED, gtk::gio::ApplicationFlags::HANDLES_OPEN);
     let action = gtk::gio::SimpleAction::new("new-window", None);
     application.add_action(&action);
@@ -1587,6 +1592,7 @@ fn unreachable() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let kept = crate_with(Some(
         "[Desktop Entry]\n# DBusActivatable=false\nDBusActivatable = true\n\
+         Exec=atomos-testkit-activated --new-window --percent=%%U\n\
          Actions=new-window;\nMimeType=text/plain;\n\n\
          [Desktop Action new-window]\nDBusActivatable=false\nActions=other;\n",
     ));
@@ -1594,14 +1600,15 @@ fn unreachable() {
         activation::violations(&ACTIVATED, &application, kept.path()),
         Vec::<String>::new()
     );
-    // Not activatable, an action that is none of the app's, types it does
-    // not open: each said.
+    // Not activatable, documents on its command line, an action that is
+    // none of the app's, types it does not open: each said.
     let plain = program::application(&OTHER, gtk::gio::ApplicationFlags::empty());
     plain
         .register(gtk::gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let broken = crate_with(Some(
-        "[Desktop Entry]\nDBusActivatable=false\nActions=new-tab;\nMimeType=text/plain;\n",
+        "[Desktop Entry]\nDBusActivatable=false\nExec=atomos-testkit-activated %F --at=%u %n\n\
+         Actions=new-tab;\nMimeType=text/plain;\n",
     ));
     assert_eq!(
         activation::violations(&ACTIVATED, &plain, broken.path()),
@@ -1611,6 +1618,8 @@ fn unreachable() {
             "the application is at Some(\"/de/ts13/atomos/TestkitOther\") on the bus, and \
              is at /de/ts13/atomos/TestkitActivated",
             "its desktop entry does not say DBusActivatable=true: no launcher starts it",
+            "its desktop entry's Exec hands the app documents on its command line (%F \
+             --at=%u %n), which journald writes into every entry the app says: Open hands them",
             "its desktop entry's action new-tab is no action of the app's (app.new-tab), which \
              ActivateAction runs",
             "its desktop entry names types of files, and the application opens no files, which \

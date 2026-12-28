@@ -71,6 +71,20 @@ impl Signal {
     pub const USR1: Self = Self(libc::SIGUSR1);
     /// `SIGUSR2`: the second signal left to the program to give a meaning.
     pub const USR2: Self = Self(libc::SIGUSR2);
+    /// `SIGQUIT`: asked to end from the terminal, `Ctrl-\`, with a core.
+    pub const QUIT: Self = Self(libc::SIGQUIT);
+    /// `SIGILL`: an instruction the processor does not have.
+    pub const ILL: Self = Self(libc::SIGILL);
+    /// `SIGTRAP`: a trap of a debugger's, or one the program raised.
+    pub const TRAP: Self = Self(libc::SIGTRAP);
+    /// `SIGBUS`: memory that is not there, as a file mapped past its end.
+    pub const BUS: Self = Self(libc::SIGBUS);
+    /// `SIGFPE`: an arithmetic fault, as a division by zero.
+    pub const FPE: Self = Self(libc::SIGFPE);
+    /// `SIGSEGV`: memory read or written where the process may not.
+    pub const SEGV: Self = Self(libc::SIGSEGV);
+    /// `SIGXCPU`: the process's limit of processor time reached.
+    pub const XCPU: Self = Self(libc::SIGXCPU);
 
     /// The signal of a number the kernel said.
     #[must_use]
@@ -100,6 +114,14 @@ impl std::fmt::Display for Signal {
             Self::XFSZ => "SIGXFSZ",
             Self::USR1 => "SIGUSR1",
             Self::USR2 => "SIGUSR2",
+            Self::QUIT => "SIGQUIT",
+            Self::ILL => "SIGILL",
+            Self::TRAP => "SIGTRAP",
+            Self::ABRT => "SIGABRT",
+            Self::BUS => "SIGBUS",
+            Self::FPE => "SIGFPE",
+            Self::SEGV => "SIGSEGV",
+            Self::XCPU => "SIGXCPU",
             Self(number) => return write!(formatter, "signal {number}"),
         };
         formatter.write_str(name)
@@ -398,6 +420,14 @@ mod tests {
             Signal::SYS,
             Signal::XFSZ,
             Signal::USR1,
+            Signal::QUIT,
+            Signal::ILL,
+            Signal::TRAP,
+            Signal::ABRT,
+            Signal::BUS,
+            Signal::FPE,
+            Signal::SEGV,
+            Signal::XCPU,
             Signal::USR2,
             Signal::from_raw(libc::SIGWINCH),
         ]
@@ -414,6 +444,14 @@ mod tests {
                 "SIGSYS",
                 "SIGXFSZ",
                 "SIGUSR1",
+                "SIGQUIT",
+                "SIGILL",
+                "SIGTRAP",
+                "SIGABRT",
+                "SIGBUS",
+                "SIGFPE",
+                "SIGSEGV",
+                "SIGXCPU",
                 "SIGUSR2",
                 "signal 28"
             ]
@@ -434,6 +472,14 @@ mod tests {
             (Signal::SYS, kernel::SIGSYS),
             (Signal::XFSZ, kernel::SIGXFSZ),
             (Signal::USR2, kernel::SIGUSR2),
+            (Signal::QUIT, kernel::SIGQUIT),
+            (Signal::ILL, kernel::SIGILL),
+            (Signal::TRAP, kernel::SIGTRAP),
+            (Signal::ABRT, kernel::SIGABRT),
+            (Signal::BUS, kernel::SIGBUS),
+            (Signal::FPE, kernel::SIGFPE),
+            (Signal::SEGV, kernel::SIGSEGV),
+            (Signal::XCPU, kernel::SIGXCPU),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }

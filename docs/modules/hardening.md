@@ -3,13 +3,12 @@
 ## Summary
 
 The kernel settings every image gets, the one the role decides, and the kernel
-modules no atomos machine may load. Two files on every machine,
-`/etc/sysctl.d/90-atomos.conf` and systemd-coredump's
-`/etc/systemd/coredump.conf.d/atomos.conf`
-([a crash keeps no core](#a-crash-keeps-no-core-and-is-said)), and udisks's
+modules no atomos machine may load. One file on every machine,
+`/etc/sysctl.d/90-atomos.conf`, and udisks's
 `/etc/udisks2/mount_options.conf` where `packages` name `udisks2`
-([UDF, read-only](#udf-read-only)); one package, `systemd-coredump`; the
-links that switch off the generators of systemd's no machine runs
+([UDF, read-only](#udf-read-only)); atomos's crash handler and its own
+account ([a crash keeps no core](#a-crash-keeps-no-core-and-is-said-without-its-secrets));
+the links that switch off the generators of systemd's no machine runs
 ([below](#the-generators-atomos-switches-off)); and the kernel's command
 line, which the UKI carries ([below](#the-kernels-command-line)). There is no block
 for this in the configuration and there will not be one —
@@ -72,7 +71,10 @@ system's own answer belongs:
 | `net.ipv4.conf.default.log_martians` | `1` | And on an interface made later | yes |
 | `net.ipv4.icmp_echo_ignore_broadcasts`, `icmp_ignore_bogus_error_responses` | `1` | The kernel's own defaults, said so that they are checked | both |
 | `kernel.yama.ptrace_scope` | `2` | Only a process with the right to may trace another: a service that is taken over cannot read the next one's memory (CIS 1.5, KSPP) | yes |
-| `fs.suid_dumpable` | `0` | A program that crashes leaves no copy of its memory behind -- not a core file beside it, a file of its own with whatever secret it held (§12d) -- and of a program that changed its user, the kernel hands nothing to anybody; read after `systemd-coredump`'s own `50-coredump.conf`, which says `2` ([a crash keeps no core](#a-crash-keeps-no-core-and-is-said)) | yes |
+| `kernel.core_pattern` | `\|/usr/lib/atomos/atomos-crash-handler %P %I %s %u %F 641 641` | Every crash is handed through a pipe to atomos's crash handler, which says it in the journal without the program's memory, environment, arguments or files; never written to a file, whatever a process's limit for a core says ([a crash keeps no core](#a-crash-keeps-no-core-and-is-said-without-its-secrets)) | yes |
+| `kernel.core_pipe_limit` | `16` | The kernel holds each crashed process until the handler has read it and ended, sixteen at once: with the kernel's `0` the process could end, and its number go to another, while the handler still reads it | yes |
+| `fs.suid_dumpable` | `0` | Of a program that changed its user, the kernel hands nothing to anybody, not even the handler | yes |
+| `debug.exception-trace` | `0` | The kernel's own line of a crash by a fault (`segfault at ... Code: ...`) is not written: it shows bytes of the program's memory around the instruction and the name the program gave its thread, which may be a document's. The handler says the crash instead | yes |
 | `dev.tty.ldisc_autoload` | `0` | No line discipline loaded because an account asked for one (KSPP) | yes |
 | `kernel.kexec_load_disabled` | `1` | No other kernel started on top of this one (KSPP) | yes |
 | `kernel.panic` | `10` | A kernel that panics reboots ten seconds after, its message on the console; Debian's stays where it stopped, and a machine without a watchdog with it (Q-296) | yes |
@@ -298,72 +300,149 @@ every machine; where there is no card it matches nothing.
 A copy into a directory udev reads rules from is refused (`files`), as one
 into `sysctl.d` is: a rule after atomos's would grant the card again.
 
-### A crash keeps no core, and is said
+### A crash keeps no core, and is said without its secrets
 
 A program that crashes leaves no copy of its memory anywhere (§12d): a core
 file is a file of its own, with whatever secret the program held -- a key, a
 passphrase, a person's document. And the crash is said, in the journal, so
-that a fault is seen rather than lost.
+that a fault is seen rather than lost -- without what the program held:
+no secret, no document's content or name, in a log, at debug level either
+(D-20261225-0413).
 
-Both by systemd's own interface. The module installs `systemd-coredump`,
-whose package points the kernel at it (`kernel.core_pattern`, its
-`50-coredump.conf`): every crash is handed to systemd's handler through a
-pipe, never written to a file, whatever a process's limit for a core says.
-The module tells the handler, in `/etc/systemd/coredump.conf.d/atomos.conf`,
-to keep no copy of the memory -- `Storage=none` -- and to read nothing of it
-either -- `ProcessSizeMax=0` -- which `coredump.conf(5)` says leaves the crash
-said in the journal: the program, its process, its user and its signal.
-What else that entry carries is not yet proven: the handler gathers the
-process's metadata, and whether its environment or its command line --
-which may hold a secret -- reach the journal is measured on a real machine
-and closed by the block crashsecrets; until then this page promises no
-more than that no core is kept. `fs.suid_dumpable` stays `0` in the module's own settings, read after
-the package's `2`, so that a program that changed its user is handed to
-nobody at all. The handler's own directory, `/var/lib/systemd/coredump`,
-is kept nowhere (decision 0094's `state::REBUILT`): nothing is ever written
-there.
+**What systemd's handler says.** Debian's `systemd-coredump` 257, told to
+keep nothing (`Storage=none`) and to read nothing of the memory
+(`ProcessSizeMax=0`), still writes every crashed process's environment
+(`COREDUMP_ENVIRON`), its command line (`COREDUMP_CMDLINE`), the names of
+its open files (`COREDUMP_OPEN_FDS`), its working directory
+(`COREDUMP_CWD`), its `status`, `maps`, `limits`, `mountinfo` and `auxv`
+into the journal: it gathers them from `/proc` as root before it looks at
+its configuration, and no setting of its own leaves them out
+(`coredump.c`'s `gather_pid_metadata_from_procfs`, 257.13; none of
+`coredump.conf(5)`'s keys reaches it, and none to systemd 264 adds one).
+Measured on a running machine: a unit with a token in its environment, a
+document's name in its argument and that document open, crashed by
+`SIGSEGV`, had all four in its entry
+([measurement 0410](../measurements/0410-what-a-crash-says-in-the-journal.md)).
+A filter that deletes afterwards is no answer -- the entry is written
+first -- and a patch to systemd is not atomos's to carry.
 
-The pipe to `/bin/false` this replaces kept nothing too, but said nothing
-beyond what the kernel says of some signals (makeshift B3-30, decision
-D-20261223-0720-2). What it shared with this one stays: the kernel starts
-the program after the `|` as a helper of its own, as root, for every crash
-(`core(5)`) -- `/bin/false` then, `systemd-coredump` now, which hands the
-crash over its socket to `systemd-coredump@.service` and ends. The helper
-goes only where the kernel hands a crash to a socket itself (`@` in
-`core_pattern`, Linux 6.16) and systemd's handler listens there: Debian
-13's 6.12 does not; atomos's own kernel line (roadmap M24.13, 7.3) does,
-and the systemd atomos builds (M24.19) writes the socket's form into its
-`50-coredump.conf`. Until then the helper is the one root program a crash
-starts, and the service it hands the crash to is held to a ceiling (below).
+**atomos's handler.** The kernel hands every crash through a pipe to
+`atomos-crash-handler`, a program of atomos's own
+([`crates/atomos-crash-handler`](../../crates/atomos-crash-handler/src/lib.rs)),
+started by the kernel as root with the crash's process, thread, signal,
+user and a pidfd of the process (`%P %I %s %u %F`, `core(5)`), and its own
+account's user and group as two words the build wrote (`641 641`). It reads
+only what names the crash: the crashed thread's `stat` -- that it is
+dumping its core, and its instruction pointer --, the program's file
+through `exe`, the one line of `maps` that holds the instruction and,
+where that line maps a file's instructions, that file through
+`map_files`, and the process's `cgroup`. It reads none of the core the
+kernel writes to it, nor `environ`, `cmdline`, `fd`, `cwd` or `comm`. As
+root it parses only what the kernel itself writes: its own pidfd's
+`fdinfo`, the thread's `stat` -- read from its last bracket on, past the
+name the program gave the thread -- and of each line of `maps` its range
+and its permissions, all that `map_files` needs to open the file the
+instruction is in. The bytes the crashed process's user may shape -- the
+`exe` link's path, the crash site's line of `maps` with its path, and
+`cgroup`, whose groups below a person's own manager she names -- it keeps
+unread. It opens the program's file and the crash site's file by the
+process's own links, each told first by a descriptor that opens nothing
+(`O_PATH`): a regular file on a file system of the machine's own alone --
+never a device, a pipe, or a file NFS, FUSE, SMB, 9P, Ceph or AFS serves,
+told by `fstatfs(2)`. It checks the pidfd is the crash's process and that
+the process has not ended after the last read; then it leaves root's user
+-- no supplementary group, its user and group real, effective and saved,
+which takes every capability with them -- for an account of its own,
+`atomos-crash`, which this module makes on every image and which nothing
+else runs as -- its user and group the last two words of the pattern,
+written by the build: the number the account's name leads to, which the
+account module gives it (decision 0295's way) and this module holds its
+own group to, or refuses the image. The handler asks no service for them,
+so a crash before any service answers, early in the boot or late in a
+shutdown, is read whole
+([decision 0317](../decisions/0317-programs-ask-systemd-s-user-database.md)
+as amended 2026-12-27); a pattern that names root's user or group has it
+parse nothing, and say why. Then it hands what it kept and the two open
+files to its reading helper -- its own program, started through
+atomos-confinement's launcher, which confines itself in all five layers of
+[decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md)
+(its limits, no capability, `no_new_privs` and no dump, a Landlock domain
+with no place, its list of system calls) before it reads a byte, looks up
+nothing by a path, and parses the paths, the control group and the
+program's and the module's ELF headers. A helper that fails, is refused
+its confinement or answers what does not read costs the crash its details
+alone: it is said by the kernel's words, and why the rest is missing. A
+crash of the helper starts no other handler: confined, it may not be
+dumped, which the kernel hands to no handler; and a crash of the handler's
+own account is read no further. The whole reading, the helper's answer
+among it, runs under a deadline of ten seconds, past which the crash is
+said by the kernel's words alone, and why: the kernel holds the crashed
+process, and one of the sixteen handlers that may run at once, until the
+handler ends, and a call that never answers would hold both. The account
+change is by hand until atomos-confinement has an account layer of its
+own (`become_account`, 04-selfconfinement). It
+writes nothing but one journal entry (`PROCESS_CRASHED`) -- or, where
+journald does not take it at once (its queue full, or stopped), the same
+line in the kernel's log, which journald reads once it runs again, so
+that the crashed process the kernel holds for the handler is not held for
+ever:
+the process and its user, the signal, its unit or the person's unit, the
+program's file name and build identifier, the file the instruction is in,
+its build identifier and the instruction's address in it, and atomos's
+version. That is what a developer needs to find a crash -- the build
+identifier finds the exact binary and its debug information, the address
+the function and line. A file is named only where it maps instructions
+that may run and reads as a program's or a library's: an instruction in a
+document mapped to be read, or in memory the kernel names like a file
+(`/memfd:`, `/SYSV`, `/dev/`), is said by its address alone. A backtrace
+beyond that frame is not said: it would need the stack, which is the
+program's memory.
 
-The other way the owner left open -- no handler, the kernel's own `core`
-and a limit of nought for every process (`DefaultLimitCORE=0`) -- keeps
-nothing only while every process keeps its limit, a root process may raise
-it, and the kernel says nothing of a crash by `SIGABRT` or `SIGQUIT`: the
-journal's line would be missing for exactly the crashes a program raises
-itself.
+**What remains, and is not the handler's.** Two kinds of line still say
+something a program was given. The kernel's own lines of a crash it could
+not hand over name the process by the name it gave its thread (`comm`,
+fifteen bytes at most, which a program may set to a document's name):
+`coredump: <pid>(<comm>): over core_pipe_limit, skipping core dump` once
+sixteen crashes wait at once, and `|<handler> pipe failed` for a handler
+that could not be started (Linux 6.12, `fs/coredump.c` by
+`coredump_report_failure`) -- rare, and outside atomos's reach without a
+patch to the kernel. And every entry a program says itself while it runs
+carries journald's own stamp of its command line (`_CMDLINE`,
+`systemd.journal-fields(7)`), which holds a document's name where the
+program was given one to open: journald adds it to every entry of every
+process, crash or not, and no setting of `journald.conf(5)` leaves it out.
+The desktop test below saw it once, with the Text Editor started by its
+path and a document's name as its argument: the name was in its own
+entries' `_CMDLINE`, none in the crash's. That is a matter of how a
+person's programs are handed documents, not of crashes, and is roadmap
+M22.439's ([measurement
+0416](../measurements/0416-a-document-s-name-and-the-command-line.md)): every
+launcher hands an app of atomos its documents over the session's bus, by
+`org.freedesktop.Application.Open`, and no app's desktop entry takes them
+on its command line, so the crash test hands the Text Editor its document
+that way and finds the mark in no entry at all, the editor's own among
+them. What stays -- a foreign program such as Chromium, which GIO starts
+with the document's path as its argument, and a name a person types on a
+command line -- is said in that measurement.
 
-`hardening:core_dumps` holds the kernel to the pattern Debian's systemd 257
-writes into `50-coredump.conf`, a copy of that file's line
-([`CRASH_HANDLER`](../../crates/atomos-config/src/expectations/hardening/mod.rs)).
-When the systemd atomos builds replaces Debian's (M24.19), its recipe builds
-`systemd-coredump` -- without it the crash would go to the kernel's own
-`core` and the other way above would have to be taken -- and the line
-follows that build's own `50-coredump.conf`: a copy that differs fails the
-claim on the first machine booted.
+The other ways the owner left open: no handler at all -- an empty
+`core_pattern`, which the kernel takes as a file it cannot open -- keeps
+nothing and says nothing, so a crash by `SIGABRT` or `SIGQUIT`, which the
+kernel's own line never mentions, would go unseen; the kernel's own `core`
+with a limit of nought for every process keeps nothing only while no root
+process raises its limit. Each loses what a developer needs, so the
+handler is atomos's own.
 
-**The handler's ceiling.** `systemd-coredump@.service` is a package's unit
-that runs as root with every capability it inherits (the program behaviour
-catalogue: `root-unbounded`), for the seconds one crash takes. The module
-lays the baseline over it in `90-atomos-hardening.conf`, as over every
-packaged daemon (Q-091): local sockets alone -- the journal's and the one
-the helper hands it the crash over --, no device, and of root's power only
-what dropping to the crashed program's user takes (`CAP_SETUID`,
-`CAP_SETGID`, and `CAP_SETPCAP` to empty its own bounding set as it drops),
-its research row in `RESEARCHED`
-(`systemd-coredump@*.service`). Measured by a real crash: the QEMU test
-below crashes a program of root's and one of an account's, and each is
-said once in the journal under the ceiling.
+The kernel's own line of a fault is switched off (`debug.exception-trace`):
+it showed the bytes around the instruction and the thread's name. What it
+said beyond the handler -- the address the fault was at -- is lost with
+it; the handler's instruction address finds the place.
+
+Measured by a real crash: the QEMU test below crashes a marked program of
+root's, one of an account's, and, on the desktop, a person's program
+handed a marked document by `Open`, and each is said once, by its
+program, unit and signal, with its mark in no entry since the crash, the
+program's own among them (above).
 
 ### The generators atomos switches off
 
@@ -638,42 +717,13 @@ Not taken, each with its reason:
 - **`vdso32=0`**: against a 32-bit vDSO at a fixed address, which only
   `COMPAT_VDSO` makes, and Debian's kernel is built without it.
 
-### The crash handler
-
-**Checked for `systemd-coredump@*.service`:** 2026-12-25
-
-What was read: Debian 13's package `systemd-coredump` 257.13-1~deb13u1 --
-its `systemd-coredump@.service`, `systemd-coredump.socket`,
-`/usr/lib/sysctl.d/50-coredump.conf` and `/etc/systemd/coredump.conf` -- and
-systemd's `coredump.conf(5)`.
-
-What was decided: the unit as shipped already runs without a network, a
-device, a home it may write or a system it may change, its system calls
-filtered and its families `AF_UNIX` alone; what it keeps is all of root's
-power. The handler writes nothing (`Storage=none`, `ProcessSizeMax=0`) and
-does, of root's power, one thing: it drops to the crashed program's user
-before it reads what the kernel hands it. Its ceiling is
-`CAP_SETUID CAP_SETGID CAP_SETPCAP` and the families `AF_UNIX`. The first
-crash measured under `CAP_SETUID CAP_SETGID` alone said nothing:
-systemd's `drop_privileges` empties the bounding set first, which takes
-`CAP_SETPCAP`, and the handler logged "Failed to drop capabilities:
-Operation not permitted" and ended. Under the ceiling as it stands a real
-crash on a running machine, of root's program and of an account's, is said
-once in the journal (`crashed::a_program_that_crashes_leaves_no_copy_of_its_memory_and_is_said_once_in_the_journal`).
-The ceiling keeps a copy from being made even where the configuration asks
-for one: told `Storage=external`, the handler said "Failed to determine
-coredump file name: No such file or directory" and kept nothing, as the
-baseline's `ProcSubset=pid` hides the boot's identifier under `/proc/sys`
-it names a copy by; with `ProcSubset=all` laid over it the copy was kept,
-which is how the test's breaker shows its look finds one.
-
 ## Tests
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `panic/reboots`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | The setting under `/proc/sys` on the running machine, read by the test daemon (`kernel-setting`) | The kernel is running with the value, not only a file asking for it -- the whole value, word by word, never a part of it. One claim per key marked claimed above. Broken as the kind is, by another value written there; the two that latch are unbreakable, and say so |
-| `hardening:core_dumps` | L3 | `kernel.core_pattern` is `systemd-coredump`'s pipe, as its package's `50-coredump.conf` writes it | Every crash is handed to systemd's handler, never written to a file ([a crash keeps no core](#a-crash-keeps-no-core-and-is-said)) |
-| `hardening:core_dumps/kept`, `core_dumps/read` | L2 | `systemd-coredump`'s configuration and its drop-ins, as the test daemon reads them in systemd's order (`systemd-setting`), say `Storage=none` and `ProcessSizeMax=0` last | The handler keeps no copy of a crash's memory and reads none of it; what its journal entry carries beside the line is crashsecrets' to prove. Each broken by a drop-in under `/run`, read after the module's, that says another value |
+| `hardening:core_dumps`, `core_dumps/pipe_limit`, `core_dumps/kernel_line` | L3 | `kernel.core_pattern`, `kernel.core_pipe_limit` and `debug.exception-trace` under `/proc/sys` (`kernel-setting`) | Every crash is handed to atomos's handler, never written to a file, its process held for it, and the kernel's own line of a fault unsaid ([a crash keeps no core](#a-crash-keeps-no-core-and-is-said-without-its-secrets)) |
+| `hardening:core_dumps/said` | L2 | The test daemon crashes a probe of its own by `SIGABRT`, marked in its environment, its argument, the name of the file it holds open and its working directory (`crash-said`) | The crash is said once, by its program, its signal, its build identifier, the daemon's unit and the crash site -- a module, its build identifier, an address --, sent by the handler as its own account rather than root, and the mark is in no field of any entry since. Broken by the kernel's pattern pointed at the daemon's stand-in for systemd-coredump, which says the environment, the command line, the open files and the working directory, as systemd 257 does; and given back |
 | `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `net.ipv4.conf.*.<direction>_redirects` under `/proc/sys`, every interface's (`kernel-setting`), is `0`; a name that matches no interface fails | No interface accepts, sends or trusts a redirect -- `lo` and the card included, which `all` alone left at `1`. Broken on the last interface the name matches |
 | `hardening:ip_forward` | L3 | `net.ipv4.ip_forward` under `/proc/sys` (`kernel-setting`) is `1` with a provider network and `0` without | Forwarding follows the role -- the negative half is the one that catches a router nobody asked for |
 | `hardening:modules/signed_only` | L2 | `/sys/module/module/parameters/sig_enforce` says `Y` | The kernel enforces module signatures |

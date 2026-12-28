@@ -23,7 +23,6 @@ from ([the command line](../cli.md)).
 | `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
 | `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
 | `ca-certificates`, `publicsuffix` | The authorities a time server's certificate is checked against, for NTS, and the list an operator is told by, for the time service that keeps the clock TLS, DNSSEC and the journal's times stand on | [`time`](../modules/time.md) |
-| `systemd-coredump` | systemd's handler of a program that crashes, which says the crash in the journal and keeps no copy of its memory | [`hardening`](../modules/hardening.md#a-crash-keeps-no-core-and-is-said) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
 | `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
 | `smartmontools` | `smartd`, which watches every disk that answers SMART, on real hardware | [`health`](../modules/health.md) |
@@ -37,9 +36,8 @@ from ([the command line](../cli.md)).
 ### Accounts
 
 The root's — `root` and those `base-passwd` fixes — and the ones a
-package's script makes for itself, by name: `messagebus` (D-Bus) and
-`systemd-coredump` (the crash handler's) on every image, and with the block
-that installs
+package's script makes for itself, by name: `messagebus` (D-Bus) on every
+image, and with the block that installs
 their package `sshd`,
 `unbound`, `_kea`, the groups `netdev` and `pipewire`. atomos writes
 their ids from Debian's own lists, never from the build machine
@@ -60,6 +58,7 @@ made through the one account module and named in the build's decisions
 | `atomos-ingress` | [`ingress`](../modules/ingress.md) | a machine with an interface to attach the XDP program to, for its pins |
 | `atomos-node` | [`telemetry`](../modules/telemetry.md) | a machine that ships its journal, for its cursor |
 | `atomos-time`, `atomos-time-steer`, `atomos-time-serve` | [`time`](../modules/time.md) | every machine, the time service's synchronising process and its steerer -- the steerer's numbered by its name, which no other account is given, as the journal's retention takes its records by it (decision 0295); a machine that serves time, its server |
+| `atomos-crash` | [`hardening`](../modules/hardening.md) | every machine, for the crash handler, which gives root up for it before it parses anything a crashed program's user wrote (roadmap M4.208) -- numbered by its name, 641, user and group, which the kernel's pattern names it by, so that the handler asks no service (decision 0317 as amended 2026-12-27) |
 | `atomos-wpa-supplicant` | [`drivers`](../modules/drivers.md) | a machine with a wireless card, for `wpa_supplicant` |
 | `atomos-bluetoothd` | [`drivers`](../modules/drivers.md) | a machine with a Bluetooth controller, for BlueZ's `bluetoothd` (roadmap M22.104) |
 | `atomos-realtime` | [`desktop`](../modules/desktop.md) | a machine with the desktop, for the grant of realtime scheduling (decision 0253) |
@@ -77,7 +76,6 @@ that exists only while it runs and is found by name meanwhile (Q-232).
 | File | What it says | Argued in |
 | --- | --- | --- |
 | `/etc/sysctl.d/90-atomos.conf` | The kernel's hardening: about thirty settings, IPv6 off, strict reverse-path filtering among them | [`hardening`](../modules/hardening.md) |
-| `/etc/systemd/coredump.conf.d/atomos.conf` | No copy of a crash's memory kept: `Storage=none`, `ProcessSizeMax=0` | [`hardening`](../modules/hardening.md#a-crash-keeps-no-core-and-is-said) |
 | `/etc/udev/rules.d/72-atomos-graphics-device.rules` | No person is granted a graphics card's primary node: Debian's `uaccess` tag taken off every `/dev/dri/card*`, so that a card is opened by logind for a session's compositor alone; render nodes keep theirs | [`hardening`](../modules/hardening.md#no-person-holds-a-graphics-card), [decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md) |
 | `/usr/lib/systemd/system-preset/00-atomos.preset` | The units the image starts, each under the module that runs it, and `disable *` last: what may start, said where systemd reads it (Q-398) | [`systemd-unit`](../modules/systemd-unit.md), [`apt`](../modules/apt.md#a-plain-package-brings-programs) |
 | `/etc/systemd/system-generators/systemd-debug-generator` and `systemd-fstab-generator`, links to `/dev/null` | systemd's generators that write the units, drop-ins and mounts the `systemd.extra-unit.*`, `systemd.unit-dropin.*` and `fstab.extra` credentials carry, which the firmware's SMBIOS table or a hypervisor hands the machine, masked | [`hardening`](../modules/hardening.md#what-the-machine-takes-from-outside-its-image) |
@@ -158,6 +156,10 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the time service, whose units keep the clock on every machine and serve
   it where the machine runs a network, and whose `wait` is how a unit that judges by the clock waits
   for it to be set ([decision 0207](../decisions/0207-the-time-service.md)).
+- **`atomos-crash-handler`**, as `/usr/lib/atomos/atomos-crash-handler`,
+  on every machine: the kernel's helper every crash is handed to, which says
+  it in the journal without the program's memory, environment, arguments or
+  files ([a crash keeps no core](../modules/hardening.md#a-crash-keeps-no-core-and-is-said-without-its-secrets)).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).

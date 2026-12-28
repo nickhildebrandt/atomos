@@ -25,11 +25,16 @@ const SERVICE: &str = "_SYSTEMD_USER_UNIT=atomos-search.service";
 const SEARCHED: &str = "busctl --user call de.ts13.atomos.Search /de/ts13/atomos/Search \
                         org.gnome.Shell.SearchProvider2 GetInitialResultSet as 1";
 
+/// The provider's interface at the service, for `busctl` after its
+/// options, a method and its arguments after it: as the shell calls it.
+pub(crate) const PROVIDER: &str = "call de.ts13.atomos.Search /de/ts13/atomos/Search \
+                                   org.gnome.Shell.SearchProvider2";
+
 /// The service's own call that answers once its index has taken in every
 /// change of the home made before it (`atomos_search::interface::CATCH_UP`),
 /// for `busctl` after its options.
-const CAUGHT_UP: &str = "call de.ts13.atomos.Search /de/ts13/atomos/Search \
-                         de.ts13.atomos.Search.Index1 CatchUp";
+pub(crate) const CAUGHT_UP: &str = "call de.ts13.atomos.Search /de/ts13/atomos/Search \
+                                    de.ts13.atomos.Search.Index1 CatchUp";
 
 /// What the feed's service answers a home that is no home dataset atomos
 /// made, by the image's layout: a directory of a file system that holds

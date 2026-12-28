@@ -134,10 +134,14 @@ build:
         value: "false"
         verified_in: ["meson_options.txt:169-170"]
         reason: {decision: D-20261223-0713}
+      # systemd-coredump writes a crashed process's environment, command
+      # line, open files and folder into the journal, whatever its
+      # configuration says (measurement 0410), and no log may hold a secret
+      # (D-20261225-0413): atomos's own handler takes every crash (M4.208).
       - set: coredump
         value: "false"
         verified_in: ["meson_options.txt:173-174"]
-        reason: {decision: D-20261223-0713}
+        reason: {measurement: 410}
       - set: environment-d
         value: "false"
         verified_in: ["meson_options.txt:181-182"]

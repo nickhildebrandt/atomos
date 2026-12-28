@@ -46,6 +46,7 @@ assets = [
     ["target/release/atomos-dyndns", "usr/lib/atomos/", "644"],
     ["target/release/atomos-init", "usr/lib/atomos/", "644"],
     ["target/release/atomos-hotplug", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-crash-handler", "usr/lib/atomos/", "644"],
     ["target/release/atomos-keyring", "usr/lib/atomos/", "644"],
     ["target/release/atomos-node", "usr/lib/atomos/", "644"],
     ["target/release/atomos-ingress", "usr/lib/atomos/", "644"],
@@ -279,6 +280,9 @@ serde_json = { workspace = true }
 # The object path an app's name makes, which the QEMU desktop test asks
 # Files at as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# The parcel the QEMU desktop test hands the Archive Manager, a tar
+# archive written by atomos's own writer (roadmap M22.439).
+atomos-archive = { workspace = true }
 # The client a machine's Bluetooth is driven by in its acceptance test, over
 # the machine's own system bus (decision 0226).
 atomos-bluetooth = { workspace = true }
@@ -300,7 +304,8 @@ atomos-frametrace = { workspace = true }
 # GPU, in the desktop's memory budgets (measurement 0186).
 atomos-hardware-harness = { workspace = true }
 # The catalogue's identifier of the keyring's start entry, which the long
-# run asks of the router's journal (REQ-VAULT-147).
+# run asks of the router's journal (REQ-VAULT-147), and of a crash atomos's
+# handler said, which the crash tests ask of a machine's (M4.208).
 atomos-journal = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).

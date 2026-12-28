@@ -64,7 +64,8 @@ pub use table::*;
 /// Who starts a program, which decides where it lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Role {
-    /// Started by a unit, by D-Bus activation or by systemd as a generator:
+    /// Started by a unit, by D-Bus activation, by systemd as a generator or
+    /// by the kernel as its helper (`kernel.core_pattern`):
     /// `/usr/lib/atomos`, with the command line that lays it
     /// (decision 0069).
     Service,
@@ -407,11 +408,11 @@ pub fn beside() -> Vec<&'static Program> {
 /// The programs of atomos's own every image carries, whatever its
 /// configuration: the init, which the engine lays into every initramfs,
 /// the time service, whose module runs on every machine (decision 0207),
-/// and the hotplug guard, which the hardening module every machine has
-/// lays.
+/// and the hotplug guard and the crash handler, which the hardening module
+/// every machine has lays.
 #[must_use]
-pub fn every_image() -> [&'static Program; 3] {
-    [&INIT, &TIME, &HOTPLUG]
+pub fn every_image() -> [&'static Program; 4] {
+    [&INIT, &TIME, &HOTPLUG, &CRASH_HANDLER]
 }
 
 #[cfg(test)]

@@ -223,3 +223,18 @@ in the crate by the camerafeatures lane from those references, not from
 Files's code or any GNOME source; its test installs entries and a
 `mimeapps.list` under `XDG_DATA_HOME` as the crate's other test of
 installed entries does.
+
+## Amendment (2026-12-26, block documentnames): no document on the command line
+
+Point 3 holds one more thing: the entry's `Exec` names the program and
+its options and none of the field codes a launcher replaces by files or
+URLs -- `%f`, `%F`, `%u`, `%U`, and the deprecated `%d`, `%D`, `%n`,
+`%N`, which some launchers still fill (the Desktop Entry Specification,
+"The Exec key"); `%%`, a percent sign, is none. journald writes a
+process's command line into every entry the process says (`_CMDLINE`),
+and no setting of `journald.conf(5)` leaves it out, so an entry that took
+documents there would let a launcher that spawns it put a person's
+document's name into the journal, against D-20261225-0413; `Open` hands
+them instead (point 2). Files's and the Text Editor's `%U` and the
+Archive Manager's `%F` are gone. Requirement REQ-SEC-239, roadmap
+M22.439, [measurement 0416](../measurements/0416-a-document-s-name-and-the-command-line.md).

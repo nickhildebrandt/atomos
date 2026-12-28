@@ -1,7 +1,6 @@
 apt	Lay the root filesystem: Debian's essential and required packages
 bus	Install the system bus (dbus)
 firewall	Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route
-hardening	Harden kernel settings, and enable IP forwarding
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, microcode and firmware
 manuals	Install manual page viewer (man-db)
@@ -19,6 +18,7 @@ networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
 networks	Configure DHCP (Kea) on: vienna-office
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
 wireguard	Configure WireGuard: the link berlin-vienna to gw-berlin on port 51820
+hardening	Make the crash handler's own account
 hostname	Set hostname: gw-vienna
 ingress	Compile the XDP ingress program and attach it: 1:vienna-office/10=early,dhcp,storm@10.2.0.0 2:vienna-line=early
 journal	Configure the journal: on the pool system, 90 days
@@ -27,6 +27,7 @@ identity	Write OS identification: gw-vienna
 networks	Configure DHCP and DNS for network vienna-office
 storage	Create and import the pools system and mount /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Vienna
+hardening	Harden kernel settings, and enable IP forwarding
 layers	Place the base and the workload in slices of their own
 sleep	Never sleep: lid, keys and idling ignored
 keyring	Write the units that run atomos-keyring

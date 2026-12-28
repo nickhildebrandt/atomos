@@ -1598,6 +1598,7 @@ can test.
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
+| `atomos-crash-handler` | The program the kernel hands every crash to (kernel.core_pattern): the crash said once in the journal by its program, its units, its signal, its build identifiers and the address it was at, and never its environment, its arguments, its files or its memory, none of which it reads |
 | `atomos-varlink` | Varlink (decision 0136): its messages read and written, a stream cut into them by one framer that does no input or output, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-metrics` | A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, and the record a program keeps between its runs |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
@@ -1819,8 +1820,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
-  `atomos-portal`, `atomos-document-store`, `atomos-settingsd`,
+  `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-crash-handler`, `atomos-peer`,
+  `atomos-location`, `atomos-portal`, `atomos-document-store`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
@@ -2185,6 +2186,20 @@ inherited from the workspace, each by the crate it is:
   whose netlink socket of the kernel's announcements and `poll(2)` it
   waits in (decision 0125). It runs on the target, nothing from the build
   side.
+- `atomos-crash-handler` depends on `atomos-journal`, through whose native
+  protocol it says a crash, and `atomos-error`; on `atomos-peer`, whose readers
+  of a pidfd's `fdinfo` and of a process's group it checks the crashed
+  process and finds its unit by (decision 0216); on `atomos-confinement`,
+  whose launcher starts its reading helper and whose layers the helper
+  confines itself in before it parses anything (decision 0139); on
+  `atomos-version`; and on `atomos-syscall` and `atomos-syscall-process`,
+  through which it takes the pidfd, tells a file before it opens it and
+  gives up root's user (decision 0125). It runs on the
+  target, started by the kernel, nothing from the build side;
+  `atomos-config` reads its pattern, the words the kernel starts it with,
+  defined beside their reader -- the account it gives its rights up to
+  among them, as words of the pattern, so that it asks no service
+  (decision 0317 as amended 2026-12-27).
 - `atomos-wake` depends on `atomos-journal`, `atomos-error`,
   `atomos-version`, `atomos-peer`, by which it judges a caller (decision
   0216), and `atomos-syscall` and `atomos-syscall-process`, whose timers
@@ -3467,7 +3482,11 @@ inherited from the workspace, each by the crate it is:
   app's tests make its conformance check, which the `lint` stage's rule of
   the desktop's rulebook §23 enforces. The check holds each app to D-Bus activation, the one way the
   desktop launches an app (decisions 0238 and 0239): its entry says
-  `DBusActivatable=true`, it registers under its identifier and answers
+  `DBusActivatable=true`, its `Exec` names the program and its options and
+  no field code a launcher fills with documents (`%f`, `%F`, `%u`, `%U`,
+  and the deprecated `%d`, `%D`, `%n`, `%N`: journald writes a process's
+  command line into every entry it says, roadmap M22.439, REQ-SEC-239,
+  decision 0239's amendment of 2026-12-26), it registers under its identifier and answers
   there, and every launcher -- Files, the dock, the shell's search, the
   alarm service, a test -- reaches it by `atomos-activation`, never by a
   copy of its own; a launch whose command line asks work of its own runs

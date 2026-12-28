@@ -77,3 +77,17 @@ pub(crate) fn setgroups(groups: &[u32]) -> Result<(), Errno> {
     // SAFETY: SC-18 -- a slice the call reads and its length.
     checked(unsafe { libc::setgroups(groups.len(), groups.as_ptr()) }).map(drop)
 }
+
+/// `setresgid(3)`: the real, effective and saved group, all three
+/// `group`, every thread's.
+pub(crate) fn setresgid(group: u32) -> Result<(), Errno> {
+    // SAFETY: SC-16 -- integers alone.
+    checked(unsafe { libc::setresgid(group, group, group) }).map(drop)
+}
+
+/// `setresuid(3)`: the real, effective and saved user, all three `user`,
+/// every thread's.
+pub(crate) fn setresuid(user: u32) -> Result<(), Errno> {
+    // SAFETY: SC-16 -- integers alone.
+    checked(unsafe { libc::setresuid(user, user, user) }).map(drop)
+}

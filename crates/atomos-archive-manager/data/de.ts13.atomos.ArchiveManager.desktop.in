@@ -4,7 +4,7 @@ Name=Archive Manager
 Comment=Create and modify an archive
 # Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 Keywords=zip;tar;extract;unpack;
-Exec=atomos-archive-manager %F
+Exec=atomos-archive-manager
 # Translators: Do NOT translate or transliterate this text (this is an icon file name)!
 Icon=de.ts13.atomos.ArchiveManager
 Terminal=false

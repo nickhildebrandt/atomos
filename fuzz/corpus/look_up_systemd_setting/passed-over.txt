@@ -1,8 +1,0 @@
-Coredump	Storage
-Storage=none
-[Other]
-Storage=external
-[Coredump]
-Storage=ext\
-ernal
-no assignment here

@@ -80,17 +80,26 @@
 //! [`Root::PeripheralsOpening`]): the kernel's switches are files of
 //! root's.
 //!
+//! And every image carries atomos's own crash handler,
+//! `atomos-crash-handler`, which the kernel pipes each crash to by
+//! `kernel.core_pattern` ([`CRASH_HANDLER`]), at most
+//! [`CORE_PIPE_LIMIT`] at once, and the account it gives root up for,
+//! `atomos-crash` ([`atomos_config::accounts::CRASH_HANDLER`]), made by this
+//! module's part of its own: a crash is said once, in the form measurement
+//! 0410 gives, with nothing the crashed process held -- no environment,
+//! argument, open file or folder (D-20261225-0413, roadmap M4.208) -- and
+//! no copy of its memory is kept. Debian's `systemd-coredump` is in no
+//! image.
+//!
 //! [§12]: ../../../CONTRIBUTING.md
 
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    ADMISSION_UNIT, CORE_DUMP_SETTINGS, CORE_DUMP_SETTINGS_CONTENTS, CREDENTIAL_IMPORTS,
-    GENERATORS, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN, MASKED_GENERATORS, MASKED_UNITS,
-    OPENING_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING, VARLINK_FOR_ROOT, graphics_device_rules,
-    udisks_declared, udisks_mount_options,
+    ADMISSION_UNIT, CORE_PIPE_LIMIT, CRASH_HANDLER, CREDENTIAL_IMPORTS, GENERATORS,
+    GRAPHICS_DEVICE_RULES, MASKED_GENERATORS, MASKED_UNITS, OPENING_UNIT, UDISKS_MOUNT_OPTIONS,
+    USB_HOLDING, VARLINK_FOR_ROOT, graphics_device_rules, udisks_declared, udisks_mount_options,
 };
-use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -98,13 +107,16 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Kind, Network, Output, ProgramManifest, Restart, Root, Shown,
-    Stopped, User,
+    Kind, Network, Output, ProgramManifest, Restart, Root, Shown, Stopped, User,
 };
 
-use crate::apt::{self, Request};
 use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
+
+/// The input that tells the module's steps apart, and the account step's
+/// value of it.
+const PART: &str = "part";
+const ACCOUNT_PART: &str = "account";
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("hardening");
@@ -112,44 +124,6 @@ pub const ID: ModuleId = ModuleId::new("hardening");
 /// Where the settings go. The number puts them after a distribution's own,
 /// which is where a system's own answer belongs.
 const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
-
-/// systemd's own handler of a program that crashes, `systemd-coredump`: the
-/// kernel hands it every crash
-/// ([`CRASH_HANDLER`](atomos_config::expectations::CRASH_HANDLER), its package's
-/// `50-coredump.conf`), and it says each in the journal -- the program, its
-/// user, its signal -- and keeps no copy of its memory, as
-/// [`CORE_DUMP_SETTINGS`] tells it. Which other fields its journal entry
-/// carries is not yet proven (crashsecrets).
-const CRASH_HANDLER_PACKAGE: &str = "systemd-coredump";
-
-/// The service the kernel's helper hands each crash to, over its socket:
-/// a package's, run as root for the seconds a crash takes, laid under the
-/// baseline here as every packaged daemon is (Q-091).
-const CRASH_HANDLER_SERVICE: systemd::Daemon<'static> = systemd::Daemon {
-    unit: "systemd-coredump@.service",
-    // What looks after the machine: a crash of any service, the base's
-    // among them, said in the journal (decision 0152).
-    layer: Layer::Agent,
-    // One process a crash, done in the seconds the crash takes: no bound of
-    // its own, systemd's default.
-    tasks: None,
-    because: &[
-        "systemd-coredump takes a crash from the kernel's helper over its socket, says it in",
-        "the journal and keeps no core (Storage=none, ProcessSizeMax=0). It speaks only over",
-        "local sockets, opens no device, and keeps of root's power what dropping to the",
-        "crashed program's user takes, as it does before it says the crash: its user and",
-        "group, and its own bounding set emptied (measured by a crash in QEMU, 2026-12-25).",
-    ],
-    families: &[AddressFamily::Unix],
-    capabilities: &[Capability::SwitchUser, Capability::DropCapabilities],
-    writes: &[],
-    runtime: None,
-    state: None,
-    configuration_mode: None,
-    devices: &[],
-    system_calls: &[],
-    lifted: &[],
-};
 
 /// What a masked generator's link points at, in [`GENERATORS`]: a link there
 /// to `/dev/null` by a generator's name keeps that one from running, as
@@ -215,14 +189,20 @@ const ALWAYS: &[(&str, &str)] = &[
     // Only a process with the right to may trace another (Yama's mode 2): a
     // service that is taken over cannot read the memory of the next one.
     ("kernel.yama.ptrace_scope", "2"),
-    // A program that crashes leaves no copy of its memory behind: not a core
-    // file beside it -- a file of its own (§12d), with whatever secret it
-    // held -- and not one of a program that changed its user. The kernel
-    // hands every crash to systemd's handler, as its package says
-    // (`50-coredump.conf`), which says it in the journal and keeps no copy
-    // of its memory ([`CORE_DUMP_SETTINGS`]); and of a program that changed its user it
-    // hands nothing at all -- read after that file, which says `2`.
+    // A program that crashes leaves no copy of its memory behind -- not a
+    // core file beside it, a file of its own (§12d) with whatever secret it
+    // held -- and its crash is said without its secrets: the kernel hands
+    // every crash through a pipe to atomos's own handler, which reads none
+    // of the process's memory, environment, arguments or files
+    // ([`CRASH_HANDLER`]); holds each crashed process until the handler has
+    // read it, sixteen at once ([`CORE_PIPE_LIMIT`]); hands it nothing of a
+    // program that changed its user; and says nothing of a crash in its own
+    // line, which would show bytes of the memory beside the instruction and
+    // the thread's name the program chose.
+    ("kernel.core_pattern", CRASH_HANDLER),
+    ("kernel.core_pipe_limit", CORE_PIPE_LIMIT),
     ("fs.suid_dumpable", "0"),
+    ("debug.exception-trace", "0"),
     // What the Kernel Self-Protection Project recommends and nothing here
     // uses: no line discipline loaded for an account that asks, no other
     // kernel started with kexec, no magic SysRq keys -- the rescue shell is
@@ -265,15 +245,28 @@ impl Module for Hardening {
     fn after(&self) -> &'static [ModuleId] {
         // The units of the USB admission service are written by the unit
         // module's code, which is registered before this one.
-        &[systemfile::ID, apt::ID, systemd::ID]
+        &[systemfile::ID, systemd::ID]
     }
 
-    /// `atomos-hotplug`, root's alone to run: its units are root's.
+    /// `atomos-hotplug`, root's alone to run: its units are root's; and
+    /// `atomos-crash-handler`, which the kernel starts as root and which
+    /// starts itself again as its reading helper once it is its own
+    /// account's (`atomos-crash`), so that account must run it too: any
+    /// user may, and it can reach nothing it is not handed -- started by
+    /// anybody but the kernel it reads words that are no crash and ends,
+    /// and as the reading helper it confines itself before it reads a
+    /// byte (coretech-r35).
     fn programs(&self) -> &'static [Runs] {
-        &[Runs {
-            program: &atomos_programs::HOTPLUG,
-            mode: 0o700,
-        }]
+        &[
+            Runs {
+                program: &atomos_programs::HOTPLUG,
+                mode: 0o700,
+            },
+            Runs {
+                program: &atomos_programs::CRASH_HANDLER,
+                mode: 0o755,
+            },
+        ]
     }
 
     /// Every image: its units start where the kernel holds new USB devices.
@@ -307,25 +300,16 @@ impl Legacy for Hardening {
         // with a desktop session (decision 0310: every other is locked).
         let seated = config.desktop.is_some();
 
-        let step = apt::installing(
-            Step::new(
-                ID,
-                if routes {
-                    "Harden kernel settings, and enable IP forwarding"
-                } else {
-                    "Harden kernel settings"
-                },
-                crate::limits::INSTALLS,
-            ),
-            [CRASH_HANDLER_PACKAGE],
+        let step = Step::new(
+            ID,
+            if routes {
+                "Harden kernel settings, and enable IP forwarding"
+            } else {
+                "Harden kernel settings"
+            },
+            crate::limits::WRITES,
         )
         .writes(Place::path(SYSCTL))
-        .writes(Place::path(CORE_DUMP_SETTINGS))
-        .writes(Place::path(format!(
-            "{}/{}.d/{HARDENING_DROP_IN}",
-            systemd::DIRECTORY,
-            CRASH_HANDLER_SERVICE.unit
-        )))
         .writes(Place::path(GRAPHICS_DEVICE_RULES));
         let step = if mounts {
             step.writes(Place::path(UDISKS_MOUNT_OPTIONS))
@@ -348,13 +332,33 @@ impl Legacy for Hardening {
         let step = CREDENTIAL_IMPORTS.iter().fold(step, |step, import| {
             step.writes(systemd::importing_none(import.unit))
         });
-        Ok(vec![VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
+        let step = VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
             step.writes(systemd::for_root_at(socket.unit))
-        })])
+        });
+        // The crash handler's own account, which it becomes before it
+        // parses anything a crashed process's user wrote: a step of its
+        // own, the four account files read to choose its ids and written
+        // with its lines.
+        let account = crate::account::DATABASES.iter().fold(
+            Step::new(
+                ID,
+                "Make the crash handler's own account",
+                crate::limits::WRITES,
+            ),
+            |step, file| step.reads(Place::path(file)).writes(Place::path(file)),
+        );
+        Ok(vec![account.with(PART, ACCOUNT_PART), step])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let image = &mut *build.image;
+        if step.inputs.get(PART).map(String::as_str) == Some(ACCOUNT_PART) {
+            let made = crate::account::install(
+                image,
+                &crate::account::Account::service(&atomos_config::accounts::CRASH_HANDLER),
+            )?;
+            return named_by_the_pattern(made);
+        }
 
         let (Some(forwards), Some(mounts)) =
             (step.inputs.get("forwards"), step.inputs.get("udisks"))
@@ -394,16 +398,6 @@ impl Legacy for Hardening {
                 path: SYSCTL.to_owned(),
                 contents,
                 because: "§12, which is not a block in the configuration".to_owned(),
-            },
-        )?;
-
-        systemfile::install(
-            image,
-            &SystemFile {
-                path: CORE_DUMP_SETTINGS.to_owned(),
-                contents: CORE_DUMP_SETTINGS_CONTENTS.to_owned(),
-                because: "§12: a crash leaves no copy of its memory, and is said in the journal"
-                    .to_owned(),
             },
         )?;
 
@@ -465,13 +459,43 @@ impl Legacy for Hardening {
             .get("seated")
             .is_some_and(|seated| seated == "true");
         systemd::install(image, ID, &admission(seated))?;
-        systemd::install(image, ID, &opening())?;
-        apt::install(build, &Request::of([CRASH_HANDLER_PACKAGE])?)?;
-        systemd::harden(build.image, &CRASH_HANDLER_SERVICE)
+        systemd::install(image, ID, &opening())
     }
 }
 
 /// Each masked generator's link, with why it is masked.
+/// The crash handler's own account as the build `made` it, held to the user
+/// and group the kernel's pattern names it by
+/// ([`atomos_config::expectations::CRASH_HANDLER_ACCOUNT`]), which the
+/// handler gives root up for without asking any service (decision 0317 as
+/// amended 2026-12-27). Its user is the number its name leads to, which the
+/// account module gives it or refuses the build (decision 0295's way); its
+/// own group is that number too where no group of the image's holds it,
+/// and where one does the build is refused here: the handler would become
+/// a group that is not the account's.
+fn named_by_the_pattern(made: crate::account::Ids) -> Result<(), Error> {
+    let [user, group] = atomos_config::expectations::CRASH_HANDLER_ACCOUNT;
+    if made
+        == (crate::account::Ids {
+            uid: user,
+            gid: group,
+        })
+    {
+        return Ok(());
+    }
+    Err(Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the crash handler's own account, {}, was made with user {} and group {}, and the \
+             kernel's pattern names user {user} and group {group}: a group of the image's \
+             holds the number its name leads to",
+            atomos_config::accounts::CRASH_HANDLER.name,
+            made.uid,
+            made.gid
+        ),
+    })
+}
+
 fn masked() -> impl Iterator<Item = (String, &'static str)> {
     MASKED_GENERATORS
         .iter()
@@ -607,4 +631,48 @@ pub fn opening() -> Service {
         USB_HOLDING.to_owned(),
     )];
     service
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::account::Ids;
+
+    /// Requirement (crashsecrets2, review finding 1): the account the build
+    /// made is the one the kernel's pattern names, or the image is refused.
+    /// Technique: partitions, the pattern's ids, another group, another
+    /// user. Oracle: the refusal and its words.
+    #[test]
+    fn the_crash_handler_s_account_is_the_pattern_s_or_the_build_is_refused() {
+        let [user, group] = atomos_config::expectations::CRASH_HANDLER_ACCOUNT;
+        assert!(
+            super::named_by_the_pattern(Ids {
+                uid: user,
+                gid: group
+            })
+            .is_ok()
+        );
+        for made in [
+            Ids {
+                uid: user,
+                gid: group + 1,
+            },
+            Ids {
+                uid: user + 1,
+                gid: group,
+            },
+        ] {
+            let refusal = super::named_by_the_pattern(made)
+                .err()
+                .unwrap_or_else(|| panic!("{made:?} was taken"))
+                .to_string();
+            assert!(
+                refusal.contains(&format!(
+                    "was made with user {} and group {}, and the kernel's pattern names user \
+                     {user} and group {group}",
+                    made.uid, made.gid
+                )),
+                "{refusal}"
+            );
+        }
+    }
 }

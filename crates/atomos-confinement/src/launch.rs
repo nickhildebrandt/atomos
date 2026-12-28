@@ -520,10 +520,16 @@ mod tests {
             "its filter ended it at a system call off its list (SIGSYS)"
         );
         // SIGXCPU, which no layer sends -- the limit of processor time ends
-        // a helper by SIGKILL -- is said by its number as any other.
+        // a helper by SIGKILL -- is said by its name alone, as any other.
         assert_eq!(
-            Ending(ChildStatus::Killed(Signal::from_raw(24))).to_string(),
-            "signal 24 ended it"
+            Ending(ChildStatus::Killed(Signal::XCPU)).to_string(),
+            "SIGXCPU ended it"
+        );
+        // A signal with no name of its own here, SIGPIPE: said by its
+        // number.
+        assert_eq!(
+            Ending(ChildStatus::Killed(Signal::from_raw(13))).to_string(),
+            "signal 13 ended it"
         );
         assert_eq!(
             Ending(ChildStatus::Killed(Signal::XFSZ)).to_string(),
@@ -533,10 +539,10 @@ mod tests {
             Ending(ChildStatus::Dumped(Signal::SYS)).to_string(),
             "its filter ended it at a system call off its list (SIGSYS), with a dump"
         );
-        // SIGABRT, a signal no layer sends: said by its number.
+        // SIGABRT, a signal no layer sends: said by its name alone.
         assert_eq!(
-            Ending(ChildStatus::Dumped(Signal::from_raw(6))).to_string(),
-            "signal 6 ended it, with a dump"
+            Ending(ChildStatus::Dumped(Signal::ABRT)).to_string(),
+            "SIGABRT ended it, with a dump"
         );
     }
 

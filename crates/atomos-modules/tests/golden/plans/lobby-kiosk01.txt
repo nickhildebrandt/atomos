@@ -1,7 +1,6 @@
 apt	Lay the root filesystem: Debian's essential and required packages
 bus	Install the system bus (dbus)
 firewall	Configure firewall (nftables): deny everything
-hardening	Harden kernel settings
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, microcode and firmware
 manuals	Install manual page viewer (man-db)
@@ -14,6 +13,7 @@ memory	Swap to compressed memory (zRAM, zstd), and bound every login
 kiosk	Configure kiosk session: https://intranet.example.com/lobby as kiosk
 networks	Install NetworkManager to manage the interfaces
 packages	Install packages: chromium
+hardening	Make the crash handler's own account
 hostname	Set hostname: kiosk01
 ingress	Compile the XDP ingress program and attach it: 1:office=early
 journal	Configure the journal: in memory, 90 days
@@ -22,4 +22,5 @@ identity	Write OS identification: kiosk01
 timezone	Set timezone: Europe/Berlin
 users	Create service account: kiosk
 kiosk	Hold kiosk's account to what the logins of a seat session may hold
+hardening	Harden kernel settings
 layers	Place the base and the workload in slices of their own

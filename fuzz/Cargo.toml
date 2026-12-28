@@ -328,6 +328,12 @@ atomos-oci = { path = "../crates/atomos-oci" }
 # 0335): a piece of work's journal, an app's call, and what a job's helper
 # says and is told.
 atomos-operations = { path = "../crates/atomos-operations" }
+# What atomos's crash handler reads of a crashed process: the kernel's
+# words, a thread's `stat`, a process's `maps` as root and as its reading
+# helper read it, and the frames between the handler and that helper
+# (`read_crashed_process`), and the build identifier of the file it ran
+# (`read_build_id`, measurement 0410).
+atomos-crash-handler = { path = "../crates/atomos-crash-handler" }
 # The files a peer is judged by: a control group's processes, a pidfd's
 # information and logind's record of a person (`read_wake_request`);
 # where a process runs in a person's service manager, read from its group
@@ -428,11 +434,9 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # a desktop session's key files and manual pages as its claims read
 # them (`read_key_file`, `read_manual_page`), a cluster's etcd's answers
-# (`read_etcd_members`), a kernel setting's value as the kernel prints one
-# and the breaker's other value for it (`read_kernel_setting_name`), and a
-# configuration file of systemd's as a claim reads it
-# (`look_up_systemd_setting`): the test daemon's library, which holds those
-# alone.
+# (`read_etcd_members`), and a kernel setting's value as the kernel prints
+# one and the breaker's other value for it (`read_kernel_setting_name`):
+# the test daemon's library, which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`).
@@ -1035,10 +1039,6 @@ path = "targets/read_manual_page.rs"
 [[bin]]
 name = "read_kernel_setting_name"
 path = "targets/read_kernel_setting_name.rs"
-
-[[bin]]
-name = "look_up_systemd_setting"
-path = "targets/look_up_systemd_setting.rs"
 
 [[bin]]
 name = "read_etcd_members"
@@ -2685,3 +2685,11 @@ path = "targets/read_device_attestation.rs"
 [[bin]]
 name = "drive_acme_server"
 path = "targets/drive_acme_server.rs"
+
+[[bin]]
+name = "read_crashed_process"
+path = "targets/read_crashed_process.rs"
+
+[[bin]]
+name = "read_build_id"
+path = "targets/read_build_id.rs"

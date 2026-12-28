@@ -112,7 +112,7 @@ hardening:blocked/not_squashfs
 hardening:confined/{unit}
 hardening:confined_helpers/{layer}
 hardening:confinement/{layer}
-hardening:core_dumps/{facet}
+hardening:core_dumps/said
 hardening:credentials_refused/{}
 hardening:exposure/every_unit_held
 hardening:filesystems/udf_read_only
@@ -192,6 +192,7 @@ k3s:memory
 k3s:node
 k3s:pod_security_labels
 k3s:pod_sources
+k3s:pods_resolver
 k3s:ready
 k3s:release
 k3s:running

@@ -656,8 +656,8 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  203                                                                                │
-│ Build steps   19                                                                                 │
+│ Expectations  204                                                                                │
+│ Build steps   20                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
 │ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
@@ -718,8 +718,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  445                                                                                │
-│ Build steps   37                                                                                 │
+│ Expectations  446                                                                                │
+│ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │
@@ -902,8 +902,7 @@ $ atomos validate examples/ci --plan
 │                                       packages                                                   │
 │ 2.   bus        [..]          2 min   Install the system bus (dbus)                              │
 │ 3.   firewall   [..]          2 min   Configure firewall (nftables): deny everything             │
-│ 4.   hardening  [..]          2 min   Harden kernel settings                                     │
-│ 5.   health     [..]          2 min   Watch the hardware's health (smartmontools)                │
+│ 4.   health     [..]          2 min   Watch the hardware's health (smartmontools)                │
 ...
 ```
 

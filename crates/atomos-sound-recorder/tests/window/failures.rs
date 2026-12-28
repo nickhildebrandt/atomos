@@ -314,7 +314,8 @@ fn uncached() {
 
 /// Requirement: a waveform cache that is there and damaged is decoded
 /// anew and written over whole, and the journal says it was unreadable,
-/// at warning (the list's `cached`). State transition, damaged to whole;
+/// at warning, without the recording's name (the list's `cached`;
+/// D-20261225-0413, roadmap M22.439). State transition, damaged to whole;
 /// oracle the format's own reading: the cache written again is read by
 /// `peaks::read`, and is the cache of the recording's file and of the
 /// peaks the window was given.
@@ -334,11 +335,8 @@ fn damaged_cache() {
     let window = window(&places);
     let kept = row(&window, "Kept");
     kept.activate();
-    let unread = format!(
-        "the waveform cache {} could not be read, and the waveform is decoded anew",
-        cache.display()
-    );
-    let damaged = journal::awaited(Sought::Failure(&unread));
+    let unread = "a recording's waveform cache could not be read, and the waveform is decoded anew";
+    let damaged = journal::awaited(Sought::Failure(unread));
     assert_eq!(damaged.priority(), Priority::Warning);
     until("the waveform is decoded", || {
         !kept.recording().peaks().is_empty()
