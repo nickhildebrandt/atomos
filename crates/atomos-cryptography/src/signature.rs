@@ -173,6 +173,9 @@ pub enum Namespace {
     ReleaseSums,
     /// A release's statement of its build: its in-toto provenance.
     ReleaseStatement,
+    /// What a release's signature attests, written by its signer from the
+    /// one build's statement and list: `CHECKS.txt` (decision 0115).
+    ReleaseChecks,
     /// A release's bill of materials.
     ReleaseBillOfMaterials,
     /// A release's document: the manifest of its archive (Q-504, roadmap
@@ -182,12 +185,13 @@ pub enum Namespace {
 
 impl Namespace {
     /// Every namespace.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Ledger,
         Self::ReleaseIndex,
         Self::ReleaseTimestamp,
         Self::ReleaseSums,
         Self::ReleaseStatement,
+        Self::ReleaseChecks,
         Self::ReleaseBillOfMaterials,
         Self::ReleaseDocument,
     ];
@@ -209,6 +213,7 @@ impl Namespace {
             Self::ReleaseTimestamp => b"\x1batomos/release-timestamp/v1",
             Self::ReleaseSums => b"\x16atomos/release-sums/v1",
             Self::ReleaseStatement => b"\x1batomos/release-statement/v1",
+            Self::ReleaseChecks => b"\x18atomos/release-checks/v1",
             Self::ReleaseBillOfMaterials => b"\x23atomos/release-bill-of-materials/v1",
             Self::ReleaseDocument => b"\x1aatomos/release-document/v1",
         }
@@ -926,6 +931,7 @@ mod tests {
                 "atomos/release-timestamp/v1",
                 "atomos/release-sums/v1",
                 "atomos/release-statement/v1",
+                "atomos/release-checks/v1",
                 "atomos/release-bill-of-materials/v1",
                 "atomos/release-document/v1",
             ]

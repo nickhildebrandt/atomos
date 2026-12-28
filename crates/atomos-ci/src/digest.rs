@@ -7,8 +7,10 @@
 //! digest in. The owner's ruling of 2026-12-27 (D-20261227-1526-10,
 //! decision 0200's amendment of 2026-12-29): checksums by atomos's own
 //! building block through OpenSSL, no foreign command started. Every
-//! digest of the driver's is one of these two functions, so that a reader
-//! of another's digest finds one form.
+//! digest of the driver's is one of these two functions, or a release's
+//! list's, which the release signer shares and which takes the same
+//! SHA-256 in the same form (`atomos_release_record::sums::Digest`), so
+//! that a reader of another's digest finds one form.
 
 use std::fs::File;
 use std::io;
