@@ -37,6 +37,8 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_cargo::configuration::{self, Processor};
+
 use super::import::{Error, Judge, Selection, Verdict};
 use super::results;
 use super::tables::crashes::SAYS;
@@ -48,6 +50,33 @@ use crate::process::{self, Program};
 /// the time of its end, however late the judge looked
 /// ([`process::Started::overran`]).
 pub const RUN_CEILING: Duration = Duration::from_secs(60);
+
+/// Cargo's configuration of a checkout, which names the processor the
+/// targets are built for.
+const CONFIGURATION: &str = ".cargo/config.toml";
+
+/// The flags the targets of the checkout at `root` are built with besides
+/// cargo-afl's: its configuration's `rustflags` -- the baseline (decision
+/// 0301) --, read by the workspace's one reader of the file. cargo-afl
+/// (0.18.2) sets `RUSTFLAGS` itself, which makes Cargo leave
+/// `.cargo/config.toml`'s out, with `-C target-cpu=native` -- the build
+/// machine's processor -- and the environment's `RUSTFLAGS` after it, whose
+/// later `-C target-cpu` rustc takes (measurement 0474; a build for the
+/// machine's own processor is refused by `atomos-hardware`,
+/// C-PROCESSOR-2); as the `fuzz` stage builds them. Read to its keys and
+/// forms alone (`Processor::Any`): the driver links nothing of the product
+/// to know the baseline (decision 0200), and the file's own rule holds it
+/// there (C-PROCESSOR-1).
+fn configured(root: &Path) -> Result<String, Error> {
+    let path = root.join(CONFIGURATION);
+    let text = std::fs::read_to_string(&path).map_err(wrong(&path))?;
+    let settings =
+        configuration::read(&text, Processor::Any).map_err(|source| Error::Configured {
+            path: path.clone(),
+            source,
+        })?;
+    Ok(settings.rustflags.join(" "))
+}
 
 /// The clock's bound on one run of a target as AFL maps its edges: past
 /// it, an input is set apart as a hang, and run as a crash is, within
@@ -90,13 +119,16 @@ impl Programs {
     ///
     /// # Errors
     ///
-    /// The build could not run, or failed; the scratch could not be made.
+    /// The checkout's `.cargo/config.toml` could not be read, or is out of
+    /// its form; the build could not run, or failed; the scratch could not
+    /// be made.
     pub fn built(root: &Path, cargo: &OsStr, within: Duration) -> Result<Self, Error> {
         let build = Program::new(cargo)
             .args(["afl", "build", "--locked", "--manifest-path"])
             .arg(root.join("fuzz/Cargo.toml"))
             .arg("--target-dir")
             .arg(root.join("fuzz/target-afl"))
+            .env("RUSTFLAGS", configured(root)?)
             .current_dir(root);
         let said = build.output(within)?;
         if !said.exit.success() {
@@ -631,18 +663,45 @@ esac
         );
     }
 
-    /// The build: a cargo that fails is said by its last line; one that
-    /// builds hands the programs' directory, each run bounded by the
-    /// ceiling.
+    /// The build: the checkout's configuration not there, or out of its
+    /// form, is said before any build; a cargo that fails is said by its
+    /// last line, and is handed the configuration's own processor -- here
+    /// another than the baseline, so that a level written anywhere but the
+    /// file would show; one that builds hands the programs' directory, each
+    /// run bounded by the ceiling.
     #[test]
     fn the_targets_are_built_as_the_fuzz_stage_builds_them() {
         let (directory, root, cargo) = checkout();
         atomos_testkit::executable::write(
             &cargo,
-            "#!/bin/sh\n[ \"$1 $2 $3\" = 'afl build --locked' ] || exit 9\necho 'error: nothing to build' >&2\nexit 1\n",
+            "#!/bin/sh\n[ \"$1 $2 $3 $RUSTFLAGS\" = 'afl build --locked -C target-cpu=x86-64-v4' ] \
+             || exit 9\necho 'error: nothing to build' >&2\nexit 1\n",
             0o755,
         );
         let within = Timeout::Start.duration();
+        let configuration = root.join(".cargo/config.toml");
+        assert!(
+            atomos_error::said(
+                &Programs::built(&root, cargo.as_os_str(), within).expect_err("no configuration")
+            )
+            .starts_with(&format!(
+                "{} could not be read or written",
+                configuration.display()
+            ))
+        );
+        std::fs::create_dir_all(root.join(".cargo")).expect("made");
+        std::fs::write(&configuration, "[build]\nrustflags = []\n").expect("written");
+        assert!(
+            atomos_error::said(
+                &Programs::built(&root, cargo.as_os_str(), within).expect_err("out of its form")
+            )
+            .starts_with(&format!("{} is out of its form", configuration.display()))
+        );
+        std::fs::write(
+            &configuration,
+            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v4\"]\n",
+        )
+        .expect("written");
         let error = Programs::built(&root, cargo.as_os_str(), within).expect_err("failed");
         assert!(atomos_error::said(&error).ends_with("failed: error: nothing to build"));
         atomos_testkit::executable::write(&cargo, CARGO, 0o755);

@@ -1,12 +1,15 @@
 # 0296 -- Files is the one place for work on a person's files: archives, metadata, converting and disk usage; Disks is an administration app of its own
 
 **Date:** 2026-12-24 · **Status:** amended 2026-12-26 by 0399 (points 6
-and 11: converting in atomos Media's worker); accepted (the owner, voice, 2026-12-24
+and 11: converting in atomos Media's worker) and 2026-12-27 by 0421 (point 7:
+the writers' engines); accepted (the owner, voice, 2026-12-24
 ~01:45, D-20261224-0145-4; the converting design from the research block
 convertdesign, 2026-12-23, adapted by filesintake) · **Evidence:**
 [measurement 0211](../measurements/0211-sampled-size-estimates-and-two-pass-size-targets.md);
 the research blocks' reports `convertdesign-report.md` and
-`filesintake-report.md` · **Amended by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (points 6 and 11)
+`filesintake-report.md` · **Amended by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (points 6 and 11),
+[0421](0421-one-picture-library-of-atomos-s-own.md) (point 7: the
+writers' engines)
 
 **Amends:**
 - roadmap M22.23: "the read-only parts of Disks folded in" no longer
@@ -199,3 +202,18 @@ export crosses a process boundary (a sealed frame).
 
 **To reverse:** a part could move into a program of its own; its model,
 helper and service kind stay as they are.
+
+## Amendments
+
+### 2026-12-27: the writers' engines (decision 0421)
+
+Point 7 stands -- pictures read only through `atomos-picture`, written
+only by `atomos-picture-write`, content only -- and decision 0421 point 9
+names what writes behind it: PNG, WebP, JPEG, TIFF and JPEG XL by their
+owner crates, atomos's own code (`atomos-png`, `atomos-webp`,
+`atomos-jpeg`'s encoder from jpegli's methods, `atomos-tiff`,
+`atomos-jxl`), AVIF and GIF by atomos Media's worker (its AV1 encoder and
+`mov` muxer; FFmpeg's `gif` encoder with `palettegen` and `paletteuse`).
+The research block convertdesign's door to C encoders (its §8.4, and
+03-picturewrite's rule "a safe Rust encoder within 10 % of the C library,
+else a binding") is closed: no C picture library is bound for writing.
