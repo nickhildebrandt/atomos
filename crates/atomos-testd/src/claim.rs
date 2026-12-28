@@ -16,6 +16,9 @@
 
 use atomos_test_world::steps::STEPS;
 
+/// Why a line could not be read: which line, counting from one, and what is
+/// wrong with it, as the daemon says it.
+pub(crate) use atomos_test_world::said::Unreadable;
 /// One field, with the escapes taken back out, as the build escaped it.
 ///
 /// A backslash before anything else is left as it is, both characters of it: a
@@ -86,15 +89,6 @@ const OPERATORS: &str = "tests:";
 /// The kind of an attack's claim: a command that attacks the machine,
 /// answered as `command-succeeds` is.
 pub(crate) const ATTACK: &str = atomos_test_world::answer::ATTACK;
-
-/// Why a line could not be read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Unreadable {
-    /// Which line, counting from one.
-    pub(crate) line: usize,
-    /// What is wrong with it.
-    pub(crate) why: String,
-}
 
 /// `claims` without those the run left out (Q-187): `ids`, a claim's id a
 /// line, as `atomos test` hands them -- each neither asked nor answered,

@@ -2,7 +2,7 @@
 
 //! The minimum's counter of the TPM of a machine of [`super`]'s, as the
 //! host lays, reads, counts and takes it away through the machine's
-//! emulator ([`super::seeded`]).
+//! emulator ([`super::seeded`]), and another program's counter ahead of it.
 
 use std::path::Path;
 
@@ -99,4 +99,22 @@ pub(super) fn minimum_counted_to(at: &Path, version: &str) {
 pub(super) fn minimum_taken_away(at: &Path) {
     let index = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.handle());
     seeded(at, &[("tpm2_nvundefine", &[index.as_str(), "-C", "o"])]);
+}
+
+/// The TPM of the machine started in `at` ([`seeded`]) given a counter of
+/// another program's, counted to the day of `version` and taken away: the
+/// counter atomos defines after it starts above it (decision 0078, "The
+/// residual risk").
+pub(super) fn counter_ran_ahead(at: &Path, version: &str) {
+    let ahead = atomos_update::floor::day_of(version).expect("a day");
+    let other = "0x1800200";
+    let attributes = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.attributes());
+    let define = [other, "-C", "o", "-s", "8", "-a", attributes.as_str()];
+    let (increment, undefine) = (["-C", other, other], [other, "-C", "o"]);
+    let mut seed: Vec<(&str, &[&str])> = vec![("tpm2_nvdefine", &define)];
+    for _ in 0..atomos_image::floor::count(ahead.number()) {
+        seed.push(("tpm2_nvincrement", &increment));
+    }
+    seed.push(("tpm2_nvundefine", &undefine));
+    seeded(at, &seed);
 }

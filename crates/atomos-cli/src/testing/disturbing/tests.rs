@@ -1064,7 +1064,7 @@ fn what_held_first_is_every_claim_of_both_and_the_tests_left_to_the_prober() {
              TESTD elsewhere ssh:closed/lan [ssh:-]\tasked from a network\n\
              TESTD elsewhere tests:quick [tests.latency:3]\tasked from a network\n\
              TESTD failed system:locale [locale:4]\tC\n\
-             TESTD summary 1 answered, 1 failed, 2 elsewhere, 0 unbuilt\n",
+             TESTD summary 1 answered, 1 failed, 2 elsewhere, 0 unbuilt, 0 unjudged\n",
         "TESTD probed ok ssh:closed/lan [ssh:-]\n\
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n",
@@ -1085,7 +1085,7 @@ fn held_by_both() -> Held {
              TESTD elsewhere ssh:closed/lan [networks.role:9]\tfrom a network\n\
              TESTD elsewhere tests:quick [tests.latency:3]\tfrom a network\n\
              TESTD elsewhere tests:page [tests.http:7]\tfrom a network\n\
-             TESTD summary 1 answered, 0 failed, 3 elsewhere, 0 unbuilt\n",
+             TESTD summary 1 answered, 0 failed, 3 elsewhere, 0 unbuilt, 0 unjudged\n",
         "TESTD probed ok ssh:closed/lan [networks.role:9]\n\
              TESTD probed summary 1 answered, 0 failed\n\
              TESTD probed ok tests:quick [tests.latency:3]\n\
@@ -1110,8 +1110,10 @@ fn every_claim_of_both_machines_is_asked_beside_each_other_while_the_link_is_deg
     let claims = "tests:quick\tL4\ttests.latency:3\tlatency\tlan\tlan\ttcp/53\t100\n";
     let mut image = Scripted::saying(&[
         // Meanwhile its own claim fails; again it holds.
-        "TESTD failed dns:asks/lan [networks.role:4]\tno answer\nTESTD summary 0\n",
-        "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary 1\n",
+        "TESTD failed dns:asks/lan [networks.role:4]\tno answer\n\
+         TESTD summary 0 answered, 1 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n",
+        "TESTD ok dns:asks/lan [networks.role:4]\n\
+         TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n",
     ]);
     let mut prober = Scripted::saying(&[
         "TESTD probed ok ssh:closed/lan [networks.role:9]\n\

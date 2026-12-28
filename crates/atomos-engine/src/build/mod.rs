@@ -247,10 +247,11 @@ pub enum Error {
     #[error("making it bootable")]
     Deliver(#[from] deliver::Error),
 
-    /// The networks file a test of the image reads is no table of its
-    /// form: a field of a network is empty.
+    /// The networks file a test of the image reads cannot be written: a
+    /// network says a value no row of it holds, or has a name no row can
+    /// be written with.
     #[error("writing the networks a test of the image reads")]
-    Networks(#[source] atomos_tsv::Unwritable),
+    Networks(#[source] expectations::wire::Unwritten),
 
     /// The packed tree could not be held by a hash tree.
     #[error("holding the system image to a hash tree")]

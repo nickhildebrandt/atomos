@@ -306,9 +306,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     back.evidence("filled and emptied");
     for place in ["upper", &format!("pool {POOL} at /srv")] {
         assert!(
-            filled
-                .lines()
-                .any(|line| line.contains(&format!("TESTD full {place} ")) && !line.contains('\t')),
+            filled_place(&filled, place),
             "{place} was not filled and seen full:\n{filled}"
         );
     }
@@ -317,6 +315,17 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     back.kept("every claim asked again after it was emptied", &again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     off(&mut back);
+}
+
+/// Whether the daemon said in `filled` it filled `place`, and saw it full
+/// ([`atomos_test_world::said::Full`]).
+fn filled_place(filled: &str, place: &str) -> bool {
+    filled.lines().any(|line| {
+        matches!(
+            atomos_test_world::said::Full::read(line),
+            Some(atomos_test_world::said::Full::Filled { place: said, .. }) if said == place
+        )
+    })
 }
 
 /// The pool of `start` filled once more by the daemon with no dataset of
@@ -331,11 +340,8 @@ fn filled_through_its_own(start: &mut Start) {
     assert!(unmounted.contains("UNMOUNTED"), "{unmounted}");
     let filled = start.machine.filled(Timeout::Scenario.duration());
     start.kept("the pool filled through the daemon's own dataset", &filled);
-    let made = format!("TESTD full pool {POOL} through {POOL}/atomos-full ");
     assert!(
-        filled
-            .lines()
-            .any(|line| line.contains(&made) && !line.contains('\t')),
+        filled_place(&filled, &format!("pool {POOL} through {POOL}/atomos-full")),
         "the pool was not filled and seen full through a dataset of the daemon's:\n{filled}"
     );
     let after = start.read(

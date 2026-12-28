@@ -242,8 +242,9 @@ mod tests {
         let subject = subject(run);
         let mut entries = subject.first(&answered());
         let breaking = report::every_broken(
-            "TESTD broken held system:hostname/live [hostname:4]\tgiven back\n\
-             TESTD broken none time:servers/0 [atomos.project.yaml: time.servers:3:5]\tnothing\n",
+            "TESTD broken held system:hostname/live [hostname:4]\tgiven back\ttook=1\n\
+             TESTD broken none time:servers/0 [atomos.project.yaml: time.servers:3:5]\tnothing\t\
+             took=0\n",
         );
         entries.extend(subject.broken(&breaking, &std::collections::BTreeMap::new(), ""));
         let first = entries.clone();

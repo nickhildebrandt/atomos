@@ -58,6 +58,10 @@ atomos-secret = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }
+# Which of NetworkManager's secrets are which vault entries: the table the
+# profiles' maker writes, read by its one reader beside its writer
+# (decision 0032).
+atomos-settings = { workspace = true }
 # The filesystem the device vault is on (decision 0033).
 atomos-syscall = { workspace = true }
 # The device vault's and a request's files replaced whole, the one way

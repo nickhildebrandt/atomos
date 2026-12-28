@@ -77,9 +77,9 @@ use atomos_journal::message::keyring::{
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_settings::secrets::Table;
 use atomos_vault::Vault;
 
-use crate::secrets::Table;
 use crate::state::Cause;
 
 /// NetworkManager's name on the bus.

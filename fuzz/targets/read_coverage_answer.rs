@@ -17,7 +17,13 @@ use atomos_test_world::coverage::{Answered, Ask, asked, read, read_ask, recorded
 fn exercise(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
     let (unit, console) = text.split_once('\n').unwrap_or((&text, ""));
-    if unit.contains(char::is_whitespace) || unit.is_empty() {
+    // A unit's name holds no white space and no control character
+    // (`said::Coverage`): the frame reads no other.
+    if unit.is_empty()
+        || unit
+            .chars()
+            .any(|character| character.is_whitespace() || character.is_control())
+    {
         return;
     }
     if let Some(Answered::Garbled { said, heard }) = read(console, unit) {

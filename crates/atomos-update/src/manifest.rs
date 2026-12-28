@@ -526,7 +526,7 @@ fn declared(lines: &[&str], first: usize) -> Result<(Declared, usize), Error> {
 /// writes it -- the administrators, one at least; the recovery key, where
 /// there is one; the brake's limits, every class in the catalogue's order --
 /// and nothing after it: what a build records of its image
-/// (`atomos_engine::manifest::declaration`), which `atomos publish`
+/// (`atomos_engine::recorded::Head::declaration`), which `atomos publish`
 /// declares in the manifest of that version.
 ///
 /// # Errors
