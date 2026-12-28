@@ -1382,7 +1382,12 @@ mod tests {
         );
         assert_eq!(
             refused,
-            [(PAP, pap::code::NAK, 2, pap::write_message(pap::Field::fixed(b"wrong")))]
+            [(
+                PAP,
+                pap::code::NAK,
+                2,
+                pap::write_message(pap::Field::fixed(b"wrong"))
+            )]
         );
         line.provider.refuse(false);
         let accepted = line.send(
@@ -1393,7 +1398,12 @@ mod tests {
         );
         assert_eq!(
             accepted[0],
-            (PAP, pap::code::ACK, 3, pap::write_message(pap::Field::fixed(b"welcome")))
+            (
+                PAP,
+                pap::code::ACK,
+                3,
+                pap::write_message(pap::Field::fixed(b"welcome"))
+            )
         );
         let verdicts: Vec<bool> = line
             .provider
