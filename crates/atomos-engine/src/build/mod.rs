@@ -1487,7 +1487,9 @@ fn within_the_workload_s_tasks(
 ) -> Result<(), Error> {
     let least = crate::manifest::needed(config, bootable).minimum.memory;
     let kept = atomos_config::memory::Shares::of(config).kept();
-    let Some(finding) = atomos_config::requirements::tasks_beyond_the_bound(tasking, least, kept)
+    let own = atomos_config::requirements::own(config);
+    let Some(finding) =
+        atomos_config::requirements::tasks_beyond_the_bound(tasking, least, kept, &own)
     else {
         return Ok(());
     };
