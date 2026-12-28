@@ -116,6 +116,7 @@ fn part_ran(root: &Path, index: &str, run: &Path, part: Part, garbled: bool) -> 
                 deadline::of_job(job.stage, "release", &[], &deadline::Work::default())
             },
             opening: Some(&opening),
+            record: None,
         },
     )
     .expect("the run");

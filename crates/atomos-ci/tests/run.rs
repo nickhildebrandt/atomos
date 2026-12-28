@@ -201,6 +201,7 @@ fn held(
             keep_going,
             deadline,
             opening: None,
+            record: None,
         },
     )
 }

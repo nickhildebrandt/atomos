@@ -89,10 +89,17 @@ pub fn reaped(arguments: &[String], output: &Output) -> ExitCode {
     let driver = std::env::current_exe()
         .map_err(Error::Program)
         .map(|program| {
-            Program::new(program)
+            let driver = Program::new(program)
                 .with_the_caller_s_variables()
                 .arg("ci")
-                .args(arguments)
+                .args(arguments);
+            // The gate's record of the mutation stage's verdicts, which no
+            // program inherits (crate::process): handed the driver, which
+            // hands it the mutation job alone.
+            match std::env::var_os(crate::mutation::recorded::RECORD) {
+                Some(record) => driver.env(crate::mutation::recorded::RECORD, record),
+                None => driver,
+            }
         });
     match driver.and_then(|driver| reaping(&driver, output)) {
         Ok(exit) => ExitCode::from(u8::try_from(exit.status()).unwrap_or(u8::MAX)),

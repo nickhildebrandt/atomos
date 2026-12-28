@@ -465,6 +465,17 @@ impl Program {
         self.removed.iter().any(|removed| removed == name.as_ref())
     }
 
+    /// What the program's environment holds of `name` as it starts: the
+    /// value it is handed, or none where it is taken out or never set.
+    #[cfg(test)]
+    #[must_use]
+    pub fn holds(&self, name: impl AsRef<OsStr>) -> Option<OsString> {
+        self.command()
+            .get_envs()
+            .find(|(key, _)| *key == name.as_ref())
+            .and_then(|(_, value)| value.map(OsStr::to_owned))
+    }
+
     /// The program and its arguments, as a person would type them.
     #[must_use]
     pub fn said(&self) -> String {
@@ -504,6 +515,11 @@ impl Program {
         }) {
             command.env_remove(name);
         }
+        // The gate's record of the mutation stage's verdicts reaches no
+        // program but the one the driver hands it itself, the mutation job
+        // (run::Setting::record): a test, which runs as the gate's own user,
+        // is never told where it is.
+        command.env_remove(crate::mutation::recorded::RECORD);
         for (name, value) in FIXED {
             command.env(name, value);
         }
@@ -1255,6 +1271,37 @@ mod tests {
         Error, Exit, GRACE, Program, Started, Waited, fixed, fixed_descriptors, fixed_mask, grown,
         of_the_runner,
     };
+
+    /// Verifies: REQ-CI-6101. Technique: partition (a program handed it,
+    /// one not, one handed the caller's variables). Oracle: the
+    /// coordinator's ruling of 2026-12-28 -- no program starts with the
+    /// gate's record but the one the driver hands it: every other has it
+    /// taken out of what it inherits, whatever the driver's own
+    /// environment holds.
+    #[test]
+    fn the_gate_s_record_reaches_only_a_program_handed_it() {
+        let record = crate::mutation::recorded::RECORD;
+        assert!(
+            Program::new("true")
+                .command()
+                .get_envs()
+                .any(|(name, value)| name == record && value.is_none()),
+            "taken out of what it inherits"
+        );
+        assert_eq!(Program::new("true").holds(record), None);
+        assert_eq!(
+            Program::new("true")
+                .with_the_caller_s_variables()
+                .holds(record),
+            None
+        );
+        assert_eq!(
+            Program::new("true")
+                .env(record, "/gate/record")
+                .holds(record),
+            Some(std::ffi::OsString::from("/gate/record"))
+        );
+    }
 
     /// Verifies: REQ-CI-359. Technique: partition. Oracle: specification.
     #[test]
