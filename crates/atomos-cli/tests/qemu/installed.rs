@@ -16,7 +16,7 @@ use crate::acceptance::atomos_test::{
 };
 use crate::acceptance::building::{every_machine_keyed, machine_keys};
 use crate::acceptance::projects::INSTALLED;
-use crate::acceptance::slots::{installed_beside_another_system, read_at};
+use crate::acceptance::beside::{installed_beside_another_system, read_at};
 use crate::acceptance::vaulted::atomos_installed;
 
 #[test]
