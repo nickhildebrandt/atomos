@@ -25,10 +25,12 @@ use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{powered_off_at_once, tail};
-use crate::acceptance::sealed::{Sealed, sealed_by_its_tpm, the_firmware};
+use crate::acceptance::sealed::{Sealed, sealed_by_its_tpm, sealed_started_from, the_firmware};
 use crate::acceptance::slots::{
-    Started, after_the_last, held_with_the_updater, on_the_esp, starting, writes_said,
+    Started, after_the_last, held_with_the_updater, laid, on_the_esp, starting, version_built,
+    versions, writes_said,
 };
+use crate::acceptance::slotted::Fitted;
 
 /// What the stand-in for atomos Setup says once the seal is on the ESP.
 const SEALED_BY_THE_STAND_IN: &str = atomos_test_image::fitting::SETUP_SEALED;
@@ -355,4 +357,112 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
     drop(machine);
     // Its tries spent, never marked good: listed, or the listing fails.
     on_the_esp(&sealed.disk, &[("/usr/bin/mdir", vec![named("+0-3")])]);
+}
+
+/// A table of the secrets NetworkManager asks the keyring for, laid over
+/// the root of [`a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_later`]'s
+/// machine, which makes none of its own: a wireless network's passphrase,
+/// by an entry its vault holds -- the receiver's key, which it is made
+/// with (`atomos_config::schema::vault::receiver_entry`) -- so that the
+/// keyring holds it and its agent asks the bus. No profile has the uuid,
+/// and NetworkManager never asks for it: the agent registers, and nothing
+/// more.
+const A_TABLE: (&str, &str) = (
+    "/etc/atomos/secrets",
+    "0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff\tlate\t802-11-wireless-security\tpsk\treceiver_flipped\n",
+);
+
+/// The drop-in that holds the system bus's socket back five seconds,
+/// after the keyring the TPM opened is ready before `sysinit.target`, and
+/// before systemd binds it (`ExecStartPre=` of a
+/// socket unit runs before its sockets are made, systemd.socket(5)), laid
+/// over the root of the machine of
+/// [`a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_later`].
+const A_LATE_BUS: (&str, &str) = (
+    "/etc/systemd/system/dbus.socket.d/96-atomos-test-late.conf",
+    "[Socket]\nExecStartPre=/usr/bin/sleep 5\n",
+);
+
+/// What systemd says once the system bus's socket listens.
+const THE_BUS_LISTENS: &str = "Listening on dbus.socket";
+
+/// What the keyring says once, where it waits for the system bus.
+const WAITS_FOR_THE_BUS: &str = "the keyring answers NetworkManager once the system bus listens, and waits for it: the bus at \
+     unix:path=/run/dbus/system_bus_socket could not be connected to: No such file or directory";
+
+/// What the keyring says each time NetworkManager took it.
+const TAKEN: &str = "NetworkManager took the keyring, and asks it for its networks' secrets";
+
+/// Verifies: REQ-VAULT-351, REQ-BUS-153. Technique: scenario -- the TPM's
+/// keyring ready before `sysinit.target`, the system bus's socket held back
+/// five seconds after it ([`A_LATE_BUS`]), and a table of
+/// secrets for its agent to answer ([`A_TABLE`]). Oracle: the console's
+/// order as systemd and the keyring say it -- the keyring started before
+/// the bus listens, that it waits said once before it, NetworkManager's
+/// taking of it said after it -- and the vault's claims and the updater's
+/// held as at every start the TPM opened it.
+#[test]
+fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_later() {
+    let at = workspace();
+    let first = at.join("first");
+    let [earliest, _, _] = versions();
+    let (fitted, version) = version_built(
+        &first,
+        "",
+        Fitted {
+            pushed: true,
+            breaking: false,
+            sealed: true,
+            laid_over: &[A_TABLE, A_LATE_BUS],
+        },
+        &earliest,
+    );
+    let disk = laid(&at, &first, &fitted, atomos_image::sector::Size::Bytes512);
+    let firmware = the_firmware(&at, false);
+    // Setup's start, which seals the unlock key and ends here.
+    let Started { mut machine, .. } =
+        sealed_started_from(&disk, &at, &firmware, atomos_qemu::machine::Reboot::Ends);
+    let setup = plain(&machine.finished(Timeout::Boot.duration() * 2));
+    assert!(setup.contains(SEALED_BY_THE_STAND_IN), "{}", tail(&setup));
+    drop(machine);
+    // The installed system's first start: the keyring the TPM opened is
+    // ready, the bus seconds after it.
+    let Started { mut machine, .. } = sealed_started_from(
+        &disk,
+        &at,
+        &firmware,
+        atomos_qemu::machine::Reboot::Restarts,
+    );
+    let said = plain(
+        &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
+            plain(said).contains("TESTD summary")
+        }),
+    );
+    assert!(said.contains(&starting(&version)), "{}", tail(&said));
+    opened_from_the_seal(&said, "the start with the bus held back");
+    let at_line = |line: &str| {
+        said.find(line)
+            .unwrap_or_else(|| panic!("{line}:\n{}", tail(&said)))
+    };
+    let (ready, listens, waits, taken) = (
+        at_line("Started atomos-keyring.service"),
+        at_line(THE_BUS_LISTENS),
+        at_line(WAITS_FOR_THE_BUS),
+        at_line(TAKEN),
+    );
+    assert!(
+        waits < listens && ready < listens && listens < taken,
+        "the keyring ready at {ready}, its wait said at {waits}, the bus listening at \
+         {listens}, NetworkManager's taking said at {taken}:\n{}",
+        tail(&said)
+    );
+    assert_eq!(
+        said.matches(WAITS_FOR_THE_BUS).count(),
+        1,
+        "{}",
+        tail(&said)
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .expect("the machine shut down");
 }

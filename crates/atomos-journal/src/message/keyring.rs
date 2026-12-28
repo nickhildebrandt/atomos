@@ -695,4 +695,32 @@ messages! {
                  and restart atomos-keyring.service.",
         finding: None,
     };
+
+    /// The keyring's agent waits for the system bus, whose socket does not
+    /// listen yet.
+    KEYRING_AGENT_WAITS_FOR_BUS = Message {
+        id: 0xa9f0_4320_6824_4f29_b95d_4839_a60d_2483,
+        name: "keyring-agent-waits-for-bus",
+        subject: "The keyring waits for the system bus to answer NetworkManager",
+        explanation: "The keyring answers NetworkManager for its networks' secrets on the \
+                      system bus, whose socket does not listen yet -- the TPM opened the \
+                      vault before the bus's socket was made at boot. It waits for the \
+                      socket by its event, and registers with NetworkManager once the bus \
+                      is there. Said once, with why it could not connect.",
+        remedy: "Nothing; where NetworkManager is never answered, see whether the system \
+                 bus started (`systemctl status dbus.socket`).",
+        finding: None,
+    };
+
+    /// NetworkManager took the keyring as its secret agent.
+    KEYRING_AGENT_TAKEN = Message {
+        id: 0xac47_fbcc_53c3_4289_8327_c3c3_c1ce_aef0,
+        name: "keyring-agent-taken",
+        subject: "NetworkManager took the keyring as its secret agent",
+        explanation: "NetworkManager registered the keyring as the agent it asks for its \
+                      networks' secrets -- at the keyring's start, and again each time \
+                      NetworkManager came back.",
+        remedy: "Nothing.",
+        finding: None,
+    };
 }
