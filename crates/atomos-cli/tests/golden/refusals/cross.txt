@@ -12,3 +12,4 @@ error[contradiction]: 192.168.10.1 is the address of two hosts on "private": the
    |            --------------- networks.range: its first host is gw01's address: gw01 provides "private" and writes none
    = help: the provider's address -- its range's first host unless its file writes one -- is the gateway, resolver and clock every client on the network is told: give the other machine an address of its own, or `address: dhcp`
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/contradiction.html

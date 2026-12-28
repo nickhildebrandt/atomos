@@ -789,7 +789,7 @@ mod tests {
         // The entry's explanation names each way the log is not judged,
         // the firmware's measurement error among them.
         let logged = TEST_SETUP_FIRMWARE_UNJUDGED
-            .logged
+            .logged()
             .expect("the message has its text");
         for case in [
             "could not be read",

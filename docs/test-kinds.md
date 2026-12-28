@@ -61,7 +61,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-kubernetes | yes | yes | yes | yes |
 | atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read the resolved features and the workspace's configuration of Cargo's, and atomos-epoch's, the driver's -- the deps stage holds a tree's configurations to it -- and the repository's processor rule (atomos-conformance) holds the workspace's to it in every stage 1 | yes | yes |
 | atomos-cargo-workspace | yes | yes | yes | yes |
-| atomos-catalogue | yes | yes | yes | no -- reads nothing |
+| atomos-catalogue | yes | no -- its one writer's pages are held whole, every entry's, by atomos-config's `tests/pages.rs`, which sees the findings and the checks together, and its lookups by its callers' integration tests: the status's, the configuration's, the command line's | yes | no -- reads nothing |
 | atomos-ci | yes | yes | yes | yes |
 | atomos-task-grammar | yes | no -- the tree is data both programs read: `atomos-ci`'s and `atomos-xtask`'s tests run every command's words through it, and its help and surface are their goldens | no -- its words are closed lists and the reading of a word is `atomos-arguments`', whose property tests hold it; its own readings of a quantity and a trigger's name are held at their boundaries by unit tests | yes |
 | atomos-claims | yes | no -- a program the driver starts, held by its unit tests over records of the tests' own | no -- one count over records, each case a record of the unit tests | no -- it reads the records the test kit writes, never another's bytes; the transcript within them is read by atomos-test-world's fuzzed reader |

@@ -683,6 +683,7 @@ name = "atomos-catalogue"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-namespace",
  "atomos-testkit",
  "proptest",
 ]
@@ -3551,6 +3552,7 @@ dependencies = [
  "atomos-archive-read",
  "atomos-arguments",
  "atomos-base-line",
+ "atomos-catalogue",
  "atomos-cddl",
  "atomos-cli",
  "atomos-compliance",
@@ -3564,7 +3566,6 @@ dependencies = [
  "atomos-gettext",
  "atomos-hexadecimal",
  "atomos-jinja",
- "atomos-journal",
  "atomos-json",
  "atomos-manual-pictures",
  "atomos-modulekit",

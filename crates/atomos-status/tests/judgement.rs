@@ -231,7 +231,7 @@ impl Rule<Vec<Fact>> for PoolHealth {
 /// The pool's check and its states, as the catalogue holds them.
 fn pool_check() -> &'static Check {
     POOL_HEALTH
-        .check
+        .check()
         .expect("the pool's health is a runtime check")
 }
 
@@ -359,9 +359,8 @@ static COMMANDING: Entry = Entry {
     subject: Some("pool"),
     title: "The tests' check that names a command",
     impact: None,
-    check: Some(&COMMANDING_CHECK),
+    explanation: atomos_catalogue::Explanation::Check(&COMMANDING_CHECK),
     message_id: None,
-    logged: None,
 };
 
 /// [`COMMANDING`]'s check.

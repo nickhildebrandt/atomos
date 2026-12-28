@@ -391,6 +391,7 @@ name = "atomos-catalogue"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-namespace",
 ]
 
 [[package]]
