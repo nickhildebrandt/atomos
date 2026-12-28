@@ -100,7 +100,7 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
             directory: &directory,
             environment: &environment,
             jobserver: &jobserver,
-            output: &Output::new(false),
+            output: &Output::kept(false).0,
             interrupted: &Arc::new(AtomicI32::new(0)),
             keep_going: true,
             // Each job held to the deadline of a stage never measured.

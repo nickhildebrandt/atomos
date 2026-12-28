@@ -528,20 +528,19 @@ pub fn processes(group: &Path) -> Result<Vec<u32>, Error> {
 
 /// `cargo xtask control-groups <lay|exec> ...`: the stage's shell's step
 /// and the run's, each said in what it answers or why it failed.
-pub fn main(arguments: &[String]) -> ExitCode {
-    answered(&Hierarchy::system(), std::process::id(), arguments)
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
+    answered(&Hierarchy::system(), std::process::id(), arguments, output)
 }
 
 /// [`main`] in `hierarchy`, the driver's own process `own`.
-fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String], output: &Output) -> ExitCode {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let done = match words.as_slice() {
         ["lay", runner, processors] => pid(runner)
             .and_then(|runner| lay(hierarchy, (runner, own), counted(processors)?))
             .map(|scope| scope.display().to_string()),
         ["exec", scope, test, "--", program, rest @ ..] => {
-            return born(&output, (Path::new(scope), test, own), program, rest);
+            return born(output, (Path::new(scope), test, own), program, rest);
         }
         _ => {
             output.error(USAGE);
@@ -550,7 +549,7 @@ fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String]) -> ExitCode {
     };
     match done {
         Ok(scope) => {
-            atomos_output::answer(&format!("{scope}\n"));
+            output.answer(&format!("{scope}\n"));
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -1027,6 +1026,7 @@ mod tests {
     #[test]
     fn the_command_line_answers_each_step_or_says_why_it_failed() {
         let stand = Stand::new();
+        let (output, kept) = atomos_output::Output::kept(false);
         let words = |words: &[&str]| {
             words
                 .iter()
@@ -1037,7 +1037,8 @@ mod tests {
             answered(
                 &stand.hierarchy(),
                 DRIVER,
-                &words(&["lay", &SHELL.to_string(), "64"])
+                &words(&["lay", &SHELL.to_string(), "64"]),
+                &output
             ),
             ExitCode::SUCCESS
         );
@@ -1048,19 +1049,41 @@ mod tests {
         );
         assert_eq!(read(&scope.join(BUILDS).join("cpu.max")), "4800000 100000");
         let place = scope.display().to_string();
+        assert_eq!(kept.answered(), format!("{}\n", scope.display()));
         // `exec` becomes another program in this process, which std's
         // exec leaves with SIGPIPE's default even where it fails: a test of
         // the driver as a program of its own holds it
         // (atomos-xtask's tests/ci.rs).
         assert_eq!(
-            main(&words(&["exec", &place, "a_test", "no-such-program"])),
+            main(
+                &words(&["exec", &place, "a_test", "no-such-program"]),
+                &output
+            ),
             ExitCode::from(crate::task::USAGE)
         );
-        assert_eq!(main(&words(&["lay", "nought", "64"])), ExitCode::FAILURE);
-        assert_eq!(main(&words(&["lay", "1", "none"])), ExitCode::FAILURE);
-        assert_eq!(main(&words(&["lay", "1", "0"])), ExitCode::FAILURE);
-        assert_eq!(main(&words(&["lay"])), ExitCode::from(crate::task::USAGE));
-        assert_eq!(main(&[]), ExitCode::from(crate::task::USAGE));
+        assert_eq!(
+            main(&words(&["lay", "nought", "64"]), &output),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            main(&words(&["lay", "1", "none"]), &output),
+            ExitCode::FAILURE
+        );
+        assert_eq!(main(&words(&["lay", "1", "0"]), &output), ExitCode::FAILURE);
+        assert_eq!(
+            main(&words(&["lay"]), &output),
+            ExitCode::from(crate::task::USAGE)
+        );
+        assert_eq!(main(&[], &output), ExitCode::from(crate::task::USAGE));
+        let shown = kept.status();
+        assert!(
+            shown.contains("error: \"nought\" is no process's ID\n"),
+            "{shown}"
+        );
+        assert!(
+            shown.ends_with(&format!("error: {}\n", super::USAGE)),
+            "{shown}"
+        );
     }
 
     #[test]

@@ -144,7 +144,7 @@ fn a_kiosk_kept_busy_as_it_starts_is_read_slower_to_start() {
     .iter()
     .map(|word| (*word).to_owned())
     .collect();
-    let _ = atomos_ci::bench::main(&arguments);
+    let _ = atomos_ci::bench::main(&arguments, &atomos_output::Output::kept(false).0);
     let verdicts = std::fs::read_to_string(into.join("verdicts.tsv")).unwrap_or_default();
     println!("{verdicts}");
     let factor: Option<f64> = verdicts

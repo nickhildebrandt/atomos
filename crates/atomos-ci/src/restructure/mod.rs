@@ -332,8 +332,7 @@ pub enum Error {
 
 /// `cargo xtask restructure`, with `arguments` after it: what the process
 /// exits with.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let command = match read_command(arguments) {
         Ok(command) => command,
         Err(error) => {
@@ -342,7 +341,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
         }
     };
     let here = std::env::current_dir().unwrap_or_default();
-    exited(carried_out(&command, &here, &output), &output)
+    exited(carried_out(&command, &here, output), output)
 }
 
 /// What the process exits with after `carried`, a command carried out,
@@ -751,7 +750,7 @@ pub(crate) mod tests {
     /// checkout holds its index.
     #[test]
     fn the_move_is_planned_and_written_where_it_may_be() {
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let root = tempfile::tempdir().expect("a directory");
         written(root.path(), WORKSPACE);
         // A climb naming nothing, said by the plan and written root-relative.
@@ -839,7 +838,7 @@ pub(crate) mod tests {
     /// where cargo fmt cannot read the tree written.
     #[test]
     fn the_move_refuses_what_it_cannot_make_exact() {
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let nowhere = tempfile::tempdir().expect("a directory");
         assert!(matches!(
             carried_out(&Command::Plan(BOTH), nowhere.path(), &output),
@@ -925,7 +924,7 @@ pub(crate) mod tests {
     /// own; one unread is said.
     #[test]
     fn a_file_outside_is_rewritten_by_the_move_s_maps() {
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let root = tempfile::tempdir().expect("a directory");
         written(root.path(), WORKSPACE);
         let outside = tempfile::tempdir().expect("a directory");
@@ -1020,16 +1019,16 @@ pub(crate) mod tests {
             assert_ne!(usage.to_string(), "");
         }
         let exit = |code: ExitCode| format!("{code:?}");
+        let (output, _kept) = Output::kept(false);
         assert_eq!(
-            exit(super::main(&["move".to_owned()])),
+            exit(super::main(&["move".to_owned()], &output)),
             exit(ExitCode::from(crate::task::USAGE))
         );
         let missing = ["compare", "/nonexistent/before", "/nonexistent/after"];
         assert_eq!(
-            exit(super::main(&missing.map(str::to_owned))),
+            exit(super::main(&missing.map(str::to_owned), &output)),
             exit(ExitCode::FAILURE)
         );
-        let output = Output::new(false);
         assert_eq!(exit(exited(Ok(true), &output)), exit(ExitCode::SUCCESS));
         assert_eq!(exit(exited(Ok(false), &output)), exit(ExitCode::FAILURE));
         assert_eq!(

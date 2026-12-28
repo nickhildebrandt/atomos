@@ -282,6 +282,8 @@ mod tests {
         );
         // As a person runs it: the four scales, six rounds, said; and a
         // run that fails, the bench's failure.
+        // What the bench says, kept: the test reads what it wrote.
+        let (output, _kept) = atomos_output::Output::kept(false);
         let asked = |atomos: &std::path::Path, into: &str| {
             [
                 "--measure-synthetic".to_owned(),
@@ -291,11 +293,11 @@ mod tests {
             ]
         };
         assert_eq!(
-            crate::bench::main(&asked(&atomos, "whole")),
+            crate::bench::main(&asked(&atomos, "whole"), &output),
             std::process::ExitCode::SUCCESS
         );
         assert_eq!(
-            crate::bench::main(&asked(&failing, "failed")),
+            crate::bench::main(&asked(&failing, "failed"), &output),
             std::process::ExitCode::FAILURE
         );
         let wavering = stand_in(root.path(), "never", "scale-1");

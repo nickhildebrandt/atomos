@@ -471,7 +471,7 @@ pub fn read(arguments: &[String]) -> Result<Asked, Error> {
 fn ran(task: Task, output: &Output) -> Result<u8, command::Error> {
     match task {
         Task::Help => {
-            atomos_output::answer(USAGE);
+            output.answer(USAGE);
             Ok(0)
         }
         Task::Start {

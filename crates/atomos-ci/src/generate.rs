@@ -643,7 +643,7 @@ fn listed_around(
         written.len(),
         bless::LIST
     ));
-    atomos_output::answer(&bless::listed(&written).map_err(bless::Error::Unlistable)?);
+    output.answer(&bless::listed(&written).map_err(bless::Error::Unlistable)?);
     Ok(held)
 }
 
@@ -660,8 +660,7 @@ fn said(test: &Test) -> String {
 }
 
 /// `cargo xtask generate ...`.
-pub fn task(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn task(arguments: &[String], output: &Output) -> ExitCode {
     let asked = match read_command(arguments) {
         Ok(asked) => asked,
         Err(error) => {
@@ -694,7 +693,7 @@ pub fn task(arguments: &[String]) -> ExitCode {
         test: &test,
         licences: &metadata,
     };
-    match listed_around(&root, &asked, &output, &runners) {
+    match listed_around(&root, &asked, output, &runners) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
@@ -915,7 +914,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         workspace(root);
-        let output = Output::new(false);
+        let (output, kept) = Output::kept(false);
         let handed = RefCell::new(Vec::new());
         let tested = RefCell::new(Vec::new());
         let product_passes = RefCell::new(true);
@@ -941,6 +940,13 @@ mod tests {
         assert!(
             !run(root, &checked, &output, &runners).expect("ran"),
             "no page yet"
+        );
+        // Each page that differs said as a check that failed.
+        assert!(
+            kept.status()
+                .contains("\u{2717} docs/host-tools.md: not what its sources write\n"),
+            "{}",
+            kept.status()
         );
         assert!(!root.join("docs/host-tools.md").exists(), "nothing written");
         assert!(
@@ -1010,7 +1016,7 @@ mod tests {
     fn a_run_without_its_registry_or_its_list_or_its_page_fails() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let never = |_: &[String]| -> Result<bool, Error> { Ok(true) };
         let untested = |_: &Test, _: bool| -> Result<bool, Error> { Ok(true) };
         let none = || -> Result<Licences, Error> { Ok(Licences::new()) };

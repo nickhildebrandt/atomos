@@ -118,8 +118,7 @@ struct Row {
 }
 
 /// The task: `cargo xtask unicode <directory>`, run in the repository.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let [directory] = arguments else {
         output.error(
             "usage: cargo xtask unicode <directory>: the Unicode Character Database's files, as \
