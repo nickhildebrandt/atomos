@@ -30,10 +30,14 @@ set = "utilities"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-weather"]
+committed = "2026-12-03"
+family = "GNOME"
 follows = "3562504700f35a5b6ca69c66061736c47eebe885"
 licence = "GPL-2.0-or-later"
 name = "gnome-weather"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-weather"
+title = "GNOME Weather"
 version = "3562504700f35a5b6ca69c66061736c47eebe885"
 
 # The window, its pages, popovers and the search provider on a headless
@@ -45,6 +49,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
@@ -78,7 +85,7 @@ atomos-shell-model = { workspace = true }
 # The forecast service's protocol: the client the forecasts are asked with,
 # each wait bounded by its deadline (decision 0206 point 5, decision 0136).
 atomos-varlink = { workspace = true }
-# The engine: GNOME Weather 50.0's forecast, conditions, units, days, hours,
+# The engine: GNOME Weather's forecast, conditions, units, days, hours,
 # trends, kept places and search, without a screen.
 atomos-weather-model = { workspace = true }
 gio = { workspace = true }

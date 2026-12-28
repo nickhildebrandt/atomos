@@ -7,3 +7,4 @@
 	_Move Left	new in the port's page context menu (R23.18): upstream's page menu's Move Left, given an access key
 	Move Ri_ght	new in the port's page context menu (R23.18): upstream's page menu's Move Right, given an access key
 	_Delete	new in the port's page context menu (R23.18): upstream's page menu's Delete, given an access key
+	%1$s, development version of %2$s	new in the atomos Desktop's kit (the rulebook, R23): the about dialog's heading of an upstream followed at a commit, named by the commit's day and never its digits (R23.12); translated by the next release

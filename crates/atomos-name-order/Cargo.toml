@@ -15,17 +15,24 @@ domain = "desktop/libraries"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["nautilus", "nautilus-autorun-software"]
+committed = "2026-12-19"
+family = "GNOME"
 follows = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
 licence = "GPL-3.0-or-later"
 name = "nautilus"
 source = "git+https://gitlab.gnome.org/GNOME/nautilus"
+title = "GNOME Files"
 version = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gio", "gresource", "gio-querymodules", "glib-compile-schemas", "glib-compile-resources", "gsettings", "gdbus", "gapplication", "gdbus-codegen", "gi-compile-repository", "gi-decompile-typelib", "gi-inspect-typelib", "gtester", "gtester-report", "glib-genmarshal", "glib-mkenums", "gobject-query", "glib-gettextize"]
+family = "GNOME"
 follows = "2.84.4"
 licence = "LGPL-2.1-or-later"
 name = "glib"
 source = "git+https://gitlab.gnome.org/GNOME/glib"
+title = "GLib"
 version = "2.84.4"
 
 [dependencies]

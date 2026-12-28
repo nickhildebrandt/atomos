@@ -11,6 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_attribution::{COMMON_LICENCES, Licence, Origin};
 use atomos_namespace::ReverseDomainName;
 
 use crate::application::{self, Application};
@@ -18,95 +19,6 @@ use crate::label::Label;
 use crate::operations::{self, Operations};
 use crate::shortcuts::{self, Shortcut};
 use crate::{about, commands, help, menu, pointer, translation};
-
-/// A licence a program, its upstream or a library it links is conveyed
-/// under, by its SPDX identifier, with the text Debian's `base-files`
-/// installs on every machine: a person reads it offline (GPL-3.0 §0's
-/// "Appropriate Legal Notices").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Licence {
-    /// `GPL-2.0-or-later`.
-    Gpl2OrLater,
-    /// `GPL-3.0-or-later`.
-    Gpl3OrLater,
-    /// `LGPL-2.0-or-later`, the GNU Library General Public License.
-    Lgpl2OrLater,
-    /// `LGPL-2.1-or-later`.
-    Lgpl21OrLater,
-    /// `LGPL-3.0-or-later`.
-    Lgpl3OrLater,
-    /// `Apache-2.0`.
-    Apache20,
-}
-
-/// Where Debian's `base-files` installs the common licences' texts.
-pub const COMMON_LICENCES: &str = "/usr/share/common-licenses";
-
-impl Licence {
-    /// Its SPDX identifier.
-    #[must_use]
-    pub const fn spdx(self) -> &'static str {
-        match self {
-            Self::Gpl2OrLater => "GPL-2.0-or-later",
-            Self::Gpl3OrLater => "GPL-3.0-or-later",
-            Self::Lgpl2OrLater => "LGPL-2.0-or-later",
-            Self::Lgpl21OrLater => "LGPL-2.1-or-later",
-            Self::Lgpl3OrLater => "LGPL-3.0-or-later",
-            Self::Apache20 => "Apache-2.0",
-        }
-    }
-
-    /// The name of its text's file under [`COMMON_LICENCES`].
-    #[must_use]
-    pub const fn file(self) -> &'static str {
-        match self {
-            Self::Gpl2OrLater => "GPL-2",
-            Self::Gpl3OrLater => "GPL-3",
-            Self::Lgpl2OrLater => "LGPL-2",
-            Self::Lgpl21OrLater => "LGPL-2.1",
-            Self::Lgpl3OrLater => "LGPL-3",
-            Self::Apache20 => "Apache-2.0",
-        }
-    }
-
-    /// The `file://` URI of its text on the machine.
-    #[must_use]
-    pub fn uri(self) -> String {
-        format!("file://{COMMON_LICENCES}/{}", self.file())
-    }
-
-    /// Its name, a message of the kit's (`translation::MESSAGES`): the
-    /// words GTK's and libadwaita's about dialogs name it by.
-    #[must_use]
-    pub const fn name(self) -> atomos_gettext::Message {
-        match self {
-            Self::Gpl2OrLater => translation::GPL_2,
-            Self::Gpl3OrLater => translation::GPL_3,
-            Self::Lgpl2OrLater => translation::LGPL_2,
-            Self::Lgpl21OrLater => translation::LGPL_2_1,
-            Self::Lgpl3OrLater => translation::LGPL_3,
-            Self::Apache20 => translation::APACHE_2,
-        }
-    }
-}
-
-/// The upstream project an app ports, as its about dialog names it
-/// (decision 0103; the desktop's rulebook, R23.12).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Origin {
-    /// The project's name: `GNOME Calculator`.
-    pub project: &'static str,
-    /// The version ported: `51.1`.
-    pub version: &'static str,
-    /// Its copyright line, as upstream writes it, as text: the kit
-    /// escapes it for the about dialog, which reads it as markup.
-    pub copyright: &'static str,
-    /// Its authors, as upstream's own about dialog lists them.
-    pub authors: &'static [&'static str],
-    /// The licence upstream conveys it under; the port takes it under its
-    /// "or later" where it is an older GPL (`ATTRIBUTION.md`).
-    pub licence: Licence,
-}
 
 /// A library an app links, named in its about dialog's legal notices: one
 /// every app links ([`TOOLKIT`]), or one only some apps link ([`NAMES`]),
@@ -189,7 +101,8 @@ pub struct Program {
     pub stylesheet: &'static str,
     /// Its own licence.
     pub licence: Licence,
-    /// What it ports.
+    /// What it ports: its model's constant, the upstream as the app's
+    /// manifest declares it (`atomos_attribution::declared!`).
     pub origin: Origin,
     /// The data it shows that is another's, each credited with its
     /// licence; none for most apps.

@@ -22,9 +22,10 @@ mod app;
 use std::process::ExitCode;
 
 use adw::prelude::*;
+use atomos_attribution::{Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::clipboard::{self, SECRET};
 use atomos_desktop_kit::label::Label;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{drained, until};
 use atomos_error::said;
@@ -42,11 +43,13 @@ static PROGRAM: Program = Program {
     stylesheet: "",
     licence: Licence::Apache20,
     origin: Origin {
-        project: "GTK",
-        version: "4.18",
+        upstream: Upstream {
+            title: "GTK",
+            point: Point::Release("4.18"),
+            licence: Licence::Lgpl21OrLater,
+        },
         copyright: "Copyright The GTK Authors",
         authors: &["The GTK Team"],
-        licence: Licence::Lgpl21OrLater,
     },
     sources: &[],
     manual: "desktop/clipboard-test",

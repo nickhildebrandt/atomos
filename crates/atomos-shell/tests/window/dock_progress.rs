@@ -35,9 +35,10 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_activation::Request;
+use atomos_attribution::{Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::operations::{Operation, Operations, Scope, launcher};
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
@@ -110,11 +111,13 @@ const fn peer_program(
         stylesheet: "",
         licence: Licence::Gpl3OrLater,
         origin: Origin {
-            project: "atomos",
-            version: "1.0",
+            upstream: Upstream {
+                title: "atomos",
+                point: Point::Release("1.0"),
+                licence: Licence::Gpl3OrLater,
+            },
             copyright: "Copyright The atomos Authors",
             authors: &["The atomos Authors"],
-            licence: Licence::Gpl3OrLater,
         },
         sources: &[],
         manual: "desktop/dock-test",

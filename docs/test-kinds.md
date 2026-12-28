@@ -40,6 +40,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-archive-reader | yes | yes | yes | yes |
 | atomos-arguments | yes | yes | yes | yes |
 | atomos-attestation | yes | yes | yes | yes |
+| atomos-attribution | yes | no -- one file of types and constant functions, held by its unit tests and doc test, and by every app's model built on it, whose origins `atomos-desktop-testkit`'s integration test holds to the manifests | no -- it reads nothing a person or a file hands it: a licence is one of six identifiers, a point one of four statements, each held whole by its unit tests | no -- it parses nothing: the manifest is read by `atomos-cargo-workspace`'s reader of the origin, fuzzed as `read_cargo_origin` |
 | atomos-authority-model | no -- every module held through its public interface, by the tests of `tests/`, as the build and the authority use it | yes | yes | yes |
 | atomos-base-line | yes | yes | yes | yes |
 | atomos-brake | yes | no -- pure over what its executor hands it, held executed by atomos-update's tests of the brake and read from a project by atomos-config's | yes | yes |

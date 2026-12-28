@@ -19,8 +19,9 @@
 //! application's too: `add-location`, upstream's, and `show-world`.
 
 use adw::prelude::*;
+use atomos_attribution::Licence;
 use atomos_clocks_interface::files;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_journal::Priority;
 use atomos_journal::message::clocks::CLOCKS_WINDOW_NOT_OPENED;
 use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
@@ -46,13 +47,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME Clocks",
-        version: "51.0",
-        copyright: UPSTREAM_COPYRIGHT,
-        authors: &UPSTREAM_AUTHORS,
-        licence: Licence::Gpl2OrLater,
-    },
+    origin: atomos_clocks_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/clocks",
     // The Clocks have no preferences: the clock format is the desktop's
@@ -62,33 +57,6 @@ pub static PROGRAM: Program = Program {
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
 };
-
-/// GNOME Clocks 51.0's copyright, as its about dialog states it
-/// (`src/window.vala`, `on_about_activate`), as text: the kit escapes it
-/// for the about dialog, which reads it as markup.
-const UPSTREAM_COPYRIGHT: &str = "\u{a9} 2011 Collabora Ltd.\n\
-     \u{a9} 2012-2013 Collabora Ltd., Seif Lotfy, Emily Gonyer, Eslam Mostafa, Paolo Borelli, Volker Sobek\n\
-     \u{a9} 2019-2020 Bilal Elmoussaoui & Zander Brown et al";
-
-/// GNOME Clocks 51.0's developers, as its about dialog lists them, in its
-/// order (`src/window.vala`, `on_about_activate`).
-const UPSTREAM_AUTHORS: [&str; 15] = [
-    "Alex Anthony",
-    "Paolo Borelli",
-    "Allan Day",
-    "Piotr Dr\u{105}g",
-    "Emily Gonyer",
-    "Evgeny Bobkin",
-    "Ma\u{eb}l Lavault",
-    "Seif Lotfy",
-    "William Jon McCann",
-    "Eslam Mostafa",
-    "Bastien Nocera",
-    "Volker Sobek",
-    "Jakub Steiner",
-    "Bilal Elmoussaoui",
-    "Zander Brown",
-];
 
 /// Runs the Clocks with the process's arguments, and returns its exit
 /// code; `GStreamer`, which its bells ring through by GTK's media files,

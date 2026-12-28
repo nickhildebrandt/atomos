@@ -24,7 +24,8 @@
 use std::path::PathBuf;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_attribution::Licence;
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_files_model::location::Location;
 
 use crate::history::History;
@@ -90,15 +91,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME Files",
-        version: "52.alpha",
-        copyright: "\u{a9} 1999\u{2013}2026 The Files Authors",
-        // Its about dialog's developers (`src/nautilus-application.c`,
-        // `action_about`): The GNOME Project.
-        authors: &["The GNOME Project"],
-        licence: Licence::Gpl3OrLater,
-    },
+    origin: atomos_files_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/files",
     preferences: None,

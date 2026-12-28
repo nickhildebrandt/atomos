@@ -19,9 +19,10 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_attribution::{Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_kit::label::Label;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_desktop_kit::search::Search;
 use atomos_desktop_kit::{colour, menu};
 use atomos_desktop_testkit::colour as measured;
@@ -47,11 +48,13 @@ static PROGRAM: Program = Program {
     stylesheet: "",
     licence: Licence::Apache20,
     origin: Origin {
-        project: "libadwaita",
-        version: "1.7",
+        upstream: Upstream {
+            title: "libadwaita",
+            point: Point::Release("1.7"),
+            licence: Licence::Lgpl21OrLater,
+        },
         copyright: "Copyright The libadwaita Authors",
         authors: &["Alice Mikhaylenko"],
-        licence: Licence::Lgpl21OrLater,
     },
     sources: &[],
     manual: "desktop/patterns-test",

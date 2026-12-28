@@ -16,9 +16,10 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_attribution::{Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::menu;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarMode, SidebarSection};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{drained, until_undrained};
@@ -41,11 +42,13 @@ static PROGRAM: Program = Program {
     stylesheet: "",
     licence: Licence::Apache20,
     origin: Origin {
-        project: "libadwaita",
-        version: "1.9",
+        upstream: Upstream {
+            title: "libadwaita",
+            point: Point::Release("1.9"),
+            licence: Licence::Lgpl21OrLater,
+        },
         copyright: "Copyright The libadwaita Authors",
         authors: &["Alice Mikhaylenko"],
-        licence: Licence::Lgpl21OrLater,
     },
     sources: &[],
     manual: "desktop/sidebar-test",

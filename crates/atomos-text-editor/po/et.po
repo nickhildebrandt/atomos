@@ -546,6 +546,10 @@ msgstr "Selle litsentsid ja autorid on loetletud <a href=\"%s\">autoriõiguse fa
 msgid "Authors of %s"
 msgstr "%s autorid"
 
+#. Translators: %1$s is the name of the project the app is based on, such as GNOME Weather; %2$s is the day the app's code follows the project's development at, as 2026-12-03
+msgid "%1$s, development version of %2$s"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 2 or later"
 msgstr "GNU General Public License, versioon 2 või uuem"

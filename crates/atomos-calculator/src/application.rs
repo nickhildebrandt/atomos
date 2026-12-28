@@ -26,9 +26,10 @@
 use std::ops::ControlFlow;
 
 use adw::prelude::*;
+use atomos_attribution::Licence;
 use atomos_calculator_model::text::Text;
 use atomos_calculator_model::workspace::worksheet::Worksheet;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 
 use crate::command_line;
 use crate::keys;
@@ -47,23 +48,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME Calculator",
-        version: "51.1",
-        copyright: "\u{a9} 1986\u{2013}2026 The Calculator authors",
-        // The developers of upstream's about dialog, by name
-        // (`src/gnome-calculator.vala`, `about_cb`).
-        authors: &[
-            "Robert Roth",
-            "Robert Ancell",
-            "Klaus Niederkr\u{fc}ger",
-            "Robin Sonefors",
-            "Rich Burridge",
-        ],
-        // Upstream conveys it as GPL-3.0-or-later: it links MPFR and MPC,
-        // which are LGPL-3.0-or-later (`COPYING`, and its about dialog).
-        licence: Licence::Gpl3OrLater,
-    },
+    origin: atomos_calculator_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/calculator",
     preferences: Some(preferences),

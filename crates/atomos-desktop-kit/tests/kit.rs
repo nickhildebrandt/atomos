@@ -27,8 +27,9 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
+use atomos_attribution::{COMMON_LICENCES, Licence, Origin, Point, Upstream};
 use atomos_desktop_kit::label::{self, Label};
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source};
+use atomos_desktop_kit::program::{self, Keyboard, Program, Source};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::{about, help, menu, pointer, settings, shortcuts, toast, translation};
 use atomos_desktop_testkit::harness::{Harness, Test};
@@ -66,11 +67,13 @@ static PROGRAM: Program = Program {
     stylesheet: ".kit-test { color: rgb(255, 0, 0); }",
     licence: Licence::Apache20,
     origin: Origin {
-        project: "Upstream",
-        version: "1.0",
+        upstream: Upstream {
+            title: "Upstream",
+            point: Point::Release("1.0"),
+            licence: Licence::Gpl2OrLater,
+        },
         copyright: "Copyright The Upstream Authors",
         authors: &["First Author", "Second Author"],
-        licence: Licence::Gpl2OrLater,
     },
     sources: &[Source {
         name: "Data Provider",
@@ -864,55 +867,39 @@ fn licences() {
     let all = [
         (
             Licence::Gpl2OrLater,
-            "GPL-2.0-or-later",
-            "GPL-2",
             "GNU General Public License, version 2 or later",
         ),
         (
             Licence::Gpl3OrLater,
-            "GPL-3.0-or-later",
-            "GPL-3",
             "GNU General Public License, version 3 or later",
         ),
         (
             Licence::Lgpl2OrLater,
-            "LGPL-2.0-or-later",
-            "LGPL-2",
             "GNU Library General Public License, version 2 or later",
         ),
         (
             Licence::Lgpl21OrLater,
-            "LGPL-2.1-or-later",
-            "LGPL-2.1",
             "GNU Lesser General Public License, version 2.1 or later",
         ),
         (
             Licence::Lgpl3OrLater,
-            "LGPL-3.0-or-later",
-            "LGPL-3",
             "GNU Lesser General Public License, version 3 or later",
         ),
-        (
-            Licence::Apache20,
-            "Apache-2.0",
-            "Apache-2.0",
-            "Apache License, Version 2.0",
-        ),
+        (Licence::Apache20, "Apache License, Version 2.0"),
     ];
-    for (licence, spdx, file, name) in all {
-        assert_eq!(licence.spdx(), spdx);
-        assert_eq!(licence.file(), file);
-        assert_eq!(licence.name().identifier, name);
-        assert_eq!(
-            licence.uri(),
-            format!("file:///usr/share/common-licenses/{file}")
-        );
+    assert_eq!(all.map(|(licence, _)| licence), Licence::ALL);
+    for (licence, name) in all {
+        assert_eq!(translation::licence(licence).identifier, name);
         // Debian's base-files installs every one of them.
         assert!(
-            Path::new(program::COMMON_LICENCES).join(file).is_file(),
-            "{file}"
+            Path::new(COMMON_LICENCES).join(licence.file()).is_file(),
+            "{}",
+            licence.file()
         );
-        assert!(translation::MESSAGES.contains(&licence.name()), "{name}");
+        assert!(
+            translation::MESSAGES.contains(&translation::licence(licence)),
+            "{name}"
+        );
     }
 }
 

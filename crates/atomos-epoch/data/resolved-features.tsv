@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	e87c7c3c532e3a83
+inputs	0a2fe819a34c9eee
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -32,6 +32,7 @@ workspace	atomos-archive-read 0.1.0	-
 workspace	atomos-archive-reader 0.1.0	-
 workspace	atomos-arguments 0.1.0	-
 workspace	atomos-attestation 0.1.0	-
+workspace	atomos-attribution 0.1.0	-
 workspace	atomos-authority-model 0.1.0	-
 workspace	atomos-backup-moment 0.1.0	-
 workspace	atomos-base-line 0.1.0	-
@@ -695,6 +696,7 @@ workspace-tests	atomos-archive-read 0.1.0	-
 workspace-tests	atomos-archive-reader 0.1.0	-
 workspace-tests	atomos-arguments 0.1.0	-
 workspace-tests	atomos-attestation 0.1.0	-
+workspace-tests	atomos-attribution 0.1.0	-
 workspace-tests	atomos-authority-model 0.1.0	-
 workspace-tests	atomos-backup-moment 0.1.0	-
 workspace-tests	atomos-base-line 0.1.0	-
@@ -1363,6 +1365,7 @@ release	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 release	atomos-archive-read 0.1.0	-
 release	atomos-archive-reader 0.1.0	-
 release	atomos-attestation 0.1.0	-
+release	atomos-attribution 0.1.0	-
 release	atomos-backup-moment 0.1.0	-
 release	atomos-brake 0.1.0	-
 release	atomos-budget 0.1.0	-
@@ -1785,6 +1788,7 @@ release	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode
 release	rustix 1.1.7	alloc,default,event,fs,net,process,std
 release	scopeguard 1.2.0	-
 release	serde 1.0.228	default,derive,serde_derive,std
+release	serde 1.0.228	default,std
 release	serde_bytes 0.11.19	default,std
 release	serde_core 1.0.228	alloc,result,std
 release	serde_derive 1.0.228	default

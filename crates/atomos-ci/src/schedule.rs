@@ -2307,6 +2307,10 @@ mod tests {
             // one error of a manifest TOML does not read, as
             // atomos-conformance's root is the rule's.
             "crates/atomos-cargo-workspace/src/lib.rs",
+            // The root of the crate whose one error of a file that cannot be
+            // read the declaration's reader says where a build script's
+            // manifest is missing (`origin::stated`).
+            "crates/atomos-cargo/src/lib.rs",
             "crates/atomos-debian/",
             "crates/atomos-directories/",
             "crates/atomos-elf/",

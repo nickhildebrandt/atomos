@@ -24,17 +24,25 @@ undumpable = true
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["mutter", "gdctl", "gnome-service-client"]
+committed = "2026-12-14"
+family = "GNOME"
 follows = "41875922dabba1b03afd2edf3a5b5da8ad02ef9a"
 licence = "GPL-2.0-or-later"
 name = "mutter"
 source = "git+https://gitlab.gnome.org/GNOME/mutter"
+title = "Mutter"
 version = "41875922dabba1b03afd2edf3a5b5da8ad02ef9a"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-shell", "gnome-shell-extension-tool", "gnome-shell-test-tool", "gnome-extensions"]
+committed = "2026-12-17"
+family = "GNOME"
 follows = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 licence = "GPL-2.0-or-later"
 name = "gnome-shell"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+title = "GNOME Shell"
 version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 
 # The session's stop signals are blocked only in a process of one thread

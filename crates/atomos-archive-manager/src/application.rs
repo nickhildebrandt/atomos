@@ -21,7 +21,8 @@ use adw::prelude::*;
 use atomos_archive_manager_model::format::TYPES;
 use atomos_archive_manager_model::reading::Reader;
 use atomos_archive_manager_model::register::Register;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_attribution::Licence;
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_journal::message::archive_manager::{
@@ -51,15 +52,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "File Roller",
-        version: "44.8",
-        copyright: "\u{a9} 2001\u{2013}2023 Free Software Foundation, Inc.",
-        // Its about dialog's developers and documenters
-        // (`src/fr-application-menu.c`).
-        authors: &["Paolo Bacchilega", "Alexander Kirillov", "Breda McColgan"],
-        licence: Licence::Gpl2OrLater,
-    },
+    origin: atomos_archive_manager_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/archive-manager",
     preferences: None,

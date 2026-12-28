@@ -1,0 +1,88 @@
+[package]
+name = "atomos-weather-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-cargo and of atomos-error beside the tests (§4: an ignore
+# says why).
+metadata.cargo-machete.ignored = ["atomos-cargo", "atomos-error"]
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Weather's engine, without a screen: GNOME Weather 50.0's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends"
+
+[package.metadata.atomos]
+domain = "desktop/apps/weather"
+
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-weather"]
+committed = "2026-12-03"
+family = "GNOME"
+follows = "3562504700f35a5b6ca69c66061736c47eebe885"
+licence = "GPL-2.0-or-later"
+name = "gnome-weather"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-weather"
+title = "GNOME Weather"
+version = "3562504700f35a5b6ca69c66061736c47eebe885"
+
+[[package.metadata.atomos.origin.upstream]]
+binaries = []
+family = "GNOME"
+follows = "4.4.4"
+licence = "GPL-2.0-or-later"
+name = "libgweather"
+source = "git+https://gitlab.gnome.org/GNOME/libgweather"
+title = "libgweather"
+version = "4.4.4"
+
+[dependencies]
+# The app's origin, the upstream as the app's manifest declares it, in
+# the type every about dialog reads (R23.12).
+atomos-attribution = { workspace = true }
+# The desktop's one printf-style filler of a message's placeholders, which
+# the program fills translations with too: Apache-licensed and GTK-free, so
+# the engine stays free of GTK.
+atomos-gettext = { workspace = true }
+# The desktop's one matching: the search provider matches a person's terms
+# in a place's names as the places' own search does, and ranks them by one
+# score (decision 0205).
+atomos-matching = { workspace = true }
+# The forecast service's interface, named from atomos's namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
+# The desktop's places, the Clocks' table moved (decision 0206): the kept
+# places are its identifiers.
+atomos-places = { workspace = true }
+# Instants, civil times and a place's zone: a forecast's days are split in
+# the place's own zone (decision 0107).
+jiff = { workspace = true }
+# The forecast service's answer, the parameters of a Varlink reply, as
+# atomos-varlink hands them on.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# A float a property test draws from a range, by the testkit's one way
+# (§5d rule 34); and glibc's locale sources the units' table is held to, as
+# an image installs them: Debian's, pinned for the oracles (decision 0077).
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[build-dependencies]
+# The app's manifest read by the one reader of its origin, whose
+# upstream the build script states for the origin's constant (R23.12).
+atomos-cargo = { workspace = true }
+# A failure the build script stops on, said with every cause under it
+# (§5d rule 39).
+atomos-error = { workspace = true }
+
+[lints]
+workspace = true

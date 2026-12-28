@@ -1118,6 +1118,31 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-ORIGIN-1",
+        "a ported crate that names no title of its upstream",
+        "upstream.title is missing",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a ported crate that names no program its upstream installs",
+        "upstream.binaries is missing",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a ported crate followed at a commit that says no day it was committed",
+        "upstream.committed is missing",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a ported crate whose description says a release of its upstream",
+        "the description says a release of GNOME Shell",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a title that begins with a family its upstream does not declare",
+        "mutter's title begins with the family GNOME, which it does not declare",
+    ),
+    (
+        "C-ORIGIN-1",
         "a ported crate without its ATTRIBUTION.md",
         "crates/atomos-port/ATTRIBUTION.md is missing",
     ),

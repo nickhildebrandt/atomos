@@ -19,10 +19,14 @@ role = "helper"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["nautilus", "nautilus-autorun-software"]
+committed = "2026-12-19"
+family = "GNOME"
 follows = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
 licence = "GPL-3.0-or-later"
 name = "nautilus"
 source = "git+https://gitlab.gnome.org/GNOME/nautilus"
+title = "GNOME Files"
 version = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
 
 # The trace, the breakers and their controls, on the test binary as the

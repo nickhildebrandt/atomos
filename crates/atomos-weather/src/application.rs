@@ -18,7 +18,8 @@
 //! GLib aborting it.
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source};
+use atomos_attribution::Licence;
+use atomos_desktop_kit::program::{self, Keyboard, Program, Source};
 use atomos_journal::Priority;
 use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 use atomos_weather_model::search::Found;
@@ -42,13 +43,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME Weather",
-        version: "50.0",
-        copyright: UPSTREAM_COPYRIGHT,
-        authors: &UPSTREAM_AUTHORS,
-        licence: Licence::Gpl2OrLater,
-    },
+    origin: atomos_weather_model::origin::ORIGIN,
     sources: &SOURCES,
     manual: "desktop/weather",
     // The Weather has no preferences: its units are the system's (D1, the
@@ -58,25 +53,6 @@ pub static PROGRAM: Program = Program {
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
 };
-
-/// GNOME Weather 50.0's copyright, as its about dialog states it
-/// (`src/app/window.ts`, `showAbout`).
-const UPSTREAM_COPYRIGHT: &str = "Copyright 2013-2015 The Weather Developers";
-
-/// GNOME Weather 50.0's developers and designers, as its about dialog lists
-/// them, in its order (`src/app/window.ts`, `showAbout`), without their
-/// addresses.
-const UPSTREAM_AUTHORS: [&str; 9] = [
-    "Giovanni Campagna",
-    "Jakub Steiner",
-    "Pink Sherbet Photography (D. Sharon Pruitt)",
-    "Elliott Brown",
-    "Analogick",
-    "DBduo Photography (Daniel R. Blume)",
-    "davharuk",
-    "Tech Haven Ministries",
-    "Jim Pennucci",
-];
 
 /// Where the forecasts come from, credited in the about dialog as CC BY
 /// 4.0 asks (decision 0206 point 6).
