@@ -617,12 +617,21 @@ fn check(check: &Check) -> Vec<String> {
             listed("command-excludes", Some(needle), argv)
         }
         Check::CommandSucceeds { argv } => listed("command-succeeds", None, argv),
-        // What it takes first, then its command.
-        Check::Attack { takes, argv } => listed(
-            atomos_test_world::answer::ATTACK,
-            Some(&takes.word().to_owned()),
+        // What it takes first, what its attacker is watched for, then its
+        // command.
+        Check::Attack {
+            takes,
+            overrun,
             argv,
-        ),
+        } => [
+            atomos_test_world::answer::ATTACK,
+            takes.word(),
+            overrun.word(),
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .chain(argv.iter().cloned())
+        .collect(),
         Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
         Check::NothingDenied => vec!["nothing-denied".to_owned()],
         Check::PortReachableFrom { network, on, port } => {

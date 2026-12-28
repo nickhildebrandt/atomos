@@ -2640,6 +2640,7 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/neighbours.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/network_state.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/nts.rs | critical | REQ-TIME-76 | it implements critical requirements |
+| crates/atomos-testd/src/overrun.rs | major | [0152](../decisions/0152-layer-isolation.md), amended 2026-12-27; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): ends an attack's claim at the first sight of its attacker outside its bound's reach, so an error ends a claim that would have held, or lets an attacker past its bound go unseen until the judge's window |
 | crates/atomos-testd/src/page.rs | major | Q-186 | the URL a claim asks for a page by |
 | crates/atomos-testd/src/pool_services.rs | major | M19.47; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): runs a pool's service as systemd's manager runs a job, once in an asking until ZFS posts an event |
 | crates/atomos-testd/src/probe/ | major | Q-144 | the prober on the other end of every wire, standing for the world |
@@ -2690,7 +2691,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/disks.rs | minor | CONTRIBUTING §7 | a disk of the machine a test runs on, which a test is refused to write |
 | crates/atomos-testkit/src/dyndns2.rs | minor | CONTRIBUTING §7 | a dyndns2 provider a test stands up, under an authority of its own |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
-| crates/atomos-testkit/src/evidence.rs | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
+| crates/atomos-testkit/src/evidence/ | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
 | crates/atomos-testkit/src/driver_run.rs | minor | CONTRIBUTING §5d; [0318](../decisions/0318-one-build-for-every-image.md) | the directory of the CI driver's run a test is part of, by the one name the driver tells it |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/floats.rs | critical | CONTRIBUTING §5d; REQ-CI-757 | a float drawn from a range in a property test, an integer scaled onto it; it implements critical requirements |
