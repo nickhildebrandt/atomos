@@ -20,7 +20,24 @@
 //! SHA-256. [`verify`] asks whether a leaf chains to anchors a caller names
 //! and to nothing else -- never the system's store.
 //!
+//! A certificate someone else issued is read from its DER as it was
+//! written ([`Certificate::read_der`]), and says what judging a signature
+//! by it asks: the digest of its DER a format names it by, the digest of
+//! its key, its subject and the country it names. A signature someone
+//! else made is verified by its key ([`Certificate::verifies`]) in the
+//! scheme the signer chose -- any [`Algorithm`] in common use, RSASSA-PSS
+//! and P-521 among them (the owner's D-20261224-1413-3), which atomos
+//! verifies and never signs in: nothing but a key's verification
+//! ([`PublicKey::verifies`], which [`Certificate::verifies`] calls) takes
+//! an [`Algorithm`]. What is verified is held to the floor of the
+//! policy's [`Purpose::ForeignSignatures`] -- RSA of
+//! [`ForeignSignatureProfile::rsa_floor`] bits and more, ECDSA on NIST's
+//! curves ([`NistCurve`]) -- and a signature beneath it is refused by name
+//! ([`Unverifiable`]), never judged.
+//!
 //! [`Kind`]: crate::key::Kind
+//! [`Purpose::ForeignSignatures`]: crate::policy::Purpose::ForeignSignatures
+//! [`ForeignSignatureProfile::rsa_floor`]: crate::policy::ForeignSignatureProfile::rsa_floor
 
 use std::net::IpAddr;
 
@@ -39,7 +56,9 @@ use atomos_openssl::x509::{
 };
 
 use crate::Refused;
+use crate::digest::{Sha2, SignatureFormat, Standard};
 use crate::key::{PrivateKey, PublicKey, certificate_digest};
+use crate::policy::FOREIGN_SIGNATURES;
 
 /// How many seconds a day has: what OpenSSL counts a time's distance in,
 /// with the seconds over.
@@ -99,15 +118,29 @@ impl Certificate {
             .collect())
     }
 
-    /// The certificate `der` is.
+    /// The certificate `der` is, held to DER: OpenSSL writes back what it
+    /// read, byte for byte.
+    ///
+    /// What the comparison holds: no bytes after the certificate, and its
+    /// outer structure -- the sequence, the signature's algorithm and value
+    /// -- in DER. The `tbsCertificate` is not held to DER by it: OpenSSL
+    /// keeps that part's encoding as received, since the issuer's signature
+    /// is over those bytes, and writes them back unchanged; a key, a
+    /// subject and a digest are read from what was signed, as it was
+    /// signed.
     ///
     /// # Errors
     ///
-    /// [`Refused`] where `der` is no certificate OpenSSL reads.
+    /// [`Refused`] where `der` is no certificate OpenSSL reads, or one
+    /// with bytes after it or its outer structure not in DER.
     pub fn read_der(der: &[u8]) -> Result<Self, Refused> {
-        Ok(Self {
-            x509: X509::from_der(der)?,
-        })
+        let x509 = X509::from_der(der)?;
+        if x509.to_der()? != der {
+            return Err(Refused::policy(
+                "the certificate has bytes after it, or its outer structure is not in DER",
+            ));
+        }
+        Ok(Self { x509 })
     }
 
     /// The certificate in PEM.
@@ -259,6 +292,87 @@ impl Certificate {
         Ok(crate::digest::content(&self.der()?))
     }
 
+    /// The digest `digest` of its DER: what an XML signature's `XAdES`
+    /// names a signing certificate by (ETSI EN 319 132-1, section 5.2.2).
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not write it.
+    pub fn digest(&self, digest: Sha2) -> Result<Vec<u8>, Refused> {
+        Ok(digest.of(SignatureFormat::Xades, &self.der()?))
+    }
+
+    /// The SHA-256 of its subject's public key, the DER of its
+    /// `SubjectPublicKeyInfo`: what tells a key, whichever certificate
+    /// carries it.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not read or write the key.
+    pub fn key_digest(&self) -> Result<[u8; 32], Refused> {
+        Ok(crate::digest::standard(
+            Standard::SpkiPin,
+            &self.public_key()?.der()?,
+        ))
+    }
+
+    /// Its subject, for a person to read: each attribute by its long name
+    /// and its value, in their order, separated by commas.
+    #[must_use]
+    pub fn subject(&self) -> String {
+        self.x509
+            .subject_name()
+            .entries()
+            // Every value is text: OpenSSL refuses a name it cannot make
+            // text as the certificate is read.
+            .filter_map(|entry| {
+                entry
+                    .data()
+                    .to_string()
+                    .ok()
+                    .map(|value| format!("{}={value}", entry.object()))
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// The country its subject names (`countryName`, ISO 3166-1's two
+    /// letters); `None` where it names none, or one that is no text.
+    #[must_use]
+    pub fn country(&self) -> Option<String> {
+        self.x509
+            .subject_name()
+            .entries_by_nid(Nid::COUNTRYNAME)
+            .next()
+            .and_then(|entry| entry.data().to_string().ok())
+    }
+
+    /// Whether `signature` is its key's signature of `message` under
+    /// `algorithm`: a signature someone else made, verified and judged
+    /// against the floor of the policy's
+    /// [`crate::policy::Purpose::ForeignSignatures`].
+    ///
+    /// # Errors
+    ///
+    /// [`Unverifiable`], where its key is beneath the floor or of another
+    /// kind than the algorithm's, an ECDSA signature is not the curve's two
+    /// integers, or OpenSSL refused.
+    pub fn verifies(
+        &self,
+        algorithm: Algorithm,
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<bool, Unverifiable> {
+        let key = self.public_key()?;
+        if let Algorithm::Pkcs1(_) | Algorithm::Pss(_) = algorithm {
+            let bits = key.rsa_bits(algorithm)?;
+            if bits < FOREIGN_SIGNATURES.rsa_floor {
+                return Err(Unverifiable::Weak { bits });
+            }
+        }
+        key.verifies(algorithm, message, signature)
+    }
+
     /// The DNS names of its `subjectAltName`, in its order; none where it
     /// has none.
     #[must_use]
@@ -272,6 +386,105 @@ impl Certificate {
                     .collect()
             })
     }
+}
+
+/// A signature scheme someone else signed in, as a format names it: what
+/// [`PublicKey::verifies`] alone takes, so that atomos verifies it and
+/// never makes one (the owner's D-20261224-1413-3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Algorithm {
+    /// RSASSA-PKCS1-v1_5 (RFC 8017, section 8.2) over the digest.
+    Pkcs1(Sha2),
+    /// RSASSA-PSS (RFC 8017, section 8.1) over the digest, MGF1 over the
+    /// same digest and a salt as long as it (RFC 6931, section 2.3.10).
+    Pss(Sha2),
+    /// ECDSA (FIPS 186-5) over the digest, the signature written as its
+    /// two integers, `r` then `s`, each as long as the curve's order (RFC
+    /// 4050; XML Signature 1.1, section 6.4.3).
+    Ecdsa(Sha2),
+}
+
+/// An elliptic curve of NIST's (FIPS 186-5, NIST SP 800-186) a signature
+/// someone else made is verified on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NistCurve {
+    /// P-256.
+    P256,
+    /// P-384.
+    P384,
+    /// P-521.
+    P521,
+}
+
+impl NistCurve {
+    /// Every curve, the shortest first.
+    pub const ALL: [Self; 3] = [Self::P256, Self::P384, Self::P521];
+
+    /// Its name, as NIST writes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::P256 => "P-256",
+            Self::P384 => "P-384",
+            Self::P521 => "P-521",
+        }
+    }
+
+    /// How long its order is, in bytes: how long each of a signature's
+    /// two integers is written.
+    #[must_use]
+    pub const fn order_length(self) -> usize {
+        match self {
+            Self::P256 => 32,
+            Self::P384 => 48,
+            Self::P521 => 66,
+        }
+    }
+
+    /// OpenSSL's identifier of it.
+    pub(crate) fn nid(self) -> Nid {
+        match self {
+            Self::P256 => Nid::X9_62_PRIME256V1,
+            Self::P384 => Nid::SECP384R1,
+            Self::P521 => Nid::SECP521R1,
+        }
+    }
+}
+
+/// Why a signature cannot be judged by a certificate's key.
+#[derive(Debug, thiserror::Error)]
+pub enum Unverifiable {
+    /// An RSA key beneath the policy's floor.
+    #[error(
+        "its RSA key has {bits} bits, fewer than the {} a signature is verified with",
+        FOREIGN_SIGNATURES.rsa_floor
+    )]
+    Weak {
+        /// The key's bits.
+        bits: u32,
+    },
+    /// An elliptic curve none of the policy's.
+    #[error("its key is on a curve other than NIST's P-256, P-384 and P-521")]
+    Curve,
+    /// A key of another kind than the algorithm's.
+    #[error("its key is no {0} key")]
+    Kind(&'static str),
+    /// An RSA key restricted to RSASSA-PSS (RFC 4055, `id-RSASSA-PSS`)
+    /// under PKCS #1 v1.5, which it never signs in.
+    #[error("its key is an RSA key restricted to RSASSA-PSS, and the signature names PKCS #1 v1.5")]
+    Restricted,
+    /// An ECDSA signature other than two integers as long as the curve's
+    /// order.
+    #[error("an ECDSA signature of {found} bytes, and the curve's two integers are {wanted} bytes")]
+    Halves {
+        /// The signature's bytes.
+        found: usize,
+        /// The bytes of the curve's two integers.
+        wanted: usize,
+    },
+    /// What OpenSSL refused.
+    #[error("OpenSSL refused")]
+    Refused(#[from] Refused),
 }
 
 /// A moment, in seconds since 1970, as certificates write it for a person

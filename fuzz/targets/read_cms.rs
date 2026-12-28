@@ -42,6 +42,8 @@ fn exercise(data: &[u8]) {
                 let detached = carried.is_none().then_some(&b"content"[..]);
                 if let Some(key) = signed
                     .certificate(info)
+                    .ok()
+                    .flatten()
                     .and_then(|certificate| certificate.public_key().ok())
                 {
                     let _ = signed.verify(index, detached, cms::Verifying::Key(&key));
