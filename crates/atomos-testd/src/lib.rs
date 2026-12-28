@@ -10,7 +10,10 @@
 //! `atomos-desktop-entry` (decision 0342); and libwayland's log of a
 //! client's messages as `read-cost` times a window's start by it, from any
 //! program it starts ([`wayland_log`]); a kernel setting's name, as a
-//! claim, a breaker and the prober name one ([`setting`]).
+//! claim, a breaker and the prober name one ([`setting`]); and the record
+//! of what a start wrote beside the image, which the daemon writes as it
+//! starts and reads as a claim asks, from `/run`, where a crash may leave
+//! it cut short ([`start_written`]).
 //!
 //! What the tests of every starter of the daemon read its words with --
 //! the claims' scripts atomos-config writes, the unit atomos-test-image
@@ -30,5 +33,6 @@ pub mod kexinit;
 pub mod manual;
 pub mod segment;
 pub mod setting;
+pub mod start_written;
 pub mod values;
 pub mod wayland_log;
