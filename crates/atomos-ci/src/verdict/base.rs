@@ -1059,7 +1059,7 @@ impl<'a> Base<'a> {
         // the change's (`Moved::start`), the loader's path cargo gave it
         // among it: what the base's build's scripts named is not read.
         let built = crate::flakes::built(
-            cargo,
+            &cargo,
             (&self.place.tree(), &self.place.build()),
             &Scope::Crates(vec![krate.clone()]),
             self.left(),
@@ -1289,7 +1289,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
     fn judged_planted(root: &Path, commit: &str, more: &[(&str, &str)]) -> crate::verdict::Verdict {
         let target = root.join("target");
         let units = crate::flakes::built(
-            cargo().env("CARGO_TARGET_DIR", &target),
+            &cargo().env("CARGO_TARGET_DIR", &target),
             (root, &target),
             &crate::flakes::Scope::Crates(vec!["atomos-seeded".to_owned()]),
             atomos_testkit::timeout::Timeout::Build.duration(),

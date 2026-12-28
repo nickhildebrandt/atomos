@@ -508,19 +508,19 @@ pub fn stale(
 fn listed(
     unit: &Unit,
     placed: &[(&'static str, std::ffi::OsString)],
+    told: &crate::admission::Told,
 ) -> Result<BTreeSet<String>, Error> {
-    let said = placed
-        .iter()
-        .fold(Program::new(&unit.program), |program, (name, value)| {
-            program.env(name, value)
-        })
-        .args(["--list", "--include-ignored"])
-        .current_dir(&unit.directory)
-        .output(ASKED_WITHIN)
-        .map_err(|source| Error::Listing {
-            program: unit.program.clone(),
-            source,
-        })?;
+    let said = crate::admission::as_cargo_runs(
+        Program::new(&unit.program).args(["--list", "--include-ignored"]),
+        &unit.directory,
+        placed,
+        told,
+    )
+    .output(ASKED_WITHIN)
+    .map_err(|source| Error::Listing {
+        program: unit.program.clone(),
+        source,
+    })?;
     if !said.exit.success() {
         return Err(Error::Unlisted {
             program: unit.program.clone(),
@@ -899,23 +899,30 @@ pub const PROFILE: &str = "debug";
 pub struct Built {
     /// The test programs, in a fixed order ([`units`]).
     pub units: Vec<Unit>,
-    /// The directories cargo would put on the loader's path of each
-    /// ([`crate::admission::linked`]).
+    /// The directories cargo puts on the loader's path of each, in its
+    /// order ([`crate::admission::library_path`]): those the build's
+    /// scripts named ([`crate::admission::linked`]), the profile's, the
+    /// toolchain's.
     pub linked: Vec<PathBuf>,
+    /// What cargo tells each program of its package, by its crate's
+    /// directory ([`crate::admission::told`]), what its build script set
+    /// among it ([`crate::admission::scripts`]).
+    pub told: crate::admission::Told,
 }
 
 /// The test programs of `scope` built in the repository at `root` by
 /// `cargo` -- the one that runs the driver, or one given the variables of
 /// another's build ([`crate::verdict::base`]) -- into the target directory
-/// `target`, within `within`, what each is, and the directories cargo
-/// would put on their loader's path: the one selection of a scope's test
-/// programs.
+/// `target`, within `within`, what each is, the directories cargo would
+/// put on their loader's path and what it would tell each of its package:
+/// the one selection of a scope's test programs.
 ///
 /// # Errors
 ///
-/// cargo failed, its errors said to `say`.
+/// cargo failed, its errors said to `say`; the toolchain or the
+/// workspace's packages could not be asked ([`Error::Unplaced`]).
 pub fn built(
-    cargo: Program,
+    cargo: &Program,
     (root, target): (&Path, &Path),
     scope: &Scope,
     within: Duration,
@@ -923,6 +930,7 @@ pub fn built(
 ) -> Result<Built, Error> {
     let workspace = workspace(root)?;
     let built = cargo
+        .clone()
         .arg("test")
         .arg("--locked")
         .args(selection(root, scope, &workspace))
@@ -939,9 +947,15 @@ pub fn built(
         });
     }
     let messages = String::from_utf8_lossy(&built.output);
+    let profile = target.join(PROFILE);
     Ok(Built {
         units: units(&messages),
-        linked: crate::admission::linked(&messages, &target.join(PROFILE)),
+        linked: crate::admission::library_path(
+            &crate::admission::linked(&messages, &profile),
+            Some(&profile),
+            &crate::admission::toolchain(root)?,
+        ),
+        told: crate::admission::told(root, cargo, &crate::admission::scripts(&messages))?,
     })
 }
 
@@ -983,7 +997,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
     if scope == Scope::Nothing {
         return Ok(Outcome::Passed);
     }
-    let target = target(root);
+    let (cargo, target) = (Program::cargo(), target(root));
     let logs = target.join("flakes");
     pruned(&logs);
     let stamp = jiff::Timestamp::now()
@@ -994,7 +1008,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         path: out.clone(),
         source,
     })?;
-    let every = built(Program::cargo(), (root, &target), &scope, BUILT_WITHIN, say)?;
+    let every = built(&cargo, (root, &target), &scope, BUILT_WITHIN, say)?;
     // What every program the stage starts is handed, listed or run.
     let placed = crate::admission::placed(root, &every.linked, &|name| std::env::var_os(name))?;
     let list = root.join(bound::LIST);
@@ -1004,7 +1018,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
     // The list is held to every program of the scope, before a run's
     // programs alone are chosen from them.
     let findings = stale(&every.units, &machine_bound, &mut |unit| {
-        listed(unit, &placed).map_err(|error| atomos_error::said(&error))
+        listed(unit, &placed, &every.told).map_err(|error| atomos_error::said(&error))
     });
     if !findings.is_empty() {
         for finding in &findings {
@@ -1054,6 +1068,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         kept: counts,
         left_out,
         placed,
+        told: every.told,
     };
     say(&announced(&setting));
     // A spent budget is said in the line of the round it was spent in;
@@ -1839,6 +1854,7 @@ mod tests {
             kept: Vec::new(),
             left_out: Vec::new(),
             placed: Vec::new(),
+            told: crate::admission::Told::new(),
         }
     }
 
@@ -2359,10 +2375,13 @@ exit 0
             std::ffi::OsString::from("/t/linked"),
         )];
         assert_eq!(
-            listed(&unit, &handed).expect("listed"),
+            listed(&unit, &handed, &crate::admission::Told::new()).expect("listed"),
             BTreeSet::from(["found".to_owned()])
         );
-        assert_eq!(listed(&unit, &[]).expect("listed"), BTreeSet::new());
+        assert_eq!(
+            listed(&unit, &[], &crate::admission::Told::new()).expect("listed"),
+            BTreeSet::new()
+        );
     }
 
     /// Verifies: REQ-CI-656, REQ-CI-659. Technique: fault injection, a
@@ -2390,13 +2409,17 @@ exit 0
             krate: "atomos-a".to_owned(),
             target: "test/a".to_owned(),
         };
-        assert!(matches!(listed(&missing, &[]), Err(Error::Listing { .. })));
+        assert!(matches!(
+            listed(&missing, &[], &crate::admission::Told::new()),
+            Err(Error::Listing { .. })
+        ));
         let refusing = Unit {
             program: PathBuf::from("/bin/false"),
             ..missing
         };
         assert_eq!(
-            listed(&refusing, &[]).map_err(|error| atomos_error::said(&error)),
+            listed(&refusing, &[], &crate::admission::Told::new())
+                .map_err(|error| atomos_error::said(&error)),
             Err("/bin/false ended with status 1 asked for its tests".to_owned())
         );
     }

@@ -569,8 +569,9 @@ pub const USAGE: &str = "control-groups takes lay <shell> <processors> or exec <
 /// [`BUILDS`] in [`crate::admission::BUILDS`], so that everything it starts
 /// is born in its groups from its first instruction. It is handed the
 /// variables the run set for it whole -- the broker's and the file it tells
-/// its case in ([`crate::admission::CASE`]) among them -- as the test would
-/// be started without a group. Answers only where it
+/// its case in ([`crate::admission::CASE`]) among them, and what cargo
+/// tells a program and the loader's path ([`crate::admission::handed_on`])
+/// -- as the test would be started without a group. Answers only where it
 /// could not: 2 where the group could not be entered, 127 where the
 /// program could not be run.
 fn born(
@@ -581,11 +582,13 @@ fn born(
 ) -> ExitCode {
     match enter(scope, test, own) {
         Ok(builds) => {
-            let error = crate::process::Program::new(program)
-                .args(arguments)
-                .with_the_caller_s_variables()
-                .env(crate::admission::BUILDS, builds)
-                .replace();
+            let error = crate::admission::handed_on(
+                crate::process::Program::new(program)
+                    .args(arguments)
+                    .with_the_caller_s_variables(),
+            )
+            .env(crate::admission::BUILDS, builds)
+            .replace();
             output.error(&atomos_error::said(&error));
             ExitCode::from(UNRUN)
         }

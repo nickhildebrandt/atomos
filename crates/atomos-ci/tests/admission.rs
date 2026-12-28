@@ -214,6 +214,7 @@ fn run_admitted(
         ignored: false,
         sockets: None,
         placed: Vec::new(),
+        told: atomos_ci::admission::Told::new(),
     };
     let tests: Vec<Test> = tests
         .iter()
