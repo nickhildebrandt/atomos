@@ -1910,7 +1910,7 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     assert_eq!(said.said(), [KEYRING_EARLY_NOT_ASKED_FOR.name]);
     assert_eq!(said.entries[0].priority, Priority::Warning);
     assert!(
-        said.entries[0].text.starts_with("the early key sealed "),
+        said.entries[0].text.starts_with("the unlock key "),
         "{said:?}"
     );
 }

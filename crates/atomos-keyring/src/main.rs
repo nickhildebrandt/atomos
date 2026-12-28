@@ -1645,11 +1645,15 @@ mod tests {
             Err(Failure::Vault(atomos_vault::Error::AnotherMaster))
         ));
         // Said, in turn: the place that lacks a seal and the unlock key
-        // opened, for the right one and the other vault's; nothing where none
-        // opened.
+        // opened, for the right one with the device's key that opened the
+        // vault, for another device's key and for the vault made anew;
+        // nothing where none opened.
         assert_eq!(
             heard.said(),
             [
+                KEYRING_SEAL_LACKING.name,
+                KEYRING_VAULT_OPENED_BY_TPM.name,
+                KEYRING_DEVICE_KEY.name,
                 KEYRING_SEAL_LACKING.name,
                 KEYRING_VAULT_OPENED_BY_TPM.name,
                 KEYRING_SEAL_LACKING.name,
@@ -1664,6 +1668,9 @@ mod tests {
                 .map(|entry| entry.priority)
                 .collect::<Vec<_>>(),
             [
+                Priority::Warning,
+                Priority::Info,
+                Priority::Info,
                 Priority::Warning,
                 Priority::Info,
                 Priority::Warning,
@@ -2294,7 +2301,7 @@ mod tests {
                 KEYRING_SEAL_LACKING.name,
                 KEYRING_VAULT_OPENED_BY_TPM.name,
                 KEYRING_EARLY_NOT_ASKED_FOR.name,
-                KEYRING_EARLY_KEY_FAILED.name,
+                KEYRING_EARLY_KEY_NOT_OPENED.name,
                 KEYRING_EARLY_KEY_NOT_OPENED.name,
                 KEYRING_EARLY_KEY_FAILED.name,
                 KEYRING_EARLY_KEY_FAILED.name
@@ -2419,7 +2426,6 @@ mod tests {
         assert_eq!(
             said.said(),
             [
-                KEYRING_EARLY_GIVEN.name,
                 KEYRING_EARLY_GIVEN.name,
                 KEYRING_EARLY_REFUSED.name,
                 KEYRING_EARLY_REFUSED.name,
