@@ -114,8 +114,6 @@ crates/atomos-greeter/tests/window/breakers.rs	Duration::from_millis(50)	until: 
 crates/atomos-greeter/tests/window/conversation.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	a window: nothing more is to be called within it
 crates/atomos-greeter/tests/window/conversation.rs	Duration::from_secs(2)	the lockout the test's daemon asks for, the subject: the line emptied and the person asked again no sooner than its end
 crates/atomos-greeter/tests/window/program.rs	Duration::from_millis(500)	how long the program serves before the test ends it
-crates/atomos-greeter/tests/window/top_bar.rs	Duration::from_millis(100)	until: 2027-01-31	row: M0.162	a window: logind is to be asked nothing more within it
-crates/atomos-greeter/tests/window/top_bar.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: nothing is to be offered within it
 crates/atomos-hotplug/tests/common/logind.rs	Duration::from_millis(20)	how long the played logind waits for a call before it sends a signal the test handed it: a moment, so that the signal follows soon
 crates/atomos-https/src/body.rs	Duration::from_millis(300)	the time a body is given under test, which a server that falls silent after its first byte outlasts
 crates/atomos-https/src/client.rs	Duration::from_millis(200)	the deadline and the step under test, which a server that never answers outlasts

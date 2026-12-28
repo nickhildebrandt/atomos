@@ -28,8 +28,9 @@ use serde_json::json;
 
 use crate::service::{self, Answer, fake};
 use crate::{
-    OSLO, act, drained, fresh_settings, in_oslo, now, of_type, part, registered, said, scratch,
-    sources, test, toasted, until_undrained, window, window_on, window_with,
+    OSLO, act, answered_by_the_portal, drained, fresh_settings, in_oslo, now, of_type, part,
+    registered, said, scratch, sources, test, toasted, until_undrained, window, window_on,
+    window_with,
 };
 
 /// The tests of the window's behaviour.
@@ -496,19 +497,6 @@ fn location() {
     drained();
     assert_eq!(lone.location(), Location::Unavailable);
     lone.destroy();
-}
-
-/// Runs the main context until the portal `window` asks has answered: the
-/// tests' bus has none, and its failure comes back from the bus, the one
-/// answer it gives -- so the wait is for `Unavailable` itself, which no
-/// window here holds before it asks, not for the end of `Locating`, which
-/// also holds before the setting's change has reached the window. A
-/// position the test hands the window before then is cleared by that
-/// failure when it comes.
-fn answered_by_the_portal(window: &Window) {
-    until_undrained("the portal's answer", || {
-        window.location() == Location::Unavailable
-    });
 }
 
 /// Ctrl+F's action opens the places search of the page shown; Refresh's

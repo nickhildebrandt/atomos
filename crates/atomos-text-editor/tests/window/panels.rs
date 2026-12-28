@@ -17,7 +17,7 @@ use atomos_desktop_kit::layout;
 use atomos_desktop_kit::utility_pane::Presentation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
-use atomos_desktop_testkit::typing;
+use atomos_desktop_testkit::{typing, wait};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_text_editor::application;
@@ -364,7 +364,12 @@ fn file_folder() {
     activate(&panel, "panel.open-folder");
     until("the file manager asked", || !asked.borrow().is_empty());
     assert_eq!(*asked.borrow(), [file.uri().to_string()]);
-    drained();
+    // Its answer, which comes after the asking, taken in: the file manager
+    // is served on the editor's own connection.
+    let own = bus
+        .unique_name()
+        .unwrap_or_else(|| panic!("the session bus's connection has no name"));
+    wait::answered_through(&bus, &own);
     assert!(
         window.visible_dialog().is_none(),
         "a folder shown was said to fail"

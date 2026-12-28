@@ -70,7 +70,9 @@ fn answer(window: &Window, response: &str) {
     alert(window).emit_by_name::<()>("response", &[&response]);
     alert(window).close();
     drained();
-    until("the signals are sent", || !window.is_reading());
+    until("the signals are sent", || {
+        !window.is_sending() && !window.is_reading()
+    });
 }
 
 /// Ending Firefox asks first, in upstream's words, and sends `SIGTERM`
@@ -157,9 +159,12 @@ fn resumed() {
     assert!(window.visible_dialog().is_none());
     until("the signal is sent", || !source::sent(&signals).is_empty());
     assert_eq!(source::sent(&signals), [(1305, Action::Resume)]);
-    // A word that names no signal does nothing.
+    // A word that names no signal does nothing: no send began, which is
+    // counted from the asking on, and none ended since.
     ask(&window, "hang-up");
     assert!(window.visible_dialog().is_none());
+    assert!(!window.is_sending());
+    assert_eq!(source::sent(&signals).len(), 1);
     window.destroy();
 }
 
@@ -231,8 +236,12 @@ fn gone() {
     let (window, signals) = signalled();
     source::refuse(&signals, Some(signal::Error::Gone));
     window.processes_page().select(0, true);
+    // Counted as sending from the asking on, synchronously.
     ask(&window, "resume");
-    until("the signal is asked", || !source::sent(&signals).is_empty());
+    until("the signal sent, and what refused it taken in", || {
+        !window.is_sending()
+    });
+    assert_eq!(source::sent(&signals).len(), 1);
     until("the refresh after it is read", || !window.is_reading());
     assert!(window.visible_dialog().is_none());
     window.destroy();
@@ -289,6 +298,8 @@ fn copied() {
         .and_then(|content| content.value(glib::Type::STRING).ok())
         .and_then(|value| value.get::<String>().ok());
     assert_eq!(copied.as_deref(), Some("fire"));
+    // No send began, which is counted from the key on.
+    assert!(!window.is_sending());
     assert_eq!(source::sent(&signals), []);
     assert!(window.visible_dialog().is_none());
     window.destroy();
