@@ -132,7 +132,7 @@ fn written_part(own: Option<(u32, &str, Option<[u8; 32]>)>, peers: &[Written]) -
             write_peer(nest, peer);
         }
     });
-    writer.bytes().expect("written")
+    writer.bytes().expect("written").into_vec()
 }
 
 /// The part the attributes `bytes` are.
@@ -761,7 +761,7 @@ fn a_device_is_asked_by_its_index_or_its_name() {
     assert_eq!(by_index.attributes(), [8, 0, 1, 0, 3, 0, 0, 0]);
     let by_name = device(Interface::Name("wg0")).expect("written");
     assert_eq!(by_name.attributes(), [8, 0, 2, 0, b'w', b'g', b'0', 0]);
-    let request = crate::Requests::default().framed(by_name.to(0x1e), crate::NLM_F_DUMP);
+    let request = crate::Requests::default().framed(&by_name.to(0x1e), crate::flags::DUMP);
     assert_eq!(&request.bytes()[16..20], [0, 1, 0, 0]);
     assert_eq!(device(Interface::Name(&"w".repeat(70_000))), Err(Overlong));
     assert_eq!(
@@ -1516,7 +1516,7 @@ proptest! {
 fn the_fuzzers_seed_is_read() {
     let request = device(Interface::Name("wg0")).expect("written").to(0x1e);
     let mut answer = crate::Requests::default()
-        .framed(request, crate::NLM_F_DUMP)
+        .framed(&request, crate::flags::DUMP)
         .answer();
     let mut parts = Vec::new();
     let heard = answer
