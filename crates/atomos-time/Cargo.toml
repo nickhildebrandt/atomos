@@ -17,6 +17,10 @@ domain = "machine"
 # what it needs, whether an image carries it yet.
 libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libm.so.6", "libssl.so.3"]
 role = "service"
+# The features only a test's build turns on, never a program's: gates of
+# tests on what is outside the machine (§5d rule 33), which the `deps`
+# stage's rule C-CRYPTO-3 holds every other build root to leave off.
+test-only = ["real-world"]
 
 [package.metadata.atomos.origin]
 kind = "own"

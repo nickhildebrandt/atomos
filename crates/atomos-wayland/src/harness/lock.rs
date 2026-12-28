@@ -50,7 +50,7 @@ impl SecurityContextHandler for Harness {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "harness"))]
 mod tests {
     use atomos_wayland_protocols::role::ShellRole;
 
