@@ -50,7 +50,8 @@
 //! **Where it answers otherwise than logind.** Each of these is a case no
 //! test of a caller has needed; one that does makes it logind's here.
 //! `Suspend` is answered without looking at inhibitors or a sleep
-//! underway. The objects `self` and `auto` under `session/`, `seat/` and
+//! underway. The caller's session by its aliases, `session/self` and
+//! `session/auto`, is the first; `self` and `auto` under `seat/` and
 //! `user/` are unknown. An idle hint is announced on the session alone,
 //! not on its seat, its user and the manager. `GetUser` of the invalid
 //! user IDs, `GetSessionByPID` of a process ID past `i32`, and a device
@@ -793,6 +794,14 @@ impl Object {
         if path == PATH {
             return Some(Self::Manager);
         }
+        // The caller's own session by its alias, `self` or `auto`: every
+        // process is in the first.
+        let alias = path
+            .strip_prefix(PATH)
+            .and_then(|rest| rest.strip_prefix("/session/"));
+        if matches!(alias, Some("self" | "auto")) && !state.sessions.is_empty() {
+            return Some(Self::Session(0));
+        }
         let found = |paths: Vec<String>| paths.iter().position(|each| each == path);
         found(state.sessions.iter().map(Session::path).collect())
             .map(Self::Session)
@@ -1242,6 +1251,19 @@ fn session(kept: &mut Kept, index: usize, member: &str, body: &[Value], sender: 
             let tracked = (!in_control).then(|| track("AddMatch", sender));
             session.controller = Some(sender.to_owned());
             Ok(bare(tracked.into_iter().collect()))
+        }
+        // `method_release_control`: the controller alone lets go, its
+        // devices with it and its track ended (`session_drop_controller`).
+        "ReleaseControl" => {
+            if session.controller.as_deref() != Some(sender) {
+                return Err((
+                    freedesktop("org.freedesktop.login1.NotInControl"),
+                    "You are not in control of this session".to_owned(),
+                ));
+            }
+            session.controller = None;
+            session.taken.clear();
+            Ok(bare(vec![track("RemoveMatch", sender)]))
         }
         "SetLockedHint" => {
             owner(session, "Only owner of session may set locked hint")?;
