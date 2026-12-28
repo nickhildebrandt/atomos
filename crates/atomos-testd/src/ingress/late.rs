@@ -243,7 +243,7 @@ pub(crate) mod tests {
             format!(
                 "lan's card back, the Kea of lan after the program, 1 other Kea undisturbed: lan \
                  runs atomos_ingress tag 3b185187f1855c4c; its object's SHA-256 {}",
-                atomos_ingress_definition::layout::OBJECT_SHA256
+                atomos_ingress_definition::layout::COMPILER.object_sha256
             )
         );
         assert_eq!(units.asked, ["unplug lan", "rescan"]);

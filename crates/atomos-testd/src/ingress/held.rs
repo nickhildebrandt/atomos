@@ -58,6 +58,7 @@ pub(crate) fn verb(arguments: &[String], units: &mut dyn Units) -> Result<(), St
         units,
         &PACE,
     )
+    .map(drop)
 }
 
 /// The scripts that hold the program back from an interface and release
