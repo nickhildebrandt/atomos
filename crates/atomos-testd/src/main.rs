@@ -103,6 +103,7 @@ mod neighbours;
 mod network_state;
 mod nts;
 mod opened_beneath;
+mod opening;
 mod page;
 mod pool_services;
 mod probe;

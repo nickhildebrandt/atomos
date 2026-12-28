@@ -157,6 +157,9 @@ struct Typed {
     opening: Opening,
     paths: Vec<PathBuf>,
     opened: Vec<(OwnedFd, DeviceNumber)>,
+    /// The nodes of the devices it opened, not yet said added: as libinput
+    /// adds a device once it opened it, at its next read.
+    added: Vec<String>,
     asked: Arc<Asked>,
     /// A device it opens as it stops, which the loop refuses then.
     opens_as_it_stops: bool,
@@ -169,7 +172,12 @@ impl Typed {
         let opened: Vec<_> = self
             .paths
             .iter()
-            .filter_map(|path| self.opening.open(path))
+            .filter_map(|path| {
+                let device = self.opening.open(path)?;
+                let node = path.file_name().and_then(|name| name.to_str());
+                self.added.extend(node.map(str::to_owned));
+                Some(device)
+            })
             .collect();
         self.opened = opened;
     }
@@ -188,12 +196,18 @@ impl AsFd for Typed {
 }
 
 impl Source for Typed {
-    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Said>) -> Result<(), Error> {
+    fn read(
+        &mut self,
+        events: &mut Vec<Event>,
+        said: &mut Vec<Said>,
+        added: &mut Vec<String>,
+    ) -> Result<(), Error> {
         assert!(
             !self.asked.panicking.load(Ordering::SeqCst),
             "the source failed in itself, as a test asked"
         );
         events.extend(self.kernel.take());
+        added.append(&mut self.added);
         if self.asked.failing.load(Ordering::SeqCst) {
             said.push((
                 Priority::Info,
@@ -294,6 +308,7 @@ fn reading(desk: Desk, start: Start) -> (Reader<Desk>, Arc<Kernel>, Arc<Asked>) 
             opening,
             paths: start.paths,
             opened: Vec::new(),
+            added: Vec::new(),
             asked: ours,
             opens_as_it_stops: start.opens_as_it_stops,
             resume_held: start.resume_held,
@@ -409,7 +424,7 @@ fn every_device_is_opened_by_the_loop_from_the_start_through_a_resume_to_the_sto
     ]
     .map(PathBuf::from)
     .to_vec();
-    let (mut reader, _kernel, _asked) = reading(
+    let (mut reader, kernel, _asked) = reading(
         desk,
         Start {
             paths,
@@ -435,6 +450,21 @@ fn every_device_is_opened_by_the_loop_from_the_start_through_a_resume_to_the_sto
             )
         )]
     );
+    // Logind's answer alone takes no device: the source empties what the
+    // node held before it adds it, so that a key sent before is lost.
+    // Each device the source added is taken by its node, once, as the
+    // loop takes what was read; the one logind refused is none.
+    assert_eq!(reader.take_taken(), Vec::<String>::new());
+    kernel.bring(change(0));
+    // The doorbell may have rung for the start's answer first: taken until
+    // the change has come.
+    let mut taken = Vec::new();
+    while taken.is_empty() {
+        taken.extend(read_ready(&mut reader).expect("the events"));
+    }
+    assert_eq!(taken, [change(0)]);
+    assert_eq!(reader.take_taken(), ["event0", "event2"]);
+    assert_eq!(reader.take_taken(), Vec::<String>::new());
     // Let go, every device is given back before the suspend returns, and
     // what it released is read with it.
     told.borrow_mut().clear();
@@ -604,6 +634,7 @@ fn a_source_that_fails_its_first_read_or_its_making_fails_the_reading() {
             opening,
             paths: Vec::new(),
             opened: Vec::new(),
+            added: Vec::new(),
             asked: ours,
             opens_as_it_stops: false,
             resume_held: None,
@@ -693,6 +724,7 @@ fn a_thread_that_does_not_answer_within_its_bound_is_said_and_its_late_answer_le
             opening,
             paths: Vec::new(),
             opened: Vec::new(),
+            added: Vec::new(),
             asked: theirs,
             opens_as_it_stops: false,
             resume_held: None,

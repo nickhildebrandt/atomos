@@ -34,7 +34,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::building::{
-    build_from, enrolled_firmware, its_raw_disk, laying, signing_keys, started_from,
+    build_from, enrolled_firmware, its_raw_disk, laying, on_the_road, signing_keys, started_from,
 };
 use super::compositor::{self, CompositorEntry};
 use super::desktop_apps::{focused_by_the_person, no_app_runs, opened};
@@ -213,7 +213,7 @@ pub(crate) fn a_desktop_machine_showing_asking(
     display: machine::Display,
     asked: &[&str],
 ) -> PoweredOn<DesktopMachine> {
-    let key = a_desktop_built_laying(at, "", &[asked_of_the_compositor(asked)]);
+    let key = a_desktop_built_laying(at, "", (&[asked_of_the_compositor(asked)], false));
     a_desktop_started_showing(at, at, (display, Vec::new()), None, (key, PROCESSORS))
 }
 
@@ -252,19 +252,20 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
 /// applications beside its person: `"  applications: [calculator]\n"`, or
 /// nothing for every application.
 pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
-    a_desktop_built_of(at, choice, &["socat"], BOUNDED_LOCALE, &[])
+    a_desktop_built_of(at, choice, &["socat"], BOUNDED_LOCALE, (&[], false))
 }
 
 /// [`a_desktop_built_choosing`], its test image laying `laid` over its root
-/// at boot where there is anything to lay ([`laying`]).
-pub(crate) fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
+/// at boot where there is anything to lay ([`laying`]), and where `road`
+/// declaring its daemon the session's test agent ([`on_the_road`]).
+pub(crate) fn a_desktop_built_laying(at: &Path, choice: &str, laid: (&[Laid], bool)) -> PathBuf {
     a_desktop_built_of(at, choice, &["socat"], BOUNDED_LOCALE, laid)
 }
 
 /// [`a_desktop_built`], with `packages` installed: the configuration's
 /// own list, `socat` among them for the tests' hostile clients.
 pub(crate) fn a_desktop_built_with(at: &Path, packages: &[&str]) -> PathBuf {
-    a_desktop_built_of(at, "", packages, BOUNDED_LOCALE, &[])
+    a_desktop_built_of(at, "", packages, BOUNDED_LOCALE, (&[], false))
 }
 
 /// The locale the bounded fixture writes.
@@ -273,19 +274,20 @@ const BOUNDED_LOCALE: &str = "C.UTF-8";
 /// [`a_desktop_built`], its locale `locale` in place of the bounded
 /// fixture's: the language its person's session speaks.
 pub(crate) fn a_desktop_built_in(at: &Path, locale: &str) -> PathBuf {
-    a_desktop_built_of(at, "", &["socat"], locale, &[])
+    a_desktop_built_of(at, "", &["socat"], locale, (&[], false))
 }
 
 /// [`a_desktop_built`], its desktop block saying `choice` of its
 /// applications, with `packages` installed, its locale `locale`, and its
 /// test image laying `laid` over its root at boot where there is anything
-/// to lay ([`laying`]).
+/// to lay ([`laying`]), and where `road` declaring its daemon the
+/// session's test agent ([`on_the_road`]).
 fn a_desktop_built_of(
     at: &Path,
     choice: &str,
     packages: &[&str],
     locale: &str,
-    laid: &[Laid],
+    (laid, road): (&[Laid], bool),
 ) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
@@ -299,10 +301,27 @@ fn a_desktop_built_of(
     signing_keys(&at.join("keys"));
     build_from(at, &configuration.display().to_string());
     its_raw_disk(at);
-    if !laid.is_empty() {
+    if road {
+        on_the_road(at, &configuration);
+    } else if !laid.is_empty() {
         laying(at, &configuration, laid);
     }
     key
+}
+
+/// [`a_desktop_machine`], its test image's daemon declared the session's
+/// test agent ([`on_the_road`]): the compositor tells the daemon alone what
+/// it shows, and the daemon opens apps by typing their names as a person
+/// does (D-20261227-1526-4, roadmap M22.709).
+pub(crate) fn a_desktop_machine_on_the_road(at: &Path) -> PoweredOn<DesktopMachine> {
+    let key = a_desktop_built_laying(at, "", (&[], true));
+    a_desktop_started_showing(
+        at,
+        at,
+        (machine::Display::Vga, Vec::new()),
+        None,
+        (key, PROCESSORS),
+    )
 }
 
 /// The project of [`a_desktop_built`]'s machine in `at`, `ada` logging in

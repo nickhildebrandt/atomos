@@ -68,6 +68,7 @@ pub mod handover;
 mod liveness;
 mod lock;
 mod motion;
+mod observed;
 mod occlusion;
 mod outputs;
 mod overview;

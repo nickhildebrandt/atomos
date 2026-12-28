@@ -8,6 +8,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_session_driver::input::Uinput;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// The harness's own directory on the machine, where `cargo xtask
@@ -63,6 +64,13 @@ impl Machine {
     #[must_use]
     pub fn path(&self, absolute: &str) -> PathBuf {
         self.root.join(absolute.trim_start_matches('/'))
+    }
+
+    /// The machine's `/dev/uinput`, which the injector makes its devices
+    /// by.
+    #[must_use]
+    pub fn uinput(&self) -> Uinput {
+        Uinput::at(self.path("/dev/uinput"))
     }
 
     /// The text of the machine's file `absolute`.

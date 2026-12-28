@@ -66,6 +66,8 @@ pub const KEY_3: u16 = 4;
 pub const KEY_4: u16 = 5;
 /// `KEY_TAB`.
 pub const KEY_TAB: u16 = 15;
+/// `KEY_Q`: the first letter of the keyboard's top row.
+pub const KEY_Q: u16 = 16;
 /// `KEY_W`.
 pub const KEY_W: u16 = 17;
 /// `KEY_T`.
@@ -76,13 +78,13 @@ pub const KEY_E: u16 = 18;
 pub const KEY_R: u16 = 19;
 /// `KEY_I`.
 pub const KEY_I: u16 = 23;
-/// `KEY_P`.
+/// `KEY_P`: the last letter of the top row.
 pub const KEY_P: u16 = 25;
 /// `KEY_ENTER`: the Return key.
 pub const KEY_ENTER: u16 = 28;
 /// `KEY_LEFTCTRL`.
 pub const KEY_LEFT_CTRL: u16 = 29;
-/// `KEY_A`.
+/// `KEY_A`: the first letter of the middle row.
 pub const KEY_A: u16 = 30;
 /// `KEY_D`.
 pub const KEY_D: u16 = 32;
@@ -98,14 +100,26 @@ pub const KEY_K: u16 = 37;
 pub const KEY_L: u16 = 38;
 /// `KEY_LEFTSHIFT`.
 pub const KEY_LEFT_SHIFT: u16 = 42;
+/// `KEY_Z`: the first letter of the bottom row.
+pub const KEY_Z: u16 = 44;
+/// `KEY_X`.
+pub const KEY_X: u16 = 45;
+/// `KEY_C`.
+pub const KEY_C: u16 = 46;
+/// `KEY_V`.
+pub const KEY_V: u16 = 47;
 /// `KEY_B`.
 pub const KEY_B: u16 = 48;
 /// `KEY_N`.
 pub const KEY_N: u16 = 49;
+/// `KEY_M`: the last letter of the bottom row.
+pub const KEY_M: u16 = 50;
 /// `KEY_COMMA`.
 pub const KEY_COMMA: u16 = 51;
 /// `KEY_LEFTALT`.
 pub const KEY_LEFT_ALT: u16 = 56;
+/// `KEY_SPACE`: the space bar.
+pub const KEY_SPACE: u16 = 57;
 /// `KEY_F10`.
 pub const KEY_F10: u16 = 68;
 /// `KEY_HOME`.
@@ -364,7 +378,28 @@ impl Device {
             uinput: File::from(uinput),
         })
     }
+}
 
+/// What a virtual device sends through: a [`Device`] the kernel made, or
+/// a test's recorder of what it was sent, which the injector's callers take
+/// alike (decision 0263).
+pub trait Emitter {
+    /// `events` sent, then the end of their frame ([`Event::REPORT`]).
+    ///
+    /// # Errors
+    ///
+    /// What refused them.
+    fn emit(&self, events: &[Event]) -> Result<(), Errno>;
+
+    /// The device's name under `/sys/class/input`, `inputN`.
+    ///
+    /// # Errors
+    ///
+    /// What refused to say it.
+    fn system_name(&self) -> Result<String, Errno>;
+}
+
+impl Emitter for Device {
     /// `events` sent, then the end of their frame ([`Event::REPORT`]), in
     /// one write: a reader sees them together.
     ///
@@ -373,7 +408,7 @@ impl Device {
     /// What the kernel answered to the write: [`Errno::INVAL`] for an event
     /// the device has no capability for is not among them -- the kernel
     /// drops such an event silently.
-    pub fn emit(&self, events: &[Event]) -> Result<(), Errno> {
+    fn emit(&self, events: &[Event]) -> Result<(), Errno> {
         let bytes: Vec<u8> = events
             .iter()
             .chain([&Event::REPORT])
@@ -391,7 +426,7 @@ impl Device {
     ///
     /// What the kernel answered: [`Errno::NOTTY`] for a file that is no
     /// uinput device, [`Errno::NOENT`] for a device not made yet.
-    pub fn system_name(&self) -> Result<String, Errno> {
+    fn system_name(&self) -> Result<String, Errno> {
         let mut name = [0; raw::uinput::SYSTEM_NAME_ROOM];
         let written = raw::uinput::system_name(self.uinput.as_fd(), &mut name);
         named(&name, written)
@@ -427,10 +462,10 @@ mod tests {
 
     use super::{
         ABSOLUTE_X, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOUCH, Description, Device, EVENT_SIZE,
-        Event, KEY_1, KEY_2, KEY_3, KEY_4, KEY_B, KEY_COMMA, KEY_D, KEY_DOWN, KEY_E, KEY_ENTER,
-        KEY_ESCAPE, KEY_F, KEY_F10, KEY_G, KEY_HOME, KEY_I, KEY_K, KEY_L, KEY_LEFT, KEY_LEFT_ALT,
-        KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_N, KEY_P, KEY_R, KEY_RIGHT, KEY_S,
-        KEY_TAB, KEY_UP, KEY_W, Kind, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, Request,
+        Emitter, Event, KEY_1, KEY_2, KEY_3, KEY_4, KEY_B, KEY_COMMA, KEY_D, KEY_DOWN, KEY_E,
+        KEY_ENTER, KEY_ESCAPE, KEY_F, KEY_F10, KEY_G, KEY_HOME, KEY_I, KEY_K, KEY_L, KEY_LEFT,
+        KEY_LEFT_ALT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_N, KEY_P, KEY_R, KEY_RIGHT,
+        KEY_S, KEY_TAB, KEY_UP, KEY_W, Kind, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, Request,
         SWITCH_LID, made, named, requests,
     };
     use crate::raw::uinput::{

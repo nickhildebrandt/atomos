@@ -98,6 +98,7 @@ static ROOT: Command = Command {
         &XDP_CARRY,
         &GRANT_DEVICE,
         &HELD_BACK,
+        &HOLD_KEY,
         &IO_URING,
         &LOAD_PROFILES,
         &MANAGER_OUT_OF_REACH,
@@ -1084,6 +1085,14 @@ pub static GRANT_DEVICE: Command = reading_itself(
     "Grants a device to a container as KubeVirt's virt-handler grants a hotplugged volume.",
 );
 
+/// `hold-key WORD...`.
+pub static HOLD_KEY: Command = reading_itself(
+    "hold-key",
+    "Hold a key on a keyboard of its own",
+    "Holds a key on a virtual keyboard the session took until it is killed while the key is \
+     down: what `abandon` on the daemon's line runs.",
+);
+
 /// `held-back WORD...`.
 pub static HELD_BACK: Command = reading_itself(
     "held-back",
@@ -1492,6 +1501,7 @@ mod tests {
         (&["xdp-carry", "7"], &["xdp-carry"]),
         (&["grant-device", "/dev/sdb", "-1"], &["grant-device"]),
         (&["held-back", "lan"], &["held-back"]),
+        (&["hold-key", "capslock"], &["hold-key"]),
         (&["io-uring", "privileged"], &["io-uring"]),
         (&["load-profiles", "/run/p"], &["load-profiles"]),
         (&["manager-out-of-reach"], &["manager-out-of-reach"]),

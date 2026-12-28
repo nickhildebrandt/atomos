@@ -82,7 +82,6 @@ use super::renderer;
 use super::resize::{self, Person, Screen};
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Hardware, Placing, Recording, Typing};
-use crate::input::Uinput;
 use crate::journal_reader::{BATCH, BATCHES, Journals};
 use crate::machine::Machine;
 use crate::manager::{Manager, Units};
@@ -625,7 +624,7 @@ pub fn run(way: Way, machine: &Machine, settings: &Settings) -> Record {
         Ok(journals) => journals,
         Err(why) => return unasked(way, Verdict::Invalid, atomos_error::said(&why)),
     };
-    let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
+    let mut drive = Hardware::new(machine, machine.uinput(), Wall);
     let used = used(&mut drive, (app, place), &screen, &mut journals);
     let detached = injection::Drive::detach(&mut drive);
     let mut record = match used {

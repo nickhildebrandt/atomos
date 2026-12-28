@@ -112,7 +112,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-xml` | the one XML reader, by which the repository's rules read the XML files they hold, the settings' and the search's | `atomos-text-location`; `memchr`, `thiserror` |
 | `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-synthetic` reads the machines of the schema's reference it grows by desks for the bench's count (amendment of 2026-12-31) | `atomos-text-location`; `serde`, `thiserror` |
 | `atomos-concordance` | what an image carries and the one concordance of images ([decision 0318](0318-one-build-for-every-image.md)): a run's images entered into its directory, read back, by which the verdict over a stage's parts holds every part's images to one build of what they share (amendment of 2026-12-29) | `atomos-error`, `atomos-json`; `serde`, `thiserror` |
-| `atomos-compositor-interface` | the compositor's frame records ([decision 0225](0225-the-fluidity-harness.md)), which the fluidity harness reads | `atomos-json`; `serde`, `thiserror` |
+| `atomos-compositor-interface` | the compositor's frame records ([decision 0225](0225-the-fluidity-harness.md)), which the fluidity harness reads, and its observation's events and Varlink names (amendment of 2026-12-28, block sessionroad) | `atomos-json`, `atomos-namespace`; `serde`, `thiserror` |
 | `atomos-text-location` | where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1) | `serde_core` |
 | `atomos-arguments` | the one reader of a command line, GNU's grammar over a command tree declared as data, by which `atomos-output` answers a tool's help and version before it starts (`atomos_output::invoked`; amendment of 2026-12-30, block desktopgrammar) | `thiserror` |
 | `atomos-catalogue` | the shape of the catalogue of findings and the one severity ([decision 0154](0154-one-taxonomy-of-findings.md)), which `atomos-output` says every finding as an entry of | `atomos-gettext` |
@@ -1227,6 +1227,17 @@ that run on. atomos-accounts is a leaf with thiserror alone, so the
 driver still builds while the product does not, which is what the rule
 protects; one reader is right. It joins the table with its row, and
 `atomos-ci`'s links name it.
+
+## Amendment of 2026-12-28: the compositor's observation in its interface's leaf (M22.709, block sessionroad)
+
+`atomos-compositor-interface` holds the compositor's observation's events
+beside its frame records (the session road, D-20261227-1526-4): one
+writer, the compositor's, and one reader, the session driver's. Its
+interface's name and its socket are atomos's own, built from the one
+namespace (decision 0319), so the leaf links `atomos-namespace`, a leaf of
+nothing that the table already holds for the table of programs. The
+driver links it through `atomos-frametrace` as before, and nothing of the
+product comes with it: the closure grows by no crate.
 
 ## Amendment of 2026-12-29: the driver's SHA-256 is `atomos-cryptography`'s (M3.310, block checksumleaf)
 

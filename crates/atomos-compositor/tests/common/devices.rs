@@ -23,7 +23,9 @@ use atomos_syscall::time::Timespec;
 /// One entry of the queue.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Queued {
-    /// A device found, by its name: set and said once read.
+    /// A device found, by its name: set, said and added once read -- as
+    /// libinput adds it, its name the node's the session took
+    /// ([`Devices::take_taken`]).
     Found(&'static str),
     /// An event of a device.
     Event(Event),
@@ -46,6 +48,8 @@ pub(crate) struct Played {
     pub(crate) spans: Vec<(u32, u32)>,
     /// Lines to say.
     pub(crate) said: Vec<Said>,
+    /// The devices found since the session last took them, by name.
+    pub(crate) added: Vec<String>,
     /// Whether taking them again fails.
     pub(crate) refuses_resume: bool,
     /// Whether reading them fails.
@@ -95,6 +99,7 @@ impl Devices for FakeDevices {
             match queued {
                 Queued::Found(name) => {
                     played.calls.push(format!("set {name}"));
+                    played.added.push(name.to_owned());
                     played.said.push((
                         Priority::Info,
                         &INPUT_DEVICE_TAKEN,
@@ -158,5 +163,9 @@ impl Devices for FakeDevices {
 
     fn take_said(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.played.borrow_mut().said)
+    }
+
+    fn take_taken(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.played.borrow_mut().added)
     }
 }

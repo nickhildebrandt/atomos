@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The injector: virtual input devices a claim drives the machine with,
-//! made through `/dev/uinput` by `atomos-syscall`'s requests (roadmap
-//! M22.102's injector, taken on hardware by M22.33; decision 0263).
+//! The injector: virtual input devices a test drives a machine with, made
+//! through `/dev/uinput` by `atomos-syscall`'s requests (roadmap M22.102's
+//! injector, taken on hardware by M22.33; decision 0263) -- the one
+//! injector, which the hardware harness's claims and the test agent's
+//! person both type and point with (D-20261227-1526-4, roadmap M22.709).
 //!
 //! - a **pointer**, a mouse of two relative axes and a left button;
 //! - a **touchpad**, which udev's `input_id` and libinput take as one:
@@ -17,9 +19,10 @@
 //!   Escape to S, Tab among them, which udev's `input_id` reads a full
 //!   keyboard by, so that libinput takes it as one, and Return, the left
 //!   Ctrl and the letters D, F, G, K and L above them -- and [`MORE_KEYS`]:
-//!   the shell's Alt and Super, the keys `files-resize` types and the keys
-//!   the apps' shortcuts name that lie past L; it has no autorepeat
-//!   (`EV_REP`), so that a key held is pressed once;
+//!   the letters Z to M and the space bar, so that every letter of a name
+//!   is typed, the shell's Alt and Super, the keys `files-resize` types and
+//!   the keys the apps' shortcuts name that lie past L; it has no
+//!   autorepeat (`EV_REP`), so that a key held is pressed once;
 //! - a **placing pointer**, a mouse whose two axes are absolute and span
 //!   the screen's logical space unit by unit, and a left button: libinput
 //!   maps an absolute pointer's axis onto the space it is given --
@@ -30,27 +33,28 @@
 //!   reads as the machine's lid.
 //!
 //! A device is made by a [`Maker`] and sends through an [`Emitter`]: on the
-//! machine, `/dev/uinput` under the machine's root ([`Uinput`]) and
+//! machine, its `/dev/uinput` ([`Uinput`]) and
 //! `atomos-syscall`'s device; in a test, a recorder of what was sent.
 //! Only root opens `/dev/uinput`. A device is taken away when its value is
 //! dropped, and the kernel takes it away when the program ends however it
-//! ends: no virtual device outlives a run. Nothing of this is in an image.
+//! ends: no virtual device outlives a run. Nothing of this is in a shipped
+//! image: the test agent links it, in a test image's layer alone, and the
+//! hardware harness is copied to a machine for one run.
 
 use std::path::PathBuf;
 
 use atomos_syscall::uinput::{
     ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP,
     BUTTON_TOOL_FINGER, BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description,
-    Device, Event, KEY_B, KEY_COMMA, KEY_DOWN, KEY_ESCAPE, KEY_F10, KEY_HOME, KEY_L, KEY_LEFT,
-    KEY_LEFT_ALT, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_N, KEY_RIGHT, KEY_UP, Kind,
-    MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID,
-    PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, SWITCH_LID,
+    Device, Emitter, Event, KEY_B, KEY_C, KEY_COMMA, KEY_DOWN, KEY_ESCAPE, KEY_F10, KEY_HOME,
+    KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_M, KEY_N, KEY_RIGHT,
+    KEY_SPACE, KEY_UP, KEY_V, KEY_X, KEY_Z, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y,
+    MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X,
+    RELATIVE_Y, SWITCH_LID,
 };
 use atomos_syscall_process::Errno;
 
-use crate::machine::Machine;
-
-/// The vendor number the harness's devices carry: none a real device has
+/// The vendor number the injector's devices carry: none a real device has
 /// on the virtual bus.
 pub const VENDOR: u16 = 0xa705;
 
@@ -120,36 +124,18 @@ pub trait Maker {
     fn make(&self, description: &Description) -> Result<Self::Made, Error>;
 }
 
-/// What a device sends through.
-pub trait Emitter {
-    /// `events`, then the end of their frame.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Sent`].
-    fn emit(&self, events: &[Event]) -> Result<(), Error>;
-
-    /// The device's name under `/sys/class/input`, `inputN`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Named`].
-    fn system_name(&self) -> Result<String, Error>;
-}
-
-/// The machine's `/dev/uinput`.
+/// A machine's `/dev/uinput`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Uinput {
     path: PathBuf,
 }
 
 impl Uinput {
-    /// The `/dev/uinput` of `machine`.
+    /// The uinput device at `path`: `/dev/uinput` beneath the root of the
+    /// machine the test drives.
     #[must_use]
-    pub fn of(machine: &Machine) -> Self {
-        Self {
-            path: machine.path("/dev/uinput"),
-        }
+    pub fn at(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
     }
 }
 
@@ -172,18 +158,8 @@ impl Maker for Uinput {
     }
 }
 
-impl Emitter for Device {
-    fn emit(&self, events: &[Event]) -> Result<(), Error> {
-        Self::emit(self, events).map_err(Error::Sent)
-    }
-
-    fn system_name(&self) -> Result<String, Error> {
-        Self::system_name(self).map_err(Error::Named)
-    }
-}
-
-/// A device of the harness's, described: its name, the virtual bus and the
-/// harness's vendor.
+/// A device of the injector's, described: its name, the virtual bus and
+/// the injector's vendor.
 fn described(name: &str, product: u16) -> Description {
     Description {
         name: name.to_owned(),
@@ -204,7 +180,7 @@ pub fn pointer_description() -> Description {
     Description {
         keys: vec![BUTTON_LEFT],
         relative: vec![RELATIVE_X, RELATIVE_Y],
-        ..described("atomos hardware harness pointer", 1)
+        ..described("atomos session driver pointer", 1)
     }
 }
 
@@ -240,7 +216,7 @@ pub fn touchpad_description() -> Description {
             axis(MULTITOUCH_POSITION_Y, TOUCHPAD_HEIGHT),
         ],
         properties: vec![PROPERTY_POINTER, PROPERTY_BUTTONPAD],
-        ..described("atomos hardware harness touchpad", 2)
+        ..described("atomos session driver touchpad", 2)
     }
 }
 
@@ -249,21 +225,28 @@ pub fn touchpad_description() -> Description {
 pub fn lid_description() -> Description {
     Description {
         switches: vec![SWITCH_LID],
-        ..described("atomos hardware harness lid", 3)
+        ..described("atomos session driver lid", 3)
     }
 }
 
-/// The keyboard's keys past L, in ascending order: the shell's Alt and
-/// Super (`overview`, `window-switcher`), Shift, Home and the left and
-/// right arrows (`files-resize`), and the keys the apps' shortcuts name
-/// that lie past L -- B, N, the comma, F10 and the arrows up and down
-/// (`app-motion`).
-pub const MORE_KEYS: [u16; 12] = [
+/// The keyboard's keys past L, in ascending order: Shift, the letters Z to
+/// M and the space bar, so that every letter of a name the session driver
+/// types is typed; the shell's Alt and Super (`overview`,
+/// `window-switcher`), Home and the left and right arrows
+/// (`files-resize`); and the keys the apps' shortcuts name that lie past
+/// L -- B, N, the comma, F10 and the arrows up and down (`app-motion`).
+pub const MORE_KEYS: [u16; 18] = [
     KEY_LEFT_SHIFT,
+    KEY_Z,
+    KEY_X,
+    KEY_C,
+    KEY_V,
     KEY_B,
     KEY_N,
+    KEY_M,
     KEY_COMMA,
     KEY_LEFT_ALT,
+    KEY_SPACE,
     KEY_F10,
     KEY_HOME,
     KEY_UP,
@@ -280,7 +263,7 @@ pub fn keyboard_description() -> Description {
     keys.extend(MORE_KEYS);
     Description {
         keys,
-        ..described("atomos hardware harness keyboard", 4)
+        ..described("atomos session driver keyboard", 4)
     }
 }
 
@@ -297,7 +280,7 @@ pub fn placing_description(width: u32, height: u32) -> Description {
     Description {
         keys: vec![BUTTON_LEFT],
         absolute: vec![axis(ABSOLUTE_X, width), axis(ABSOLUTE_Y, height)],
-        ..described("atomos hardware harness placing pointer", 5)
+        ..described("atomos session driver placing pointer", 5)
     }
 }
 
@@ -481,7 +464,7 @@ impl<E: Emitter> Lid<E> {
     ///
     /// [`Error::Sent`].
     pub fn set(&self, closed: bool) -> Result<(), Error> {
-        self.device.emit(&lid_switched(closed))
+        self.device.emit(&lid_switched(closed)).map_err(Error::Sent)
     }
 
     /// The device's name under `/sys/class/input`.
@@ -490,7 +473,7 @@ impl<E: Emitter> Lid<E> {
     ///
     /// [`Error::Named`].
     pub fn system_name(&self) -> Result<String, Error> {
-        self.device.system_name()
+        self.device.system_name().map_err(Error::Named)
     }
 }
 
@@ -500,23 +483,22 @@ mod tests {
 
     use atomos_syscall::uinput::{
         ABSOLUTE_X, ABSOLUTE_Y, Axis, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP, BUTTON_TOOL_FINGER,
-        BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description, Event, KEY_COMMA,
-        KEY_D, KEY_DOWN, KEY_E, KEY_ENTER, KEY_F, KEY_F10, KEY_G, KEY_HOME, KEY_I, KEY_K, KEY_L,
-        KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_R, KEY_RIGHT,
-        KEY_S, KEY_TAB, KEY_UP, KEY_W, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y,
-        MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X,
-        SWITCH_LID,
+        BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description, Emitter, Event,
+        KEY_A, KEY_COMMA, KEY_D, KEY_DOWN, KEY_E, KEY_ENTER, KEY_F, KEY_F10, KEY_G, KEY_HOME,
+        KEY_I, KEY_K, KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT,
+        KEY_M, KEY_P, KEY_Q, KEY_R, KEY_RIGHT, KEY_S, KEY_SPACE, KEY_TAB, KEY_UP, KEY_W, KEY_Z,
+        Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT,
+        MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, SWITCH_LID,
     };
     use atomos_syscall_process::Errno;
 
     use super::{
-        Emitter, Error, Lid, MORE_KEYS, Maker, TOUCHPAD_FINGERS, TOUCHPAD_HEIGHT,
-        TOUCHPAD_RESOLUTION, TOUCHPAD_WIDTH, Uinput, VENDOR, finger_added, fingers_down,
-        fingers_moved, fingers_up, key, keyboard_description, lid_description, motion, placed,
-        placing_description, pointer_description, surface_pressed, touch_begun, touch_ended,
-        touch_moved, touchpad_description,
+        Error, Lid, MORE_KEYS, Maker, TOUCHPAD_FINGERS, TOUCHPAD_HEIGHT, TOUCHPAD_RESOLUTION,
+        TOUCHPAD_WIDTH, Uinput, VENDOR, finger_added, fingers_down, fingers_moved, fingers_up, key,
+        keyboard_description, lid_description, motion, placed, placing_description,
+        pointer_description, surface_pressed, touch_begun, touch_ended, touch_moved,
+        touchpad_description,
     };
-    use crate::machine::Machine;
 
     /// A device that keeps what it sent.
     #[derive(Debug, Default)]
@@ -526,15 +508,15 @@ mod tests {
     }
 
     impl Emitter for Kept {
-        fn emit(&self, events: &[Event]) -> Result<(), Error> {
+        fn emit(&self, events: &[Event]) -> Result<(), Errno> {
             if self.refused {
-                return Err(Error::Sent(Errno::NODEV));
+                return Err(Errno::NODEV);
             }
             self.sent.borrow_mut().push(events.to_vec());
             Ok(())
         }
 
-        fn system_name(&self) -> Result<String, Error> {
+        fn system_name(&self) -> Result<String, Errno> {
             Ok("input42".to_owned())
         }
     }
@@ -599,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn every_device_is_the_harness_s_on_the_virtual_bus() {
+    fn every_device_is_the_injector_s_on_the_virtual_bus() {
         let devices = [
             pointer_description(),
             touchpad_description(),
@@ -609,7 +591,7 @@ mod tests {
         ];
         for device in &devices {
             assert_eq!(device.vendor, VENDOR);
-            assert!(device.name.starts_with("atomos hardware harness "));
+            assert!(device.name.starts_with("atomos session driver "));
         }
         assert_eq!(devices.map(|device| device.product), [1, 2, 3, 4, 5]);
         assert_eq!(pointer_description().relative, [RELATIVE_X, 1]);
@@ -664,6 +646,12 @@ mod tests {
         assert!(MORE_KEYS.iter().all(|code| *code > KEY_L));
         assert_eq!(keyboard.keys.len(), 38 + MORE_KEYS.len());
         assert!(keyboard.keys.is_sorted_by(|before, after| before < after));
+        // Every letter of a name the session driver types, and the space
+        // between its words.
+        for code in (KEY_Q..=KEY_P).chain(KEY_A..=KEY_L).chain(KEY_Z..=KEY_M) {
+            assert!(keyboard.keys.contains(&code), "{code}");
+        }
+        assert!(keyboard.keys.contains(&KEY_SPACE));
         assert_eq!(keyboard.relative, Vec::<u16>::new());
         assert_eq!(keyboard.absolute, Vec::new());
         assert_eq!(
@@ -899,22 +887,18 @@ mod tests {
     #[test]
     fn a_machine_without_uinput_says_which_file_it_lacks() {
         let directory = tempfile::tempdir().expect("a directory");
-        let machine = Machine::under(directory.path());
-        let missing = Uinput::of(&machine)
+        let uinput = directory.path().join("uinput");
+        let missing = Uinput::at(&uinput)
             .make(&lid_description())
             .expect_err("no uinput");
         assert_eq!(
             missing.to_string(),
-            format!(
-                "{} could not be opened",
-                machine.path("/dev/uinput").display()
-            )
+            format!("{} could not be opened", uinput.display())
         );
         // A file that is no uinput device opens, and the kernel refuses
         // the first request made of it.
-        std::fs::create_dir_all(machine.path("/dev")).expect("laid out");
-        std::fs::write(machine.path("/dev/uinput"), "").expect("written");
-        let refused = Uinput::of(&machine)
+        std::fs::write(&uinput, "").expect("written");
+        let refused = Uinput::at(&uinput)
             .make(&lid_description())
             .expect_err("no device");
         assert!(matches!(
@@ -926,7 +910,7 @@ mod tests {
         ));
         assert_eq!(
             refused.to_string(),
-            "the virtual device \"atomos hardware harness lid\" was not made"
+            "the virtual device \"atomos session driver lid\" was not made"
         );
         assert_eq!(
             Error::Named(Errno::NOTTY).to_string(),

@@ -24,8 +24,8 @@ use atomos_event_loop::EventLoop;
 use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::uinput::{
-    BUS_VIRTUAL, BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, Description, Device, Event, Kind,
-    RELATIVE_WHEEL, RELATIVE_X, RELATIVE_Y,
+    BUS_VIRTUAL, BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, Description, Device, Emitter, Event,
+    Kind, RELATIVE_WHEEL, RELATIVE_X, RELATIVE_Y,
 };
 
 use super::capture::{SOCKET, framed, now, unframed};
