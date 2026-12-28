@@ -15,6 +15,10 @@ domain = "config"
 kind = "own"
 
 [dependencies]
+# The verdicts' one table, from which a panel of verdicts is mapped to each
+# step's word and colour and a companion says the word for unknown (the
+# coordinator's ruling C9-b, 2026-12-27): a leaf.
+atomos-catalogue = { workspace = true }
 # The SHA-256 a uid is taken from, framed (decision 0074, §13).
 atomos-cryptography = { workspace = true }
 # An error made text with every cause under it (§5d rule 39): a file that
