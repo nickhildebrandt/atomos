@@ -11,10 +11,13 @@
 //!   latch on its `Lock`;
 //! - [`service`]: the rounds that bring the bus into line;
 //! - [`opening`]: every gate opened where the service cannot run;
-//! - [`program`]: the run, round after round.
+//! - [`program`]: the run, round after round;
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod kernel;
 pub mod opening;
 pub mod presence;
