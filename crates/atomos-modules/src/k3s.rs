@@ -75,6 +75,7 @@
 use core::net::IpAddr;
 use std::fmt::Write as _;
 
+use atomos_config::layers::AGENT_OOM_SCORE_ADJUST;
 use atomos_config::project::{
     CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SETTINGS, K3S_SETTINGS_DROP_INS, K3S_SHA256,
     K3S_SIZE, K3S_VERSION, POD_PREFIX, POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
@@ -541,6 +542,13 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
             files: Some(CONTAINER_HOST_FILES),
             ..Limits::default()
         },
+        // The agent's weight to the kernel's killer, not the workload's:
+        // its kubelet weighs k3s's own process itself (`oom-score-adj` in
+        // its settings), but containerd, which k3s starts before that,
+        // keeps the unit's -- 500 in a guest, before every pod; at the
+        // agent's, the runtime stands with its agent, between the pods and
+        // the base (decision 0152 §5 as amended 2026-12-27).
+        oom_score_adjust: Some(AGENT_OOM_SCORE_ADJUST),
         ..ProgramManifest::new(UNIT, "Run k3s, a server of the site's cluster")
             .running(&[PATH, "server"])
             .reaching(Network::Internet)
@@ -577,7 +585,11 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          # joins is a drop-in of its start's own, in config.yaml.d.\n",
     );
     // k3s's own memory, its measured share, kept from the pods (decision
-    // 0148, measurement 0136).
+    // 0148, measurement 0136); and the weight its kubelet gives its own
+    // process to the kernel's killer, above the base's and below every
+    // pod's (decision 0152 §5 as amended 2026-12-27) -- and its kube-proxy,
+    // which runs in the same process and gives it its own default, -999,
+    // as it starts, a second before the kubelet in a guest.
     let kube_reserved = K3S.share(1);
     let _ = write!(
         out,
@@ -622,7 +634,10 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          \x20 - streaming-connection-idle-timeout=5m\n\
          \x20 - cgroup-root={PODS_ROOT}\n\
          \x20 - volume-plugin-dir={VOLUME_PLUGINS}\n\
-         \x20 - kube-reserved=memory={kube_reserved}\n"
+         \x20 - kube-reserved=memory={kube_reserved}\n\
+         \x20 - oom-score-adj={AGENT_OOM_SCORE_ADJUST}\n\
+         kube-proxy-arg:\n\
+         \x20 - oom-score-adj={AGENT_OOM_SCORE_ADJUST}\n"
     );
     out
 }
@@ -1093,5 +1108,29 @@ mod tests {
         ] {
             assert!(written.contains(line), "{line:?} in {SETTINGS}:\n{written}");
         }
+    }
+
+    /// Verifies: REQ-BOOT-223. Requirement: the kubelet, and the kube-proxy
+    /// in the same process, give k3s's own process a weight to the kernel's
+    /// killer above the base's and below every pod's, not their default
+    /// -999, which a guest showed tied it with the base (the coordinator's
+    /// ruling of 2026-12-27). Technique: the
+    /// settings read back, beside the weights' bounds. Oracle: the
+    /// kubelet's `--oom-score-adj` and `pkg/kubelet/qos/policy.go`: -997
+    /// for a Guaranteed pod, -998 for a pod's infrastructure container.
+    #[test]
+    fn the_kubelet_weighs_its_agent_above_the_base_and_below_every_pod() {
+        use atomos_config::layers::{AGENT_OOM_SCORE_ADJUST, BASE_OOM_SCORE_ADJUST};
+        let written = settings("node2", "lan", "192.168.10.12");
+        for block in [
+            "  - kube-reserved=memory=876609536\n  - oom-score-adj=-998\nkube-proxy-arg:\n",
+            "kube-proxy-arg:\n  - oom-score-adj=-998\n",
+        ] {
+            assert!(written.contains(block), "{block:?} in:\n{written}");
+        }
+        assert_eq!(
+            (BASE_OOM_SCORE_ADJUST, AGENT_OOM_SCORE_ADJUST),
+            (-999, -998)
+        );
     }
 }
