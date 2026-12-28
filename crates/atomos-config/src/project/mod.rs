@@ -16,8 +16,9 @@
 //! the project-wide check (`check`), and a machine's assembly (`assemble`);
 //! what spans the project -- its backups, its host keys, how its machines
 //! are introduced to each other, its links, its network plan, a pair, the
-//! plane -- each in a module of its own.
+//! plane, who administers it -- each in a module of its own.
 
+pub mod administration;
 mod assemble;
 mod backups;
 mod check;
@@ -37,8 +38,7 @@ use crate::error::{Error, Location};
 
 pub(crate) use assemble::scale;
 pub use assemble::{
-    Administration, FromTheProject, alone, alone_s, alone_with, assemble_every, lone,
-    written_in_the_project,
+    FromTheProject, alone, alone_s, alone_with, assemble_every, lone, written_in_the_project,
 };
 pub use check::one_provider_each;
 pub use cluster::{

@@ -19,6 +19,9 @@
 //!   and the act to every change it makes -- the references it ends among
 //!   them, listed -- or a [`Refusal`] that names the rule it breaks.
 //! - [`Store`]: what keeps the records; [`Memory`] keeps them in memory.
+//! - [`administrators`]: how the project's administrator list and the
+//!   directory meet -- every entry an active person, a membership a
+//!   proposal until an administrator has signed it.
 //!
 //! ```
 //! use atomos_identity::act::{Act, AddGroup, AddPerson, Operation};
@@ -70,6 +73,7 @@
 #![forbid(unsafe_code)]
 
 pub mod act;
+pub mod administrators;
 mod directory;
 mod memory;
 pub mod names;

@@ -1,23 +1,29 @@
 # sole-owner-at-organisation-scale
 
-**One owner administers a large project, and no four eyes approve its
-brake's releases.** · Category: security · Kind: [held
-until acknowledged](README.md#four-kinds) -- [acknowledged in the
-configuration](README.md#acknowledging-a-finding), the project's file.
+**Fewer than two owners administer a large project.** · Category:
+security · Kind: [held until acknowledged](README.md#four-kinds) --
+[acknowledged in the configuration](README.md#acknowledging-a-finding), the
+project's file.
 
 ## What it says
 
-The project admits one administrator who holds `full` -- one owner, the
-only approver a machine verifies ([decision
+Fewer than two persons hold `full` -- the project's *owners* ([decision
 0096](../decisions/0096-the-administrators-rights.md)) -- and the project
-is large. Administrators of narrower rights do not
-count: no machine takes their signature on a version or an approval.
+is large. The owners are counted once, as persons: the entries of the
+administrator list that an administrator admitted and that are granted
+`full`, one per mail address -- the list refuses an address written twice
+-- and never by their keys. Administrators of narrower rights do not
+count, nor an entry nobody admitted
+([`administrator-not-admitted`](administrator-not-admitted.md)). The same
+count says when there are too many
+([`too-many-owners`](too-many-owners.md)).
 
-One owner is judged by proportion (the owner, voice, 2026-12-23 02:48;
-[decision 0097](../decisions/0097-the-velocity-brake.md) as amended that
-day, [roadmap M4.83](../planning/roadmap.md), Q-617). For one person, a
-household, a handful of people or machines, or an enterprise short of
-large, one owner is appropriate, and nothing is said:
+Too few owners are judged by proportion (the owner, voice, 2026-12-23
+02:48 and 2026-12-27 19:12, D-20261227-1912; [decision
+0097](../decisions/0097-the-velocity-brake.md) as amended, [roadmap
+M4.83](../planning/roadmap.md), Q-617). For
+one person, a household, a handful of people or machines, or an
+enterprise short of large, one owner is appropriate, and nothing is said:
 
 - **The scale** is the people of all the project's sites together -- each
   site's `people` -- and its machines: a pair's two members count two, and
@@ -29,9 +35,14 @@ large, one owner is appropriate, and nothing is said:
   the owner's words, "only where the infrastructure is large", as the
   Recommendation draws that line (the coordinator's ruling of 2026-12-23
   on the review of roadmap M4.83).
-- **The impact** of one owner is high: the whole administration rests on
-  one person and one key. Against a large project's tier it is critical,
-  in the risk matrix after NIST SP 800-30 Rev. 1
+- **Two persons** is the least: control 1.1.3 of the CIS Microsoft 365
+  Foundations Benchmark asks "between two and four global admins", and
+  Microsoft Entra and Google Workspace ask at least two holders of the
+  role that holds everything. No published guidance asks more by size, so
+  none is asked here.
+- **The impact** of too few owners is high: the whole administration
+  rests on one person and one key. Against a large project's tier it is
+  critical, in the risk matrix after NIST SP 800-30 Rev. 1
   ([the severity](README.md#severity)).
 
 What one machine keeps or how the internet reaches it never raises it nor
@@ -44,33 +55,44 @@ people and machines and its tier:
 warning[sole-owner-at-organisation-scale]: ada is the one administrator who holds `full` of a project of 300 people at its sites and 60 machines -- large by the European Commission's measure: ...
 ```
 
-Its facts, which an acknowledgement's digest binds, are the owner and the
+Its facts, which an acknowledgement's digest binds, are the owners and the
 tier, never the counts: a machine added lapses nothing, another owner or a
 project grown out of the large tier does.
 
 ## Why it is held
 
-With one owner, every version is published on that owner's signature
-alone -- where several are, each wants a second one's -- and what the
-velocity brake blocks they release alone: the brake still stops a burst,
-but no second person looks at a version or a release. And their key lost
-or stolen is the project's whole administration: the recovery key aside,
-nobody else can admit a new one. For a household that is a fair trade; for
-a large organisation, whose work stops with its machines, it
-is a single point of failure and of abuse.
+The owner decided that no act of atomos waits for a second person
+(D-20261227-1912): whoever holds the right an act asks does it alone,
+under their own signature. That is decided and not yet built everywhere --
+until the admission register's and the velocity brake's own rules carry it
+(roadmap M18.57), the step from one owner to two still asks the recovery
+key's signature, as [What to do](#what-to-do) shows. Either way the reason for a second owner is not a second signature
+but the two things one owner leaves without anybody else:
+
+- **Notice.** Every act is signed, logged and alarmed to the other
+  administrators; with one owner, nobody else is there to notice what that
+  owner does, or what a thief of their key does in their name.
+- **Continuity.** With one owner away, ill or gone, or their key lost,
+  nobody can admit, publish or act for the whole project -- the recovery
+  key aside, which brings back an owner, not a colleague.
+
+For a household that is a fair trade; for a large organisation, whose work
+stops with its machines, it is a single point of failure.
 
 ## What to do
 
 A second person makes their key, `atomos admin init <name> --mail
-<address>`, and the owner admits it as a second owner, `atomos admin add
-<name> --right full`, with the recovery key's signature: from then on
-every published version, every release and every plan of the brake needs
-both. A second administrator makes an image project a managed one, which
-writes its Management Plane (`plane`), unless the team shares one identity
-([the shared project
-key](../../manual/src/concepts/the-management-plane.md#the-shared-project-key)).
-Where the project has one person who can administer it, acknowledge
-the warning once, in the project's `acknowledge`, with the reason:
+<address>`, and an owner admits them as a second owner, `atomos admin add
+<name> --right full`, with the recovery key's signature, which the step
+from one owner to two still asks of a machine's brake and of the
+admission register until the owner's decision is built there
+(D-20261227-1912; roadmap M18.57): they are an owner once the admission
+is signed (D-20261228-0305-4). A project needs no Management Plane for that: who is
+an administrator follows the project's groups, from Identity where the
+plane runs it and from the project's file without it, several either way
+(D-20261227-1526-31). Where the project has one person who can administer
+it, acknowledge the warning once, in the project's `acknowledge`, with the
+reason:
 
 ```yaml
 acknowledge:

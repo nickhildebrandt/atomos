@@ -115,6 +115,10 @@ project admitted whose key signed on the committer's day.
 > its kind, `atomos-register-<kind>`, and machines read the list from the
 > register, not from the image. Without a plane a project has exactly one
 > administrator (D-20261225-0852), and machines read the image's list.
+> *Changed 2026-12-28* (adminidentity; D-20261227-1526-31,
+> D-20261228-0305-4): without a plane a project has as many administrators
+> as its owners admit, each in force once signed; machines read the
+> image's list all the same.
 
 **The vault has one key, wrapped to each administrator's key** as age
 wraps a file key to an `ssh-ed25519` recipient: the Ed25519 public key

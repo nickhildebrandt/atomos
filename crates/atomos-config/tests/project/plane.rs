@@ -2,9 +2,10 @@
 
 //! The project's kind and its plane's place (roadmap M9.56): each test
 //! traced to the decision it holds -- Q-511 (the plane, indivisible, one
-//! per managed project, written), Q-515 (two administrators need one; a
-//! shared key is one), Q-621 (the boundary's list) and Q-622/Q-345 with
-//! D-20261223-0828 (the perimeter, by facts) -- its technique named.
+//! per managed project, written), Q-621 (the boundary's list),
+//! D-20261227-1526-31 (administrators, however many, are no reason) and
+//! Q-622/Q-345 with D-20261223-0828 (the perimeter, by facts) -- its
+//! technique named.
 
 use std::fmt::Write as _;
 
@@ -17,7 +18,7 @@ use proptest::prelude::*;
 use crate::common::administrators::admitting_two;
 
 /// What can make a project a managed one, each written alone (Q-621's
-/// list, Q-515's administrators): the oracle of the partition.
+/// list): the oracle of the partition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reason {
     /// `alpha` serves `lan`.
@@ -31,21 +32,18 @@ enum Reason {
     Link,
     /// A pool of `beta` holds its site's backups.
     Backups,
-    /// Two administrators, each admitted.
-    Administrators,
 }
 
 impl Reason {
     /// Each, in the order the derivation names them: the machines' in the
     /// project's order -- what each serves, then its services, then its
     /// pools -- and the project file's after.
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 5] = [
         Self::Network,
         Self::Access,
         Self::Service,
         Self::Backups,
         Self::Link,
-        Self::Administrators,
     ];
 
     /// The reason the derivation is to name for it.
@@ -71,7 +69,6 @@ impl Reason {
             Self::Backups => Trigger::Backups {
                 machine: "beta".to_owned(),
             },
-            Self::Administrators => Trigger::Administrators { count: 2 },
         }
     }
 }
@@ -96,9 +93,6 @@ fn project_text(written: &[Reason], plane: Option<&str>) -> String {
     );
     if written.contains(&Reason::Link) {
         text.push_str("links:\n  - name: tun\n    between: [alpha, beta]\n");
-    }
-    if written.contains(&Reason::Administrators) {
-        text.push_str(&admitting_two());
     }
     if let Some(machine) = plane {
         writeln!(text, "plane: {machine}").expect("a string takes every write");
@@ -175,7 +169,7 @@ impl Read {
 /// Verifies: REQ-PLANE-10. Technique: partition. Oracle: specification.
 #[test]
 fn each_reason_alone_makes_a_project_managed_and_none_leaves_an_image_project() {
-    // Partition over Q-621's list and Q-515's administrators: each class
+    // Partition over Q-621's list: each class
     // alone, and the empty class. Oracle: the decisions' lists.
     assert_eq!(Read::written(&[], None).kind(), Kind::Image);
     for written in Reason::ALL {
@@ -198,29 +192,40 @@ fn a_plane_written_makes_a_project_managed_with_no_other_reason() {
     );
 }
 
-/// Verifies: REQ-PLANE-10. Technique: boundary-value. Oracle: specification.
+/// Verifies: REQ-PLANE-10. Technique: partition. Oracle: specification.
 #[test]
-fn one_administrator_and_one_asked_to_be_one_make_no_managed_project() {
-    // Boundary of Q-515's "two or more": one identity is below it, and a
-    // person who asked and is not admitted is no administrator.
-    let one = crate::common::administrators::admitted(&project_text(&[], None));
-    assert_eq!(Read::of(&one, &files_text(&[])).kind(), Kind::Image);
-    let two = Read::written(&[Reason::Administrators], None);
-    assert_eq!(plane::administrators(&two.project), 2);
-    // The second entry without its admission: asked, not admitted.
-    let asked = project_text(&[Reason::Administrators], None);
-    let (first, rest) = asked
+fn administrators_however_many_never_make_a_project_managed() {
+    // D-20261227-1526-31: who is an administrator follows groups, from
+    // Identity or without it from the project's file -- several either
+    // way, so their number is no reason for a plane. Partition: none, one
+    // admitted owner, two admitted owners, and two of whom one asked and
+    // is not admitted.
+    let none = project_text(&[], None);
+    let one = crate::common::administrators::admitted(&none);
+    let two = format!("{none}{}", admitting_two());
+    let (first, rest) = two
         .split_once("  - name: second")
         .expect("the second entry");
     let second = rest
         .split_once("    admitted:")
         .map(|(entry, _)| entry)
         .expect("its admission");
-    let pending = format!(
+    let asked = format!(
         "{first}  - name: second{}",
         second.replace("    rights:\n      - right: full\n", "")
     );
-    assert_eq!(Read::of(&pending, &files_text(&[])).kind(), Kind::Image);
+    for (source, admitted) in [(none, 0), (one, 1), (two, 2), (asked, 1)] {
+        let read = Read::of(&source, &files_text(&[]));
+        assert_eq!(
+            read.project
+                .administrators
+                .iter()
+                .filter(|entry| entry.admitted.is_some())
+                .count(),
+            admitted
+        );
+        assert_eq!(read.kind(), Kind::Image, "{admitted} admitted");
+    }
 }
 
 proptest! {
@@ -562,24 +567,6 @@ fn a_managed_project_without_its_plane_is_refused_naming_why_and_where() {
     );
     assert!(said.contains("  | plane: beta  # where"), "{said}");
     assert!(said.contains("beta suits it best"), "{said}");
-    assert!(
-        !said.contains("Q-515"),
-        "the shared key fits no project a machine of which provides"
-    );
-}
-
-/// Verifies: REQ-PLANE-18. Technique: partition. Oracle: specification.
-#[test]
-fn a_project_managed_by_its_administrators_alone_hears_of_the_shared_key() {
-    // R-17, Q-515: where two administrators are the one reason, sharing one
-    // identity makes it an image project again -- said beside the plane.
-    let written = [Reason::Administrators];
-    let refusal =
-        assembled_files(&project_text(&written, None), &files_text(&written)).expect_err("refused");
-    let said = atomos_error::said(&refusal);
-    assert!(said.contains("the project has 2 administrators"), "{said}");
-    assert!(said.contains("share one identity"), "{said}");
-    assert!(said.contains("(Q-515)"), "{said}");
 }
 
 /// Verifies: REQ-PLANE-17. Technique: boundary-value. Oracle: specification.
@@ -587,12 +574,18 @@ fn a_project_managed_by_its_administrators_alone_hears_of_the_shared_key() {
 fn a_managed_project_of_classes_alone_has_no_machine_for_its_plane() {
     // Boundary: no single machine at all -- refused, the remedy a single
     // machine; nothing is recommended where nothing can run it.
-    let source = project_text(&[Reason::Administrators], None).replace(
+    let source = project_text(&[], None).replace(
         "  - name: alpha\n    instances: one\n  - name: beta\n    instances: one\n",
         "",
     );
     let project = project::read(project::FILE, &source).expect("reads");
-    let desks = project::image("desks.atomos.yaml", "desktop:\n  users: [ada]\n").expect("read");
+    // The class offers a service of its own: the one reason it is managed.
+    let desks = project::image(
+        "desks.atomos.yaml",
+        "desktop:\n  users: [ada]\nservices:\n  - name: web\n    package: nginx\n    command: \
+         [/usr/sbin/nginx]\n",
+    )
+    .expect("read");
     let refusal = project::assemble_every(
         &project,
         project::FILE,
@@ -623,8 +616,8 @@ fn the_plane_s_machine_never_sleeps_and_says_so_where_it_is_written() {
     // A plane only recommended leaves a written `sleep` standing: the
     // refusal is the plane's, recommending the machine all the same and
     // saying that its `sleep` goes with it.
-    let source = project_text(&[Reason::Administrators], None);
-    let [alpha, beta, desks] = files_text(&[]);
+    let source = project_text(&[Reason::Network], None);
+    let [alpha, beta, desks] = files_text(&[Reason::Network]);
     let Err(Error::Unwritten(unwritten)) =
         assembled_files(&source, &[alpha, format!("{beta}sleep: allowed\n"), desks])
     else {

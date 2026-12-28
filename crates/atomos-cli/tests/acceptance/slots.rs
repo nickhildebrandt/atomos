@@ -52,8 +52,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{reported, tail};
 use super::building::{
     Starting, around, around_in, built_as, enrolled_firmware, its_disk, its_vault_opens, listed_on,
-    on_what_it_needs, output, plane_written, setup_credential, shipped, signed_as_built,
-    the_keys_of,
+    on_what_it_needs, output, setup_credential, shipped, signed_as_built, the_keys_of,
 };
 use super::kept::vault_secret;
 use super::slotted::{FLIPPED, Fitted, Slotted};
@@ -270,7 +269,7 @@ impl Updated {
         let mut name = self.second.file_name().expect("its name").to_owned();
         name.push("-beside");
         let beside = self.second.with_file_name(name);
-        copied_with_links(&self.second, &beside);
+        copied::copied_with_links(&self.second, &beside);
         Publishing::of(&beside.join(self.slotted.file_name()), &self.image, port)
     }
 
@@ -448,27 +447,6 @@ impl Updated {
                 String::from_utf8_lossy(&said)
             )
         })
-    }
-}
-
-/// The directory `from` copied into `to` as it is: each directory made,
-/// each file copied, each symbolic link made again to where it points --
-/// the links a build leaves into its outputs among them; nothing else
-/// (a socket) is a project's.
-fn copied_with_links(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).expect("a directory for the copy");
-    for entry in std::fs::read_dir(from).expect("the directory") {
-        let entry = entry.expect("an entry");
-        let (path, into) = (entry.path(), to.join(entry.file_name()));
-        let kind = entry.file_type().expect("its type");
-        if kind.is_symlink() {
-            std::os::unix::fs::symlink(std::fs::read_link(&path).expect("its target"), &into)
-                .expect("the link");
-        } else if kind.is_dir() {
-            copied_with_links(&path, &into);
-        } else if kind.is_file() {
-            std::fs::copy(&path, &into).expect("the file");
-        }
     }
 }
 
@@ -686,11 +664,6 @@ fn version_built_braked(
                     ..*braking
                 },
             );
-            // The machine's file is the fixture's again: its plane's
-            // machine, handed over with the project, sleeps no more.
-            if braking.co_signer.is_some() {
-                plane_written(at, slotted.machine());
-            }
         } else {
             let declared = std::fs::read_to_string(&file).expect("the project");
             std::fs::write(
@@ -700,11 +673,6 @@ fn version_built_braked(
             .expect("the project, wired and braked");
             admitted(at.as_os_str());
             admitting(at, braking);
-            // With the co-signer, the project has two administrators: it is
-            // managed, and its plane runs on its one machine.
-            if braking.co_signer.is_some() {
-                plane_written(at, slotted.machine());
-            }
         }
     }
     if fitted.sealed {
@@ -713,6 +681,22 @@ fn version_built_braked(
             at,
             named.expect("the machine's file's name"),
             fixtures::SEALED_ACKNOWLEDGES,
+        );
+    }
+    // A burst of owners is the velocity brake's subject here: the tests'
+    // administrator, the co-signer and those granted, more than four
+    // holding `full` together, which the project acknowledges
+    // (`too-many-owners`).
+    let owners = 1 + usize::from(braking.co_signer.is_some()) + braking.granted;
+    if fitted.pushed && owners > atomos_config::project::administration::MOST_OWNERS {
+        let named = project.file_name().and_then(|name| name.to_str());
+        crate::common::administrator::acknowledging(
+            at,
+            named.expect("the machine's file's name"),
+            &[crate::common::administrator::Acknowledged {
+                warning: "too-many-owners",
+                because: "a test of the velocity brake grants a burst of owners",
+            }],
         );
     }
     // What its form raises, which its test builds anyway.
@@ -2945,3 +2929,8 @@ mod chosen;
 // CONTRIBUTING.md §5d rule 10).
 #[path = "slots_unlike.rs"]
 mod unlike;
+
+// A directory copied as it is, its links with it (split from this file,
+// CONTRIBUTING.md §5d rule 10).
+#[path = "slots_copied.rs"]
+mod copied;

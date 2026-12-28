@@ -10,6 +10,7 @@
 //! finding about a circumstance -- redundancy, a backup, one administrator --
 //! where the risk analysis requires what it misses ([`crate::risk`]).
 
+use crate::project::administration;
 use crate::schema::Config;
 use crate::warnings::{self, Warning};
 
@@ -198,6 +199,9 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         &config.emergency_contacts,
     ));
     out.extend(sole_owner(config));
+    out.extend(too_many_owners(config));
+    out.extend(every_administrator_an_owner(config));
+    out.extend(not_admitted(config));
     out.extend(plane_on_the_perimeter(config));
     out.extend(crate::schema::cryptography::raised(config));
     // The project's machines trust its own root, and it is not made: an
@@ -892,54 +896,191 @@ fn external_administrators(config: &Config) -> Vec<Warning> {
         .collect()
 }
 
-/// The tier from which one owner is a finding (the owner, 2026-12-23 02:48,
-/// amending decision 0097: "only where the infrastructure is large"; the
-/// coordinator's ruling of 2026-12-23 on the review's finding 5): large, as
-/// the European Commission's Recommendation 2003/361/EC (Annex, Article 2)
-/// draws its line -- 250 people or machines and more.
+/// The tier from which too few owners are a finding (the owner, 2026-12-23
+/// 02:48, amending decision 0097: "only where the infrastructure is large";
+/// the coordinator's ruling of 2026-12-23 on the review's finding 5;
+/// D-20261227-1912: "only warn when somebody has too few administrators, or
+/// has only one, and really should have several because the infrastructure
+/// is large"): large, as the European Commission's Recommendation
+/// 2003/361/EC (Annex, Article 2) draws its line -- 250 people or machines
+/// and more.
 const SOLE_OWNER_FROM: crate::risk::Tier = crate::risk::Tier::Large;
 
-/// One owner -- one administrator who holds `full`, the only approver a
-/// machine verifies (decision 0096) -- judged by proportion (the owner,
-/// 2026-12-23 02:48, amending decision 0097): appropriate for one person, a
+/// Too few owners -- fewer persons who hold `full` than
+/// [`administration::FEWEST_OWNERS`], by the one count
+/// ([`administration::owners`]) -- in a project of [`SOLE_OWNER_FROM`]
+/// (D-20261227-1912, its record drafted): appropriate for one person, a
 /// household, a handful of people or machines or an enterprise short of
-/// large, and a finding only from [`SOLE_OWNER_FROM`]. Its own impact is
-/// its entry's -- the whole administration: what the velocity brake
-/// blocks, that one person releases alone, and their key lost or stolen is
-/// every machine's -- against the project's tier ([`crate::risk::severity`]),
-/// and no machine's exposure raises it: it is the project's, said at its
-/// line with one severity and one digest on every machine, and acknowledged
-/// once in its file.
+/// large, and a finding from there. Its reason is continuity and notice,
+/// never a second signature (D-20261227-1912: no act asks one): nobody else
+/// notices what the one owner does, and nobody else can act when that owner
+/// is away or their key is lost. Its own impact is its entry's against the
+/// project's tier ([`crate::risk::severity`]), and no machine's exposure
+/// raises it: it is the project's, said at its line with one severity and
+/// one digest on every machine, and acknowledged once in its file.
 fn sole_owner(config: &Config) -> Option<Warning> {
     let administration = config.administration.as_ref()?;
-    let [only] = administration.administrators.as_slice() else {
-        return None;
-    };
+    let persons = administration.persons();
     let tier = config.scale.tier();
-    if tier < SOLE_OWNER_FROM {
+    if persons >= administration::FEWEST_OWNERS || tier < SOLE_OWNER_FROM {
         return None;
     }
     let impact = warnings::SOLE_OWNER_AT_ORGANISATION_SCALE.impact?;
+    let scale = format!(
+        "a project of {} -- {} by the European Commission's measure",
+        config.scale.said(),
+        tier.word()
+    );
+    let text = match administration.owners.as_slice() {
+        [only] => {
+            let only = &only.name;
+            format!(
+                "{only} is the one administrator who holds `full` of {scale}: nobody else \
+                 notices what {only} does, and nobody else can act when {only} is away or \
+                 {only}'s key is lost -- a second person who holds `full`, `atomos admin init` \
+                 by them and `atomos admin add --right full` by {only} with the recovery key's \
+                 signature, is somebody who sees and can act (D-20261227-1912; CIS Microsoft \
+                 365 Foundations 1.1.3: two at the least)"
+            )
+        }
+        _ => format!(
+            "no administrator the project admits holds `full` of {scale}: nobody but the \
+             recovery key can admit, publish or act for the whole of it -- two persons who \
+             hold `full`, `atomos admin init` by each and `atomos admin add --recovery --right \
+             full` for the first, are somebody who acts and somebody who sees \
+             (D-20261227-1912; CIS Microsoft 365 Foundations 1.1.3: two at the least)"
+        ),
+    };
     Some(
         Warning::held(
             &warnings::SOLE_OWNER_AT_ORGANISATION_SCALE,
-            // The project's facts: one owner, of a project of its tier --
+            // The project's facts: its owners, of a project of its tier --
             // never its counts, which a machine added changes.
-            format!("owners: 1 ({only}); tier: {}", tier.word()),
             format!(
-                "{only} is the one administrator who holds `full` of a project of {} -- {} by \
-                 the European Commission's measure: what the velocity brake blocks, {only} or \
-                 the recovery key releases alone, and {only}'s key lost or stolen is the whole \
-                 administration -- a second owner, `atomos admin init` by them and `atomos \
-                 admin add --right full` by {only} with the recovery key's signature, brings \
-                 four eyes to every approval",
-                config.scale.said(),
+                "owners: {persons} ({}); tier: {}",
+                named(administration),
                 tier.word()
+            ),
+            text,
+        )
+        .at("administrators", administration.at)
+        .weighed(crate::risk::severity(impact, tier)),
+    )
+}
+
+/// The owners of `administration` by name, in the order of their names: the
+/// facts a finding on them binds, which the list's order does not change.
+fn named(administration: &administration::Administration) -> String {
+    let mut names: Vec<&str> = administration
+        .owners
+        .iter()
+        .map(|owner| owner.name.as_str())
+        .collect();
+    names.sort_unstable();
+    names.join(", ")
+}
+
+/// Too many owners -- more persons who hold `full` than
+/// [`administration::MOST_OWNERS`], by the one count
+/// ([`administration::owners`]), at any scale (D-20261225-0852: "a few hold
+/// all rights, and atomos warns when that group grows large"): each owner's
+/// key reads every secret of the project alone (D-20261225-0846) -- and,
+/// once D-20261227-1912 is carried, does alone whatever atomos does -- so
+/// every owner beyond what continuity needs is one more key whose theft is
+/// the whole administration, where a narrower right would do their work. Weighed
+/// against the project's tier, said at its list's line, acknowledged once.
+fn too_many_owners(config: &Config) -> Option<Warning> {
+    let administration = config.administration.as_ref()?;
+    let persons = administration.persons();
+    if persons <= administration::MOST_OWNERS {
+        return None;
+    }
+    let impact = warnings::TOO_MANY_OWNERS.impact?;
+    let names: Vec<&str> = administration
+        .owners
+        .iter()
+        .map(|owner| owner.name.as_str())
+        .collect();
+    let tier = config.scale.tier();
+    Some(
+        Warning::held(
+            &warnings::TOO_MANY_OWNERS,
+            // The owners themselves: another one, or one fewer, is
+            // another finding; the list's order is none.
+            format!("owners: {persons} ({})", named(administration)),
+            format!(
+                "{persons} administrators hold `full` -- {} -- where at most {} are asked (CIS \
+                 Microsoft 365 Foundations 1.1.3; Microsoft, fewer than five): each of their \
+                 keys reads every secret of the project alone, so each lost or stolen is the \
+                 whole administration -- give those whose work is narrower the rights it \
+                 needs, `atomos admin set <name> --right <right>`",
+                names.join(", "),
+                administration::MOST_OWNERS
             ),
         )
         .at("administrators", administration.at)
         .weighed(crate::risk::severity(impact, tier)),
     )
+}
+
+/// Every administrator in force of a team of
+/// [`administration::SINGLE_RIGHTS_FROM`] or more holding `full`
+/// (D-20261225-0852: "single rights are recommended; a small group holds
+/// all"): a hint, said as a note and never held -- a project may choose it,
+/// and nothing is wrong with it today -- that a single right does narrower
+/// work and is less to lose. Not said where `too-many-owners` is, which
+/// already asks for narrower rights.
+fn every_administrator_an_owner(config: &Config) -> Option<Warning> {
+    let administration = config.administration.as_ref()?;
+    if !administration.all_owners() || administration.persons() > administration::MOST_OWNERS {
+        return None;
+    }
+    Some(
+        Warning::new(
+            &warnings::EVERY_ADMINISTRATOR_AN_OWNER,
+            format!(
+                "all {} administrators of the project hold `full` -- {}: a single right is the \
+                 better choice for each whose work is narrower -- `rollout`, `enrol`, \
+                 `diagnostics`, `lock`, held where that work is done -- since a key that holds \
+                 one right does only that when it is lost or misused, where one that holds \
+                 `full` reads every secret of the project (least privilege, NIST SP 800-53 \
+                 AC-6; the owner, 2026-12-25: single rights are recommended, a small group \
+                 holds all) -- `atomos admin set <name> --right <right>`",
+                administration.administrators,
+                named(administration)
+            ),
+        )
+        .at("administrators", administration.at),
+    )
+}
+
+/// Each entry of the project's administrator list that no administrator
+/// admitted: not in force (D-20261228-0305-4, "a new administrator is valid
+/// only once an existing one has signed") -- said at its name, so that a
+/// person who asked to be one and waits is seen, and so that an entry
+/// written by hand is not taken for an administrator.
+fn not_admitted(config: &Config) -> Vec<Warning> {
+    let Some(administration) = config.administration.as_ref() else {
+        return Vec::new();
+    };
+    administration
+        .waiting
+        .iter()
+        .map(|waiting| {
+            Warning::new(
+                &warnings::ADMINISTRATOR_NOT_ADMITTED,
+                format!(
+                    "{} is in the administrator list (administrators.name, line {}) and no \
+                     administrator has signed their entry: it is not in force -- their key \
+                     signs nothing, opens no vault and holds no right -- until an \
+                     administrator who holds `full` admits them, `atomos admin add {} --right \
+                     <right>` (D-20261228-0305-4)",
+                    waiting.name, waiting.at.line, waiting.name
+                ),
+            )
+            .at("administrators.name", waiting.at)
+        })
+        .collect()
 }
 
 /// The project's Management Plane on this machine, which stands on the
