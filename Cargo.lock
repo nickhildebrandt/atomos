@@ -2179,6 +2179,7 @@ dependencies = [
  "atomos-pools-model",
  "atomos-syscall",
  "atomos-testkit",
+ "atomos-update-interface",
  "hex",
  "proptest",
  "tempfile",

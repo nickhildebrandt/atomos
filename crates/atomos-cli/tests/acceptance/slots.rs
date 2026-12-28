@@ -632,6 +632,12 @@ pub(crate) enum Update {
     /// a dataset its stop destroys -- which the version after meets on
     /// trial.
     BeforeLaying(&'static [(&'static str, &'static str)]),
+    /// Its UKI signed by another project's db key
+    /// (`atomos_testkit::secure_boot::ANOTHER`), its record holding that
+    /// one, and the publisher's keys naming that key's certificate beside
+    /// the project's, so that `atomos publish` pushes it: what the machine
+    /// admits not and never writes (roadmap M8.51).
+    Foreign,
 }
 
 /// What the hypervisor hands `slotted`, of the project in `at`'s `first`,
@@ -908,7 +914,7 @@ fn updated_from(
     let (laid_before, laid_over) = match update {
         Update::LaidOver(files) => (none, files),
         Update::BeforeLaying(files) => (files, none),
-        Update::AsBuilt | Update::Spoiled => (none, none),
+        Update::AsBuilt | Update::Spoiled | Update::Foreign => (none, none),
     };
     let fitted_as = |breaking, laid_over| Fitted {
         pushed: true,
@@ -936,8 +942,26 @@ fn updated_from(
     );
     let disk = laid_by(laying, (at, (slotted, &first)), (&fitted, &before), sector);
     let image = publishable(&second, &tested, false);
-    if update == Update::Spoiled {
-        spoiled_past_its_parity(&image);
+    match update {
+        Update::AsBuilt | Update::LaidOver(_) | Update::BeforeLaying(_) => {}
+        Update::Spoiled => spoiled_past_its_parity(&image),
+        Update::Foreign => {
+            let foreign = signed_again_by_another(&tested);
+            std::fs::write(&image, &foreign).expect("the UKI signed by another project");
+            held_by_its_record(&image, "uki", &foreign);
+            // `atomos publish` holds a UKI and its boot loader to the db
+            // certificates of the keys it is handed, and pushes none
+            // another key signed: here they name the other project's
+            // beside the project's own, as a publisher that did not check
+            // would push it -- the machine's own judgement is what is held.
+            let certificates = second.join("keys").join("secure-boot-db.crt");
+            let own = std::fs::read_to_string(&certificates).expect("the project's certificate");
+            std::fs::write(
+                &certificates,
+                own + &atomos_testkit::secure_boot::ANOTHER.pem(),
+            )
+            .expect("the other project's certificate beside it");
+        }
     }
     Updated {
         disk,
@@ -962,6 +986,32 @@ pub(crate) fn updated_on_a_pool(at: &Path, update: Update, slotted: [&Slotted; 2
         (&versions()[1], Size::Bytes512, Laying::ByTheInstaller),
         slotted,
     )
+}
+
+/// `signed`, a UKI signed as atomos signs one -- its `SignedData` the
+/// certificate table at its end, which its data directory's fifth entry
+/// names (PE format, "The Attribute Certificate Table") -- signed instead by
+/// another project's db key: its signature taken away as it was put there,
+/// and the image signed again.
+fn signed_again_by_another(signed: &[u8]) -> Vec<u8> {
+    let word = |at: usize| {
+        let bytes: [u8; 4] = signed[at..at + 4].try_into().expect("four bytes");
+        usize::try_from(u32::from_le_bytes(bytes)).expect("in range")
+    };
+    let optional = word(0x3C) + 24;
+    // PE32+'s data directories begin 112 bytes into its optional header.
+    assert_eq!(
+        signed[optional..optional + 2],
+        [0x0B, 0x02],
+        "a PE32+ image"
+    );
+    let entry = optional + 112 + 4 * 8;
+    let mut unsigned = signed[..word(entry)].to_vec();
+    unsigned[entry..entry + 8].fill(0);
+    let another = &*atomos_testkit::secure_boot::ANOTHER;
+    atomos_image::signed_data::Signatory::of(&another.certificate)
+        .and_then(|signatory| signatory.signed(unsigned, &another.key))
+        .unwrap_or_else(|why| panic!("the UKI signed by another project: {why}"))
 }
 
 /// The version published from `image` spoiled past its parity, its record

@@ -9830,7 +9830,7 @@ See why the ESP refused; the next write tidies it again.
 
 ### What it says
 
-The manifest pushed is not written: its signature does not hold, it is not signed by an administrator of the project, or it is signed with other schemes than an update is taken signed with. Nothing is wrong with the machine, which keeps the version it runs. The entry says which.
+The manifest pushed is not written: its signature does not hold, it is not signed by an administrator of the project, or it is signed with other schemes than an update is taken signed with; or the UKI it brings is not one the project's key signed as atomos signs, or says no version in what is signed. Nothing is wrong with the machine, which keeps the version it runs. The entry says which.
 
 ### What to do
 

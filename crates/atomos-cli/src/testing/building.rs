@@ -699,8 +699,14 @@ pub(super) fn keeps_what_testd_links(image: &Path) -> Result<(), Error> {
 /// the program's digest part of the name as well, the day the shipped
 /// image's own.
 ///
+/// So is one handed the certificates a version is admitted by
+/// ([`TestFitting::signers`]) another image: the run's own key's among
+/// them, it is made once a run and kept for the run's other boots of the
+/// image, under a name another run's key never gives.
+///
 /// [`TestFitting::setup`]: atomos_test_image::fitting::TestFitting::setup
 /// [`TestFitting::provisioning`]: atomos_test_image::fitting::TestFitting::provisioning
+/// [`TestFitting::signers`]: atomos_test_image::fitting::TestFitting::signers
 pub(super) fn fitted_for_a_test(
     root: &Path,
     (image, shipped): (&Path, &[u8]),
@@ -728,7 +734,8 @@ pub(super) fn fitted_for_a_test(
     let program = setup
         .map(|(program, _)| program)
         .or(provisioning.map(|(program, _)| program));
-    let name = atomos_test_image::kept_as(shipped, testd.fitting().daemon, program);
+    let name =
+        atomos_test_image::kept_as(shipped, testd.fitting().daemon, (program, testd.signers()));
     // Held while the test image is found or made, as a build holds what it
     // uses: a collection beside the test takes nothing it is about to use.
     let _held = Lease::taken(root, Some(&Anchor::File(image.to_owned())), None)
@@ -2108,7 +2115,7 @@ pub(super) mod tests {
         recorded_keeping(&image, &KEEPING, &[]);
         let (shipped, testd) = (&b"the UKI that ships"[..], &b"the daemon"[..]);
         // Named as the engine names a test image, sealed as it seals one.
-        let name = atomos_test_image::kept_as(shipped, testd, None);
+        let name = atomos_test_image::kept_as(shipped, testd, (None, None));
         std::fs::create_dir_all(root.join("tests")).expect("a place");
         std::fs::write(
             root.join("tests").join(&name),
@@ -2129,10 +2136,10 @@ pub(super) mod tests {
         // a name of its own, and a newer stand-in under another again
         // (decision 0258 as amended 2026-12-23).
         let setup = &b"the stand-in"[..];
-        let stood_in = atomos_test_image::kept_as(shipped, testd, Some(setup));
+        let stood_in = atomos_test_image::kept_as(shipped, testd, (Some(setup), None));
         assert_ne!(stood_in, name);
         assert_ne!(
-            atomos_test_image::kept_as(shipped, testd, Some(b"a newer stand-in")),
+            atomos_test_image::kept_as(shipped, testd, (Some(b"a newer stand-in"), None)),
             stood_in
         );
         std::fs::write(
@@ -2177,11 +2184,11 @@ pub(super) mod tests {
         assert_eq!(kept.len(), 2, "{kept:?}");
         // Another daemon, or the image of another UKI, is another name.
         assert_ne!(
-            atomos_test_image::kept_as(shipped, b"a newer daemon", None),
+            atomos_test_image::kept_as(shipped, b"a newer daemon", (None, None)),
             name
         );
         assert_ne!(
-            atomos_test_image::kept_as(b"another UKI", testd, None),
+            atomos_test_image::kept_as(b"another UKI", testd, (None, None)),
             name
         );
     }
@@ -2233,7 +2240,7 @@ pub(super) mod tests {
             made,
             atomos_test_image::tested(&shipped, &testd.fitting()).expect("fitted")
         );
-        let name = atomos_test_image::kept_as(&shipped, testd.fitting().daemon, None);
+        let name = atomos_test_image::kept_as(&shipped, testd.fitting().daemon, (None, None));
         let kept = std::fs::read(root.join("tests").join(&name)).expect("kept in the cache");
         assert_eq!(kept, atomos_engine::store::sealed_test_image(&name, &made));
         let left: Vec<_> = std::fs::read_dir(root.join("tests"))
@@ -2250,6 +2257,38 @@ pub(super) mod tests {
                 .expect("served"),
             made
         );
+        // Handed the certificates a version is admitted by, the run's own
+        // key's among them (roadmap M8.51): they are in the image made, and
+        // it is kept under a name of its own -- another run's key, another
+        // name -- then served as kept for the run's next boot of it.
+        let signers = "-----BEGIN CERTIFICATE-----\nthe run's\n-----END CERTIFICATE-----\n";
+        let admitting = testd.admitting(signers);
+        let vouched = super::fitted_for_a_test(root, (&image, &shipped), admitting, (None, None))
+            .expect("made");
+        assert_eq!(
+            vouched,
+            atomos_test_image::tested(&shipped, &admitting.fitting()).expect("fitted")
+        );
+        assert!(
+            vouched
+                .windows(signers.len())
+                .any(|window| window == signers.as_bytes())
+        );
+        let named = atomos_test_image::kept_as(&shipped, b"the daemon", (None, Some(signers)));
+        assert_ne!(named, name);
+        assert_ne!(
+            named,
+            atomos_test_image::kept_as(&shipped, b"the daemon", (None, Some("another run's")))
+        );
+        assert_eq!(
+            std::fs::read(root.join("tests").join(&named)).expect("kept in the cache"),
+            atomos_engine::store::sealed_test_image(&named, &vouched)
+        );
+        assert_eq!(
+            super::fitted_for_a_test(root, (&image, &shipped), admitting, (None, None))
+                .expect("served"),
+            vouched
+        );
         // An image that is no UKI is refused, and nothing is kept for it.
         let refused = super::fitted_for_a_test(root, (&image, b"#!/bin/sh"), testd, (None, None))
             .expect_err("no UKI");
@@ -2265,7 +2304,7 @@ pub(super) mod tests {
                 .join(atomos_test_image::kept_as(
                     b"#!/bin/sh",
                     testd.fitting().daemon,
-                    None
+                    (None, None)
                 ))
                 .exists()
         );

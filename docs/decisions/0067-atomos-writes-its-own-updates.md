@@ -575,6 +575,15 @@ The writer, in its order:
    away again with the UKI by step 2 of a later write. *Amended
    2026-12-23* (above): no manifest is kept; the staged UKI's `.osrel` has
    to say the manifest's version and the digest of what it declares.
+   *Amended 2026-12-28* (roadmap M8.51, [decision
+   0078](0078-the-tpm-anchored-minimum-version.md) as amended the same
+   day): the UKI is asked once step 1 holds and before step 2 takes
+   anything away -- whole, into the writer's memory, held to the manifest as
+   it comes -- and admitted: signed
+   by a key whose certificate the running image names, its signed sections
+   held to the manifest's root hash, version and declaration. Nothing is
+   written before it is; step 4 stages those very bytes, read back past
+   the cache and held to the manifest's SHA-256 again.
 5. **The UKI put in place** last, `atomos_<version>+3-0.efi`, by a rename,
    and the directory synced -- where the sync fails, the file is taken away
    under both its names and the directory synced again, as the slot it

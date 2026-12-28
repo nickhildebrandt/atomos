@@ -39,11 +39,13 @@ its UKI in this profile ([decision
 `atomos installer write`) -- or from an installed disk's own entry; the
 entry systemd-boot says it started (`LoaderEntrySelected`) tells which:
 `<machine>.conf`, the medium's entry of the machine the image declares,
-keeps its UKI and its settings in the machine's directory there, `EFI/atomos/<machine>/` (the version the
-name of the UKI that names the root, `atomos_<version>.efi`, which Setup
-judges neither by its signer nor by its version before it writes: the
-firmware judges the signer at the machine's next start, and Setup's own
-admission is roadmap M8.51, not built); a version's
+keeps its UKI and its settings in the machine's directory there, `EFI/atomos/<machine>/` (the UKI
+the one that names the root, whatever its name; Setup admits it before it
+writes -- signed by a key whose certificate the running image names in
+`/usr/lib/atomos/secure-boot-db.pem`, its version the one its signed
+`.osrel` says and not older than the one that runs, roadmap M8.51 -- and
+refuses any other, saying what it found and that nothing has been
+written); a version's
 entry, `atomos_<version>.efi@setup`, keeps them where an installation puts
 them. Any other entry is refused, nothing written:
 
@@ -183,7 +185,11 @@ write (`DeviceAllow=block-sd rw`, `block-virtblk`, `block-blkext`, `block-mmc`) 
 verified system to read (`DeviceAllow=block-device-mapper r`: the
 kernel numbers `atomos-init`'s device only when it is made); the firmware's
 variables the one path it writes (`ReadWritePaths=/sys/firmware/efi/efivars`);
-a directory of `/run` its own (`RuntimeDirectory=atomos-setup`, mode 0700),
+what it cannot start without, read only (`ReadOnlyPaths=`): the ESP, what
+the image declares, and the certificates it admits the UKI by
+(`/usr/lib/atomos/secure-boot-db.pem`, roadmap M8.51) -- an image without
+one has its unit refused by systemd, saying which, before the program
+runs; a directory of `/run` its own (`RuntimeDirectory=atomos-setup`, mode 0700),
 where the writer lays each disk out before it writes it; the machine's own
 network namespace, whose interfaces the hardware hold counts the ports by,
 as the updater's unit that records the hardware does, and no socket of any

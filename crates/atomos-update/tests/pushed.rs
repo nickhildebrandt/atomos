@@ -992,9 +992,11 @@ fn a_push_cut_short_keeps_what_it_wrote_and_the_next_asks_for_the_rest_alone() {
     let asked = std::sync::Arc::clone(&again.asked);
     let (status, verdict) = pushed(&machine, "b", again);
     assert_eq!(status, 0, "{verdict:?}");
+    // The UKI first, admitted before anything is written (roadmap M8.51),
+    // then the system from byte 100.
     assert_eq!(
         *asked.lock().expect("the log"),
-        [(Part::System, 100), (Part::Verity, 0), (Part::Uki, 0)]
+        [(Part::Uki, 0), (Part::System, 100), (Part::Verity, 0)]
     );
     let (system, _) = machine.slot_b();
     assert_eq!(&system[..update.system.len()], update.system.as_slice());
@@ -1026,7 +1028,10 @@ fn a_push_that_takes_up_a_beginning_and_is_cut_at_once_is_refused_not_failed() {
     let asked = std::sync::Arc::clone(&cut_at_once.asked);
     let (status, verdict) = pushed(&machine, "b", cut_at_once);
     assert_eq!(status, REFUSED, "{verdict:?}");
-    assert_eq!(asked.lock().expect("the log")[0], (Part::System, 100));
+    assert_eq!(
+        asked.lock().expect("the log")[..2],
+        [(Part::Uki, 0), (Part::System, 100)]
+    );
     let (system, verity) = machine.slot_b();
     assert!(system.iter().take(1 << 20).all(|byte| *byte == 0));
     assert!(verity.iter().take(1 << 20).all(|byte| *byte == 0));
@@ -1084,7 +1089,10 @@ fn a_changed_rest_under_the_same_name_is_refused_and_never_stitched() {
     let asked = std::sync::Arc::clone(&again.asked);
     let (status, verdict) = pushed(&machine, "b", again);
     assert_eq!(status, 0, "{verdict:?}");
-    assert_eq!(asked.lock().expect("the log")[0], (Part::System, 0));
+    assert_eq!(
+        asked.lock().expect("the log")[..2],
+        [(Part::Uki, 0), (Part::System, 0)]
+    );
 }
 
 /// Verifies: REQ-UPDATE-220. Technique: fault-injection. Oracle: specification.
@@ -1105,7 +1113,10 @@ fn a_note_that_does_not_read_takes_nothing_up() {
     let asked = std::sync::Arc::clone(&served.asked);
     let (status, verdict) = pushed(&machine, "b", served);
     assert_eq!(status, 0, "{verdict:?}");
-    assert_eq!(asked.lock().expect("the log")[0], (Part::System, 0));
+    assert_eq!(
+        asked.lock().expect("the log")[..2],
+        [(Part::Uki, 0), (Part::System, 0)]
+    );
     assert!(
         !machine
             .path(&format!("efi/{}", atomos_update::esp::PREFIX))

@@ -77,15 +77,22 @@ fn a_test_image_kept_by_other_fitting_code_is_never_the_one_reached() {
     let (shipped, testd) = (b"an image".as_slice(), b"a daemon".as_slice());
     let mut other = epoch();
     other[0] ^= 1;
+    // With a stand-in for atomos Setup or without, handed the run's
+    // certificates or none, and another run's (roadmap M8.51): each its own
+    // name.
+    let mut names = std::collections::BTreeSet::new();
     for setup in [None, Some(&b"the stand-in"[..])] {
-        let kept = atomos_test_image::kept_as(shipped, testd, setup);
-        assert_eq!(
-            kept,
-            atomos_engine::store::test_image_name(&epoch(), shipped, testd, setup)
-        );
-        assert_ne!(
-            kept,
-            atomos_engine::store::test_image_name(&other, shipped, testd, setup)
-        );
+        for signers in [None, Some("the run's certificates"), Some("another run's")] {
+            let kept = atomos_test_image::kept_as(shipped, testd, (setup, signers));
+            assert_eq!(
+                kept,
+                atomos_engine::store::test_image_name(&epoch(), shipped, testd, (setup, signers))
+            );
+            assert_ne!(
+                kept,
+                atomos_engine::store::test_image_name(&other, shipped, testd, (setup, signers))
+            );
+            assert!(names.insert(kept), "{setup:?} {signers:?}");
+        }
     }
 }

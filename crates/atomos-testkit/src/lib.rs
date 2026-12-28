@@ -178,6 +178,7 @@ pub mod retained;
 pub mod run;
 pub mod said_lines;
 pub mod screen;
+pub mod secure_boot;
 pub mod served;
 pub mod shallow;
 pub mod simulation;

@@ -378,8 +378,9 @@ impl Boot<'_> {
     }
 
     /// The image made from the one that ships for a test: with the copy of
-    /// its vault, the access points of the WLANs it joins, and whether it
-    /// breaks what it claims.
+    /// its vault, the access points of the WLANs it joins, the certificates
+    /// a version is admitted by, the run's own key's among them, and
+    /// whether it breaks what it claims.
     fn made(&self, shadow: Option<&Shadow>, breaking: bool) -> Result<Vec<u8>, Error> {
         // Not of an image that keeps no package of what the daemon links.
         let carried = keeps_what_testd_links(self.path).map(|()| self.carried)?;
@@ -410,7 +411,12 @@ impl Boot<'_> {
                 // (Q-266).
                 short_periods: qemu::Clock::under_test() == qemu::Clock::Virtual,
                 aired: &aired,
-                ..self.testd.booted(breaking).fitting().stood_in(stand_ins)
+                ..self
+                    .testd
+                    .admitting(self.enrolled.signers())
+                    .booted(breaking)
+                    .fitting()
+                    .stood_in(stand_ins)
             },
         )
         .context("making the image a test boots")
@@ -447,7 +453,7 @@ impl Boot<'_> {
             (false, None, false) => Some(fitted_for_a_test(
                 self.root,
                 (self.path, &carried.image.uki),
-                self.testd,
+                self.testd.admitting(self.enrolled.signers()),
                 stand_ins_for(self.setup, None, carried),
             )?),
             (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
@@ -708,7 +714,9 @@ impl Boot<'_> {
                 neighbour.enrolled.signed(&fitted_for_a_test(
                     self.root,
                     (&neighbour.path, &carried.image.uki),
-                    self.testd.with(&neighbour.fixtures),
+                    self.testd
+                        .with(&neighbour.fixtures)
+                        .admitting(neighbour.enrolled.signers()),
                     stand_ins_for(self.setup, carried.vault, carried),
                 )?)?
             };

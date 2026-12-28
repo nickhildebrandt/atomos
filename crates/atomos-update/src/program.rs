@@ -2043,7 +2043,8 @@ fn refusal(error: &written::Error) -> Option<&'static Message> {
     Some(match error {
         written::Error::Refused(
             Refusal::Tampered(_) | Refusal::Signer(_) | Refusal::Schemes { .. },
-        ) => &update::UPDATE_SIGNATURE_REFUSED,
+        )
+        | written::Error::Unadmitted { .. } => &update::UPDATE_SIGNATURE_REFUSED,
         written::Error::Refused(
             Refusal::Elsewhere { .. } | Refusal::Expired { .. } | Refusal::Future { .. },
         )
