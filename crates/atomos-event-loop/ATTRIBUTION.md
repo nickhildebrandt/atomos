@@ -84,7 +84,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `calloop:src/sources/mod.rs` -> `src/source.rs` -- `EventSource` without metadata, an error type or the extra lifecycle events; `PostAction` without `Disable`
 - `calloop:src/sources/ping.rs` -> `src/ping.rs` -- the eventfd counted up by a ping and by the last handle's end, told apart by its lowest bit; on the `Generic` source; no pipe or IOCP backend
 - `calloop:src/sources/ping/eventfd.rs` -> `src/ping.rs` -- made over atomos-syscall's eventfd
-- `calloop:src/sources/signals.rs` -> `src/signals.rs` -- the signals as atomos-syscall's `Signal`; on atomos-syscall's signalfd rather than nix's; the mask restored where the signalfd cannot be made
+- `calloop:src/sources/signals.rs` -> `src/signals.rs` -- the signals as atomos-syscall's `Signal`; on atomos-syscall's signalfd rather than nix's; the mask restored where the signalfd cannot be made; the first signal waited for with no loop (`Signals::waited`) atomos's own
 - `calloop:src/sources/timer.rs` -> `src/timer.rs` -- `Timer` from a duration; `TimeoutAction` without `ToInstant`; the heap's counter 64 bits wide
 - `calloop:src/sys.rs` -> `src/poll.rs` -- the epoll instance and the timers' heap; read interest alone, level-triggered; the timer descriptor stays in the epoll set and is armed only when the end of a wait changes, so a dispatch of a ready descriptor makes two calls where calloop's made five (measurement 0137)
 - `calloop:src/sys.rs` -> `src/token.rs` -- its token types

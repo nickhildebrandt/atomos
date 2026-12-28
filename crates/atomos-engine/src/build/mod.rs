@@ -217,6 +217,11 @@ pub enum Error {
         refusal: atomos_modulekit::sandbox::Refusal,
     },
 
+    /// The files the way to sleep and back reads could not be listed, or
+    /// are more than atomos-resident may hold (decision 0400).
+    #[error("the files the way to sleep and back reads")]
+    Resident(#[source] crate::resident::Unlisted),
+
     /// The archive's indexes could not be read, and a step installs
     /// packages, which come only from what a verified index names.
     #[error(
@@ -1231,6 +1236,17 @@ fn made_to_ship(
     // programs read are made from what is left.
     let epoch = assembled.upstream.epoch();
     caches_built(sandbox, (&mut assembled.rootfs, epoch), at.caches, watching)?;
+    // Where the image carries atomos-resident -- every machine of hardware
+    // that may sleep --, the files its way to sleep and back reads, listed
+    // from the finished tree for it to hold in memory (decision 0400): after
+    // the caches, since the loader's is one. Laid after the audit, it is
+    // asked the rules a path answers by itself, as the caches are.
+    let before = assembled.rootfs.mark();
+    crate::resident::laid_for_its_holder(&mut assembled.rootfs).map_err(Error::Resident)?;
+    audit::laid_after_fits(
+        &assembled.rootfs,
+        &assembled.rootfs.since(before).unwrap_or_default(),
+    )?;
     Ok(tooling)
 }
 
