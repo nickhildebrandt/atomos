@@ -511,8 +511,8 @@ every image with sound carries, for PulseAudio's; `pipewire-alsa` for ALSA's
 default device; `pipewire-jack` for JACK's, while packages are Debian's (the
 base built from upstream releases builds no JACK, [decision
 0300](../decisions/0300-the-exit-from-debian.md)); `libspa-0.2-bluetooth` for
-Bluetooth headsets, laid where the machine's `hardware` names `bluetooth`
-beside `audio`. A package of another server -- `pulseaudio`, `jackd`,
+Bluetooth headsets, which atomos 1.0 lays nowhere: it carries no Bluetooth
+([decision 0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md)). A package of another server -- `pulseaudio`, `jackd`,
 `jackd1`, `jackd2`, `nas`, `rplay-server`, `sndiod`, `osspd`,
 `bluez-alsa-utils` -- is refused where `packages` or a service's `package`
 names it, saying what serves its programs instead (roadmap M22.147).
