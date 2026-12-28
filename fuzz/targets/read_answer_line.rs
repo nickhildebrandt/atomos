@@ -1,24 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A line of a test daemon's read as an answer (`docs/boot/testd.md`,
-//! "What it says"), as `atomos test` reads the machine's daemon and the
-//! prober off their transcripts (§7: every parser boundary): a verdict,
-//! a claim and its origin, the reason and the values expected and found --
-//! or no answer, never a panic; each read written back on one line and read
-//! again as itself.
+//! Verifies: C-FORMATS-2. Technique: fuzz. Oracle: invariant.
+//!
+//! A line of a test daemon's read as whichever of its kinds it is
+//! (`docs/boot/testd.md`, "What it says"), as `atomos test` and the tests
+//! read the machine's daemon and the prober off their transcripts (§7:
+//! every parser boundary): an answer, a summary, a round, nothing asked, a
+//! line of the claims file unread, a reboot, a reply to a command, the
+//! breaking run's lines, the places filled, the memory each part held, the
+//! connection table, a coverage answer's frame, the prober standing, an
+//! access point, what coming up took, what the machine's network holds, the
+//! prober's state beside a failure, the early bound of tasks -- or none,
+//! never a panic; a reading of what coming up took that does not read is
+//! none; each read written again by `Said::written` and read back as
+//! itself, and on one line, the early bound of tasks' reading apart, whose
+//! bounds hold any text but a space.
+//!
+//! Its seeds are a line of each kind, an answer on a line of the journal's,
+//! one with its fields escaped, the prober's, and nothing.
 //!
 //! Checksums: none.
 
-use atomos_test_world::answer::Answer;
+use atomos_test_world::early::Early;
+use atomos_test_world::said::Said;
 
 /// One run: the bytes read as a line of a console, and what is read written
 /// back and read again.
 fn exercise(data: &[u8]) {
     let line = String::from_utf8_lossy(data);
-    if let Some(answer) = Answer::read(&line) {
-        let written = answer.written();
-        assert!(!written.contains(['\n', '\r']), "{written:?}");
-        assert_eq!(Answer::read(&written), Some(answer));
+    if let Some(said) = Said::read(&line) {
+        let written = said.written();
+        if !matches!(said, Said::Early(Early::Tasks(_))) {
+            assert!(!written.contains(['\n', '\r']), "{written:?}");
+        }
+        assert_eq!(Said::read(&written), Some(said));
     }
 }
 

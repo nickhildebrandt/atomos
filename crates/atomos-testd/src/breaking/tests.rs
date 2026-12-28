@@ -1251,7 +1251,7 @@ fn a_claim_unbreakable_or_not_its_own_again_once_mended_is_said_so() {
         none,
         Broken::None("the daemon's own environment".to_owned())
     );
-    assert_eq!(none.word(), "none");
+    assert_eq!(none.outcome(), atomos_test_world::said::Outcome::None);
     // Broken and mended by scripts that change nothing, the claim
     // asked as `answers` answers it, every time.
     let nothing = Declared::Module {
@@ -1275,7 +1275,10 @@ fn a_claim_unbreakable_or_not_its_own_again_once_mended_is_said_so() {
         elsewhere,
         Broken::Unmended("it is asked elsewhere now: the prober's".to_owned())
     );
-    assert_eq!(elsewhere.word(), "unmended");
+    assert_eq!(
+        elsewhere.outcome(),
+        atomos_test_world::said::Outcome::Unmended
+    );
     assert_eq!(
         asked(|_| Answer::Failed("it says other".to_owned())),
         Broken::Unmended("it does not hold again: it says other".to_owned())

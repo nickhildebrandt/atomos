@@ -64,6 +64,10 @@ atomos-secret = { workspace = true }
 # out and said (atomos_serving::accepting); and the one doubling backoff a
 # refused PPPoE session is waited out by.
 atomos-serving = { workspace = true }
+# Which of NetworkManager's secrets are which vault entries: the table the
+# profiles' maker writes, read by its one reader beside its writer
+# (decision 0032).
+atomos-settings = { workspace = true }
 # The filesystem the device vault is on (decision 0033).
 atomos-syscall = { workspace = true }
 # The device vault's and a request's files replaced whole, the one way

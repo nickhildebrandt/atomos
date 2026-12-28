@@ -41,6 +41,7 @@ use std::time::Duration;
 
 use atomos_catalogue::status::Verdict;
 use atomos_qemu::machine;
+use atomos_test_world::said::{self as daemon, Full, Room, Step};
 use atomos_testkit::qemu::{Machine, Said, asked, card, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -399,9 +400,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     back.evidence("filled and emptied");
     for place in ["upper", &format!("pool {POOL} at /srv")] {
         assert!(
-            filled
-                .lines()
-                .any(|line| line.contains(&format!("TESTD full {place} ")) && !line.contains('\t')),
+            filled_place(&filled, place),
             "{place} was not filled and seen full:\n{filled}"
         );
     }
@@ -411,6 +410,17 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     back.kept("every claim asked again after it was emptied", &again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     off(&mut back);
+}
+
+/// Whether the daemon said in `filled` it filled `place`, and saw it full
+/// ([`atomos_test_world::said::Full`]).
+fn filled_place(filled: &str, place: &str) -> bool {
+    filled.lines().any(|line| {
+        matches!(
+            atomos_test_world::said::Full::read(line),
+            Some(atomos_test_world::said::Full::Filled { place: said, .. }) if said == place
+        )
+    })
 }
 
 /// The pool of `start` filled once more by the daemon with no dataset of
@@ -425,11 +435,8 @@ fn filled_through_its_own(start: &mut Start) {
     assert!(unmounted.contains("UNMOUNTED"), "{unmounted}");
     let filled = start.machine.filled(Timeout::Scenario.duration());
     start.kept("the pool filled through the daemon's own dataset", &filled);
-    let made = format!("TESTD full pool {POOL} through {POOL}/atomos-full ");
     assert!(
-        filled
-            .lines()
-            .any(|line| line.contains(&made) && !line.contains('\t')),
+        filled_place(&filled, &format!("pool {POOL} through {POOL}/atomos-full")),
         "the pool was not filled and seen full through a dataset of the daemon's:\n{filled}"
     );
     stepped(&filled);
@@ -454,36 +461,36 @@ fn stepped(filled: &str) {
     // Each line once, where the daemon said it first: the console may carry
     // a line twice, as the daemon said it and as the journal gives it back,
     // which is after the daemon said it.
-    let mut said: Vec<&str> = Vec::new();
-    for after in filled.lines().filter_map(|line| {
-        line.split_once("TESTD full ")
-            .map(|(_, after)| after.trim_end())
-    }) {
-        if !said.contains(&after) {
-            said.push(after);
+    let mut said: Vec<daemon::Said> = Vec::new();
+    for one in filled.lines().filter_map(daemon::Said::read) {
+        if !said.contains(&one) {
+            said.push(one);
         }
     }
-    let steps: Vec<&str> = said
+    let steps: Vec<&Room> = said
         .iter()
-        .copied()
-        .filter(|after| {
-            ["watched ", "emptied ", "again "]
-                .iter()
-                .any(|step| after.starts_with(step))
+        .filter_map(|one| match one {
+            daemon::Said::Room(room) => Some(room),
+            _ => None,
         })
         .collect();
+    let wanted = Step::ALL.map(|step| Room {
+        step,
+        pool: POOL.to_owned(),
+        why: None,
+    });
     assert_eq!(
         steps,
-        [
-            format!("watched {POOL}"),
-            format!("emptied {POOL}"),
-            format!("again {POOL}")
-        ],
+        wanted.iter().collect::<Vec<_>>(),
         "the pool's room watch was not run full and again once it was emptied:\n{filled}"
     );
-    let at = |wanted: &dyn Fn(&str) -> bool| said.iter().position(|after| wanted(after));
-    let again = at(&|after| after == format!("again {POOL}"));
-    let pool = at(&|after| after.starts_with(&format!("pool {POOL} ")));
+    let at = |wanted: &dyn Fn(&daemon::Said) -> bool| said.iter().position(wanted);
+    let again = at(&|one| matches!(one, daemon::Said::Room(room) if room.step == Step::Again));
+    let pooled = format!("pool {POOL} ");
+    let pool = at(&|one| match one {
+        daemon::Said::Full(Full::Filled { place, .. }) => place.starts_with(&pooled),
+        _ => false,
+    });
     assert!(
         matches!((again, pool), (Some(again), Some(pool)) if again < pool),
         "the pool's steps were not said before its own line:\n{filled}"
