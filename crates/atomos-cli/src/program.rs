@@ -507,7 +507,6 @@ fn build_and_test(
                 opened,
                 root: Some(&root),
                 asking,
-                breaking: !left_out.contains(&crate::command_line::arguments::LeftOut::Breaking),
                 left_out,
                 unbroken: &[],
                 // `build --test` borrows no device: its devices are the
@@ -522,6 +521,7 @@ fn build_and_test(
                 sources: Some(&made.sources),
                 coverage: false,
                 measured: None,
+                launcher: &testing::Qemu,
             },
             output,
         ),
@@ -581,7 +581,6 @@ fn tested(
         parallel,
         ..
     } = arguments;
-    let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
     let recording = testing::recording(report, *coverage)?;
     let asked = testing::Asked {
         memory: *memory,
@@ -591,7 +590,6 @@ fn tested(
         opened: None,
         root: keys.as_deref(),
         asking,
-        breaking,
         left_out: leave_out,
         unbroken,
         borrowed: peer,
@@ -610,6 +608,7 @@ fn tested(
         sources: None,
         coverage: *coverage,
         measured: None,
+        launcher: &testing::Qemu,
     };
     let tested = tested_as_asked(places, (&asked, *parallel), asking, output);
     testing::recorded(recording.as_ref(), (tested, places))
