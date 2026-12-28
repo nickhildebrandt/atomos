@@ -265,7 +265,7 @@ fn checkout(under: &Path) -> (std::path::PathBuf, String) {
         assert!(ran.status.success(), "{ran:?}");
         ran.stdout
     };
-    git(&["init", "--quiet"], b"");
+    atomos_testkit::repository::made(&root, &[]);
     git(&["add", "file"], b"");
     let listed = git(&["ls-files", "--stage", "-z"], b"");
     let index = git(&["hash-object", "--stdin"], &listed);

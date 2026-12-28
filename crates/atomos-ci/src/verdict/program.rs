@@ -466,7 +466,7 @@ echo 'test closes ... ok'
             String::from_utf8_lossy(&said.stdout).trim().to_owned()
         };
         std::fs::create_dir_all(root).expect("made");
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         commit("the tree the flakiness was proven on");
         let proof = if in_base {
             head()

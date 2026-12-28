@@ -23,6 +23,7 @@
 #![forbid(unsafe_code)]
 
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
 
 pub mod authentication;
 pub mod caller;
@@ -49,6 +50,16 @@ pub const LINKED: [&str; 4] = [
 #[track_caller]
 pub fn say(priority: Priority, text: impl std::fmt::Display) {
     atomos_journal::say(priority, &format!("atomos-login: {text}"));
+}
+
+/// Says `text` to the journal at `priority` as an instance of the
+/// catalogue's `message`, as [`say()`] says a line: for an entry a reader
+/// or a test finds by what it is, not by its words (decision 0256 §2).
+#[track_caller]
+pub fn say_of(priority: Priority, message: &'static Message, text: impl std::fmt::Display) {
+    atomos_journal::record(
+        &atomos_journal::entry::Entry::new(priority, &format!("atomos-login: {text}")).of(message),
+    );
 }
 
 /// [`say()`], the words written as `format!` takes them.

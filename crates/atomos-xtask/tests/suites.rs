@@ -108,7 +108,7 @@ impl Planted {
                 .expect("cargo ran");
             assert!(said.status.success(), "the lock of {project}: {said:?}");
         }
-        planted.git(&["init", "-q"]);
+        atomos_testkit::repository::made(&planted.root(), &[]);
         planted.git(&["add", "."]);
         planted
     }

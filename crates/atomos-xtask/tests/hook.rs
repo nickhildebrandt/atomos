@@ -110,9 +110,9 @@ fn the_hook_commits_a_tree_whose_product_crates_do_not_build() {
     assert!(!checked.status.success(), "{said}");
     assert!(said.contains("broken on purpose"), "{said}");
     // Committed through the hook.
+    atomos_testkit::repository::made(&tree, &[]);
     for arguments in [
-        &["init", "--quiet"][..],
-        &["config", "user.name", "atomos tests"],
+        &["config", "user.name", "atomos tests"][..],
         &["config", "user.email", "tests@atomos.invalid"],
         &["config", "core.hooksPath", ".githooks"],
         &["add", "--all"],

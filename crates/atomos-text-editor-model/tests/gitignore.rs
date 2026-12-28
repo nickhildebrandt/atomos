@@ -125,7 +125,7 @@ fn git_decided(files: &[(&str, impl AsRef<[u8]>)], entries: &[impl AsRef<[u8]>])
         made(std::fs::create_dir_all(&directory));
         made(std::fs::write(directory.join(FILE_NAME), text.as_ref()));
     }
-    git(at, &["init", "-q", "--template="], b"");
+    atomos_testkit::repository::made(at, &["--template="]);
     // Each path after `./`: a path that begins with `:` is otherwise read
     // as a pathspec's magic, and `:s` asked as `s`.
     let paths: Vec<Vec<u8>> = entries

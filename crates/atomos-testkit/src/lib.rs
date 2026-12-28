@@ -103,6 +103,9 @@
 //! read, a byte more refused: [`bound`].
 //! And a whole disk of the machine a test runs on, which a test that is not
 //! root is refused writing onto: [`disks`].
+//! And a Git [`repository`] a test makes, Git's housekeeping off in its
+//! own configuration, so that no command run in it leaves a process
+//! behind.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -149,6 +152,7 @@ pub mod properties;
 pub mod published;
 pub mod qemu;
 pub mod received;
+pub mod repository;
 pub mod retained;
 pub mod run;
 pub mod said_lines;

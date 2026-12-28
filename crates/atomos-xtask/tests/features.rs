@@ -18,8 +18,6 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use atomos_testkit::run::Run;
-
 use crate::common::Said;
 use crate::common::driver::xtask;
 
@@ -122,12 +120,7 @@ impl Workspace {
                 .expect("in a directory"),
         )
         .expect("made");
-        let said = Run::new("git")
-            .args(["init", "-q"])
-            .current_dir(workspace.root())
-            .output()
-            .expect("git ran");
-        assert!(said.status.success(), "{said:?}");
+        atomos_testkit::repository::made(workspace.root(), &[]);
         workspace
     }
 

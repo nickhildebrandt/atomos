@@ -3103,9 +3103,14 @@ still finds the prober built, and several caches can share one `prober/`.
 which its first build writes and every build after takes, as a project's is
 taken: the archive's state and every package it installs, resolved once. A
 publication of Debian's leaves its steps in the cache and a test's inputs
-what they were. An atomos that brings another prober takes the lock list
-away with the configuration it writes anew, and its first build resolves it
-against the archive as it is then; so does removing the file. A
+what they were. The lock list is kept under what the prober is built
+from, `prober/prober.inputs`: a digest of its configuration and of what
+the modules of the atomos that builds it ask of the archive — the release
+files, the indexes that count and the keys — which is all a lock list's
+state is held to. An atomos that brings another prober, or modules that
+ask another archive, takes the lock list away with the configuration and
+the digest it writes anew, and its first build resolves it against the
+archive as it is then; so does removing the file. A
 second test on the same prober waits until the first has built it, and says
 so. A wire is a Unix socket in a directory only the
 user running the command can open. The prober is started as the image is:

@@ -617,7 +617,7 @@ mod tests {
     fn repository() -> (tempfile::TempDir, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         write(root, "ci/secrets-allowed.tsv", "# the list\n");
         git(root, &["add", "."]);
         git(root, &["commit", "-q", "-m", "chore: the base"]);

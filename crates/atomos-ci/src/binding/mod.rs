@@ -682,7 +682,7 @@ mod tests {
     fn repository(version: &str) -> (tempfile::TempDir, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         write(root, "generate/safety.txt", "");
         write(root, "bindings.list", "");
         write(root, BINDING, &header(version));

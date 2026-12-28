@@ -302,7 +302,7 @@ impl Fixture {
         fixture.write("docs/planning/performance.md", &register(&today));
         // A repository first: the deps fixture writes its resolved features
         // with the driver, which asks Git for the repository's root.
-        fixture.git(&["init", "-q"]);
+        atomos_testkit::repository::made(&fixture.root(), &[]);
         deps_fixture::workspace(&fixture.root());
         fixture.git(&["add", "."]);
         fixture
