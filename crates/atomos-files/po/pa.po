@@ -375,9 +375,6 @@ msgstr "ਕੋਈ ਨਤੀਜੇ ਨਹੀਂ ਲੱਭੇ"
 msgid "Trash is Empty"
 msgstr "ਰੱਦੀ ਖਾਲੀ ਹੈ"
 
-msgid "A disk's trash could not be read. Its files are not shown."
-msgstr ""
-
 msgid "No Starred Files"
 msgstr "ਕੋਈ ਨਿਸ਼ਾਨ ਲੱਗੀਆਂ ਫ਼ਾਇਲਾਂ ਨਹੀਂ ਹਨ"
 

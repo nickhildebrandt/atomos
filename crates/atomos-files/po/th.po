@@ -375,9 +375,6 @@ msgstr "ไม่พบผลลัพธ์"
 msgid "Trash is Empty"
 msgstr "ถังขยะว่างเปล่า"
 
-msgid "A disk's trash could not be read. Its files are not shown."
-msgstr ""
-
 msgid "No Starred Files"
 msgstr "ไม่มีไฟล์ที่ติดดาว"
 

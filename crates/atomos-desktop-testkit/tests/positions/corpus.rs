@@ -300,3 +300,32 @@ pub(crate) fn visible() -> BTreeMap<String, BTreeSet<i32>> {
         .map(|text| (text, BTreeSet::from([MINIMUM_WIDTH])))
         .collect()
 }
+
+/// Writes the fixed corpus once, from the catalogues and the window tests
+/// as they stand: a step of its making, never kept.
+pub(crate) fn write_fixed() {
+    let mut all = catalogues();
+    all.insert(VISIBLE.to_owned(), visible());
+    let directory = from_this_crate("tests/fixtures/positions");
+    std::fs::create_dir_all(&directory)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for (name, strings) in &all {
+        let mut text = format!(
+            "# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `{name}`:\n\
+             # {} strings, written once from the apps' catalogues and window tests as\n\
+             # they stood when the goldens were made (roadmap M22.462). The form is\n\
+             # tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,\n\
+             # the string escaped as the goldens' `S` records are.\n",
+            strings.len()
+        );
+        for (string, widths) in strings {
+            let widths: Vec<String> = widths.iter().map(ToString::to_string).collect();
+            text.push_str(&widths.join(","));
+            text.push('\t');
+            text.push_str(&crate::record::escaped(string));
+            text.push('\n');
+        }
+        std::fs::write(directory.join(format!("{name}.txt")), text)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+}

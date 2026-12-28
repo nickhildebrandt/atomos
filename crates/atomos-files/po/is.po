@@ -376,9 +376,6 @@ msgstr "Engar niðurstöður fundust"
 msgid "Trash is Empty"
 msgstr "Ruslið er tómt"
 
-msgid "A disk's trash could not be read. Its files are not shown."
-msgstr ""
-
 msgid "No Starred Files"
 msgstr "Engar stjörnumerktar skrár"
 
