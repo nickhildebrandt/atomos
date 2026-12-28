@@ -314,6 +314,9 @@ atomos-zfs-model = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-archive-manager-model = { workspace = true }
 # A laid environment's tars read back by the one reader of them (decision
 # 0135).
 atomos-archive-read = { workspace = true }
@@ -324,8 +327,20 @@ atomos-base-line = { workspace = true }
 # What a file of the package pool ends with, which a test finds the file
 # the build pooled by: the one table of the cache's places.
 atomos-cache = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-calculator-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-camera-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-clocks-model = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-console-model = { workspace = true }
 # A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
 # dev-dependency's alone).
 atomos-cryptography = { features = ["probe"], workspace = true }
@@ -335,6 +350,9 @@ atomos-cryptography = { features = ["probe"], workspace = true }
 # built by the bus's one codec.
 atomos-dbus = { workspace = true }
 atomos-engine = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-files-model = { workspace = true }
 # The kiosk oracle's request head read by the one reader of HTTP/1.1's
 # heads (decision 0336).
 atomos-http = { workspace = true }
@@ -385,6 +403,9 @@ atomos-search-feed-interface = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-sound-recorder-model = { workspace = true }
 # The one definition of a median the measured layings of an environment
 # are said in (decision 0343).
 atomos-statistics = { workspace = true }
@@ -396,6 +417,12 @@ atomos-syscall = { workspace = true }
 # oracle's wires by their numbers, as the neighbour's packet socket names
 # the end it sends from.
 atomos-syscall-process = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-system-monitor-model = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-system-settings-model = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }
@@ -405,6 +432,9 @@ atomos-test-harness = { workspace = true }
 # whether the run compares with its golden files or blesses them, the one
 # reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
+# Every start line of the program a module writes, read by the
+# program's command line's tree (tests/started.rs, D-20261223-0659-4).
+atomos-text-editor-model = { workspace = true }
 # The place a test's refusal names, its line and column, in the one place
 # type of every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
