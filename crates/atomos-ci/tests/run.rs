@@ -202,6 +202,7 @@ fn held(
             deadline,
             opening: &atomos_ci::evidence::Opening::of(&plan, "-", None),
             record: None,
+            repeat_via: None,
         },
     )
 }
@@ -960,6 +961,20 @@ fn a_run_that_keeps_going_ends_with_every_failure_it_met() {
 /// display's kept text written to the file this names.
 const KEEPING: &str = "ATOMOS_CI_TEST_KEEPING";
 
+/// The tests whose failure fails the job `verdict` judged, each repeated
+/// as a run that is gone repeats it: the tests read here, not repeated.
+fn failing_tests(
+    verdict: &atomos_ci::verdict::Verdict,
+) -> Vec<atomos_ci::verdict::program::Failed> {
+    use atomos_ci::verdict::rerun::{Repeater, Repeating};
+    verdict.failed(&Repeater::new(Repeating {
+        run: std::path::Path::new("/nonexistent/ci/1-2"),
+        root: std::path::Path::new("/nonexistent"),
+        job: "affected/legacy",
+        via: None,
+    }))
+}
+
 /// The verdict a test job's judging reaches over `log`, the job's log
 /// whole, as `cargo xtask verdict` reaches it (`verdict::judged`): no row
 /// of a quarantine, no base, nothing recorded to run again.
@@ -1036,8 +1051,7 @@ fn a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass() {
     // The fixture's red, the test's to read.
     assert!(kept.contains("test closes ... FAILED\n"), "{kept}");
     let fixture = verdict_over(&kept);
-    let failed: Vec<(Option<String>, String, Option<String>)> = fixture
-        .failed()
+    let failed: Vec<(Option<String>, String, Option<String>)> = failing_tests(&fixture)
         .into_iter()
         .map(|failed| (failed.krate, failed.program, failed.test))
         .collect();
@@ -1061,6 +1075,6 @@ fn a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass() {
     assert!(read.failed.is_empty(), "{log}");
     assert!(read.findings.is_empty(), "{log}");
     let job = verdict_over(&log);
-    assert!(job.failed().is_empty(), "{log}");
+    assert!(failing_tests(&job).is_empty(), "{log}");
     assert!(!job.found, "{log}");
 }
