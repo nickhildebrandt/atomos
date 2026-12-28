@@ -99,6 +99,10 @@ pub const BASE: &str = "base.slice";
 /// The slice everything above the base runs in, and is limited in.
 pub const WORKLOAD: &str = "workload.slice";
 
+/// The service manager's group, PID 1's: a scope of the root systemd keeps
+/// it in, beside the slices.
+pub const MANAGER: &str = "init.scope";
+
 /// The least of the machine's memory the base's floor is, in bytes: what
 /// the measured base of a machine of one service needs, with room
 /// (measurement 0140). `atomos_init::layers` works the floor out at every
@@ -129,6 +133,18 @@ pub const BASE_CPU: u16 = 1000;
 /// The workload's share of the processors when they are busy: systemd's
 /// default, said.
 pub const WORKLOAD_CPU: u16 = 100;
+
+/// The service manager's share of the processors when they are busy: the
+/// base's. Every unit's start goes through PID 1, the base's own among
+/// them, and a fork bomb above leaves PID 1 every orphan to reap: at
+/// systemd's default, beside the workload's, PID 1 waited a median 5.9
+/// seconds of each minute's storm for a processor, at the base's share 1.6
+/// seconds, on the built image too. The base's starts followed less firmly:
+/// past 2 seconds 19 of 228 became 15 of 348 (p = 0.04), past 5 seconds 4
+/// became 1 (p = 0.08), each guest's first storm left out; the built image
+/// had 6 of 335 past 5 seconds, and 2 storms of 36 failed whole in the test
+/// console's lock. The base itself ran as much (measurement 0491).
+pub const MANAGER_CPU: u16 = BASE_CPU;
 
 /// The workload's swap is one part of the memory in this many
 /// (`atomos_init::layers`).

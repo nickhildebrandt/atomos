@@ -457,11 +457,20 @@ fn units(drop_ins: &[(&str, &str)]) -> tempfile::TempDir {
     root
 }
 
+/// What systemd showed of each unit of [`read_by_systemd`]'s.
+struct Shown {
+    base: String,
+    workload: String,
+    manager: String,
+    service: String,
+}
+
 /// The slices as the module writes them for every image, the bounds
-/// `atomos-init` lays over them on a machine of `total` bytes, and a
-/// service of the network's placed beneath the base: all as systemd reads
-/// them from a directory of their own, what it shows of each slice.
-fn read_by_systemd(total: u64) -> (String, String, String) {
+/// `atomos-init` lays over them on a machine of `total` bytes, the service
+/// manager's drop-in, and a service of the network's placed beneath the
+/// base: all as systemd reads them from a directory of their own, what it
+/// shows of each unit.
+fn read_by_systemd(total: u64) -> Shown {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-layers-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -491,6 +500,15 @@ fn read_by_systemd(total: u64) -> (String, String, String) {
         std::fs::create_dir_all(&drop_ins).expect("a directory for the drop-in");
         std::fs::write(drop_ins.join("50-atomos-memory.conf"), laid).expect("the drop-in");
     }
+    // The scope systemd keeps itself in is its own, made at its start; the
+    // image only lays a drop-in over it.
+    let manager = format!("{}.d", atomos_config::layers::MANAGER);
+    std::fs::create_dir_all(directory.join(&manager)).expect("a directory for the drop-in");
+    std::fs::write(
+        directory.join(&manager).join("50-atomos-cpu.conf"),
+        built.text(&format!("/etc/systemd/system/{manager}/50-atomos-cpu.conf")),
+    )
+    .expect("the drop-in");
     std::fs::write(
         directory.join("atomos-layers-test.service"),
         "[Service]\nSlice=base-network.slice\nExecStart=/bin/true\n",
@@ -513,7 +531,11 @@ fn read_by_systemd(total: u64) -> (String, String, String) {
         .expect("systemd runs in test mode");
     let complaints: Vec<String> = String::from_utf8_lossy(&out.stderr)
         .lines()
-        .filter(|line| line.contains(".slice") || line.contains("50-atomos-memory"))
+        .filter(|line| {
+            line.contains(".slice")
+                || line.contains(atomos_config::layers::MANAGER)
+                || line.contains("50-atomos-")
+        })
         .map(str::to_owned)
         .collect();
     assert!(complaints.is_empty(), "{complaints:?}");
@@ -525,11 +547,12 @@ fn read_by_systemd(total: u64) -> (String, String, String) {
             .unwrap_or_else(|| panic!("systemd did not load {name}:\n{printed}"))
             .to_owned()
     };
-    (
-        section("base.slice"),
-        section("workload.slice"),
-        section("atomos-layers-test.service"),
-    )
+    Shown {
+        base: section("base.slice"),
+        workload: section("workload.slice"),
+        manager: section(atomos_config::layers::MANAGER),
+        service: section("atomos-layers-test.service"),
+    }
 }
 
 /// The property `name` of a unit, of what systemd showed of its `section`.
@@ -547,7 +570,12 @@ fn property(section: &str, name: &str) -> String {
 fn systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them() {
     for total in [1_u64 << 30, 4 << 30, 64 << 30] {
         let memory = atomos_init::layers::of(total, 0);
-        let (base, workload, service) = read_by_systemd(total);
+        let Shown {
+            base,
+            workload,
+            manager,
+            service,
+        } = read_by_systemd(total);
         assert_eq!(
             property(&base, "MemoryMin"),
             memory.floor.to_string(),
@@ -567,6 +595,13 @@ fn systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them() {
         assert_eq!(
             property(&workload, "CPUWeight"),
             atomos_config::layers::WORKLOAD_CPU.to_string()
+        );
+        // PID 1's own scope, which systemd makes at its start and the image
+        // only lays a drop-in over, at the base's share (measurement 0491).
+        assert_eq!(
+            property(&manager, "CPUWeight"),
+            atomos_config::layers::MANAGER_CPU.to_string(),
+            "{manager}"
         );
         // The workload's tasks, as many processes as half of its throttle
         // holds: a number of this machine's, not a share systemd resolves
