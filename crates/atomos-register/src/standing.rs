@@ -56,7 +56,7 @@ use std::fmt;
 use atomos_vault::administrator::rights::{Grants, Place, Right, Scope};
 use atomos_vault::administrator::{Day, PublicKey, Schemed};
 
-use crate::act::{Act, ActId, Admission, Body, Kind, Person, Role, Signed, namespace};
+use crate::act::{Act, ActId, Admission, Body, Kind, Person, Proposed, Role, Signed, namespace};
 use crate::identity::{Id, Subject};
 
 /// Where a subject or an administrator's key stands.
@@ -348,6 +348,69 @@ impl fmt::Display for Said {
     }
 }
 
+/// The seal: a trait no code outside this crate can name, so none can
+/// implement [`Attested`].
+mod sealed {
+    /// Implemented by [`super::Signed`] and [`super::Proposed`], and by
+    /// nothing else.
+    pub trait Sealed {}
+}
+
+impl sealed::Sealed for Signed {}
+impl sealed::Sealed for Proposed {}
+
+/// An act as the register judges it: the act, and the keys that sign it.
+/// A [`Signed`] act's are its signatures', each held over the act in its
+/// namespace; a [`Proposed`] act's are the keys it names, as though each
+/// had signed -- one rule of who signs for both, so that a rehearsal is
+/// judged as its act would be. Sealed: these two are all there is. Only a
+/// [`Signed`] act is ever logged ([`crate::kept`]); a [`Proposed`] one
+/// changes no register but the one it is applied to.
+pub trait Attested: sealed::Sealed {
+    /// The act.
+    fn act(&self) -> &Act;
+
+    /// The keys that sign it, in the order they do, each where its
+    /// signature holds: a [`Signed`] act's signature that does not hold
+    /// over the act in its namespace is [`Refusal::Forged`] in its place.
+    fn signers(&self) -> Vec<Result<&PublicKey, Refusal>>;
+}
+
+impl Attested for Signed {
+    fn act(&self) -> &Act {
+        &self.act
+    }
+
+    fn signers(&self) -> Vec<Result<&PublicKey, Refusal>> {
+        let namespace = namespace(&self.act.kind);
+        let statement = self.act.statement();
+        self.signatures
+            .iter()
+            .map(|schemed| {
+                let Schemed::Ed25519(signature) = schemed;
+                let key = signature.signer();
+                signature
+                    .verify(&namespace, statement.as_bytes())
+                    .map(|()| key)
+                    .map_err(|_| Refusal::Forged {
+                        fingerprint: key.fingerprint(),
+                        namespace: namespace.clone(),
+                    })
+            })
+            .collect()
+    }
+}
+
+impl Attested for Proposed {
+    fn act(&self) -> &Act {
+        &self.act
+    }
+
+    fn signers(&self) -> Vec<Result<&PublicKey, Refusal>> {
+        self.signers.iter().map(Ok).collect()
+    }
+}
+
 /// The signatures of an act, sorted by whose they are.
 struct Eyes<'a> {
     /// The administrators who signed, by their entry on the list.
@@ -466,8 +529,9 @@ impl Register {
         Id::of(&self.project, Subject::Administrator, &key.blob())
     }
 
-    /// `signed` judged: whether the register logs it as it stands, and who
-    /// signed it.
+    /// `attested` judged: whether the register logs it as it stands, and who
+    /// signed it -- or, for a [`Proposed`] act, whether it would, signed by
+    /// the keys it names, and who would have signed it.
     ///
     /// # Errors
     ///
@@ -475,8 +539,8 @@ impl Register {
     /// that does not hold or is no known signer's, a subject or a standing
     /// the act does not apply to, an admission whose id is not its
     /// identity's, or signers the act does not take.
-    pub fn judge(&self, signed: &Signed) -> Result<Signers, Refusal> {
-        let act = &signed.act;
+    pub fn judge(&self, attested: &impl Attested) -> Result<Signers, Refusal> {
+        let act = attested.act();
         if act.project != self.project {
             return Err(Refusal::Project {
                 found: act.project.clone(),
@@ -487,7 +551,7 @@ impl Register {
             return Err(Refusal::Repeated { id: act.id });
         }
         let (need, place) = self.rule(act)?;
-        let eyes = self.eyes(signed)?;
+        let eyes = self.eyes(act, attested.signers())?;
         // The key it removes, or the key a renewal replaces.
         let owned = match &act.body {
             Body::Renewal { replaces, .. } => replaces,
@@ -564,15 +628,16 @@ impl Register {
         })
     }
 
-    /// `signed` judged and, where it holds, applied: the register as it
-    /// stands once the act is logged.
+    /// `attested` judged and, where it holds, applied: the register as it
+    /// stands once the act is logged -- or, for a [`Proposed`] act, as it
+    /// would.
     ///
     /// # Errors
     ///
     /// As [`Register::judge`]; nothing changes then.
-    pub fn apply(&mut self, signed: &Signed) -> Result<Signers, Refusal> {
-        let signers = self.judge(signed)?;
-        let act = &signed.act;
+    pub fn apply(&mut self, attested: &impl Attested) -> Result<Signers, Refusal> {
+        let signers = self.judge(attested)?;
+        let act = attested.act();
         self.acts.insert(act.id);
         let standing = match act.kind {
             Kind::Admit | Kind::Unlock | Kind::Lift | Kind::Release => Some(Standing::Admitted),
@@ -683,12 +748,14 @@ impl Register {
         eyes.recovery || persons.len() >= 2 || (persons.len() == 1 && self.persons() <= 1)
     }
 
-    /// Who signed `signed`, each signature held over the act in its
-    /// namespace.
-    fn eyes<'a>(&'a self, signed: &Signed) -> Result<Eyes<'a>, Refusal> {
-        let act = &signed.act;
-        let namespace = namespace(&act.kind);
-        let statement = act.statement();
+    /// Who `keys`, the keys an act's signatures are of, are to the register
+    /// judging `act`, in their order: the first that is refused -- its
+    /// signature forged, a key twice, suspended or unknown -- refuses it.
+    fn eyes<'a>(
+        &'a self,
+        act: &Act,
+        keys: Vec<Result<&PublicKey, Refusal>>,
+    ) -> Result<Eyes<'a>, Refusal> {
         let owner = match &act.body {
             Body::Bare => self
                 .subjects
@@ -708,16 +775,9 @@ impl Register {
             actor: None,
         };
         let mut seen: Vec<&PublicKey> = Vec::new();
-        for schemed in &signed.signatures {
-            let Schemed::Ed25519(signature) = schemed;
-            let key = signature.signer();
+        for key in keys {
+            let key = key?;
             let fingerprint = key.fingerprint();
-            if signature.verify(&namespace, statement.as_bytes()).is_err() {
-                return Err(Refusal::Forged {
-                    fingerprint,
-                    namespace,
-                });
-            }
             if seen.contains(&key) {
                 return Err(Refusal::Twice { fingerprint });
             }
