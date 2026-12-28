@@ -595,8 +595,9 @@ recipe list**, `atomos-base-line`'s `data/list.yaml` (roadmap M24.8;
 [the recipes](docs/build/recipes.md), "The recipe list"): every foreign
 source a program links or the build hosts hold development files of, and
 what becomes of it -- a recipe of the line, a planned one with its row, a
-replacement with its decision, taken finished, or kept on the hosts. Three
-rules hold it:
+replacement with its decision, a module's own recipe that builds it from
+its pinned source, taken finished, or kept on the hosts. Three rules hold
+it:
 
 - **C-RECIPES-1** (class P, the effect stage, `atomos-cli`'s `qemu`
   `provided`): every library a program of atomos's that ships needs, by its
@@ -604,7 +605,14 @@ rules hold it:
   list. A planned or a replaced library counts as provided until the base
   is laid from the recipes (`base::lay`'s first caller); the stage prints
   those by program, and their number, kept beside the list as
-  `atomos_base_line::UNBUILT`, may only fall.
+  `atomos_base_line::UNBUILT`, may only fall. A `module` library -- built
+  from its pinned source by a module's recipe the build registers
+  (`atomos_base_line::module_recipes`: its release pinned by its content
+  and built in the build sandbox, never a Debian package) and laid by that
+  module -- is provided and not counted: the number is what still comes
+  from Debian. Its entry names what the recipe ships, held equal to the
+  sysroot's pin of the recipe by the list's test; the stage judges by
+  program, not by image.
 - **C-RECIPES-2** (class P, stage 2, `atomos-xtask`'s `recipe_list`): every
   `-dev` package of `ci/tools.tsv` is a package a source of the list names,
   and every package the list names is a package row there.
@@ -2768,8 +2776,10 @@ inherited from the workspace, each by the crate it is:
   OpenPGP reader (decision 0024). It holds no recipe of the line.
 - `atomos-base-line` depends on nothing of this project but
   `atomos-recipe`, whose one reader reads its files, `atomos-hardware`,
-  whose one baseline is its line's (decision 0301), and `atomos-graph`, by
-  whose engine its recipes are ordered by their inputs (decision 0159). It
+  whose one baseline is its line's (decision 0301), `atomos-graph`, by
+  whose engine its recipes are ordered by their inputs (decision 0159), and
+  `atomos-zfs-model`, whose pin of the OpenZFS release is that of the
+  module's recipe the recipe list's `module` entry names (decision 0054). It
   is the line's definition, compiled in, and a crate of its own so that
   the code that carries a recipe's plan out links no recipe of it, and a
   recipe added or changed moves no other recipe's key (roadmap M24.4, as
