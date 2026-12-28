@@ -44,6 +44,13 @@ bitflags! {
         const CREATE = libc::IN_CREATE;
         /// `IN_DELETE`: a name removed.
         const DELETE = libc::IN_DELETE;
+        /// `IN_DELETE_SELF`: the watched file or directory itself removed.
+        const DELETE_SELF = libc::IN_DELETE_SELF;
+        /// `IN_MOVE_SELF`: the watched file or directory itself moved.
+        const MOVE_SELF = libc::IN_MOVE_SELF;
+        /// `IN_DONT_FOLLOW`: a symbolic link the path ends in watched
+        /// itself, not what it points to.
+        const DONT_FOLLOW = libc::IN_DONT_FOLLOW;
     }
 }
 
@@ -129,6 +136,9 @@ mod tests {
             (WatchFlags::MOVED_TO.bits(), kernel::IN_MOVED_TO),
             (WatchFlags::CREATE.bits(), kernel::IN_CREATE),
             (WatchFlags::DELETE.bits(), kernel::IN_DELETE),
+            (WatchFlags::DELETE_SELF.bits(), kernel::IN_DELETE_SELF),
+            (WatchFlags::MOVE_SELF.bits(), kernel::IN_MOVE_SELF),
+            (WatchFlags::DONT_FOLLOW.bits(), kernel::IN_DONT_FOLLOW),
         ] {
             assert_eq!(ours, theirs);
         }
