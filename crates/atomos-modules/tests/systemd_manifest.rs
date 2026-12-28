@@ -118,7 +118,8 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
         },
         imported_credentials: vec!["thing.key".to_owned()],
         optional_credentials: vec!["thing.key".to_owned()],
-        ..ProgramManifest::new("thing", "A thing that runs")
+        // Its sign of life a datagram to systemd's local socket.
+        ..ProgramManifest::new("thing", "A thing that runs").reaching(Network::Unix)
     }));
     for line in [
         "ExecStart=/usr/lib/atomos/thing run",
@@ -150,8 +151,12 @@ fn a_program_of_atomos_s_own_is_started_where_its_table_says_it_lies() {
     // Its manifest names it by its entry in the one table of atomos's
     // programs, never by a path of its own: the unit's command line begins
     // with the entry's path, and every argument after it as it was said.
-    let program = ProgramManifest::new("atomos-time", "Keep the clock")
-        .program(&atomos_programs::TIME, &["synchronise", "100%"]);
+    let mut program = ProgramManifest::new("atomos-time", "Keep the clock")
+        .program(&atomos_programs::TIME, &["synchronise", "100%"])
+        .reaching(Network::Unix);
+    // Watched, as every program of atomos's own that runs until it is
+    // stopped (D-20261224-1434-20).
+    program.watchdog = Some("1min".to_owned());
     assert_eq!(program.own, Some(&atomos_programs::TIME));
     assert_eq!(
         program.argv(),

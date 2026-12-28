@@ -34,6 +34,7 @@ use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::settings::{self, Keeping, Settings, Source};
 use atomos_dyndns::{address, service, tsig, update};
 use atomos_journal::Priority;
+use atomos_journal::notify::{Heartbeat, Supervisor, Systemd};
 use atomos_secret::{SecretString, credential};
 
 /// How often the interface is asked again with nothing announced: what a
@@ -193,7 +194,7 @@ fn run() -> Result<Infallible, Error> {
         &settings,
         keeper,
         &Instant::now,
-        &mut atomos_journal::Process,
+        (&mut atomos_journal::Process, &mut Systemd::of_the_process()),
     )
 }
 
@@ -201,12 +202,16 @@ fn run() -> Result<Infallible, Error> {
 /// service; in a test, a clock of the test's own, which stands still until
 /// the test moves it on -- a minute of the service's is then as long as the
 /// test takes to say it is over, rather than a minute of the machine's.
+/// `supervisor` is told the loop is alive at every beat of its watchdog,
+/// which the machine's clock times, as systemd's does
+/// (D-20261224-1434-20).
 fn serve(
     settings: &Settings,
     mut keeper: Keeper,
     clock: &dyn Fn() -> Instant,
-    journal: &mut dyn atomos_journal::Journal,
+    (journal, supervisor): (&mut dyn atomos_journal::Journal, &mut dyn Supervisor),
 ) -> Result<Infallible, Error> {
+    let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
     let watch = match &settings.source {
         Source::Interface(_) => {
             Some(address::Watch::new().map_err(|why| Error::Unwatched { why })?)
@@ -228,26 +233,49 @@ fn serve(
             journal,
         );
         match (&settings.source, &watch) {
+            // The interface looked at again once the kernel says an
+            // address changed, or the patience ran out -- never for a beat
+            // of the watchdog, which a look would say its warnings again
+            // for.
             (Source::Interface(_), Some(watch)) => {
-                watch
-                    .wait(
-                        record
-                            .patience(clock(), RECHECK)
-                            .max(Duration::from_secs(1)),
-                    )
-                    .map_err(|why| Error::Unwaited { why })?;
+                let patience = record
+                    .patience(clock(), RECHECK)
+                    .max(Duration::from_secs(1));
+                let until = Instant::now() + patience;
+                let mut changed = false;
+                while !changed && Instant::now() < until {
+                    let left = until.saturating_duration_since(Instant::now());
+                    changed = watch
+                        .wait(heartbeat.within(left, Instant::now()))
+                        .map_err(|why| Error::Unwaited { why })?;
+                    heartbeat.beat(supervisor, Instant::now());
+                }
             }
             (Source::Asked { every, .. }, _) => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "an address asked of a service outside is asked again after its \
-                              period, or the provider's retry, whichever is sooner: no event \
-                              on this machine says the address seen from outside changed"
-                )]
-                std::thread::sleep(record.patience(clock(), *every));
+                waited(record.patience(clock(), *every), &mut heartbeat, supervisor);
             }
             (Source::Interface(_), None) => unreachable!("an interface is watched"),
         }
+    }
+}
+
+/// `patience` waited out, `supervisor` told the loop is alive at every
+/// beat within it: an address asked of a service outside is asked again
+/// after its period, or the provider's retry, whichever is sooner, and no
+/// sooner for a beat.
+fn waited(patience: Duration, heartbeat: &mut Heartbeat, supervisor: &mut dyn Supervisor) {
+    let mut left = patience;
+    while !left.is_zero() {
+        let piece = heartbeat.within(left, Instant::now());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "an address asked of a service outside is asked again after its period, \
+                      or the provider's retry, whichever is sooner: no event on this machine \
+                      says the address seen from outside changed; cut into the watchdog's beats"
+        )]
+        std::thread::sleep(piece);
+        left = left.saturating_sub(piece);
+        heartbeat.beat(supervisor, Instant::now());
     }
 }
 
@@ -597,10 +625,36 @@ mod tests {
 
     use atomos_dyndns::dyndns2::Outcome;
     use atomos_dyndns::settings::Source;
+    use atomos_journal::notify::{Heartbeat, Systemd, Told};
     use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_testkit::dyndns2::{Credentials, Provider};
 
-    use super::{Error, Keeper, Kept, RECHECK, RETRY, Record, SPACING, client, secret, serve};
+    use super::{
+        Error, Keeper, Kept, RECHECK, RETRY, Record, SPACING, client, secret, serve, waited,
+    };
+
+    /// Requirement: D-20261224-1434-20 item 1 -- the loop's wait between
+    /// two questions to a service outside tells systemd the loop is alive
+    /// at every beat of its watchdog, and is no shorter for it. Technique:
+    /// a wait of 70 ms under a watchdog of 40 ms -- beats at 20, 40 and 60
+    /// ms, and one more at its end where the last sleep overran -- and the
+    /// breaker, the same wait unwatched. Oracle: the words told and the
+    /// time the wait took.
+    #[test]
+    fn a_wait_for_the_next_question_tells_systemd_at_every_beat_and_is_waited_whole() {
+        for (watchdog, beats) in [(Some(Duration::from_millis(40)), 3..=4), (None, 0..=0)] {
+            let mut systemd = watchdog.map_or_else(Told::default, Told::watched);
+            let started = Instant::now();
+            let mut heartbeat = Heartbeat::of(&systemd, started);
+            waited(Duration::from_millis(70), &mut heartbeat, &mut systemd);
+            assert!(started.elapsed() >= Duration::from_millis(70));
+            let told = systemd.states();
+            assert!(
+                beats.contains(&told.len()) && told.iter().all(|told| told == "WATCHDOG=1"),
+                "{watchdog:?}: {told:?}"
+            );
+        }
+    }
 
     /// The entries `heard` was told since the last call, taken.
     fn taken(heard: &mut Recording) -> Vec<Recorded> {
@@ -896,9 +950,60 @@ mod tests {
                 source,
             };
             let keeper = Keeper::new(&settings, &"secret".into()).expect("a keeper");
-            serve(&settings, keeper, &Instant::now, &mut Sending(said))
+            serve(
+                &settings,
+                keeper,
+                &Instant::now,
+                (&mut Sending(said), &mut Systemd::default()),
+            )
         });
         lines
+    }
+
+    /// Requirement: D-20261224-1434-20 item 1 -- the loop on an interface
+    /// tells systemd it is alive at every beat of its watchdog, and looks
+    /// at the interface again only once the kernel says an address changed
+    /// or its patience ran out: a beat is no look, which would say a
+    /// private address's warning again at every beat. Technique: the
+    /// loopback, whose address is a private one, under a watchdog of 40 ms.
+    /// Oracle: the lines said, and the words told, within five beats.
+    #[test]
+    fn a_loop_on_an_interface_tells_systemd_at_every_beat_and_does_not_look_again_for_one() {
+        let (said, lines) = std::sync::mpsc::channel();
+        let told = Told::watched(Duration::from_millis(40));
+        let mut systemd = told.clone();
+        std::thread::spawn(move || {
+            let settings = atomos_dyndns::settings::Settings {
+                domain: "home.example.org".to_owned(),
+                keeping: atomos_dyndns::settings::Keeping::Dyndns2 {
+                    server: "https://dyndns.example.org/nic/update".to_owned(),
+                    username: "home".to_owned(),
+                },
+                source: Source::Interface("lo".to_owned()),
+            };
+            let keeper = Keeper::new(&settings, &"secret".into()).expect("a keeper");
+            serve(
+                &settings,
+                keeper,
+                &Instant::now,
+                (&mut Sending(said), &mut systemd),
+            )
+        });
+        let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+        // The first look: the address, and that it is a private one.
+        let mut first = Vec::new();
+        while !first
+            .iter()
+            .any(|line: &Recorded| line.text.contains("127.0.0.1 is a private one"))
+        {
+            first.push(lines.recv_timeout(patience).expect("the loop's first look"));
+        }
+        let beats = told
+            .awaited_where("five beats", patience, |states| states.len() >= 5)
+            .expect("five beats");
+        assert!(beats.iter().all(|beat| beat == "WATCHDOG=1"), "{beats:?}");
+        let again: Vec<Recorded> = lines.try_iter().collect();
+        assert_eq!(again, Vec::new(), "looked again for a beat");
     }
 
     /// The loop's first look at an interface the network does not have:
@@ -1572,6 +1677,27 @@ mod tests {
         .unwrap_or_else(|error| panic!("the provider: {}", atomos_error::said(&error)))
     }
 
+    /// Three thousand private addresses added to `uplink` and taken away
+    /// again, in one batch of `ip`'s written in `at`.
+    fn flooded(at: &std::path::Path) {
+        let added: Vec<String> = (1..=3000_u32)
+            .map(|n| {
+                format!(
+                    "addr add 10.{}.{}.{}/32 dev uplink",
+                    n >> 16,
+                    (n >> 8) & 255,
+                    n & 255
+                )
+            })
+            .collect();
+        let taken = added
+            .iter()
+            .map(|line| line.replacen("addr add", "addr del", 1));
+        let flood: Vec<String> = added.iter().cloned().chain(taken).collect();
+        std::fs::write(at.join("flood"), flood.join("\n") + "\n").expect("the flood written");
+        ip(&["-batch", &at.join("flood").to_string_lossy()]);
+    }
+
     /// The test inside its namespace, in `at`.
     fn inside(at: &std::path::Path) {
         use std::sync::{Arc, Mutex};
@@ -1610,7 +1736,12 @@ mod tests {
                 base + set + running.map_or(Duration::ZERO, |since| since.elapsed())
             };
             let ended = said.clone();
-            match serve(&settings, keeper, &now, &mut Sending(said)) {
+            match serve(
+                &settings,
+                keeper,
+                &now,
+                (&mut Sending(said), &mut Systemd::default()),
+            ) {
                 Ok(never) => match never {},
                 // Said where the test listens, which would otherwise wait
                 // for its bound and say only what it did not hear.
@@ -1638,22 +1769,7 @@ mod tests {
         // more announcements than a netlink socket holds unread, none of
         // them the public address -- and then the address it ends up as,
         // with the clock short of the spacing's end.
-        let added: Vec<String> = (1..=3000_u32)
-            .map(|n| {
-                format!(
-                    "addr add 10.{}.{}.{}/32 dev uplink",
-                    n >> 16,
-                    (n >> 8) & 255,
-                    n & 255
-                )
-            })
-            .collect();
-        let taken = added
-            .iter()
-            .map(|line| line.replacen("addr add", "addr del", 1));
-        let flood: Vec<String> = added.iter().cloned().chain(taken).collect();
-        std::fs::write(at.join("flood"), flood.join("\n") + "\n").expect("the flood written");
-        ip(&["-batch", &at.join("flood").to_string_lossy()]);
+        flooded(at);
         let short = SPACING
             .checked_sub(LEFT)
             .expect("a spacing longer than what is left of it");

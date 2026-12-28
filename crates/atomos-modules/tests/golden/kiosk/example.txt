@@ -106,6 +106,7 @@ PartOf=atomos-kiosk.service
 
 [Service]
 Type=exec
+# One blocking wait until it is stopped, no loop of its own (decision 0293, rule 2): watched for no sign of life
 Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-init hold-the-console
 Restart=no
@@ -171,6 +172,7 @@ Type=simple
 Slice=user-763.slice
 ExecStart=/usr/lib/chromium/chromium --kiosk --ozone-platform=wayland --no-first-run --no-default-browser-check --noerrdialogs --disable-background-networking --disable-component-update --disable-features=NetworkTimeServiceQuerying --password-store=basic --enable-auto-reload https://intranet.example.com/lobby
 Restart=always
+RestartMode=debug
 RestartSec=1s
 RestartSteps=4
 RestartMaxDelaySec=10s
@@ -232,6 +234,7 @@ Type=notify
 Slice=workload.slice
 ExecStart=/usr/lib/atomos/atomos-compositor --kiosk
 Restart=always
+RestartMode=debug
 RestartSec=1s
 RestartSteps=4
 RestartMaxDelaySec=10s
