@@ -67,6 +67,9 @@ png = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one definition of a median the budget's overhead and the measured
+# parts are said in (decision 0343).
+atomos-statistics = { workspace = true }
 # The signal that ends a helper, which a test expects (decision 0139).
 atomos-syscall-process = { workspace = true }
 # The tests the `harness = false` targets list and run, with libtest's

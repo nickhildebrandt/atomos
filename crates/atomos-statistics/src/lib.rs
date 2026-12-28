@@ -30,6 +30,13 @@
 //!   soon as it lies wholly on one side of the budget, and a run continued
 //!   is the same test, not a second one (Howard and Ramdas, *Bernoulli*,
 //!   2022).
+//! - **Runs held to a bound** (CONTRIBUTING §5d rule 45) -- a share of
+//!   speed, an app's memory -- are judged by the same sequence at their
+//!   median and 99 % ([`BudgetSequence::median_of_runs`]), run by run, up
+//!   to [`MOST_RUNS`], past which their median judges them, undecided.
+//!   A fixed set of runs judged once says whether the same sequence over
+//!   it decided its point ([`BudgetSequence::of_set`], [`DECIDED`],
+//!   [`JUDGED_BY_ITS_POINT`]).
 //!
 //! The crate depends on nothing of this project, and of others on
 //! `thiserror`'s derive alone: it is a leaf every side of the workspace may
@@ -61,5 +68,8 @@ pub use level::Level;
 pub use refused::Refused;
 pub use runs::{Evidence, Runs};
 pub use sample::Sample;
-pub use sequence::{BudgetSequence, QuantileSequence, Standing};
+pub use sequence::{
+    BudgetSequence, DECIDED, FEWEST_RUNS, JUDGED_BY_ITS_POINT, MOST_RUNS, QuantileSequence,
+    RUNS_CONFIDENCE, Standing,
+};
 pub use shift::{Difference, Shift, Verdict, compared, differed};
