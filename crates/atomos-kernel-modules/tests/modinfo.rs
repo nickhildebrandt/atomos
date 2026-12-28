@@ -234,7 +234,8 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
     // Debian's pinned (decision 0077) -- over every module the build
     // machine's kernel has: the same `depends`, `softdep` and `firmware`,
     // module by module, as the build reads from the image's.
-    use atomos_archive_decoder::{Bounds, Encoding, PRESET_MEMORY, Xz, decode};
+    use atomos_archive_decoder::{Bounds, Encoding, PRESET_MEMORY, decode};
+    use atomos_archive_methods::Xz;
 
     let release = String::from_utf8(
         atomos_testkit::run::command("uname")
@@ -271,7 +272,7 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
                     expanded_bytes: u64::MAX,
                     memory_bytes: PRESET_MEMORY,
                 };
-                decode(Xz, &bytes, bounds).expect("decompressed")
+                decode(Xz::default(), &bytes, bounds).expect("decompressed")
             } else {
                 bytes
             };

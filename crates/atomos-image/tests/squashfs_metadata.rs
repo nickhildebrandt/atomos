@@ -196,7 +196,8 @@ fn a_block_claiming_to_decompress_past_the_ceiling_is_refused() {
     // A stream is arbitrary bytes when it is being fuzzed, and an unbounded
     // decoder answers "this expands to four gigabytes" by trying.
     let zstd = Zstd::default();
-    let mut encoder = Encoder::new(Encoding::Zstd(1), Vec::new()).expect("an encoder");
+    let mut encoder = Encoder::new(Encoding::Zstd(atomos_archive_methods::Zstd(1)), Vec::new())
+        .expect("an encoder");
     encoder
         .write_all(&vec![0u8; BLOCK_SIZE * 4])
         .expect("written");

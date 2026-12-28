@@ -648,6 +648,7 @@ mod tests {
     use std::time::SystemTime;
 
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
 
     use super::{LARGEST_EVIDENCE, Unverified, decompressed, listed};
     use crate::openpgp::Keyring;
@@ -737,7 +738,7 @@ mod tests {
     /// (a broken stream behind a good magic). Oracle: the bound itself.
     #[test]
     fn a_release_that_does_not_decompress_or_past_its_bound_disagrees() {
-        let mut encoder = Encoder::new(Encoding::Gzip(9), Vec::new()).expect("an encoder");
+        let mut encoder = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new()).expect("an encoder");
         encoder.write_all(&[0; 100]).expect("written");
         let gzip = encoder.finish().expect("compressed");
         assert_eq!(

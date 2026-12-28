@@ -21,6 +21,9 @@ kind = "own"
 # cost that grows with every page before it (`handed`); its bzip2 not
 # asked for.
 atomos-archive-decoder = { features = ["zstd"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 

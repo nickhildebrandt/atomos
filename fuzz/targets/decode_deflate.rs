@@ -26,7 +26,8 @@
 
 use std::io::Read as _;
 
-use atomos_archive_decoder::{Bounds, Decoder, Deflate, Error, Format, Gzip, Zlib, decode};
+use atomos_archive_decoder::{Bounds, Decoder, Error, Format, decode};
+use atomos_archive_methods::{Deflate, Gzip, Zlib};
 
 fn exercise(data: &[u8]) {
     let Some((header, stream)) = data.split_first_chunk::<3>() else {
@@ -44,9 +45,9 @@ fn exercise(data: &[u8]) {
     let fewest = usize::try_from(limit >> 16).unwrap_or(usize::MAX) + 1;
     let piece = (1 + usize::from(header[2]) * 61).max(fewest);
     match header[0] % 3 {
-        0 => checked(Gzip, "gzip", bounds, piece, stream),
-        1 => checked(Zlib, "zlib", bounds, piece, stream),
-        _ => checked(Deflate, "deflate", bounds, piece, stream),
+        0 => checked(Gzip::default(), "gzip", bounds, piece, stream),
+        1 => checked(Zlib::default(), "zlib", bounds, piece, stream),
+        _ => checked(Deflate::default(), "deflate", bounds, piece, stream),
     }
 }
 

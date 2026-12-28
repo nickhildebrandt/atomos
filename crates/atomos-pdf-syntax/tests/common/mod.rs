@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Zlib;
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::document::Document;
@@ -266,7 +267,7 @@ pub(crate) fn one_page_file() -> Vec<u8> {
 
 /// `data` deflated with a zlib header, at zlib's default level, 6.
 pub(crate) fn deflated(data: &[u8]) -> Vec<u8> {
-    let mut encoder = Encoder::new(Encoding::Zlib(6), Vec::new()).expect("a zlib encoder");
+    let mut encoder = Encoder::new(Encoding::Zlib(Zlib(6)), Vec::new()).expect("a zlib encoder");
     encoder.write_all(data).expect("deflate into memory");
     encoder.finish().expect("deflate into memory")
 }

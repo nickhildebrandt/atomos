@@ -19,6 +19,7 @@ use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Gzip;
 use atomos_cryptography::tls::Server;
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::{Fetcher, LARGEST_TRANSFER};
@@ -79,7 +80,7 @@ fn largest(length: usize) -> Vec<u8> {
 
 /// `bytes` packed with gzip in stored blocks, which hold them as they are.
 fn stored(bytes: &[u8]) -> Vec<u8> {
-    let mut packing = Encoder::new(Encoding::Gzip(0), Vec::new()).expect("an encoder");
+    let mut packing = Encoder::new(Encoding::Gzip(Gzip(0)), Vec::new()).expect("an encoder");
     packing.write_all(bytes).expect("packed");
     packing.finish().expect("packed")
 }

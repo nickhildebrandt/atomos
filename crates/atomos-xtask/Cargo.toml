@@ -30,6 +30,9 @@ atomos-ci = { workspace = true }
 # keeps it, which `cargo xtask claims` reads back (roadmap M0.268), packed
 # by the workspace's one encoder.
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # The recipe list the build hosts' development packages are held to
 # (roadmap M24.8): the base line's, the hosts' list the driver's.
 atomos-base-line = { workspace = true }

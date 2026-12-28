@@ -382,8 +382,8 @@ impl<R: Receiver> Sampler<R> {
     }
 
     /// What the receiver's answer to a reading it judged says: taken, its
-    /// refusals said; malformed or too large, said, and the reading gone,
-    /// as asking again cannot change that.
+    /// refusals said; malformed, unread or too large, said, and the reading
+    /// gone, as asking again cannot change that.
     fn answered(&mut self, out: &mut dyn atomos_journal::Journal, outcome: Outcome) {
         self.backoff.taken();
         match outcome {
@@ -399,6 +399,14 @@ impl<R: Receiver> Sampler<R> {
                 out,
                 Priority::Error,
                 format_args!("the receiver called a reading malformed, and it is dropped: {why}"),
+            ),
+            Outcome::Faulted { why } => say(
+                out,
+                Priority::Error,
+                format_args!(
+                    "the receiver did not read a reading's request, a fault of the path and \
+                     not of the reading, and it is dropped: {why}"
+                ),
             ),
             Outcome::TooLarge => say(
                 out,
@@ -601,7 +609,11 @@ pub fn sampler(
         ),
     );
     Some(Sampler::new(
-        Https { client, url },
+        Https {
+            client,
+            url,
+            coding: settings.coding,
+        },
         settings.sources,
         root.to_path_buf(),
         buffer,
@@ -938,17 +950,20 @@ mod tests {
              until it does: the receiver answered 503\n\
              <6>atomos-node: the receiver takes the machine's metrics again, every reading kept\n"
         );
-        // Malformed or too large: dropped, said.
+        // Malformed, unread or too large: dropped, said.
         sampler.receiver.outcomes = VecDeque::from([
             Outcome::Malformed {
                 why: "bad".to_owned(),
+            },
+            Outcome::Faulted {
+                why: "unread".to_owned(),
             },
             Outcome::TooLarge,
             Outcome::Taken {
                 refused: Some((3, "old".to_owned())),
             },
         ]);
-        for at in 5..8 {
+        for at in 5..9 {
             assert_eq!(sampler.sampled(&mut out, at, 0.5), None);
         }
         assert!(sampler.buffer.is_empty());
@@ -956,6 +971,8 @@ mod tests {
         assert_eq!(
             said,
             "<3>atomos-node: the receiver called a reading malformed, and it is dropped: bad\n\
+             <3>atomos-node: the receiver did not read a reading's request, a fault of the path \
+             and not of the reading, and it is dropped: unread\n\
              <3>atomos-node: the receiver called a reading too large, and it is dropped\n\
              <4>atomos-node: the receiver refused 3 data points of a reading: old\n"
         );

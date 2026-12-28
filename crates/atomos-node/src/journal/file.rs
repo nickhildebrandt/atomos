@@ -34,7 +34,8 @@
 
 use std::io::Read as _;
 
-use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY, Xz, Zstd};
+use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
+use atomos_archive_methods::{Xz, Zstd};
 use atomos_journal::file::{
     Broken, COMPRESSED, Header, Kind, OBJECT_HEADER, Object, State, at, entry,
 };
@@ -523,8 +524,8 @@ fn unpacked(object: &Object<'_>, left: &mut u64) -> Result<Vec<u8>, Unread> {
     };
     let mut decoder = match object.flags() & COMPRESSED {
         0 => return Ok(payload.to_vec()),
-        ZSTD => Decoder::new(Zstd, payload, bounds),
-        XZ => Decoder::new(Xz, payload, bounds),
+        ZSTD => Decoder::new(Zstd::default(), payload, bounds),
+        XZ => Decoder::new(Xz::default(), payload, bounds),
         LZ4 => return Err(Unread::Lz4),
         // More than one flag: no object journald writes.
         flags => return Err(Unread::Compressions { flags }),
@@ -552,7 +553,8 @@ mod tests {
     use std::io::Write as _;
     use std::sync::OnceLock;
 
-    use atomos_archive_encoder::{Encoder, Encoding, Xz, zstd_frame};
+    use atomos_archive_encoder::{Encoder, Encoding, zstd_frame};
+    use atomos_archive_methods::{Xz, Zstd};
     use atomos_journal::file::OBJECT_HEADER;
     use atomos_journal::reader::{Reader, Source, Stamp};
     use proptest::prelude::{any, prop_assert, proptest};
@@ -846,7 +848,7 @@ mod tests {
 
     /// `bytes` compressed with Zstandard, as journald compresses a field.
     fn zstd(bytes: &[u8]) -> Vec<u8> {
-        zstd_frame(0, bytes).expect("compressed")
+        zstd_frame(Zstd(0), bytes).expect("compressed")
     }
 
     /// `bytes` compressed with XZ, as journald compresses a field.

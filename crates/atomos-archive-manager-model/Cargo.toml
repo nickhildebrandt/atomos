@@ -33,6 +33,9 @@ atomos-archive = { workspace = true }
 # on no compression's crate, so that it names no decoder (decision 0114 as
 # amended 2026-12-20).
 atomos-archive-encoder = { features = ["bzip2", "deflate", "xz", "zstd"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # The launcher the archive reader is started by, a helper confined before
 # it reads a byte (decision 0139).
 atomos-confinement = { workspace = true }

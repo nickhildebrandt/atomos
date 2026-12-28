@@ -13,7 +13,8 @@
 
 use std::io::{self, Write};
 
-use atomos_archive_encoder::{Encoder, Encoding, Xz};
+use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::{Bzip2, Gzip, Lzma, Plain, Xz, Zstd};
 
 use crate::format::Compression;
 
@@ -77,19 +78,43 @@ pub(crate) fn encoder<W: Write>(
     writer: W,
 ) -> Result<Encoder<W>, io::Error> {
     let encoding = match compression {
-        Compression::None => Encoding::Plain,
-        Compression::Gzip => Encoding::Gzip(level.deflate()),
-        Compression::Bzip2 => Encoding::Bzip2(level.deflate()),
+        Compression::None => Encoding::Plain(Plain),
+        Compression::Gzip => Encoding::Gzip(Gzip(level.deflate())),
+        Compression::Bzip2 => Encoding::Bzip2(Bzip2(level.deflate())),
         Compression::Xz => Encoding::Xz(Xz::preset(level.xz())),
-        Compression::Lzma => Encoding::Lzma(level.xz()),
-        Compression::Zstd => Encoding::Zstd(level.zstd()),
+        Compression::Lzma => Encoding::Lzma(Lzma(level.xz())),
+        Compression::Zstd => Encoding::Zstd(Zstd(level.zstd())),
     };
     Encoder::new(encoding, writer)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Level;
+    use std::io::Write as _;
+
+    use super::{Level, encoder};
+    use crate::format::Compression;
+
+    /// Verifies: each compression a new archive is written in starts its
+    /// own method's stream, at the level asked. Technique: every
+    /// compression, at one level. Oracle: each format's magic number --
+    /// RFC 1952's, bzip2's `BZh` and its level's digit, the .xz format's
+    /// header, LZMA's properties byte and RFC 8878's frame's.
+    #[test]
+    fn each_compression_writes_its_own_method_s_stream() {
+        let bytes = b"an entry of an archive, ".repeat(64);
+        let written = |compression| {
+            let mut writing = encoder(compression, Level::Fast, Vec::new()).expect("an encoder");
+            writing.write_all(&bytes).expect("written");
+            writing.finish().expect("finished")
+        };
+        assert_eq!(written(Compression::None), bytes);
+        assert_eq!(&written(Compression::Gzip)[..2], &[0x1f, 0x8b]);
+        assert_eq!(&written(Compression::Bzip2)[..4], b"BZh3");
+        assert_eq!(&written(Compression::Xz)[..6], b"\xfd7zXZ\0");
+        assert_eq!(written(Compression::Lzma)[0], 0x5d);
+        assert_eq!(&written(Compression::Zstd)[..4], &[0x28, 0xb5, 0x2f, 0xfd]);
+    }
 
     #[test]
     fn each_level_names_each_method_s_own() {

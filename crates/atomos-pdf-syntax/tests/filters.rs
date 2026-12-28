@@ -17,7 +17,7 @@ mod common;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use atomos_archive_decoder::{Brotli, Lzw};
+use atomos_archive_decoder::{Lzw, brotli_memory};
 use atomos_budget::{Budget, Cancellation, Limits as BudgetLimits, Resource};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
@@ -1019,7 +1019,7 @@ fn budgets_refuse_brotli_bombs_decoder_tables_and_copies() {
     // decoder's memory, then the output: one byte short of the first two,
     // the stream is refused before a byte is decoded; with room for all,
     // it stops at the stream's limit as before.
-    let held = Brotli::memory(&BROTLI_ZEROS)
+    let held = brotli_memory(&BROTLI_ZEROS)
         + u64::try_from(16 * size_of::<(Filter, Dictionary<'_>)>()).expect("small");
     let (context, budget) = bounded(held - 1, 100_000);
     let (decoded, codes) = decode_with(&context, "/Filter /BrotliDecode", &BROTLI_ZEROS, None);

@@ -16,7 +16,8 @@
 //! lossless WebP (RFC 9649), which a browser loads where it reads it, the
 //! PNG staying for one that does not.
 
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Gzip;
 use atomos_png::picture;
 
 pub(crate) use atomos_png::picture::Pixels;
@@ -207,7 +208,7 @@ fn screen(file: &[u8]) -> Result<Pixels, String> {
         expanded_bytes: PPM_HEADER + 3 * largest * largest,
         memory_bytes: PRESET_MEMORY,
     };
-    let ppm = decode(Gzip, file, bounds)
+    let ppm = decode(Gzip::default(), file, bounds)
         .map_err(|error| format!("it does not inflate: {}", atomos_error::said(&error)))?;
     // The header's four fields, each ended by one byte of white space.
     let mut fields = Vec::new();
@@ -323,6 +324,7 @@ pub(crate) mod tests {
     use std::io::Write as _;
 
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
 
     use super::{Pixels, decoded, encoded, made, resized, webp};
 
@@ -451,7 +453,7 @@ pub(crate) mod tests {
 
     /// `bytes` compressed by gzip.
     fn gzipped(bytes: &[u8]) -> Vec<u8> {
-        let mut compressor = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+        let mut compressor = Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
         compressor.write_all(bytes).expect("in memory");
         compressor.finish().expect("in memory")
     }

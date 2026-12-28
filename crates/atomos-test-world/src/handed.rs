@@ -33,7 +33,8 @@
 //! decoder's bzip2 is a feature nobody here asks for: the test daemon links
 //! no libbz2.
 
-use atomos_archive_decoder::{Bounds, Zstd};
+use atomos_archive_decoder::Bounds;
+use atomos_archive_methods::Zstd;
 
 /// The most a handed file unpacks to, in bytes: ten times the largest
 /// foreseen, the prober's claims of a router with a full catalogue of
@@ -96,8 +97,8 @@ pub fn unpacked(name: &str, bytes: &[u8]) -> Result<String, Unhanded> {
         expanded_bytes: MOST as u64,
         memory_bytes: WINDOW,
     };
-    let unpacked =
-        atomos_archive_decoder::decode(Zstd, bytes, bounds).map_err(|why| match why {
+    let unpacked = atomos_archive_decoder::decode(Zstd::default(), bytes, bounds).map_err(
+        |why| match why {
             atomos_archive_decoder::Error::Expanded { .. } => Unhanded::Overlong {
                 name: name.to_owned(),
             },
@@ -105,7 +106,8 @@ pub fn unpacked(name: &str, bytes: &[u8]) -> Result<String, Unhanded> {
                 name: name.to_owned(),
                 why,
             },
-        })?;
+        },
+    )?;
     String::from_utf8(unpacked).map_err(|why| Unhanded::NoText {
         name: name.to_owned(),
         why,
@@ -115,18 +117,16 @@ pub fn unpacked(name: &str, bytes: &[u8]) -> Result<String, Unhanded> {
 #[cfg(test)]
 mod tests {
     use std::fmt::Write as _;
-    use std::io::Write as _;
 
-    use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_encoder::compressed;
+    use atomos_archive_methods::Zstd;
 
     use super::{MOST, Unhanded, unpacked};
 
     /// `bytes` packed as the host packs a handed file: Zstandard at 19, its
     /// size not said beforehand -- or at `level`.
     fn packed_at(level: i32, bytes: &[u8]) -> Vec<u8> {
-        let mut encoder = Encoder::new(Encoding::Zstd(level), Vec::new()).expect("an encoder");
-        encoder.write_all(bytes).expect("packed");
-        encoder.finish().expect("ended")
+        compressed(Zstd(level), bytes).expect("packed")
     }
 
     fn packed(bytes: &[u8]) -> Vec<u8> {

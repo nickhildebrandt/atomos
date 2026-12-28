@@ -51,6 +51,9 @@ atomos-archive = { workspace = true }
 atomos-archive-decoder = { features = ["bzip2", "deflate", "xz", "zstd"], workspace = true }
 # The protocol the reader answers in, which the engine asks in.
 atomos-archive-manager-model = { workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # tar and ZIP read by atomos's own readers (decision 0135).
 atomos-archive-read = { workspace = true }
 # The layers the reader lays before it reads a byte of the archive, and

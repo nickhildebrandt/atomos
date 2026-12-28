@@ -44,7 +44,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use atomos_archive_decoder::{Bounds as Decoded, Decoder, Gzip};
+use atomos_archive_decoder::{Bounds as Decoded, Decoder};
+use atomos_archive_methods::Gzip;
 use atomos_xml::{Bounds, Element, Error, Invalid, Spaces, read, read_declared};
 
 /// The Edinburgh cases of the suite, as the repository keeps them.
@@ -226,7 +227,7 @@ fn unpacked(tarball: &[u8], digest: [u8; 32]) -> HashMap<String, Vec<u8>> {
         "the cases as published"
     );
     let decoded = Decoder::new(
-        Gzip,
+        Gzip::default(),
         tarball,
         Decoded {
             expanded_bytes: UNPACKED,

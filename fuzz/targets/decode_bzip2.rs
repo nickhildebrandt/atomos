@@ -25,7 +25,8 @@
 
 use std::io::Read as _;
 
-use atomos_archive_decoder::{Bounds, Bzip2, Decoder, Error, Format, decode};
+use atomos_archive_decoder::{Bounds, Decoder, Error, Format, decode};
+use atomos_archive_methods::Bzip2;
 
 fn exercise(data: &[u8]) {
     let Some((header, stream)) = data.split_first_chunk::<3>() else {
@@ -42,7 +43,7 @@ fn exercise(data: &[u8]) {
     // that a run stays a run.
     let fewest = usize::try_from(limit >> 16).unwrap_or(usize::MAX) + 1;
     let piece = (1 + usize::from(header[2]) * 61).max(fewest);
-    checked(Bzip2, "bzip2", bounds, piece, stream);
+    checked(Bzip2::default(), "bzip2", bounds, piece, stream);
 }
 
 /// `stream`, in the format `format` called `name`, read whole and in

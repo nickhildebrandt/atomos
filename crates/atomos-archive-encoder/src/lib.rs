@@ -15,134 +15,435 @@
 //! depends on this crate and on none of them, so that it cannot name a
 //! decoder: [`Encoder`] is a type of this crate's own, and what it holds
 //! of theirs no caller reaches. It is a foundation: the build's cache
-//! writes its frames by it, and `atomos-png` deflates a picture's rows by
-//! it (decision 0251 as amended 2026-12-28), as that crate inflates them by
-//! the one bounded decoder. The decoders are `atomos-archive-decoder`'s
-//! alone (C-FORMATS-1).
+//! writes its frames by it, `atomos-png` deflates a picture's rows by it
+//! (decision 0251 as amended 2026-12-28), as that crate inflates them by
+//! the one bounded decoder, and HTTP's content codings code a body by it
+//! (`atomos-http`). The decoders are `atomos-archive-decoder`'s alone
+//! (C-FORMATS-1).
+//!
+//! Each method is named once, by its type, with its settings
+//! ([`Method`]: a [`Plain`], a `Gzip(level)`, an `Xz` ...): the types of
+//! `atomos-archive-methods`, which the decoder reads by too. A program that
+//! knows the method it writes names its type and links that method's
+//! library and no other, whatever features the build unified (decision
+//! 0039; the coordinator's ruling R1 of 2026-12-27) -- atomos-node's
+//! requests are coded so ([`compressed`]). A program that writes a method
+//! it parsed -- the Archive Manager, the method a person chose -- chooses
+//! among the types at run time by [`Encoding`], whose every variant is one
+//! of them and adds no name or setting of its own, and writes it through
+//! an [`Encoder`].
 //!
 //! Each format family is a cargo feature, none on by default: `deflate`
 //! (gzip, zlib, raw deflate), `bzip2`, `xz` (xz, lzma), `zstd` and `brotli`.
 //! A program names the families it writes and links their libraries alone;
-//! an [`Encoding`] of a family left off is not there to name, so that a
-//! program that writes a family it did not ask for is refused when it is
-//! built, never when it runs.
+//! a type or an [`Encoding`] of a family left off is not there to name, so
+//! that a program that writes a family it did not ask for is refused when
+//! it is built, never when it runs.
 
 #![forbid(unsafe_code)]
 
 use std::fmt;
 use std::io::{self, Write};
 
-/// How a stream is compressed, and how hard.
+#[cfg(feature = "brotli")]
+use atomos_archive_methods::Brotli;
+#[cfg(feature = "bzip2")]
+use atomos_archive_methods::Bzip2;
+use atomos_archive_methods::Plain;
+#[cfg(feature = "zstd")]
+use atomos_archive_methods::Zstd;
+#[cfg(feature = "xz")]
+use atomos_archive_methods::{Check, Lzma, Xz};
+#[cfg(feature = "deflate")]
+use atomos_archive_methods::{Deflate, Gzip, Zlib};
+
+use library::Begin as _;
+
+/// How a stream is compressed, and how hard, chosen at run time among the
+/// methods: each variant is the method's type, which names it and its
+/// settings ([`Method`]). Starting it names every method of the build, and
+/// so links every library of them; a program that knows its method names
+/// the type instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Encoding {
     /// Not compressed.
-    Plain,
-    /// gzip (RFC 1952), at a level of 0 to 9 (the feature `deflate`).
+    Plain(Plain),
+    /// gzip (the feature `deflate`).
     #[cfg(feature = "deflate")]
-    Gzip(u32),
-    /// zlib (RFC 1950), at a level of 0 to 9 (the feature `deflate`).
+    Gzip(Gzip),
+    /// zlib (the feature `deflate`).
     #[cfg(feature = "deflate")]
-    Zlib(u32),
-    /// Raw deflate (RFC 1951), as ZIP's method 8 and PNG's and PDF's
-    /// streams hold it within their own framing, at a level of 0 to 9 (the
-    /// feature `deflate`).
+    Zlib(Zlib),
+    /// Raw deflate (the feature `deflate`).
     #[cfg(feature = "deflate")]
-    Deflate(u32),
-    /// bzip2, at a level of 1 to 9 (the feature `bzip2`).
+    Deflate(Deflate),
+    /// bzip2 (the feature `bzip2`).
     #[cfg(feature = "bzip2")]
-    Bzip2(u32),
-    /// xz, with its preset, check and dictionary (the feature `xz`).
+    Bzip2(Bzip2),
+    /// xz (the feature `xz`).
     #[cfg(feature = "xz")]
     Xz(Xz),
-    /// The raw LZMA stream of `lzma`, at a preset of 0 to 9 (the feature
-    /// `xz`).
+    /// The raw LZMA stream of `lzma` (the feature `xz`).
     #[cfg(feature = "xz")]
-    Lzma(u32),
-    /// Zstandard, at a level of 1 to 19, a stream of frames (the feature
-    /// `zstd`); a frame of a whole buffer is [`zstd_frame`]'s.
+    Lzma(Lzma),
+    /// Zstandard, a stream of frames (the feature `zstd`); a frame of a
+    /// whole buffer that names its size is [`zstd_frame`]'s.
     #[cfg(feature = "zstd")]
-    Zstd(i32),
-    /// Brotli (RFC 7932), at a quality of 0 to 11 and a window whose
-    /// logarithm is 10 to 24 (the feature `brotli`).
+    Zstd(Zstd),
+    /// Brotli (the feature `brotli`).
     #[cfg(feature = "brotli")]
-    Brotli {
-        /// The quality, 0 to 11.
-        quality: u32,
-        /// The window's logarithm, 10 to 24.
-        window: u32,
-    },
+    Brotli(Brotli),
 }
 
-/// An xz stream's settings (the feature `xz`).
+/// A method an encoder writes, named by its type, with its settings:
+/// [`Plain`]; `Gzip`, `Zlib` and `Deflate` with the feature `deflate`;
+/// `Bzip2` with `bzip2`; `Xz` and `Lzma` with `xz`; `Zstd` with `zstd`;
+/// `Brotli` with `brotli`. Each is its library's alone: a program that
+/// names one links that library, and no other. [`Encoding`] is one too,
+/// the choice among them at run time.
+pub trait Method: Copy + library::Begin {}
+
+impl Method for Plain {}
+#[cfg(feature = "deflate")]
+impl Method for Gzip {}
+#[cfg(feature = "deflate")]
+impl Method for Zlib {}
+#[cfg(feature = "deflate")]
+impl Method for Deflate {}
+#[cfg(feature = "bzip2")]
+impl Method for Bzip2 {}
 #[cfg(feature = "xz")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Xz {
-    /// liblzma's preset, 0 to 9.
-    pub preset: u32,
-    /// The check each block ends with.
-    pub check: Check,
-    /// The dictionary's size in bytes where it is not the preset's.
-    pub dictionary_bytes: Option<u32>,
+impl Method for Xz {}
+#[cfg(feature = "xz")]
+impl Method for Lzma {}
+#[cfg(feature = "zstd")]
+impl Method for Zstd {}
+#[cfg(feature = "brotli")]
+impl Method for Brotli {}
+impl Method for Encoding {}
+
+/// `bytes` compressed whole by `method`: one stream, begun, written and
+/// ended, into a buffer sized once to [`longest`] of them -- never grown,
+/// so that what a caller holds for it is what it counts: a buffer's pages
+/// the stream does not reach are never touched, and so never held.
+///
+/// # Errors
+///
+/// As [`Encoder::new`] and [`Encoder::finish`] say for the method.
+pub fn compressed<M: Method>(method: M, bytes: &[u8]) -> Result<Vec<u8>, io::Error> {
+    let mut stream = method.begin(Vec::with_capacity(longest(bytes.len())))?;
+    stream.write_all(bytes)?;
+    M::end(stream)
 }
 
-#[cfg(feature = "xz")]
-impl Xz {
-    /// The stream `xz -<preset>` writes: the preset's dictionary, and a
-    /// CRC64 check.
-    #[must_use]
-    pub const fn preset(preset: u32) -> Self {
-        Self {
-            preset,
-            check: Check::Crc64,
-            dictionary_bytes: None,
+/// The most bytes any method's stream of `len` bytes takes: `len`, a 64th
+/// of it and a KiB more. What each library says its stream may take beyond
+/// the bytes it could not make smaller is less: libbz2's 1 % and 600 bytes,
+/// liblzma's three bytes in every 64 KiB with its headers, zlib's
+/// `deflateBound` with gzip's 18, libzstd's `ZSTD_compressBound`, a 256th
+/// and 64 bytes, and brotli's `BrotliEncoderMaxCompressedSize`, four bytes
+/// in every 16 KiB and six.
+#[must_use]
+pub const fn longest(len: usize) -> usize {
+    len + len / 64 + 1024
+}
+
+/// What the methods are to the crate alone: how each begins over what it
+/// writes into, and how it ends.
+mod library {
+    use std::io::{self, Write};
+
+    use super::Encoder;
+    #[cfg(any(feature = "brotli", feature = "bzip2", feature = "deflate"))]
+    use super::within;
+
+    /// How a method begins and ends.
+    pub trait Begin {
+        /// Its library's encoder over `W`.
+        type Stream<W: Write>: Write;
+
+        /// Its library's encoder into `writer`.
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error>;
+
+        /// `stream` ended, and what it was written into.
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error>;
+    }
+
+    impl Begin for super::Plain {
+        type Stream<W: Write> = W;
+
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Ok(writer)
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            Ok(stream)
         }
     }
-}
 
-/// The check an xz stream's blocks end with (the .xz file format 1.2.1,
-/// section 3.4; the feature `xz`).
-#[cfg(feature = "xz")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Check {
-    /// None.
-    None,
-    /// CRC32, as the kernel's decoder reads a module's (`CONFIG_MODULE_
-    /// COMPRESS_XZ`, Kbuild's `xz --check=crc32`).
-    Crc32,
-    /// CRC64, `xz`'s own.
-    Crc64,
-    /// SHA-256.
-    Sha256,
+    /// The method chosen at run time, begun as its type begins.
+    impl Begin for super::Encoding {
+        type Stream<W: Write> = Encoder<W>;
+
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Encoder::new(self, writer)
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    #[cfg(feature = "deflate")]
+    impl Begin for super::Gzip {
+        type Stream<W: Write> = flate2::write::GzEncoder<W>;
+
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "zlib's gzip encoder, this crate's alone (C-FORMATS-1): the owner table \
+                      grants this file"
+        )]
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Ok(flate2::write::GzEncoder::new(
+                writer,
+                flate2::Compression::new(within(self.0, 0..=9, "gzip")?),
+            ))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    #[cfg(feature = "deflate")]
+    impl Begin for super::Zlib {
+        type Stream<W: Write> = flate2::write::ZlibEncoder<W>;
+
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "zlib's zlib encoder, this crate's alone (C-FORMATS-1): the owner table \
+                      grants this file"
+        )]
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Ok(flate2::write::ZlibEncoder::new(
+                writer,
+                flate2::Compression::new(within(self.0, 0..=9, "zlib")?),
+            ))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    #[cfg(feature = "deflate")]
+    impl Begin for super::Deflate {
+        type Stream<W: Write> = flate2::write::DeflateEncoder<W>;
+
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "zlib's raw deflate encoder, this crate's alone (C-FORMATS-1): the owner \
+                      table grants this file"
+        )]
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Ok(flate2::write::DeflateEncoder::new(
+                writer,
+                flate2::Compression::new(within(self.0, 0..=9, "deflate")?),
+            ))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    #[cfg(feature = "bzip2")]
+    impl Begin for super::Bzip2 {
+        type Stream<W: Write> = bzip2::write::BzEncoder<W>;
+
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "libbz2's encoder, this crate's alone (C-FORMATS-1): the owner table \
+                      grants this file"
+        )]
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            Ok(bzip2::write::BzEncoder::new(
+                writer,
+                bzip2::Compression::new(within(self.0, 1..=9, "bzip2")?),
+            ))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    #[cfg(feature = "xz")]
+    impl Begin for super::Xz {
+        type Stream<W: Write> = liblzma::write::XzEncoder<W>;
+
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "liblzma's stream encoders, this crate's alone (C-FORMATS-1): the owner \
+                      table grants this file"
+        )]
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            let check = match self.check {
+                super::Check::None => liblzma::stream::Check::None,
+                super::Check::Crc32 => liblzma::stream::Check::Crc32,
+                super::Check::Crc64 => liblzma::stream::Check::Crc64,
+                super::Check::Sha256 => liblzma::stream::Check::Sha256,
+            };
+            let stream = if let Some(dictionary) = self.dictionary_bytes {
+                let mut options = liblzma::stream::LzmaOptions::new_preset(self.preset)?;
+                options.dict_size(dictionary);
+                let mut filters = liblzma::stream::Filters::new();
+                filters.lzma2(&options);
+                liblzma::stream::Stream::new_stream_encoder(&filters, check)?
+            } else {
+                liblzma::stream::Stream::new_easy_encoder(self.preset, check)?
+            };
+            Ok(liblzma::write::XzEncoder::new_stream(writer, stream))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    #[cfg(feature = "xz")]
+    impl Begin for super::Lzma {
+        type Stream<W: Write> = liblzma::write::XzEncoder<W>;
+
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "liblzma's raw LZMA encoder, this crate's alone (C-FORMATS-1): the owner \
+                      table grants this file"
+        )]
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            let options = liblzma::stream::LzmaOptions::new_preset(self.0)?;
+            Ok(liblzma::write::XzEncoder::new_stream(
+                writer,
+                liblzma::stream::Stream::new_lzma_encoder(&options)?,
+            ))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    #[cfg(feature = "zstd")]
+    impl Begin for super::Zstd {
+        type Stream<W: Write> = zstd::stream::write::Encoder<'static, W>;
+
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "libzstd's stream encoder, this crate's alone (C-FORMATS-1): the owner \
+                      table grants this file"
+        )]
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            zstd::stream::write::Encoder::new(writer, self.0)
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.finish()
+        }
+    }
+
+    /// The buffer the Brotli encoder writes its output through, and the
+    /// most it is handed at once: the size `brotli`'s own `BrotliCompress`
+    /// uses for both.
+    #[cfg(feature = "brotli")]
+    const BROTLI_BUFFER: usize = 4096;
+
+    /// Brotli's encoder, handed what it compresses in pieces of at most
+    /// [`BROTLI_BUFFER`], as `brotli`'s own `BrotliCompress` reads a file:
+    /// the encoder reckons the input's size, which some of its choices
+    /// follow, by what it holds when it first compresses a block, so that a
+    /// stream written whole is the bytes `BrotliCompress` makes of it.
+    #[cfg(feature = "brotli")]
+    pub struct BrotliStream<W: Write>(Box<brotli::CompressorWriter<W>>);
+
+    /// Said by its method alone: the library's state is its own.
+    #[cfg(feature = "brotli")]
+    impl<W: Write> std::fmt::Debug for BrotliStream<W> {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter
+                .debug_tuple("BrotliStream")
+                .finish_non_exhaustive()
+        }
+    }
+
+    #[cfg(feature = "brotli")]
+    impl<W: Write> Write for BrotliStream<W> {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.write(&bytes[..bytes.len().min(BROTLI_BUFFER)])
+        }
+
+        /// Flushed by its end alone, as every compressed stream of the
+        /// crate is.
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[cfg(feature = "brotli")]
+    impl Begin for super::Brotli {
+        type Stream<W: Write> = BrotliStream<W>;
+
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "brotli's encoder, this crate's alone (C-FORMATS-1): the owner table \
+                      grants this file"
+        )]
+        fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
+            let parameters = brotli::enc::BrotliEncoderParams {
+                quality: i32::try_from(within(self.quality, 0..=11, "Brotli's quality")?)
+                    .unwrap_or_default(),
+                lgwin: i32::try_from(within(self.window, 10..=24, "Brotli's window")?)
+                    .unwrap_or_default(),
+                ..brotli::enc::BrotliEncoderParams::default()
+            };
+            Ok(BrotliStream(Box::new(
+                brotli::CompressorWriter::with_params(writer, BROTLI_BUFFER, &parameters),
+            )))
+        }
+
+        fn end<W: Write>(stream: Self::Stream<W>) -> Result<W, io::Error> {
+            stream.0.finish()
+        }
+    }
 }
 
 /// A stream being compressed into `W`.
 pub struct Encoder<W: Write>(Inner<W>);
 
-/// The encoder of each method.
+/// The encoder of each method: each method type's own stream.
 enum Inner<W: Write> {
     /// Not compressed.
     Plain(W),
     /// gzip.
     #[cfg(feature = "deflate")]
-    Gzip(flate2::write::GzEncoder<W>),
+    Gzip(<Gzip as library::Begin>::Stream<W>),
     /// zlib.
     #[cfg(feature = "deflate")]
-    Zlib(flate2::write::ZlibEncoder<W>),
+    Zlib(<Zlib as library::Begin>::Stream<W>),
     /// Raw deflate.
     #[cfg(feature = "deflate")]
-    Deflate(flate2::write::DeflateEncoder<W>),
+    Deflate(<Deflate as library::Begin>::Stream<W>),
     /// bzip2.
     #[cfg(feature = "bzip2")]
-    Bzip2(bzip2::write::BzEncoder<W>),
-    /// xz or lzma.
+    Bzip2(<Bzip2 as library::Begin>::Stream<W>),
+    /// xz or lzma, both liblzma's stream encoder.
     #[cfg(feature = "xz")]
-    Xz(liblzma::write::XzEncoder<W>),
+    Xz(<Xz as library::Begin>::Stream<W>),
     /// Zstandard.
     #[cfg(feature = "zstd")]
-    Zstd(zstd::stream::write::Encoder<'static, W>),
+    Zstd(<Zstd as library::Begin>::Stream<W>),
     /// Brotli.
     #[cfg(feature = "brotli")]
-    Brotli(Box<brotli::CompressorWriter<W>>),
+    Brotli(<Brotli as library::Begin>::Stream<W>),
 }
 
 impl<W: Write> Encoder<W> {
@@ -156,70 +457,25 @@ impl<W: Write> Encoder<W> {
     /// and what the encoder's library says
     /// where it cannot start: a preset or dictionary liblzma does not have,
     /// or a level libzstd refuses.
-    #[cfg_attr(
-        any(
-            feature = "brotli",
-            feature = "bzip2",
-            feature = "deflate",
-            feature = "xz",
-            feature = "zstd"
-        ),
-        expect(
-            clippy::disallowed_methods,
-            reason = "the libraries' encoders, this crate's alone (C-FORMATS-1): the owner table \
-                      grants this file"
-        )
-    )]
     pub fn new(encoding: Encoding, writer: W) -> Result<Self, io::Error> {
         Ok(Self(match encoding {
-            Encoding::Plain => Inner::Plain(writer),
+            Encoding::Plain(plain) => Inner::Plain(plain.begin(writer)?),
             #[cfg(feature = "deflate")]
-            Encoding::Gzip(level) => Inner::Gzip(flate2::write::GzEncoder::new(
-                writer,
-                flate2::Compression::new(within(level, 0..=9, "gzip")?),
-            )),
+            Encoding::Gzip(gzip) => Inner::Gzip(gzip.begin(writer)?),
             #[cfg(feature = "deflate")]
-            Encoding::Zlib(level) => Inner::Zlib(flate2::write::ZlibEncoder::new(
-                writer,
-                flate2::Compression::new(within(level, 0..=9, "zlib")?),
-            )),
+            Encoding::Zlib(zlib) => Inner::Zlib(zlib.begin(writer)?),
             #[cfg(feature = "deflate")]
-            Encoding::Deflate(level) => Inner::Deflate(flate2::write::DeflateEncoder::new(
-                writer,
-                flate2::Compression::new(within(level, 0..=9, "deflate")?),
-            )),
+            Encoding::Deflate(deflate) => Inner::Deflate(deflate.begin(writer)?),
             #[cfg(feature = "bzip2")]
-            Encoding::Bzip2(level) => Inner::Bzip2(bzip2::write::BzEncoder::new(
-                writer,
-                bzip2::Compression::new(within(level, 1..=9, "bzip2")?),
-            )),
+            Encoding::Bzip2(bzip2) => Inner::Bzip2(bzip2.begin(writer)?),
             #[cfg(feature = "xz")]
-            Encoding::Xz(settings) => Inner::Xz(liblzma::write::XzEncoder::new_stream(
-                writer,
-                xz_encoder(settings)?,
-            )),
+            Encoding::Xz(xz) => Inner::Xz(xz.begin(writer)?),
             #[cfg(feature = "xz")]
-            Encoding::Lzma(preset) => Inner::Xz(liblzma::write::XzEncoder::new_stream(
-                writer,
-                lzma_encoder(preset)?,
-            )),
+            Encoding::Lzma(lzma) => Inner::Xz(lzma.begin(writer)?),
             #[cfg(feature = "zstd")]
-            Encoding::Zstd(level) => Inner::Zstd(zstd::stream::write::Encoder::new(writer, level)?),
+            Encoding::Zstd(zstd) => Inner::Zstd(zstd.begin(writer)?),
             #[cfg(feature = "brotli")]
-            Encoding::Brotli { quality, window } => {
-                let parameters = brotli::enc::BrotliEncoderParams {
-                    quality: i32::try_from(within(quality, 0..=11, "Brotli's quality")?)
-                        .unwrap_or_default(),
-                    lgwin: i32::try_from(within(window, 10..=24, "Brotli's window")?)
-                        .unwrap_or_default(),
-                    ..brotli::enc::BrotliEncoderParams::default()
-                };
-                Inner::Brotli(Box::new(brotli::CompressorWriter::with_params(
-                    writer,
-                    BROTLI_BUFFER,
-                    &parameters,
-                )))
-            }
+            Encoding::Brotli(brotli) => Inner::Brotli(brotli.begin(writer)?),
         }))
     }
 
@@ -230,21 +486,21 @@ impl<W: Write> Encoder<W> {
     /// What the encoder says where the stream's end cannot be written.
     pub fn finish(self) -> Result<W, io::Error> {
         match self.0 {
-            Inner::Plain(writer) => Ok(writer),
+            Inner::Plain(writer) => Plain::end(writer),
             #[cfg(feature = "deflate")]
-            Inner::Gzip(encoder) => encoder.finish(),
+            Inner::Gzip(encoder) => Gzip::end(encoder),
             #[cfg(feature = "deflate")]
-            Inner::Zlib(encoder) => encoder.finish(),
+            Inner::Zlib(encoder) => Zlib::end(encoder),
             #[cfg(feature = "deflate")]
-            Inner::Deflate(encoder) => encoder.finish(),
+            Inner::Deflate(encoder) => Deflate::end(encoder),
             #[cfg(feature = "bzip2")]
-            Inner::Bzip2(encoder) => encoder.finish(),
+            Inner::Bzip2(encoder) => Bzip2::end(encoder),
             #[cfg(feature = "xz")]
-            Inner::Xz(encoder) => encoder.finish(),
+            Inner::Xz(encoder) => Xz::end(encoder),
             #[cfg(feature = "zstd")]
-            Inner::Zstd(encoder) => encoder.finish(),
+            Inner::Zstd(encoder) => Zstd::end(encoder),
             #[cfg(feature = "brotli")]
-            Inner::Brotli(encoder) => encoder.finish(),
+            Inner::Brotli(encoder) => Brotli::end(encoder),
         }
     }
 
@@ -269,12 +525,6 @@ impl<W: Write> Encoder<W> {
         }
     }
 }
-
-/// The buffer the Brotli encoder writes its output through, and the most it
-/// is handed at once: the size `brotli`'s own `BrotliCompress` uses for
-/// both.
-#[cfg(feature = "brotli")]
-const BROTLI_BUFFER: usize = 4096;
 
 /// An encoder is said by its method: what it writes into, and the
 /// library's state, are its own.
@@ -303,13 +553,8 @@ impl<W: Write> Write for Encoder<W> {
             Inner::Xz(encoder) => encoder.write(bytes),
             #[cfg(feature = "zstd")]
             Inner::Zstd(encoder) => encoder.write(bytes),
-            // Handed over in pieces of at most 4 KiB, as `brotli`'s own
-            // `BrotliCompress` reads a file: the encoder reckons the input's
-            // size, which some of its choices follow, by what it holds when
-            // it first compresses a block, so that a stream written whole is
-            // the bytes `BrotliCompress` makes of it.
             #[cfg(feature = "brotli")]
-            Inner::Brotli(encoder) => encoder.write(&bytes[..bytes.len().min(BROTLI_BUFFER)]),
+            Inner::Brotli(encoder) => encoder.write(bytes),
         }
     }
 
@@ -331,9 +576,15 @@ impl<W: Write> Write for Encoder<W> {
     }
 }
 
-/// What `bytes` are as one Zstandard frame at `level`, the frame naming its
-/// size: what a block format that compresses each block by itself stores
-/// (squashfs). A new compression context for each frame: one kept per
+/// What `bytes` are as one Zstandard frame by `method`, the frame naming
+/// its size: what a block format that compresses each block by itself
+/// stores (squashfs). It stays beside [`compressed`], which serves every
+/// other whole buffer, because its frame differs by substance: libzstd's
+/// compression of one whole buffer writes a single-segment frame whose
+/// header carries the content's size (RFC 8878 section 3.1.1.1.1), which a
+/// reader sizes what it decodes into by before it decodes, where a stream
+/// begun and ended through [`compressed`] is written piece by piece and
+/// names no size. A new compression context for each frame: one kept per
 /// thread and used again made an image's blocks no faster (measured
 /// 2026-12-27 on a build VM, 200 blocks of 128 KiB of shared libraries at
 /// level 15: 2.37 to 2.70 s with a new context each, 2.39 to 2.49 s with
@@ -348,8 +599,8 @@ impl<W: Write> Write for Encoder<W> {
     reason = "libzstd's frame of a whole buffer, this crate's alone (C-FORMATS-1): the owner \
               table grants this file"
 )]
-pub fn zstd_frame(level: i32, bytes: &[u8]) -> Result<Vec<u8>, io::Error> {
-    zstd::bulk::compress(bytes, level)
+pub fn zstd_frame(method: Zstd, bytes: &[u8]) -> Result<Vec<u8>, io::Error> {
+    zstd::bulk::compress(bytes, method.0)
 }
 
 /// The version of libzstd that writes [`zstd_frame`]'s frames and
@@ -362,10 +613,7 @@ pub fn zstd_version() -> &'static str {
 }
 
 /// `level`, where `levels` holds it; refused as `method`'s otherwise.
-#[cfg_attr(
-    not(any(feature = "brotli", feature = "bzip2", feature = "deflate")),
-    expect(dead_code, reason = "only the levelled formats' features hold levels")
-)]
+#[cfg(any(feature = "brotli", feature = "bzip2", feature = "deflate"))]
 fn within(
     level: u32,
     levels: std::ops::RangeInclusive<u32>,
@@ -379,44 +627,6 @@ fn within(
             format!("{method} has no level {level}"),
         ))
     }
-}
-
-/// The xz stream encoder of `settings`.
-#[cfg(feature = "xz")]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "liblzma's stream encoders, this crate's alone (C-FORMATS-1): the owner table \
-              grants this file"
-)]
-fn xz_encoder(settings: Xz) -> Result<liblzma::stream::Stream, io::Error> {
-    let check = match settings.check {
-        Check::None => liblzma::stream::Check::None,
-        Check::Crc32 => liblzma::stream::Check::Crc32,
-        Check::Crc64 => liblzma::stream::Check::Crc64,
-        Check::Sha256 => liblzma::stream::Check::Sha256,
-    };
-    let Some(dictionary) = settings.dictionary_bytes else {
-        return liblzma::stream::Stream::new_easy_encoder(settings.preset, check)
-            .map_err(io::Error::from);
-    };
-    let mut options = liblzma::stream::LzmaOptions::new_preset(settings.preset)?;
-    options.dict_size(dictionary);
-    let mut filters = liblzma::stream::Filters::new();
-    filters.lzma2(&options);
-    liblzma::stream::Stream::new_stream_encoder(&filters, check).map_err(io::Error::from)
-}
-
-/// The raw LZMA stream's encoder at `preset`.
-#[cfg(feature = "xz")]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "liblzma's raw LZMA encoder, this crate's alone (C-FORMATS-1): the owner table \
-              grants this file"
-)]
-fn lzma_encoder(preset: u32) -> Result<liblzma::stream::Stream, io::Error> {
-    liblzma::stream::LzmaOptions::new_preset(preset)
-        .and_then(|options| liblzma::stream::Stream::new_lzma_encoder(&options))
-        .map_err(io::Error::from)
 }
 
 #[cfg(test)]

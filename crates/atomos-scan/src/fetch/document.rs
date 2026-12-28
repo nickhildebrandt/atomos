@@ -7,7 +7,8 @@
 use std::io::{BufRead, BufReader, Read};
 use std::time::SystemTime;
 
-use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
+use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
+use atomos_archive_methods::Gzip;
 use atomos_cache::{Payload, Store};
 
 use super::Error;
@@ -50,7 +51,7 @@ fn unpacking<'a>(packed: impl Read + 'a) -> Decoder<'a> {
         expanded_bytes: UNPACKED,
         memory_bytes: PRESET_MEMORY,
     };
-    Decoder::new(Gzip, packed, bounds)
+    Decoder::new(Gzip::default(), packed, bounds)
 }
 
 /// `kept`'s document, from the store: none where it is not kept, or is

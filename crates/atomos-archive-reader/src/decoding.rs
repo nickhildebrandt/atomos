@@ -8,8 +8,9 @@
 
 use std::io::Read;
 
-use atomos_archive_decoder::{Bounds, Bzip2, Decoder, Gzip, Lzma, Plain, Xz, Zstd};
+use atomos_archive_decoder::{Bounds, Decoder};
 use atomos_archive_manager_model::format::Compression;
+use atomos_archive_methods::{Bzip2, Gzip, Lzma, Plain, Xz, Zstd};
 
 /// The memory a decoder may take: xz's and lzma's largest preset needs 65
 /// MiB to decode, and a stream that asks for more than a gibibyte -- an xz
@@ -49,10 +50,10 @@ pub fn decoder<'a>(compression: Compression, reader: impl Read + 'a, expanded: u
     };
     match compression {
         Compression::None => Decoder::new(Plain, reader, bounds),
-        Compression::Gzip => Decoder::new(Gzip, reader, bounds),
-        Compression::Bzip2 => Decoder::new(Bzip2, reader, bounds),
-        Compression::Xz => Decoder::new(Xz, reader, bounds),
-        Compression::Lzma => Decoder::new(Lzma, reader, bounds),
-        Compression::Zstd => Decoder::new(Zstd, reader, bounds),
+        Compression::Gzip => Decoder::new(Gzip::default(), reader, bounds),
+        Compression::Bzip2 => Decoder::new(Bzip2::default(), reader, bounds),
+        Compression::Xz => Decoder::new(Xz::default(), reader, bounds),
+        Compression::Lzma => Decoder::new(Lzma::default(), reader, bounds),
+        Compression::Zstd => Decoder::new(Zstd::default(), reader, bounds),
     }
 }

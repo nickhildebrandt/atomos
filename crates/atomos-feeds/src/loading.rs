@@ -773,6 +773,7 @@ mod tests {
     use std::rc::Rc;
 
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
 
     use super::{Loaded, MOST, Source, metrics};
     use crate::feed::Feed;
@@ -881,7 +882,8 @@ mod tests {
 
         /// `table` as the image's floor, made at `made`.
         fn lay_floor(&self, table: &str, made: u64) {
-            let mut packing = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+            let mut packing =
+                Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
             packing.write_all(table.as_bytes()).expect("packed");
             std::fs::write(
                 kept::packed_file(&self.floor(), Feed::Countries),

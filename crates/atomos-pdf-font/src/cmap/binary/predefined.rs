@@ -24,7 +24,8 @@
 use std::ops::Range;
 use std::sync::LazyLock;
 
-use atomos_archive_decoder::{Bounds, Brotli, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Brotli;
 
 use crate::cmap::binary::file_length;
 use crate::cmap::binary::huffman::{self, HuffmanTable};
@@ -78,7 +79,7 @@ impl Set {
             expanded_bytes: DECODED_BOUND,
             memory_bytes: PRESET_MEMORY,
         };
-        let data = decode(Brotli, COMPRESSED, bounds).ok()?;
+        let data = decode(Brotli::default(), COMPRESSED, bounds).ok()?;
         let (gaps, lengths, entries) = {
             let mut reader = Reader::new(&data);
             let tables_length = usize::try_from(reader.read_u32()?).ok()?;

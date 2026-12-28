@@ -112,8 +112,9 @@ fn the_ecb_is_asked_only_once_a_newer_day_s_rates_are_published() {
 
 /// Verifies: REQ-RATES-1. Technique: scenario, the request as the
 /// publisher heard it, and a redirect answered. Oracle: specification,
-/// decision 0369: a `GET` of the ECB's path that says its User-Agent and
-/// nothing of the machine or a person, and no redirect followed.
+/// decision 0369: a `GET` of the ECB's path that says its User-Agent,
+/// accepts nothing packed, says nothing of the machine or a person, and
+/// follows no redirect.
 #[test]
 fn the_request_says_only_its_user_agent_and_follows_no_redirect() {
     let directory = directory();
@@ -138,7 +139,7 @@ fn the_request_says_only_its_user_agent_and_follows_no_redirect() {
     names.sort_unstable();
     assert_eq!(
         names,
-        ["accept", "host", "user-agent"],
+        ["accept", "accept-encoding", "host", "user-agent"],
         "{:?}",
         heard[0].headers
     );
@@ -151,6 +152,7 @@ fn the_request_says_only_its_user_agent_and_follows_no_redirect() {
     };
     assert_eq!(said("user-agent").as_deref(), Some(USER_AGENT));
     assert_eq!(said("accept").as_deref(), Some("*/*"));
+    assert_eq!(said("accept-encoding").as_deref(), Some("identity"));
     // Sent elsewhere by a redirect: not followed, the rates held stay.
     let elsewhere = Published::start();
     elsewhere.publish(
@@ -319,9 +321,13 @@ fn each_failed_fetch_keeps_the_rates_held() {
         headers: vec![("Content-Encoding".to_owned(), "gzip".to_owned())],
         ..Document::default()
     });
-    assert!(
-        matches!(&packed, Renewed::Unfetched(Error::Encoding(encoding)) if encoding == "gzip"),
-        "{packed:?}"
+    let Renewed::Unfetched(error @ Error::Encoding(_)) = &packed else {
+        panic!("refused as packed: {packed:?}");
+    };
+    assert_eq!(
+        atomos_error::said(error),
+        "the ECB's answer is packed, which was not asked for: the answer is coded as it was \
+         not asked for: the body is coded in gzip, which was not accepted"
     );
     // The largest document itself is read whole, and one a byte longer
     // refused for its length.

@@ -28,7 +28,8 @@
 
 use std::io::Read as _;
 
-use atomos_archive_decoder::{Bounds, Decoder, Error, Format, Zstd, decode};
+use atomos_archive_decoder::{Bounds, Decoder, Error, Format, decode};
+use atomos_archive_methods::Zstd;
 
 fn exercise(data: &[u8]) {
     let Some((header, stream)) = data.split_first_chunk::<3>() else {
@@ -45,7 +46,7 @@ fn exercise(data: &[u8]) {
     // that a run stays a run.
     let fewest = usize::try_from(limit >> 16).unwrap_or(usize::MAX) + 1;
     let piece = (1 + usize::from(header[2]) * 61).max(fewest);
-    checked(Zstd, "Zstandard", bounds, piece, stream);
+    checked(Zstd::default(), "Zstandard", bounds, piece, stream);
 }
 
 /// `stream`, in the format `format` called `name`, read whole and in

@@ -34,7 +34,8 @@
 use std::collections::BTreeMap;
 use std::time::SystemTime;
 
-use atomos_archive_decoder::{Bounds, Decoder, Xz};
+use atomos_archive_decoder::{Bounds, Decoder};
+use atomos_archive_methods::Xz;
 use atomos_modulekit::rootfs::{Content, Entry};
 
 use super::Error;
@@ -514,7 +515,7 @@ fn unpacked(
         expanded_bytes: left.saturating_add(1 << 20),
         memory_bytes: COMPONENT_MEMORY,
     };
-    let xz = Decoder::new(Xz, archive, bounds);
+    let xz = Decoder::new(Xz::default(), archive, bounds);
     let members = super::tarball(xz, outer, left)?;
     let below = format!("{folder}/");
     Ok(members

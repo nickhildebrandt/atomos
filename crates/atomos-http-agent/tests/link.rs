@@ -122,7 +122,7 @@ fn page(client: &Client, location: &str) -> Reading<Incoming> {
         .get(&format!("{location}/NextDocument"))
         .call(bound())
         .expect("answered")
-        .reader()
+        .undecoded()
 }
 
 // Requirement: decision 0305 -- eSCL over IPP over USB, the LiDE 400's

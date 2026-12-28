@@ -17,7 +17,8 @@
 
 use std::collections::BTreeMap;
 
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Gzip;
 
 /// Where glibc's UTF-8 character map is.
 const CHARACTER_MAP: &str = "/usr/share/i18n/charmaps/UTF-8.gz";
@@ -43,7 +44,7 @@ fn glibc() -> BTreeMap<u32, usize> {
         expanded_bytes: u64::MAX,
         memory_bytes: PRESET_MEMORY,
     };
-    let text = decode(Gzip, &compressed, bounds)
+    let text = decode(Gzip::default(), &compressed, bounds)
         .ok()
         .and_then(|bytes| String::from_utf8(bytes).ok())
         .expect("the map is gzip of UTF-8");

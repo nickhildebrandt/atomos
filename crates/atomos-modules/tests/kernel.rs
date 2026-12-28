@@ -7,7 +7,8 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_archive_encoder::{Check, Encoder, Encoding, Xz};
+use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::{Check, Xz};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};

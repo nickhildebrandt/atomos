@@ -253,6 +253,7 @@ a file the crate keeps.
 - `ureq-proto:src/error.rs` -> `src/framing.rs` -- a framing that does not read as `Unframed`
 - `ureq-proto:src/lib.rs` -> `src/lib.rs` -- the sans-IO design: bytes in and bytes out, the caller's input and output, no runtime
 - own -> `src/authority.rs`
+- own -> `src/coding.rs`
 - own -> `src/forwarding.rs`
 - own -> `src/grammar.rs`
 - own -> `src/parameter.rs` -- written from RFC 9110 sections 5.6.4, 5.6.6 and 11; ureq-proto reads no parameter or challenge

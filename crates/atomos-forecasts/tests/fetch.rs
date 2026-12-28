@@ -343,6 +343,56 @@ fn an_answer_cut_short_too_long_or_not_reached_is_a_failure_with_its_cause() {
     );
 }
 
+/// Verifies: MET's answer is unpacked by the one client within the bound
+/// it is read within, and what is not gzip as asked is a failure with its
+/// cause. Technique: partition -- packed, `identity`, a coding not asked
+/// for, a stream that is no gzip, a bomb that unpacks past the bound.
+/// Oracle: the forecast itself, and each failure's documented cause.
+#[test]
+fn a_packed_answer_unpacks_within_its_bound_or_is_a_failure_with_its_cause() {
+    let fetched = |fields: &[(&str, &str)], body: Vec<u8>| {
+        let (base, server) = answering(answer(200, fields, body));
+        let outcome = fetcher(&base).fetch(&oslo(), None, NOW).outcome;
+        heard(&server);
+        outcome
+    };
+    for (fields, body) in [
+        (&[("Content-Encoding", "gzip")][..], packed(&oslo_answer())),
+        (&[("Content-Encoding", "identity")][..], oslo_answer()),
+    ] {
+        let outcome = fetched(fields, body);
+        assert!(
+            matches!(outcome, Ok(Fetched::Forecast { .. })),
+            "{fields:?}: {outcome:?}"
+        );
+    }
+    let brotli = fetched(&[("Content-Encoding", "br")], oslo_answer()).expect_err("refused");
+    assert!(matches!(brotli, Error::Encoding(_)), "{brotli:?}");
+    assert_eq!(brotli.cause(), Cause::Malformed);
+    assert_eq!(
+        atomos_error::said(&brotli),
+        "MET's answer is packed as it was not asked for: the answer is coded as it was not \
+         asked for: the body is coded in \"br\", which is no coding atomos decodes"
+    );
+    let plain = fetched(&[("Content-Encoding", "gzip")], b"plain".to_vec()).expect_err("refused");
+    assert!(matches!(plain, Error::Unpacking(_)), "{plain:?}");
+    assert_eq!(plain.cause(), Cause::Malformed);
+    assert!(
+        atomos_error::said(&plain).starts_with("MET's answer is no stream packed as it says: "),
+        "{}",
+        atomos_error::said(&plain)
+    );
+    // A bomb: two mebibytes of spaces, packed to a few kilobytes.
+    let bomb = packed(&vec![b' '; 2 << 20]);
+    assert!(bomb.len() < 16 * 1024, "{}", bomb.len());
+    let error = fetched(&[("Content-Encoding", "gzip")], bomb).expect_err("refused");
+    assert!(
+        matches!(error, Error::TooLarge),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
 #[test]
 fn the_program_s_fetcher_asks_met_and_nowhere_else() {
     let met = Fetcher::met();

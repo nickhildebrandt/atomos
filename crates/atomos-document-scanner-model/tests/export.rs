@@ -17,7 +17,8 @@ use std::cell::RefCell;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Zlib, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Zlib;
 use atomos_document_scanner_model::export::{self, Created, Error, JpegEncoder, Kind, Saving};
 use atomos_document_scanner_model::page::{CropChoice, Page};
 use atomos_document_scanner_model::pixels::{Colour, Format, Pixels, Undecodable};
@@ -229,7 +230,8 @@ fn inflated(data: &[u8]) -> Vec<u8> {
         expanded_bytes: u64::MAX,
         memory_bytes: PRESET_MEMORY,
     };
-    decode(Zlib, data, bounds).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    decode(Zlib::default(), data, bounds)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 #[test]

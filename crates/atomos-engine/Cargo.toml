@@ -54,6 +54,9 @@ atomos-archive = { workspace = true }
 # one bounded decoder (roadmap M4.80), Debian's liblzma and zlib, linked
 # dynamically (decision 0039).
 atomos-archive-decoder = { features = ["deflate", "xz"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # A package's data.tar, read one member at a time: atomos's own reader of
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive-read = { workspace = true }

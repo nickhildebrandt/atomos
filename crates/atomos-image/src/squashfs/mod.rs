@@ -160,7 +160,8 @@ impl std::fmt::Display for Zstd {
 
 impl Compressor for Zstd {
     fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed> {
-        zstd_frame(self.level, data).map_err(|why| Uncompressed { why })
+        zstd_frame(atomos_archive_methods::Zstd(self.level), data)
+            .map_err(|why| Uncompressed { why })
     }
 
     fn id(&self) -> u16 {
@@ -176,7 +177,7 @@ impl Decompressor for Zstd {
             expanded_bytes: u64::try_from(limit).unwrap_or(u64::MAX),
             memory_bytes: PRESET_MEMORY,
         };
-        decode(atomos_archive_decoder::Zstd, data, bounds).map_err(|why| match why {
+        decode(atomos_archive_methods::Zstd::default(), data, bounds).map_err(|why| match why {
             atomos_archive_decoder::Error::Expanded { .. } => Undecompressed::Overlong { limit },
             why => Undecompressed::Refused { why },
         })

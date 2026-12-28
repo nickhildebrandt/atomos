@@ -363,7 +363,7 @@ pub fn inflated(frame: &[u8], holds: u64) -> Option<Vec<u8>> {
 /// the memory is taken.
 pub(crate) fn inflating<'f>(frame: impl Read + 'f, holds: u64) -> impl Read + 'f {
     atomos_archive_decoder::Decoder::new(
-        atomos_archive_decoder::Zstd,
+        atomos_archive_methods::Zstd::default(),
         frame,
         atomos_archive_decoder::Bounds {
             expanded_bytes: holds,

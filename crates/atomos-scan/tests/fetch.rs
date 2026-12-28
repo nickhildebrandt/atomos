@@ -11,7 +11,8 @@ mod common;
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Gzip;
 use atomos_cache::Store;
 use atomos_scan::feeds::{Addresses, Feed, Kept};
 use atomos_scan::fetch::{Error, Feeds, Keeper, Taking, reduced};
@@ -656,7 +657,9 @@ fn an_nvd_feed_unlike_its_meta_or_without_one_is_not_taken() {
         expanded_bytes: u64::MAX,
         memory_bytes: PRESET_MEMORY,
     };
-    let unpacked_size = decode(Gzip, &document, bounds).expect("unpacked").len();
+    let unpacked_size = decode(Gzip::default(), &document, bounds)
+        .expect("unpacked")
+        .len();
     for (said, expected) in [
         (
             format!(
@@ -990,6 +993,26 @@ fn a_publisher_that_fails_or_cannot_be_reached_is_said_by_its_feed_and_address()
         refused.to_string().contains("its gzip does not unpack"),
         "{}",
         atomos_error::said(&refused)
+    );
+    // A JSON feed packed as it was not asked for: refused by the one
+    // client's table, and nothing kept.
+    published.publish(
+        "/kev.json",
+        Document {
+            headers: vec![("Content-Encoding".to_owned(), "zstd".to_owned())],
+            ..tagged(fixture("kev.json"), "kev-1")
+        },
+    );
+    let refused = keeper
+        .take(&Feed::Kev, &Taking::Live)
+        .expect_err("packed as not asked for");
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "cisa-kev could not be fetched from {}: the answer is coded as it was not asked \
+             for: the body is coded in zstd, which was not accepted",
+            published.url("/kev.json")
+        )
     );
     // A publisher that says unchanged where it was not asked whether.
     published.publish(

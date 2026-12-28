@@ -36,6 +36,9 @@ thiserror = { workspace = true }
 # the tar format, its reader and the gzip decoder under it.
 atomos-archive = { workspace = true }
 atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 atomos-archive-read = { workspace = true }
 # The SHA-256 the suite's tarball is held to its release by.
 atomos-cryptography = { workspace = true }

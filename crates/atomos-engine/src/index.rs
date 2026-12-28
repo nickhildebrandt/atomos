@@ -19,7 +19,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Xz, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Xz;
 use atomos_debian::packages::Package;
 use atomos_debian::paragraph;
 use atomos_debian::provides::{self, Provided};
@@ -673,7 +674,7 @@ fn unpacked(
         expanded_bytes: index.size,
         memory_bytes: PRESET_MEMORY,
     };
-    let unpacked = match decode(Xz, &compressed, bounds) {
+    let unpacked = match decode(Xz::default(), &compressed, bounds) {
         Ok(unpacked) => unpacked,
         Err(atomos_archive_decoder::Error::Expanded { .. }) => {
             return Err(Error::UnpacksOtherwise { path });
@@ -914,7 +915,8 @@ impl Catalogue {
 mod tests {
     use std::collections::BTreeSet;
 
-    use atomos_archive_encoder::{Encoder, Encoding, Xz};
+    use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Xz;
     use atomos_debian::relation::Relation;
 
     use super::{Catalogue, Component, Index, LARGEST, Malformed, Unknown, Weight, derived, read};

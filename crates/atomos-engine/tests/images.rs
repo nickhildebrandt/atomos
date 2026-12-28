@@ -12,6 +12,7 @@ use std::io::Write as _;
 
 use atomos_archive::tar;
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Gzip;
 use atomos_engine::images;
 use atomos_engine::store::Cache;
 use atomos_oci::digest::Digest;
@@ -31,7 +32,7 @@ fn layer(files: &[(&str, &[u8])]) -> Vec<u8> {
         let header = tar::Header::file(path.as_bytes(), contents.len() as u64);
         archive.put(&header, &mut contents).expect("added");
     }
-    let mut gzip = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
+    let mut gzip = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
     gzip.write_all(&archive.finish().expect("a tar"))
         .expect("compressed");
     gzip.finish().expect("compressed")

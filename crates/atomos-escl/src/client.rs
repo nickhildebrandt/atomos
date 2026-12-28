@@ -495,7 +495,7 @@ fn copied(response: Answer, sink: &mut dyn Write) -> Result<Page, Error> {
         .map(|media| media.trim().to_ascii_lowercase())
         .filter(|media| !media.is_empty())
         .unwrap_or_else(|| "application/octet-stream".to_owned());
-    let mut reader = response.reader();
+    let mut reader = response.undecoded();
     let mut buffer = vec![0; COPIED];
     let mut bytes = 0;
     loop {
@@ -516,7 +516,8 @@ fn copied(response: Answer, sink: &mut dyn Write) -> Result<Page, Error> {
 /// still arriving when its time was over, or late by the request's whole
 /// -- said as the step that took too long, the body's or the whole's -- a
 /// connection that failed, said as the client's failure of it, or a body
-/// whose framing broke, which ends it early too.
+/// whose framing broke, which ends it early too -- as does a body coded
+/// as the request did not ask, which no request here asks for codings.
 fn received(unread: Unread) -> Error {
     match unread {
         Unread::Oversized { .. } => Error::Oversized,
@@ -525,7 +526,9 @@ fn received(unread: Unread) -> Error {
         Unread::Broken(Failure::Connection(error)) => {
             Error::Unreachable(Failure::Connection(error))
         }
-        Unread::CutShort | Unread::Broken(_) => Error::Truncated,
+        Unread::CutShort | Unread::Broken(_) | Unread::Coding(_) | Unread::Undecodable(_) => {
+            Error::Truncated
+        }
     }
 }
 
@@ -588,6 +591,11 @@ mod tests {
             received(Unread::Broken(Failure::Other(
                 "the server's answer is no HTTP"
             ))),
+            Error::Truncated
+        ));
+        let damaged = std::io::Error::new(std::io::ErrorKind::InvalidData, "damaged");
+        assert!(matches!(
+            received(Unread::Undecodable(damaged)),
             Error::Truncated
         ));
     }

@@ -48,7 +48,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Gzip;
 use atomos_output::Output;
 use atomos_test_world::answer::{Answer, PREFIX, Verdict};
 
@@ -441,7 +442,7 @@ fn in_consoles(test: &Path) -> Result<Vec<Console>, Error> {
     let mut found = Vec::new();
     for (number, file) in numbered {
         let packed = std::fs::read(&file).map_err(unread(&file))?;
-        let unpacked = decode(Gzip, &packed, CONSOLE)
+        let unpacked = decode(Gzip::default(), &packed, CONSOLE)
             .map_err(std::io::Error::from)
             .map_err(unread(&file))?;
         let mut console = Console {
@@ -534,6 +535,7 @@ mod tests {
     use std::process::ExitCode;
 
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
 
     use super::{CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, SUMMARY, judged, main, ran_any, table};
 
@@ -552,7 +554,7 @@ mod tests {
             std::fs::write(at.join(CLAIMS), claims).expect("written");
         }
         for (number, console) in consoles.iter().enumerate() {
-            let mut gzip = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+            let mut gzip = Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
             gzip.write_all(console.as_bytes()).expect("compressed");
             std::fs::write(
                 at.join(format!("consoles/{}-serial.log.gz", number + 1)),

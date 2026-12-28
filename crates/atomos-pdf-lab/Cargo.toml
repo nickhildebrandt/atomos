@@ -21,6 +21,9 @@ atomos-archive = { workspace = true }
 # A tar archive packed with gzip, unpacked by the one bounded decoder
 # (roadmap M4.80), on the system's zlib (decision 0039).
 atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # A ZIP or tar archive that holds a corpus file, read under atomos's own
 # bounds (decisions 0114, 0135).
 atomos-archive-read = { workspace = true }

@@ -29,7 +29,8 @@
 
 use std::time::Duration;
 
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Gzip;
 
 use crate::collection::{self, Collection};
 use crate::feed::{Feed, Format, HEAVIEST, UNPACKED};
@@ -285,7 +286,7 @@ pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
         expanded_bytes: UNPACKED,
         memory_bytes: PRESET_MEMORY,
     };
-    let bytes = decode(Gzip, packed, bounds).map_err(|error| match error {
+    let bytes = decode(Gzip::default(), packed, bounds).map_err(|error| match error {
         atomos_archive_decoder::Error::Expanded { .. } => Unpacking::TooLarge,
         _ => Unpacking::NoGzip,
     })?;
@@ -295,6 +296,7 @@ pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
 #[cfg(test)]
 mod tests {
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
     use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
 
@@ -372,7 +374,7 @@ mod tests {
     /// `text` packed with gzip.
     fn packed(text: &[u8]) -> Vec<u8> {
         use std::io::Write as _;
-        let mut packing = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
+        let mut packing = Encoder::new(Encoding::Gzip(Gzip(6)), Vec::new()).expect("an encoder");
         packing.write_all(text).expect("packed");
         packing.finish().expect("packed")
     }

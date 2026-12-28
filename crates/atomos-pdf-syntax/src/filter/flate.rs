@@ -27,7 +27,8 @@
 
 use std::io;
 
-use atomos_archive_decoder::{Bounds, Decoder, Deflate, DeflateZeroDictionary, Error};
+use atomos_archive_decoder::{Bounds, Decoder, DeflateZeroDictionary, Error};
+use atomos_archive_methods::Deflate;
 
 use super::compressed::drain;
 use super::{Fault, Output};
@@ -48,7 +49,7 @@ const BOUNDS: Bounds = Bounds {
 pub(super) fn decode(data: &[u8], output: &mut Output) -> Result<(), Fault> {
     let body = zlib_body(data).unwrap_or(data);
     let start = output.len();
-    let mut first = Decoder::new(Deflate, body, BOUNDS);
+    let mut first = Decoder::new(Deflate::default(), body, BOUNDS);
     match drain(&mut first, output) {
         Err(Fault::Broken) if !cut(&first) => {
             output.truncate(start);

@@ -8,6 +8,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Gzip;
 use atomos_cache::usage::Usage;
 use atomos_scan::feeds::Addresses;
 use atomos_scan::fetch::Keeper;
@@ -25,7 +26,7 @@ pub(crate) fn fixture(name: &str) -> Vec<u8> {
 
 /// `bytes`, gzip-compressed.
 pub(crate) fn gzipped(bytes: &[u8]) -> Vec<u8> {
-    let mut encoder = Encoder::new(Encoding::Gzip(9), Vec::new()).expect("an encoder");
+    let mut encoder = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new()).expect("an encoder");
     encoder.write_all(bytes).expect("written");
     encoder.finish().expect("finished")
 }
