@@ -138,10 +138,9 @@ mod tests {
         );
         assert_eq!(journal.said(), [APP_RESOURCES_NOT_REGISTERED.name]);
         assert_eq!(journal.entries[0].priority, Priority::Warning);
-        assert!(
-            journal.entries[0].text.ends_with("not a resource"),
-            "{}",
-            journal.entries[0].text
+        assert_eq!(
+            journal.entries[0].text,
+            "the languages and the printing scheme could not be loaded: not a resource"
         );
     }
 }
