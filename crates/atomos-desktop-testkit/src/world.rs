@@ -63,7 +63,6 @@ use atomos_wayland::compositor::{
     self, Attached, BufferAssignment, CompositorHandler, CompositorState,
 };
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
-use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::retained::{Retained, RetainedHandler};
@@ -443,7 +442,6 @@ struct Compositor {
     seat: SeatState,
     _output: Output,
     serials: Arc<SerialCounter>,
-    descriptors: Descriptors,
     retained: Retained,
     /// The role every client is served in.
     role: ShellRole,
@@ -526,7 +524,6 @@ fn compositor(handle: &DisplayHandle, role: ShellRole) -> Result<Compositor, Fai
         ),
         _output: output,
         serials,
-        descriptors: Descriptors::new(),
         retained: Retained::new(),
         role,
         windows: Vec::new(),
@@ -893,12 +890,6 @@ fn window_area(surface: &WlSurface) -> Rectangle<Logical> {
     Rectangle {
         location: Point::new(0, 0),
         size: geometry_of(surface).map_or(Size::new(WIDTH, HEIGHT), |area| area.size),
-    }
-}
-
-impl DescriptorHandler for Compositor {
-    fn descriptors(&self) -> &Descriptors {
-        &self.descriptors
     }
 }
 
