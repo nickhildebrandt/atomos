@@ -208,6 +208,10 @@ fn the_world_again(prober_at: &Path, again: &Path, configuration: &Path) -> Mach
 /// daemon's transcript -- the port forwarded to its SSH, root's key,
 /// the time vouched for in seconds, and the machine and its world and
 /// then the workspace root's key is in, held until the test ends.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn attacked(
     forgotten: bool,
 ) -> (
@@ -386,6 +390,10 @@ fn a_clock_whose_vouched_time_root_forgot_is_set_back_by_keys_retired_after_the_
 /// Verifies: REQ-TIME-271. Technique: fault injection -- the synchronising
 /// process taken over. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_synchroniser_taken_over_that_steps_years_ahead_and_asks_at_once_is_refused() {
     // The hole of the security review of 2026-12-30: the hour held was
     // the synchronising process's word, and that process speaks with the

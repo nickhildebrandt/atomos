@@ -313,7 +313,7 @@ mod tests {
 
     use atomos_test_world::answer::Speaker;
 
-    use crate::testing::disturbing::tests::Scripted;
+    use crate::testing::tests::scripted::Scripted;
 
     #[test]
     fn each_claim_is_counted_once_as_it_is_first_told() {
