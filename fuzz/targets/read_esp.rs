@@ -120,7 +120,7 @@ fn exercise(data: &[u8]) {
     }
     for size in [0, 128, 256] {
         for number in [0, 1, 2, 128] {
-            let _ = pools::entry(data, size, number);
+            let _ = atomos_pool_members::tables::entry(data, size, number);
         }
     }
     // The labels of a member: the bytes as each of the four, and split in
@@ -150,7 +150,7 @@ fn exercise(data: &[u8]) {
     if let Ok(text) = std::str::from_utf8(data) {
         let _ = esp::guid(text);
         let _ = esp::holds_storage(text);
-        let _ = pools::member_of(text);
+        let _ = atomos_pool_members::member_of(text);
         let arguments: Vec<String> = text.split(' ').map(str::to_owned).collect();
         if let Ok(pool) = pools::Pool::of(&arguments) {
             let _ = pools::layout(
@@ -160,9 +160,9 @@ fn exercise(data: &[u8]) {
         }
         let _ = pools::Asked::of(&arguments);
         // The GUIDs of the pools the machine created, as kept on the ESP.
-        let _ = pools::record::read(text);
+        let _ = atomos_pool_members::record::read(text);
         // The partitions it may create them on, as listed there.
-        let _ = pools::members::read(text);
+        let _ = atomos_pool_members::members::read(text);
         // The record of a pool's datasets, as its root carries it: read,
         // and written as it was read.
         if let Ok(record) = pools::datasets::Record::read("data", text) {

@@ -268,14 +268,10 @@ mod tests {
     use super::{FILE, Malformed, Unrecorded, current, read, record, recorded};
 
     #[test]
-    fn the_record_is_on_the_esp_beside_the_machine_s_id() {
-        let (directory, _) = atomos_init::esp::ID_FILE
-            .rsplit_once('/')
-            .expect("a directory");
-        assert_eq!(
-            FILE,
-            format!("{}/{directory}/pools.id", atomos_init::esp::RUNNING_AT)
-        );
+    fn the_record_is_on_the_esp_beside_the_list_of_members() {
+        // The list lies beside the machine's ID, as its own test holds.
+        let (directory, _) = crate::members::FILE.rsplit_once('/').expect("a directory");
+        assert_eq!(FILE, format!("{directory}/pools.id"));
         let name = FILE.rsplit('/').next().expect("a name");
         let (stem, extension) = name.split_once('.').expect("eight and three");
         assert!(stem.len() <= 8 && extension.len() <= 3, "{name}");

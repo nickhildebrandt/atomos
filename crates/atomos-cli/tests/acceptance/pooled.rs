@@ -873,7 +873,7 @@ pub(crate) fn refuses_a_key_that_is_not_the_dataset_s(port: u16, root: &Path) {
 }
 
 /// Where a machine keeps the GUID of each pool it created, on its ESP as
-/// mtools names it (`atomos_pools_model::record::FILE` under `/efi`).
+/// mtools names it (`atomos_pool_members::record::FILE` under `/efi`).
 const RECORD_ON_THE_ESP: &str = "::/EFI/atomos/pools.id";
 
 /// The member the creating line in `said` names: its last word.
