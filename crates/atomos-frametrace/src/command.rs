@@ -423,7 +423,10 @@ pub fn idle(path: &Path, output: &Output) -> Result<u8, Error> {
     })
 }
 
-/// Hold the compositor's records to the trace of the same run; its exit
+/// Hold the compositor's records -- `records`, its entries as `journalctl
+/// --namespace=atomos-record --output=json --all` writes them, each
+/// holding its records in a field (decision 0352) -- to the trace of the
+/// same run; its exit
 /// status: [`AGAIN`] where the recording is invalid -- a lost event or a
 /// late handler is the host's noise, not the compositor's disagreement --,
 /// [`FAILED`] where the records disagree with the kernel.
@@ -441,7 +444,7 @@ pub fn compare(path: &Path, records: &Path, output: &Output) -> Result<u8, Error
         path: records.to_owned(),
         source,
     })?;
-    let read = frame_record::read(&text).map_err(|source| Error::Records {
+    let read = frame_record::read_journal(&text).map_err(|source| Error::Records {
         path: records.to_owned(),
         source,
     })?;

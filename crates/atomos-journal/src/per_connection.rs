@@ -11,7 +11,7 @@
 //! asked or sent -- a call refused, a method not known, a message that is
 //! none, a peer gone or silent -- would let any person make the machine's
 //! update fall back. So what a peer caused ends the instance with success,
-//! said at [`Priority::Debug`] with its reason, beside the answer it got:
+//! said at [`Priority::Debug`](crate::Priority::Debug) with its reason, beside the answer it got:
 //! the peer's doing, not the machine's state, which nobody who keeps the
 //! machine has to act on (decision 0369). Whether the line reaches the
 //! journal is its unit's choice, not this one's: the exchange rates' unit
@@ -41,7 +41,7 @@ pub const FAILED: u8 = 1;
 #[must_use]
 pub fn ended(error: &dyn Sided) -> (Priority, u8) {
     match error.side() {
-        Side::Peer => (Priority::Debug, 0),
+        Side::Peer => (crate::DEBUG, 0),
         Side::Own => (Priority::Error, FAILED),
     }
 }
@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn what_a_peer_caused_ends_the_instance_with_success_said_at_debug() {
-        assert_eq!(ended(&Ended(Side::Peer)), (Priority::Debug, 0));
+        assert_eq!(ended(&Ended(Side::Peer)), (crate::DEBUG, 0));
     }
 
     #[test]

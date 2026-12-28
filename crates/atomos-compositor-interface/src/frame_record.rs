@@ -11,8 +11,10 @@
 //! which roadmap M22.6 builds -- and the harness saves what the ring holds
 //! after a run, one JSON object a line, the object as Varlink carries it.
 //! Until that ring is built, the compositor says the same objects in its
-//! journal at debug priority, switched on at run time (decision 0256,
-//! amended 2026-12-25), and a run reads them from there.
+//! journal at debug priority where its detail is debug (decision 0256,
+//! amended 2026-12-25; decision 0352): a debug entry of a constant message
+//! whose field [`FIELD`] holds them, a line each, and a run reads them
+//! from there ([`read_journal`]).
 //! Its fields are the frame clock's own (`atomos-compositor`'s
 //! `frame_clock::Target` and `frame_clock::Presentation`), all times in
 //! microseconds of `CLOCK_MONOTONIC`, the trace's clock:
@@ -141,6 +143,14 @@ pub struct Presented {
     pub zero_copy: bool,
 }
 
+/// The field of the compositor's debug entry that holds its frames'
+/// records, one JSON object a line: technical, times and counts alone.
+pub const FIELD: &str = "ATOMOS_FRAME_RECORDS";
+
+/// The message of the compositor's debug entry that holds the records in
+/// its [`FIELD`].
+pub const MESSAGE: &str = "frames' records";
+
 /// Why the records do not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -153,14 +163,71 @@ pub enum Error {
         #[source]
         source: atomos_json::Error,
     },
+    /// A line of the journal is no entry as `journalctl --output=json`
+    /// writes one.
+    #[error("line {line} of the journal is no entry")]
+    Entry {
+        /// The line, counting from one.
+        line: usize,
+        /// What is wrong with it.
+        #[source]
+        source: atomos_json::Error,
+    },
+    /// An entry's [`FIELD`] is no text.
+    #[error("the frame records of line {line} of the journal are no text")]
+    Unreadable {
+        /// The line, counting from one.
+        line: usize,
+    },
+}
+
+/// Read the records in `journal`, as `journalctl --output=json --all`
+/// writes the compositor's entries, one JSON object a line: each entry's
+/// [`FIELD`] read by [`read`], in their order. An entry without the field
+/// holds none; the field's value is read as journalctl writes it, a text,
+/// or its bytes where it holds one journalctl does not print.
+///
+/// # Errors
+///
+/// [`Error::Entry`] for a line that is no entry, [`Error::Unreadable`] for
+/// a field that is no UTF-8 text, and [`read`]'s for the records in it.
+pub fn read_journal(journal: &str) -> Result<Vec<Record>, Error> {
+    let mut records = Vec::new();
+    for (index, line) in journal.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let entry: atomos_json::Value =
+            atomos_json::from_str(line).map_err(|source| Error::Entry {
+                line: index + 1,
+                source,
+            })?;
+        let Some(value) = entry.get(FIELD) else {
+            continue;
+        };
+        let text = text_of(value).ok_or(Error::Unreadable { line: index + 1 })?;
+        records.extend(read(&text)?);
+    }
+    Ok(records)
+}
+
+/// A field's value as `journalctl --output=json` writes it: a text, or an
+/// array of its bytes.
+fn text_of(value: &atomos_json::Value) -> Option<String> {
+    if let Some(text) = value.as_str() {
+        return Some(text.to_owned());
+    }
+    let bytes: Option<Vec<u8>> = value
+        .as_array()?
+        .iter()
+        .map(|byte| byte.as_u64().and_then(|byte| u8::try_from(byte).ok()))
+        .collect();
+    String::from_utf8(bytes?).ok()
 }
 
 /// Read the records, one JSON object a line; empty lines are none, and so
-/// is a line that is no JSON object at all: the compositor's diagnosis of
-/// clients' ends and of each frame, which its debug detail says at the
-/// same priority beside the records (`atomos_compositor::session`'s
-/// `set_debug_detail`). A line that opens an object is a record, read
-/// whole.
+/// is a line that is no JSON object at all. A line that opens an object is
+/// a record, read whole.
 ///
 /// # Errors
 ///
@@ -193,7 +260,7 @@ mod tests {
     use proptest::option;
     use proptest::prelude::{any, proptest};
 
-    use super::{Error, Presented, Profile, Record, read};
+    use super::{Error, FIELD, Presented, Profile, Record, read, read_journal};
 
     /// The fields desktop-quality FL-15 decides for a record, and those of
     /// its `presented`, in the table's order (decision 0225).
@@ -371,5 +438,45 @@ mod tests {
             };
             assert_eq!(read(&(record.json() + "\n")).expect("reads"), [record]);
         }
+    }
+
+    /// Verifies: decision 0352 (the records a field of a debug entry).
+    /// Technique: equivalence -- an entry with the field as text, one with
+    /// it as journalctl's bytes, one without it, a line that is no entry.
+    /// Oracle: journalctl(1), `--output=json`: a value journalctl does not
+    /// print is written as an array of its bytes.
+    #[test]
+    fn the_records_are_read_from_the_field_of_each_entry_journalctl_writes() {
+        let line = |frame: u64| Record { frame, ..shown() }.json();
+        let as_text = Value::from(format!("{}\n{}", line(1), line(2)));
+        let as_bytes = Value::from(
+            line(3)
+                .bytes()
+                .map(|byte| Value::from(u64::from(byte)))
+                .collect::<Vec<_>>(),
+        );
+        let entry = |value: Option<Value>| {
+            let mut entry = Map::new();
+            entry.insert("MESSAGE".to_owned(), Value::from("frames' records"));
+            if let Some(value) = value {
+                entry.insert(FIELD.to_owned(), value);
+            }
+            Value::Object(entry).to_string()
+        };
+        let journal = [entry(Some(as_text)), entry(None), entry(Some(as_bytes))].join("\n");
+        let frames: Vec<u64> = read_journal(&journal)
+            .expect("the records")
+            .iter()
+            .map(|record| record.frame)
+            .collect();
+        assert_eq!(frames, [1, 2, 3]);
+        assert!(matches!(
+            read_journal("no entry"),
+            Err(Error::Entry { line: 1, .. })
+        ));
+        assert!(matches!(
+            read_journal(&entry(Some(Value::from(7)))),
+            Err(Error::Unreadable { line: 1 })
+        ));
     }
 }
