@@ -9,6 +9,7 @@ use std::io::{self, BufReader, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
+use atomos_archive::name::Name;
 use atomos_archive::tar::{self, Kind};
 use atomos_archive::zip::{self, Method};
 use atomos_archive_encoder::Encoder;
@@ -17,7 +18,6 @@ use crate::codec::{self, Level};
 use crate::control::{Control, PIECE, copied};
 use crate::error::Error;
 use crate::format::{Compression, Container, Format};
-use crate::path::{EntryPath, Refusal};
 use crate::sources::Addition;
 use crate::time::Clock;
 
@@ -50,16 +50,11 @@ pub(crate) struct Meta {
 /// What entries are written into.
 pub(crate) trait Sink {
     /// Writes one entry.
-    fn put(&mut self, path: &EntryPath, meta: Meta, payload: Payload<'_>) -> Result<(), Error>;
+    fn put(&mut self, path: &Name, meta: Meta, payload: Payload<'_>) -> Result<(), Error>;
 
     /// Writes a hard link to `original`, an entry already put; nothing,
     /// and `false`, where the format holds no hard link.
-    fn hard_link(
-        &mut self,
-        path: &EntryPath,
-        meta: Meta,
-        original: &EntryPath,
-    ) -> Result<bool, Error>;
+    fn hard_link(&mut self, path: &Name, meta: Meta, original: &Name) -> Result<bool, Error>;
 
     /// Writes what ends the archive.
     fn finish(self: Box<Self>) -> Result<(), Error>;
@@ -186,7 +181,7 @@ fn tar_error(path: &Path, error: tar::Error) -> Error {
 }
 
 /// An entry's name as a path, its bytes as they are.
-fn as_path(path: &EntryPath) -> &Path {
+fn as_path(path: &Name) -> &Path {
     Path::new(OsStr::from_bytes(path.as_bytes()))
 }
 
@@ -208,7 +203,7 @@ impl Tar<'_> {
     /// file: read to the size `header` says, no more and no less.
     fn put_member(
         &mut self,
-        path: &EntryPath,
+        path: &Name,
         header: &tar::Header<'_>,
         data: Option<Data<'_>>,
     ) -> Result<(), Error> {
@@ -241,7 +236,7 @@ impl Tar<'_> {
 /// A header of `kind` named `path`, with `meta`: owned by nobody named,
 /// as the archive's reader on another machine would map a name to another
 /// account.
-fn tar_header(path: &EntryPath, kind: Kind, meta: Meta) -> tar::Header<'_> {
+fn tar_header(path: &Name, kind: Kind, meta: Meta) -> tar::Header<'_> {
     tar::Header {
         kind,
         mode: meta.mode & 0o7777,
@@ -251,7 +246,7 @@ fn tar_header(path: &EntryPath, kind: Kind, meta: Meta) -> tar::Header<'_> {
 }
 
 impl Sink for Tar<'_> {
-    fn put(&mut self, path: &EntryPath, meta: Meta, payload: Payload<'_>) -> Result<(), Error> {
+    fn put(&mut self, path: &Name, meta: Meta, payload: Payload<'_>) -> Result<(), Error> {
         match payload {
             Payload::Folder => {
                 let mut name = path.as_bytes().to_vec();
@@ -283,12 +278,7 @@ impl Sink for Tar<'_> {
         }
     }
 
-    fn hard_link(
-        &mut self,
-        path: &EntryPath,
-        meta: Meta,
-        original: &EntryPath,
-    ) -> Result<bool, Error> {
+    fn hard_link(&mut self, path: &Name, meta: Meta, original: &Name) -> Result<bool, Error> {
         let header = tar::Header {
             link: original.as_bytes(),
             ..tar_header(path, Kind::HardLink, meta)
@@ -409,7 +399,7 @@ impl Zip<'_> {
 }
 
 impl Sink for Zip<'_> {
-    fn put(&mut self, path: &EntryPath, meta: Meta, payload: Payload<'_>) -> Result<(), Error> {
+    fn put(&mut self, path: &Name, meta: Meta, payload: Payload<'_>) -> Result<(), Error> {
         let name = utf8(path, path.as_bytes())?;
         match payload {
             Payload::Folder => {
@@ -462,17 +452,16 @@ impl Sink for Zip<'_> {
         Ok(())
     }
 
-    fn hard_link(&mut self, _: &EntryPath, _: Meta, _: &EntryPath) -> Result<bool, Error> {
+    fn hard_link(&mut self, _: &Name, _: Meta, _: &Name) -> Result<bool, Error> {
         Ok(false)
     }
 }
 
 /// `bytes` of the entry `path` -- its name or its link's target -- as the
 /// UTF-8 a ZIP archive holds; an entry whose bytes are not is refused.
-fn utf8(path: &EntryPath, bytes: &[u8]) -> Result<String, Error> {
-    String::from_utf8(bytes.to_vec()).map_err(|_| Error::InvalidName {
+fn utf8(path: &Name, bytes: &[u8]) -> Result<String, Error> {
+    String::from_utf8(bytes.to_vec()).map_err(|_| Error::NotUtf8 {
         name: path.to_string(),
-        refusal: Refusal::Encoding,
     })
 }
 
@@ -482,12 +471,13 @@ mod tests {
     use std::io::{self, Read};
     use std::path::Path;
 
+    use atomos_archive::name::{Bounds, Form, Name};
+
     use super::{Holder, Meta, Payload, Sink, sink};
     use crate::codec::Level;
-    use crate::control::{Control, Limits};
+    use crate::control::Control;
     use crate::error::Error;
     use crate::format::Compression;
-    use crate::path::EntryPath;
     use crate::time::Utc;
 
     /// A file of the test's own.
@@ -509,8 +499,8 @@ mod tests {
     }
 
     /// The name `a.txt`.
-    fn name() -> EntryPath {
-        EntryPath::read(b"a.txt", &Limits::default())
+    fn name() -> Name {
+        Name::read(b"a.txt", Form::Normalised, Bounds::default())
             .unwrap_or_else(|refusal| panic!("{refusal:?}"))
     }
 
