@@ -6,10 +6,11 @@
 //! brackets, operator chains and user functions calling one another -- and
 //! against a person who cancels.
 
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+use atomos_calculator_model::answers;
 use atomos_calculator_model::budget::{
     Budget, EXACT_LOG_FACTORIAL, Limits, QUOTIENT_SPREAD, STACK_BYTES, TANGENT_PART,
 };
@@ -25,6 +26,7 @@ use atomos_calculator_model::text::{self, Text};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
 use atomos_testkit::address_space;
+use atomos_testkit::budget::held::thread_time;
 use atomos_testkit::own_time::own_time;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
@@ -118,6 +120,90 @@ fn a_deadline_already_past_times_out() {
     let past = Instant::now();
     let mut budget = Budget::new(Limits::interactive()).until(past);
     assert_eq!(failure_kind("1+1", &mut budget), Some(Kind::TimedOut));
+}
+
+/// A budget of no work of its own is spent as it is made.
+#[test]
+fn a_budget_of_no_own_time_times_out() {
+    let mut budget = Budget::new(Limits::search()).within_own_time(Duration::ZERO);
+    assert_eq!(failure_kind("1+1", &mut budget), Some(Kind::TimedOut));
+}
+
+/// A budget of the evaluating thread's own processor time: a wait for
+/// another thread's work -- as a wait for a processor is -- spends none
+/// of it, however long it takes on the clock; the thread's own work
+/// spends it.
+#[test]
+fn only_the_evaluating_thread_s_own_work_spends_its_budget() {
+    let work = answers::BUDGET;
+    spent_only_by_own_work(Budget::new(Limits::search()).within_own_time(work), work);
+}
+
+/// The search's budget is the answering thread's own processor time, not
+/// the clock (chancereds4, 2026-12-28: the search's 30 ms on the clock
+/// answered "2 + 3" with no value under load; roadmap M22.52, amended
+/// 2026-12-28).
+#[test]
+fn the_search_s_budget_is_spent_only_by_the_answering_thread_s_own_work() {
+    spent_only_by_own_work(answers::budget(answers::BUDGET), answers::BUDGET);
+}
+
+/// Holds that `budget`, made on this thread for `work` of its own, is
+/// spent by none of a wait however long on the clock, and by `work` of
+/// the thread's own.
+fn spent_only_by_own_work(mut budget: Budget, work: Duration) {
+    // Another thread works twice the budget of its own processor time,
+    // which takes at least as long on the clock, while this one waits.
+    let (done, finished) = mpsc::channel();
+    let other = std::thread::spawn(move || {
+        worked_for(work * 2);
+        let _ = done.send(());
+    });
+    assert_eq!(
+        finished.recv_timeout(Timeout::Answer.duration()),
+        Ok(()),
+        "the other thread's work ended"
+    );
+    assert!(other.join().is_ok(), "the other thread ended");
+    assert_eq!(
+        bounded("1+1", &Functions::new(), &mut budget)
+            .map(|evaluation| evaluation.value.to_integer())
+            .ok(),
+        Some(2),
+        "a wait past the budget on the clock spent none of it"
+    );
+    worked_for(work);
+    assert_eq!(failure_kind("1+1", &mut budget), Some(Kind::TimedOut));
+}
+
+/// A budget of its own time checked on a thread other than the one that
+/// made it is judged by the clock: the maker's thread, idle, never holds
+/// it open.
+#[test]
+fn a_budget_of_own_time_checked_on_another_thread_ends_by_the_clock() {
+    let work = answers::BUDGET;
+    let mut budget = Budget::new(Limits::search()).within_own_time(work);
+    let (done, checked) = mpsc::channel();
+    let other = std::thread::spawn(move || {
+        // Its own work takes at least as long on the clock.
+        worked_for(work);
+        let _ = done.send(failure_kind("1+1", &mut budget));
+    });
+    assert_eq!(
+        checked.recv_timeout(Timeout::Answer.duration()),
+        Ok(Some(Kind::TimedOut)),
+        "the budget ended by the clock on the other thread"
+    );
+    assert!(other.join().is_ok(), "the other thread ended");
+}
+
+/// Keeps the calling thread at work until it has used `work` more of its
+/// own processor time.
+fn worked_for(work: Duration) {
+    let began = thread_time();
+    while thread_time().saturating_sub(began) < work {
+        std::hint::spin_loop();
+    }
 }
 
 /// test-equation.vala:1026: an expression longer than allowed is refused.

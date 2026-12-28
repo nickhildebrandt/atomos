@@ -29,6 +29,7 @@ use atomos_desktop_testkit::search::{Service, Shell};
 use atomos_desktop_testkit::wait::{drained, until};
 use atomos_shell_interface::items;
 use atomos_shell_model::provided::Meta;
+use atomos_testkit::timeout::Timeout;
 
 use crate::{on, registered, said, window};
 
@@ -118,16 +119,17 @@ fn linked(name: &str) -> PathBuf {
 }
 
 /// A provider of the Calculator's application on a connection of the
-/// test's own, its answers from the helper `program`; the connection, its
-/// name on the bus, and the registration.
-fn served_by(program: &Path) -> (Shell, String, gio::RegistrationId) {
+/// test's own, its answers from the helper `program`, each waited for
+/// `wait` at most; the connection, its name on the bus, and the
+/// registration.
+fn served_by(program: &Path, wait: Duration) -> (Shell, String, gio::RegistrationId) {
     let own = Shell::connected().unwrap_or_else(|error| panic!("{}", said(&error)));
     let application = registered();
     let path = program.to_string_lossy().into_owned();
     let registration = search_provider::register(
         own.connection(),
         &application,
-        Answers::of(&path, '.', WAIT),
+        Answers::of(&path, '.', wait),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let name = own.connection().unique_name().map_or_else(
@@ -142,8 +144,20 @@ fn served_by(program: &Path) -> (Shell, String, gio::RegistrationId) {
 /// engine has none of). Oracle: specification (the arithmetic; the unit
 /// definitions' exact factors: an inch is 2.54 cm; GNOME Calculator's
 /// search answering one result, the expression).
+///
+/// What the helper answers is judged here, not how soon: the front is
+/// given the category of a program the test starts ([`Timeout::Start`],
+/// §5d rule 35) as its wait, an end that fails the test, as the shell's
+/// side waits for each call by its category. The first question starts
+/// the helper -- this test binary, GTK's libraries and all, executed under
+/// the helper's name and confined -- and its start counts against that
+/// question's wait: with the front's [`WAIT`], 102 of 200 copies beside
+/// three busy loops a processor failed at the first question, and none at
+/// a later one, which the running helper answers (chancereds4,
+/// 2026-12-28). The front's wait is judged where it is the subject, by a
+/// helper that never answers: [`unanswered`] and [`queued`].
 fn results() {
-    let (own, name, registration) = served_by(&linked(HELPER));
+    let (own, name, registration) = served_by(&linked(HELPER), Timeout::Start.duration());
     let shell = Shell::connected().unwrap_or_else(|error| panic!("{}", said(&error)));
     let found = |terms: &[&str]| {
         shell
@@ -223,7 +237,7 @@ fn unanswered() {
         linked(SILENT),
         PathBuf::from("/nonexistent/atomos-calculator-answers"),
     ] {
-        let (own, name, registration) = served_by(&program);
+        let (own, name, registration) = served_by(&program, WAIT);
         let shell = Shell::connected().unwrap_or_else(|error| panic!("{}", said(&error)));
         let found = shell
             .results(&name, OBJECT, &["2", "+", "2"])

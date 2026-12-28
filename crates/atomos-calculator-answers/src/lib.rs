@@ -23,7 +23,6 @@
 
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
-use std::time::Instant;
 
 use atomos_calculator_model::answers::answer::Answer;
 use atomos_calculator_model::answers::{self, BUDGET, question};
@@ -37,7 +36,7 @@ use atomos_syscall::net::{RecvFlags, SendFlags, recv, sendmsg};
 /// numbers under the search's budget -- a thousand and twenty-four bits
 /// of an integer, two thousand of a fraction -- stay far below; no file
 /// grown; eight descriptors; and an hour of processor time, a backstop
-/// only: what ends a question is its budget's deadline, and what ends a
+/// only: what ends a question is its budget's work, and what ends a
 /// helper that does not answer is the Calculator's wait.
 pub const LIMITS: Limits = Limits {
     address_space: 256 << 20,
@@ -97,11 +96,10 @@ fn answering(channel: &OwnedFd) {
             Ok((_, came)) if came > question::MAXIMUM_QUESTION => None,
             Ok((came, _)) => Some(came),
         };
-        let deadline = Instant::now() + BUDGET;
         let answer = came
             .and_then(|came| question::read(&buffer[..came]).ok())
             .map_or(Answer::None(Kind::Invalid), |question| {
-                answers::answered(&question, deadline)
+                answers::answered(&question, BUDGET)
             });
         sent =
             retry_on_intr(|| sendmsg(channel, &answer.bytes(), &[], SendFlags::NOSIGNAL)).is_ok();
