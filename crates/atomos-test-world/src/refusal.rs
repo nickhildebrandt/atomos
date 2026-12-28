@@ -89,7 +89,7 @@
 
 use std::fmt::{self, Write as _};
 
-use crate::clock::decimal;
+use crate::answer::decimal;
 
 /// The type of the records `AppArmor` says its decisions in:
 /// `AUDIT_AVC` (`include/uapi/linux/audit.h`).
@@ -780,7 +780,7 @@ fn apparmor_s(stamp: Stamp, fields: &Fields) -> Refusal {
         program: command.unwrap_or(NO_PROGRAM).to_owned(),
         pid: command
             .and(fields.first_named("pid"))
-            .and_then(crate::clock::decimal),
+            .and_then(crate::answer::decimal),
         unit: None,
         detail,
     }
@@ -955,11 +955,11 @@ impl Filtered {
         };
         let executable = named("exe")?;
         Ok(Self {
-            pid: crate::clock::decimal(named("pid")?).ok_or_else(misshapen)?,
+            pid: crate::answer::decimal(named("pid")?).ok_or_else(misshapen)?,
             command: named("comm")?.to_owned(),
             executable: (!UNWRITTEN.contains(&executable)).then(|| executable.to_owned()),
             architecture: hexadecimal("arch")?,
-            call: crate::clock::decimal(named("syscall")?).ok_or_else(misshapen)?,
+            call: crate::answer::decimal(named("syscall")?).ok_or_else(misshapen)?,
             answer: Answer::of(hexadecimal("code")?).ok_or_else(misshapen)?,
         })
     }
@@ -1062,7 +1062,7 @@ fn domains<'a>(records: impl IntoIterator<Item = &'a Record>) -> Domains {
                 .first_named("exe")
                 .or_else(|| fields.first_named("comm"))?
                 .to_owned();
-            let pid = fields.first_named("pid").and_then(crate::clock::decimal);
+            let pid = fields.first_named("pid").and_then(crate::answer::decimal);
             Some((domain, (program, pid)))
         })
         .collect()

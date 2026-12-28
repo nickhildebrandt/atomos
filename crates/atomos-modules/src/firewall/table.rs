@@ -10,6 +10,7 @@
 use atomos_composition::{Resource, ResourceKind};
 use atomos_config::layers::Layer;
 use atomos_config::schema::firewall::{CONNECTION_TABLE, TABLE_PROGRAM, TABLE_UNIT};
+use atomos_hardware::memory::{CONNECTION_SHARE, Share};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::Error;
 use atomos_program_manifest::{Kind, ProgramManifest, Restart, Root, User};
@@ -54,22 +55,25 @@ pub(super) fn sized(
     )?;
     let mut settings = Vec::from(least_table()?);
     if connections != FIXED {
-        let share: u8 = connections.parse().map_err(|_| Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step whose connection table is {connections:?}: neither fixed nor a share of \
-                 the memory in per cent"
-            ),
-        })?;
+        let share = connections
+            .parse::<u8>()
+            .ok()
+            .and_then(|share| Share::try_from(share).ok())
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a step whose connection table is {connections:?}: neither fixed nor a share \
+                     of the memory in per cent"
+                ),
+            })?;
         systemfile::install(
             build.image,
             &SystemFile {
-                path: atomos_connection_table::SHARE.to_owned(),
-                contents: format!(
-                    "# The share of the memory, in per cent, the connection table may take,\n\
-                     # which atomos-connection-table sizes it by at every start (measurement\n\
-                     # 0097).\n\
-                     {share}\n"
+                path: CONNECTION_SHARE.to_owned(),
+                contents: share.written(
+                    "The share of the memory, in per cent, the connection table may take,\n\
+                     which atomos-connection-table sizes it by at every start (measurement\n\
+                     0097).",
                 ),
                 because: "this machine carries other machines' connections, and how much \
                           memory it has only the machine knows"

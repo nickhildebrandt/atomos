@@ -42,8 +42,6 @@
 
 use std::fmt::Write as _;
 
-use crate::clock::decimal;
-
 /// What every line of a test daemon's begins with.
 pub const PREFIX: &str = "TESTD ";
 
@@ -321,16 +319,16 @@ impl Outcome {
 /// (docs/boot/testd.md, "Asked on its line"; 2c3f263df1b): the one reading
 /// of `TESTD broke`, which `atomos test` and the test kit's machines both
 /// take ([`broken`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Broken<'a> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Broken {
     /// Broken, with the outcome its breaker plans.
     To(Outcome),
     /// Said broken, and the word after the claim names no outcome: empty
     /// where there is none. A breaker said wrong: nothing tells what its
     /// fault makes of the claim.
-    Unsaid(&'a str),
+    Unsaid(String),
     /// Not broken: why, after a tab.
-    Not(&'a str),
+    Not(String),
 }
 
 /// The daemon's line `line` read as its answer to breaking the claim `id`:
@@ -338,22 +336,19 @@ pub enum Broken<'a> {
 /// after a tab -- wherever the console's own words before it end, a
 /// carriage return or a line's end after it aside. None where the line is
 /// no answer about `id`: another claim, one whose id `id` only begins.
+/// The line is read by its format's one owner, [`crate::said::Reply`].
 #[must_use]
-pub fn broken<'a>(line: &'a str, id: &str) -> Option<Broken<'a>> {
-    const SAID: &str = "TESTD broke ";
-    let rest = line
-        .get(line.find(SAID)? + SAID.len()..)?
-        .trim_end_matches(['\r', '\n'])
-        .strip_prefix(id)?;
-    if let Some(why) = rest.strip_prefix('\t') {
-        return Some(Broken::Not(why));
+pub fn broken(line: &str, id: &str) -> Option<Broken> {
+    let reply = crate::said::Reply::read(line.trim_end_matches(['\r', '\n']))
+        .filter(|reply| reply.act == crate::said::Act::Broke)?;
+    if let Some(why) = reply.why {
+        return (reply.subject == id).then_some(Broken::Not(why));
     }
-    let word = match rest.strip_prefix(' ') {
-        Some(word) => word,
-        None if rest.is_empty() => "",
-        None => return None,
+    let word = match reply.subject.strip_prefix(id)? {
+        "" => "",
+        rest => rest.strip_prefix(' ')?,
     };
-    Some(Outcome::read(word).map_or(Broken::Unsaid(word), Broken::To))
+    Some(Outcome::read(word).map_or_else(|| Broken::Unsaid(word.to_owned()), Broken::To))
 }
 
 /// What a breaking run makes of a claim asked while it is broken, by the
@@ -846,15 +841,7 @@ impl Answer {
     /// a [`Taken`] that was cut in two.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
-        let line = line.trim_end_matches('\r');
-        let rest = &line[line.find(PREFIX)? + PREFIX.len()..];
-        let (speaker, rest) = if let Some(rest) = rest.strip_prefix(PROBED) {
-            (Speaker::Prober, rest)
-        } else if let Some(rest) = rest.strip_prefix(RUN) {
-            (Speaker::Run, rest)
-        } else {
-            (Speaker::Machine, rest)
-        };
+        let (speaker, rest) = spoken(line)?;
         let (word, rest) = rest.split_once(' ')?;
         let verdict = Verdict::named(word)?;
         let (id, rest) = rest.split_once(" [")?;
@@ -935,6 +922,37 @@ impl Answer {
     }
 }
 
+/// Who says `line` and what it says after their prefix: read from the
+/// first [`PREFIX`] on it -- what the kernel or the journal put before it
+/// is none of the line's -- the carriage returns a console ends it with
+/// taken off, and the prober where [`PROBED`] follows, the run where
+/// [`RUN`] does. Every kind of line the daemon says is read by this one
+/// rule ([`crate::said`]).
+pub(crate) fn spoken(line: &str) -> Option<(Speaker, &str)> {
+    following(line, Speaker::Prober.prefix())
+        .map(|rest| (Speaker::Prober, rest))
+        .or_else(|| following(line, Speaker::Run.prefix()).map(|rest| (Speaker::Run, rest)))
+        .or_else(|| following(line, PREFIX).map(|rest| (Speaker::Machine, rest)))
+}
+
+/// What `line` says after `prefix` -- [`PREFIX`] and what a kind of line
+/// says after it, such as `TESTD measured ` -- where the first [`PREFIX`]
+/// on it begins it, the carriage returns a console ends it with taken off.
+pub(crate) fn following<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
+    let line = line.trim_end_matches('\r');
+    line[line.find(PREFIX)?..].strip_prefix(prefix)
+}
+
+/// A whole number written in decimal digits alone -- none of the sign or
+/// the spaces Rust's own reading of a number takes -- where it is one in
+/// range of `T`: every count and time a line of the daemon's says, `took`
+/// among them.
+pub(crate) fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -965,16 +983,16 @@ mod tests {
         }
         assert_eq!(
             broken("TESTD broke a:b\tno breaker of its kind\n", "a:b"),
-            Some(Broken::Not("no breaker of its kind"))
+            Some(Broken::Not("no breaker of its kind".to_owned()))
         );
-        assert_eq!(broken("TESTD broke a:b", "a:b"), Some(Broken::Unsaid("")));
+        assert_eq!(broken("TESTD broke a:b", "a:b"), Some(Broken::Unsaid(String::new())));
         assert_eq!(
             broken("TESTD broke a:b gone", "a:b"),
-            Some(Broken::Unsaid("gone"))
+            Some(Broken::Unsaid("gone".to_owned()))
         );
         assert_eq!(
             broken("TESTD broke a:b \r", "a:b"),
-            Some(Broken::Unsaid(""))
+            Some(Broken::Unsaid(String::new()))
         );
         assert_eq!(broken("TESTD broke a:bc refused", "a:b"), None);
         assert_eq!(broken("TESTD mended a:b", "a:b"), None);
