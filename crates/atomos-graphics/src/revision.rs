@@ -21,7 +21,7 @@ pub const KEPT_REVISIONS: usize = 16;
 /// the same GL name are never taken for each other.
 static NEXT_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
-/// A new texture's identity.
+/// A new texture's or offscreen target's identity.
 pub(crate) fn identity() -> u64 {
     NEXT_IDENTITY.fetch_add(1, Ordering::Relaxed)
 }
