@@ -5,8 +5,9 @@
 //!
 //! A row is a skip's reason, as a pattern of the shell's -- `*` any text,
 //! `?` one character, `[...]` one of a set, a backslash the next character
-//! as itself -- matched against the whole reason, a tab, and why the skip
-//! is allowed. A list with a row that says not why, or a row twice, is no
+//! as itself -- matched against the whole reason by `fnmatch(3)` with no
+//! flags (the one matcher, `atomos_fnmatch`), a tab, and why the skip is
+//! allowed. A list with a row that says not why, or a row twice, is no
 //! list a skip is judged by: it is refused as it is read, naming the line
 //! ([`Allowed::read`]), where the shell's `check_skips_allowed` once read
 //! it as a check of its own after the skips it judged.
@@ -16,6 +17,8 @@
 //! by the script itself, from the same list, until each stage is ported.
 
 use std::fmt;
+
+use atomos_fnmatch::Flags;
 
 use crate::run::Outcome;
 
@@ -92,7 +95,7 @@ impl Allowed {
     pub fn why(&self, reason: &str) -> Option<&str> {
         self.rows
             .iter()
-            .find(|(pattern, _)| matches(pattern, reason))
+            .find(|(pattern, _)| atomos_fnmatch::matches(pattern, reason, Flags::NONE))
             .map(|(_, why)| why.as_str())
     }
 }
@@ -179,93 +182,11 @@ pub fn judged(
     (said, outcome)
 }
 
-/// Whether `text` matches `pattern` whole, as the shell's `[[ text ==
-/// pattern ]]` matches it: `*`, `?`, a bracket expression with ranges and
-/// `!` or `^`, and `\` escaping one character. Bash's extended patterns
-/// (`@(...)` and the like) and its character classes (`[[:alpha:]]`) are
-/// not read: no row of the list uses them, and one that did would match
-/// as its characters are written.
-#[must_use]
-pub fn matches(pattern: &str, text: &str) -> bool {
-    let pattern: Vec<char> = pattern.chars().collect();
-    let text: Vec<char> = text.chars().collect();
-    matched(&pattern, &text)
-}
-
-/// [`matches()`], over characters: the classic backtracking of the last `*`,
-/// which tries every place a star can end at most once each.
-fn matched(pattern: &[char], text: &[char]) -> bool {
-    let (mut at, mut from) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while from < text.len() {
-        let step = match pattern.get(at) {
-            Some('*') => {
-                star = Some((at + 1, from));
-                at += 1;
-                continue;
-            }
-            Some('?') => Some(at + 1),
-            Some('[') => match bracket(&pattern[at..], text[from]) {
-                Some((true, length)) => Some(at + length),
-                Some((false, _)) => None,
-                // A bracket that does not close is the character itself.
-                None => (text[from] == '[').then_some(at + 1),
-            },
-            Some('\\') if at + 1 < pattern.len() => {
-                (pattern[at + 1] == text[from]).then_some(at + 2)
-            }
-            Some(&character) => (character == text[from]).then_some(at + 1),
-            None => None,
-        };
-        if let Some(next) = step {
-            at = next;
-            from += 1;
-        } else if let Some((after, began)) = star {
-            at = after;
-            from = began + 1;
-            star = Some((after, began + 1));
-        } else {
-            return false;
-        }
-    }
-    pattern[at..].iter().all(|character| *character == '*')
-}
-
-/// Whether `character` is one of the set `pattern` opens with, `[...]`,
-/// and how many characters the set takes; none where it does not close. A
-/// `!` or `^` first takes the set's complement, a `]` first is a member,
-/// and `a-z` a range.
-fn bracket(pattern: &[char], character: char) -> Option<(bool, usize)> {
-    let mut at = 1;
-    let negated = matches!(pattern.get(at), Some('!' | '^'));
-    if negated {
-        at += 1;
-    }
-    let first = at;
-    let mut member = false;
-    while let Some(&current) = pattern.get(at) {
-        if current == ']' && at > first {
-            return Some((member != negated, at + 1));
-        }
-        if pattern.get(at + 1) == Some(&'-')
-            && let Some(&last) = pattern.get(at + 2)
-            && last != ']'
-        {
-            member |= (current..=last).contains(&character);
-            at += 3;
-            continue;
-        }
-        member |= current == character;
-        at += 1;
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Allowed, Judged, LIST, judged, matches};
+    use super::{Allowed, Judged, LIST, judged};
     use crate::run::Outcome;
 
     /// The list's header, which declares its columns: a debt's and a
@@ -324,13 +245,20 @@ mod tests {
         );
     }
 
+    /// Whether the list of the one row `pattern` allows `reason`.
+    fn allows(pattern: &str, reason: &str) -> bool {
+        Allowed::read(&format!("{HEADER}{pattern}\twhy\n"))
+            .expect("a list")
+            .why(reason)
+            .is_some()
+    }
+
     /// Verifies: REQ-CI-25. Technique: partition, boundary. Oracle:
-    /// specification.
-    /// The list's rows are the shell's patterns, matched whole as `[[ reason ==
-    /// pattern ]]` matches by bash's manual, a star at either end the
-    /// boundaries.
+    /// specification (`fnmatch(3)` with no flags, as its manual reads).
+    /// The list's rows are shell patterns, matched whole as `fnmatch(3)`
+    /// matches them, a star at either end the boundaries.
     #[test]
-    fn a_row_matches_as_the_shell_s_pattern_matches() {
+    fn a_row_matches_as_fnmatch_matches_the_shell_s_pattern() {
         for (pattern, text, expected) in [
             ("abc", "abc", true),
             ("abc", "abcd", false),
@@ -358,7 +286,9 @@ mod tests {
             ("[ab", "a", false),
             ("\\*", "*", true),
             ("\\*", "x", false),
-            ("a\\", "a\\", true),
+            // A trailing `\` escapes nothing and matches nothing, where
+            // bash's `[[ == ]]` took it as itself.
+            ("a\\", "a\\", false),
             (
                 "docs/modules/*.md was last checked against its sources on *, and is due again (\u{a7}12e)",
                 "docs/modules/firewall.md was last checked against its sources on 2026-01-01, 355 days ago, and is due again (\u{a7}12e)",
@@ -366,7 +296,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                matches(pattern, text),
+                allows(pattern, text),
                 expected,
                 "{pattern:?} against {text:?}"
             );
@@ -449,18 +379,20 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-25. Technique: property. Oracle: invariant.
-        /// A row without a wildcard allows exactly its own text.
+        /// A row without a wildcard allows exactly its own text (a row's
+        /// pattern holds more than blanks: the list refuses an empty
+        /// column).
         #[test]
         fn a_pattern_without_a_wildcard_matches_only_itself(
-            text in "[a-z :.()\u{a7}0-9-]{0,40}",
+            text in "[a-z :.()\u{a7}0-9-]{0,39}[a-z.()\u{a7}0-9-]",
             other in "[a-z :.()\u{a7}0-9-]{0,40}",
         ) {
-            prop_assert!(matches(&text, &text));
-            prop_assert_eq!(matches(&text, &other), text == other);
+            prop_assert!(allows(&text, &text));
+            prop_assert_eq!(allows(&text, &other), text == other);
             // A star matches any text around what it stands beside.
             let starred = format!("*{text}*");
             let around = format!("{other}{text}{other}");
-            prop_assert!(matches(&starred, &around));
+            prop_assert!(allows(&starred, &around));
         }
     }
 }
