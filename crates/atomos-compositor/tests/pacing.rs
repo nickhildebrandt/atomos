@@ -12,7 +12,7 @@ use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland_protocols::commit_timing::client::wp_commit_timing_manager_v1;
 use atomos_wayland_protocols::fifo::client::{wp_fifo_manager_v1, wp_fifo_v1};
 use wayland_client::protocol::{wl_compositor, wl_surface::WlSurface};
-use wayland_server::Resource as _;
+use atomos_wayland_server::Resource as _;
 
 use common::desktop::{held, server_id};
 use common::world::{Feedback, HEIGHT, WIDTH, World};
