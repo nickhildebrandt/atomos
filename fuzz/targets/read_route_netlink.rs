@@ -16,15 +16,15 @@
 //!
 //! Checksums: none.
 
-use atomos_netlink::Requests;
 use atomos_netlink::route::{neighbour, observed};
+use atomos_netlink::{Answer, Requests};
 use netlink_packet_route::RouteNetlinkMessage;
 use netlink_packet_route::link::LinkMessage;
 
 /// One run: read the input as a datagram of the answer to a socket's first
 /// request, the one the seeds' messages answer.
 fn exercise(data: &[u8]) {
-    let mut answer = Requests::default()
+    let mut answer: Answer = Requests::default()
         .framed(RouteNetlinkMessage::GetLink(LinkMessage::default()), 0)
         .answer();
     let mut messages = Vec::new();

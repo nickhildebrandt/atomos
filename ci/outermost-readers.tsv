@@ -1,0 +1,125 @@
+# The outermost readers of input from outside the trust boundary
+# (CONTRIBUTING.md §7, "Every outermost reader is fuzzed raw", C-FUZZ-2;
+# archreview-r92 R92-4 and archreview-r80 R80-2 as a class; the study
+# qualityconcept's R6): the first function of atomos that the bytes of a
+# socket, a datagram, a bus or compositor peer, a device or the kernel, or
+# a file a person opens reach -- where it is private, the public entry a
+# program reaches it by -- each with the fuzz target that hands it the
+# fuzzer's bytes as they come, and the other targets that reach it beside
+# that one: structured ones, which write each request well framed, or a
+# family's raw reading through the same reader. A dependency's parser is
+# named by atomos's reader it is reached through. Each line: the reader as
+# a Rust path, its raw target (`-` for none, a debt, its last day and the
+# roadmap row whose work ends it before its why), the targets beside it,
+# comma-separated, or `-`, and where its bytes come from. A state machine
+# only atomos's own parts speak to says `inside` for its raw target, its
+# drivers beside it and its why who speaks to it.
+# Held by the lint stage's rule C-FUZZ-2, §7 outermost readers
+# (atomos-conformance), which fails a list that declares other columns
+# than `reader raw beside why`, a reader whose first name begins not
+# `atomos_` or one named twice, a target beside it the manifest does not
+# build, a raw target fuzz/Cargo.toml does not build or that names not the
+# reader's crate or the type or module it is reached by, or calls not the
+# reader, a row without a raw target that is no debt and a debt whose raw
+# target stands, and a driver (`drive_*`) the manifest builds that no row
+# names; that the list names every such reader is the review's.
+# Data: each row says which target reaches a reader raw, and from where its
+# bytes come; a row without one is a debt.
+# kind: data
+# columns:	reader	raw	beside	why
+atomos_cryptography::tls::Client::connect	connect_tls	-	a TLS server over the network, before its key is proven: every HTTPS answer of atomos-https, and every program's, read by OpenSSL's libssl through atomos-openssl
+atomos_cryptography::tls::Server::accept	accept_tls	-	a TLS client over the network, before its handshake ends: the servers atomos runs on a network, read by OpenSSL's libssl through atomos-openssl
+atomos_cryptography::tls::Device::connect	connect_tls	-	a device on the network, a printer's or a scanner's, before its key is taken by its fingerprint: atomos-https's client of a device, read by OpenSSL's libssl
+atomos_cryptography::tls::Pinned::connect	connect_tls	-	a machine's receiver answering atomos publish, before its key is held to the pin, read by OpenSSL's libssl
+atomos_cryptography::tls::NtsClient::connect	connect_tls	-	a time server's key exchange (NTS-KE), before its certificate is taken, read by OpenSSL's libssl, the clock perhaps not set
+atomos_cryptography::tls::Receiver::accept	accept_tls	-	a client of a machine's receiver of pushed versions over the network, before its certificate is judged, read by OpenSSL's libssl
+atomos_cryptography::tls::NtsServer::accept	accept_tls	-	a client of a time server's key exchange over the network, its ClientHello's ALPN offer read by atomos's choice
+atomos_cryptography::tls::nonblocking::Session::handshake	accept_tls	-	a client of a server of many connections, atomos-reactor's, before its handshake ends, read by OpenSSL's libssl
+atomos_cryptography::quic::Handshake::read	read_quic_handshake	-	a QUIC peer's handshake, its CRYPTO frames' TLS messages, before the link's pre-shared key is proven
+atomos_cryptography::quic::HeaderKey::unprotect	open_quic_packet	-	a QUIC packet off the network: its header's protection taken off, then its payload opened
+atomos_cryptography::cms::read	read_cms	-	a CMS SignedData from outside: a PDF's signature, once the PDF verifier reads it through this reader; no program hands it bytes yet
+atomos_http_agent::Client::connecting	frame_stream_response	-	a server's answers over TCP or TLS, read by the one client's driver for every program that asks over HTTP (archreview-r80 R80-2's class)
+atomos_http_agent::tunnelled	frame_stream_response	-	a forward proxy's answer to CONNECT, read a byte at a time before the tunnel carries TLS
+atomos_http_agent::Client::over	frame_link_response	-	a scanner's answers over IPP over USB, read off a device's interfaces
+atomos_http::server::Receiving::read	read_http_request	-	a client's requests to a server of atomos's, framed by atomos-http's server machine
+atomos_dns::message::read	read_dns_message	-	a DNS answer off the network, read by every resolver of atomos's
+atomos_dns::tcp::read	read_dns_frames	-	DNS answers over TCP, each framed by its length
+atomos_time::lookup::read	read_server_addresses	-	the DNS answers the time service reads its servers' addresses from
+atomos_feeds::asked::read	read_threat_feeds	-	the DNS answers and the feeds the threat protection reads
+atomos_dhcp::datagram::read	read_dhcp4_datagram	drive_dhcp4_client	a DHCPv4 server's datagram on a link: anybody on the segment; the client's driver hands each message's bytes on as they came
+atomos_dhcp::arp::read	read_arp_packet	-	an ARP packet on a link: anybody on the segment
+atomos_ntp::packet::read	read_ntp_packet	drive_ntp_system	an NTP server's answer: `Source::handle_incoming` hands the datagram to it first, and nothing past its authenticator is read of a packet the session's key did not seal
+atomos_ntp::server::request::read	read_ntp_request	-	an NTP client's request to the time server
+atomos_ntp::key_exchange::complete	read_nts_key_exchange	-	an NTS key exchange's server answering the time service, over TLS
+atomos_ntp::server::key_exchange::read	read_nts_key_exchange_request	-	an NTS key exchange's client asking the time server, over TLS
+atomos_mdns::message::read	read_mdns_message	-	an mDNS datagram on a link: anybody on the segment
+atomos_reflect::mdns::Reflector::heard	reflect_mdns	-	an mDNS datagram the reflector hears on one network and may pass to another
+atomos_reflect::ssdp::Reflector::heard	reflect_ssdp	-	an SSDP datagram the reflector hears on one network and may pass to another
+atomos_network_manager::engine::lldp::read	read_lldp_frame	-	an LLDP frame on a link: the switch, or anybody on the segment
+atomos_pppoe::discovery::read	read_pppoe_frame	dial_pppoe	a PPPoE access concentrator's discovery and session frames: anybody on the line's segment
+atomos_pppoe::ppp::read	read_ppp_packet	negotiate_ppp	PPP's negotiation and authentication packets from the provider's end
+atomos_acme::server::Server::handle	drive_acme_server	-	a client's requests to the ACME server; the driver hands a request's payload on as it came
+atomos_acme::jws::Unverified::read	read_acme_request	-	a client's JWS before its signature is checked
+atomos_pooler::engine::Engine::client_bytes	drive_pooler_engine	-	a database client's bytes to the pooler; the driver hands them on as they came
+atomos_pooler::engine::Engine::server_bytes	drive_pooler_engine	-	a database server's bytes to the pooler; the driver hands them on as they came
+atomos_testd::kexinit::read	read_ssh_offer	-	an SSH server's offer of algorithms, which the test daemon's auditor reads
+atomos_s3::signature::Authorization::read	verify_s3_request	-	an S3 request's signature, read before it is verified
+atomos_node::otlp::request::read	read_otlp_request	-	a member's OTLP metrics to the node's receiver
+atomos_instance_listener::relay::request	receive_instance_stream	-	a guest's requests on the instance channel, off the node's listener's vsock connection: any virtual machine instance on the node, before the issuer sees them
+atomos_bus::broker::Broker::receive	drive_dbus_broker	-	a connection's bytes to the bus: any program of the machine; the driver hands each connection's bytes on as they came
+atomos_dbus::connection::Connection::receive	receive_dbus_stream	-	a bus answering a client of atomos's, the system's or the session's: its authentication's lines, the answer to its Hello and every message after, greeted by the target as Connection::open greets (the crate's harness, Connection::greeted_on)
+atomos_dbus::peer_to_peer::PeerConnection::client	receive_dbus_stream	drive_launcher_entries	a bus or a peer answering a client of atomos's, its authentication's lines, messages and descriptors, read by the wire every connection of atomos-dbus reads through; the dock hears any app's launcher entries over it
+atomos_dbus::peer_to_peer::PeerConnection::accept	receive_dbus_stream	drive_secret_service	a client of a peer's socket, the Secret Service's own among them: any program of the person's
+atomos_dbus::message::Message::read	read_dbus_message	-	a message off a bus's or a peer's connection
+atomos_dbus::authentication::Server::receive	read_dbus_authentication	-	a client's authentication lines, before it is known who it is
+atomos_varlink::connection::Connection::fill	receive_varlink_stream	-	a Varlink peer's bytes and descriptors: the callers of atomos's services, and the services answering its clients
+atomos_varlink::framer::Framer::push	read_varlink_stream	-	a Varlink stream cut at its NULs, in the pieces reads deliver
+atomos_pipewire::connection::Connection::receive	receive_pipewire_stream	-	PipeWire's daemon answering a client of atomos's, its frames, footers and descriptors, the greeting's answers read by the same reader before
+atomos_pipewire::message::read	read_pipewire_message	-	a message off PipeWire's socket
+atomos_printd::http::read_head	read_print_request	-	an application's IPP request to the print service's socket
+atomos_picture::protocol::read	read_picture_message	-	the confined picture decoder's answers, which a picture a person opened has driven
+atomos_archive_reader::serve	serve_archive	-	the confined archive reader's requests and the archive a person opened
+atomos_time::steering::Request::read	read_steer_message	-	a request on the clock's steering socket
+atomos_wake_interface::protocol::read	read_wake_request	-	a request on the wake broker's socket: any program of the person's
+atomos_netlink::Answer::read	read_route_netlink	read_generic_netlink, read_nl80211_message, read_wireguard_device	the kernel's netlink answers, framed and read for every family: the route family's by the raw target, the generic controller's, nl80211's -- which a Wi-Fi network's beacons fill -- and WireGuard's device dump beside it, each raw through the same reader
+atomos_compositor::kms::udev::read	read_udev_event	-	udev's announcements of devices to the compositor
+atomos_monitor::edid::read	read_edid	-	a monitor's EDID, as the monitor sends it
+atomos_usb::descriptor::read	read_usb_descriptors	-	a USB device's descriptors, as the device sends them
+atomos_syscall::drm::Flip::read	read_drm_events	-	the kernel's DRM events
+atomos_syscall::fs::fanotify::read	read_fanotify_events	-	the kernel's fanotify events, which any file's change sends
+atomos_network_manager::wifi::rfkill::read	read_rfkill_event	-	the kernel's rfkill events, which a switch sends
+atomos_syscall::net::netlink::uevent::Announcement::read	read_kernel_uevent	-	the kernel's announcements of devices, which any device plugged in sends
+atomos_pulseaudio::frame	read_settings_answers	-	a PulseAudio server, pipewire-pulse, answering the Settings and the settings daemon: each frame's descriptor and then its packet (atomos_pulseaudio::read), the target's first byte 4 choosing them
+atomos_qr::read	read_qr_code	decode_qr_symbol	a camera's frame, whatever is held before it: a code is anybody's to print
+atomos_compositor::input::capabilities::read	read_key_capabilities	-	an input device's keys as the kernel lists them in sysfs, as any device plugged in declares them
+atomos_hardware::sysfs::ata_identify	read_hardware	-	a disk's own words of itself, its ATA IDENTIFY as the kernel hands it over, beside the disk's other sysfs files the same target reads raw -- its sector sizes, write cache, zones, RAID level, SCSI address (atomos-hardware's disk.rs, input from outside the trust boundary)
+atomos_hardware::sysfs::line	read_hardware	-	a one-line file of the kernel's: the processor's flaws it lists unmitigated (atomos-hardware's vulnerability.rs) among them
+atomos_hardware::sysfs::pci_word	read_hardware_parts	-	a part's identifiers as its kernel and firmware name it -- a PCI function's, a USB device's, a microcode revision, an ESRT entry's GUID, a SCSI disk's serial page -- the same target reading each raw (atomos-hardware's parts/)
+atomos_hardware::smbios::read	read_hardware_parts	-	a memory module as the firmware describes it in SMBIOS
+atomos_hardware::signatures::read	read_hardware_parts	-	the Secure Boot signature databases as the firmware keeps them
+atomos_hardware::gpu_metrics::read	read_gpu_metrics	-	an AMD GPU's binary metrics as amdgpu hands them over
+atomos_hardware::uevent::Announcement::read	read_kernel_announcements	-	the kernel's announcement of a device off its netlink socket, which wakes the health watch
+atomos_peer::status::read	read_proc_status	-	a process's /proc/<pid>/status, whose Name line whoever runs the process chooses: the System Monitor's rows and the Console's colour
+atomos_pdf_syntax::document::Document::read	read_pdf_revisions	-	a PDF document a person opens
+atomos_picture_loader::answer	decode_picture_png	decode_picture_jpeg	a picture a person opens, decoded in the confined loader; the JPEG target reads the same entry with JPEG's seeds
+atomos_png::read	read_png	-	a PNG file a person opens
+atomos_jpeg::Jpeg::read	decode_jpeg	-	a JPEG file a person opens, and one inside a PDF
+atomos_colour::Profile::read	read_icc_profile	-	an ICC profile a picture or a document carries
+atomos_font::read	read_font	-	a font a document carries, or a person installs
+atomos_image::authenticode::signed	read_authenticode	-	a signed UKI or boot loader a person names on atomos install's command line, handed unchanged to this reader by Vouching::vouches_for, its first call
+atomos_archive_read::zip::read	read_zip	-	a ZIP archive a person opens
+atomos_archive_read::tar::Reader::next_member	read_tar	-	a tar archive a person opens, a registry's layer, Debian's package
+atomos_archive_read::rar::read	read_rar	-	a RAR archive a person opens
+atomos_openraster::read	read_openraster	-	an OpenRaster picture a person opens
+atomos_xml::read	read_xml	-	an XML document a person opens, and every XML atomos reads
+atomos_yaml::read	read_yaml	-	a YAML file a person or a project writes
+atomos_gettext::read	read_po_catalogue	-	a translation catalogue
+atomos_gettext::mo::read	read_mo	-	an MO catalogue on the machine, a file any package or person with the right to write there laid, as the claim that a session's toolkit speaks its person's language reads it
+atomos_text_editor_model::editorconfig::read	read_editorconfig	-	an EditorConfig file beside a file a person opens
+atomos_files_thumbnailer::decode	decode_thumbnail	-	a file whose thumbnail the file manager draws
+atomos_cryptography::tpm::Tpm::open	-	-	until: 2027-02-28	row: M0.567	a TPM's answers to every command atomos asks of it, unmarshalled by tpm2-tss through tss-esapi -- a device's bytes read by a dependency's parser; its raw target hands the stack the fuzzer's bytes as the TPM's answers through a TCTI of the target's own
+atomos_mdns::browse::Browse::run	-	-	until: 2027-02-28	row: M0.567	mDNS answers on a link: anybody on the segment; each datagram reaches the browse's filter (`Browse::answer`, private) and its keeping of answers (`Asking::heard`) around `atomos_mdns::message::read`, which `read_mdns_message` feeds raw alone; the raw target needs a way to hand a browse its datagrams without a network
+atomos_printd::serving::connection	-	-	until: 2027-02-28	row: M0.567	an application's IPP requests on the print service's socket, read through the connection's loop of kept requests, its draining and its answers; `read_print_request` feeds one request's head and body to their readers raw alone
+atomos_wayland::clients::Clients::dispatch	-	drive_compositor, drive_xdg_shell, drive_session_lock, drive_selections, drive_data_control, drive_clipboard_history, drive_security_context, drive_presentation, drive_viewporter, drive_fractional_scale, drive_pointer_gestures, drive_xdg_activation, drive_pacing, drive_session_management, drive_toplevel_tag	until: 2027-01-31	row: M0.570	any application's requests to the compositor, read by wayland-backend's wire; archreview-r92 R92-4 (a bind of a null interface stopped the compositor serving every client, found raw in 15 seconds) is mended by atomos's own server, `atomos-wayland-server`, whose raw target `read_wire_message` and that input among its seeds come with it (block wlbackend), and the row names them then
+atomos_shell_model::desktop::Client::receive	inside	drive_shell_desktop	what the compositor tells a component of the desktop shell over atomos_desktop_shell_v1: the compositor alone speaks to it, and what an application sends reaches it only as the compositor's state
+atomos_migrate_simulator::run::simulate	inside	drive_migrations	the deterministic simulation of migrations, whose input is a seed and a tape of chances: no peer speaks to it
