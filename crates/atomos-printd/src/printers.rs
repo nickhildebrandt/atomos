@@ -160,9 +160,11 @@ impl Standing {
 /// found, at the addresses admitted -- by its UUID.
 #[must_use]
 pub fn advertised_as<'a>(entry: &Entry, advertised: &'a [Advertised]) -> Option<&'a Advertised> {
+    // As the browse writes an advertised UUID: in lower case.
+    let uuid = entry.uuid.to_string();
     advertised
         .iter()
-        .find(|printer| printer.uuid.as_deref() == Some(entry.uuid.as_str()))
+        .find(|printer| printer.uuid.as_deref() == Some(uuid.as_str()))
 }
 
 /// The client of the printer `advertised`, taking it by the key `entry`
@@ -225,6 +227,7 @@ mod tests {
     use atomos_http_agent::Unread;
     use atomos_ipp::client::Error;
     use atomos_ipp::dnssd::Advertised;
+    use atomos_uuid::Uuid;
 
     use super::{Discovery, Network, Standing, advertised_as, client, refused, standing};
     use crate::directory::Entry;
@@ -233,7 +236,7 @@ mod tests {
     fn entry() -> Entry {
         Entry {
             name: "office".to_owned(),
-            uuid: "4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81".to_owned(),
+            uuid: Uuid::read("4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81").expect("a UUID"),
             key: Fingerprint::from_str("SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU")
                 .expect("a key"),
             default: false,
