@@ -389,7 +389,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`usb-gates-opened`](#usb-gates-opened) | `atomos-hotplug` | Every USB device is admitted, as the USB service could not run |
 | [`usb-gates-kept`](#usb-gates-kept) | `atomos-hotplug` | No new USB device is admitted, as one may have ended the USB service |
 | [`usb-device-ended-the-service`](#usb-device-ended-the-service) | `atomos-hotplug` | A USB device ended the USB service, and is refused |
-| [`usb-service-words-refused`](#usb-service-words-refused) | `atomos-hotplug` | The USB service was started with words it does not take |
 | [`usb-announcements-unheard`](#usb-announcements-unheard) | `atomos-hotplug` | The kernel's announcements of its devices cannot be heard |
 | [`usb-kernel-release-unknown`](#usb-kernel-release-unknown) | `atomos-hotplug` | The running kernel's release is not known |
 | [`usb-module-tables-unformed`](#usb-module-tables-unformed) | `atomos-hotplug` | The kernel's tables of its modules are not read |
@@ -708,14 +707,12 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`realtime-starvation`](#realtime-starvation) | `atomos-realtime` | Realtime threads starved the machine, and were demoted |
 | [`realtime-not-demoted`](#realtime-not-demoted) | `atomos-realtime` | A thread granted realtime scheduling could not be demoted |
 | [`realtime-service-failed`](#realtime-service-failed) | `atomos-realtime` | The grant of realtime scheduling failed |
-| [`reflector-words-refused`](#reflector-words-refused) | `atomos-reflect` | The reflector was started with words it does not take |
 | [`reflector-not-started`](#reflector-not-started) | `atomos-reflect` | The reflector could not start |
 | [`reflector-card-absent`](#reflector-card-absent) | `atomos-reflect` | A network the reflector serves has no card |
 | [`reflection-in-force`](#reflection-in-force) | `atomos-reflect` | What the reflector passes from one network into another |
 | [`reflector-loop-failed`](#reflector-loop-failed) | `atomos-reflect` | The reflector's loop failed |
 | [`reflector-cards-changed`](#reflector-cards-changed) | `atomos-reflect` | A network's card changed, and the reflector starts again |
 | [`reflector-counts`](#reflector-counts) | `atomos-reflect` | What the reflector heard and sent |
-| [`search-started-wrongly`](#search-started-wrongly) | `atomos-search` | The search service was started wrongly |
 | [`search-not-serving`](#search-not-serving) | `atomos-search` | The search service ended for a failure |
 | [`search-serving`](#search-serving) | `atomos-search` | The search service serves the person's home |
 | [`search-kept-index-unread`](#search-kept-index-unread) | `atomos-search` | The search index kept at the last session was not read |
@@ -727,9 +724,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`search-directories-unmarked`](#search-directories-unmarked) | `atomos-search` | Directories of the home could not be marked |
 | [`search-index-kept`](#search-index-kept) | `atomos-search` | The search index was kept for the next session |
 | [`search-index-not-kept`](#search-index-not-kept) | `atomos-search` | The search index could not be kept |
-| [`search-feed-not-started`](#search-feed-not-started) | `atomos-search-feed` | The search feed was started with an argument and ended |
 | [`search-feed-connection-not-served`](#search-feed-connection-not-served) | `atomos-search-feed` | The search feed did not serve its connection |
-| [`secret-service-arguments-refused`](#secret-service-arguments-refused) | `atomos-secret-service` | The Secret Service was started with arguments it does not take |
 | [`secret-service-not-started`](#secret-service-not-started) | `atomos-secret-service` | The person's Secret Service could not start |
 | [`secret-service-serving`](#secret-service-serving) | `atomos-secret-service` | The person's Secret Service serves their secrets |
 | [`secret-service-ended`](#secret-service-ended) | `atomos-secret-service` | The person's Secret Service stopped serving |
@@ -1063,6 +1058,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`connection-closed-as-it-came`](#connection-closed-as-it-came) | every program | A connection was closed as it came |
 | [`holding-again`](#holding-again) | every program | Connections are held again |
 | [`connection-severed`](#connection-severed) | every program | Connections were severed for a failure |
+| [`command-line-refused`](#command-line-refused) | every program | A program refused its command line |
 | [`gstreamer-not-started`](#gstreamer-not-started) | every program on GStreamer | GStreamer could not start |
 | [`golden-written`](#golden-written) | every test | A golden file was written |
 | [`microphones-not-listed`](#microphones-not-listed) | the Camera and the Sound Recorder | The microphones could not be listed |
@@ -5413,7 +5409,7 @@ See whether /etc/atomos/backup/settings and the pool's list in /etc/atomos/backu
 
 ### What it says
 
-atomos-forecasts is started by systemd for its socket, atomos-forecasts.socket, with the cache directory systemd makes for it, reads the machine's accounts, whose persons it holds forecasts for, and takes no argument but --version. It ended at once, for the reason the entry says: it was given an argument, systemd handed it no socket or named no cache directory, or the accounts could not be read -- read as none, they would take every person's forecasts away. No forecast is answered until it starts.
+atomos-forecasts is started by systemd for its socket, atomos-forecasts.socket, with the cache directory systemd makes for it, reads the machine's accounts, whose persons it holds forecasts for; its command line takes no word of its own (a word it does not know is command-line-refused). It ended at once, for the reason the entry says: systemd handed it no socket or named no cache directory, or the accounts could not be read -- read as none, they would take every person's forecasts away. No forecast is answered until it starts.
 
 ### What to do
 
@@ -5671,18 +5667,6 @@ The service that decides which USB device gets a driver ended while it admitted 
 
 Unplug the device and do not use it on this machine; report it to atomos if it is one you trust.
 
-## usb-service-words-refused
-
-**The USB service was started with words it does not take.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=71b4f80c04ef41bda0bd1cfabeecac79`
-
-### What it says
-
-atomos-hotplug is run as `atomos-hotplug serve`, `atomos-hotplug serve --seat <seat>` or `atomos-hotplug open`, and was started otherwise. It ended at once with status 2, and decided nothing.
-
-### What to do
-
-Mend the unit or the command that started it; atomos's own units start it rightly.
-
 ## usb-announcements-unheard
 
 **The kernel's announcements of its devices cannot be heard.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0dd56acf2eca42f4bc33c6c9ffeee83d`
@@ -5929,7 +5913,7 @@ Unplug the device: it is not what it says it is, or it is faulty. If you trust i
 
 ### What it says
 
-atomos-ingress is started by its units alone, as load, unload, join, attach or detach with one attachment, clients or assess with one or more, and it was started otherwise: with no such word, an attachment that does not read, one network given twice, or a network given to clients that limits no DHCP. The entry says which. It did nothing and ended with status 2.
+atomos-ingress is started by its units alone, and reads its words by its command line's tree first: a word it does not know, an attachment that does not read or a network given to clients that limits no DHCP is refused there (command-line-refused). This entry says what the tree cannot see: one network or interface given twice, a card the networks given do not arrive on or that no card of theirs is named, which ends the run with status 1; or a run its tree never asks, with status 2. The entry says which. It did nothing.
 
 ### What to do
 
@@ -7253,7 +7237,7 @@ Read NetworkManager's entries. Where the provider refuses the password, set the 
 
 ### What it says
 
-atomos-location is started by systemd for its socket, reads the settings the build wrote, /etc/atomos/location, the key of a lookup service that needs one from the credential systemd hands it, and keeps the machine's offset in its state directory; it takes no argument but --version. It ended at once, for the reason the entry says: it was given an argument, systemd handed it no socket, the settings could not be read, the key was not handed or is no key, or the offset could not be kept. No application is told where the machine is until it starts.
+atomos-location is started by systemd for its socket, reads the settings the build wrote, /etc/atomos/location, the key of a lookup service that needs one from the credential systemd hands it, and keeps the machine's offset in its state directory; it takes no word of its own (a refused one is said as command-line-refused). It ended at once, for the reason the entry says: systemd handed it no socket, the settings could not be read, the key was not handed or is no key, or the offset could not be kept. No application is told where the machine is until it starts.
 
 ### What to do
 
@@ -9271,7 +9255,7 @@ Where the trash is on another file system, delete the file instead, or move it t
 
 ### What it says
 
-atomos-printd is started by systemd for its socket, atomos-printd.socket, which it is handed as its standard input, with the state directory systemd makes for it, and takes no argument but --version. It ended at once, for the reason the entry says: it was given an argument, systemd's socket was not there, systemd named no state directory, or the directory of its jobs' documents could not be made there. No print job is taken until it starts.
+atomos-printd is started by systemd for its socket, atomos-printd.socket, which it is handed as its standard input, with the state directory systemd makes for it, and takes no word of its own (a refused one is said as command-line-refused). It ended at once, for the reason the entry says: systemd's socket was not there, systemd named no state directory, or the directory of its jobs' documents could not be made there. No print job is taken until it starts.
 
 ### What to do
 
@@ -9505,18 +9489,6 @@ atomos-realtime could not serve RealtimeKit's name, and ended: the system bus fa
 
 Where another process owns org.freedesktop.RealtimeKit1, remove it: atomos's grant is the one that may. Otherwise see the system bus's own entries.
 
-## reflector-words-refused
-
-**The reflector was started with words it does not take.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8da914992e2748b4bf3ca8ae077a2934`
-
-### What it says
-
-atomos-reflect takes two arguments -- the protocol, `mdns` or `ssdp`, and the path of its table -- or `--version`, and was started otherwise, as the entry says. It ended at once with status 2, and reflects nothing.
-
-### What to do
-
-Mend the unit or the command that started it; atomos's own units, atomos-reflect@mdns.service and atomos-reflect@ssdp.service, start it rightly.
-
 ## reflector-not-started
 
 **The reflector could not start.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b67c1ef96d0e4897aaee4203edc41a03`
@@ -9588,18 +9560,6 @@ Once a minute where anything was counted, and as it ends, the reflector says wha
 ### What to do
 
 Nothing. Many over a budget mean a client floods its network; many not sent, a card that refuses to send; many not read, a socket that holds errors on reading.
-
-## search-started-wrongly
-
-**The search service was started wrongly.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e439cb2c42f7498fb76b7238fe40abd5`
-
-### What it says
-
-atomos-search is started by the person's service manager alone, as `atomos-search serve`, and it was started otherwise. It did nothing and ended with status 2.
-
-### What to do
-
-Where the session's unit started it so, the image's unit and the program disagree, a fault of the version: report it. Where a person started it by hand, nothing.
 
 ## search-not-serving
 
@@ -9733,18 +9693,6 @@ The search service could not write its index of the home's names to the place th
 
 Read the cause: a home that is full or read only is the person's to mend. Otherwise report it with the entry.
 
-## search-feed-not-started
-
-**The search feed was started with an argument and ended.** · Said by `atomos-search-feed` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6de4394318b64102b76b68defb538a48`
-
-### What it says
-
-atomos-search-feed is started by its socket unit, one instance for each connection, which it is handed as its standard input, and takes no argument but --version. It was given another, and ended at once with status 2; the entry says how it is run.
-
-### What to do
-
-Nothing, where a person started it by hand: it is started by its socket. Where its unit gives it an argument, the unit is a fault of the version: report it.
-
 ## search-feed-connection-not-served
 
 **The search feed did not serve its connection.** · Said by `atomos-search-feed` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f4afdf0c66ff4f84b140721e738b8ef5`
@@ -9756,18 +9704,6 @@ An instance of the search feed serves the one connection on its standard input: 
 ### What to do
 
 Nothing, where the entry names a peer or a home the feed refuses by design. Where the kernel refused a step, or the mount table could not be read, read the cause; it is a fault of the version or of the machine.
-
-## secret-service-arguments-refused
-
-**The Secret Service was started with arguments it does not take.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fadc5fb25c7d4215971c91c03de7c643`
-
-### What it says
-
-The person's Secret Service takes no argument but `--version`, and was given others: it did not start, and no program of the person's session can keep or read a secret. The entry names the arguments.
-
-### What to do
-
-Start it as its unit does, without arguments; where its unit was changed, give it back the one the image ships.
 
 ## secret-service-not-started
 
@@ -13768,6 +13704,18 @@ A thread of the program's server ended connections because a step of theirs fail
 ### What to do
 
 A few are the network's and need nothing. Many of one cause point at it: handshakes that fail for clients that offer no protocol or cipher the server allows, reads and sends that fail for a network that drops connections, connections that wait for memory for a server whose buffers are too few for its load. The server's counts by cause say which.
+
+## command-line-refused
+
+**A program refused its command line.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9e8dede69af5416398adaf8afc1f7abc`
+
+### What it says
+
+A program of atomos reads its words by the tree its command line is declared as, before it does anything else. The words it was started with are not of that tree -- a word it does not know, an operand missing or one too many, a value that does not read -- and it ended with its usage status, 2, having done nothing. The entry says the refusal in GNU's words, and the pointer to --help after it. A program its unit starts is started with words of its own tree; a refusal there is a unit written by hand, or a fault of the version.
+
+### What to do
+
+Where a person started the program by hand, read its --help and start it as it says. Where its unit started it, compare the unit's start line with the program's --help: a unit of the image is a fault of the version, which an update or a rollback replaces; a unit changed by hand is a departure, to be taken back.
 
 ## gstreamer-not-started
 

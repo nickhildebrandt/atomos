@@ -305,10 +305,9 @@ impl Told {
         }
     }
 
-    /// The operator's test that runs `read-cost` once the machine has
-    /// settled, its report on the console, as YAML to append to the
-    /// machine's file.
-    fn test(&self) -> String {
+    /// The command of the operator's test: `read-cost` of the system
+    /// under `/usr`, its report on the console, the programs told started.
+    fn command(&self) -> Vec<String> {
         let mut command = vec![
             atomos_config::expectations::reading::TESTD.to_owned(),
             "read-cost".to_owned(),
@@ -318,9 +317,17 @@ impl Told {
             "/dev/console".to_owned(),
         ];
         command.extend(self.programs.split_whitespace().map(str::to_owned));
+        command
+    }
+
+    /// The operator's test that runs `read-cost` once the machine has
+    /// settled, its report on the console, as YAML to append to the
+    /// machine's file.
+    fn test(&self) -> String {
         // Each word a YAML double-quoted scalar, its backslashes and quotes
         // escaped.
-        let quoted: Vec<String> = command
+        let quoted: Vec<String> = self
+            .command()
             .iter()
             .map(|word| format!("\"{}\"", word.replace('\\', "\\\\").replace('"', "\\\"")))
             .collect();
@@ -541,4 +548,36 @@ fn the_system_read_from_its_slot_costs_what_its_packing_makes_it() {
     for round in 1..=told.boots {
         boot_once(&told, &build, &disk, round);
     }
+}
+
+/// Verifies: REQ-ARG-17. Technique: partition -- no program told, and two
+/// with their arguments after a comma, one an option's word. Oracle:
+/// specification (the words the measurement writes; atomos-testd's own
+/// tests read the golden by its tree).
+#[test]
+fn the_measurement_starts_the_daemon_as_held_for_its_tree() {
+    let mut starts = Vec::new();
+    for programs in ["", "/usr/bin/true /usr/bin/env,--help"] {
+        let told = Told {
+            reference: Reference::Gateway,
+            into: PathBuf::from("/into"),
+            seed: PathBuf::from("/seed"),
+            programs: programs.to_owned(),
+            builds: 1,
+            boots: 1,
+            reads: 2048,
+        };
+        let mut operands = vec![
+            "read-cost".to_owned(),
+            "/usr".to_owned(),
+            "2048".to_owned(),
+            SEED.to_string(),
+            "/dev/console".to_owned(),
+        ];
+        operands.extend(programs.split_whitespace().map(str::to_owned));
+        let own = crate::acceptance::testd_held::testd_words(&told.command());
+        assert_eq!(own, operands, "{programs}");
+        starts.push(own);
+    }
+    crate::acceptance::testd_held::held_by_testd("read-cost", &starts);
 }
