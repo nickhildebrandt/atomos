@@ -16,7 +16,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use atomos_engine::programs::toolchain::{self, RUST, Refused};
+use atomos_engine::rust::{self, RUST, Refused};
 
 /// Why a release was not verified.
 #[derive(Debug, thiserror::Error)]
@@ -56,7 +56,7 @@ pub(crate) fn verify(manifest: &Path, signature: &Path, now: SystemTime) -> Resu
         })
     };
     let release =
-        toolchain::verified(&RUST, &read(manifest)?, &read(signature)?, now).map_err(|why| {
+        rust::verified(&RUST, &read(manifest)?, &read(signature)?, now).map_err(|why| {
             Error::Refused {
                 path: manifest.to_owned(),
                 why,
@@ -134,7 +134,7 @@ mod tests {
         // Signed by another key: a well-formed signature by a key the
         // keyring does not hold -- the engine's test toolchain project's own
         // Ed25519 key, a copy of its signature of its manifest of 1.100.1
-        // (atomos-engine's tests/fixtures/programs/make-fixtures.sh).
+        // (atomos-engine's tests/fixtures/rust/make-fixtures.sh).
         let another = fixture("signed-by-another-key.asc");
         // Its verdict falls at the key, before any byte is compared: the one
         // signature names a key that is not the one atomos pins.
