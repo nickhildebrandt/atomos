@@ -196,9 +196,8 @@ pub fn relay_group(gid: u32, journal: &mut dyn Write) -> Option<u32> {
         journal,
         Priority::Error,
         format_args!(
-            "the service runs in root's group, not in the relay's, {}, so no relay can tell \
-             logind's state and nobody counts as present",
-            ACCOUNT
+            "the service runs in root's group, not in the relay's, {ACCOUNT}, so no relay can \
+             tell logind's state and nobody counts as present"
         ),
     );
     None
