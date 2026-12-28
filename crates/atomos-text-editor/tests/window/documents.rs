@@ -119,7 +119,9 @@ fn opened_twice() {
     window.destroy();
 }
 
-/// A Latin-1 file with Windows line ends is saved as it was read.
+/// A Latin-1 file with Windows line ends is saved as it was read: read in
+/// the legacy set of the person's language, Windows-1252 under `C.UTF-8`,
+/// which holds every Latin-1 letter at the same byte.
 fn round_trip() {
     let scratch = scratch();
     let window = window();
@@ -127,8 +129,8 @@ fn round_trip() {
     let document = page.document();
     assert_eq!(
         document.charset(),
-        "ISO-8859-15",
-        "the first of GtkSourceView's candidates that reads it"
+        "WINDOWS-1252",
+        "the legacy set of the person's language"
     );
     assert_eq!(document.newline_type(), sourceview5::NewlineType::CrLf);
     let start = document.start_iter();
@@ -625,7 +627,10 @@ fn load_outcome(document: &Document) -> Result<(), glib::Error> {
     let given = outcome.clone();
     let reading = document.clone();
     glib::spawn_future_local(async move {
-        let read = reading.load(None).await.map(|_| ());
+        let read = reading
+            .load(super::pages::consented(&reading), None)
+            .await
+            .map(|_| ());
         given.replace(Some(read));
     });
     until("the document read", || outcome.borrow().is_some());

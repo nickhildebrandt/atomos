@@ -86,8 +86,8 @@ pictures:
     caption: "The search field counts the matches, and the arrows beside it go to the previous and the next."
   - id: text-editor-properties
     source: crates/atomos-text-editor/tests/golden/properties/window.png
-    alt: "Text Editor with the properties panel beside a two-line draft: Location Draft, Plain Text, Unicode (UTF-8), Unix/Linux (LF) and the indentation."
-    caption: "The panel sets Document Type, Encoding, Line Feed and indentation for this document alone."
+    alt: "Text Editor with the properties panel beside a draft: Location Draft, Plain Text, Reopen With Encoding greyed out, Unix/Linux (LF) and the indentation."
+    caption: "The panel sets Document Type, Line Feed and indentation for this document alone; Reopen With Encoding reads a file again, so a draft has nothing to reopen."
   - id: text-editor-folder
     source: crates/atomos-text-editor/tests/golden/half-screen/window.png
     alt: "Text Editor at half a screen's width: the folder project as a tree at the left, with src and notes.txt, the empty draft, and the properties at the right."

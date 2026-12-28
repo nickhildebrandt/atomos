@@ -2687,6 +2687,7 @@ at the rates that measurement assumes.
 | crates/atomos-text-editor-model/src/arguments.rs | major | M22.3 | the command line's files |
 | crates/atomos-text-editor-model/src/defaults.rs | major | M22.3 | a language's default settings |
 | crates/atomos-text-editor-model/src/editorconfig/ | major | M22.3 | EditorConfig files read, bounded, from the person's directories |
+| crates/atomos-text-editor-model/src/encoding/ | major | M22.706 | the encoding a file is read in, what is not text, and what a save cannot hold |
 | crates/atomos-text-editor-model/src/lib.rs | major | M22.3 | declares the modules |
 | crates/atomos-text-editor-model/src/modeline.rs | major | M22.3 | a document's modelines read, bounded |
 | crates/atomos-text-editor-model/src/path.rs | major | M22.3 | a path written short |
@@ -2701,6 +2702,7 @@ at the rates that measurement assumes.
 | crates/atomos-text-editor-model/src/title.rs | major | M22.3 | an unsaved document's title |
 | crates/atomos-text-editor/ | major | M22.3 | the Text Editor; its saves and drafts are critical and named below |
 | crates/atomos-text-editor/src/application/ | major | M22.3 | the application, its command line and windows |
+| crates/atomos-text-editor/src/consent.rs | critical | M22.706 | the one way a document's unsaved text is set aside: a fault discards a person's text unasked |
 | crates/atomos-text-editor/src/document/ | critical | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md), amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md); [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | reads and saves the person's file and writes its draft readable by its owner alone, so an error silently loses or corrupts text |
 | crates/atomos-text-editor/src/encoding_dialog/ | major | M22.3 | chooses the character set a document is read in |
 | crates/atomos-text-editor/src/file_actions.rs | major | M22.312 | the actions apps offer on the file shown, in the main menu |
