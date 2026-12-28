@@ -70,6 +70,9 @@ pub struct Id(c_int);
 impl Id {
     /// An RSA key.
     pub const RSA: Id = Id(ffi::EVP_PKEY_RSA);
+    /// An RSA key restricted to RSASSA-PSS (RFC 4055, `id-RSASSA-PSS`),
+    /// named where a key someone else signed with is read.
+    pub const RSA_PSS: Id = Id(ffi::EVP_PKEY_RSA_PSS);
     /// A MAC key of HMAC.
     pub const HMAC: Id = Id(ffi::EVP_PKEY_HMAC);
     /// An elliptic curve key over a Weierstrass curve (ECDSA, ECDH).

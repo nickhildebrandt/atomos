@@ -1,0 +1,26 @@
+[package]
+name = "atomos-calendar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one day count of the proleptic Gregorian calendar: a date and the days since 1970-01-01, both ways, over every year an archive's file time, a trusted list's instant, the engine's moment or a test's oracle names"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The round trip over every day and every date of the years the callers
+# count (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -1514,6 +1514,12 @@ questions, records and a transaction signature's framing -- one leaf,
 client, the threat feeds, DHCP's option 119, the test world and the test
 daemon each kept, so that every message the machine reads is held to RFC
 1035's and RFC 9267's bounds by one reader;
+and [decision 0321](docs/decisions/0321-the-eu-trusted-list-as-trust-anchors.md),
+which made the trust anchors of signatures -- the EU's trusted lists,
+verified at build by their XAdES signatures on `atomos-xml`'s exclusive
+canonicalisation and `atomos-cryptography`'s certificates, and the
+organisation's own authorities -- one leaf, `atomos-trusted-list`, whose
+typed file an image ships and the validator reads with no XML;
 and [decision 0284](docs/decisions/0284-mdns-and-ssdp-reflected-one-way.md),
 which made the reflection of multicast DNS and SSDP between a router's
 networks a program of its own, `atomos-reflect` -- never in the node agent,
@@ -1778,6 +1784,8 @@ can test.
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates |
 | `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names |
+| `atomos-trusted-list` | The trust anchors of signatures (decision 0321): the EU's trusted lists of ETSI TS 119 612 read at build and believed once their XAdES signatures verify against the signers the Official Journal and the list of the lists name and while they are current, shipped with their qualifications and the territories missing as a typed file with the organisation's own authorities, read back with no XML, and an issuer judged by the status its service had at an instant |
+| `atomos-calendar` | The one day count of the proleptic Gregorian calendar: a date and the days since 1970-01-01, both ways, over every year an archive's file time, a trusted list's instant, the engine's moment or a test's oracle names |
 | `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped |
@@ -1870,7 +1878,7 @@ can test.
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
-| `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
+| `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs, TLS and the certificates someone else issued, with the signatures verified by their keys (decision 0321), every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
 | `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
@@ -1975,7 +1983,7 @@ can test.
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
-| `atomos-xml` | The one XML reader of atomos, its tokeniser adopted from quick-xml: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, held to every well-formedness rule of XML 1.0 and Namespaces in XML 1.0, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
+| `atomos-xml` | The one XML reader of atomos, its tokeniser adopted from quick-xml: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, held to every well-formedness rule of XML 1.0 and Namespaces in XML 1.0, with no document type and no entity of its own, every element and every refusal at its line and column; the document as written, and its Exclusive XML Canonicalization 1.0 (decision 0321); and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
 | `atomos-desktop-entry` | The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
@@ -2982,6 +2990,25 @@ inherited from the workspace, each by the crate it is:
   `atomos-modules` reads where the socket is (`SOCKET`) -- a constant, no
   process -- so that the resolver's configuration names the socket the
   client tells it over.
+- `atomos-trusted-list` depends on `atomos-xml`, the one XML reader a list
+  is read and canonicalised by, on `atomos-cryptography`, whose
+  certificates, digests and base64 a signature is verified with, and on
+  `atomos-calendar`, which its instants are counted by; on nothing else of
+  this project. It reads no file, socket or clock: the build hands
+  it the lists' bytes and lays down the file it writes, and the validator
+  hands it the file and the instant to judge at (decision 0321).
+- `atomos-calendar` depends on nothing at all: the one day count of the
+  proleptic Gregorian calendar, a date and the days since 1970-01-01 both
+  ways (the coordinator's ruling of 2026-12-28 on a newly doubled technique,
+  D-20261226-2249). A RAR entry's file time (`atomos-archive-read`), a
+  trusted list's instant (`atomos-trusted-list`), a moment the engine
+  writes and reads (`atomos-engine`) and the oracle of a locale's first
+  weekday (`atomos-textdomain`'s tests) are counted by it, so that no
+  second copy of the arithmetic is written. `jiff` stays the calendar of
+  times in a zone ([decision 0107](docs/decisions/0107-the-clocks-count-time-with-jiff.md));
+  its years end with 9999, and a FILETIME and a `SystemTime` reach past
+  it. The two other day counts, the HTTP agent's dates and the vault's
+  days, move onto it by roadmap M3.336.
 - `atomos-resample` depends on nothing of this project. It resizes a
   raster and does no input or output (decisions 0247, 0254), so that the
   decode helper and the rasteriser resize by one filter and neither links
@@ -3501,8 +3528,9 @@ inherited from the workspace, each by the crate it is:
   manual's build (`atomos-manual-build`) and the Archive Manager's reader
   (`atomos-archive-reader`), for a member's kind and an entry's method.
 - `atomos-archive-read` depends on `atomos-archive`, for what both share,
-  on `atomos-archive-decoder`, which inflates a ZIP entry's deflate, and on
-  `atomos-crc`, which checks every ZIP and RAR entry. It is tar and ZIP
+  on `atomos-archive-decoder`, which inflates a ZIP entry's deflate, on
+  `atomos-crc`, which checks every ZIP and RAR entry, and on
+  `atomos-calendar`, which counts a RAR entry's file time. It is tar and ZIP
   read (decision 0135 as amended 2026-12-24), RAR, read alone and
   adopted from rar-reader ([decision
   0339](docs/decisions/0339-the-rar-reader-adopted-from-rar-reader.md)),
@@ -5027,7 +5055,7 @@ it.
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
     cryptography, db, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
+    oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, trusted-list, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
     network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text, uri. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
@@ -5035,8 +5063,8 @@ it.
     `usage` beside its store at the root, reactor's `counts`, `sockets`
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines beside its messages
-    at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, ecosystem's `npm` beside its pins at the root, directories' `user` beside the
-    base directories at the root -- and escl-simulator, font, revision, tui and version are one file each.
+    at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, xml's `document` and `canonical` beside its reader at the root, ecosystem's `npm` beside its pins at the root, directories' `user` beside the
+    base directories at the root -- and calendar, escl-simulator, font, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,

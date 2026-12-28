@@ -266,37 +266,25 @@ mod tests {
         }
     }
 
-    /// The days from 1970-01-01 to the civil date `year`-`month`-`day`, by
-    /// Howard Hinnant's `days_from_civil` ("chrono-Compatible Low-Level
-    /// Date Algorithms"): the oracle the weekday is counted against, apart
-    /// from jiff's own arithmetic.
-    fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-        let year = if month <= 2 { year - 1 } else { year };
-        let era = year.div_euclid(400);
-        let year_of_era = year - era * 400;
-        let day_of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-        let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-        era * 146_097 + day_of_era - 719_468
-    }
-
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Every origin a locale may write and every first day: the week
         /// starts on the origin's weekday moved on by the first day less
-        /// one, counted apart from jiff -- 1970-01-01 was a Thursday.
+        /// one, counted apart from jiff by the one day count of the
+        /// calendar -- 1970-01-01 was a Thursday.
         #[test]
         fn the_first_weekday_is_the_origin_s_weekday_moved_on(
-            year in 1_i64..=9_999,
-            month in 1_i64..=12,
-            day in 1_i64..=28,
+            year in 1_u16..=9_999,
+            month in 1_u8..=12,
+            day in 1_u8..=28,
             first in 1_u8..=7,
         ) {
-            let origin = u32::try_from(year * 10_000 + month * 100 + day)
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let origin = u32::from(year) * 10_000 + u32::from(month) * 100 + u32::from(day);
             let read = first_weekday(origin, first)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             // Sunday 0: 1970-01-01 is 4.
-            let expected = (days_from_civil(year, month, day) + 4 + i64::from(first) - 1).rem_euclid(7);
+            let days = atomos_calendar::days_from_civil(i32::from(year), month, day);
+            let expected = (days + 4 + i64::from(first) - 1).rem_euclid(7);
             proptest::prop_assert_eq!(i64::from(read.to_sunday_zero_offset()), expected);
         }
 

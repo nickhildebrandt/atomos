@@ -93,7 +93,8 @@ follows.
 - `rar::bits` -- `src/bits.rs`.
 - `rar::signature` -- `src/sfx.rs` (the search bound a constant).
 - `rar::time` -- `src/time.rs` (`DateTime` as `Time`; its `Display`
-  dropped).
+  dropped; its day count, the date of a day and the days of a date, is
+  `atomos-calendar`'s since 2026-12-28, roadmap M3.336).
 - `rar::volume` -- `src/volume.rs` (`volume_path` as `volume_name`, a file
   name's bytes in and out: no path is made here).
 - `rar::rar4` -- `src/rar4/mod.rs`, `rar::rar4::header` -- `src/rar4/header.rs`,
