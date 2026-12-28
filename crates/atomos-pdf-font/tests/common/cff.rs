@@ -12,9 +12,11 @@
 //! codes -- or by CIDs, its charset giving each glyph its CID, one font
 //! dictionary in its `FDArray`.
 //!
-//! Beside them, Type 1 programs ([`type1_program`]) of the same glyphs,
-//! laid out as the Adobe Type 1 Font Format (version 1.1) lays out a font
-//! in its PFA form.
+//! Beside them, Type 1 programs ([`Type1`]) of the same glyphs, laid out
+//! as the Adobe Type 1 Font Format (version 1.1) lays out a font: as a
+//! document embeds one, as PFA's hexadecimal digits or as PFB's segments,
+//! with subroutines and hint replacement, encrypted charstrings and a glyph
+//! composed by `seac` where a test asks for them.
 
 use std::fmt::Write as _;
 
@@ -302,83 +304,344 @@ fn seac(base: u8, accent: u8) -> Vec<u8> {
 
 /// A Type 1 program of `name` in the form a document embeds it (ISO
 /// 32000-2 section 9.9) whose glyphs from 1 on are named `names`, an
-/// encoding of its own giving them `codes`: the clear text of its font
-/// dictionary, then its private dictionary encrypted by `eexec` as binary
-/// (section 7.2; the cipher's first byte, 0xE9, is no hexadecimal digit),
-/// each charstring unencrypted (`/lenIV -1`, section 5.1).
+/// encoding of its own giving them `codes`: [`Type1`] in its first form.
 pub(crate) fn type1_program(name: &str, names: &[&str], codes: &[u8]) -> Vec<u8> {
-    let mut encoding = String::new();
-    for (code, glyph) in codes.iter().zip(names) {
-        writeln!(encoding, "dup {code} /{glyph} put").unwrap();
+    Type1::new(name, names, codes).bytes()
+}
+
+/// The form a [`Type1`] program is laid out in (Adobe Type 1 Font Format,
+/// version 1.1, chapter 7; Adobe Technical Note #5040, section 3.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Type1Form {
+    /// As a document embeds it (ISO 32000-2 section 9.9): the clear text,
+    /// the cipher as binary -- its first byte, 0xE9, no hexadecimal digit
+    /// -- and the trailer.
+    Embedded,
+    /// PFA, a printer's form: the cipher written as hexadecimal digits, 64
+    /// to a line, then the trailer.
+    Hexadecimal,
+    /// PFB: the clear text, the binary cipher and the trailer, each a
+    /// segment behind its marker 0x80, its type -- 1 text, 2 binary -- and
+    /// its length in four bytes, least significant first; then 0x80 0x03.
+    Segmented,
+}
+
+/// A Type 1 program the tests write, laid out as the Adobe Type 1 Font
+/// Format (version 1.1) lays out a font (chapter 2): the clear text of its
+/// font dictionary, then its private dictionary and charstrings encrypted
+/// by `eexec` (section 7.2), the dictionary closed and defined as a font
+/// and the file closed inside the cipher, and the trailer of 512 zeros and
+/// `cleartomark`. Its glyphs from 1 on are named `names`, an encoding of
+/// its own giving them `codes`; each charstring is in clear (`/lenIV -1`,
+/// chapter 5) but where the program is [`Type1::encrypted`].
+#[derive(Debug, Clone)]
+pub(crate) struct Type1 {
+    name: String,
+    names: Vec<String>,
+    codes: Vec<u8>,
+    form: Type1Form,
+    subroutines: bool,
+    encrypted: bool,
+    accented: Option<Accented>,
+}
+
+/// A glyph [`Type1::accented`] composes of two others by `seac`.
+#[derive(Debug, Clone)]
+struct Accented {
+    /// The composed glyph's name.
+    name: String,
+    /// The base's code in the standard encoding.
+    base: u8,
+    /// The accent's code in the standard encoding.
+    accent: u8,
+    /// The accent's displacement from the base's origin, along and up.
+    displacement: (i32, i32),
+}
+
+/// The first subroutine of a [`Type1::subroutines`] program that is its
+/// own: 0 to 3 are the four every program with hint replacement carries
+/// (section 8.4), 4 its one hint subroutine.
+const FIRST_GLYPH_SUBROUTINE: u32 = 5;
+
+/// The hint subroutine a [`Type1::subroutines`] program's glyphs replace
+/// their hints with (section 8.1).
+const HINT_SUBROUTINE: i32 = 4;
+
+impl Type1 {
+    /// The program of `name`, glyphs 1 on named `names` and given `codes`,
+    /// in the embedded form, each glyph its own rectangle.
+    pub(crate) fn new(name: &str, names: &[&str], codes: &[u8]) -> Self {
+        Self {
+            name: name.to_owned(),
+            names: names.iter().map(|&glyph| glyph.to_owned()).collect(),
+            codes: codes.to_vec(),
+            form: Type1Form::Embedded,
+            subroutines: false,
+            encrypted: false,
+            accented: None,
+        }
     }
-    let clear = format!(
-        "%!FontType1-1.0: {name} 001.000\n\
-         11 dict begin\n\
-         /FontName /{name} def\n\
-         /FontType 1 def\n\
-         /PaintType 0 def\n\
-         /FontMatrix [0.001 0 0 0.001 0 0] readonly def\n\
-         /FontBBox {{0 0 1000 1000}} readonly def\n\
-         /Encoding 256 array\n\
-         0 1 255 {{1 index exch /.notdef put}} for\n\
-         {encoding}readonly def\n\
-         currentfile eexec\n"
-    );
-    let mut private = b"dup /Private 8 dict dup begin\n\
-        /RD{string currentfile exch readstring pop}executeonly def\n\
-        /ND{noaccess def}executeonly def\n\
-        /NP{noaccess put}executeonly def\n\
-        /lenIV -1 def\n\
-        /MinFeature {16 16} def\n\
-        /password 5839 def\n"
-        .to_vec();
-    let glyphs = names.len() + 1;
-    private.extend_from_slice(format!("2 index /CharStrings {glyphs} dict dup begin\n").as_bytes());
-    for (glyph, glyph_name) in
-        (0_u32..).zip(std::iter::once(".notdef").chain(names.iter().copied()))
-    {
-        let charstring = type1_charstring(glyph);
-        private.extend_from_slice(format!("/{glyph_name} {} RD ", charstring.len()).as_bytes());
-        private.extend_from_slice(&charstring);
-        private.extend_from_slice(b" ND\n");
+
+    /// Laid out in `form`.
+    pub(crate) fn form(mut self, form: Type1Form) -> Self {
+        self.form = form;
+        self
     }
-    private.extend_from_slice(b"end\nend\nreadonly put\nnoaccess put\n");
-    // Four bytes of the cipher's start, which a reader skips (section 7.2).
-    let plain = [b"0000".as_slice(), &private].concat();
-    let mut program = clear.into_bytes();
-    program.extend_from_slice(&eexec_encrypted(&plain));
-    program.extend_from_slice(b"\ncleartomark\n");
-    program
+
+    /// With subroutines (chapter 8): the private dictionary's `/Subrs`, the
+    /// first four those of section 8.4 and `/OtherSubrs` beside them; each
+    /// glyph's hints replaced through the fourth of `OtherSubrs` and a hint
+    /// subroutine (section 8.1), and its rectangle closed by a subroutine
+    /// of its own, `callsubr` and `return` (section 6.4).
+    pub(crate) fn subroutines(mut self) -> Self {
+        self.subroutines = true;
+        self
+    }
+
+    /// Each charstring and subroutine encrypted as section 7.3 encrypts
+    /// one: the key 4330, four bytes before it, `/lenIV` its default of 4.
+    pub(crate) fn encrypted(mut self) -> Self {
+        self.encrypted = true;
+        self
+    }
+
+    /// The glyph `name` drawn by `seac` (section 6.4, Appendix 3) as the
+    /// glyphs the standard encoding names at `base` and `accent`, the
+    /// accent displaced by `displacement` from the base's origin; each of
+    /// the two must be a glyph of the program under its standard name.
+    pub(crate) fn accented(
+        mut self,
+        name: &str,
+        base: u8,
+        accent: u8,
+        displacement: (i32, i32),
+    ) -> Self {
+        self.accented = Some(Accented {
+            name: name.to_owned(),
+            base,
+            accent,
+            displacement,
+        });
+        self
+    }
+
+    /// The program's bytes.
+    pub(crate) fn bytes(&self) -> Vec<u8> {
+        let mut encoding = String::new();
+        for (code, glyph) in self.codes.iter().zip(&self.names) {
+            writeln!(encoding, "dup {code} /{glyph} put").unwrap();
+        }
+        let name = &self.name;
+        let clear = format!(
+            "%!FontType1-1.0: {name} 001.000\n\
+             11 dict begin\n\
+             /FontName /{name} def\n\
+             /FontType 1 def\n\
+             /PaintType 0 def\n\
+             /FontMatrix [0.001 0 0 0.001 0 0] readonly def\n\
+             /FontBBox {{0 0 1000 1000}} readonly def\n\
+             /Encoding 256 array\n\
+             0 1 255 {{1 index exch /.notdef put}} for\n\
+             {encoding}readonly def\n\
+             currentdict end\n\
+             currentfile eexec\n"
+        );
+        // Four bytes of the cipher's start, which a reader skips (section 7.2).
+        let plain = [b"0000".as_slice(), &self.private()].concat();
+        let cipher = encrypted(&plain, EEXEC);
+        let trailer = format!(
+            "\n{}cleartomark\n",
+            format!("{}\n", "0".repeat(64)).repeat(8)
+        );
+        match self.form {
+            Type1Form::Embedded => [clear.as_bytes(), &cipher, trailer.as_bytes()].concat(),
+            Type1Form::Hexadecimal => {
+                let mut program = clear.into_bytes();
+                for line in cipher.chunks(32) {
+                    program.extend_from_slice(hex::encode(line).as_bytes());
+                    program.push(b'\n');
+                }
+                program.extend_from_slice(&trailer.as_bytes()[1..]);
+                program
+            }
+            Type1Form::Segmented => {
+                let mut program = Vec::new();
+                for (kind, segment) in
+                    [(1, clear.as_bytes()), (2, &cipher), (1, trailer.as_bytes())]
+                {
+                    program.extend_from_slice(&[0x80, kind]);
+                    program.extend_from_slice(&u32::try_from(segment.len()).unwrap().to_le_bytes());
+                    program.extend_from_slice(segment);
+                }
+                program.extend_from_slice(&[0x80, 3]);
+                program
+            }
+        }
+    }
+
+    /// `charstring` as the private dictionary holds it: encrypted behind
+    /// four bytes where the program is [`Type1::encrypted`].
+    fn held(&self, charstring: &[u8]) -> Vec<u8> {
+        if self.encrypted {
+            encrypted(&[b"0000".as_slice(), charstring].concat(), CHARSTRING)
+        } else {
+            charstring.to_vec()
+        }
+    }
+
+    /// The private dictionary in clear: its procedures and entries, the
+    /// subroutines where the program has them, the charstrings, and what
+    /// closes the font and the cipher.
+    fn private(&self) -> Vec<u8> {
+        let mut private = b"dup /Private 8 dict dup begin\n\
+            /RD{string currentfile exch readstring pop}executeonly def\n\
+            /ND{noaccess def}executeonly def\n\
+            /NP{noaccess put}executeonly def\n"
+            .to_vec();
+        if !self.encrypted {
+            private.extend_from_slice(b"/lenIV -1 def\n");
+        }
+        private.extend_from_slice(b"/MinFeature {16 16} def\n/password 5839 def\n");
+        let glyphs = self.names.len() + 1;
+        if self.subroutines {
+            private.extend_from_slice(b"/OtherSubrs [{} {} {} {pop 3}] ND\n");
+            let mut subroutines = vec![
+                type1_operations(&[(&[3, 0], &[12, 16]), (&[], &[12, 17, 12, 17, 12, 33, 11])]),
+                type1_operations(&[(&[0, 1], &[12, 16, 11])]),
+                type1_operations(&[(&[0, 2], &[12, 16, 11])]),
+                vec![11],
+                type1_operations(&[(&[0, 700], &[1, 11])]),
+            ];
+            subroutines.extend((0_u32..).take(glyphs).map(type1_closing));
+            private.extend_from_slice(format!("/Subrs {} array\n", subroutines.len()).as_bytes());
+            for (number, subroutine) in subroutines.iter().enumerate() {
+                let held = self.held(subroutine);
+                private.extend_from_slice(format!("dup {number} {} RD ", held.len()).as_bytes());
+                private.extend_from_slice(&held);
+                private.extend_from_slice(b" NP\n");
+            }
+            private.extend_from_slice(b"ND\n");
+        }
+        private.extend_from_slice(
+            format!("2 index /CharStrings {glyphs} dict dup begin\n").as_bytes(),
+        );
+        for (glyph, glyph_name) in
+            (0_u32..).zip(std::iter::once(".notdef").chain(self.names.iter().map(String::as_str)))
+        {
+            let charstring = match &self.accented {
+                Some(accented) if accented.name == glyph_name => type1_seac(accented),
+                _ => type1_charstring(glyph, self.subroutines),
+            };
+            let held = self.held(&charstring);
+            private.extend_from_slice(format!("/{glyph_name} {} RD ", held.len()).as_bytes());
+            private.extend_from_slice(&held);
+            private.extend_from_slice(b" ND\n");
+        }
+        private.extend_from_slice(
+            b"end\nend\nreadonly put\nnoaccess put\n\
+              dup /FontName get exch definefont pop\n\
+              mark currentfile closefile\n",
+        );
+        private
+    }
+}
+
+/// `operations`, each its operands and its operator, as a Type 1
+/// charstring's bytes (section 6.2).
+fn type1_operations(operations: &[(&[i32], &[u8])]) -> Vec<u8> {
+    let mut charstring = Vec::new();
+    for (operands, operator) in operations {
+        for &operand in *operands {
+            charstring.extend_from_slice(&type1_number(operand));
+        }
+        charstring.extend_from_slice(operator);
+    }
+    charstring
+}
+
+/// An integer operand of a Type 1 charstring (section 6.2): one byte, two,
+/// or 255 and four bytes, most significant first.
+fn type1_number(value: i32) -> Vec<u8> {
+    if (-1131..=1131).contains(&value) {
+        number(value)
+    } else {
+        [[255].as_slice(), &value.to_be_bytes()].concat()
+    }
 }
 
 /// The Type 1 charstring (section 6) of glyph `glyph`: its side bearing 0
 /// and width, a move to the rectangle's lower left corner, three lines
-/// round it, closed, `endchar`.
-fn type1_charstring(glyph: u32) -> Vec<u8> {
-    let (left, right, top) = rectangle_edges(glyph);
-    let (left, top) = (i32::from(left), i32::from(top));
-    let width = i32::from(right) - left;
-    let mut charstring = Vec::new();
-    for (operands, operator) in [
-        ([0, ADVANCE], 13),
-        ([left, 0], 21),
-        ([width, 0], 5),
-        ([0, top], 5),
-        ([-width, 0], 5),
-    ] {
-        for operand in operands {
-            charstring.extend_from_slice(&number(operand));
-        }
-        charstring.push(operator);
+/// round it, closed, `endchar`. Where `subroutines`, its hints are
+/// replaced first, and the last two lines and the closing are the glyph's
+/// own subroutine's.
+fn type1_charstring(glyph: u32, subroutines: bool) -> Vec<u8> {
+    let (left, right, _) = rectangle_edges(glyph);
+    let (left, width) = (i32::from(left), i32::from(right) - i32::from(left));
+    let mut charstring = type1_operations(&[(&[0, ADVANCE], &[13])]);
+    if subroutines {
+        charstring.extend_from_slice(&type1_operations(&[(
+            &[HINT_SUBROUTINE, 1, 3],
+            &[12, 16, 12, 17, 10],
+        )]));
     }
-    charstring.extend_from_slice(&[9, 14]);
+    charstring.extend_from_slice(&type1_operations(&[
+        (&[left, 0], &[21]),
+        (&[width, 0], &[5]),
+    ]));
+    if subroutines {
+        let own = i32::try_from(FIRST_GLYPH_SUBROUTINE + glyph).unwrap();
+        charstring.extend_from_slice(&type1_operations(&[(&[own], &[10])]));
+    } else {
+        let mut closing = type1_closing(glyph);
+        closing.pop();
+        charstring.extend_from_slice(&closing);
+    }
+    charstring.push(14);
     charstring
 }
 
-/// `plain` encrypted as `eexec` encrypts a private dictionary (section
-/// 7.1, the key 55665).
-fn eexec_encrypted(plain: &[u8]) -> Vec<u8> {
-    let mut key = 55665_u16;
+/// The end of glyph `glyph`'s rectangle from its lower right corner: up,
+/// left, closed, `return` (section 6.4).
+fn type1_closing(glyph: u32) -> Vec<u8> {
+    let (left, right, top) = rectangle_edges(glyph);
+    let width = i32::from(right) - i32::from(left);
+    type1_operations(&[
+        (&[0, i32::from(top)], &[5]),
+        (&[-width, 0], &[5]),
+        (&[], &[9]),
+        (&[], &[11]),
+    ])
+}
+
+/// The charstring of `accented`: its width, then `seac` of the accent's
+/// side bearing 0 -- as its own charstring gives it --, its displacement
+/// and the two standard codes (section 6.4).
+fn type1_seac(accented: &Accented) -> Vec<u8> {
+    let (along, up) = accented.displacement;
+    type1_operations(&[
+        (&[0, ADVANCE], &[13]),
+        (
+            &[
+                0,
+                along,
+                up,
+                i32::from(accented.base),
+                i32::from(accented.accent),
+            ],
+            &[12, 6],
+        ),
+    ])
+}
+
+/// The key `eexec` encrypts a private dictionary with (section 7.2).
+const EEXEC: u16 = 55665;
+
+/// The key a charstring is encrypted with (section 7.3).
+const CHARSTRING: u16 = 4330;
+
+/// `plain` encrypted as Type 1 encrypts (section 7.1), from `key`.
+fn encrypted(plain: &[u8], key: u16) -> Vec<u8> {
+    let mut key = key;
     plain
         .iter()
         .map(|byte| {
