@@ -207,7 +207,7 @@ fn a_claim_failed_across_the_machine_is_said_after_the_prober_s_own_state() {
 
 #[test]
 fn a_machine_that_never_arrived_on_a_network_is_asked_nothing_there() {
-    // The machine at its fixed address on the lab, beside the prober,
+    // The machine at its static address on the lab, beside the prober,
     // never answered for it there (H1): what is asked of it there says
     // so -- that nothing answers, of a machine that is not there, is no
     // answer -- and what is asked of it elsewhere is asked.

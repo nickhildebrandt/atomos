@@ -550,7 +550,7 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                household, a handful of people or machines, or an enterprise short of large, one \
                owner is appropriate, and nothing is said:\n\n- **The scale** is the people of all \
                the project's sites together -- each site's `people` -- and its machines: a pair's \
-               two members count two, and a class's devices count as the people who use them, not \
+               two members count two, and a class's machines count as the people who use them, not \
                as machines. The greater of the two is put in a tier of the European Commission's \
                Recommendation 2003/361/EC: micro (fewer than 10), small (fewer than 50), \
                medium-sized (fewer than 250), large (250 or more).\n- **It is raised from the \
@@ -1167,9 +1167,9 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
     /// none named and none derived: no version reaches the machine but by
     /// somebody at it, a fix of a flaw among them (decision 0098).
     UPDATES_BY_STICK_ALONE = "updates-by-stick-alone", Security, Held(High), Configuration, None,
-        "Versions reach the machine by an installer stick alone",
+        "Versions reach the machine by an installation medium alone",
         says: "No network reaches the machine's receiver, so a new version reaches it only by an \
-               installer stick. Every single machine of a project that admits an administrator \
+               installation medium. Every single machine of a project that admits an administrator \
                takes the versions an administrator pushes with `atomos publish` by default: it \
                runs a receiver of its own, which admits over mutual TLS a certificate an \
                administrator issues for this machine alone, and opens the receiver's port on the \
@@ -1746,7 +1746,7 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                configuration.",
         matters: "There is no verified index to install packages from, so no step that installs \
                   packages can run, nor come from the cache.",
-        remedy: "Make the archive reachable from the build machine -- the warning says why it was \
+        remedy: "Make the archive reachable from the build host -- the warning says why it was \
                  not -- and build again.";
 
     /// A cached step installed packages, and nothing said where from.
@@ -1801,13 +1801,13 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                  the lock list changed. It is never acknowledged: it is about one lock list and \
                  the archive on one day, which no configuration decides.";
 
-    /// A mirror of Debian's archive the build machine names, whose newest
+    /// A mirror of Debian's archive the build host names, whose newest
     /// release file is older than a week: one that stopped following holds
     /// back what is not a security update past the owner's bound of a week
     /// (D-20261221-0750, decision 0357).
     MIRROR_BEHIND = "mirror-behind", Security, Operational, Operation, None,
-        "The mirror of Debian's archive the build machine names is more than a week behind",
-        says: "The build machine names its own mirror of Debian's archive in `ATOMOS_MIRROR` ([the \
+        "The mirror of Debian's archive the build host names is more than a week behind",
+        says: "The build host names its own mirror of Debian's archive in `ATOMOS_MIRROR` ([the \
                mirror](../decisions/0357-the-archive-mirror-is-the-build-machine-s.md)), and the \
                newest of that archive's release files this build verified from it -- trixie's, and \
                trixie-updates' where a module asks it -- was signed by Debian more than a week \
@@ -1833,11 +1833,11 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
     /// its place (decision 0357).
     MIRROR_PASSED_OVER = "mirror-passed-over", Security, Operational, Operation, None,
         "A mirror of Debian's archive gave an answer the build did not take",
-        says: "The build machine reaches Debian's archive through the mirror a race chose for it \
+        says: "The build host reaches Debian's archive through the mirror a race chose for it \
                ([the mirror](../decisions/0357-the-archive-mirror-is-the-build-machine-s.md)), and \
                that mirror gave an answer for a release file, an index or a package the build did \
                not take, or none at all. The warning names each place and why: a release file of \
-               another suite than its path names, one older than the newest this build machine \
+               another suite than its path names, one older than the newest this build host \
                verified or than the lock list names, one that is not signed by Debian's keys or \
                past its own `Valid-Until`; an index or a package other than the hash that names \
                it; or no file. Debian's own network, `deb.debian.org`, was asked in its place, and \
@@ -1854,7 +1854,7 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   which mirror did it, so that its operator, or the person who named it, can be \
                   told.",
         remedy: "Nothing: the build already took the file from Debian's network, and the next \
-                 build races again rather than ask that mirror first. A mirror the build machine \
+                 build races again rather than ask that mirror first. A mirror the build host \
                  names in `ATOMOS_MIRROR` stands alone -- a builder that may reach nothing else -- \
                  so its refused answer is no warning of this kind: the build has no other place to \
                  ask, and says so with [`archive-not-asked`](archive-not-asked.md) or \

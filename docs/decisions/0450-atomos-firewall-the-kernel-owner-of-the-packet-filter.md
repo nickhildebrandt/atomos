@@ -107,7 +107,7 @@ again and so adopts it with its chains, sets and elements
   loads the base ruleset (M21.19, makeshift A51), and with them the last
   `nft` of the image (the recipes of nftables, libnftnl and libmnl).
 - Tests of the kernel's ownership run in a network namespace of the test's
-  own on a build machine (`atomos-netlink`'s `tests/owned.rs`,
+  own on a build host (`atomos-netlink`'s `tests/owned.rs`,
   `atomos-firewall`'s `tests/owner.rs`).
 - A process that holds `CAP_NET_ADMIN` can still create a table of its own,
   which the owner does not see; the owner's drift report reads every table

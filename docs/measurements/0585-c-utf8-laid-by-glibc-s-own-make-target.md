@@ -19,7 +19,7 @@ and `TZ`; without `/usr/lib/locale/C.utf8` it is red (`setlocale C.UTF-8
 refused`), and without `/usr/lib/gconv` 5 of 22. glibc here is built by
 Debian's GCC, not the line's, and `locale.c` compiled by GCC, not the
 official Clang: the root is a stand-in for the line's (Input). Read from
-the code and the build machines, not measured: no recipe's build sees the
+the code and the build hosts, not measured: no recipe's build sees the
 root's locale -- its programs run on the Debian environment, whose
 `libc-bin` lays its own `C.utf8` -- so of the recipes' outputs glibc's
 runtime package alone changes, by C.utf8's directory (Results, last part;
@@ -33,7 +33,7 @@ Conclusion).
   "glibc, destination") -- so a cross configuration, for which configure
   records `cross_compiling=yes` -- and with the pass's `CFLAGS`,
   `GLIBC_TUNABLES` and `SOURCE_DATE_EPOCH`; but by Debian's GCC 14.2.0
-  as `CC` and `BUILD_CC` and against the build machine's own headers
+  as `CC` and `BUILD_CC` and against the build host's own headers
   (Linux 6.12's among them), not by the line's GCC 16.2.0 against the
   sysroot's 7.3.10 headers, which are tools of passes 1 to 5 not laid
   here, and outside the line's sandbox.
@@ -47,7 +47,7 @@ Conclusion).
   machine's kernel headers and its `libgcc_s.so.1`, and run in bwrap with
   that system as root. Its breakers: that system less
   `/usr/lib/locale/C.utf8`, and less `/usr/lib/gconv`.
-- For comparison: the build machine's own `/usr/lib/locale/C.utf8`, of
+- For comparison: the build host's own `/usr/lib/locale/C.utf8`, of
   Debian's `libc-bin` 2.41-12+deb13u6, and its `/usr/share/i18n/SUPPORTED`,
   of `locales` 2.41-12+deb13u6.
 

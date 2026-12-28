@@ -1127,7 +1127,7 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
              client on another, as they meet, and not read from the reflector's table",
         ),
         "apart" | "proxy-untold" => Answer::elsewhere(
-            "two devices of a class are told apart by the router of their network, and a client \
+            "two machines of a class are told apart by the router of their network, and a client \
              told what comes with its address, each asked from that network",
         ),
         "name-refused" | "name-held" | "names-reloaded" => Answer::elsewhere(

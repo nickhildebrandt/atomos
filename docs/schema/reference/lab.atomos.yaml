@@ -36,10 +36,10 @@ acknowledge:
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: unbuilt-receiver
     digest: 09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b
-    because: the class's devices take their versions by stick until each has a key of its own (M18.32)
+    because: the class's machines take their versions by stick until each has a key of its own (M18.32)
   - warning: unbuilt-telemetry
     digest: fe21bd4b184eebac49d1de242fdbb68d3eef216daa741394bcb0791c79bd266a
-    because: the class's devices ship their journal once each has a key of its own (M18.10), and keep it until then
+    because: the class's machines ship their journal once each has a key of its own (M18.10), and keep it until then
   - warning: state-in-memory
     digest: 33ebb21c690e4dcbcfd4a82a09a740f37515f6e0caadfc74fc2a71b6054b1900
     because: a lab machine starts clean at every start, for whoever works at it next

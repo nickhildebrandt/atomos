@@ -121,7 +121,7 @@ fn each_field_is_read_by_the_reader_the_files_block_reads_it_with() {
         (
             "      - from: /home/ada/readings.csv\n        to: /srv/import/readings.csv\n",
             "tests.files.from",
-            "a source on the build machine, outside the project",
+            "a source on the build host, outside the project",
         ),
         (
             "      - from: readings.csv\n        to: /srv/import/readings.csv\n        mode: \

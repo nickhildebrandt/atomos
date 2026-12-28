@@ -16,7 +16,7 @@
 //! A literal is resolved, and a `command:` as every reading that builds no
 //! image resolves it: not run, its stand-in put in (R139-7) -- and where
 //! such a value stands is found as that reading finds it
-//! (`substitution::standing`). A `file:` is the build machine's to read,
+//! (`substitution::standing`). A `file:` is the build host's to read,
 //! and a fuzzer that read the files its inputs named would read whatever it
 //! made up.
 //!

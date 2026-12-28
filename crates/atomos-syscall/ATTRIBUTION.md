@@ -59,7 +59,7 @@ kernel (an HP EliteBook 650 G10, Raptor Lake's i915, Linux 6.12) answered,
 taken from atomos's own `kms` capture of 2026-12-23 by
 `tests/fixtures/drm/make-fixtures.sh`, which says how; and
 `tests/fixtures/udev/misc-kvm-change.bin` is one event systemd's udev 257
-sent on a build machine (Debian trixie) on 2026-12-23, `/dev/kvm`'s change
+sent on a build host (Debian trixie) on 2026-12-23, `/dev/kvm`'s change
 as a guest started. Neither carries a notice, and both are offered as the
 crate is.
 

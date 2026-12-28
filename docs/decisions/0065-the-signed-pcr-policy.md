@@ -206,7 +206,7 @@ D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
 >   ordered by anything here. Named, not closed.
 > - **What the order costs the start, measured** (the same QEMU test's
 >   second start, `early_sealed::an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start`,
->   three paired starts before and after on one build machine, in the
+>   three paired starts before and after on one build host, in the
 >   order before, after, after, before, before, after; 2026-12-30): the
 >   pools wait for systemd's early TPM units, the seal's opening and the
 >   barrier, which before ran beside the import, and no longer for

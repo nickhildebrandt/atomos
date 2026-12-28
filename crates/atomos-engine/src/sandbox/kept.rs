@@ -230,7 +230,7 @@ pub fn sync(
 ///
 /// What every path into the kept tree is held to, because the process that
 /// changes it does not stand in it: there, a link to `/run` is the build
-/// machine's `/run`, and a removal through it removes the build machine's
+/// host's `/run`, and a removal through it removes the build host's
 /// files. Nothing else runs while the tree is changed -- before the programs
 /// start, or once their PID namespace has ended -- so the answer stays true
 /// while it is used.
@@ -569,7 +569,7 @@ mod tests {
             let at = temporary.path();
             std::fs::create_dir_all(at.join("tree/usr")).expect("a tree");
             std::fs::create_dir_all(at.join("outside")).expect("a directory outside it");
-            std::fs::write(at.join("outside/file"), b"the build machine's").expect("a file");
+            std::fs::write(at.join("outside/file"), b"the build host's").expect("a file");
             temporary
         }
 
@@ -601,7 +601,7 @@ mod tests {
             remove(&root, "run/file").expect("nothing to do");
             assert_eq!(
                 std::fs::read(at.join("outside/file")).expect("still there"),
-                b"the build machine's"
+                b"the build host's"
             );
             assert_eq!(
                 within(&root, "usr/bin").expect("on directories"),

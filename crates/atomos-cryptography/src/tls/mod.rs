@@ -17,8 +17,8 @@
 //! failed one, needs under it (CONTRIBUTING.md §5d rule 38) -- its bound and
 //! deadline reckoned on a [`Clock`], the machine's [`Monotonic`] one unless a
 //! test hands in its own. And the mutual
-//! TLS a version is pushed to a machine over, without a Management Server
-//! (decision 0098): the machine's [`Receiver`], the administrator's
+//! TLS a version is pushed to a machine over, where the project has no
+//! Management Plane (decision 0098): the machine's [`Receiver`], the administrator's
 //! [`Pinned`] client, the [`admission`] certificate an administrator's key
 //! issues for one connection, and the key a machine is taken by
 //! ([`Identity`], [`Pin`]). And the certificate and key a client presents

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A network's step without what serving it needs -- the domain, a pool's
-//! subdomain, a neighbour's card, a fixed address -- a neighbour of no
+//! subdomain, a neighbour's card, a static address -- a neighbour of no
 //! name or no address, and
 //! a backend the module does not know, each refused by the module rather
 //! than guessed at or served at none.
