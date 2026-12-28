@@ -95,6 +95,7 @@ workspace	atomos-dns 0.1.0	-
 workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
+workspace	atomos-drawing-tablets 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
 workspace	atomos-dyndns-interface 0.1.0	-
 workspace	atomos-ecosystem 0.1.0	-
@@ -723,6 +724,7 @@ workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
+workspace-tests	atomos-drawing-tablets 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
 workspace-tests	atomos-dyndns-interface 0.1.0	-
 workspace-tests	atomos-ecosystem 0.1.0	-
