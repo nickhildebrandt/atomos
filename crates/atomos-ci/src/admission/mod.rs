@@ -68,7 +68,14 @@
 //! stage and the driver placed for every test ([`PLACED`]): the run's
 //! records, its directory, the pinned programs, the tier and the
 //! measurement, which a program the driver starts is not handed of the
-//! caller's. One that failed keeps
+//! caller's -- and the variables of cargo's configuration ([`placed`]).
+//! The loader's path cargo begins with the directories a build's scripts
+//! named to the linker ([`LIBRARY_PATH`], [`linked`]) is handed where the
+//! driver read the build, a flakes round's program and a budget's; an
+//! acceptance test's program is built by the stage's shell, which hands
+//! the runner no build's messages, and none of them links a library of the
+//! sysroot's: it is handed none.
+//! One that failed keeps
 //! in the run's records, where the driver names them
 //! (`crate::run::RECORDS_VARIABLE`, under `<program>/<test>/`), what it said
 //! as `output.log`, every secret withheld by the one redaction of evidence,
@@ -80,7 +87,7 @@ pub mod broker;
 pub mod ledger;
 pub mod room;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
 use std::fs::File;
 use std::os::unix::net::UnixStream;
@@ -157,6 +164,18 @@ pub const PLACED: [&str; 5] = [
     TIER,
     MEASUREMENT,
 ];
+
+/// The variable the dynamic loader takes the directories it searches
+/// first from (`ld.so(8)`), which cargo gives every program it runs
+/// beginning with the directories its build scripts named to the linker
+/// inside the build's profile directory ([`linked`]), and which [`placed`]
+/// hands a test program the driver starts itself with those.
+pub const LIBRARY_PATH: &str = "LD_LIBRARY_PATH";
+
+/// The kinds of search path cargo's `-L` takes before a `=`
+/// (`native=<directory>`), which cargo takes off a directory a build
+/// script names before it puts it on the loader's path.
+const SEARCH_KINDS: [&str; 5] = ["native", "crate", "dependency", "framework", "all"];
 
 /// The variables a test's machines are told the broker in, as
 /// `atomos_qemu::reservation` reads them: its socket, and the test's
@@ -907,7 +926,10 @@ pub fn main(arguments: &[String]) -> ExitCode {
             Ok((
                 driver,
                 room::Host::of(&crate::machine::Kernel::this()).map_err(Error::Room)?,
-                placed(Path::new(directory), &|name| std::env::var_os(name))
+                // The stage's shell built the program and hands no build's
+                // messages: no acceptance test program links a library of
+                // the sysroot's, and none is put on the loader's path.
+                placed(Path::new(directory), &[], &|name| std::env::var_os(name))
                     .map_err(Error::Unplaced)?,
             ))
         })
@@ -961,17 +983,77 @@ pub enum Unplaced {
         #[source]
         source: atomos_cargo::configuration::Malformed,
     },
+    /// A directory a build script named to the linker holds the separator
+    /// of the loader's path, `:`, and cannot be on it.
+    #[error(
+        "{} holds a `:`, which the loader's path {LIBRARY_PATH} separates directories by",
+        path.display()
+    )]
+    Unsearchable {
+        /// The directory.
+        path: PathBuf,
+    },
 }
 
-/// Every variable [`placed`] may hand a test, by name: [`PLACED`], then
-/// those cargo's configuration may give
-/// ([`atomos_cargo::configuration::ENVIRONMENT`]) -- what a process the
-/// driver starts on its way to a test hands on of its own environment
+/// Every variable [`placed`] may hand a test, by name: [`PLACED`], the
+/// loader's path ([`LIBRARY_PATH`]), then those cargo's configuration may
+/// give ([`atomos_cargo::configuration::ENVIRONMENT`]) -- what a process
+/// the driver starts on its way to a test hands on of its own environment
 /// (`cargo xtask flakes enter`).
 pub fn placed_names() -> impl Iterator<Item = &'static str> {
     PLACED
         .into_iter()
+        .chain([LIBRARY_PATH])
         .chain(atomos_cargo::configuration::ENVIRONMENT)
+}
+
+/// The directories the build scripts of a build named to the linker
+/// (`cargo:rustc-link-search`) that cargo puts first on the loader's path
+/// of every program it runs, as cargo's messages of the build say them
+/// (`--message-format=json`, each `build-script-executed`'s
+/// `linked_paths`), as cargo puts them there: every one the build's scripts
+/// named, each once, ordered as written -- the kind of search path before
+/// a `=` among it -- path by path, as cargo keeps them in an ordered set;
+/// then the kind taken off where one leads (`native=` and its like, each
+/// of `SEARCH_KINDS`), each inside `output`, the directory cargo lays the
+/// build's profile in (`<target>/debug` for the test profile), kept and
+/// every other passed over -- a directory of the machine's own, which cargo
+/// leaves out (The Cargo Book, "Environment variables", "Dynamic library
+/// paths"). A directory named under two kinds is there twice, as cargo
+/// gives it. A line that is no message of cargo's is passed over, as
+/// [`crate::flakes::units`] passes it over.
+#[must_use]
+pub fn linked(messages: &str, output: &Path) -> Vec<PathBuf> {
+    let mut named: BTreeSet<PathBuf> = BTreeSet::new();
+    for line in messages.lines() {
+        let Ok(message) = atomos_json::from_str::<atomos_json::Value>(line) else {
+            continue;
+        };
+        if message["reason"] != "build-script-executed" {
+            continue;
+        }
+        if let Some(paths) = message["linked_paths"].as_array() {
+            named.extend(
+                paths
+                    .iter()
+                    .filter_map(atomos_json::Value::as_str)
+                    .map(PathBuf::from),
+            );
+        }
+    }
+    named
+        .iter()
+        .map(|said| {
+            // Each was made of text: read back, nothing of it is lost.
+            let said = said.to_string_lossy();
+            PathBuf::from(
+                said.split_once('=')
+                    .filter(|(kind, _)| SEARCH_KINDS.contains(kind))
+                    .map_or(said.as_ref(), |(_, directory)| directory),
+            )
+        })
+        .filter(|directory| directory.starts_with(output))
+        .collect()
 }
 
 /// What a test program the driver starts itself -- not through cargo: an
@@ -979,8 +1061,19 @@ pub fn placed_names() -> impl Iterator<Item = &'static str> {
 /// job's environment, the one place that says it, as `variable` reads the
 /// environment: what the stage and the driver placed for every test
 /// ([`PLACED`]), each variable that names anything, in that order; then
-/// what cargo's own test run would hand it of cargo's configuration, a
-/// program started in `directory` -- the variables cargo gives every
+/// the loader's path ([`LIBRARY_PATH`]): the directories `linked` of the
+/// build that made the program ([`linked`]) in their order, where it names
+/// any, as cargo's path of every program it runs begins -- so that a
+/// program linked against a library of the sysroot finds it, as under
+/// `cargo test`. cargo puts behind them the profile's directory and the
+/// toolchain's libraries, which only a program linked against a Rust
+/// library as a shared object asks for, and no crate of the workspace is
+/// built so; and then the caller's own path. No program the driver starts
+/// is handed the caller's (`crate::process`, which withholds it as the
+/// runner's): the build's directories alone, the driver's own reading of
+/// its build.
+/// Then what cargo's own test run would hand it of cargo's configuration,
+/// a program started in `directory` -- the variables cargo gives every
 /// program it runs ([`atomos_cargo::configuration::Settings::environment`],
 /// the one reader of the file), from [`CONFIGURATION`] in `directory` or
 /// the nearest directory above it, the workspace's, against which a path
@@ -997,10 +1090,12 @@ pub fn placed_names() -> impl Iterator<Item = &'static str> {
 ///
 /// # Errors
 ///
-/// [`Unplaced`]: cargo's configuration could not be read, or does not
-/// read as the deps stage reads it.
+/// [`Unplaced`]: a directory of `linked` that cannot be on the loader's
+/// path, or cargo's configuration could not be read, or does not read as
+/// the deps stage reads it.
 pub fn placed(
     directory: &Path,
+    linked: &[PathBuf],
     variable: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<Vec<(&'static str, OsString)>, Unplaced> {
     let mut placed: Vec<(&'static str, OsString)> = PLACED
@@ -1011,6 +1106,24 @@ pub fn placed(
                 .map(|value| (name, value))
         })
         .collect();
+    if let Some(unsearchable) = linked
+        .iter()
+        .find(|path| path.as_os_str().as_encoded_bytes().contains(&b':'))
+    {
+        return Err(Unplaced::Unsearchable {
+            path: unsearchable.clone(),
+        });
+    }
+    if !linked.is_empty() {
+        let mut path = OsString::new();
+        for (index, directory) in linked.iter().enumerate() {
+            if index > 0 {
+                path.push(":");
+            }
+            path.push(directory);
+        }
+        placed.push((LIBRARY_PATH, path));
+    }
     let directory = std::path::absolute(directory).map_err(|source| Unplaced::Read {
         path: directory.join(CONFIGURATION),
         source,
@@ -1062,8 +1175,9 @@ mod tests {
     use super::broker::{Broker, Event};
     use super::ledger::Ledger;
     use super::{
-        CONFIGURATION, Error, MEASUREMENT, ORACLES, PLACED, Run, Runner, TIER, Test, UNMEASURED,
-        UNSTARTED, Unplaced, needs, placed, placed_names, processes, run, test, within,
+        CONFIGURATION, Error, LIBRARY_PATH, MEASUREMENT, ORACLES, PLACED, Run, Runner, TIER, Test,
+        UNMEASURED, UNSTARTED, Unplaced, linked, needs, placed, placed_names, processes, run, test,
+        within,
     };
     use crate::history::fields;
 
@@ -1201,7 +1315,8 @@ mod tests {
         // A directory no configuration of cargo's is above: what is placed
         // alone.
         let placed = |variable: &dyn Fn(&str) -> Option<OsString>| {
-            placed(here, variable).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            placed(here, &[], variable)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         };
         assert_eq!(PLACED[1], atomos_testkit::evidence::RECORDS);
         assert_eq!(PLACED[2], atomos_testkit::driver_run::VARIABLE);
@@ -1254,7 +1369,7 @@ mod tests {
         let root = tempfile::tempdir().expect("a directory of the test's own");
         let none = |_: &str| None;
         let tier = |name: &str| (name == TIER).then(|| OsString::from("release"));
-        assert_eq!(placed(root.path(), &none).expect("none"), []);
+        assert_eq!(placed(root.path(), &[], &none).expect("none"), []);
         std::fs::create_dir(root.path().join(".cargo")).expect("made");
         let configuration = root.path().join(CONFIGURATION);
         std::fs::write(
@@ -1266,7 +1381,7 @@ mod tests {
         std::fs::create_dir_all(&krate).expect("made");
         let sysroot = root.path().join("target/sysroot").into_os_string();
         for directory in [root.path(), &krate] {
-            let handed = placed(directory, &tier).expect("handed");
+            let handed = placed(directory, &[], &tier).expect("handed");
             assert_eq!(handed.len(), 3, "{handed:?}");
             assert_eq!(handed[0], (TIER, OsString::from("release")));
             assert_eq!(handed[1].0, "CFLAGS_x86_64_unknown_linux_gnu");
@@ -1276,16 +1391,20 @@ mod tests {
         assert_eq!(names[..PLACED.len()], PLACED);
         assert_eq!(
             names[PLACED.len()..],
-            ["CFLAGS_x86_64_unknown_linux_gnu", "ATOMOS_SYSROOT"]
+            [
+                LIBRARY_PATH,
+                "CFLAGS_x86_64_unknown_linux_gnu",
+                "ATOMOS_SYSROOT"
+            ]
         );
         let callers =
             |name: &str| (!PLACED.contains(&name)).then(|| OsString::from("/the/caller-s"));
         assert_eq!(
-            placed(&krate, &callers).expect("handed"),
+            placed(&krate, &[], &callers).expect("handed"),
             [("ATOMOS_SYSROOT", sysroot)]
         );
         std::fs::write(&configuration, "[build]\n").expect("written");
-        let refused = placed(&krate, &none).expect_err("refused");
+        let refused = placed(&krate, &[], &none).expect_err("refused");
         assert!(
             matches!(&refused, Unplaced::Configuration { path, .. } if path == &configuration),
             "{refused:?}"
@@ -1298,9 +1417,192 @@ mod tests {
         std::fs::remove_file(&configuration).expect("removed");
         std::fs::create_dir(&configuration).expect("made");
         assert!(matches!(
-            placed(&krate, &none),
+            placed(&krate, &[], &none),
             Err(Unplaced::Read { path, .. }) if path == configuration
         ));
+    }
+
+    /// A message of cargo's that the build script of `package` ran, naming
+    /// `linked` to the linker, where it names any.
+    fn executed(package: &str, linked: Option<&[&str]>) -> String {
+        let paths = linked.map_or_else(String::new, |linked| {
+            format!(
+                ",\"linked_paths\":[{}]",
+                linked
+                    .iter()
+                    .map(|path| format!("\"{path}\""))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )
+        });
+        format!(
+            "{{\"reason\":\"build-script-executed\",\"package_id\":\"path+file:///w/{package}#0.1.0\",\
+             \"linked_libs\":[]{paths},\"cfgs\":[],\"env\":[],\"out_dir\":\"/t/debug/build/{package}/out\"}}\n"
+        )
+    }
+
+    /// Verifies: REQ-CI-6121. Technique: partition -- a directory inside
+    /// the build's profile directory, one in the target directory outside
+    /// it, one of the machine's, one beside it whose name only begins as the
+    /// profile directory's does; each kind of search path cargo's `-L`
+    /// takes, none, and a word before `=` that is no kind; a message with no
+    /// `linked_paths`, one with none named, another kind of message, a line
+    /// that is no JSON; several build scripts, a directory named twice alike
+    /// and one under two kinds. Oracle: cargo's own path (The Cargo Book,
+    /// "Environment variables", "Dynamic library paths"), measured on a
+    /// build VM with cargo 1.101 as its runner `printenv` said it to a test
+    /// program whose two build scripts named what the first build here
+    /// names: what was named, once, ordered as written path by path, the
+    /// kind taken off, what lies inside the profile directory alone, a
+    /// directory under two kinds twice.
+    #[test]
+    fn the_loader_s_path_is_what_the_build_scripts_named_inside_the_profile_directory() {
+        let (out, other) = ("/t/debug/build/a/1/out", "/t/debug/build/b/2/out");
+        let first = [format!("native={other}/bb")];
+        let second = [
+            format!("native={out}/zz"),
+            format!("all={out}/aa"),
+            format!("{out}/mm"),
+            format!("dependency={out}/kk"),
+            "native=/usr/lib/x86_64-linux-gnu".to_owned(),
+            format!("native={out}/zz"),
+            "native=/t/outside-profile".to_owned(),
+            format!("native={out}/twice"),
+            format!("all={out}/twice"),
+        ];
+        let measured = [
+            executed("b", Some(&first.each_ref().map(String::as_str))),
+            executed("a", Some(&second.each_ref().map(String::as_str))),
+        ]
+        .concat();
+        let profile = Path::new("/t/debug");
+        assert_eq!(
+            linked(&measured, profile),
+            [
+                format!("{out}/mm"),
+                format!("{out}/aa"),
+                format!("{out}/twice"),
+                format!("{out}/kk"),
+                format!("{out}/twice"),
+                format!("{out}/zz"),
+                format!("{other}/bb"),
+            ]
+            .map(PathBuf::from)
+        );
+        let messages = [
+            executed(
+                "atomos-zfs",
+                Some(&[
+                    "native=/t/debug/build/x/out/lib",
+                    "crate=/t/debug/crate",
+                    "unknown=/t/debug/unknown",
+                ]),
+            ),
+            executed("atomos-a", None),
+            executed("atomos-b", Some(&[])),
+            "{\"reason\":\"compiler-artifact\",\"linked_paths\":[\"native=/t/debug/artifact\"]}\n"
+                .to_owned(),
+            "not JSON\n".to_owned(),
+            executed(
+                "atomos-c",
+                Some(&[
+                    "framework=/t/debug/framework",
+                    "/t/debug/bare",
+                    "native=/t/debug-other/lib",
+                    "native=/t/debug/build/x/out/lib",
+                ]),
+            ),
+        ]
+        .concat();
+        assert_eq!(
+            linked(&messages, profile),
+            [
+                "/t/debug/bare",
+                "/t/debug/crate",
+                "/t/debug/framework",
+                "/t/debug/build/x/out/lib",
+            ]
+            .map(PathBuf::from)
+        );
+        assert_eq!(
+            linked(&messages, Path::new("/elsewhere")),
+            Vec::<PathBuf>::new()
+        );
+        assert_eq!(linked("", profile), Vec::<PathBuf>::new());
+    }
+
+    /// Verifies: REQ-CI-6121. Technique: partition -- the directories of a
+    /// build, none, one that cannot be on the loader's path; a program
+    /// started with what is placed, and one started with nothing placed,
+    /// whose caller has a path of its own. Oracle: specification and
+    /// `ld.so(8)` -- the loader's path the build's directories alone, a
+    /// colon between, after what the stage placed and before cargo's
+    /// configuration; never the caller's, which is withheld as the runner's;
+    /// a directory holding a colon refused by its name.
+    #[test]
+    fn a_program_the_driver_starts_is_handed_the_loader_s_path_of_its_build_alone() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::create_dir(root.path().join(".cargo")).expect("made");
+        std::fs::write(
+            root.path().join(CONFIGURATION),
+            include_str!("../../../../.cargo/config.toml"),
+        )
+        .expect("written");
+        let linked = [
+            PathBuf::from("/t/b/sysroot-libraries"),
+            PathBuf::from("/t/a"),
+        ];
+        // The caller has a path of its own: it is never asked for.
+        let caller = |name: &str| match name {
+            TIER => Some(OsString::from("feature")),
+            LIBRARY_PATH => Some(OsString::from("/the/caller-s")),
+            _ => None,
+        };
+        let handed = placed(root.path(), &linked, &caller).expect("handed");
+        let names: Vec<&str> = handed.iter().map(|(name, _)| *name).collect();
+        assert_eq!(
+            names,
+            [
+                TIER,
+                LIBRARY_PATH,
+                "CFLAGS_x86_64_unknown_linux_gnu",
+                "ATOMOS_SYSROOT"
+            ]
+        );
+        assert_eq!(handed[1].1, "/t/b/sysroot-libraries:/t/a");
+        let none = placed(root.path(), &[], &caller).expect("handed");
+        assert!(
+            none.iter().all(|(name, _)| *name != LIBRARY_PATH),
+            "{none:?}"
+        );
+        let colon = PathBuf::from("/t/a:b");
+        let refused =
+            placed(root.path(), &[linked[0].clone(), colon.clone()], &caller).expect_err("refused");
+        assert!(
+            matches!(&refused, Unplaced::Unsearchable { path } if *path == colon),
+            "{refused:?}"
+        );
+        assert_eq!(
+            atomos_error::said(&refused),
+            "/t/a:b holds a `:`, which the loader's path LD_LIBRARY_PATH separates directories by"
+        );
+        // What a program is started with: the build's path where it is
+        // handed one, and no path at all where none is -- this test's own
+        // runner gave it one, which it never hands on.
+        let said = |handed: &[(&'static str, OsString)]| {
+            let program = handed.iter().fold(
+                crate::process::Program::new("/bin/sh")
+                    .args(["-c", "printf '%s' \"${LD_LIBRARY_PATH-none}\""]),
+                |program, (name, value)| program.env(name, value),
+            );
+            let said = program
+                .output(atomos_testkit::timeout::Timeout::Start.duration())
+                .expect("ran");
+            assert!(said.exit.success());
+            String::from_utf8_lossy(&said.output).into_owned()
+        };
+        assert_eq!(said(&handed), "/t/b/sysroot-libraries:/t/a");
+        assert_eq!(said(&none), "none");
     }
 
     /// Verifies: REQ-CI-490, REQ-CI-641, REQ-CI-642. Technique: scenario (a

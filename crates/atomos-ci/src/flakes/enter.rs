@@ -69,10 +69,10 @@ pub const JOBSERVER: [&str; 3] = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"];
 
 /// The variables cargo sets for a test program it runs that a test reads:
 /// its crate's directory and name. Beside them, it gives the variables of
-/// its configuration, which the runner hands on as cargo resolves them,
-/// with what the stage and the driver placed for every test
-/// ([`crate::admission::placed`]), each by a name of
-/// [`crate::admission::placed_names`].
+/// its configuration and the loader's path of its build's scripts, which
+/// the runner hands on as cargo gives them, with what the stage and the
+/// driver placed for every test ([`crate::admission::placed`]), each by a
+/// name of [`crate::admission::placed_names`].
 pub const CARGO_TOLD: [&str; 2] = ["CARGO_MANIFEST_DIR", "CARGO_PKG_NAME"];
 
 /// Why a program could not be started under its round's conditions.
@@ -268,9 +268,10 @@ pub fn main(arguments: &[String]) -> ExitCode {
         becoming = becoming.env("TZ", zone);
     }
     // What cargo tells a test program it runs, which a test reads, as the
-    // runner handed it: the fixed environment takes cargo's variables and
-    // the project's own -- what was placed, the sysroot's among them -- off
-    // what the driver's own program was started with.
+    // runner handed it: the fixed environment takes cargo's variables, the
+    // loader's path and the project's own -- what was placed, the
+    // sysroot's among them -- off what the driver's own program was started
+    // with.
     for name in CARGO_TOLD
         .into_iter()
         .chain(crate::admission::placed_names())
