@@ -426,7 +426,13 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
                 machine::Machine {
                     memory,
                     disks: vec![booted_from(&started_from(at))],
-                    cards: vec![card("52:54:00:00:04:02", Some(0x10), network)],
+                    cards: vec![machine::Card {
+                        capture: Some(machine::Capture {
+                            file: at.join("card.pcap"),
+                            length: 128,
+                        }),
+                        ..card("52:54:00:00:04:02", Some(0x10), network)
+                    }],
                     ports: vec![asked(at)],
                     ..described(at)
                 },

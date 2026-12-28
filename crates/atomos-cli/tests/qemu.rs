@@ -23,6 +23,9 @@ mod common;
 // The minimum version's boots, a seam of their own (decision 0078).
 #[path = "qemu/floor.rs"]
 mod floor;
+// A measurement of foldtrainn's, never landed.
+#[path = "qemu/ssh_limit_proof.rs"]
+mod ssh_limit_proof;
 // The version a booted image says, and the root hash its report says, each
 // held to its signed UKI (decision 0078, amended 2026-12-23).
 #[path = "qemu/versioned.rs"]
