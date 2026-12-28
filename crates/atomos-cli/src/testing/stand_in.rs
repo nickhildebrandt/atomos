@@ -8,7 +8,10 @@
 //! Each is an empty Btrfs ([`atomos_image::btrfs`]) -- as the schema names
 //! no other file system for a subvolume -- labelled or numbered as the mount
 //! finds it, with the subvolumes
-//! it mounts: no program of the host's is started for it (§3). A sparse file
+//! it mounts: no program of the host's is started for it (§3). What holds a
+//! person's home -- the top level or a subvolume a mount of their home
+//! names -- is made theirs, `0700`, as its maker makes it, once
+//! (D-20261226-1659): the test is that maker. A sparse file
 //! in the run's directory, which the machine writes and the run removes with
 //! the rest; its identifiers derived from what it is found by, so it is the
 //! same disk at every run. Mounts of one file system -- two subvolumes of one
@@ -31,21 +34,35 @@ use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow};
-use atomos_config::expectations::wire::{Members, StandIn};
-use atomos_image::btrfs::{self, Filesystem, Subvolume, Written};
+use atomos_config::expectations::wire::{HomeOwner, Members, StandIn};
+use atomos_config::schema::HOME_MODE;
+use atomos_image::btrfs::{self, Filesystem, Owner, Subvolume, Written};
 
 /// How large each disk is: room for the pool's least, and for what the
 /// image writes to it in a run. Sparse, so the host keeps only what is
 /// written.
 const SIZE: u64 = 256 << 20;
 
-/// One disk the test stands in: the file system it is found by, and every
-/// subvolume a mount of it names.
+/// One disk the test stands in: the file system it is found by, the person
+/// whose home its top level is, where a mount of it holds one, and every
+/// subvolume a mount of it names, each with the person whose home it is.
 #[derive(Debug, PartialEq, Eq)]
 struct Disk<'a> {
     by_uuid: bool,
     name: &'a str,
-    subvolumes: Vec<&'a str>,
+    home: Option<HomeOwner>,
+    subvolumes: Vec<(&'a str, Option<HomeOwner>)>,
+}
+
+/// Whose a directory that holds `home` is, as its maker gives it: the
+/// person's and their group's, by the ids the image's account database
+/// gives them, with a home's mode; root's and open where it holds no home.
+fn owner(home: Option<HomeOwner>) -> Owner {
+    home.map_or(Owner::ROOT, |HomeOwner { uid, gid }| Owner {
+        uid,
+        gid,
+        mode: HOME_MODE,
+    })
 }
 
 /// Why no disk is stood in for `mount`, where none is.
@@ -68,7 +85,8 @@ fn not_stood_in(mount: &StandIn) -> Option<String> {
 }
 
 /// The disks for `mounts`: one for each file system they find, in the order
-/// its first mount comes, with every subvolume they name, once.
+/// its first mount comes, with every subvolume they name, once -- and whose
+/// home each part is, where a mount of it holds a person's.
 fn disks(mounts: &[StandIn]) -> Vec<Disk<'_>> {
     let mut disks: Vec<Disk<'_>> = Vec::new();
     for mount in mounts.iter().filter(|mount| not_stood_in(mount).is_none()) {
@@ -77,14 +95,23 @@ fn disks(mounts: &[StandIn]) -> Vec<Disk<'_>> {
             disks.push(Disk {
                 by_uuid: mount.by_uuid,
                 name: &mount.name,
+                home: None,
                 subvolumes: Vec::new(),
             });
         }
-        if let Some(disk) = disks.iter_mut().find(|disk| found(disk))
-            && let Some(subvolume) = mount.subvolume.as_deref()
-            && !disk.subvolumes.contains(&subvolume)
-        {
-            disk.subvolumes.push(subvolume);
+        // The one disk it finds, made above where it was not there.
+        for disk in disks.iter_mut().filter(|disk| found(disk)) {
+            match mount.subvolume.as_deref() {
+                None => disk.home = disk.home.or(mount.home),
+                Some(subvolume) => match disk
+                    .subvolumes
+                    .iter_mut()
+                    .find(|(named, _)| *named == subvolume)
+                {
+                    Some((_, home)) => *home = home.or(mount.home),
+                    None => disk.subvolumes.push((subvolume, mount.home)),
+                },
+            }
         }
     }
     disks
@@ -316,27 +343,35 @@ fn member_placed(
 
 /// The empty Btrfs of `disk`, labelled or numbered as it is found.
 fn filesystem(disk: &Disk<'_>) -> Result<Written, btrfs::Error> {
+    btrfs::write(&described(disk))
+}
+
+/// What the Btrfs of `disk` is: labelled or numbered as it is found, and
+/// each home on it its person's.
+fn described<'a>(disk: &Disk<'a>) -> Filesystem<'a> {
     let fsid = match disk.by_uuid.then(|| uuid(disk.name)).flatten() {
         Some(fsid) => fsid,
         None => derived(disk, "filesystem"),
     };
-    btrfs::write(&Filesystem {
+    Filesystem {
         bytes: SIZE,
         label: if disk.by_uuid { "" } else { disk.name },
         fsid,
         device: derived(disk, "device"),
         chunk_tree: derived(disk, "chunk tree"),
         top: derived(disk, "top level"),
+        owner: owner(disk.home),
         subvolumes: disk
             .subvolumes
             .iter()
-            .map(|name| Subvolume {
+            .map(|(name, home)| Subvolume {
                 name,
                 uuid: derived(disk, &format!("subvolume {name}")),
+                owner: owner(*home),
             })
             .collect(),
         time: 0,
-    })
+    }
 }
 
 /// A UUID made from what `disk` is found by -- the kind of name and the
@@ -385,9 +420,10 @@ fn placed(disk: &Path, written: &Written) -> Result<(), std::io::Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_config::expectations::wire::{Members, StandIn};
+    use atomos_config::expectations::wire::{HomeOwner, Members, StandIn};
+    use atomos_image::btrfs::Owner;
 
-    use super::{Disk, MEMBER_SIZE, SIZE, derived, disks, made, members, unasked, uuid};
+    use super::{Disk, MEMBER_SIZE, SIZE, derived, described, disks, made, members, unasked, uuid};
 
     #[test]
     fn a_stand_in_s_identifiers_are_framed_so_no_two_names_and_roles_meet() {
@@ -395,6 +431,7 @@ mod tests {
         let disk = |name| Disk {
             by_uuid: false,
             name,
+            home: None,
             subvolumes: Vec::new(),
         };
         assert_ne!(
@@ -412,6 +449,7 @@ mod tests {
             name: name.to_owned(),
             subvolume: subvolume.map(str::to_owned),
             path: path.to_owned(),
+            home: None,
         }
     }
 
@@ -453,16 +491,19 @@ mod tests {
                 Disk {
                     by_uuid: false,
                     name: "atomos-work",
-                    subvolumes: vec!["home", "srv"],
+                    home: None,
+                    subvolumes: vec![("home", None), ("srv", None)],
                 },
                 Disk {
                     by_uuid: true,
                     name: UUID,
+                    home: None,
                     subvolumes: Vec::new(),
                 },
                 Disk {
                     by_uuid: false,
                     name: UUID,
+                    home: None,
                     subvolumes: Vec::new(),
                 },
             ]
@@ -560,6 +601,82 @@ mod tests {
         )
         .expect("again");
         assert_eq!(superblock(&again[0]), labelled);
+    }
+
+    /// Verifies: REQ-PERM-277. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_home_on_a_disk_stood_in_is_made_its_person_s_and_closed() {
+        // A subvolume that holds a home, one that holds none, a top level
+        // that holds one, each mounted both ways round: the maker gives a
+        // home its owner once, and the test is the maker of the disks it
+        // stands in (D-20261226-1659).
+        // Each person by their id and a group's id of another number: what
+        // the image's account database gives them, whatever the two are.
+        let person = |uid| HomeOwner { uid, gid: uid + 1 };
+        let home = |subvolume: Option<&str>, path: &str, owner: Option<HomeOwner>| StandIn {
+            home: owner,
+            ..stand_in(false, "atomos-work", subvolume, path)
+        };
+        let mounts = [
+            home(Some("work"), "/srv/work", None),
+            // Mounted first where it holds no home, then at the home: hers.
+            home(Some("home-ada"), "/srv/ada", None),
+            home(Some("home-ada"), "/home/ada", Some(person(36_398))),
+            // Mounted first at the home, then where it holds none: still his.
+            home(Some("home-bo"), "/home/bo", Some(person(41_234))),
+            home(Some("home-bo"), "/srv/bo", None),
+            // A top level, the same both ways round.
+            StandIn {
+                home: None,
+                ..stand_in(false, "home", None, "/mnt/home")
+            },
+            StandIn {
+                home: Some(person(40_907)),
+                ..stand_in(false, "home", None, "/home/nick")
+            },
+        ];
+        let found = disks(&mounts);
+        assert_eq!(
+            found,
+            [
+                Disk {
+                    by_uuid: false,
+                    name: "atomos-work",
+                    home: None,
+                    subvolumes: vec![
+                        ("work", None),
+                        ("home-ada", Some(person(36_398))),
+                        ("home-bo", Some(person(41_234)))
+                    ],
+                },
+                Disk {
+                    by_uuid: false,
+                    name: "home",
+                    home: Some(person(40_907)),
+                    subvolumes: Vec::new(),
+                },
+            ]
+        );
+        // A home's mode, the one the image gives the homes it makes.
+        let closed = |uid| Owner {
+            uid,
+            gid: uid + 1,
+            mode: atomos_config::schema::HOME_MODE,
+        };
+        let work = described(&found[0]);
+        assert_eq!(work.owner, Owner::ROOT);
+        assert_eq!(
+            work.subvolumes
+                .iter()
+                .map(|subvolume| (subvolume.name, subvolume.owner))
+                .collect::<Vec<_>>(),
+            [
+                ("work", Owner::ROOT),
+                ("home-ada", closed(36_398)),
+                ("home-bo", closed(41_234)),
+            ]
+        );
+        assert_eq!(described(&found[1]).owner, closed(40_907));
     }
 
     #[test]

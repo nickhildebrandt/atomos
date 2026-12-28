@@ -1352,7 +1352,7 @@ fn a_file_s_claim_fails_while_its_file_is_broken_and_holds_again_once_mended() {
     atomos_testkit::mode::set(&path, 0o644).expect("a mode");
     assert_eq!(
         quick(&claim("file-mode", &[&path, "644"]), None),
-        Broken::Failed(format!("{path} is 645"))
+        Broken::Failed(format!("{path} is 645, not 644"))
     );
     assert_eq!(
         std::fs::metadata(&path)

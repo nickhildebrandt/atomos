@@ -72,7 +72,7 @@ fn the_machine() -> (String, Reaches) {
          unlock: hypervisor\n",
     )
     .unwrap_or_else(|error| panic!("the machine: {}", atomos_error::said(&error)));
-    let world = atomos_config::expectations::wire::world(&config);
+    let world = atomos_config::expectations::wire::world(&config, "");
     assert!(
         world.starts_with(
             "resolver\t9.9.9.9\tdns.quad9.net\nresolver\t149.112.112.112\tdns.quad9.net\n"
@@ -376,7 +376,7 @@ fn of_the_lab(name: &str) -> (Vec<atomos_modules::unbound::Zone>, String) {
             .collect(),
         // The world the server's test stands for -- Quad9, proving its name
         // -- which the router's no way out never reaches.
-        atomos_config::expectations::wire::world(named("files")),
+        atomos_config::expectations::wire::world(named("files"), ""),
     )
 }
 

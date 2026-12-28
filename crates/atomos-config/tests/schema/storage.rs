@@ -320,6 +320,16 @@ fn a_person_s_home_a_dataset_or_a_mount_holds_is_held_and_the_dataset_at_it_is_h
     // In the order `users` declares them; `/home/ad` is no directory above
     // `/home/ada`.
     assert_eq!(held, ["ada", "bea"]);
+    // Each at its filesystem's top: none below one, which the start makes;
+    // of the two, the dataset's top is given at every start, the mount's
+    // by its maker.
+    assert!(config.homes_below().is_empty());
+    let given: Vec<&str> = config
+        .dataset_homes()
+        .iter()
+        .map(|person| person.name.value.as_str())
+        .collect();
+    assert_eq!(given, ["ada"]);
     let datasets = config.datasets();
     let owners: Vec<(&str, &str, &str, u32)> = datasets
         .iter()
@@ -357,6 +367,13 @@ fn a_person_s_home_a_dataset_or_a_mount_holds_is_held_and_the_dataset_at_it_is_h
         .map(|person| person.name.value.as_str())
         .collect();
     assert_eq!(held, ["ada", "bea"]);
+    let below: Vec<&str> = all
+        .homes_below()
+        .iter()
+        .map(|person| person.name.value.as_str())
+        .collect();
+    assert_eq!(below, ["ada", "bea"]);
+    assert!(all.dataset_homes().is_empty());
     let homes = all
         .datasets()
         .into_iter()
