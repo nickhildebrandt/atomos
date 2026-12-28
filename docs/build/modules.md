@@ -509,8 +509,8 @@ is-enabled` reads exactly the link a module removed.
 
 Every step has run, the tree is what will ship, and nothing has been packed
 yet: that is the one moment at which "this is the image" is a true statement,
-and it is where the build looks through the whole tree. Sixteen rules today,
-as the audit (`atomos_engine::audit`) states them.
+and it is where the build looks through the whole tree, by the rules the
+audit (`atomos_engine::audit`) states.
 
 **No private key material.**
 
@@ -647,6 +647,23 @@ which looks once the keyring is ready whether it gives anything (Q-499);
 for the early unlock's `atomos-early-unlock.service` -- in a `[Unit]`
 section, where systemd reads it. A unit file is the same on every machine, so
 this is asked of the file, once, here; the modules' test asks it of every
+example's machines as well.
+
+**No credential taken by its name but the vault** (roadmap M5.244,
+[decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)).
+systemd looks a credential a unit takes by its name -- an
+`ImportCredential=`, or a `LoadCredential=` with no absolute path -- up
+first in what the machine was handed at its start: a hypervisor's SMBIOS,
+the firmware's, a container manager's. A credential of that name handed
+from outside then stands in for the image's own, and a pattern takes
+whatever is handed under a name it matches. So every service unit, of any
+writer's, a package's among them, loads each credential from an absolute
+path once every drop-in over it is read -- an empty setting resets the
+list, as the image's `15-atomos-credentials.conf` does for systemd's own
+imports -- and one that takes a credential by its name is refused, naming
+the unit, the setting and the credential. The one exception is
+`atomos.vault`, the hypervisor's passphrase of a virtual machine's vault,
+which the keyring imports by its name. The modules' test asks it of every
 example's machines as well.
 
 **No kiosk login beside a session for people** (the owner, 2026-12-22). The
