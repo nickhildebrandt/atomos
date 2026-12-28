@@ -13,7 +13,7 @@ msgid "Only the first results are shown. Search a smaller folder to see every ma
 msgstr ""
 
 msgid "_Empty Trash"
-msgstr ""
+msgstr "કચરાપેટીને ખાલી કરો (_T)"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -52,7 +52,7 @@ msgid "_View Options"
 msgstr ""
 
 msgid "_List View"
-msgstr ""
+msgstr "_યાદી દૃશ્ય"
 
 msgid "_Grid View"
 msgstr ""
@@ -79,7 +79,7 @@ msgid "_First Modified"
 msgstr ""
 
 msgid "_Size"
-msgstr ""
+msgstr "_માપ"
 
 msgid "_Type"
 msgstr ""
@@ -157,7 +157,7 @@ msgid "Show Sidebar"
 msgstr ""
 
 msgid "Back"
-msgstr ""
+msgstr "પાછા જાઓ (B)"
 
 msgid "Forward"
 msgstr ""
@@ -361,7 +361,7 @@ msgid "New Filename"
 msgstr ""
 
 msgid "_Rename"
-msgstr ""
+msgstr "નામ બદલો (_m)"
 
 msgid "Folder is Empty"
 msgstr ""
@@ -484,7 +484,7 @@ msgid_plural "Permanently Delete %'d Selected Items?"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Permanently deleted items can not be restored"
+msgid "This cannot be undone."
 msgstr ""
 
 msgid "_Delete"
@@ -496,7 +496,7 @@ msgstr "રદ કરો (_C)"
 msgid "Empty Trash?"
 msgstr ""
 
-msgid "All items in the Trash will be permanently deleted"
+msgid "All items in the Trash will be permanently deleted."
 msgstr ""
 
 msgid "Emptying Trash"
@@ -620,93 +620,93 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "શોધો"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
-msgstr ""
+msgstr "ખોલો (O)"
 
 msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
+msgctxt "shortcut window"
+msgid "New Folder"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
-msgstr ""
+msgstr "કાપો (t)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
-msgstr ""
+msgstr "નકલ કરો (C)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
-msgstr ""
+msgstr "ચોંટાડો (P)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
-msgstr ""
+msgstr "નામ બદલો (m)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "પાછું લાવો"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
-msgstr ""
+msgstr "ફરી શરૂ કરો (R)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
-msgstr ""
+msgstr "કચરાપેટીમાં મોકલો (v)"
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "યાદી દૃશ્ય"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "સંતાડેલી ફાઇલો દેખાડો (H)"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
+msgstr "બધુ પસંદ કરો (A)"
+
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "પાછા જાઓ (B)"
+
+msgctxt "shortcut window"
+msgid "Forward"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "ઘર"
 
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
-
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -718,40 +718,40 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "શોધો"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
-msgstr ""
+msgstr "નવી વિન્ડો (W)"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Tab"
-msgstr ""
+msgstr "નવી ટેબમાં ખોલો (T)"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Window"
-msgstr ""
+msgstr "નવી વિન્ડોમાં ખોલો (W)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
-msgstr ""
+msgstr "નવુ ટેબ (T)"
 
 msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -965,7 +965,7 @@ msgid "folder;manager;explore;disk;filesystem;"
 msgstr "ફોલ્ડર;સંચાલક;સંશોધન;ડિસ્ક;ફાઇલસિસ્ટમ;"
 
 msgid "New Window"
-msgstr ""
+msgstr "નવી વિન્ડો (W)"
 
 msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
 msgstr ""
@@ -989,7 +989,7 @@ msgid "If true, files in new windows will be sorted in reverse order. I.e., if s
 msgstr ""
 
 msgid "Show hidden files"
-msgstr ""
+msgstr "સંતાડેલી ફાઇલો દેખાડો (H)"
 
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
 msgstr ""

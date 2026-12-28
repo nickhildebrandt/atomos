@@ -10,9 +10,12 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::shortcuts;
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture, window_state};
+use atomos_desktop_vocabulary::acts;
 use atomos_document_scanner::application;
+use atomos_document_scanner::keys;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::page_item::PageItem;
 use atomos_document_scanner::scanning::Scanning;
@@ -132,8 +135,8 @@ fn shortcuts() {
             .keys
             .first()
             .unwrap_or_else(|| panic!("a row without keys"));
-        let (key, modifiers) =
-            gtk::accelerator_parse(*first).unwrap_or_else(|| panic!("{first} is no accelerator"));
+        let (key, modifiers) = gtk::accelerator_parse(first.to_string())
+            .unwrap_or_else(|| panic!("{first} is no accelerator"));
         let label = gtk::accelerator_get_label(key, modifiers);
         assert!(
             tree.contains(&label.escape_default().to_string()),
@@ -188,7 +191,7 @@ fn keys_pressed() {
         for key in row.keys {
             assert!(
                 application
-                    .actions_for_accel(key)
+                    .actions_for_accel(&key.to_string())
                     .iter()
                     .any(|set| set == action),
                 "{key} sets {action}"
@@ -216,7 +219,7 @@ fn keys_pressed() {
     assert!(pressed(&window, "<Control>1"));
     idle(&window);
     assert_eq!(pages_of(&window), 1);
-    assert!(pressed(&window, "<Control>f"));
+    assert!(pressed(&window, "<Control>2"));
     idle(&window);
     assert_eq!(pages_of(&window), 3);
     assert!(pressed(&window, "<Control>m"));
@@ -245,9 +248,34 @@ fn keys_pressed() {
     assert_eq!(window.items().get(2).map(PageItem::rotation), Some(270));
     assert!(pressed(&window, "Delete"));
     assert_eq!(pages_of(&window), 2);
-    assert!(pressed(&window, "<Control>s"));
+    // Save As: its key, its button, its dialog and its shortcut say the
+    // catalogue's word (R23.6).
+    let save = super::descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.action_name().as_deref() == Some("win.save"))
+        .unwrap_or_else(|| panic!("no Save As button"));
+    assert_eq!(
+        save.tooltip_text().as_deref(),
+        Some(acts::SAVE_AS.name.identifier)
+    );
+    let shortcut = keys::TABLE
+        .iter()
+        .find(|shortcut| shortcut.action == Some("win.save"))
+        .unwrap_or_else(|| panic!("no Save As row"));
+    assert_eq!(shortcut.title.message(), acts::SAVE_AS.name);
+    assert_eq!(shortcut.keys, acts::SAVE_AS.keys);
+    assert!(pressed(&window, "<Shift><Control>s"));
+    assert_eq!(
+        gtk::prelude::GtkWindowExt::title(Chooser::only().window()).as_deref(),
+        Some(acts::SAVE_AS.name.identifier)
+    );
     chooser_answered(gtk::ResponseType::Cancel, None, None);
-    assert!(pressed(&window, "<Control>n"));
+    // Ctrl+N opens a new window across the desktop (R23.9), and so is no
+    // key of a new document.
+    assert!(!pressed(&window, "<Control>n"));
+    gtk::prelude::WidgetExt::activate_action(&window, "win.new-document", None)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     respond(&window, &text(messages::DISCARD.message()));
     assert_eq!(pages_of(&window), 0);
     window.destroy();

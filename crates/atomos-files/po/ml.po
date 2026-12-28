@@ -14,7 +14,7 @@ msgid "Only the first results are shown. Search a smaller folder to see every ma
 msgstr ""
 
 msgid "_Empty Trash"
-msgstr ""
+msgstr "_ചവറ്റുകുട്ട വെടിപ്പാക്കുക"
 
 msgid "_Show Current Folder"
 msgstr ""
@@ -53,7 +53,7 @@ msgid "_View Options"
 msgstr ""
 
 msgid "_List View"
-msgstr ""
+msgstr "_നാമാവലി കാഴ്ച"
 
 msgid "_Grid View"
 msgstr ""
@@ -80,7 +80,7 @@ msgid "_First Modified"
 msgstr ""
 
 msgid "_Size"
-msgstr ""
+msgstr "_വലിപ്പം"
 
 msgid "_Type"
 msgstr ""
@@ -128,7 +128,7 @@ msgid "Restore to Current _Folder"
 msgstr ""
 
 msgid "New _Folder"
-msgstr ""
+msgstr "_പുതിയ ഫോള്‍ഡര്‍"
 
 msgid "_Paste"
 msgstr "ഒട്ടിക്കുക (_P)"
@@ -488,7 +488,7 @@ msgid_plural "Permanently Delete %'d Selected Items?"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "Permanently deleted items can not be restored"
+msgid "This cannot be undone."
 msgstr ""
 
 msgid "_Delete"
@@ -500,7 +500,7 @@ msgstr "റദ്ദാക്കുക (_C)"
 msgid "Empty Trash?"
 msgstr ""
 
-msgid "All items in the Trash will be permanently deleted"
+msgid "All items in the Trash will be permanently deleted."
 msgstr ""
 
 msgid "Emptying Trash"
@@ -624,93 +624,93 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "തിരയുക"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
-msgstr ""
+msgstr "തുറക്കുക"
 
 msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "പുതിയ ഫോള്‍ഡര്‍"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
-msgstr ""
+msgstr "ഒട്ടിക്കുക (P)"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
-msgstr ""
+msgstr "പേരു് മാറ്റുക"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "വേണ്ടെന്ന് വയ്കുക"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
-msgstr ""
+msgstr "വീണ്ടും ചെയ്യുക "
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
-msgstr ""
+msgstr "ചവറ്റുകുട്ടയിലേക്കു് നീക്കുക"
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "നാമാവലി കാഴ്ച"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "അദൃശ്യമായ ഫയലുകള്‍ കാണിക്കുക"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
+msgstr "എല്ലാം തെരഞ്ഞെടുക്കുക (A)"
+
+msgctxt "shortcut window"
+msgid "Back"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
+msgctxt "shortcut window"
+msgid "Forward"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "ആസ്ഥാനം"
 
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
-
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -722,23 +722,23 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "തിരയുക"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
-msgstr ""
+msgstr "പുതിയ ജാലകം"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Tab"
-msgstr ""
+msgstr "പുതിയ കിളിവാതിലില്‍ തുറക്കുക"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Window"
-msgstr ""
+msgstr "പുതിയ ജാലകത്തില്‍ തുറക്കുക"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
 msgstr ""
 
@@ -746,16 +746,16 @@ msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -993,7 +993,7 @@ msgid "If true, files in new windows will be sorted in reverse order. I.e., if s
 msgstr ""
 
 msgid "Show hidden files"
-msgstr ""
+msgstr "അദൃശ്യമായ ഫയലുകള്‍ കാണിക്കുക"
 
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
 msgstr ""

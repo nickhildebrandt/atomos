@@ -12,7 +12,7 @@ it, under the name Vocalis.
 
 ## Record
 
-Press **Record** in the header bar, or Ctrl+R. The window shows the sound
+Press **Record** in the header bar, or R. The window shows the sound
 as it comes in, as a waveform, and the time recorded so far. Space pauses
 the recording and continues it; while it is paused, the time blinks. S
 stops it, and Delete throws it away: a notification at the bottom of the
@@ -68,10 +68,11 @@ shows in the list, ready to be named.
 - **Rename**, or F2, names a recording again. A name that cannot be a
   file's, empty or holding a `/`, is refused with the reason, and so is a
   name another recording has.
-- **Export**, or Ctrl+S, saves a copy where you choose, under the
+- **Save As**, or Shift+Ctrl+S, saves a copy where you choose, under the
   recording's filename.
-- **Delete**, or the Delete key, removes a recording to the trash. A
-  notification at the bottom of the window offers **Undo** for a while;
+- **Move to Trash**, or the Delete key, moves a recording to the trash. A
+  notification at the bottom of the window, “*name* moved to trash”,
+  offers **Undo** for a while;
   each undoes its own deletion, and the recording returns to its place in
   the list.
 
@@ -139,11 +140,11 @@ recordings already made keep their format.
 | Ctrl+F | Searches the recordings |
 | Ctrl+W | Closes the window |
 | Ctrl+Q | Quits |
-| Ctrl+R | Starts a recording |
+| R | Starts a recording |
 | S | Stops the recording |
 | Space | Pauses or continues the recording; plays or pauses the open recording |
 | Delete | Throws away the recording in progress; deletes the open recording |
 | B | Goes back ten seconds |
 | N | Goes forward ten seconds |
 | F2 | Renames the open recording |
-| Ctrl+S | Exports the open recording |
+| Shift+Ctrl+S | Saves a copy of the open recording where you choose |
