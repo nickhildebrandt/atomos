@@ -1230,6 +1230,7 @@ at the rates that measurement assumes.
 | crates/atomos-elf/src/section.rs | critical | REQ-IMAGE-325 | a section by its name through the section headers; a kernel module's needs misread leave the module tree without what it loads, a program's counters missed ship a measured image |
 | crates/atomos-elf/src/symbols.rs | critical | REQ-IMAGE-3 | the dynamic symbols and versions of a binary, its interface; one misread keys a recipe's dependants by the wrong interface |
 | crates/atomos-dyndns/src/address.rs | major | Q-019; Q-135; [0038](../decisions/0038-the-dyndns-program.md) | a module of a crate with critical code, at its crate's level |
+| crates/atomos-dyndns/src/command_line.rs | major | D-20261223-0659-4; REQ-ARG-17 | the command line's tree, which its words are read by before anything starts; a start line it misreads is refused, visibly |
 | crates/atomos-dyndns/src/dyndns2.rs | critical | REQ-CRYPTO-19 | it implements critical requirements |
 | crates/atomos-dyndns/src/lib.rs | major | Q-019; Q-135; [0038](../decisions/0038-the-dyndns-program.md) | a module of a crate with critical code, at its crate's level |
 | crates/atomos-dyndns/src/main.rs | major | Q-019; Q-135; [0038](../decisions/0038-the-dyndns-program.md) | a module of a crate with critical code, at its crate's level |
