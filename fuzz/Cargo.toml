@@ -592,14 +592,20 @@ atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # messages its state machines read (decision 0395): a request as a server
 # reads it (`read_http_request`), a response as a client reads it
 # (`read_http_response`), a chunked content (`read_http_chunks`) and its
-# trailers (`read_http_trailers`); and a registry's challenges, read and
-# written back (`read_names`).
+# trailers (`read_http_trailers`); a registry's challenges, read and
+# written back (`read_names`); and both directions of a connection as the
+# intrusion detection engine observes them (`read_http_observed`).
 atomos-http = { path = "../crates/atomos-http" }
 # A URI reference as the one reader of them reads it, written back and
 # resolved against a base (`read_uri_reference`, RFC 3986); percent-encoding
 # and a `file` URI, read and written by their one codec (`read_percent`,
 # `read_file_uri`, decision 0366).
 atomos-uri = { path = "../crates/atomos-uri" }
+# What the intrusion detection engine reads of a flow: TLS's records and
+# handshake (`read_tls_observed`), DNS's messages (`read_dns_observed`) and
+# a flow's application layer whole, its protocol found and read
+# (`read_flow_application`).
+atomos-intrusion-protocols = { path = "../crates/atomos-intrusion-protocols" }
 # A PO file, as the atomos Desktop's translations are read
 # (`read_po_catalogue`), its header's plural rule (`read_plural_rule`), and
 # an MO file, as the claims of a desktop session's toolkit read the
@@ -1237,6 +1243,22 @@ path = "targets/negotiate_ppp.rs"
 [[bin]]
 name = "read_http_head"
 path = "targets/read_http_head.rs"
+
+[[bin]]
+name = "read_http_observed"
+path = "targets/read_http_observed.rs"
+
+[[bin]]
+name = "read_tls_observed"
+path = "targets/read_tls_observed.rs"
+
+[[bin]]
+name = "read_flow_application"
+path = "targets/read_flow_application.rs"
+
+[[bin]]
+name = "read_dns_observed"
+path = "targets/read_dns_observed.rs"
 
 [[bin]]
 name = "read_ssh_offer"

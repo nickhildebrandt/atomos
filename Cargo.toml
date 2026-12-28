@@ -42,6 +42,7 @@ members = [
     "crates/atomos-http",
     "crates/atomos-http-agent",
     "crates/atomos-uri",
+    "crates/atomos-intrusion-protocols",
     "crates/atomos-qemu",
     "crates/atomos-journal",
     "crates/atomos-mounts",

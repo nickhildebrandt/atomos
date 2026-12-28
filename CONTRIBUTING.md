@@ -2032,7 +2032,8 @@ can test.
 | `atomos-https` | One HTTPS client: the one client's driver over this crate's TCP step and atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237), through the proxies it is handed -- what every program of atomos asks the network over, each by its policy in the register of them all |
 | `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
 | `atomos-http-agent` | The one HTTP client's driver: atomos-http's client machine over any stream a caller connects, or over a device's links, every wait bounded, its policies, pool and redirects -- with no TLS and no network of its own, so that a program that relays HTTP over USB links no OpenSSL (decision 0405) |
-| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); and a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it |
+| `atomos-http` | HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395); a lenient reading of both directions of a connection for an observer, every reading two parties might not share said instead of refused (roadmap M5.258); and a multipart/form-data body (RFC 7578) read over a stream, strictly and bounded, as a web guard and every server read it |
+| `atomos-intrusion-protocols` | The own intrusion detection engine's application layer (roadmap M5.258): a flow's protocol found by its first bytes on any port, HTTP/1 read as an observer through atomos-http with its bodies decoded, DNS through atomos-dns over UDP and TCP, TLS's records and handshake with JA3's and JA4's fingerprints and its certificates read by atomos-cryptography, every ambiguity a typed event, every flow's memory and work within its budget, and the buffers the carried rules inspect |
 | `atomos-uri` | The one reader of URI references (RFC 3986 section 4.1) -- read strictly by the grammar of its appendix A, a malformed byte refused where it stands, written back component by component -- and their resolution against a base by its section 5.2; and the one percent-encoding of atomos (section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- with the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly; and the form encoding (application/x-www-form-urlencoded) read on that one decoder, a `+` a space there alone, strictly and bounded |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer above Ethernet's, `atomos-packet`'s, and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
@@ -3619,6 +3620,15 @@ inherited from the workspace, each by the crate it is:
   that link no GLib, the build and the desktop's GPL crates reach one
   codec (decision 0366), and the form encoding a web guard and every
   server read is read on that one decoder (roadmap M5.223).
+- `atomos-intrusion-protocols` depends on `atomos-http`, `atomos-dns` and
+  `atomos-cryptography`, the one readers of HTTP/1 (decisions 0336, 0395),
+  of DNS's wire format (decision 0271) and of an X.509 certificate,
+  OpenSSL's (decisions 0040, 0074, 0261), through which it reads what a
+  flow carries; on `atomos-archive-decoder`, which decodes an HTTP body's
+  content coding within a bound (roadmap M4.80); and on `atomos-budget`,
+  the one account of a flow's memory and work (decision 0254). It does no
+  input or output: the intrusion detection engine hands it a flow's bytes
+  and reads what it saw.
 - `atomos-cryptography` depends on nothing of this project but
   `atomos-error`, a leaf whose one form it says OpenSSL's errors in (§5d
   rule 39), and `atomos-openssl`, OpenSSL's binding, which depends on

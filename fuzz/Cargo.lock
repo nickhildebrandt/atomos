@@ -1157,6 +1157,7 @@ dependencies = [
  "atomos-instance-listener",
  "atomos-intake",
  "atomos-intrusion-detection",
+ "atomos-intrusion-protocols",
  "atomos-intrusion-rules",
  "atomos-ip-address",
  "atomos-ipp",
@@ -1572,6 +1573,19 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-intrusion-protocols"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-budget",
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-http",
+ "hex",
  "thiserror",
 ]
 

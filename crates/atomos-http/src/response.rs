@@ -75,28 +75,30 @@ impl StatusLine {
     /// without the space before an empty reason phrase, is read too, as
     /// every client reads it.
     fn of(content: &[u8]) -> Result<Self, Error> {
-        let (version, rest) = content.split_at_checked(8).ok_or(Error::StatusLine)?;
-        if !grammar::version(version)? {
+        let line = grammar::status_line(content);
+        // A version is its first eight bytes: another version there is
+        // refused as one, more bytes after it as no status line.
+        let version = line.version.get(..8).unwrap_or(line.version);
+        if line.indented || !grammar::version(version)? || version.len() != line.version.len() {
             return Err(Error::StatusLine);
         }
-        let Some((b' ', rest)) = rest.split_first() else {
-            return Err(Error::StatusLine);
+        // One space before the status: another white space there is no
+        // status line, more white space one whose status is none.
+        match line.gap {
+            b" " => {}
+            [b' ', ..] => return Err(Error::Status),
+            _ => return Err(Error::StatusLine),
+        }
+        let status = match line.status {
+            &[a, b, c] if [a, b, c].iter().all(u8::is_ascii_digit) => {
+                u16::from(a - b'0') * 100 + u16::from(b - b'0') * 10 + u16::from(c - b'0')
+            }
+            _ => return Err(Error::Status),
         };
-        let (digits, rest) = rest.split_at_checked(3).ok_or(Error::Status)?;
-        let status = digits
-            .iter()
-            .try_fold(0_u16, |status, &digit| {
-                digit
-                    .is_ascii_digit()
-                    .then(|| status * 10 + u16::from(digit - b'0'))
-            })
-            .filter(|status| (100..=599).contains(status))
-            .ok_or(Error::Status)?;
-        let reason = match rest.split_first() {
-            None => &[][..],
-            Some((b' ', reason)) => reason,
-            Some(_) => return Err(Error::Status),
-        };
+        if !(100..=599).contains(&status) || line.separator.is_some_and(|byte| byte != b' ') {
+            return Err(Error::Status);
+        }
+        let reason = line.reason;
         if !grammar::reason(reason) {
             return Err(Error::Reason);
         }
@@ -386,7 +388,7 @@ mod tests {
     fn every_malformed_status_line_is_refused() {
         // Partition of the status line's faults; the fields are the
         // request's, read by the same lines.
-        let cases: [(&[u8], Error); 12] = [
+        let cases: [(&[u8], Error); 14] = [
             (b"HTTP/1.1\r\n\r\n", Error::StatusLine),
             (b"HTTP/1.1  200 OK\r\n\r\n", Error::Status),
             (b"HTTP/1.1 20\r\n\r\n", Error::Status),
@@ -397,6 +399,8 @@ mod tests {
             (b"HTTP/1.1 200 O\x01K\r\n\r\n", Error::Reason),
             (b"HTTP/2.0 200 OK\r\n\r\n", Error::Version),
             (b"HTTP/1.0 200 OK\r\n\r\n", Error::Version),
+            (b"HTTP/1.0x 200 OK\r\n\r\n", Error::Version),
+            (b"HTTP/1.1x 200 OK\r\n\r\n", Error::StatusLine),
             (b"SSH-2.0-OpenSSH_9.9\r\n", Error::StatusLine),
             (
                 b"HTTP/1.1 200 OK\nServer: x\n\n",

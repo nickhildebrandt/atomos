@@ -104,32 +104,28 @@ impl Authority {
     /// kept as written: a tunnel's target, which no scheme's port is
     /// implied in (RFC 9110 section 9.3.6).
     fn written(bytes: &[u8]) -> Result<Self, Hostless> {
-        if bytes.contains(&b'@') {
+        let parts = parts(bytes);
+        if parts.userinfo.is_some() {
             return Err(Hostless::Userinfo);
         }
-        let (host, port) = if let Some(literal) = bytes.strip_prefix(b"[") {
-            let close = literal
-                .iter()
-                .position(|&byte| byte == b']')
-                .ok_or(Hostless::Malformed)?;
-            let address = std::str::from_utf8(&literal[..close])
-                .ok()
-                .and_then(|text| text.parse::<Ipv6Addr>().ok())
-                .ok_or(Hostless::Malformed)?;
-            let port = match &literal[close + 1..] {
-                [] => None,
-                [b':', digits @ ..] => Some(digits),
-                _ => return Err(Hostless::Malformed),
-            };
-            (format!("[{address}]"), port)
-        } else {
-            let (name, port) = match bytes.iter().rposition(|&byte| byte == b':') {
-                Some(colon) => (&bytes[..colon], Some(&bytes[colon + 1..])),
-                None => (bytes, None),
-            };
-            (named(name)?, port)
+        if parts.malformed {
+            return Err(Hostless::Malformed);
+        }
+        let host = match parts
+            .host
+            .strip_prefix(b"[")
+            .and_then(|literal| literal.strip_suffix(b"]"))
+        {
+            Some(literal) => {
+                let address = std::str::from_utf8(literal)
+                    .ok()
+                    .and_then(|text| text.parse::<Ipv6Addr>().ok())
+                    .ok_or(Hostless::Malformed)?;
+                format!("[{address}]")
+            }
+            None => named(parts.host)?,
         };
-        let port = match port {
+        let port = match parts.port {
             None | Some([]) => None,
             Some(digits) => Some(number(digits)?),
         };
@@ -160,6 +156,76 @@ impl fmt::Display for Authority {
             None => formatter.write_str(&self.host),
         }
     }
+}
+
+/// An authority cut into its parts (RFC 3986 section 3.2), as both of the
+/// crate's readers take them: the strict one judges them, the observer
+/// reads the host of whatever came.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Parts<'input> {
+    /// The user information, before the last `@`.
+    pub(crate) userinfo: Option<&'input [u8]>,
+    /// The host: an IP literal with its brackets, or what stands before
+    /// the last colon.
+    pub(crate) host: &'input [u8],
+    /// The port, after the host's colon.
+    pub(crate) port: Option<&'input [u8]>,
+    /// An IP literal that does not close, or bytes after it that are no
+    /// port.
+    pub(crate) malformed: bool,
+}
+
+/// The parts of the authority `bytes`.
+pub(crate) fn parts(bytes: &[u8]) -> Parts<'_> {
+    let (userinfo, rest) = match bytes.iter().rposition(|&byte| byte == b'@') {
+        Some(at) => (Some(&bytes[..at]), &bytes[at + 1..]),
+        None => (None, bytes),
+    };
+    let mut parts = Parts {
+        userinfo,
+        host: rest,
+        port: None,
+        malformed: false,
+    };
+    if rest.first() == Some(&b'[') {
+        let Some(close) = rest.iter().position(|&byte| byte == b']') else {
+            parts.malformed = true;
+            return parts;
+        };
+        let (host, after) = rest.split_at(close + 1);
+        parts.host = host;
+        match after {
+            [] => {}
+            [b':', digits @ ..] => parts.port = Some(digits),
+            _ => parts.malformed = true,
+        }
+    } else if let Some(colon) = rest.iter().rposition(|&byte| byte == b':') {
+        parts.host = &rest[..colon];
+        parts.port = Some(&rest[colon + 1..]);
+    }
+    parts
+}
+
+/// The scheme and authority an absolute-form target begins with (RFC 9112
+/// section 3.2.2), and where its path begins; none where it is of another
+/// form. The strict reader takes `http` and `https` of it alone, the
+/// observer every scheme.
+pub(crate) fn absolute(target: &[u8]) -> Option<(&[u8], &[u8], usize)> {
+    let colon = target.iter().position(|&byte| byte == b':')?;
+    let scheme = &target[..colon];
+    let schemed = !scheme.is_empty()
+        && scheme
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(byte));
+    if !schemed || !target[colon..].starts_with(b"://") {
+        return None;
+    }
+    let rest = &target[colon + 3..];
+    let end = rest
+        .iter()
+        .position(|&byte| matches!(byte, b'/' | b'?' | b'#'))
+        .unwrap_or(rest.len());
+    Some((scheme, &rest[..end], colon + 3 + end))
 }
 
 /// The registered name or IPv4 address `name` writes (RFC 3986 section
@@ -272,30 +338,66 @@ impl Target {
         if target.starts_with('/') {
             return Ok(Self::Origin);
         }
-        let (scheme, rest) = target.split_once("://").ok_or(Hostless::Form)?;
-        let scheme = if scheme.eq_ignore_ascii_case("http") {
+        let (scheme, authority, path) = absolute(target.as_bytes()).ok_or(Hostless::Form)?;
+        let scheme = if scheme.eq_ignore_ascii_case(b"http") {
             Scheme::Http
-        } else if scheme.eq_ignore_ascii_case("https") {
+        } else if scheme.eq_ignore_ascii_case(b"https") {
             Scheme::Https
         } else {
             return Err(Hostless::Form);
         };
-        let end = rest.find(['/', '?']).unwrap_or(rest.len());
-        let authority = Authority::read(&rest.as_bytes()[..end], scheme)?;
+        let authority = Authority::read(authority, scheme)?;
         Ok(Self::Absolute {
             scheme,
             authority,
-            path: target.len() - rest.len() + end,
+            path,
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Authority, Hostless, Scheme, Target};
+    use super::{Authority, Hostless, Scheme, Target, absolute, parts};
 
     fn read(text: &str) -> Result<Authority, Hostless> {
         Authority::read(text.as_bytes(), Scheme::Https)
+    }
+
+    #[test]
+    fn an_authority_and_an_absolute_target_are_cut_into_their_parts() {
+        // Partition: a name with a port, user information, an IP literal
+        // with a port, unclosed, followed by what is no port; a target of
+        // the absolute form, of another scheme, of none.
+        let cut = |bytes| {
+            let parts = parts(bytes);
+            (parts.userinfo, parts.host, parts.port, parts.malformed)
+        };
+        assert_eq!(
+            cut(b"a.test:80"),
+            (None, &b"a.test"[..], Some(&b"80"[..]), false)
+        );
+        assert_eq!(
+            cut(b"u:p@a.test"),
+            (Some(&b"u:p"[..]), &b"a.test"[..], None, false)
+        );
+        assert_eq!(
+            cut(b"[::1]:8"),
+            (None, &b"[::1]"[..], Some(&b"8"[..]), false)
+        );
+        assert_eq!(cut(b"[::1"), (None, &b"[::1"[..], None, true));
+        assert_eq!(cut(b"[::1]x"), (None, &b"[::1]"[..], None, true));
+        assert_eq!(
+            absolute(b"http://a.test:80/x?y"),
+            Some((&b"http"[..], &b"a.test:80"[..], 16))
+        );
+        assert_eq!(
+            absolute(b"git+ssh://h#f"),
+            Some((&b"git+ssh"[..], &b"h"[..], 11))
+        );
+        assert_eq!(absolute(b"/a:b"), None);
+        assert_eq!(absolute(b"http:/a"), None);
+        assert_eq!(absolute(b"://a"), None);
+        assert_eq!(absolute(b"/"), None);
     }
 
     #[test]
