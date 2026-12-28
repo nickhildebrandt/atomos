@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use atomos_display_scale::Scale;
 use atomos_monitor::Identity;
 use atomos_monitor::arrangement::{Rectangle, arrange};
-use atomos_monitor::configuration::{Configuration, configure, requested};
+use atomos_monitor::configuration::{Configuration, Output, configure, requested};
 use atomos_monitor::layout::{Facts, Layouts};
 use atomos_monitor::places::{Place, Places, Screen};
 use atomos_monitor::preference::Preferences;
@@ -166,7 +166,7 @@ impl Desk {
         let chosen = self.layouts.choose(set, facts, &[])?;
         let configuration = configure(set, &chosen.layout, &self.preferences, facts)?;
         let screens = configuration
-            .outputs
+            .outputs()
             .iter()
             .map(|output| Screen {
                 monitor: set.keys()[output.monitor].clone(),
@@ -181,7 +181,7 @@ impl Desk {
         let placed = Places::default().restore(
             &self.applied,
             &self.screens,
-            self.configuration.primary,
+            self.configuration.primary(),
             4,
             &self.windows,
         );
@@ -260,7 +260,7 @@ impl Desk {
         self.places.remember(&self.applied, self.windows.clone());
         let placed = self
             .places
-            .restore(&set, &screens, configuration.primary, 4, &self.windows);
+            .restore(&set, &screens, configuration.primary(), 4, &self.windows);
         self.windows = placed
             .iter()
             .filter_map(|(window, placed)| {
@@ -269,12 +269,12 @@ impl Desk {
             .collect();
         // What must hold of every configuration shown.
         let areas: Vec<Rectangle> = configuration
-            .outputs
+            .outputs()
             .iter()
             .map(|output| output.area)
             .collect();
         assert!(arrange(&areas, 0).is_ok(), "{areas:?}");
-        for output in &configuration.outputs {
+        for output in configuration.outputs() {
             let size = output
                 .rotation
                 .turned((u32::from(output.mode.width), u32::from(output.mode.height)));
@@ -299,15 +299,23 @@ impl Desk {
         // A set shown again with nothing changed by hand -- the same, or
         // the same monitors on other connectors: as before, and every
         // window that was there back in its area.
-        if let Some(Left {
-            configuration: before,
-            areas,
-            changes,
-            ..
-        }) = self.left_as(&set)
+        if let Some((
+            Left {
+                configuration: before,
+                areas,
+                changes,
+                ..
+            },
+            places,
+        )) = self.left_as(&set)
             && *changes == self.changes
         {
-            assert_eq!(as_shown(&configuration), as_shown(before));
+            let (outputs, primary) = renamed(before, &places);
+            assert_eq!(configuration.outputs(), outputs.as_slice());
+            assert_eq!(
+                configuration.outputs()[configuration.primary()].monitor,
+                primary
+            );
             for (window, area) in areas {
                 if let Some((_, now)) = placed.iter().find(|(placed, _)| placed == window) {
                     assert_eq!(&now.area, area, "window {window}");
@@ -315,7 +323,7 @@ impl Desk {
             }
         }
         let shown = configuration
-            .outputs
+            .outputs()
             .iter()
             .map(|output| set.keys()[output.monitor].clone())
             .collect();
@@ -330,12 +338,13 @@ impl Desk {
 
     /// `set` as it was last left, or the same monitors on other
     /// connectors, the more recently left of the two.
-    fn left_as(&self, set: &Set) -> Option<&Left> {
+    ///
+    /// Each monitor of the set left found at its place in `set`.
+    fn left_as(&self, set: &Set) -> Option<(&Left, Vec<usize>)> {
         self.left
             .iter()
-            .filter(|(left, _)| correspondence(left, set).is_some())
-            .map(|(_, left)| left)
-            .max_by_key(|left| left.order)
+            .filter_map(|(left, how)| Some((how, correspondence(left, set)?)))
+            .max_by_key(|(how, _)| how.order)
     }
 
     /// The set shown anew from what is remembered, every window put again.
@@ -354,7 +363,7 @@ impl Desk {
         let placed = Places::default().restore(
             &self.applied,
             &screens,
-            configuration.primary,
+            configuration.primary(),
             4,
             &self.windows,
         );
@@ -393,8 +402,8 @@ impl Desk {
         }
         let Some(output) = self
             .configuration
-            .outputs
-            .get(monitor % self.configuration.outputs.len().max(1))
+            .outputs()
+            .get(monitor % self.configuration.outputs().len().max(1))
         else {
             return;
         };
@@ -412,11 +421,11 @@ impl Desk {
         let Some(asked) = configure(&self.applied, &chosen.layout, &asking, &self.facts) else {
             return;
         };
-        let primary = asked.outputs[asked.primary].monitor;
-        let parted = requested(&self.applied, &asked.outputs, primary, &self.facts)
+        let primary = asked.outputs()[asked.primary()].monitor;
+        let parted = requested(&self.applied, asked.outputs(), primary, &self.facts)
             .expect("what the page shows is asked for whole");
         let screens: Vec<Screen> = asked
-            .outputs
+            .outputs()
             .iter()
             .map(|output| Screen {
                 monitor: self.applied.keys()[output.monitor].clone(),
@@ -438,8 +447,13 @@ impl Desk {
             }
             Step::Move => {
                 self.moved = !self.moved;
+                // The other port's connectors number past nine, so that their
+                // names sort the other way round from their numbers (`DP-10`
+                // before `DP-9`): the twins' places in the set swap, and
+                // only who they are and their connectors' natural order
+                // tell which is which.
                 let (first, second) = if self.moved {
-                    ("DP-7", "DP-8")
+                    ("DP-9", "DP-10")
                 } else {
                     ("DP-5", "DP-6")
                 };
@@ -505,7 +519,7 @@ fn played(steps: &[Step]) {
     let configuration = configure(&start, &chosen.layout, &preferences, &facts).expect("shown");
     let screens = vec![Screen {
         monitor: start.keys()[0].clone(),
-        area: configuration.outputs[0].area,
+        area: configuration.outputs()[0].area,
     }];
     let mut desk = Desk {
         pool,
@@ -592,8 +606,9 @@ fn the_dock_moved_after_a_confirmed_change_shows_the_set_as_it_was_left() {
 /// twin left alone, on DP-6 and later on DP-5 -- one set, its lone twin's
 /// key without a connector. Beside the panel, DP-6's twin is no piece of
 /// what is left of the pair's layout and stands in a row; DP-5's is, and is
-/// reduced: the panel left of it either way, the same primary, outputs
-/// listed in another order. What is shown is the same.
+/// reduced: the panel left of it either way, the same primary, the two
+/// layouts arranged in another order. What is shown is the same, and so is
+/// the configuration.
 #[test]
 fn one_twin_left_of_two_is_shown_alike_on_either_connector() {
     played(&[
@@ -614,41 +629,95 @@ fn one_twin_left_of_two_is_shown_alike_on_either_connector() {
     ]);
 }
 
-/// What a configuration shows: each monitor's mode, rotation, scale and
-/// area, by the monitor's place in its set, and the primary monitor -- not
-/// the order its outputs are listed in, which is the order of its
-/// arrangement's steps and shows nothing.
-fn as_shown(configuration: &Configuration) -> (Vec<(usize, String, Rectangle)>, usize) {
-    let mut outputs: Vec<(usize, String, Rectangle)> = configuration
-        .outputs
-        .iter()
-        .map(|output| {
-            (
-                output.monitor,
-                format!("{} {:?} {:?}", output.mode, output.rotation, output.scale),
-                output.area,
-            )
-        })
-        .collect();
-    outputs.sort_by_key(|(monitor, _, _)| *monitor);
-    (
-        outputs,
-        configuration.outputs[configuration.primary].monitor,
-    )
+/// The case the property found and shrank (its seed is kept in
+/// `dock.proptest-regressions`): the twins at the desk, the right one made
+/// primary at 1 by hand and confirmed, the screens asleep through the lid
+/// closing, the projector come and gone, then -- the lid open and closed
+/// again -- the twins alone shown, and the dock moved to its other port.
+/// The twins alone are shown again on the other connectors exactly as they
+/// were left, each twin where it stood, with the same primary.
+///
+/// Verifies: REQ-DISPLAY-2, REQ-DISPLAY-3. Technique: scenario. Oracle: relation.
+#[test]
+fn twins_left_alone_after_a_projector_came_and_went_come_back_so_on_the_dock_s_other_port() {
+    played(&[
+        Step::Toggle(2),
+        Step::Toggle(1),
+        Step::Wait(2000),
+        Step::Toggle(3),
+        Step::ByHand(2, 120),
+        Step::Confirm,
+        Step::Sleep,
+        Step::Lid,
+        Step::Sleep,
+        Step::Toggle(3),
+        Step::Lid,
+        Step::Lid,
+        Step::Wait(20_000),
+        Step::Move,
+        Step::Wait(0),
+    ]);
 }
 
-/// What a configuration shows ([`as_shown`]), the areas moved to start at
-/// nought.
-fn laid(configuration: &Configuration) -> (Vec<(usize, String, Rectangle)>, usize) {
-    let (mut outputs, primary) = as_shown(configuration);
-    let (left, top) = outputs
+/// The same monitors on other connectors, by the shortest way there: the
+/// twins at the desk, the right one made primary by hand, the lid closed --
+/// the twins shown as what is left of the desk's layout --, then the dock
+/// moved to its other port, where nothing is remembered for them. Shown
+/// there, they stand as they stood, with the same primary: no layout's
+/// order reaches the configuration.
+///
+/// Verifies: REQ-DISPLAY-2, REQ-DISPLAY-3. Technique: scenario. Oracle: relation.
+#[test]
+fn twins_shown_without_the_panel_come_back_so_on_the_dock_s_other_port() {
+    played(&[
+        Step::Toggle(1),
+        Step::Toggle(2),
+        Step::Wait(2000),
+        Step::ByHand(2, 120),
+        Step::Confirm,
+        Step::Lid,
+        Step::Wait(20_000),
+        Step::Move,
+    ]);
+}
+
+/// What `configuration` showed, each monitor named by its place in another
+/// set, which `places` gives: its outputs, listed by those places as every
+/// configuration lists its own, and its primary monitor's place.
+fn renamed(configuration: &Configuration, places: &[usize]) -> (Vec<Output>, usize) {
+    let mut outputs: Vec<Output> = configuration
+        .outputs()
         .iter()
-        .fold((i32::MAX, i32::MAX), |(x, y), (_, _, area)| {
-            (x.min(area.x), y.min(area.y))
-        });
-    for (_, _, area) in &mut outputs {
-        area.x -= left;
-        area.y -= top;
-    }
+        .map(|output| Output {
+            monitor: places[output.monitor],
+            ..*output
+        })
+        .collect();
+    outputs.sort_by_key(|output| output.monitor);
+    let primary = places[configuration.outputs()[configuration.primary()].monitor];
     (outputs, primary)
+}
+
+/// A configuration's outputs, the areas moved to start at nought, and its
+/// primary.
+fn laid(configuration: &Configuration) -> (Vec<Output>, usize) {
+    let (left, top) = configuration
+        .outputs()
+        .iter()
+        .fold((i32::MAX, i32::MAX), |(x, y), output| {
+            (x.min(output.area.x), y.min(output.area.y))
+        });
+    let outputs = configuration
+        .outputs()
+        .iter()
+        .map(|output| Output {
+            area: Rectangle {
+                x: output.area.x - left,
+                y: output.area.y - top,
+                ..output.area
+            },
+            ..*output
+        })
+        .collect();
+    (outputs, configuration.primary())
 }

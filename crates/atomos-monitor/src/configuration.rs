@@ -9,8 +9,10 @@
 //! it where its mode allows that scale, at the one
 //! [`crate::choose_scale`] chooses otherwise; the arrangement laid out at
 //! those scales; the primary the person chose for the set where it is
-//! shown, the built-in panel otherwise, the first monitor shown where
-//! there is none.
+//! shown, the built-in panel otherwise, and where there is none the first
+//! monitor shown in the order of who they are -- by maker, product and
+//! serial, twins in their connectors' natural order --, so that the same
+//! twin is primary whichever connectors the dock numbers them on.
 //!
 //! [`requested`] is the other way: a configuration a person asks for on the
 //! Displays page, as Mutter's `ApplyMonitorsConfig` takes it -- each
@@ -45,12 +47,42 @@ pub struct Output {
 }
 
 /// A set's configuration: the monitors shown, and the primary one.
+///
+/// Its monitors are listed by their places in the set, whatever order a
+/// layout arranged them in: a layout's order is its arrangement's steps --
+/// each monitor placed beside one placed before it, a layout asked for by
+/// hand laid out from its primary -- and shows nothing. So two
+/// configurations that show the same are equal. [`configure`] alone makes
+/// one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Configuration {
-    /// The monitors shown, in the layout's order.
-    pub outputs: Vec<Output>,
-    /// The primary monitor, by its place among the outputs.
-    pub primary: usize,
+    outputs: Vec<Output>,
+    primary: usize,
+}
+
+impl Configuration {
+    /// `outputs`, listed by their monitors' places in the set, with the one
+    /// of the monitor at `primary` in the set primary; none where that
+    /// monitor is not among them.
+    fn of(mut outputs: Vec<Output>, primary: usize) -> Option<Self> {
+        outputs.sort_by_key(|output| output.monitor);
+        let primary = outputs
+            .iter()
+            .position(|output| output.monitor == primary)?;
+        Some(Self { outputs, primary })
+    }
+
+    /// The monitors shown, by their places in the set.
+    #[must_use]
+    pub fn outputs(&self) -> &[Output] {
+        &self.outputs
+    }
+
+    /// The primary monitor, by its place among [`Configuration::outputs`].
+    #[must_use]
+    pub const fn primary(&self) -> usize {
+        self.primary
+    }
 }
 
 /// The size a monitor shown in `mode` turned by `rotation` shows, in
@@ -61,7 +93,7 @@ fn turned(mode: Mode, rotation: Rotation) -> (u32, u32) {
 
 /// The configuration `set` is shown in by `layout` and `preferences`, for
 /// monitors of `facts` in the set's order; none where the layout shows a
-/// monitor `facts` does not hold.
+/// monitor `set` or `facts` does not hold.
 #[must_use]
 pub fn configure(
     set: &Set,
@@ -73,11 +105,10 @@ pub fn configure(
     let mut sizes = Vec::with_capacity(layout.shown().len());
     for shown in layout.shown() {
         let found = facts.get(shown.monitor)?;
+        let key = set.keys().get(shown.monitor)?;
         let size = turned(shown.mode, shown.rotation);
-        let scale = set
-            .keys()
-            .get(shown.monitor)
-            .and_then(|key| preferences.scale_of(key))
+        let scale = preferences
+            .scale_of(key)
             .filter(|scale| offered_scales(size).contains(scale))
             .unwrap_or_else(|| {
                 choose_scale(
@@ -103,19 +134,23 @@ pub fn configure(
             area,
         })
         .collect();
-    let chosen = preferences
-        .primary_of(set)
-        .and_then(|monitor| outputs.iter().position(|output| output.monitor == monitor));
-    let built_in: Vec<bool> = outputs
-        .iter()
-        .map(|output| {
-            facts
-                .get(output.monitor)
-                .is_some_and(|found| found.built_in)
-        })
+    // The monitors shown in the order of who they are, where no one chose
+    // the primary: never the layout's order, which would make the first
+    // twin of one arrangement primary and of another the other.
+    let shown: Vec<usize> = set
+        .natural_order()
+        .into_iter()
+        .filter(|&place| outputs.iter().any(|output| output.monitor == place))
         .collect();
-    let primary = chosen.or_else(|| crate::primary(&built_in))?;
-    Some(Configuration { outputs, primary })
+    let built_in: Vec<bool> = shown
+        .iter()
+        .map(|&place| facts.get(place).is_some_and(|found| found.built_in))
+        .collect();
+    let primary = preferences
+        .primary_of(set)
+        .filter(|monitor| shown.contains(monitor))
+        .or_else(|| crate::primary(&built_in).and_then(|at| shown.get(at).copied()))?;
+    Configuration::of(outputs, primary)
 }
 
 /// Why a configuration asked for was refused.

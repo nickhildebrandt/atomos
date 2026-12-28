@@ -6,9 +6,11 @@
 mod common;
 
 use atomos_display_scale::Scale;
-use atomos_monitor::arrangement::{Rectangle, Unarranged};
+use atomos_monitor::arrangement::{
+    Alignment, Arrangement, Attachment, Rectangle, Side, Unarranged,
+};
 use atomos_monitor::configuration::{Output, Refused, configure, requested};
-use atomos_monitor::layout::{Layouts, Mode, Rotation};
+use atomos_monitor::layout::{Layout, Layouts, Mode, Rotation, Shown};
 use atomos_monitor::preference::Preferences;
 use proptest::prelude::{prop, proptest};
 
@@ -28,25 +30,25 @@ fn each_monitor_is_shown_at_its_person_s_scale_and_the_panel_is_primary_by_defau
     let configuration =
         configure(&recognised.set, &chosen.layout, &preferences, &facts).expect("configured");
     let laptop = place_of(&recognised, &plugged, "eDP-1");
-    assert_eq!(configuration.outputs[0].monitor, laptop);
-    assert_eq!(configuration.outputs[0].scale, scale(144));
-    assert_eq!(configuration.outputs[1].scale, Scale::ONE);
-    assert_eq!(configuration.primary, 0);
-    assert_eq!(configuration.outputs[0].area, area(0, 0, 1600, 1000));
-    assert_eq!(configuration.outputs[1].area, area(1600, 0, 2560, 1440));
+    assert_eq!(configuration.outputs()[0].monitor, laptop);
+    assert_eq!(configuration.outputs()[0].scale, scale(144));
+    assert_eq!(configuration.outputs()[1].scale, Scale::ONE);
+    assert_eq!(configuration.primary(), 0);
+    assert_eq!(configuration.outputs()[0].area, area(0, 0, 1600, 1000));
+    assert_eq!(configuration.outputs()[1].area, area(1600, 0, 2560, 1440));
     // The person's: the panel at 1.25, the monitor primary.
     preferences.remember_scale(&recognised.set.keys()[laptop], scale(150));
     preferences.remember_primary(recognised.set.clone(), 1 - laptop);
     let configuration =
         configure(&recognised.set, &chosen.layout, &preferences, &facts).expect("configured");
-    assert_eq!(configuration.outputs[0].area, area(0, 0, 1536, 960));
-    assert_eq!(configuration.primary, 1);
+    assert_eq!(configuration.outputs()[0].area, area(0, 0, 1536, 960));
+    assert_eq!(configuration.primary(), 1);
     // A scale the mode does not allow -- 1.4 leaves 1920x1200 no whole
     // logical size -- falls back to the one chosen.
     preferences.remember_scale(&recognised.set.keys()[laptop], scale(168));
     let configuration =
         configure(&recognised.set, &chosen.layout, &preferences, &facts).expect("configured");
-    assert_eq!(configuration.outputs[0].scale, scale(144));
+    assert_eq!(configuration.outputs()[0].scale, scale(144));
     // Facts that do not hold the layout's monitors: nothing.
     assert_eq!(
         configure(&recognised.set, &chosen.layout, &preferences, &facts[..1]),
@@ -91,8 +93,9 @@ fn a_configuration_asked_for_is_parted_into_the_machine_s_and_the_person_s() {
     assert_eq!(parted.primary, laptop);
     assert_eq!(parted.scales, [(laptop, scale(180)), (monitor, Scale::ONE)]);
     assert_eq!(parted.layout.shown()[0].monitor, laptop);
-    // Joined again with those preferences, the same areas, moved to start
-    // at nought.
+    // Joined again with those preferences: what was asked, the monitors
+    // listed by their places in the set -- the panel, BOE's, before
+    // DEL's -- whatever order the page asked them in, the panel primary.
     let mut preferences = Preferences::default();
     for (place, scale) in &parted.scales {
         preferences.remember_scale(&recognised.set.keys()[*place], *scale);
@@ -100,19 +103,88 @@ fn a_configuration_asked_for_is_parted_into_the_machine_s_and_the_person_s() {
     preferences.remember_primary(recognised.set.clone(), parted.primary);
     let configuration =
         configure(&recognised.set, &parted.layout, &preferences, &facts).expect("configured");
-    let mut areas: Vec<(usize, Rectangle)> = configuration
-        .outputs
+    assert_eq!(configuration.outputs(), [outputs[1], outputs[0]]);
+    assert_eq!(configuration.primary(), 0);
+}
+
+/// Verifies: REQ-DISPLAY-2, REQ-DISPLAY-3. Technique: partition. Oracle: specification, relation.
+#[test]
+fn a_set_is_configured_alike_whatever_order_its_layout_arranged_and_its_first_twin_is_primary() {
+    // Two monitors of one model without serials on DP-9 and DP-10: their
+    // keys sort DP-10 first, their connectors' natural order DP-9 first.
+    let plugged = [desk("DP-10", 7, None), desk("DP-9", 7, None)];
+    let (twins, facts) = recognised(&plugged);
+    let (nine, ten) = (
+        place_of(&twins, &plugged, "DP-9"),
+        place_of(&twins, &plugged, "DP-10"),
+    );
+    assert_eq!((nine, ten), (1, 0));
+    let mode = Mode {
+        width: 2560,
+        height: 1440,
+        refresh_millihertz: 60_000,
+        interlaced: false,
+    };
+    let shown = |monitor| Shown {
+        monitor,
+        mode,
+        rotation: Rotation::Normal,
+    };
+    // DP-9 left of DP-10, arranged from either.
+    let from_nine =
+        Layout::of(vec![shown(nine), shown(ten)], Arrangement::in_a_row(2)).expect("a layout");
+    let from_ten = Layout::of(
+        vec![shown(ten), shown(nine)],
+        Arrangement::of(vec![
+            Attachment::Origin,
+            Attachment::Beside {
+                anchor: 0,
+                side: Side::Left,
+                alignment: Alignment::Start,
+            },
+        ])
+        .expect("an arrangement"),
+    )
+    .expect("a layout");
+    let preferences = Preferences::default();
+    let one = configure(&twins.set, &from_nine, &preferences, &facts).expect("configured");
+    let other = configure(&twins.set, &from_ten, &preferences, &facts).expect("configured");
+    assert_eq!(one, other);
+    // Listed by their places in the set, DP-10 first; and, no panel and
+    // no one's choice, DP-9 primary, the first in their connectors'
+    // natural order.
+    let places: Vec<usize> = one.outputs().iter().map(|output| output.monitor).collect();
+    assert_eq!(places, [ten, nine]);
+    assert_eq!(one.primary(), 1);
+    assert_eq!(one.outputs()[0].area, area(2560, 0, 2560, 1440));
+    assert_eq!(one.outputs()[1].area, area(0, 0, 2560, 1440));
+    // DP-10 chosen primary, whichever layout.
+    let mut chose_ten = Preferences::default();
+    chose_ten.remember_primary(twins.set.clone(), ten);
+    for layout in [&from_nine, &from_ten] {
+        let chosen = configure(&twins.set, layout, &chose_ten, &facts).expect("configured");
+        assert_eq!(chosen.primary(), 0);
+        assert_eq!(chosen.outputs()[0].monitor, ten);
+    }
+    // DP-9 chosen primary and off: DP-10 alone shown, and primary.
+    let mut chose_nine = Preferences::default();
+    chose_nine.remember_primary(twins.set.clone(), nine);
+    let ten_alone = Layout::of(vec![shown(ten)], Arrangement::in_a_row(1)).expect("a layout");
+    let alone = configure(&twins.set, &ten_alone, &chose_nine, &facts).expect("configured");
+    let places: Vec<usize> = alone
+        .outputs()
         .iter()
-        .map(|output| (output.monitor, output.area))
+        .map(|output| output.monitor)
         .collect();
-    areas.sort_by_key(|(monitor, _)| *monitor);
-    let mut asked: Vec<(usize, Rectangle)> = outputs
-        .iter()
-        .map(|output| (output.monitor, output.area))
-        .collect();
-    asked.sort_by_key(|(monitor, _)| *monitor);
-    assert_eq!(areas, asked);
-    assert_eq!(configuration.outputs[configuration.primary].monitor, laptop);
+    assert_eq!(places, [ten]);
+    assert_eq!(alone.primary(), 0);
+    // A layout showing a monitor the set does not have: nothing, however
+    // many facts are given.
+    let (fewer, _) = recognised(&plugged[..1]);
+    assert_eq!(
+        configure(&fewer.set, &from_nine, &preferences, &facts),
+        None
+    );
 }
 
 /// Verifies: REQ-DISPLAY-7. Technique: partition. Oracle: specification.
@@ -237,10 +309,11 @@ proptest! {
         }
         let configuration =
             configure(&recognised.set, &chosen.layout, &preferences, &facts).expect("configured");
-        let areas: Vec<Rectangle> = configuration.outputs.iter().map(|output| output.area).collect();
+        let areas: Vec<Rectangle> =
+            configuration.outputs().iter().map(|output| output.area).collect();
         let (_, arrangement) = atomos_monitor::arrangement::arrange(&areas, 0).expect("one piece");
         assert_eq!(arrangement.len(), 3);
-        for output in &configuration.outputs {
+        for output in configuration.outputs() {
             let size = output.rotation.turned((u32::from(output.mode.width), u32::from(output.mode.height)));
             assert_eq!(output.scale.logical(size), Some((output.area.width, output.area.height)));
         }
