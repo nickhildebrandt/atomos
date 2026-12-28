@@ -504,4 +504,29 @@ mod tests {
         let config = crate::recommended::alone("desk.atomos.yaml", "desk", "").expect("a machine");
         assert_eq!(whole_name(&config, "gw"), "gw");
     }
+
+    /// Verifies: REQ-ARG-17. Technique: equivalence class -- a certificate
+    /// trusted, its horizon asked of the daemon by the script's own
+    /// positional words. Oracle: specification (atomos-testd's tree,
+    /// `atomos_testd::command_line::COMMAND_LINE`).
+    #[test]
+    fn the_certificate_s_horizon_is_asked_as_the_daemon_s_tree_reads_it() {
+        use crate::expectations::reading::{TESTD, tests::daemon_reads_in};
+        let script = CERTIFICATE.replace("\"$6\"", TESTD);
+        let given = [
+            ("\"$0\"", "db.example"),
+            ("\"$1\"", "4460"),
+            ("\"$4\"", super::BUNDLE),
+            ("\"$5\"", "2592000"),
+        ];
+        assert_eq!(
+            daemon_reads_in(&script, &given),
+            [(
+                vec!["horizon"],
+                ["db.example", "4460", "db.example", super::BUNDLE, "2592000"]
+                    .map(str::to_owned)
+                    .to_vec()
+            )]
+        );
+    }
 }
