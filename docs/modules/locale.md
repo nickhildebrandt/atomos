@@ -104,10 +104,11 @@ locale: de_DE
 **Copying `/etc/locale.conf` in with `files`** is refused: two writers for one
 file.
 
-**The locale may decide the radio's country.** When neither the site's `country`
-nor its timezone names a single country, the territory of the locale does:
-`de_CH.UTF-8` at a site on `UTC` is Switzerland
-([which country the radio is in](../schema/README.md#which-country-the-radio-is-in)).
+**The radio's country is its site's, not the locale's.** A language is a
+person's, not where a radio is: the site's `country` decides it, or else its
+timezone where one country alone keeps it, and a radio at a site that neither
+settles is refused until the site writes its `country` (Q-518,
+[which country the radio is in](../schema/README.md#which-country-the-radio-is-in)).
 
 ## Example
 
