@@ -672,7 +672,19 @@ impl Connection<'_> {
                 })
             }
             Ok(Event::Ended { notes, outcome }) => self.ended(account, notes, outcome, &secrets),
-            Err(_) => Reply::Error(Error::Unavailable),
+            Err(silent) => {
+                crate::record(
+                    Priority::Warning,
+                    &catalogue::AUTHENTICATION_STEP_MISSING,
+                    &[],
+                    format_args!(
+                        "{} asked to authenticate {account}: {}",
+                        self.who(),
+                        authentication::silent_said(silent, self.daemon.step_within)
+                    ),
+                );
+                Reply::Error(Error::Unavailable)
+            }
         }
     }
 
