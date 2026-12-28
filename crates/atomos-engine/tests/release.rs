@@ -1333,22 +1333,19 @@ fn gnu_tar_lays_a_release_as_its_content_names_it_or_it_is_refused() {
         "{:?}",
         content(&gzipped(&others))
     );
-    // Data after the top directory, here a header of a file of its own:
-    // laid by GNU tar, a block this reader skips.
+    // A size on the top directory, the block after it a header of a file
+    // of its own: laid by GNU tar, and read by the tar reader as GNU tar
+    // reads it (REQ-SIGN-220), the content named as GNU tar lays it.
     let evil = ustar_block(b"top/evil", b'0', 0, 0o664, TIME);
     let sized = git_archive_with(&[comment], 0o775, &evil);
+    let laid = laid_by_gnu_tar(&sized);
     assert!(
-        laid_by_gnu_tar(&sized).contains(&("top/evil".to_owned(), false, 0o664, Vec::new())),
-        "{:?}",
-        laid_by_gnu_tar(&sized)
+        laid.contains(&("top/evil".to_owned(), false, 0o664, Vec::new())),
+        "{laid:?}"
     );
-    assert!(
-        matches!(
-            content(&gzipped(&sized)),
-            Err(Error::Sized(name, 512)) if name == "top/"
-        ),
-        "{:?}",
-        content(&gzipped(&sized))
+    assert_eq!(
+        content_of_laid(&laid),
+        content(&gzipped(&sized)).expect("a directory's size is no data")
     );
 }
 
