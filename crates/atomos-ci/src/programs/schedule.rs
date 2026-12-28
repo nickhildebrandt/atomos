@@ -6,7 +6,12 @@
 //! **The order.** The slowest first by the machine's history -- the median
 //! of each program's last [`kept::MEDIAN_OF`] passing times there in the tier, in
 //! any tree -- one never timed before all of them; the order cargo started
-//! them in among equals.
+//! them in among equals. A first answer's run ([`crate::first_answer`])
+//! starts them the nearest to its change first instead, the slowest first
+//! among equals ([`Order::Nearest`]), and ends at its first program that
+//! ended red: every other asked to end as a signal asks it, its output
+//! followed by [`CUT_AT_RED`], and none started after it
+//! ([`Setting::ends_at_red`]).
 //!
 //! **The admission.** Each program needs the most cores it kept busy in
 //! those runs (its processes' processor time over its wall time, as
@@ -60,8 +65,10 @@
 //! what that deadline was drawn from ([`Basis`]), which the step's
 //! `DEADLINE` line says. Then each program's time and cores are kept in
 //! both histories ([`super::kept`]) -- never of one cut short or not
-//! started. A history that cannot be written is said and fails nothing:
-//! times are kept for the order and the deadlines, and are no test.
+//! started, and none of a first answer's run, which reads the histories and
+//! writes neither ([`Setting::kept_with`]). A history that cannot be
+//! written is said and fails nothing: times are kept for the order and the
+//! deadlines, and are no test.
 //!
 //! **A signal** -- `SIGINT`, `SIGTERM`, `SIGHUP` -- asks every program's
 //! group to end, ends each left [`ENDED_GRACE`] later, waits as long again
@@ -69,7 +76,7 @@
 //! ends with 128 and the signal's number -- also where the signal came
 //! while the files were written.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -112,6 +119,11 @@ const HUNG: &str = "hung";
 /// ended, or did not let start, before any ran past its deadline.
 const ENDED: &str = "ended";
 
+/// The line after the output of a program a run that ends at a red cut
+/// short as it ended there: what it said is none of its own end, and a
+/// first answer judges none of it ([`crate::first_answer::finished`]).
+pub const CUT_AT_RED: &str = "(cut short: the run ended at a red first)";
+
 /// What a run is given.
 #[derive(Debug, Clone)]
 pub struct Setting {
@@ -127,16 +139,41 @@ pub struct Setting {
     /// The tree's history: the deadlines. Its histories of other machines
     /// lie beside its directory (`other_machines`).
     pub times: PathBuf,
-    /// The tier the times are kept under.
+    /// The tier the times are read and kept under.
     pub tier: String,
-    /// The commit the times are kept with.
-    pub commit: String,
+    /// The commit the programs' times are kept with in both histories; none
+    /// where the run keeps none -- a first answer's, which reads the
+    /// histories and writes neither, so that it never moves a stage's order
+    /// or a deadline that decides a verdict.
+    pub kept_with: Option<String>,
     /// Where the steps' files are written.
     pub results: PathBuf,
     /// The driver's own program, the namespace's stage.
     pub driver: PathBuf,
     /// What needs the machine's network.
     pub bound: MachineBound,
+    /// The order the programs start in.
+    pub order: Order,
+    /// Whether the first program that fails ends the run: every other
+    /// program asked to end, and none started after it -- a first answer's
+    /// run ([`crate::first_answer`]), which wants the first red and not
+    /// every red. A stage's run runs every program to its end.
+    pub ends_at_red: bool,
+}
+
+/// The order a run's programs start in, as far as the machine has room for
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Order {
+    /// The slowest first ([`ordered`]): the stages' order, in which the
+    /// whole step ends soonest.
+    Slowest,
+    /// The nearest to a change first, by each program's package's distance
+    /// from it -- a package the map does not name after every one it names
+    /// -- and the slowest first among equals ([`nearest_first`]): a first
+    /// answer's order, in which the tests of the crates a change edited
+    /// answer before their dependents'.
+    Nearest(BTreeMap<String, usize>),
 }
 
 /// A step, as the runner's standard input names it: its number, its
@@ -329,6 +366,17 @@ pub fn ordered(medians: &[Option<f64>]) -> Vec<usize> {
     // A program never timed ranks as the slowest; the sort is stable.
     let rank = |index: usize| medians[index].unwrap_or(f64::INFINITY);
     order.sort_by(|left, right| rank(*right).total_cmp(&rank(*left)));
+    order
+}
+
+/// The order the programs of `distances` -- each one's distance from the
+/// change -- and `medians` start in: the nearest first, and among equals
+/// the order of [`ordered`], the slowest first.
+#[must_use]
+pub fn nearest_first(distances: &[usize], medians: &[Option<f64>]) -> Vec<usize> {
+    let mut order = ordered(medians);
+    // A stable sort: the slowest first stays among equals.
+    order.sort_by_key(|index| distances.get(*index).copied().unwrap_or(usize::MAX));
     order
 }
 
@@ -567,6 +615,26 @@ impl Planned {
     fn running(&self) -> bool {
         matches!(self.state, State::Running(..))
     }
+
+    /// Whether it ended red: with a status other than 0 -- one that could
+    /// not start among them -- or past its own deadline. One cut short by
+    /// the run is none.
+    fn red(&self) -> bool {
+        match self.state {
+            State::Ended {
+                status: Status::Exited(code),
+                ..
+            } => code != 0,
+            State::Ended { late, .. } => late.is_some(),
+            State::Waiting | State::Running(..) => false,
+        }
+    }
+}
+
+/// Whether the run of `programs` ends before they all have: where
+/// `setting` ends at a red, and one ended red.
+fn ends(setting: &Setting, programs: &[Planned]) -> bool {
+    setting.ends_at_red && programs.iter().any(Planned::red)
 }
 
 /// A thread that waits for the end of the program whose ID is `pid`
@@ -647,11 +715,29 @@ pub fn run(
         .iter()
         .map(|program| known.get(&program.key).and_then(Measured::median))
         .collect();
-    let signal = supervised(setting, &mut programs, ordered(&medians), cores, admission)?;
+    let order = match &setting.order {
+        Order::Slowest => ordered(&medians),
+        Order::Nearest(distances) => {
+            let distances: Vec<usize> = programs
+                .iter()
+                .map(|program| {
+                    program
+                        .recorded
+                        .package()
+                        .and_then(|package| distances.get(package))
+                        .copied()
+                        .unwrap_or(usize::MAX)
+                })
+                .collect();
+            nearest_first(&distances, &medians)
+        }
+    };
+    let signal = supervised(setting, &mut programs, order, cores, admission)?;
+    let at_red = setting.ends_at_red && signal.is_none();
     for (number, step) in steps.iter().enumerate() {
         written(
             &setting.results,
-            step,
+            (step, at_red),
             programs.iter().filter(|program| program.step == number),
         )?;
     }
@@ -792,7 +878,10 @@ fn planned(
 /// each said as a line. Times order and bound the next run's programs and
 /// are no test, so nothing here ends the run or changes its verdict.
 fn kept_times(setting: &Setting, programs: &[Planned]) -> Vec<String> {
-    let lines = match history_lines(setting, programs) {
+    let Some(commit) = &setting.kept_with else {
+        return Vec::new();
+    };
+    let lines = match history_lines(setting, commit, programs) {
         Ok(lines) => lines,
         Err(error) => {
             return vec![format!(
@@ -826,6 +915,7 @@ fn kept_times(setting: &Setting, programs: &[Planned]) -> Vec<String> {
 /// tab or a line's end.
 fn history_lines(
     setting: &Setting,
+    commit: &str,
     programs: &[Planned],
 ) -> Result<String, atomos_tsv::Unwritable> {
     let when = jiff::Timestamp::now().as_second().to_string();
@@ -848,7 +938,7 @@ fn history_lines(
             let line = kept::RUN_FORM.write([
                 &when,
                 &setting.tier,
-                &setting.commit,
+                commit,
                 &format!("{:.1}", took.as_secs_f64()),
                 result,
                 &format!("{cores:.2}"),
@@ -861,9 +951,10 @@ fn history_lines(
     Ok(lines)
 }
 
-/// `programs` run in `order` until all have ended or a signal came, which
-/// it returns; each admitted by `admission` ([`Admission::starting`]),
-/// which gives back every token it holds as the loop ends.
+/// `programs` run in `order` until all have ended, a signal came, which it
+/// returns, or -- where `setting` ends at a red -- one ended red; each
+/// admitted by `admission` ([`Admission::starting`]), which gives back
+/// every token it holds as the loop ends.
 ///
 /// # Errors
 ///
@@ -886,6 +977,11 @@ fn supervised(
     while !pending.is_empty() || programs.iter().any(Planned::running) {
         if let Some(noted) = noted_signal() {
             signal = Some(noted);
+            break;
+        }
+        // A first answer's run ends at its first red, the rest cut short
+        // as by a signal, and no signal said.
+        if ends(setting, programs) {
             break;
         }
         let waiting: Vec<Pending> = pending
@@ -969,10 +1065,11 @@ fn supervised(
     Ok(signal)
 }
 
-/// The files of `step`, in `results`, from what its `programs` said.
+/// The files of `step`, in `results`, from what its `programs` said; each
+/// program cut short followed by [`CUT_AT_RED`] where the run ended `at_red`.
 fn written<'a>(
     results: &Path,
-    step: &StepLine,
+    (step, at_red): (&StepLine, bool),
     programs: impl Iterator<Item = &'a Planned>,
 ) -> Result<(), Error> {
     let programs: Vec<&Planned> = programs.collect();
@@ -995,10 +1092,20 @@ fn written<'a>(
         {
             took += own;
             slowest = slowest.max(own);
-            ran.extend(std::fs::read(&program.log).unwrap_or_default());
+            let said = std::fs::read(&program.log).unwrap_or_default();
+            let mut last = said.last().copied();
+            ran.extend(said);
             if let Some(record) = &program.record {
                 ran.push(b'\n');
                 ran.extend(record.as_bytes());
+                last = Some(record.as_bytes().last().copied().unwrap_or(b'\n'));
+            }
+            // A line said after it begins a line of its own, however its
+            // program's last line was cut.
+            let open = last.is_some_and(|byte| byte != b'\n');
+            let red = matches!(status, Status::Exited(code) if code != 0);
+            if open && (red || (cut_short && at_red)) {
+                ran.push(b'\n');
             }
             if let Status::Exited(code) = status
                 && code != 0
@@ -1022,6 +1129,9 @@ fn written<'a>(
             }
             if cut_short {
                 cut.push((position, so_long));
+                if at_red {
+                    let _ = writeln!(ran, "{CUT_AT_RED}");
+                }
             }
         } else {
             unstarted += 1;
@@ -1086,13 +1196,80 @@ mod tests {
 
     use super::{
         Error, Network, Pending, Planned, ROOM, Setting, State, Status, StepLine, TICK, admitted,
-        counted, cut_short_longest, history_lines, kept_times, ordered, other_machines, runnable,
-        runnable_now, settled, shared_out, steps, written,
+        counted, cut_short_longest, history_lines, kept_times, nearest_first, ordered,
+        other_machines, runnable, runnable_now, settled, shared_out, steps, written,
     };
     use crate::deadline::{Basis, Deadline};
     use crate::process::Program;
     use crate::programs::kept::{LEAST_NEED, Measured};
     use crate::programs::recorded::Recorded;
+
+    /// Verifies: REQ-CI-6130. Technique: partition -- distances apart,
+    /// equal with times and without, and a program the distances do not
+    /// name. Oracle: the nearest first, the slowest first among equals.
+    #[test]
+    fn the_nearest_starts_first_and_the_slowest_among_equals() {
+        assert_eq!(
+            nearest_first(
+                &[1, 0, 1, 0, usize::MAX],
+                &[Some(9.0), Some(1.0), Some(5.0), None, Some(50.0)]
+            ),
+            vec![3, 1, 0, 2, 4]
+        );
+        // Lengths apart: a program with no distance is the farthest.
+        assert_eq!(nearest_first(&[1], &[Some(1.0), Some(2.0)]), vec![0, 1]);
+        assert_eq!(nearest_first(&[], &[]), Vec::<usize>::new());
+    }
+
+    /// Verifies: REQ-CI-6130. Technique: partition of a program's states --
+    /// waiting, ended with 0, with another status, by a signal of its own,
+    /// past its deadline, and cut short by the run -- under a setting that
+    /// ends at a red and one that does not. Oracle: REQ-CI-6130: the run
+    /// ends at a status other than 0 or a deadline passed, and a stage's
+    /// never.
+    #[test]
+    fn a_first_answer_s_run_ends_at_a_red_and_a_stage_s_never() {
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let so = |status, cut_short, late| State::Ended {
+            status,
+            took: Duration::ZERO,
+            cores: 0.0,
+            spawned: true,
+            cut_short,
+            late,
+            ran: Duration::ZERO,
+        };
+        let setting = |ends_at_red| Setting {
+            jobs: 1,
+            floor: Duration::from_secs(1),
+            ceiling: Duration::from_secs(60),
+            history: PathBuf::from("/none"),
+            times: PathBuf::from("/none"),
+            tier: "feature".to_owned(),
+            kept_with: Some("abc1234".to_owned()),
+            results: results.path().to_owned(),
+            driver: PathBuf::from("/none"),
+            bound: crate::programs::bound::MachineBound::default(),
+            order: super::Order::Slowest,
+            ends_at_red,
+        };
+        let cases = [
+            (State::Waiting, false),
+            (so(Status::Exited(0), false, None), false),
+            (so(Status::Exited(101), false, None), true),
+            (so(Status::Exited(-9), false, None), true),
+            (so(Status::Hung, false, Some(Instant::now())), true),
+            (so(Status::Hung, true, None), false),
+        ];
+        for (index, (state, red)) in cases.into_iter().enumerate() {
+            let programs = [
+                ended(results.path(), 0, so(Status::Exited(0), false, None)),
+                ended(results.path(), index + 1, state),
+            ];
+            assert_eq!(super::ends(&setting(true), &programs), red, "{programs:?}");
+            assert!(!super::ends(&setting(false), &programs), "{programs:?}");
+        }
+    }
 
     /// Verifies: REQ-CI-611. Technique: partition. Oracle: specification.
     /// Timed, never timed, equals: 0144 point 3.
@@ -1432,17 +1609,19 @@ mod tests {
             history: PathBuf::from("/none"),
             times: PathBuf::from("/none"),
             tier: tier.to_owned(),
-            commit: "abc1234".to_owned(),
+            kept_with: Some("abc1234".to_owned()),
             results: results.path().to_owned(),
             driver: PathBuf::from("/none"),
             bound: crate::programs::bound::MachineBound::default(),
+            order: super::Order::Slowest,
+            ends_at_red: false,
         };
-        let lines = history_lines(&setting("feature"), &programs).expect("written");
+        let lines = history_lines(&setting("feature"), "abc1234", &programs).expect("written");
         assert_eq!(lines.lines().count(), 1, "{lines}");
         let known = crate::programs::kept::measured(&lines, "feature");
         assert_eq!(known["- build sh 000000000000"].passed, vec![(1.5, 0.5)]);
         assert_eq!(
-            history_lines(&setting(""), &programs),
+            history_lines(&setting(""), "abc1234", &programs),
             Err(atomos_tsv::Unwritable::Empty("tier"))
         );
     }
@@ -1480,10 +1659,12 @@ mod tests {
             history,
             times,
             tier: tier.to_owned(),
-            commit: "abc1234".to_owned(),
+            kept_with: Some("abc1234".to_owned()),
             results: results.path().to_owned(),
             driver: PathBuf::from("/none"),
             bound: crate::programs::bound::MachineBound::default(),
+            order: super::Order::Slowest,
+            ends_at_red: false,
         };
         let history = results.path().join("history.tsv");
         let times = results.path().join("times.tsv");
@@ -1519,6 +1700,47 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-6130. Technique: scenario -- a program that ran
+    /// and passed, under a first answer's setting, which keeps no times.
+    /// Oracle: REQ-CI-6130 (a first answer's run keeps no program's times):
+    /// neither history is made, and nothing is said.
+    #[test]
+    fn a_first_answer_s_run_keeps_no_times() {
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let mut program = ended(
+            results.path(),
+            0,
+            State::Ended {
+                status: Status::Exited(0),
+                took: Duration::from_millis(1500),
+                cores: 0.5,
+                spawned: true,
+                cut_short: false,
+                late: None,
+                ran: Duration::from_millis(1500),
+            },
+        );
+        program.key = "- build sh 000000000000".to_owned();
+        let history = results.path().join("history.tsv");
+        let times = results.path().join("times.tsv");
+        let setting = Setting {
+            jobs: 1,
+            floor: Duration::from_secs(1),
+            ceiling: Duration::from_secs(60),
+            history: history.clone(),
+            times: times.clone(),
+            tier: "feature".to_owned(),
+            kept_with: None,
+            results: results.path().to_owned(),
+            driver: PathBuf::from("/none"),
+            bound: crate::programs::bound::MachineBound::default(),
+            order: super::Order::Nearest(std::collections::BTreeMap::new()),
+            ends_at_red: true,
+        };
+        assert_eq!(kept_times(&setting, &[program]), Vec::<String>::new());
+        assert!(!history.exists() && !times.exists());
+    }
+
     /// The step of the tests' own, of a minute's deadline.
     fn minute() -> StepLine {
         StepLine {
@@ -1550,7 +1772,7 @@ mod tests {
             ended(results.path(), 1, cut(12.3)),
             ended(results.path(), 2, State::Waiting),
         ];
-        written(results.path(), &minute(), programs.iter()).expect("written");
+        written(results.path(), (&minute(), false), programs.iter()).expect("written");
         assert_eq!(
             std::fs::read_to_string(results.path().join("0.done")).expect("said"),
             format!(
@@ -1583,7 +1805,7 @@ mod tests {
             },
             ..ended(results.path(), 0, late)
         }];
-        written(results.path(), &minute(), programs.iter()).expect("written");
+        written(results.path(), (&minute(), false), programs.iter()).expect("written");
         assert_eq!(
             std::fs::read_to_string(results.path().join("0.done")).expect("said"),
             format!(
@@ -1657,6 +1879,62 @@ mod tests {
             )),
             "{:?}",
             said.borrow()
+        );
+    }
+
+    /// Verifies: REQ-CI-6130. Technique: partition -- a program that ended
+    /// red, one cut short and one never started, each cut in the middle of
+    /// a line, in a run ended at a red and in one that was not (a stage's,
+    /// or one a signal ended). Oracle: REQ-CI-6130: what a program cut
+    /// short at a red said is marked, on a line of its own, as none of its
+    /// own end; a run not ended at a red is marked nowhere; and in both the
+    /// line that names a red program's failure begins a line of its own.
+    #[test]
+    fn a_program_cut_short_at_a_red_is_marked_so() {
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let so = |status, cut_short| State::Ended {
+            status,
+            took: Duration::ZERO,
+            cores: 0.0,
+            spawned: true,
+            cut_short,
+            late: None,
+            ran: Duration::ZERO,
+        };
+        let programs = [
+            ended(results.path(), 0, so(Status::Exited(101), false)),
+            ended(results.path(), 1, so(Status::Hung, true)),
+            ended(results.path(), 2, State::Waiting),
+        ];
+        // Each cut in the middle of a line.
+        for program in &programs[..2] {
+            std::fs::write(&program.log, "     Running /bin/sh\ntest a ... ").expect("its log");
+        }
+        let ran = |at_red| {
+            written(results.path(), (&minute(), at_red), programs.iter()).expect("written");
+            std::fs::read_to_string(results.path().join("0.ran")).expect("said")
+        };
+        let marked = ran(true);
+        assert_eq!(
+            marked
+                .lines()
+                .filter(|line| *line == super::CUT_AT_RED)
+                .count(),
+            1,
+            "{marked}"
+        );
+        let (red, rest) = marked.split_once(super::CUT_AT_RED).expect("marked");
+        assert!(red.contains("\nerror: test failed"), "{marked}");
+        assert!(red.ends_with("test a ... \n"), "{marked}");
+        assert!(rest.contains("(not started"), "{marked}");
+        // A run not ended at a red: no mark, and the red program's failure
+        // on a line of its own all the same, where a stage's judging reads
+        // it.
+        let unmarked = ran(false);
+        assert!(!unmarked.contains(super::CUT_AT_RED), "{unmarked}");
+        assert!(
+            unmarked.contains("test a ... \nerror: test failed"),
+            "{unmarked}"
         );
     }
 
@@ -1846,7 +2124,12 @@ mod tests {
             deadline: Duration::from_secs(case.deadline),
             ..minute()
         };
-        written(results, &step, planned_as(case, &clock, results).iter()).expect("written");
+        written(
+            results,
+            (&step, false),
+            planned_as(case, &clock, results).iter(),
+        )
+        .expect("written");
         let read = |name: &str| std::fs::read_to_string(results.join(name)).expect("said");
         // Its first line: the second, where a program was late, is what
         // its deadline was drawn from, which the first runner never said.
