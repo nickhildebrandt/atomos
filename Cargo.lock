@@ -4400,6 +4400,7 @@ dependencies = [
  "atomos-matching",
  "atomos-namespace",
  "atomos-palette",
+ "atomos-programs",
  "atomos-search",
  "atomos-settingsd",
  "atomos-testkit",

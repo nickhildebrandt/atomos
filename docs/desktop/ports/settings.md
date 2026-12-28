@@ -166,7 +166,9 @@ window's (R23.13, decision 0361). The clock format is the desktop's `org.gnome.d
 
 `app.quit` Ctrl+Q, `window.close` Ctrl+W, `win.search` Ctrl+F, `app.help`
 F1, `app.shortcuts` Ctrl+?, Alt+Left back, Escape to leave the search;
-`win.show-panel(s)` opens a panel by its word, `win.power-profile(s)` and
+`win.show-panel(s)` opens a panel by its word, and so does the
+application's `app.show-panel(s)`, which another program asks (upstream's
+`launch-panel`, decision 0262 point 5); `win.power-profile(s)` and
 `win.clock-format(s)` are the pages' choices. The Sound page's group
 `sound` holds `sound.output(s)` and `sound.input(s)` (a device chosen as
 the default), `sound.output-volume((su))` and `sound.input-volume((su))`
@@ -315,7 +317,7 @@ sentences that say a meter or the speaker test could not start wait in
   the Keyboard page's block.
 - Night Light (the rulebook, R1.6).
 - The search provider and the global shortcuts provider: no GNOME Shell.
-- The development profile, `--verbose`, the `launch-panel` action.
+- The development profile and `--verbose`.
 - Sound (second slice): ports and profiles (`cc-profile-combo-row.c`),
   balance, fade and subwoofer (`cc-balance-slider.c`, `cc-fade-slider.c`,
   `cc-subwoofer-slider.c`), volume above 100 percent, the level meters
