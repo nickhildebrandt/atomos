@@ -5,7 +5,8 @@
 //! same limits and list and does the same work, so that its tests decode
 //! in their own process (§5d rule 4), and so that the fuzz targets
 //! `decode_picture_jpeg` and `decode_picture_png` reach the decoding. The
-//! program is `src/main.rs`.
+//! program is `src/main.rs`, which reads its words by its tree
+//! ([`command_line`]) first.
 //!
 //! The helper (decisions 0139 and 0247) is handed a picture a program must
 //! not trust and answers frames of it in the protocol of
@@ -43,6 +44,7 @@
 #![forbid(unsafe_code)]
 
 pub mod colour;
+pub mod command_line;
 pub mod decode;
 pub mod memory;
 

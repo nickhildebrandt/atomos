@@ -14,11 +14,14 @@
 //! archive it has taken its descriptors ([`given`]) and confined itself
 //! ([`confine`]) by its [`LIMITS`] and its list of system calls,
 //! `data/system-calls`, the trace of its reference work. One reader reads
-//! one archive, for as long as the archive is open.
+//! one archive, for as long as the archive is open. Its command line's
+//! tree, by which `main` reads its words before it takes a descriptor, is
+//! [`command_line`].
 
 #![forbid(unsafe_code)]
 
 mod channel;
+pub mod command_line;
 pub mod decoding;
 mod identify;
 mod serve;

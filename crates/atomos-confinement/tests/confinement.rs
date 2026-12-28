@@ -1358,7 +1358,7 @@ fn a_helper_that_computes_ends_at_its_processor_time_and_without_the_limit_goes_
 
 fn a_helper_that_cannot_confine_itself_ends_and_never_works_unconfined() -> Result<(), Failed> {
     let (said, ended) = run(&["threaded", "budget"], &[]);
-    if said.is_some() || ended != ChildStatus::Exited(UNCONFINED) {
+    if said.is_some() || ended != ChildStatus::Exited(i32::from(UNCONFINED.status)) {
         return Err(format!("a helper with a second thread: {said:?}, {ended:?}").into());
     }
     // The control: one thread, confined, at work.

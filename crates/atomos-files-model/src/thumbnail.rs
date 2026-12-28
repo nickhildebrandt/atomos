@@ -62,6 +62,11 @@ use atomos_syscall::process::{ChildStatus, pidfd_send_signal};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::Signal;
 
+/// The words [`make`] starts the thumbnailer with after its name: none --
+/// the thumbnailer takes no word of its own, what it reads comes on its
+/// descriptors (`atomos_files_thumbnailer::command_line`).
+pub const ARGUMENTS: &[&OsStr] = &[];
+
 /// The content types the thumbnailer decodes: PNG with `png` and JPEG with
 /// `zune-jpeg`, compiled into the helper, so that it loads nothing once it
 /// is confined (decision 0235).
@@ -288,7 +293,7 @@ pub fn make(
     let (mut started, _running) = stop.started(|| {
         Helper::start(&Program {
             path: helper,
-            arguments: &[],
+            arguments: ARGUMENTS,
             descriptors: &[
                 (file.as_fd(), 0),
                 (theirs.as_fd(), 1),

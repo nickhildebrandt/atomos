@@ -73,6 +73,11 @@ use crate::protocol::{
 /// Where an image installs the helper.
 pub const PROGRAM: &str = atomos_programs::PICTURE_LOADER.path;
 
+/// The words the helper is started with after its name: none. What it is
+/// handed are its descriptors -- the picture, its channel and the program's
+/// standard error --, and its command line takes no word of its own.
+pub const ARGUMENTS: &[&OsStr] = &[];
+
 /// The name a frame's memory file is given, which `/proc` shows.
 const MEMORY_NAME: &str = "atomos-picture-frame";
 
@@ -295,7 +300,7 @@ impl Loader {
         let standard_error = io::stderr();
         let helper = Helper::start(&Program {
             path: program,
-            arguments: &[],
+            arguments: ARGUMENTS,
             descriptors: &[
                 (image.as_fd(), 0),
                 (theirs.as_fd(), 1),

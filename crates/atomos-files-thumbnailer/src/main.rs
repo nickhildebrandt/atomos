@@ -5,20 +5,24 @@
 //! and started by Files's model (`atomos_files_model::thumbnail::make`).
 //!
 //! It is handed the image as descriptor 0, its channel as descriptor 1 and
-//! Files's standard error as 2. Before it reads a byte of the image it
-//! takes its descriptors, while a descriptor may still be copied, and
-//! confines itself;
-//! then it reads the request, answers the thumbnail or its refusal, and
-//! waits on its channel until Files ends it.
+//! Files's standard error as 2. It takes no word of its own
+//! ([`atomos_files_thumbnailer::command_line`]): its words are read first,
+//! `--help` and `--version` answered on standard output only when asked.
+//! Before it reads a byte of the image it takes its descriptors, while a
+//! descriptor may still be copied, and confines itself; then it reads the
+//! request, answers the thumbnail or its refusal, and waits on its channel
+//! until Files ends it.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
+
+use atomos_files_thumbnailer::command_line::COMMAND_LINE;
 use atomos_files_thumbnailer::{confine, given, work};
 
 fn main() {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         std::process::exit(i32::from(status));
     }
     let mut given = given();

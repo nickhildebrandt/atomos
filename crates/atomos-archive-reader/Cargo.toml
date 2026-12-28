@@ -56,12 +56,18 @@ atomos-archive-manager-model = { workspace = true }
 atomos-archive-methods = { workspace = true }
 # tar and ZIP read by atomos's own readers (decision 0135).
 atomos-archive-read = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The layers the reader lays before it reads a byte of the archive, and
 # its list of system calls (decision 0139).
 atomos-confinement = { workspace = true }
 # What the reader says of a damaged archive, every cause under it (§5d
 # rule 39).
 atomos-error = { workspace = true }
+# Its command line answered on its streams: `--help` and `--version` on
+# standard output, a refusal on standard error (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The channel: a SOCK_SEQPACKET socket, each message one record.
 atomos-syscall = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
