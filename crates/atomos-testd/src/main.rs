@@ -717,6 +717,10 @@ fn attacking(command: &str, rest: &[String]) -> Option<ExitCode> {
 /// and a squashfs of a person's is read instead (decision 0393), and
 /// whether its switch refuses `io_uring` to a process, root's or one
 /// without privileges (D-20261227-1555-9).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
 fn kernel_refusal(verb: &str, rest: &[String]) -> Option<ExitCode> {
     Some(match verb {
         "confinement" => exited(verb, confinement::asked(rest)),
