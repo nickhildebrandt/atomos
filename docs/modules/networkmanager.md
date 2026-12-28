@@ -166,7 +166,7 @@ VPN's `/dev/net/tun` (Q-017) will come the same way — and writes its profiles,
 stops, as the one it made itself would be kept, so that a restart finds the
 devices it left there. One baseline directive is lifted by name: `UMask`,
 because the resolver file it writes is one every program on the machine reads.
-That scores 3.1 under a ceiling of 3.5.
+That scores 3.1, the ceiling the drop-in says (`X-AtomosExposure=`).
 
 So that it never writes into `/etc`, a machine that runs no resolver of its
 own has its `/etc/resolv.conf` made a link to `/run/NetworkManager/resolv.conf` at build
@@ -238,7 +238,7 @@ profiles, the decision and the claims give.
 | `dns:the_machine_is_told_where_to_ask` | L3 | On a machine that runs no resolver of its own: `/etc/resolv.conf` — through the link, the file NetworkManager wrote — has a `nameserver ` line. That whoever it names answers is the clock's to show: its servers are names, looked up there before `time:synchronised` can hold |
 | `dns:everybody_may_read_where_to_ask` | L3 | The same file has the mode `0644`: written under the confinement's lifted `UMask`, and readable by every program that resolves a name |
 | `dns:the_machine_asks_nobody` | L3 | Instead of the two above, on a machine told no name server -- a fixed address on networks nobody in the project runs, none of them its way out, and no `dns` block, which `validate` takes: `/etc/resolv.conf` names no `nameserver`, so that no lookup leaves the machine for a resolver nothing in the configuration names. Broken by writing one into the file NetworkManager keeps there |
-| `hardening:confined/NetworkManager.service` | L3 | `systemd-analyze security --threshold=35 NetworkManager.service` passes on the running machine |
+| `hardening:confined/NetworkManager.service` | L3 | `systemd-analyze security --threshold=` the ceiling the unit says -- the last `X-AtomosExposure=` `systemctl cat NetworkManager.service` shows, which `harden` derives from Debian's unit and its hardening drop-in -- passes for `NetworkManager.service` on the running machine |
 | `hardening:running/NetworkManager.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
 
 The claims about each profile — `networks:configured/…`, `networks:address/…`,

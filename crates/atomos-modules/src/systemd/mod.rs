@@ -49,9 +49,9 @@ pub mod slices;
 mod sockets;
 mod targets;
 mod timers;
-mod user;
 
 mod escaping;
+pub mod exposure;
 mod sayable;
 // A package's services of a person's, confined by a drop-in.
 mod user_daemon;
@@ -81,9 +81,9 @@ use sayable::{left_behind, unsayable};
 pub use accepting::{Accepting, Address, Answers};
 pub use activation::{Activation, AtBoot, STARTED_BECAUSE, Stage, With, is_reason};
 pub use drop_ins::{
-    Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
-    PLACED, Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change, condition,
-    for_root, for_root_at, harden, import_none, importing_none, keeping, kept_on,
+    Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, DaemonUser,
+    Failed, PLACED, Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change,
+    condition, for_root, for_root_at, harden, import_none, importing_none, keeping, kept_on,
     made_a_boot_check, mask, masking, place, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
@@ -98,7 +98,6 @@ pub use targets::{Target, target};
 pub use timers::{
     Deadline, First, Marked, Timer, Watch, deadline, marked, timer, watch, written_by_deadline,
 };
-pub use user::run_as;
 pub use user_daemon::{UserDaemon, harden_user};
 
 /// The name the configuration and the build log use.
@@ -337,6 +336,10 @@ fn render(service: &Service) -> String {
     what_it_is(&mut out, service);
     what_it_does(&mut out, service);
     what_was_decided(&mut out, service);
+    // Its ceiling, derived from everything above: what the walls it says
+    // score, which the running machine holds it to.
+    let ceiling = exposure::ceiling_line(&[&out]);
+    out.push_str(&ceiling);
     out.push_str(&service.activation.install_section());
     out
 }

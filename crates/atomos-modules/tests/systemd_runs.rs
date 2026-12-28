@@ -303,6 +303,11 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
             root(Root::HostKey, Kind::Notify, Network::None),
             "runs as root and keeps running",
         ),
+        // A package's daemon's case, whatever else the unit says.
+        (
+            root(Root::HostKeyMaking, Kind::Oneshot, Network::None),
+            "HostKeyMaking, the case of a daemon a package ships",
+        ),
     ] {
         let said = refused(&Service::declared(program));
         assert!(said.contains(named), "{named}: {said}");

@@ -579,11 +579,11 @@ None: the fetcher makes outbound HTTPS requests and answers nothing.
 ## Hardening
 
 The units are written through the unit module, under its baseline. The
-firewall's loader scores 1.7, held under 2.0
+firewall's loader scores 1.7
 (`hardening:confined/atomos-feeds-sets.service`). The
-fetcher scores 1.6 in `systemd-analyze security`, held under 1.9
-(`hardening:confined/atomos-feeds.service`); the loader 1.0, held under
-1.3. Neither is claimed running: each runs once and ends. The fetcher has
+fetcher scores 1.6 in `systemd-analyze security`
+(`hardening:confined/atomos-feeds.service`); the loader 1.0. Each is held
+under the ceiling its unit says (`X-AtomosExposure=`). Neither is claimed running: each runs once and ends. The fetcher has
 the internet and nothing else, writes its state directory alone, and reads
 abuse.ch's key from its credentials; the loader has Unbound's control socket
 and no network at all, and no address family but the local one. Where
@@ -634,8 +634,8 @@ needs `/var/lib/atomos-feeds/* r` beside what it allows.
   response policy's answer under the action atomos writes ([measurement
   0374](../measurements/0374-extended-dns-errors-from-unbound-to-chromium.md),
   roadmap M5.199);
-  `systemd-analyze security` scores both units
-  (`systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings`).
+  `systemd-analyze security` scores both units at the ceiling each says
+  (the [unit module](systemd-unit.md#the-exposure-each-unit-says)).
 - **Fuzz**: `read_threat_feeds` -- a provider's zone, a list of addresses,
   a `Retry-After`, the settings and what is kept; `read_threat_collection`
   -- a page of the project's collection, a pattern's comparison, the

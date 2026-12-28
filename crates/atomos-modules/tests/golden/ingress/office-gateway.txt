@@ -118,6 +118,7 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit tells the XDP program the clients that hold a lease, through the one table of it the file system hands its group (decision 0086), with no capability, and therefore makes the bpf system call, which @system-service leaves out.
+X-AtomosExposure=1.2
 
 [Install]
 WantedBy=multi-user.target
@@ -191,6 +192,7 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit tells the XDP program the clients that hold a lease, through the one table of it the file system hands its group (decision 0086), with no capability, and therefore makes the bpf system call, which @system-service leaves out.
+X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-ingress.service  file, 0644, 0:0
 # Written by atomos: the atomos-ingress service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -245,6 +247,7 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
+X-AtomosExposure=1.0
 
 [Install]
 WantedBy=multi-user.target
@@ -326,6 +329,7 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
+X-AtomosExposure=1.5
 == /etc/systemd/system/atomos-ingress@admin.service.d/10-atomos-kept-on.conf  file, 0644, 0:0
 # Written by atomos: atomos-ingress@admin.service holds a protection of the running machine, kept on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it running -- a protection is changed in the project, tested, then rolled out as a new version; the atomos Manual says why under "A protection stays on while the machine runs".
 # Changes here are replaced on the next build; change the configuration instead.
@@ -391,6 +395,7 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
+X-AtomosExposure=1.5
 == /etc/systemd/system/atomos-ingress@private.service.d/10-atomos-kept-on.conf  file, 0644, 0:0
 # Written by atomos: atomos-ingress@private.service holds a protection of the running machine, kept on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it running -- a protection is changed in the project, tested, then rolled out as a new version; the atomos Manual says why under "A protection stays on while the machine runs".
 # Changes here are replaced on the next build; change the configuration instead.

@@ -14,8 +14,8 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
-use atomos_modules::systemd::{Daemon, harden, run_as};
-use atomos_program_manifest::{AddressFamily, Capability};
+use atomos_modules::systemd::{Daemon, DaemonUser, harden};
+use atomos_program_manifest::{AddressFamily, Capability, Root};
 
 use common::files::text;
 use common::sandboxes::Nothing;
@@ -47,6 +47,25 @@ networks:
 
 /// The unit of the network's Kea, atomos's own.
 const DHCP_UNIT: &str = "/etc/systemd/system/atomos-kea@private.service";
+
+/// Verifies: REQ-MODULE-148. Requirement: Unbound's unit is held to an
+/// exposure of 1.9 at most -- the bound its record holds it to, which the
+/// unit started as root (2.0) would cross: the ceiling the unit says,
+/// which the unit builder derives from its walls, and which the running
+/// machine holds it to. Technique: boundary value, the requirement's bound
+/// against the ceiling the unit says. Oracle: REQ-MODULE-148 (measurement
+/// 0225); the derivation is held to `systemd-analyze security` by the unit
+/// module's oracles.
+#[test]
+fn the_resolver_s_unit_says_a_ceiling_of_1_9_at_most() {
+    use atomos_modules::systemd::exposure::{Exposure, said};
+    let written = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER_UNIT);
+    let ceiling = said(&written);
+    assert!(
+        ceiling.is_some_and(|ceiling| ceiling <= Exposure(19)),
+        "{ceiling:?}\n{written}"
+    );
+}
 
 /// Requirement: the resolver runs as its own account from its first
 /// instruction, under the baseline, with binding port 53 and nothing more,
@@ -252,13 +271,19 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
     (out.status.success(), score, said)
 }
 
+/// Requirement: STD-SEC-32 (Q-091) -- each daemon of a package's atomos
+/// hardens scores at the ceiling its walls derive: Debian's unit and the
+/// drop-in over it, as the build writes the drop-in where the package's
+/// unit is unpacked, and Debian's unit alone above it, so that a drop-in
+/// that did not apply fails; Kea and the resolver, in units of atomos's own
+/// in place of Debian's, under the ceiling each says. Technique: each
+/// daemon a router with a radio, Bluetooth and a pool runs. Oracle:
+/// `systemd-analyze security --offline`, systemd 257's own score, at the
+/// ceiling and one tenth under it.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
-    use atomos_config::expectations::{
-        BACKEND_EXPOSURE, BLUETOOTH_EXPOSURE, DHCP_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE,
-        SUPPLICANT_EXPOSURE, ZED_EXPOSURE,
-    };
+fn systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive() {
+    use atomos_modules::systemd::exposure::{Reading, exposure_read, said};
     // And a pool, for ZFS's event daemon, and Bluetooth, for BlueZ.
     let image = common::build_on(
         PROJECT,
@@ -280,13 +305,23 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         )
         .expect("text")
     };
-    for (unit, ceiling) in [
-        ("NetworkManager.service", BACKEND_EXPOSURE),
-        ("wpa_supplicant.service", SUPPLICANT_EXPOSURE),
-        ("bluetooth.service", BLUETOOTH_EXPOSURE),
-        ("smartmontools.service", SMART_EXPOSURE),
-        ("zfs-zed.service", ZED_EXPOSURE),
+    for unit in [
+        "NetworkManager.service",
+        "wpa_supplicant.service",
+        "bluetooth.service",
+        "smartmontools.service",
+        "zfs-zed.service",
     ] {
+        // What Debian's unit and the drop-in over it derive, as `--offline`
+        // reads them: the ceiling as the build writes it where the package's
+        // unit is unpacked, which the running machine's reading leaves as it
+        // is wherever the drop-in implies mounts of its own.
+        let debian = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("tests/fixtures/units/{unit}")),
+        )
+        .expect("Debian's unit");
+        let ceiling = exposure_read(&[&debian, &written(unit)], Reading::Offline).0;
         let (bare, hardened) = (tree(unit, None), tree(unit, Some(&written(unit))));
         let (bare_passes, bare_score, _) = analysed(bare.path(), unit, ceiling);
         let (passes, score, said) = analysed(hardened.path(), unit, ceiling);
@@ -301,33 +336,39 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
             "Debian's {unit} alone is under {ceiling}, or the ceiling proves nothing: {bare_score}"
         );
         assert!(passes, "{unit} is over its ceiling of {ceiling}: {score}");
+        let (just_under, _, _) = analysed(hardened.path(), unit, ceiling.saturating_sub(1));
+        assert!(
+            ceiling == 0 || !just_under,
+            "{unit} scores under the ceiling it derives, {ceiling}: {score}"
+        );
         eprintln!("{unit}: {bare_score} / {score}");
     }
     // Each network's Kea, and the resolver, in a unit of atomos's own in
     // place of Debian's, which is far over the ceiling.
-    for (debian, unit, ceiling) in [
+    for (debian, unit, file) in [
         (
             "kea-dhcp4-server.service",
             "atomos-kea@private.service",
-            DHCP_EXPOSURE,
+            "atomos-kea@private.service",
         ),
-        ("unbound.service", "unbound.service", RESOLVER_EXPOSURE),
+        ("unbound.service", "unbound.service", "unbound.service"),
     ] {
+        let own = text(&image, &format!("/etc/systemd/system/{file}"));
+        let ceiling = said(&own).expect("a ceiling").0;
         let shipped = tree(debian, None);
         let (bare_passes, bare_score, _) = analysed(shipped.path(), debian, ceiling);
         assert!(
             !bare_passes,
             "Debian's {debian} alone is under the ceiling: {bare_score}"
         );
-        let own = tempfile::Builder::new()
+        let own_tree = tempfile::Builder::new()
             .prefix("atomos-hardened-own-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
-        let path = own.path().join(format!("etc/systemd/system/{unit}"));
+        let path = own_tree.path().join(format!("etc/systemd/system/{file}"));
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
-        std::fs::write(&path, text(&image, &format!("/etc/systemd/system/{unit}")))
-            .expect("written");
-        let (passes, score, said) = analysed(own.path(), unit, ceiling);
+        std::fs::write(&path, &own).expect("written");
+        let (passes, score, said) = analysed(own_tree.path(), unit, ceiling);
         assert!(
             !said.contains("System call deny list defined"),
             "{unit} runs on a deny list:\n{said}"
@@ -405,6 +446,7 @@ const QUIET: Daemon = Daemon {
     because: &["it answers nobody."],
     families: &[AddressFamily::Unix],
     capabilities: &[],
+    user: DaemonUser::Root(Root::HostKeyMaking),
     writes: &[],
     runtime: None,
     state: None,
@@ -634,8 +676,25 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
     }
 }
 
+/// Requirement: a daemon runs as an account of its own, told it and
+/// handed the capabilities its hardening keeps in the drop-in its ceiling
+/// is derived from (decision 0243, point 9), or as root for one of the
+/// closed list's cases of a package's daemon, said in the drop-in, whose
+/// sockets its case says why it opens (section 12b). Technique: equivalence
+/// partitioning -- an account, a case, and the cases whose sockets reach
+/// netlink and the network. Oracle: systemd.exec(5)'s `User=` and
+/// `AmbientCapabilities=`; CONTRIBUTING section 12b.
 #[test]
-fn a_daemon_runs_as_its_user_with_the_capabilities_its_hardening_keeps() {
+fn a_daemon_runs_as_its_account_or_as_root_for_a_case_that_argues_its_sockets() {
+    let drop_in = |image: &Rootfs| {
+        String::from_utf8(
+            image
+                .read("/etc/systemd/system/quiet.service.d/90-atomos-hardening.conf")
+                .expect("the drop-in")
+                .to_vec(),
+        )
+        .expect("text")
+    };
     let mut image = common::image();
     let networked = Daemon {
         capabilities: &[
@@ -643,119 +702,115 @@ fn a_daemon_runs_as_its_user_with_the_capabilities_its_hardening_keeps() {
             Capability::ManageNetwork,
             Capability::RawSocket,
         ],
+        user: DaemonUser::Account("quiet-daemon"),
         ..QUIET
     };
-    run_as(&mut image, &networked, "quiet-daemon").expect("its user");
-    let written = String::from_utf8(
-        image
-            .read("/etc/systemd/system/quiet.service.d/91-atomos-user.conf")
-            .expect("the drop-in")
-            .to_vec(),
-    )
-    .expect("text");
+    harden(&mut image, &networked).expect("its hardening");
+    let written = drop_in(&image);
+    // In the drop-in its ceiling is derived from: the user is what the
+    // score's heaviest check reads.
     assert!(
-        written.ends_with(
-            "[Service]\nUser=quiet-daemon\nAmbientCapabilities=\n\
+        written.contains(
+            "\nCapabilityBoundingSet=\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW\n\
+             User=quiet-daemon\nAmbientCapabilities=\n\
              AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW\n"
         ),
         "{written}"
     );
-    // A name no account takes, and a unit that is none.
-    for (user, daemon, why) in [
-        ("", QUIET, "is not an account's name"),
-        ("Quiet Daemon", QUIET, "is not an account's name"),
+    // Root's, for its case: said why, its walls ending with what it may
+    // write, no capability handed over.
+    harden(&mut image, &QUIET).expect("its hardening");
+    let root = drop_in(&image);
+    assert!(
+        root.contains(&format!(
+            "\nCapabilityBoundingSet=\nCapabilityBoundingSet=\n# As root (\u{a7}12b): this daemon \
+             {}.\nReadWritePaths=\n",
+            Root::HostKeyMaking.because()
+        )),
+        "{root}"
+    );
+    // Each case's sockets as it argues them: netlink where it hears the
+    // kernel, the network where it reaches it.
+    for (case, families) in [
         (
-            "quiet",
-            Daemon {
-                unit: "quiet",
-                ..QUIET
-            },
-            "not a service's name",
+            Root::PoolEvents,
+            &[AddressFamily::Unix, AddressFamily::Netlink][..],
+        ),
+        (
+            Root::NetworkManager,
+            &[
+                AddressFamily::Unix,
+                AddressFamily::Netlink,
+                AddressFamily::Inet,
+                AddressFamily::Packet,
+            ][..],
         ),
     ] {
-        let said = atomos_error::said(&run_as(&mut common::image(), &daemon, user).expect_err(why));
-        assert!(said.contains(why), "{said}");
+        let daemon = Daemon {
+            user: DaemonUser::Root(case),
+            families,
+            ..QUIET
+        };
+        harden(&mut common::image(), &daemon)
+            .unwrap_or_else(|error| panic!("{case:?}: {}", atomos_error::said(&error)));
     }
 }
 
+/// Requirement: what a daemon cannot run as is refused, naming why: a name
+/// no account of its own takes -- `root` among them, which is a case --, a
+/// case of a unit atomos writes, and a case that does not argue a socket the
+/// daemon may open (section 12b). Technique: equivalence partitioning over
+/// each kind of refusal. Oracle: CONTRIBUTING section 12b.
 #[test]
-#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() {
-    // A unit of atomos's own, written through the unit module and so under
-    // its baseline from the start: the ceiling the booted machine is held to
-    // (`hardening:confined/atomos-lease-names.service`).
-    use atomos_config::expectations::NAMING_EXPOSURE;
-    use atomos_modules::kea::{NAMING, PROGRAM};
-    let image = common::build_on(PROJECT, GATEWAY, &Nothing);
-    let unit = format!("{NAMING}.service");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-hardened-naming-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let root = temporary.path();
-    let units = root.join("etc/systemd/system");
-    std::fs::create_dir_all(&units).expect("made");
-    std::fs::write(
-        units.join(&unit),
-        text(&image, &format!("/etc/systemd/system/{unit}")),
-    )
-    .expect("the unit");
-    let program = root.join(&PROGRAM[1..]);
-    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
-    std::fs::write(&program, b"").expect("the program");
-    let (passes, score, said) = analysed(root, &unit, NAMING_EXPOSURE);
-    assert!(
-        !said.contains("System call deny list defined"),
-        "{unit} runs on a deny list:\n{said}"
-    );
-    assert!(
-        passes,
-        "{unit} is over its ceiling of {NAMING_EXPOSURE}: {score}"
-    );
-    eprintln!("{unit}: {score}");
-}
-
-#[test]
-#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_service_that_fills_the_firewall_s_sets_under_its_ceiling() {
-    // The loader of the firewall's sets (decision 0092), a unit of atomos's
-    // own under the baseline: the ceiling the booted machine is held to
-    // (`hardening:confined/atomos-feeds-sets.service`).
-    use atomos_config::expectations::THREATS_SETS_EXPOSURE;
-    use atomos_config::threats::{PROGRAM, SETS};
-    let image = common::build_on(
-        &format!("{PROJECT}  - name: uplink\n    internet: exposed\n"),
-        &format!(
-            "{GATEWAY}  - network: uplink\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, \
-             149.112.112.112]\nfirewall:\n  routes:\n    - from: private\n      to: uplink\n"
-        )
-        .replace("hardware: [wifi]\n", ""),
-        &Nothing,
-    );
-    let unit = format!("{SETS}.service");
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-hardened-sets-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let root = temporary.path();
-    let units = root.join("etc/systemd/system");
-    std::fs::create_dir_all(&units).expect("made");
-    std::fs::write(
-        units.join(&unit),
-        text(&image, &format!("/etc/systemd/system/{unit}")),
-    )
-    .expect("the unit");
-    for program in [PROGRAM, "/usr/sbin/nft"] {
-        let at = root.join(&program[1..]);
-        std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
-        std::fs::write(&at, b"").expect("the program");
+fn a_daemon_s_account_or_case_that_cannot_run_it_is_refused() {
+    for (user, families, named) in [
+        // Names no account of its own takes.
+        (
+            DaemonUser::Account(""),
+            &[AddressFamily::Unix][..],
+            "\"\" is not the name",
+        ),
+        (
+            DaemonUser::Account("Quiet Daemon"),
+            &[AddressFamily::Unix][..],
+            "\"Quiet Daemon\" is not the name",
+        ),
+        (
+            DaemonUser::Account("quiet\nUser=root"),
+            &[AddressFamily::Unix][..],
+            "is not the name",
+        ),
+        (
+            DaemonUser::Account("root"),
+            &[AddressFamily::Unix][..],
+            "\"root\" is not the name of an account of its own",
+        ),
+        // A case of a unit atomos writes.
+        (
+            DaemonUser::Root(Root::Storage),
+            &[AddressFamily::Unix][..],
+            "Storage is a case of a unit atomos writes",
+        ),
+        // A case that argues no network, or no netlink.
+        (
+            DaemonUser::Root(Root::DiskHealth),
+            &[AddressFamily::Unix, AddressFamily::Inet][..],
+            "for DiskHealth and may open AF_INET",
+        ),
+        (
+            DaemonUser::Root(Root::HostKeyMaking),
+            &[AddressFamily::Unix, AddressFamily::Netlink][..],
+            "for HostKeyMaking and may open AF_NETLINK",
+        ),
+    ] {
+        let daemon = Daemon {
+            user,
+            families,
+            ..QUIET
+        };
+        let said = atomos_error::said(&harden(&mut common::image(), &daemon).expect_err("refused"));
+        assert!(said.contains(named), "{named}: {said}");
     }
-    let (passes, score, said) = analysed(root, &unit, THREATS_SETS_EXPOSURE);
-    assert!(
-        passes,
-        "{unit} is over its ceiling of {THREATS_SETS_EXPOSURE}: {score}\n{said}"
-    );
-    eprintln!("{unit}: {score}");
 }
 
 /// The units of `image` whose supplementary groups name `group`, by their

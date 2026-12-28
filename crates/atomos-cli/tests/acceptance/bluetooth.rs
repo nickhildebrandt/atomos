@@ -157,7 +157,7 @@ echo capabilities: $(sed -n 's/^CapEff:\\s*//p' $daemon/status) $(sed -n 's/^Cap
 echo threads: $(sed -n 's/^Threads:\\s*//p' $daemon/status) of $(awk '/^Max processes/ {print $3}' $daemon/limits)
 echo bonds: $(stat -c '%U %G %a' /var/lib/bluetooth)
 for node in /dev/uhid /dev/uinput /dev/rfkill; do echo node $node: $(stat -c '%G %a' $node); done
-systemd-analyze security --threshold=THRESHOLD bluetooth.service >/run/atomos-test-exposure 2>&1
+systemd-analyze security --threshold=$(systemctl cat bluetooth.service | sed -n 's/^X-AtomosExposure=//p' | tail -n 1 | sed 's/\\.//; s/^0*\\(.\\)/\\1/') bluetooth.service >/run/atomos-test-exposure 2>&1
 echo under-the-ceiling: $?
 grep 'Overall exposure level' /run/atomos-test-exposure
 for hci in hci0 hci1; do
@@ -327,11 +327,7 @@ pub(crate) fn asked_with_controllers(port: u16, root: &Path) -> String {
         said.contains("controllers: hci0 hci1"),
         "two controllers on the kernel's vhci:\n{said}"
     );
-    let script = ASKED.replace(
-        "THRESHOLD",
-        &atomos_config::expectations::BLUETOOTH_EXPOSURE.to_string(),
-    );
-    let (_, answered) = logged_in_as("root", port, root, &script);
+    let (_, answered) = logged_in_as("root", port, root, ASKED);
     println!("{answered}");
     answered
 }

@@ -608,6 +608,64 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
     }
 }
 
+/// Requirement: section 12b -- a daemon a package ships that its unit runs
+/// as root is one of four cases of the closed list, never one a unit atomos
+/// writes runs as, each saying why, running among the machine's processes
+/// as its package's unit runs it, and opening only the sockets its case
+/// argues: netlink where it hears the kernel, the network NetworkManager's
+/// alone beside the container host's. Technique: equivalence partitioning
+/// over every case of the closed list. Oracle: CONTRIBUTING section 12b.
+#[test]
+fn a_package_s_daemon_runs_as_root_for_one_of_four_cases_that_argue_their_sockets() {
+    let packaged = [
+        (Root::NetworkManager, "NetworkManager", true, true),
+        (Root::DiskHealth, "smartd", false, false),
+        (Root::PoolEvents, "zed", true, false),
+        (Root::HostKeyMaking, "SSH host key", false, false),
+    ];
+    for (case, names, hears, reaches) in packaged {
+        assert!(case.packaged(), "{case:?}");
+        assert!(
+            case.because().contains(names),
+            "{case:?}: {}",
+            case.because()
+        );
+        assert!(
+            case.shares_processes()
+                .is_some_and(|why| why.contains("as its package's unit runs it")),
+            "{case:?}"
+        );
+        assert!(case.local_sockets(), "{case:?}");
+        assert_eq!(case.hears_the_kernel(), hears, "{case:?}");
+        assert_eq!(case.reaches_the_network(), reaches, "{case:?}");
+        assert_eq!(case.answers_its_stop(), None, "{case:?}");
+    }
+    for case in [
+        Root::Storage,
+        Root::JournalRetention,
+        Root::HostKey,
+        Root::Vault,
+        Root::EarlyKey,
+        Root::PasswordAgent,
+        Root::Update,
+        Root::VaultPassphrase,
+        Root::Consoles,
+        Root::ConsoleHolder,
+        Root::Power,
+        Root::Sizing,
+        Root::ClusterAuthorities,
+        Root::ContainerHost,
+        Root::Install,
+    ] {
+        assert!(!case.packaged(), "{case:?}");
+        assert_eq!(
+            case.reaches_the_network(),
+            case == Root::ContainerHost,
+            "{case:?}"
+        );
+    }
+}
+
 #[test]
 fn a_wake_alarm_keeps_its_capability_and_its_group_reads_what_it_writes() {
     let program = ProgramManifest {

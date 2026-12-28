@@ -141,6 +141,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-brake-keep.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-brake-keep service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -194,6 +195,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-brake-keep.timer  file, 0644, 0:0
 # Written by atomos: when atomos-update-brake-keep runs.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -257,6 +259,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 == /etc/systemd/system/atomos-update-fallback.timer  file, 0644, 0:0
 # Written by atomos: by when atomos-update-fallback runs.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -334,6 +337,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.4
 
 [Install]
 WantedBy=multi-user.target
@@ -396,6 +400,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.6
 
 [Install]
 WantedBy=multi-user.target
@@ -483,6 +488,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-push-b.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-push-b service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -566,6 +572,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-raise.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-raise service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -632,6 +639,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.5
 
 [Install]
 WantedBy=multi-user.target atomos-time-synchronised.target
@@ -684,6 +692,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 == /etc/systemd/system/atomos-update-receive.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-receive service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -757,6 +766,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-update-report.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-report service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -827,6 +837,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 == /etc/systemd/system/boot-complete.target.requires/atomos-update-floor.service  link to ../atomos-update-floor.service, 0777, 0:0
 == /etc/systemd/system/boot-complete.target.requires/systemd-boot-check-no-failures.service  link to /usr/lib/systemd/system/systemd-boot-check-no-failures.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-update-fallback.timer  link to ../atomos-update-fallback.timer, 0777, 0:0

@@ -64,6 +64,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 
 [Install]
 WantedBy=multi-user.target
@@ -114,10 +115,12 @@ RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO
+# As root (§12b): this daemon is smartd, which passes commands through to the disks' devices, root's, until an account of its own is measured to do the same.
 ReadWritePaths=
 DeviceAllow=
 DeviceAllow=block-sd r
 DeviceAllow=char-nvme r
+X-AtomosExposure=2.2
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

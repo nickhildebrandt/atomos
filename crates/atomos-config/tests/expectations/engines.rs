@@ -4,11 +4,11 @@
 //! links' engines (roadmap M21.6).
 
 use atomos_config::expectations::{
-    Breaker, Check, ENGINE_EXPOSURE, ENGINE_UNIT, Expectation, engines,
+    Breaker, Check, ENGINE_UNIT, Expectation, engines, under_its_ceiling,
 };
 
 use super::common::projects::on;
-use super::{COHERENT, HOME, argv, check_of};
+use super::{COHERENT, HOME, check_of};
 
 /// The claims of [`COHERENT`]'s engines, `heard` the networks whose links
 /// hear their neighbours.
@@ -37,14 +37,7 @@ fn a_link_s_engine_is_claimed_confined_and_its_wire_s_neighbour_heard_there_alon
     );
     assert_eq!(
         check_of(&claims, ids[0]),
-        Check::CommandSucceeds {
-            argv: argv(&[
-                "systemd-analyze",
-                "security",
-                &format!("--threshold={ENGINE_EXPOSURE}"),
-                &format!("{ENGINE_UNIT}@0.service"),
-            ]),
-        }
+        under_its_ceiling(&format!("{ENGINE_UNIT}@0.service"))
     );
     assert_eq!(
         check_of(&claims, "networks:neighbour_heard/private"),

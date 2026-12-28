@@ -307,8 +307,8 @@ address of that network -- what any client may already ask to be called.
 start: a user systemd makes up for it, `AF_UNIX` and `AF_NETLINK` --
 over which `unbound-control` lists the machine's addresses to resolve
 Unbound's `control-interface:`, and stops where it cannot -- no capability,
-64 MB and 16 tasks; it scores 1.0, under a ceiling of 1.3
-(`hardening:confined/atomos-lease-names.service`).
+64 MB and 16 tasks; it scores 1.0, the ceiling its unit says
+(`X-AtomosExposure=`, `hardening:confined/atomos-lease-names.service`).
 
 `kea-common` links Kea's MySQL and PostgreSQL backends, so `libmariadb3` and
 `libpq5` come with it, loaded and never used. Kea takes 23 MB at rest
@@ -460,8 +460,9 @@ names never given, published, a project machine's from another card or from
 no card, two leases of one name -- and asserts that nothing but records of
 its own grammar reaches Unbound, that a name goes to the first to ask or to
 the lease that held it before, and that each refusal is said once.
-`systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling`
-holds its unit to 1.3.
+Its unit says the ceiling its walls derive, which the unit module's oracle
+holds to `systemd-analyze security` (the [unit
+module](systemd-unit.md#the-exposure-each-unit-says)).
 
 **Derived claims.**
 

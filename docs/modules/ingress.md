@@ -228,7 +228,8 @@ opening a pin by its mode alone, and `kernel.unprivileged_bpf_disabled`
 refuses only loading a program and making a table. Its `bpf` call is
 `Exception::PacketFilterTable`, a case of its own. `systemd-analyze
 security` scores the loader 1.2, a network's unit 1.6 and the clients'
-unit 1.0, held under 1.5, 1.9 and 1.3 (`hardening:confined/...`). The
+unit 1.0, each held under the ceiling its unit says (`X-AtomosExposure=`,
+`hardening:confined/...`). The
 machine keeps `kernel.unprivileged_bpf_disabled=1` and
 `net.core.bpf_jit_harden=2` ([`hardening`](hardening.md)): no other
 process loads a program, and `ingress:privilege_unheld` holds every
@@ -243,7 +244,6 @@ where dm-verity holds the object as it holds the loader.
 | `ingress::tests` (unit) | L1 | The object compiled once in the facility and kept, or laid from the store without a compile; the environment's compiler of another release than the record's, one the environment does not hold, and a version Debian's rule does not read refused before anything is compiled, each naming what it found; a compile whose SHA-256 is not the record's refused, naming both, and never kept; every refusal says what it was doing; the key moves with every package, with the module's code and with the pin; the one compile command |
 | `tests/ingress.rs` and `ingress::tests` | L1 | The units a router and a client get: the loader, one per network, the assessment, the clients' unit where DHCP is limited; the commands, the account and the two capabilities, no address family, the wait for a bond's cards with no capability and netlink alone where the machine's binding gives the network a card, the device each is bound to, the clients' notify, watchdog, restarts and hidden paths, the loader and the assessment checks of the boot, the udev rule by name and by card, the BPF file system's mount; a machine on no network gets nothing |
 | `clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice` (oracle) | L2 | The record's compiler compiles the sources by the module's own command to an ELF object for BPF, the same bytes in two directories, naming neither |
-| `systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings` (oracle) | L2 | The four units as the build writes them -- the loader, a network's attaching unit, its wait for its bond's cards, and the clients' teller -- score under their ceilings |
 | `every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in` (oracle) | L2 | Every link file Debian's udev and systemd ship that asks no virtual kind -- the default, and USB cards' own -- is one the build drops the VLAN offload's drop-in beside |
 | `atomos-ingress` `tests/object.rs` (oracle) | L2 | The record's compiler on the machine is the record's release; the object defines the maps and the program the loader asks for, as the loader's own reader reads it, held to GNU readelf's symbols and relocations of the same bytes (differential), and its digest is the one the record holds; and the oracle groups that compile it need the record's compiler (unit) |
 | `atomos-ingress` `xdp::object` (unit, property) and `read_xdp_object` (fuzz) | L1 | The loader's reader of the object: an ELF-64 relocatable file of little-endian BPF, every section within the file and of a kind it knows, each program one function whose instructions are whole, each map definition of five words, each relocation a map's at a load of 64 bits, the licence a string; each refusal by what it is; a reference made the map's descriptor |

@@ -159,8 +159,9 @@ Both units are the unit module's own types (`sleep::power::power`,
   it: the machine is then balanced on battery, and as it found itself on
   mains.
 
-`systemd-analyze security` scores the unit 1.0, held under 1.3 on every
-running machine (`hardening:confined/atomos-power.service`).
+`systemd-analyze security` scores the unit 1.0, held under the ceiling its
+unit says on every running machine (`X-AtomosExposure=`,
+`hardening:confined/atomos-power.service`).
 
 ## Tests
 
@@ -184,7 +185,7 @@ when they run, and the two live claims ask them on the running machine.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `power:answers` | L3 | `varlinkctl call /run/atomos-power/de.ts13.atomos.Power de.ts13.atomos.Power.GetState {}` says the state's `profile` | The power service answers on the socket systemd holds for it from `sockets.target` on, on every machine: a caller's first call is answered whenever it comes, and nobody asks again. The breaker stops the socket and the service, and the call is refused |
-| `hardening:confined/atomos-power.service` | L3 | `systemd-analyze security --threshold=13 atomos-power.service` | The unit is held under its ceiling on every image. The breaker lays a drop-in that lifts its confinement |
+| `hardening:confined/atomos-power.service` | L3 | `systemd-analyze security --threshold=` the ceiling the unit says -- the last `X-AtomosExposure=` `systemctl cat atomos-power.service` shows, which the unit builder derives from its walls -- for `atomos-power.service` | The unit is held under its ceiling on every image. The breaker lays a drop-in that lifts its confinement |
 | `hardening:running/atomos-power.service` | L3 | `systemctl` says the unit active | The service runs from boot on, whether anyone asks or not. The breaker stops it, and the mend starts it again |
 
 All three are made about every image, from no field: `power:answers` "from
@@ -201,8 +202,9 @@ cases `tests/golden/sleep/every-image.txt`, `office-gateway.txt` and
 `cluster-member.txt` hold every file and link the module writes.
 
 **Oracle.** `systemd_verifies_the_power_service_s_units` (systemd's own
-verifier of both units) and
-`systemd_analyze_scores_the_power_service_s_unit_under_its_ceiling`.
+verifier of both units); its exposure is the ceiling its unit says, held to
+`systemd-analyze security` by the [unit
+module](systemd-unit.md#the-exposure-each-unit-says)'s oracle.
 
 **Scenario (L4).** On a kiosk,
 `a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_defaults`

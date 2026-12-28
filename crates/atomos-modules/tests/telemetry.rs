@@ -331,7 +331,7 @@ fn a_machine_with_a_provider_ships_its_metrics_by_a_unit_of_their_own() {
         .find(|claim| claim.id == format!("hardening:confined/{METRICS_UNIT}"))
         .expect("claimed confined");
     assert!(
-        matches!(&confined.check, Check::CommandSucceeds { argv } if argv[2] == format!("--threshold={}", atomos_config::expectations::TELEMETRY_METRICS_EXPOSURE)),
+        confined.check == expectations::under_its_ceiling(METRICS_UNIT),
         "{confined:?}"
     );
 }
@@ -454,16 +454,7 @@ fn the_unit_is_claimed_confined_and_running() {
         .iter()
         .find(|claim| claim.id == format!("hardening:confined/{UNIT}"))
         .expect("claimed confined");
-    let Check::CommandSucceeds { argv } = &confined.check else {
-        panic!("{confined:?}");
-    };
-    assert_eq!(
-        argv[2],
-        format!(
-            "--threshold={}",
-            atomos_config::expectations::TELEMETRY_EXPOSURE
-        )
-    );
+    assert_eq!(confined.check, expectations::under_its_ceiling(UNIT));
     let running = claims
         .iter()
         .find(|claim| claim.id == format!("hardening:running/{UNIT}"))
@@ -563,84 +554,4 @@ fn a_step_without_what_it_names_is_refused() {
         .expect_err("a link");
     let said = atomos_error::said(&refused);
     assert!(said.contains("its part of the keyring's table"), "{said}");
-}
-
-#[test]
-#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_unit_under_its_ceiling() {
-    // The ceiling the booted machine is held to
-    // (`hardening:confined/atomos-node-journal.service`), asked of both
-    // shapes the unit takes: the journal in memory, and on the pool -- and
-    // of the metrics' unit's (`hardening:confined/atomos-node-metrics.service`),
-    // and of each provider's service, which the shipper's reading starts:
-    // the brake's, as root, and the sets', as the feeds' account.
-    use atomos_config::expectations::{
-        TELEMETRY_EXPOSURE, TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE,
-    };
-    use atomos_config::schema::telemetry::{BRAKE, SETS};
-    let (project, machine) = pushed();
-    let brake = format!("{}@.service", BRAKE.unit);
-    let brake_instance = format!("{}@0.service", BRAKE.unit);
-    let sets = format!("{}@.service", SETS.unit);
-    let sets_instance = format!("{}@0.service", SETS.unit);
-    for (name, source, (file, unit), (program, ceiling)) in [
-        (
-            "in-memory",
-            IN_MEMORY,
-            (UNIT, UNIT),
-            (PROGRAM, TELEMETRY_EXPOSURE),
-        ),
-        ("kept", KEPT, (UNIT, UNIT), (PROGRAM, TELEMETRY_EXPOSURE)),
-        (
-            "metrics",
-            (project.as_str(), machine.as_str()),
-            (METRICS_UNIT, METRICS_UNIT),
-            (PROGRAM, TELEMETRY_METRICS_EXPOSURE),
-        ),
-        (
-            "brake",
-            (project.as_str(), machine.as_str()),
-            (brake.as_str(), brake_instance.as_str()),
-            (BRAKE.command[0], TELEMETRY_PROVIDER_EXPOSURE),
-        ),
-        (
-            "sets",
-            SETS_FILLED,
-            (sets.as_str(), sets_instance.as_str()),
-            (SETS.command[0], TELEMETRY_PROVIDER_EXPOSURE),
-        ),
-    ] {
-        let image = common::build_case(source, &Recording::default());
-        let temporary = tempfile::Builder::new()
-            .prefix(&format!("atomos-node-unit-{name}-"))
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
-        let root = temporary.path();
-        let units = root.join("etc/systemd/system");
-        std::fs::create_dir_all(&units).expect("made");
-        std::fs::write(
-            units.join(file),
-            text(&image, &format!("/etc/systemd/system/{file}")),
-        )
-        .expect("the unit");
-        let program = root.join(&program[1..]);
-        std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
-        std::fs::write(&program, b"").expect("the program");
-        let out = atomos_testkit::run::pinned("systemd-analyze")
-            .arg("security")
-            .arg("--offline=true")
-            .arg(format!("--root={}", root.display()))
-            .arg(format!("--threshold={ceiling}"))
-            .arg(unit)
-            .env("LANG", "C")
-            .output()
-            .expect("unshare runs");
-        let said = String::from_utf8_lossy(&out.stdout);
-        let score = said
-            .lines()
-            .find(|line| line.contains("Overall exposure level"))
-            .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-        assert!(out.status.success(), "{name}: over {ceiling}: {score}");
-        eprintln!("{name}: {score}");
-    }
 }

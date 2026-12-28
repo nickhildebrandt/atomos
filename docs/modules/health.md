@@ -189,8 +189,9 @@ takes, and **`CAP_SYS_ADMIN`**, which NVMe's administrative commands take. It
 **reaches the disks alone, to read** — `block-sd r` and `char-nvme r` under the
 closed device policy — writes nothing, and opens only the local sockets the
 journal and systemd are told over. `systemd-analyze security` scores Debian's
-unit 9.4 and the confined one 2.2, held under 2.5 on the running machine
-(`hardening:confined/smartmontools.service`).
+unit 9.4 and the confined one 2.2; the running machine holds it at the
+ceiling the drop-in says (`X-AtomosExposure=`,
+`hardening:confined/smartmontools.service`).
 
 ## Cut to atomos
 
@@ -247,9 +248,10 @@ The unit name is reserved:
 an app called `smartmontools` is refused, since its unit would take the
 packaged one's place.
 
-**Oracle.** `systemd_analyze_scores_every_hardened_daemon_under_its_ceiling`
+**Oracle.** `systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive`
 scores Debian's unit, from `tests/fixtures/units/smartmontools.service`, alone
-and under the drop-in: over the ceiling bare, under it confined.
+and under the drop-in: over the ceiling the drop-in's walls derive bare, at
+it confined.
 
 **Derived claims**, on every image:
 

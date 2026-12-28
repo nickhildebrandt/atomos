@@ -122,6 +122,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.6
 == /etc/systemd/system/boot-complete.target.requires/ssh.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/ssh.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
 == /etc/systemd/system/ssh.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
@@ -225,10 +226,12 @@ RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 CapabilityBoundingSet=
+# As root (§12b): this daemon makes the machine's SSH host key in /etc/ssh, which is root's, as sshd, which reads it, is.
 ReadWritePaths=
 ReadWritePaths=/etc/ssh
 DeviceAllow=
 PrivateDevices=yes
+X-AtomosExposure=1.6
 == /etc/systemd/system/sshd.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
 == /etc/systemd/system/sshd.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
 == /etc/systemd/system/sshd@.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0

@@ -393,19 +393,7 @@ fn each_network_s_wait_for_its_cards_is_measured_under_its_ceiling_and_runs_once
             "hardening:confined/atomos-ingress-cards@lan.service"
         )
         .check,
-        Check::CommandSucceeds {
-            argv: [
-                "systemd-analyze",
-                "security",
-                &format!(
-                    "--threshold={}",
-                    atomos_config::expectations::INGRESS_CARDS_EXPOSURE
-                ),
-                "atomos-ingress-cards@lan.service",
-            ]
-            .map(str::to_owned)
-            .to_vec()
-        }
+        atomos_config::expectations::under_its_ceiling("atomos-ingress-cards@lan.service")
     );
     // A oneshot that waits once and ends, as the program's others: of the
     // program's units only the clients' teller is claimed running.

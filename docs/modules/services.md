@@ -304,9 +304,9 @@ atomos runs keeps a log file of its own
 `/var/log` is one.
 
 `systemd-analyze security` scores the release page's unit 1.6 -- 1.5 without
-the capability -- and it is held under 2.0 on the running machine
-(`services:confined/<name>`): the room a systemd update moving a weight
-needs. An oracle holds both shapes the build writes to it offline.
+the capability -- and the running machine holds it under the ceiling its
+unit says (`X-AtomosExposure=`, `services:confined/<name>`), which the unit
+module derives from what it writes, with no room above it.
 
 **A service reached from the internet is an ordinary setting** (Q-336): the
 network the internet reaches into is named in its `reachable_from` like any
@@ -392,7 +392,6 @@ WantedBy=multi-user.target
 | A word whose group the image lacks is refused naming both; a step granting a word the planner does not produce says so | No unit that could not join its group |
 | A service is required and ordered after what it requires | `Requires=`, `After=` |
 | `systemd_verifies_the_unit_a_service_is_written_as` (oracle) | `systemd-analyze verify` reads both shapes the build writes, and a service granted devices that requires another beside it, without a word |
-| `systemd_analyze_scores_every_service_under_its_ceiling` (oracle) | Both shapes, and the service granted four devices, under 2.0, offline |
 
 **Golden cases**: `services/release-page` and `services/unprivileged`, in
 `crates/atomos-modules/tests/golden/`.

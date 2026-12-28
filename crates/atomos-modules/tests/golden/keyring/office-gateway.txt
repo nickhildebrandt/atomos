@@ -56,6 +56,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.9
 
 [Install]
 WantedBy=multi-user.target
@@ -111,6 +112,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 == /etc/systemd/system/atomos-vault-mark.service  file, 0644, 0:0
 # Written by atomos: the atomos-vault-mark service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -168,6 +170,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 
 [Install]
 WantedBy=multi-user.target
@@ -232,6 +235,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 
 [Install]
 WantedBy=sysinit.target
@@ -298,6 +302,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 
 [Install]
 WantedBy=multi-user.target

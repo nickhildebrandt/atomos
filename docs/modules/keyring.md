@@ -82,8 +82,8 @@ Nothing here runs at build: a package is installed and three units are
 written. The program's confinement is its unit's, written by this module
 through the unit module ([above](#summary)) and described on
 [its page](../boot/atomos-keyring.md#its-unit); `systemd-analyze security`
-scores the keyring's and the early unit's under
-`atomos_config::expectations::KEYRING_EXPOSURE`.
+scores the keyring's and the early unit's under the ceiling the unit builder
+derives and writes into each (`X-AtomosExposure=`).
 
 ## Tests
 
@@ -99,7 +99,6 @@ scores the keyring's and the early unit's under
 | `a_passphrase_is_asked_on_the_serial_line_where_the_console_is_not_it` | The serial agent's two conditions, `/dev/ttyS0` its device, wanted by the keyring; none where the hypervisor hands the passphrase over |
 | `the_early_unit_is_written_where_the_first_pool_is_encrypted_alone` | The step's inputs for every way against no pool, a plain one and an encrypted one; the early unit written in the last case alone |
 | `the_units_step_writes_exactly_the_places_it_declares` | What the step declares it writes is what it writes, both ways round |
-| `systemd_analyze_scores_the_keyring_under_its_ceiling` (oracle) | The keyring's and the early unit's exposure under `KEYRING_EXPOSURE`, for both ways, with and without the device vault |
 
 **Derived claims**: none of its own. That the keyring started and opened the
 vault is what every claim of a secret from the vault shows on the booted

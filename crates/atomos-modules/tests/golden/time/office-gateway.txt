@@ -122,6 +122,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.7
 
 [Install]
 WantedBy=multi-user.target
@@ -200,6 +201,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.1
 == /etc/systemd/system/atomos-time-steer.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-time-steer service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -285,6 +287,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 
 [Install]
 WantedBy=multi-user.target
@@ -338,6 +341,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.7
 
 [Install]
 WantedBy=multi-user.target

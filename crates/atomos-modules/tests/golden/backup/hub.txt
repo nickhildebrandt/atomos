@@ -172,6 +172,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.5
 
 [Install]
 WantedBy=multi-user.target
@@ -223,6 +224,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.6
 
 [Install]
 WantedBy=multi-user.target
@@ -274,6 +276,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=1.6
 == /etc/systemd/system/atomos-backup-pull-files.timer  file, 0644, 0:0
 # Written by atomos: when atomos-backup-pull-files runs.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -334,6 +337,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-backup-thin.timer  file, 0644, 0:0
 # Written by atomos: when atomos-backup-thin runs.
 # Changes here are replaced on the next build; change the configuration instead.

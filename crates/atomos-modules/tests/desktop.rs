@@ -1168,17 +1168,9 @@ fn the_scan_service_is_where_the_configuration_claims_it() {
     );
 }
 
-/// Requirement: the scan service's unit scores under the ceiling the booted
-/// machine is held to (`hardening:confined/atomos-scand.service`, SC-18's
-/// 2.0 at most). Technique: the unit as the desktop module writes it where
-/// the machine runs the service, scored offline in a tree of its own. Oracle: `systemd-analyze security`'s own
-/// `--threshold`, which fails a unit over it.
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
-    use atomos_config::expectations::SCAN_EXPOSURE;
-    use atomos_config::schema::desktop::SCAND_UNIT;
-
+/// The scan service's unit as the desktop module writes it where the
+/// machine runs the service, in a tree of its own.
+fn scan_service_s_unit() -> atomos_modulekit::rootfs::Rootfs {
     let mut image = atomos_modulekit::rootfs::Rootfs::new();
     atomos_modules::systemd::install(
         &mut image,
@@ -1186,6 +1178,41 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
         &atomos_modules::desktop::scan_service(),
     )
     .expect("its unit and its socket");
+    image
+}
+
+/// Requirement: SC-18 -- the scan service's unit is held at 2.0 at most:
+/// the ceiling it says, derived from its walls, which the booted machine
+/// holds it to (`hardening:confined/atomos-scand.service`), is within it.
+/// Technique: boundary value, the requirement's bound. Oracle: SC-18.
+#[test]
+fn the_scan_service_s_unit_says_a_ceiling_within_sc_18() {
+    use atomos_config::schema::desktop::SCAND_UNIT;
+    let unit = text(
+        &scan_service_s_unit(),
+        &format!("/etc/systemd/system/{SCAND_UNIT}"),
+    );
+    let ceiling = atomos_modules::systemd::exposure::said(&unit).expect("a ceiling");
+    assert!(
+        ceiling.0 <= 20,
+        "{SCAND_UNIT} says {ceiling}, over SC-18's 2.0"
+    );
+}
+
+/// Requirement: the scan service's unit scores under the ceiling it says,
+/// which the booted machine holds it to
+/// (`hardening:confined/atomos-scand.service`). Technique: the unit as the
+/// desktop module writes it where the machine runs the service, scored
+/// offline in a tree of its own. Oracle: `systemd-analyze security`'s own
+/// `--threshold`, which fails a unit over it.
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
+    use atomos_config::schema::desktop::SCAND_UNIT;
+
+    let image = scan_service_s_unit();
+    let unit = text(&image, &format!("/etc/systemd/system/{SCAND_UNIT}"));
+    let ceiling = atomos_modules::systemd::exposure::said(&unit).expect("a ceiling");
     let temporary = tempfile::Builder::new()
         .prefix("atomos-scand-unit-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -1207,7 +1234,7 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
         .arg("security")
         .arg("--offline=true")
         .arg(format!("--root={}", root.display()))
-        .arg(format!("--threshold={SCAN_EXPOSURE}"))
+        .arg(format!("--threshold={}", ceiling.0))
         .arg(SCAND_UNIT)
         .env("LANG", "C")
         .output()
@@ -1217,7 +1244,7 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
         .lines()
         .find(|line| line.contains("Overall exposure level"))
         .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-    assert!(out.status.success(), "over {SCAN_EXPOSURE}: {score}");
+    assert!(out.status.success(), "over {ceiling}: {score}");
     eprintln!("{score}");
 }
 
@@ -1440,7 +1467,8 @@ fanotify_mark system calls, which @system-service leaves out; has ProtectHome na
 read-only, as it opens each home's mount point where the mount table names it; and has \
 RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it opens them with \
 beneath a directory and following no link, ENOSYS as a whole; harmless, as it writes nowhere \
--- ProtectSystem=strict, no writable path -- and NoNewPrivileges=yes.\n";
+-- ProtectSystem=strict, no writable path -- and NoNewPrivileges=yes.\n\
+X-AtomosExposure=1.4\n";
 
 /// The session bus's file of the search service.
 const SEARCH_BUS: &str = "# Written by atomos: the search service started for its name on the \
@@ -1577,164 +1605,6 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
         why.contains("without the account, the shares and its id"),
         "{why}"
     );
-}
-
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_realtime_grant_s_unit_under_its_ceiling() {
-    // Technique: an independent oracle -- systemd's own scoring of the unit
-    // as the build writes it. Oracle: the ceiling the booted machine is
-    // held to (`hardening:confined/atomos-realtime.service`).
-    use atomos_config::expectations::{REALTIME_EXPOSURE, REALTIME_UNIT};
-    let score = scored_under(
-        REALTIME_UNIT,
-        atomos_programs::REALTIME.path,
-        REALTIME_EXPOSURE,
-    );
-    // The score read back into the run's evidence.
-    eprintln!("{REALTIME_UNIT}: {score}");
-}
-
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_session_manager_s_unit_under_its_ceiling() {
-    // Technique: an independent oracle -- systemd's own scoring of the unit
-    // as the build writes it for a person of the desktop. Oracle: the
-    // ceiling the booted machine is held to
-    // (`hardening:confined/atomos-session-manager.service`).
-    use atomos_config::expectations::{SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT};
-    let score = scored_under(
-        SESSION_MANAGER_UNIT,
-        atomos_programs::SESSION_MANAGER.path,
-        SESSION_MANAGER_EXPOSURE,
-    );
-    // The score read back into the run's evidence.
-    eprintln!("{SESSION_MANAGER_UNIT}: {score}");
-}
-
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_login_screen_s_units_under_their_ceilings() {
-    // Technique: an independent oracle -- systemd's own scoring of the
-    // units as the build writes them. Oracle: the ceilings the booted
-    // machine is held to (`hardening:confined/atomos-greeter.service`,
-    // `hardening:confined/atomos-greeter-session.service`).
-    use atomos_config::expectations::{
-        GREETER_EXPOSURE, GREETER_SESSION_EXPOSURE, GREETER_SESSION_UNIT, GREETER_UNIT,
-    };
-    for (unit, program, ceiling) in [
-        (
-            GREETER_SESSION_UNIT,
-            atomos_programs::COMPOSITOR.path,
-            GREETER_SESSION_EXPOSURE,
-        ),
-        (
-            GREETER_UNIT,
-            atomos_programs::GREETER.path,
-            GREETER_EXPOSURE,
-        ),
-    ] {
-        let score = scored_under(unit, program, ceiling);
-        // The score read back into the run's evidence.
-        eprintln!("{unit}: {score}");
-    }
-}
-
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_clipboard_history_s_unit_under_its_ceiling() {
-    // Technique: an independent oracle -- systemd's own scoring of the
-    // unit as the build writes it. Oracle: the ceiling the booted machine
-    // is held to (`hardening:confined/atomos-clipboard-history.service`).
-    use atomos_config::expectations::{CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT};
-    let score = scored_under(
-        CLIPBOARD_HISTORY_UNIT,
-        atomos_programs::CLIPBOARD_HISTORY.path,
-        CLIPBOARD_HISTORY_EXPOSURE,
-    );
-    // The score read back into the run's evidence.
-    eprintln!("{CLIPBOARD_HISTORY_UNIT}: {score}");
-}
-
-/// That `systemd-analyze security` scores `unit`, as the build of a
-/// desktop session's machine writes it with its program at `program`, at
-/// `ceiling` tenths or under: its line of the overall level.
-fn scored_under(unit: &str, program: &str, ceiling: u32) -> String {
-    let image = build(&desktop(""), &Recording::default());
-    let temporary = common::oracle::scratch("atomos-scored-unit-");
-    let root = temporary.path();
-    common::oracle::laid_out(
-        &image,
-        &["etc/systemd/system/", "etc/passwd", "etc/group"],
-        root,
-    );
-    let program = root.join(&program[1..]);
-    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
-    std::fs::write(&program, b"").expect("laid");
-    let out = atomos_testkit::run::Run::new("systemd-analyze")
-        .args([
-            "security".to_owned(),
-            "--offline=true".to_owned(),
-            format!("--root={}", root.display()),
-            format!("--threshold={ceiling}"),
-            unit.to_owned(),
-        ])
-        .env("LANG", "C")
-        .timeout(atomos_testkit::timeout::Timeout::Start)
-        .output()
-        .expect("systemd-analyze runs");
-    let said = String::from_utf8_lossy(&out.stdout);
-    let score = said
-        .lines()
-        .find(|line| line.contains("Overall exposure level"))
-        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-    assert!(
-        out.status.success(),
-        "{unit} over {ceiling}: {score}\n{said}"
-    );
-    score.to_owned()
-}
-
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_drawing_unit_under_its_ceiling() {
-    // Technique: an independent oracle -- systemd's own scoring of the unit
-    // as the build writes it. Oracle: the ceiling the booted machine is
-    // held to (`hardening:confined/atomos-drawing.service`).
-    use atomos_config::expectations::{DRAWING_EXPOSURE, DRAWING_UNIT};
-    let image = build(&desktop(""), &Recording::default());
-    let temporary = common::oracle::scratch("atomos-drawing-unit-");
-    let root = temporary.path();
-    common::oracle::laid_out(
-        &image,
-        &["etc/systemd/system/", "etc/passwd", "etc/group"],
-        root,
-    );
-    let program = root.join(&atomos_programs::COMPOSITOR.path[1..]);
-    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
-    std::fs::write(&program, b"").expect("laid");
-    let out = atomos_testkit::run::Run::new("systemd-analyze")
-        .args([
-            "security".to_owned(),
-            "--offline=true".to_owned(),
-            format!("--root={}", root.display()),
-            format!("--threshold={DRAWING_EXPOSURE}"),
-            DRAWING_UNIT.to_owned(),
-        ])
-        .env("LANG", "C")
-        .timeout(atomos_testkit::timeout::Timeout::Start)
-        .output()
-        .expect("systemd-analyze runs");
-    let said = String::from_utf8_lossy(&out.stdout);
-    let score = said
-        .lines()
-        .find(|line| line.contains("Overall exposure level"))
-        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-    assert!(
-        out.status.success(),
-        "{DRAWING_UNIT} over {DRAWING_EXPOSURE}: {score}\n{said}"
-    );
-    eprintln!("{DRAWING_UNIT}: {score}");
 }
 
 #[test]
