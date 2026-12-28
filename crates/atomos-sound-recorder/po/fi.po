@@ -292,6 +292,10 @@ msgstr "Sen lisenssit ja tekijät on lueteltu <a href=\"%s\">tekijänoikeustiedo
 msgid "Authors of %s"
 msgstr "Ohjelman %s tekijät"
 
+#. Translators: %1$s is the name of the project the app is based on, such as GNOME Weather; %2$s is the day the app's code follows the project's development at, as 2026-12-03
+msgid "%1$s, development version of %2$s"
+msgstr ""
+
 # Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
 msgstr "GNU General Public -lisenssi (GPL), versio 2 tai myöhempi"

@@ -187,6 +187,10 @@ msgstr "Її ліцензії та авторів наведено у <a href=\"
 msgid "Authors of %s"
 msgstr "Автори проєкту %s"
 
+#. Translators: %1$s is the name of the project the app is based on, such as GNOME Weather; %2$s is the day the app's code follows the project's development at, as 2026-12-03
+msgid "%1$s, development version of %2$s"
+msgstr ""
+
 # Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
 msgstr "Загальна громадська ліцензія GNU (GNU GPL), версія 2 або новіша"

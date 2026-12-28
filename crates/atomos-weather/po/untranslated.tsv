@@ -3,3 +3,4 @@
 # A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
 	%s mm	new in the port's engine (atomos-weather-model): the wind's parts and a period's precipitation, each combination one whole message (R9.2)
 	%s in	new in the port's engine (atomos-weather-model): the wind's parts and a period's precipitation, each combination one whole message (R9.2)
+	%1$s, development version of %2$s	new in the atomos Desktop's kit (the rulebook, R23): the about dialog's heading of an upstream followed at a commit, named by the commit's day and never its digits (R23.12); translated by the next release
