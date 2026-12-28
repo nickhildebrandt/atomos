@@ -17,10 +17,9 @@
 //!   answers on its standard input ([`STORY`], held to the table both
 //!   ways); each one that is not says where it runs instead, named in this
 //!   test's output.
-//! - **Derived everywhere**: the grammar's help, the program's `--help`
-//!   and the manual page say the table's examples, as written there; the
-//!   manual's page of each command, `atomos-manual-build`'s test of the
-//!   command reference.
+//! - **Derived everywhere**: the grammar's help and the program's `--help`
+//!   say the table's examples, as written there; the manual's page of each
+//!   command, `atomos-manual-build`'s test of the command reference.
 //!
 //! Verifies: STD-DOC-10.
 
@@ -443,36 +442,16 @@ fn said_examples(words: &[&str]) -> String {
 }
 
 #[test]
-fn the_grammar_s_help_and_the_manual_page_say_the_examples() {
+fn the_grammar_s_help_says_the_examples() {
     let grammar = atomos_cli::command_line::command();
-    let pages = atomos_cli::man::pages(&grammar, "0.1.0", "2026-12-22");
     for (words, command) in atomos_cli::command_line::documented(&grammar) {
         let examples: &[Example] = of(&words);
         let help = command.get_after_long_help().map(ToString::to_string);
-        // The page as roff's escapes read: a dash, an apostrophe.
-        let page = String::from_utf8_lossy(&pages[&format!("{}.1", words.join("-"))])
-            .replace("\\-", "-")
-            .replace("\\*(Aq", "'");
         if examples.is_empty() {
             assert_eq!(help, None, "{words:?}");
-            assert!(!page.contains(".SH EXAMPLES"), "{words:?}");
             continue;
         }
         assert_eq!(help, Some(said(examples)), "{words:?}");
-        // The heading begins the first example's paragraph: no paragraph
-        // macro after it, as mandoc's lint asks.
-        assert!(
-            page.contains(&format!("\n.SH EXAMPLES\n{}\n", examples[0].does)),
-            "{words:?}: {page}"
-        );
-        for example in examples {
-            assert!(
-                page.contains(&format!("\n{}\n.RS 4\n", example.does))
-                    && page.contains(&format!("\n\\fB$ {}\\fR\n", example.line)),
-                "{words:?}: {} in {page}",
-                example.line
-            );
-        }
     }
     assert!(said_examples(&["atomos", "validate"]).starts_with("Examples:\n  "));
 }

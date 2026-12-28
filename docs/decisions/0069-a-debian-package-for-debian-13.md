@@ -11,7 +11,18 @@ command line and its release) · **Amends:**
 [0039](0039-linked-against-debian.md) (its host command line restored) ·
 **Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: a scope
 note: it stands for the host command line's package; the image programs come
-with the base line)
+with the base line); the owner's decision of 2026-12-27 19:12
+(D-20261227-1912-7: atomos has no manual pages), built by roadmap M14.64 on
+2026-12-28
+
+> **Amended 2026-12-28** (the owner, 2026-12-27 19:12, D-20261227-1912-7:
+> "there are no manual pages; --help is the only help in the terminal";
+> built by roadmap M14.64): the package holds no manual pages. `atomos
+> __manual`, `atomos_cli::man`, `clap_mangen` and `roff` are gone, and the
+> package carries lintian's override for `no-manual-page` with its reason,
+> as *Dropping it* below foresaw: `--help` is the help at a terminal, the
+> manual the documentation. What this record says of the pages below is
+> the plan of its day.
 
 > **Scope note 2026-12-23** ([decision 0300](0300-the-exit-from-debian.md);
 > the owner, voice, 02:06, 02:29): this record stands. The person's own

@@ -168,12 +168,6 @@ rm "$generated/metadata.json"
     printf ' -- %s  %s\n' "$maintainer" "$(date -u -d "@$SOURCE_DATE_EPOCH" -R)"
 } | gzip -9 -n >"$generated/changelog.Debian.gz"
 
-# The manual pages, one a command, compressed as Debian's policy asks
-# (12.1), with no name or time in the gzip header.
-mkdir "$generated/man"
-"$target/release/atomos" __manual "$generated/man"
-for page in "$generated"/man/*.1; do gzip -9 -n "$page"; done
-
 # The completion scripts, from the parser of the program packaged.
 "$target/release/atomos" completion bash >"$generated/atomos.bash"
 "$target/release/atomos" completion zsh >"$generated/_atomos"

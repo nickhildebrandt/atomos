@@ -191,7 +191,7 @@ atomos --version
 ```
 
 It installs the command line as `/usr/bin/atomos`, the programs it places
-into images in `/usr/lib/atomos`, and the manual pages and shell completions.
+into images in `/usr/lib/atomos`, and the shell completions.
 A release's package is additionally built twice and compared byte for byte,
 installed on a new Debian 13, and checked with lintian:
 [Building atomos](docs/building.md#6-the-debian-package) describes that check.
@@ -217,17 +217,17 @@ and `--title` are the facts the document of every release says first. The
 tutorial [Your first image](manual/src/get-started/first-image.md) continues
 from here: it describes a virtual machine, builds it, and boots it with
 `atomos test`. Every command describes itself and its options by
-`--help` -- `atomos build --help` -- and so do its manual page, `man
-atomos-build`, and its page of [the manual's command
-reference](manual/src/reference/commands.md), all made from the one grammar
-the program reads its arguments with.
+`--help` -- `atomos build --help` -- and so does its page of [the manual's
+command reference](manual/src/reference/commands.md), both made from the one
+grammar the program reads its arguments with. atomos has no manual pages:
+`--help` is its help in the terminal, and the manual its documentation.
 
 ## Documentation
 
 | Document | Contents |
 | --- | --- |
 | [The atomos Manual](manual/src/index.md) | For users and administrators: tutorials, how-to guides, concepts and reference. Many pages are still planned. A hosted edition on the project's website is planned as well. |
-| [The command reference](manual/src/reference/commands.md) | Every command, its arguments, options and examples, made from the grammar the program reads its arguments with -- as each command's `--help` and the manual page the package installs for it say them. |
+| [The command reference](manual/src/reference/commands.md) | Every command, its arguments, options and examples, made from the grammar the program reads its arguments with -- as each command's `--help` says them. |
 | [Releases](docs/releases.md) | What a release contains, the release key, and how to verify a release. |
 | [What a machine needs](docs/requirements.md) | The one machine type atomos supports. |
 | [What atomos downloads](docs/downloads.md) | Every network access of the build and the checks. |

@@ -2,10 +2,24 @@
 
 **Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13, by the
 builder, as the implementation of roadmap M14.6; amended 2026-12-24: the
-grammar is the model of `atomos-arguments` (roadmap M3.219) · **Paragraphs:**
+grammar is the model of `atomos-arguments` (roadmap M3.219); amended
+2026-12-28: no manual pages (roadmap M14.64) · **Paragraphs:**
 §4, §5d rule 4, §8a · **Amended by:**
 [0285](0285-the-command-line-standard.md); 2026-12-24, the owner's
-decision of 2026-12-23 06:59 (D-20261223-0659-4), built by roadmap M3.219
+decision of 2026-12-23 06:59 (D-20261223-0659-4), built by roadmap M3.219;
+2026-12-28, the owner's decision of 2026-12-27 19:12 (D-20261227-1912-7),
+built by roadmap M14.64
+
+> **Amended 2026-12-28** (the owner's decision of 2026-12-27 19:12,
+> D-20261227-1912-7: "there are no manual pages; --help is the only help in
+> the terminal"; built by roadmap M14.64): the program writes no manual
+> page. `atomos __manual`, `atomos_cli::man`, `clap_mangen`, `roff` and
+> `atomos_version::DAY`, which dated the pages, are gone, and with them
+> the `mandoc` and `groff` oracle. `check` asks of every command that is
+> not hidden its page of the manual's command reference, and of each of
+> its arguments and options that the page names it; a page reads on at the
+> command it is under. What follows of the manual pages is the record of
+> its day.
 
 > **Amended 2026-12-24** (the owner's decision of 2026-12-23 06:59,
 > D-20261223-0659-4; built by roadmap M3.219): the grammar is the model of

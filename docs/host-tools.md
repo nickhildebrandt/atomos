@@ -113,8 +113,6 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `socat` | Debian 13's | tests, effect, measurements | the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067) |
 | `busybox-static` | Debian 13's | tests | the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it |
 | `publicsuffix` | Debian 13's | tests | the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137) |
-| `mandoc` | Debian 13's | tests | reads the manual pages atomos writes (decision 0071) |
-| `groff` | Debian 13's | tests | reads the manual pages atomos writes (decision 0071) |
 | `acl` | Debian 13's | tests, effect, measurements, bench | setfacl, which gives the person vhost-net and udmabuf in ci/host-setup.sh |
 | `qemu-system-x86` | Debian 13's | effect, measurements, readme, bench | the hypervisor every acceptance test starts its machines on (section 15.9) |
 | `dbus-user-session` | Debian 13's | effect, measurements | the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups) |

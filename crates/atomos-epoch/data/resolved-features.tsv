@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	e651772e0a0c28f7
+inputs	477f47aeec48ec3c
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -328,7 +328,6 @@ workspace	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 workspace	clap_complete 4.6.11	default
 workspace	clap_derive 4.6.7	default
 workspace	clap_lex 1.1.1	-
-workspace	clap_mangen 0.3.4	default
 workspace	color 0.3.3	bytemuck,std
 workspace	const-oid 0.10.3	-
 workspace	core_detect 1.0.0	default
@@ -511,7 +510,6 @@ workspace	read-fonts 0.47.0	agl,std,type1
 workspace	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 workspace	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
 workspace	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
-workspace	roff 1.1.1	-
 workspace	rustix 1.1.7	alloc,default,event,fs,net,process,std
 workspace	scopeguard 1.2.0	-
 workspace	serde 1.0.228	default,derive,serde_derive,std
@@ -926,7 +924,6 @@ workspace-tests	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 workspace-tests	clap_complete 4.6.11	default
 workspace-tests	clap_derive 4.6.7	default
 workspace-tests	clap_lex 1.1.1	-
-workspace-tests	clap_mangen 0.3.4	default
 workspace-tests	color 0.3.3	bytemuck,std
 workspace-tests	const-oid 0.10.3	-
 workspace-tests	core_detect 1.0.0	default
@@ -1110,7 +1107,6 @@ workspace-tests	read-fonts 0.47.0	agl,std,type1
 workspace-tests	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 workspace-tests	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
 workspace-tests	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
-workspace-tests	roff 1.1.1	-
 workspace-tests	rustix 1.1.7	alloc,default,event,fs,net,process,std
 workspace-tests	rustversion 1.0.23	-
 workspace-tests	scopeguard 1.2.0	-
@@ -1441,7 +1437,6 @@ release	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 release	clap_complete 4.6.11	default
 release	clap_derive 4.6.7	default
 release	clap_lex 1.1.1	-
-release	clap_mangen 0.3.4	default
 release	const-oid 0.10.3	-
 release	cpufeatures 0.3.1	-
 release	crc32fast 1.5.2	default,std
@@ -1596,7 +1591,6 @@ release	read-fonts 0.47.0	agl,std,type1
 release	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 release	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
 release	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
-release	roff 1.1.1	-
 release	rustix 1.1.7	alloc,default,event,fs,net,process,std
 release	scopeguard 1.2.0	-
 release	serde 1.0.228	default,derive,serde_derive,std
@@ -1813,7 +1807,6 @@ atomos-cli	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 atomos-cli	clap_complete 4.6.11	default
 atomos-cli	clap_derive 4.6.7	default
 atomos-cli	clap_lex 1.1.1	-
-atomos-cli	clap_mangen 0.3.4	default
 atomos-cli	crc32fast 1.5.2	-
 atomos-cli	downcast-rs 1.2.1	default,std
 atomos-cli	equivalent 1.0.3	-
@@ -1844,7 +1837,6 @@ atomos-cli	pkg-config 0.3.34	-
 atomos-cli	proc-macro2 1.0.107	default,proc-macro
 atomos-cli	quick-xml 0.41.0	default
 atomos-cli	quote 1.0.47	default,proc-macro
-atomos-cli	roff 1.1.1	-
 atomos-cli	rustix 1.1.7	alloc,default,event,fs,net,process,std
 atomos-cli	serde 1.0.228	default,derive,serde_derive,std
 atomos-cli	serde_core 1.0.228	alloc,result,std
@@ -2045,7 +2037,6 @@ atomos-manual-build	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 atomos-manual-build	clap_complete 4.6.11	default
 atomos-manual-build	clap_derive 4.6.7	default
 atomos-manual-build	clap_lex 1.1.1	-
-atomos-manual-build	clap_mangen 0.3.4	default
 atomos-manual-build	const-oid 0.10.3	-
 atomos-manual-build	cpufeatures 0.3.1	-
 atomos-manual-build	crc32fast 1.5.2	default,std
@@ -2140,7 +2131,6 @@ atomos-manual-build	quote 1.0.47	default,proc-macro
 atomos-manual-build	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 atomos-manual-build	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
 atomos-manual-build	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
-atomos-manual-build	roff 1.1.1	-
 atomos-manual-build	rustix 1.1.7	alloc,default,event,fs,net,process,std
 atomos-manual-build	scopeguard 1.2.0	-
 atomos-manual-build	serde 1.0.228	default,derive,serde_derive,std

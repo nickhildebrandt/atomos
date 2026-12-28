@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The atomos Manual (decision 0070): `manual/`, built by mdBook as a
-//! library into HTML, with the command reference and the manual pages
-//! rendered from the command line's own grammar.
+//! library into HTML, with the command reference rendered from the command
+//! line's own grammar.
 //!
 //! What is written by hand is in `manual/src/`; what can be generated is
 //! generated when the book is built and never committed -- the command
@@ -151,7 +151,7 @@ pub(crate) fn check(
     let grammar = atomos_cli::command_line::command();
 
     let route = output.route("Check the manual");
-    let reference = route.add("Check that every command and option has its page and manual page");
+    let reference = route.add("Check that every command and option has its page");
     let built = route.add(
         "Build the pages, checking the sidebar book.toml asks for and every page's front matter \
          and shape",
@@ -176,11 +176,7 @@ pub(crate) fn check(
     route.plan();
 
     route.run(reference, || {
-        faults(commands::missing(
-            &grammar,
-            &commands::pages(&grammar),
-            &atomos_cli::man::pages(&grammar, env!("CARGO_PKG_VERSION"), "1970-01-01"),
-        ))
+        faults(commands::missing(&grammar, &commands::pages(&grammar)))
     })?;
     let (pages, additional) = route.run(built, || {
         let config = book::config(source)?;

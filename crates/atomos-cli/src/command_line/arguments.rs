@@ -4,7 +4,7 @@
 //! the grammar of the command line, apart from what each command does.
 //!
 //! The program parses its arguments with these types; the workspace's own
-//! tasks render the manual's command reference and the manual pages from
+//! tasks render the manual's command reference from
 //! them ([`crate::command_line::command`]), so that neither can describe an option the
 //! parser does not take.
 
@@ -68,7 +68,8 @@ impl Cli {
 }
 
 /// The heading the options for developing atomos stand under, hidden from
-/// `-h` and shown by `--help`, the manual pages and completion (CLI-075).
+/// `-h` and shown by `--help`, the manual's command reference and
+/// completion (CLI-075).
 pub const DEVELOPMENT: &str = "Development options";
 
 /// Where atomos's own programs for the images are (`--programs`): one
@@ -240,15 +241,6 @@ pub enum Command {
         /// The program to run inside, and its arguments.
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
-    },
-
-    /// Write the manual pages, one a command, into a directory. Not for
-    /// people: the Debian package's, made when it is, from the very program
-    /// it holds (decision 0071).
-    #[command(name = "__manual", hide = true)]
-    Manual {
-        /// The directory the pages go into; it has to be there.
-        directory: PathBuf,
     },
 
     /// Build the bootable image a configuration describes.

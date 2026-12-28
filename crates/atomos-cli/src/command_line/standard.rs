@@ -561,7 +561,7 @@ pub const CHECKS: &[Check] = &[
         breakers: &[(
             tests::fixtures::hidden_wrongly,
             &[
-                "CLI-006 atomos __manual",
+                "CLI-006 atomos __sandbox",
                 "CLI-006 atomos build --secretly",
                 "CLI-006 atomos validate",
             ],
@@ -1382,7 +1382,7 @@ mod tests {
         pub(in super::super) fn hidden_wrongly() -> Command {
             conforming()
                 .subcommand(Command::new("validate").about("Validate it").hide(true))
-                .subcommand(Command::new("__manual"))
+                .mut_subcommand("__sandbox", |sandbox| sandbox.hide(false))
                 .mut_subcommand("build", |build| {
                     build.arg(
                         Arg::new("secretly")

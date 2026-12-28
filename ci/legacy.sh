@@ -2228,7 +2228,7 @@ stage_docbuild() {
 # manual built twice, the second time from a copy of its sources
 # elsewhere, and the same to the byte and the mode; every page in its shape,
 # every link in it followed, every command and option of the grammar with its
-# page and its manual page; the pages the build generates read by Vale; then
+# page; the pages the build generates read by Vale; then
 # every example a page shows run or read, by the one reader of its blocks.
 check_manual() {
     ask_breakers check_manual || return

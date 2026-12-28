@@ -288,8 +288,8 @@ fn release_lists_names_every_list_the_package_and_the_bill_take_beside_the_progr
     let lists: BTreeSet<String> = release_lists().into_iter().map(|(list, _)| list).collect();
     // A directory of target/release/ an asset takes its files from: the
     // lists, the Desktop's tree, and the release step's own `package`, the
-    // copyright, the changelog, the manual pages and the completions it
-    // writes itself (ci/release-package.sh), which no image reads.
+    // copyright, the changelog and the completions it writes itself
+    // (ci/release-package.sh), which no image reads.
     let packaged: BTreeSet<String> = assets()
         .iter()
         .filter_map(|path| Some(path.split_once('/')?.0.to_owned()))
