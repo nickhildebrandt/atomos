@@ -1326,44 +1326,65 @@ fn the_unicode_task_takes_in_the_files_published_and_refuses_another() {
 
 /// Verifies: REQ-CI-28. Technique: state-transition, fault-injection. Oracle:
 /// specification.
-/// §5d rules 24 and 25: `ci --fix` puts the working tree's Rust in order and
-/// then runs rustfmt over it; what it cannot mend, a rustfmt that fails or is
-/// not there, and a file it cannot read each end in one (§10's exit codes).
+/// §5d rules 24 and 25: `cargo xtask fix` puts the Rust of the files the
+/// change touches, or of the paths named, in order, rustfmt over it; what
+/// it cannot mend, a rustfmt that refuses or is not there, and a file it
+/// cannot read each end in one (§10's exit codes).
 #[test]
 fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
     let fixture = Fixture::new(TOOLS);
     let path = fixture.conformant();
     let main = "crates/atomos-xtask/src/main.rs";
-    fixture.write(
-        main,
-        "#![forbid(unsafe_code)]\n\n#[derive(Clone, Debug)]\nstruct A;\n\nfn main() {}\n",
-    );
+    let unordered =
+        "#![forbid(unsafe_code)]\n\n#[derive(Clone, Debug)]\nstruct A;\n\nfn main() {}\n";
+    fixture.write(main, unordered);
     let environment = [("PATH", path.as_str())];
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
+    // The change's files: the one the working tree changed against HEAD,
+    // develop's, its base.
+    let said = fixture.xtask(&["fix"], &environment);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.all().contains(&format!("fixed {main}")), "{said:?}");
     assert!(
         said.all()
-            .contains("1 file(s) put in order, then cargo fmt"),
+            .contains("1 file(s) written, 0 left to mend by hand"),
         "{said:?}"
     );
     let fixed = std::fs::read_to_string(fixture.root().join(main)).expect("read");
     assert!(fixed.contains("#[derive(Debug, Clone)]"), "{fixed}");
+    // A path named, and an option, which the task does not take.
+    fixture.write(main, unordered);
+    let said = fixture.xtask(&["fix", "crates/atomos-xtask"], &environment);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(said.all().contains(&format!("fixed {main}")), "{said:?}");
+    let said = fixture.xtask(&["fix", "--all"], &environment);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    // A path that names nothing is a misuse, as an option is.
+    let said = fixture.xtask(&["fix", "crates/none"], &environment);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.all()
+            .contains("crates/none names nothing in the working tree"),
+        "{said:?}"
+    );
     // A file no rule can read, which rustfmt does not reach: said, and one.
     let broken = "crates/atomos-xtask/src/broken.rs";
     fixture.write(broken, "fn (\n");
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
+    let said = fixture.xtask(&["fix", "crates"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains(&format!("{broken}:0:0: ")), "{said:?}");
     assert!(said.all().contains("move it by hand"), "{said:?}");
-    // One rustfmt reaches, and refuses.
-    fixture.write(main, "fn main( {\n");
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.all().contains("cargo fmt failed: "), "{said:?}");
     std::fs::remove_file(fixture.root().join(broken)).expect("removed");
-    fixture.write(main, "fn main() {}\n");
-    // A machine whose PATH has Git and no cargo.
+    // One the fix puts in order and rustfmt refuses.
+    fixture.write(main, "#[derive(Clone, Debug)]\nstruct A\nfn main() {}\n");
+    let said = fixture.xtask(&["fix", "crates"], &environment);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains(&format!("rustfmt could not format {main}")),
+        "{said:?}"
+    );
+    // A machine whose PATH has Git and no rustfmt.
+    fixture.write(main, unordered);
     let only_git = fixture.directory.path().join("only-git");
     std::fs::create_dir_all(&only_git).expect("made");
     let git = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
@@ -1372,18 +1393,19 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
         .expect("git on the PATH");
     std::os::unix::fs::symlink(git, only_git.join("git")).expect("linked");
     let said = fixture.xtask(
-        &["ci", "--fix"],
+        &["fix", "crates"],
         &[("PATH", &only_git.display().to_string())],
     );
     assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.all().contains("cargo"), "{said:?}");
+    assert!(said.all().contains("rustfmt"), "{said:?}");
+    fixture.write(main, "fn main() {}\n");
     // A Rust file that is no text the fix can read.
     std::fs::write(
         fixture.root().join("crates/atomos-xtask/src/latin1.rs"),
         b"// caf\xe9\n",
     )
     .expect("written");
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
+    let said = fixture.xtask(&["fix", "crates"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("latin1.rs"), "{said:?}");
 }
@@ -2060,7 +2082,7 @@ fn outside_a_repository_nothing_is_planned() {
     for arguments in [
         &["ci", "clippy"][..],
         &["ci", "--plan"],
-        &["ci", "--fix"],
+        &["fix"],
         &["setup", "--check"],
         &["job", "lint/rules"],
         &["job", "replay/corpus"],
