@@ -51,6 +51,7 @@ pub mod configuration;
 pub mod credentials;
 pub mod decided;
 pub mod device_vault;
+mod dials;
 pub mod early;
 pub mod give;
 pub mod issue;

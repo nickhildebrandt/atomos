@@ -1770,6 +1770,7 @@ dependencies = [
  "atomos-journal",
  "atomos-namespace",
  "atomos-peer",
+ "atomos-pppoe",
  "atomos-secret",
  "atomos-serving",
  "atomos-syscall",
@@ -2079,6 +2080,7 @@ dependencies = [
  "atomos-packet",
  "atomos-pppoe",
  "atomos-secret",
+ "atomos-serving",
  "thiserror",
 ]
 

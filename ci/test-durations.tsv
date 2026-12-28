@@ -1079,6 +1079,26 @@ crates/atomos-serving/src/backoff.rs	Duration::from_millis(10)	a backoff's first
 crates/atomos-serving/src/backoff.rs	Duration::from_secs(1)	a backoff's longest pause, the subject: the pauses are computed, never waited
 crates/atomos-serving/src/backoff.rs	Duration::from_secs(2)	a first pause longer than the longest, the subject: the backoff keeps the first, computed and never waited
 crates/atomos-serving/src/backoff.rs	Duration::from_millis(1)	a backoff whose first and longest pause are one, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(10)	a pause a spread is taken around, and a spread backoff's first and longest, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(8)	a 10 s pause spread a fifth below, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(12)	a 10 s pause spread a fifth above, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(20)	a 10 s pause spread by a whole share above, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_nanos(1_000_000_001)	a pause whose spread rounds, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_nanos(1_190_000_001)	that pause spread nearly a fifth above, rounded, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(30)	a refused dial's first wait, a spread backoff's first pause, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_mins(5)	a refused dial's longest wait, a spread backoff's longest pause, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(24)	a 30 s pause spread a fifth below, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(72)	a 60 s pause spread a fifth above, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(120)	a third pause, unspread at the middle of its share, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(240)	a fourth pause, unspread, the subject: computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(4)	an unspread backoff's longest pause, the subject: computed, never waited
+crates/atomos-pppoe/src/redial.rs	Duration::from_secs(30)	the first wait after a refused dial, the subject (quirk Q-11): a constant compared, never waited
+crates/atomos-pppoe/src/redial.rs	Duration::from_secs(300)	the longest wait after refused dials, the subject (quirk Q-11): a constant compared, never waited
+crates/atomos-keyring/src/dials.rs	Duration::from_secs(30)	a refused session's first wait, the subject: handed to the pace and read from it, the moments given, never waited
+crates/atomos-keyring/src/dials.rs	Duration::from_mins(5)	a refused session's longest wait, the subject: handed to the pace and read from it, the moments given, never waited
+crates/atomos-keyring/src/dials.rs	Duration::from_millis(1)	a moment before a wait's end, at which the session is not let dial: the moments given, never waited
+crates/atomos-keyring/tests/networkmanager.rs	Duration::from_millis(400)	the first wait a refused session is paced by, handed to the keyring: the least it waits is asserted, never a most
+crates/atomos-keyring/tests/networkmanager.rs	Duration::from_millis(800)	the longest wait a refused session is paced by, handed to the keyring: the least it waits is asserted, never a most
 crates/atomos-serving/src/service.rs	Duration::from_secs(20)	a watchdog time of systemd's, whose half is the subject: computed, never waited
 crates/atomos-serving/src/service.rs	Duration::from_secs(10)	the half of a 20 s watchdog time, the subject: computed, never waited
 crates/atomos-serving/src/service.rs	Duration::from_micros(1)	the least watchdog time WATCHDOG_USEC can say, whose half is the subject: computed, never waited

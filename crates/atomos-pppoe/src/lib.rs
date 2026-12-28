@@ -19,6 +19,10 @@
 //!   IPCP and IPv6CP each run, its timers events and its packets actions;
 //!   and the access concentrator's end of LCP and IPCP on it,
 //!   [`negotiation::concentrator`], which the provider simulator runs.
+//! - **The waits before a line is dialled again after a refusal**,
+//!   [`redial`]: the one rule's numbers (quirk Q-11), which the one
+//!   doubling backoff waits by and a provider's tests count a machine's
+//!   tries by.
 //!
 //! The Ethernet frame both stages travel in is `atomos-packet`'s, the one
 //! reader and writer of a packet's headers (decision 0440).
@@ -40,4 +44,5 @@ pub mod discovery;
 pub mod header;
 pub mod negotiation;
 pub mod ppp;
+pub mod redial;
 pub mod session;

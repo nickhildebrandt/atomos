@@ -299,6 +299,18 @@ the session later is named for what ended it.
 | A refusal (a refusing PADS, the method, the password) | 30 s doubling to 5 min. |
 | A stable session | Resets the counts. |
 
+**Amended 2026-12-27** (block dialrefused; [decision
+0032](0032-networkmanager-asks-the-keyring.md), amended the same day): the
+refusal rule's numbers are `atomos-pppoe`'s `redial` -- the first wait, the
+longest and the spread -- no longer the client's own constants, so that
+the keyring, a machine's program that reaches no network crate, paces the
+sessions NetworkManager dials by the same refusal rule, and the provider's
+tests count a machine's tries by it. The waits themselves, after a failure
+and after a refusal, are the one doubling backoff's (`atomos_serving::Backoff`,
+its pauses spread by a share either way, the caller drawing the number), no
+second doubling beside it (coretech-r63 E-4, coretech-r83 A-1). The
+client's behaviour is unchanged.
+
 `Fact::Ended` carries:
 
 - the failure;

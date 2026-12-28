@@ -114,38 +114,120 @@ provider refuses is dialled again and again by NetworkManager's retry policy,
 and a restart of NetworkManager after the keyring took it may cost one refused
 session before the keyring's next turn.
 
-**Amended 2026-12-28** (the coordinator's ruling on the flagship's red in
-train S, its cause proven by QEMU: where the TPM opens the vault, the keyring
-is ordered before `sysinit.target` (decision 0258 as amended 2026-12-23); its
-agent asked the bus 11.70 s into the boot and was answered `ENOENT`, as
-`dbus.socket` listened from 11.80 s; asking once, it never registered, no
-PPPoE session was dialled, and every claim behind the way out failed): the
-agent waits for the bus by its event before it asks it once. It opens the
-system bus as systemd-networkd and systemd-resolved open theirs, which start
-before the bus for the same reason: sd-bus's "watch bind"
-(`sd_bus_set_watch_bind(3)`; `bus_socket_connect` and
-`bus_socket_inotify_setup`, src/libsystemd/sd-bus/bus-socket.c:1072-1155 and
-791-966 of systemd v257.13, the version the images run). Where connecting to
-the socket fails with `ENOENT` -- it, or a directory above it, is not there --
-or with `ECONNREFUSED` -- it is there and nothing listens, since systemd binds
-the socket's file before it calls listen(2) --, the agent waits for an
-inotify(7) event on the socket's path and the directories above it, and tries
-again on that event alone; no clock. The watch is set before each try, so
-that what makes the socket listen after a try's answer is told, and the
-socket's file is watched for its metadata, which systemd touches right after
-listen(2) for such waiters (`socket_address_listen`,
-src/shared/socket-label.c:122-129 of v257.13). The capability is
-`atomos-dbus`'s, once, for every program that starts before its bus
-(`Connection::open_when_listening`); its inotify goes through
-`atomos_syscall::fs::inotify`, the tree's one place for it. The keyring's
-readiness never waits for the agent: it is ready before `sysinit.target`, and
-the bus comes after it. "Asks once" stands: one connection, made when the bus
-is there, and one registration with each holder of NetworkManager's name. The
-agent says once at info that it waits, with why, and at info each time
-NetworkManager took it. Two other ways were weighed and are worse: ordering
-`dbus.socket` before the keyring moves systemd's own early boot for one
-client, and an agent split off into a unit ordered after the bus would be a
-second process holding the secrets NetworkManager is given.
+**Amended 2026-12-27** (block dialrefused, roadmap M4.246): a session the
+provider refuses is dialled again only after a wait, by the one rule atomos
+waits out a refusal by -- quirk Q-11, `atomos_pppoe::redial`'s numbers on
+the one doubling backoff (`atomos_serving::Backoff`), which atomos's own PPPoE
+client waits by too: half a minute, doubling with each refusal in a
+row to five minutes, each wait spread by up to a fifth either way (so never
+more than six). NetworkManager 1.52.1 would dial it again at once and for
+ever: `autoconnect-retries=0` retries without a pause (`nm-policy.c`), and
+the keyring hands the same password each time. Nor does it say a refusal on
+its bus: pppd's exit 19 ("Authentication error") fails the session for
+`ppp-disconnect` or `ppp-failed`, as every other end of pppd does
+(`nm-ppp-manager.c`, `nm-ppp-mgr.c`). What the keyring sees is that NetworkManager asked it for
+the password -- which it does only once the provider answered the dial and
+waits for it -- and that the activation it was given it for ended without
+coming up. That is taken as a refusal, its likeliest cause by far; an end
+after the password was given and before the session came up -- the password
+unanswered, IPCP refused -- is counted with it, and waited out likewise. So
+is a line cut there, by the provider's hang-up or a line lost in the middle
+of the address exchange: it waits 24 to 36 s where a line gone is dialled
+again at once. Nothing NetworkManager says tells the two apart, so the
+approximation holds until atomos's own PPPoE client, which tells a CHAP or PAP
+refusal by its own failure, replaces NetworkManager: roadmap M4.246 names it,
+and M21.25 takes the case as its acceptance. A NetworkManager that went while
+a session was held back never tells of its activation's end: the session is
+let dial after the wait its refusals state, the end not counted.
+
+So the keyring lets a session dial one activation at a time. While
+NetworkManager waits for the password -- the activation cannot end before the
+provider had it -- the keyring finds the activation that asked for it
+(`ActiveConnections`, each one's `Uuid`, and the one of the profile's whose
+`State` is activating) and reads the profile; it answers, and then holds the
+session back (`connection.autoconnect` off in NetworkManager's memory, as it
+was turned on) by one write, which reaches NetworkManager right behind the
+password. Never before the answer: NetworkManager gives no secret to an
+activation whose profile changed since it began ("The connection was
+modified since activation", `nm-settings-connection.c`). Nor later than one
+write: NetworkManager dials a failed session again within a millisecond, and
+the QEMU run of 2026-12-27 whose hold was three calls behind the password saw
+that dial begin before the write, be given no secret for it, and send the
+provider an empty CHAP response -- a refusal of its own. It follows
+NetworkManager's `StateChanged` of the activations, from NetworkManager's
+name alone, and where a stranger's flood made it let go of messages while it
+waited on a call, it asks NetworkManager for the `State` of each activation
+it waits for again: one NetworkManager no longer holds, or does not tell of,
+is taken as ended, so that no session is held back for good:
+
+- **It came up:** the session is let dial again at once, so that
+  NetworkManager dials it again at once whenever its line is gone -- the
+  provider's nightly hang-up of a German line waits for no wait. What the
+  keyring adds to each dial, the activation looked up and the profile read
+  before the password goes out, was measured at the provider of the vaulted
+  machine's QEMU test, one run with this keyring and one with the keyring
+  before it, 2026-12-28: from the dial's last look for the provider (PADI)
+  to the provider's verdict, 26 to 46 ms over six dials against 26 to 47 ms
+  over four; from the hang-up to the verdict on its dial, 58 ms against
+  101 ms. Within the spread of a QEMU machine on a shared host, no slower;
+  a bound is not stated.
+- **It ended without coming up:** it is let dial again once its wait is over.
+  The first of a row is said once, at error, with the vault's entry and
+  `atomos vault set <entry>`; the keyring's status (`StatusText`, beside
+  "NetworkManager asks it for its networks' secrets") says how many in a row,
+  whether it waits and the entry's command, for as long as that lasts; and
+  that it came up again is said at notice. A person sees the refusal in the
+  journal, which `atomos-node` ships where the project has a receiver, and in
+  `systemctl status atomos-keyring`; no dashboard reads it yet -- the
+  keyring's metrics provider is roadmap M7.107. A dial by hand (`nmcli
+  connection up`) is answered all the same, and counted; one that comes up
+  ends a wait that runs.
+- **A dial the provider never answers** asks for no password and is never
+  held back: NetworkManager dials it again at once, as before, and so does a
+  line gone after the session came up.
+
+A changed password reaches a machine only in a new image, whose keyring
+counts no refusal: it is dialled at once. The waits are the keyring's own,
+on the boot's monotonic clock, and outlive NetworkManager's restarts.
+
+**A restart of NetworkManager costs no refusal**, measured, not proven for
+every timing. NetworkManager keeps a change made in its memory under `/run`
+across its own restart: a session that came up is there with `autoconnect`
+on, and the new NetworkManager dials it at its start, before the keyring is
+registered with it; one waiting is held back. The dial asks for the password
+only after pppd started and the provider answered its discovery and LCP --
+tens of milliseconds at the least --, while the keyring registers as soon as
+the bus says NetworkManager holds its name again, one call; and an agent
+that registers while a question waits for one is asked it too
+(`nm-agent-manager.c`, `request_add_agent`). The vaulted machine's QEMU
+test restarts NetworkManager with the session up (`systemctl restart`) and
+counts the provider's next verdict, a session taken (2026-12-27: the
+keyring said it was registered 136 ms after NetworkManager said it was
+starting, on the console's clock, and NetworkManager's first dial was given
+the password). A NetworkManager that dials before any agent
+is registered would cost one refused session, as before; the network
+manager of atomos's own ends that (M21.25).
+
+The vaulted machine's QEMU test is the proof: its provider hangs up and
+refuses the account, refuses it again, then takes it again, and counts each
+verdict at its own clock -- the first refusal follows the hang-up's dial in
+less than 24 s (30 s less its fifth, the least a refusal's wait can be), the
+second at least 24 s after it, and the account is taken at least 48 s after
+that, each within a fifth over its wait and half a minute for dialling
+(liveness on a QEMU machine). Once the keyring says the session came up, the
+line goes dead and the provider hangs up: it counts the machine's looks for it
+(PADIs), none of which reaches a password, and no gap between them reaches
+24 s -- pppd looks again after 5 and 10 s, and the dial is given up after
+30 s and the next made at once (looks 62 ms after the hang-up, then 5.0, 10.0,
+15.4, 5.0, 10.0 and 15.0 s apart, 2026-12-28), where a dial waited out as a
+refusal would leave 39 s at the least; the line back, the account is taken.
+Once NetworkManager says the session came up, it is restarted, and the
+provider takes the next session. The boot's journal holds the refusal said
+once, the session's coming up after it once, and two waits over -- the line's
+end and the dead line's dials were dialled again at once. The breaker, the
+same test with the keyring of before this amendment, is refused again 99 ms
+after the first refusal ("a wait of 98.564878ms where 30s is stated",
+2026-12-28; 80 ms on 2026-12-27).
 
 A table that is not one the profiles' maker writes, or one naming an entry the
 vault does not hold, stops the keyring and so the machine, with the reason: the
@@ -180,6 +262,39 @@ in one. Any other duplicate still fails.
 D-Bus agent are `atomos-keyring`'s library, so that a test can put the keyring on
 a bus of its own; the program's paths are the image's, and only a file under
 `tests/` may start a bus (§3).
+
+**Amended 2026-12-28** (the coordinator's ruling on the flagship's red in
+train S, its cause proven by QEMU: where the TPM opens the vault, the keyring
+is ordered before `sysinit.target` (decision 0258 as amended 2026-12-23); its
+agent asked the bus 11.70 s into the boot and was answered `ENOENT`, as
+`dbus.socket` listened from 11.80 s; asking once, it never registered, no
+PPPoE session was dialled, and every claim behind the way out failed): the
+agent waits for the bus by its event before it asks it once. It opens the
+system bus as systemd-networkd and systemd-resolved open theirs, which start
+before the bus for the same reason: sd-bus's "watch bind"
+(`sd_bus_set_watch_bind(3)`; `bus_socket_connect` and
+`bus_socket_inotify_setup`, src/libsystemd/sd-bus/bus-socket.c:1072-1155 and
+791-966 of systemd v257.13, the version the images run). Where connecting to
+the socket fails with `ENOENT` -- it, or a directory above it, is not there --
+or with `ECONNREFUSED` -- it is there and nothing listens, since systemd binds
+the socket's file before it calls listen(2) --, the agent waits for an
+inotify(7) event on the socket's path and the directories above it, and tries
+again on that event alone; no clock. The watch is set before each try, so
+that what makes the socket listen after a try's answer is told, and the
+socket's file is watched for its metadata, which systemd touches right after
+listen(2) for such waiters (`socket_address_listen`,
+src/shared/socket-label.c:122-129 of v257.13). The capability is
+`atomos-dbus`'s, once, for every program that starts before its bus
+(`Connection::open_when_listening`); its inotify goes through
+`atomos_syscall::fs::inotify`, the tree's one place for it. The keyring's
+readiness never waits for the agent: it is ready before `sysinit.target`, and
+the bus comes after it. "Asks once" stands: one connection, made when the bus
+is there, and one registration with each holder of NetworkManager's name. The
+agent says once at info that it waits, with why, and at info each time
+NetworkManager took it. Two other ways were weighed and are worse: ordering
+`dbus.socket` before the keyring moves systemd's own early boot for one
+client, and an agent split off into a unit ordered after the bus would be a
+second process holding the secrets NetworkManager is given.
 
 ## The dependency
 

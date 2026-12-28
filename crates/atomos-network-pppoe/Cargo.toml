@@ -28,11 +28,16 @@ atomos-network-plan = { workspace = true }
 # The Ethernet frame both of PPPoE's stages travel in, by the one reader
 # and writer of a packet's headers (decision 0440).
 atomos-packet = { workspace = true }
-# The protocol: its codec and RFC 1661's automaton.
+# The protocol: its codec and RFC 1661's automaton, and the one rule's
+# numbers after a refusal (quirk Q-11).
 atomos-pppoe = { workspace = true }
 # The account's password is held as a secret: wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
+# The one doubling backoff a failure and a refusal are waited out by, each
+# wait spread by a number the client draws -- the network manager's own
+# serving crate, which links it already.
+atomos-serving = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -394,6 +394,9 @@ atomos-palette = { workspace = true }
 # writes and of a terminal's unit the Console's host starts, which the
 # desktop's acceptance reads the shell's parts and the Console's shell by.
 atomos-peer = { workspace = true }
+# The waits after a refused session (quirk Q-11), which the vault's QEMU
+# test counts at the provider (decision 0032, amended 2026-12-27).
+atomos-pppoe = { workspace = true }
 # Where AppArmor's parser lies and the profiles and the kernel's policy are,
 # as the unit writer, the claims and the test daemon say them: the QEMU
 # tests of enforced profiles and of k3s's containerd read them there.

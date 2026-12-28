@@ -130,6 +130,25 @@ Setup. Its tests read such a start at its console, and ask what needs a
 shell of a start whose pool is let go while it runs, where the same lines
 of each act run.
 
+A `PPPoE` session NetworkManager dials is paced by it too, one activation at
+a time ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md),
+amended 2026-12-27): let dial once NetworkManager took the keyring, held back
+once its password was given, let dial again at once where the activation came
+up -- a line gone after it came up is dialled again at once -- and, where it
+ended without coming up, only after quirk Q-11's wait: half a minute, doubling
+with each one in a row to five minutes, each spread by up to a fifth. A line
+cut after the password and before the session came up is waited out as a
+refusal too: nothing NetworkManager says tells the two apart (roadmap M4.246,
+until M21.25). The first of a row is said once at error, with the vault's
+entry and `atomos vault set <entry>`; the unit's status says how many in a
+row, whether it waits and the entry's command, beside "NetworkManager asks it
+for its networks' secrets", for as long as it lasts. That is where a person
+sees it: the journal, which `atomos-node` ships where the project has a
+receiver, and `systemctl status atomos-keyring`; no metric says it yet
+(roadmap M7.107). A wrong password is tried about every five minutes from
+then on, never about every tenth of a second, as NetworkManager alone tries
+it.
+
 And it is the internal CA on the machine (Q-201). Where a table gives a unit one
 of the CA's names — `ca_root_certificate`, `ca_servers_certificate`,
 `ca_servers_key` — the keyring reads the root from the vault's `ca_root` when

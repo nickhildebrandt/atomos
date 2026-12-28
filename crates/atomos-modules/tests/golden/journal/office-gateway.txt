@@ -3411,6 +3411,46 @@ NetworkManager registered the keyring as the agent it asks for its networks' sec
 
 What to do: Nothing.
 
+-- 3bb127976b0c4ec1a585749279a4d579
+Subject: The provider took no PPPoE session with its password
+Defined-By: atomos
+
+NetworkManager was given the PPPoE session's password, and its activation ended without coming up: most likely the provider refused the password. A provider may lock an account that keeps trying (quirk Q-11), so the keyring lets the session dial again only after half a minute, doubling with each refusal in a row to five minutes. The first refusal of a row is said; the keyring's status shows the count while it lasts.
+
+What to do: Where the password is wrong, set the vault's entry the entry names (`atomos vault set` and the entry) where the configuration is, and install the image built with it.
+
+-- e3499a18f44c4879b81291d0aea1a3d0
+Subject: A PPPoE session came up after refusals
+Defined-By: atomos
+
+The PPPoE session the entry names came up after activations in a row that did not: the provider took its password, and the keyring lets it dial again at once whenever its line is gone.
+
+What to do: Nothing.
+
+-- 98a7a0e2b8794ce585a622189bba52c3
+Subject: A PPPoE session's activation was not found
+Defined-By: atomos
+
+NetworkManager was given the PPPoE session's password, but no activation of the session was found to follow: whether the provider takes the password is not known, and a refusal is dialled again at once, as NetworkManager does by itself.
+
+What to do: Nothing, where it does not repeat. Where it does, read NetworkManager's entries for the session's activations.
+
+-- de63365956ed4c88bf4198b1c8f7cf67
+Subject: A PPPoE session is let dial again, its wait over
+Defined-By: atomos
+
+The wait after the provider took no session with the PPPoE session's password is over: the keyring let the session the entry names dial again.
+
+What to do: Nothing.
+
+-- 8f90b1c75c734c8d94ad9c588242888a
+Subject: A PPPoE session could not be held back
+Defined-By: atomos
+
+The keyring holds a PPPoE session back from dialling by itself while its activation decides whether the provider takes its password, and NetworkManager refused to change its profile or did not answer: a refusal may be dialled again at once.
+
+What to do: Read NetworkManager's entries. Where the provider refuses the password, set the vault's entry, so that it is not dialled without end.
+
 -- cd3c535bcebf48b9bcabb4f8933ee1f1
 Subject: The location service could not start
 Defined-By: atomos

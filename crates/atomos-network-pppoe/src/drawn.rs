@@ -11,7 +11,7 @@ use std::time::Duration;
 use crate::Randomness;
 
 /// Eight bytes drawn, as a number.
-fn value(random: &mut dyn Randomness) -> u64 {
+pub(crate) fn number(random: &mut dyn Randomness) -> u64 {
     let mut bytes = [0; 8];
     random.fill(&mut bytes);
     u64::from_be_bytes(bytes)
@@ -37,15 +37,13 @@ pub(crate) fn other_than(drawn: u32, ours: u32) -> u32 {
 /// Eight fresh bytes: a discovery's Host-Uniq, which a concentrator's
 /// answers must echo.
 pub(crate) fn host_uniq(random: &mut dyn Randomness) -> [u8; 8] {
-    value(random).to_be_bytes()
+    number(random).to_be_bytes()
 }
 
 /// `around`, spread by up to `percent` either way: the jitter that keeps
 /// the hosts behind one concentrator from asking it in step.
 pub(crate) fn spread(random: &mut dyn Randomness, around: Duration, percent: u32) -> Duration {
-    let width = u64::from(2 * percent + 1);
-    let drawn = u32::try_from(value(random) % width).unwrap_or(percent);
-    around * (100 - percent + drawn) / 100
+    atomos_serving::spread(around, percent, number(random))
 }
 
 #[cfg(test)]
