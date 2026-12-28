@@ -1019,7 +1019,8 @@ mod tests {
     /// run's is ([`super::super::building::finished`]).
     #[test]
     fn a_test_of_an_end_of_a_link_alone_fails_before_anything_of_its_run_is_made() {
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let asked = asked_plainly(&asking);
         let output = Output::new(false);
         let run = tempfile::tempdir().expect("a directory of the test's own");

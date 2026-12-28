@@ -724,10 +724,18 @@ fn a_build_whose_passphrase_cannot_be_had_is_refused_before_its_first_step() {
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
     as_its_bench(&at);
-    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let programs = common::stand_ins_but(&at, &[]);
     let (ok, said) = run(
         &at,
-        &common::stood_in("build", Some("gw.atomos.yaml"), &[]),
+        &[
+            "--yes",
+            "build",
+            "gw.atomos.yaml",
+            "--programs",
+            &programs,
+            "--cache",
+            "cache",
+        ],
         &[],
     );
     assert!(!ok, "{said}");
@@ -765,7 +773,7 @@ fn every_command_that_builds_is_refused_before_its_first_step_without_the_passph
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
     as_its_bench(&at);
-    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let programs = common::stand_ins_but(&at, &[]);
     let locked = std::fs::read(at.join("atomos.project.lock")).ok();
     let install: Vec<String> = [
         "--yes",
@@ -784,7 +792,17 @@ fn every_command_that_builds_is_refused_before_its_first_step_without_the_passph
         .map(str::to_owned)
         .into();
     for arguments in [
-        common::stood_in("test", Some("gw.atomos.yaml"), &[]),
+        [
+            "--yes",
+            "test",
+            "gw.atomos.yaml",
+            "--programs",
+            programs.as_str(),
+            "--cache",
+            "cache",
+        ]
+        .map(str::to_owned)
+        .into(),
         install,
         update,
     ] {
@@ -946,12 +964,21 @@ fn a_build_whose_passphrase_is_had_makes_its_key_material_and_its_own_vault() {
     )
     .expect("a peer whose pair the build makes");
     atomos_config::recommended::write(&at).expect("its choices written");
-    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let programs = common::stand_ins_but(&at, &[]);
     // Its way out is the settings', as its build is given them (Q-119).
     let settings = common::fixtures::settings_binding_slots(&at, "gw", &["wan"]);
-    let arguments: Vec<String> = common::stood_in("build", Some("gw.atomos.yaml"), &[])
-        .into_iter()
-        .chain(["--settings".to_owned(), settings])
+    let arguments: Vec<String> = [
+        "--yes",
+        "build",
+        "gw.atomos.yaml",
+        "--programs",
+        programs.as_str(),
+        "--cache",
+        "cache",
+    ]
+    .map(str::to_owned)
+    .into_iter()
+    .chain(["--settings".to_owned(), settings])
         .chain(["--output".to_owned(), "nowhere/gw".to_owned()])
         .collect();
     let (ok, said) = run(&at, &arguments, &[PHRASE]);
