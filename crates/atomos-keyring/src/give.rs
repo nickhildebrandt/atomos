@@ -17,6 +17,10 @@
 //! The table says which entry each unit's credential is; anything else is
 //! given nothing. A pool's key is no entry: it is derived from the vault for
 //! the pool the table names, each time it is asked for (Q-131).
+//!
+//! The name systemd gives its end is read and written here alone
+//! (C-FORMATS-1): by [`Asked::read`], a pure function, fuzzed as
+//! `read_credential_request`, and [`Asked::written`].
 
 use std::cell::RefCell;
 use std::io::Write as _;
@@ -122,15 +126,71 @@ fn serve_from<S>(
     );
 }
 
-/// The unit and the credential it asks for, in the name systemd gives its end
-/// of the connection: `<random>/unit/<unit>/<credential>`.
-#[must_use]
-pub fn asked(name: &[u8]) -> Option<(&str, &str)> {
-    let name = std::str::from_utf8(name).ok()?;
-    let (_, rest) = name.split_once("/unit/")?;
-    let (unit, credential) = rest.split_once('/')?;
-    (!unit.is_empty() && !credential.is_empty() && !credential.contains('/'))
-        .then_some((unit, credential))
+/// What systemd asks for, in the name it gives its end of the connection
+/// (systemd.exec(5), `LoadCredential=` with a socket):
+/// `<random>/unit/<unit>/<credential>` -- the unit it starts, and the
+/// credential that unit loads. Read by [`Asked::read`], written by
+/// [`Asked::written`]. The name is the asker's to choose: what it names is
+/// believed only where the kernel says the same of the asker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asked<'a> {
+    /// What stands before the first `/unit/`: systemd's random part.
+    pub random: &'a str,
+    /// The unit: neither empty nor holding a `/`.
+    pub unit: &'a str,
+    /// The credential: neither empty nor holding a `/`.
+    pub credential: &'a str,
+}
+
+/// Why the name of systemd's end of the connection is no [`Asked`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Malformed {
+    /// The name is no UTF-8 text.
+    #[error("the name is no text")]
+    NotText,
+    /// No `/unit/` is in it.
+    #[error("the name holds no `/unit/`")]
+    NoUnit,
+    /// What follows the first `/unit/` is not a unit, a `/` and a
+    /// credential, neither of them empty nor holding a `/`.
+    #[error("the name says no unit and credential after `/unit/`")]
+    Unsaid,
+}
+
+impl<'a> Asked<'a> {
+    /// The unit and the credential the name `name` asks for: what stands
+    /// between its first `/unit/` and the next `/`, and every byte after
+    /// that. A pure function, the one reader of the name: what reads is
+    /// written back by [`Asked::written`] as the very bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::NotText`] where `name` is no UTF-8, [`Malformed::NoUnit`]
+    /// where it holds no `/unit/`, and [`Malformed::Unsaid`] where the unit
+    /// or the credential is empty or the credential holds a `/`, in that
+    /// order.
+    pub fn read(name: &'a [u8]) -> Result<Self, Malformed> {
+        let name = std::str::from_utf8(name).map_err(|_| Malformed::NotText)?;
+        let (random, rest) = name.split_once("/unit/").ok_or(Malformed::NoUnit)?;
+        let (unit, credential) = rest.split_once('/').ok_or(Malformed::Unsaid)?;
+        if unit.is_empty() || credential.is_empty() || credential.contains('/') {
+            return Err(Malformed::Unsaid);
+        }
+        Ok(Self {
+            random,
+            unit,
+            credential,
+        })
+    }
+
+    /// The name as systemd writes it: the random part, `/unit/`, the unit,
+    /// `/` and the credential. What [`Asked::read`] read is written as the
+    /// name it was read from; a random part that holds `/unit/`, or ends in
+    /// `/unit`, which none read does, would read back as another.
+    #[must_use]
+    pub fn written(&self) -> String {
+        format!("{}/unit/{}/{}", self.random, self.unit, self.credential)
+    }
 }
 
 /// Why a unit was not given its credential.
@@ -257,9 +317,11 @@ fn handed(
         .get_ref()
         .peer_addr()
         .map_err(|why| Error::Unaddressed { why })?;
-    let (unit, credential) = address
+    let Asked {
+        unit, credential, ..
+    } = address
         .as_abstract_name()
-        .and_then(asked)
+        .and_then(|name| Asked::read(name).ok())
         .ok_or(Error::Unnamed)?;
     // The name is the asker's to choose; the unit it is in is not.
     let within = judged
@@ -341,11 +403,13 @@ fn handed(
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::path::Path;
 
     use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
     use atomos_journal::{Journal, Recording};
+    use atomos_testkit::golden;
 
-    use super::{asked, serve_from};
+    use super::{Asked, Malformed, serve_from};
 
     #[test]
     fn a_connection_not_accepted_is_waited_out_and_the_next_answered() {
@@ -381,45 +445,138 @@ mod tests {
         );
     }
 
+    /// Technique: equivalence partitioning -- a name systemd gives, one of
+    /// an instance's unit and a dotted credential, an empty random part, and
+    /// a `/unit/` in the unit's place after the first. Oracle:
+    /// specification (systemd.exec(5)) -- the unit stands between the first
+    /// `/unit/` and the next `/`, the credential after it.
     #[test]
     fn the_unit_and_credential_are_read_from_systemd_s_name() {
-        assert_eq!(
-            asked(b"a3f1c2d4e5f60718/unit/ssh.service/ssh_host_ed25519_key"),
-            Some(("ssh.service", "ssh_host_ed25519_key"))
-        );
-        for name in [
-            &b"a3f1/unit/ssh.service"[..],
-            b"a3f1/unit//key",
-            b"a3f1/unit/ssh.service/",
-            b"a3f1/unit/ssh.service/a/b",
-            b"a3f1/service/ssh.service/key",
-            b"\xff/unit/ssh.service/key",
+        for (name, random, unit, credential) in [
+            (
+                "a3f1c2d4e5f60718/unit/ssh.service/ssh_host_ed25519_key",
+                "a3f1c2d4e5f60718",
+                "ssh.service",
+                "ssh_host_ed25519_key",
+            ),
+            (
+                "00000000000000ff/unit/wg@office.service/wireguard.key",
+                "00000000000000ff",
+                "wg@office.service",
+                "wireguard.key",
+            ),
+            ("/unit/u/c", "", "u", "c"),
+            ("a/unit/unit/c", "a", "unit", "c"),
         ] {
-            assert_eq!(asked(name), None, "{name:?}");
+            let asked = Asked {
+                random,
+                unit,
+                credential,
+            };
+            assert_eq!(Asked::read(name.as_bytes()), Ok(asked), "{name}");
+            assert_eq!(asked.written(), name);
+        }
+    }
+
+    /// Technique: equivalence partitioning -- no credential, an empty
+    /// unit, an empty credential, a credential holding a `/`, a second
+    /// `/unit/` that leaves the credential a path, no `/unit/`, and no
+    /// UTF-8. Oracle: specification -- the text is looked at first,
+    /// `/unit/` second, the unit and credential third.
+    #[test]
+    fn a_name_that_says_no_unit_and_credential_is_refused() {
+        for (name, refused) in [
+            (&b"a3f1/unit/ssh.service"[..], Malformed::Unsaid),
+            (&b"a3f1/unit//key"[..], Malformed::Unsaid),
+            (&b"a3f1/unit/ssh.service/"[..], Malformed::Unsaid),
+            (&b"a3f1/unit/ssh.service/a/b"[..], Malformed::Unsaid),
+            (&b"a/unit/u/unit/c"[..], Malformed::Unsaid),
+            (&b"a3f1/service/ssh.service/key"[..], Malformed::NoUnit),
+            (&b""[..], Malformed::NoUnit),
+            (&b"\xff/unit/ssh.service/key"[..], Malformed::NotText),
+        ] {
+            assert_eq!(Asked::read(name), Err(refused), "{name:?}");
         }
     }
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// The name is the asker's to choose: whatever it is, it is read as a
-        /// unit and a credential or not at all, and what is read is in it.
+        /// unit and a credential or not at all, and what is read is in it --
+        /// written back as the very name it was read from.
         #[test]
         fn any_name_is_read_or_refused(name in proptest::collection::vec(proptest::num::u8::ANY, 0..120)) {
-            if let Some((unit, credential)) = asked(&name) {
-                proptest::prop_assert!(!unit.is_empty() && !credential.is_empty());
-                proptest::prop_assert!(!credential.contains('/'));
+            if let Ok(asked) = Asked::read(&name) {
+                proptest::prop_assert!(!asked.unit.is_empty() && !asked.credential.is_empty());
+                proptest::prop_assert!(!asked.unit.contains('/') && !asked.credential.contains('/'));
+                proptest::prop_assert_eq!(asked.written().into_bytes(), name.clone());
             }
         }
 
-        /// A name systemd makes is read back as the unit and credential in it.
+        /// A name systemd makes is read back as the unit and credential in
+        /// it; and every proper prefix of it is refused, or reads as the
+        /// name whose writing it is -- a credential cut short reads as a
+        /// shorter credential, which the table gives nothing unless it
+        /// names it.
         #[test]
         fn systemd_s_name_is_read_back(
             random in "[0-9a-f]{16}",
             unit in "[a-zA-Z0-9@._-]{1,40}",
             credential in "[a-zA-Z0-9._-]{1,40}",
         ) {
-            let name = format!("{random}/unit/{unit}/{credential}");
-            proptest::prop_assert_eq!(asked(name.as_bytes()), Some((unit.as_str(), credential.as_str())));
+            let asked = Asked { random: &random, unit: &unit, credential: &credential };
+            let name = asked.written();
+            proptest::prop_assert_eq!(&name, &format!("{random}/unit/{unit}/{credential}"));
+            proptest::prop_assert_eq!(Asked::read(name.as_bytes()), Ok(asked));
+            for end in 0..name.len() {
+                let cut = &name.as_bytes()[..end];
+                if let Ok(read) = Asked::read(cut) {
+                    proptest::prop_assert_eq!(read.written().into_bytes(), cut.to_vec());
+                    proptest::prop_assert_eq!((read.random, read.unit), (asked.random, asked.unit));
+                }
+            }
+        }
+    }
+
+    /// The seeds of the fuzz target `read_credential_request`, each held to
+    /// its file of the corpus; `ATOMOS_BLESS=1` writes them again.
+    /// Technique: golden -- the corpus's files. Oracle: the writer -- the
+    /// SSH host key's name, the early key's, an instance's unit with a
+    /// dotted credential, and a name cut short within its unit.
+    #[test]
+    fn the_credential_request_s_seeds_are_what_its_writer_writes() {
+        let ssh = Asked {
+            random: "a3f1c2d4e5f60718",
+            unit: "ssh.service",
+            credential: "ssh_host_ed25519_key",
+        }
+        .written();
+        let seeds = [
+            ("ssh-host-key", ssh.clone()),
+            (
+                "early-key",
+                Asked {
+                    random: "000000000000002a",
+                    unit: crate::early::KEY_UNIT,
+                    credential: crate::early::KEY,
+                }
+                .written(),
+            ),
+            (
+                "instance",
+                Asked {
+                    random: "00000000000000ff",
+                    unit: "wg@office.service",
+                    credential: "wireguard.key",
+                }
+                .written(),
+            ),
+            ("cut-in-the-unit", ssh[..24].to_owned()),
+        ];
+        let corpus =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/read_credential_request");
+        for (file, seed) in &seeds {
+            golden::held(corpus.join(file), seed);
         }
     }
 }
