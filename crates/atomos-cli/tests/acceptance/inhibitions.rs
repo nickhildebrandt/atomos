@@ -37,6 +37,7 @@ use atomos_testkit::timeout::Timeout;
 use super::desktop::{as_ada, as_ada_until, every_app_stopped, settled};
 use super::desktop_apps::{focused_by_the_person, no_app_ran_since_login};
 use super::entries;
+use super::login::{Anew, logged_in_anew};
 use super::pooled::as_root;
 
 /// The Text Editor's identifier: its name on the bus and at logind.
@@ -628,12 +629,16 @@ fn kept_awake_until_the_logout(
 )]
 pub(crate) fn a_logout_ends_the_graphical_session_alone(port: u16, key: &Path) {
     let session = graphical_session(port, key);
-    let detached = as_ada(
+    // Left running by a login of its own, which has ended by the logout:
+    // what of an SSH login outlives it is the subject.
+    let (left, detached) = logged_in_anew(
+        "ada",
         port,
         key,
         "setsid sleep 900 >/dev/null 2>&1 < /dev/null & echo $!",
-        "a program left running",
+        Anew::Session,
     );
+    assert!(left, "a program left running: {detached}");
     let detached = detached.trim().to_owned();
     // gnome-session's `no confirmation` mode: with nothing held it asks
     // nobody, whether a shell is there or not.

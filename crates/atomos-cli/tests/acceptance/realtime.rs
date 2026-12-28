@@ -702,6 +702,7 @@ struct HeldOpen(Child);
 impl HeldOpen {
     /// The session, opened.
     fn of(user: &str, port: u16, key: &Path) -> Self {
+        let _ = super::connection::admitted_by_its_firewall(port);
         let child = atomos_testkit::run::orphanless("ssh")
             .args(["-q", "-n", "-i"])
             .arg(key)
