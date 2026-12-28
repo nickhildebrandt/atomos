@@ -379,7 +379,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    a test job's tests judged as a run starts it when the job's\n\
     \x20                    program ended: failed tests run again, the verdict written\n\
     \x20 rerun <run> <test> [--program <kind>/<name>] [--times <n>]\n\
-    \x20                    a test of a run's record run again as its stage ran it\n\
+    \x20       [--condition <row> [--seed <seed>]]\n\
+    \x20                    a test of a run's record run again as its stage ran it, or\n\
+    \x20                    under a row of the flakes stage's conditions\n\
     \x20 first-answer       a change's first answer: the crates it affects checked, then\n\
     \x20                    their tests run the nearest first, ending at the first red with\n\
     \x20                    the command that repeats it; stage 2 named next\n\

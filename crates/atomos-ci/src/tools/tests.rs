@@ -2029,3 +2029,65 @@ proptest! {
         }
     }
 }
+
+/// Verifies: REQ-CI-379, REQ-CI-655. Technique: decision table over
+/// the places, each there and its kind or not. Oracle: specification --
+/// the flakes stage's setting is lacking while a place is not its
+/// kind, saying what each is; this machine's places are asked of its
+/// kernel, every one; a place not there is named with the command that
+/// lays it.
+#[test]
+fn the_flakes_stage_lacks_its_places_while_one_is_not_its_kind() {
+    use crate::flakes::conditions::Place;
+    let tools = read("setting\tflakes-file-systems\t-\tflakes\tci/host-setup.sh\ttwo places\n")
+        .expect("read");
+    let found = |file_systems: Vec<(Place, Option<String>)>| {
+        let host = Host {
+            file_systems,
+            ..Host::default()
+        };
+        lacking(&tools, &[Stage::Flakes], &host)
+            .into_iter()
+            .map(|missing| missing.found)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        found(vec![(Place::Xfs, None), (Place::Ext4, None)]),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        found(vec![
+            (
+                Place::Xfs,
+                Some("/srv/flakes-xfs is ext4, not xfs".to_owned())
+            ),
+            (
+                Place::Ext4,
+                Some("/srv/flakes-ext4 is not there".to_owned())
+            ),
+        ]),
+        ["/srv/flakes-xfs is ext4, not xfs; /srv/flakes-ext4 is not there"]
+    );
+    let asked: Vec<Place> = Host::this()
+        .file_systems
+        .iter()
+        .map(|(place, _)| *place)
+        .collect();
+    assert_eq!(asked, Place::ALL);
+    // A machine without its places: the refusal names each place and
+    // the command that lays them.
+    let nowhere = tempfile::tempdir().expect("a directory of the test's own");
+    let missing = found(super::places_found(Some(nowhere.path().as_os_str())));
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    for place in Place::ALL {
+        let at = nowhere.path().join(place.word());
+        assert!(
+            missing[0].contains(&format!("{} is not there", at.display())),
+            "{missing:?}"
+        );
+    }
+    assert!(
+        missing[0].contains("lay it with: sudo bash ci/host-setup.sh xfsprogs flakes-file-systems"),
+        "{missing:?}"
+    );
+}
