@@ -31,10 +31,13 @@
 //! - `wayland`: the protocols' code, from the XML its pins name;
 //! - `every-construct`: the code of the protocols' crate's own protocol of
 //!   every construct, which its test `tests/every_construct.rs` compiles;
-//! - `s3`: the S3 operations' code, from the model its pins name.
+//! - `s3`: the S3 operations' code, from the model its pins name;
 //! - `messages`: the documentation's page of the journal's messages,
 //!   `docs/warnings/journal/README.md`, from `atomos_journal::message`
-//!   (decision 0256).
+//!   (decision 0256);
+//! - `web-protocol`: the browser's seam protocol's Rust and C++, from its
+//!   CDDL schema by `atomos-cddl`, each file carrying the schema's FNV-1a
+//!   of 128 bits.
 //!
 //! Verifies: STD-STRUCT-15, STD-UNI-05.
 
@@ -76,6 +79,9 @@ pub(crate) enum Error {
     /// The S3 operations' code.
     #[error("the S3 operations' code is not generated")]
     S3(#[from] atomos_s3_generator::Error),
+    /// A protocol's code, from its schema.
+    #[error("{0}'s code is not generated from its schema")]
+    Protocol(&'static str, #[source] atomos_cddl::Error),
     /// The requirements page holds no mark where its generated part
     /// begins.
     #[error("{0} holds no line `{1}` its generated part begins with")]
@@ -172,7 +178,29 @@ const GENERATORS: &[Generator] = &[
         name: "messages",
         writes: Writes::Files(messages),
     },
+    Generator {
+        name: atomos_cddl::protocols::WEB.name,
+        writes: Writes::Files(web_protocol),
+    },
 ];
+
+/// The browser's seam protocol's Rust and C++, generated from its schema
+/// and the schema's FNV-1a of 128 bits (roadmap M22.701).
+fn web_protocol(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    let protocol = atomos_cddl::protocols::WEB;
+    let path = root.join(protocol.options.schema);
+    let text = std::fs::read_to_string(&path).map_err(|source| Error::File {
+        doing: "reading",
+        path,
+        source,
+    })?;
+    Ok(protocol
+        .files(&text)
+        .map_err(|refused| Error::Protocol(protocol.name, refused))?
+        .into_iter()
+        .map(|(path, code)| (path, code.into_bytes()))
+        .collect())
+}
 
 /// The crate the S3 operations' code is generated into, from the
 /// workspace's root.
@@ -491,7 +519,7 @@ pub(crate) mod tests {
     /// What the check of the repository reads, each by its path from the
     /// repository's root and the path to it: named rather than the root,
     /// so that a change to any of them runs the check (M0.27).
-    const READS: [(&str, &str); 9] = [
+    const READS: [(&str, &str); 10] = [
         (
             REGISTRY,
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/generated.tsv"),
@@ -511,6 +539,13 @@ pub(crate) mod tests {
         (
             "manual/terminology.yaml",
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual/terminology.yaml"),
+        ),
+        (
+            "crates/atomos-web-protocol/protocol.cddl",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-web-protocol/protocol.cddl"
+            ),
         ),
         (
             "manual/styles/",
@@ -589,6 +624,15 @@ pub(crate) mod tests {
         crates/atomos-s3/src/operation/codes.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe codes\n\
         crates/atomos-s3/src/operation/enumerations.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe enumerations\n\
         docs/warnings/journal/README.md\tcargo xtask generate messages\tcrates/atomos-journal/src/message/\tthe page\n\
+        crates/atomos-web-protocol/src/generated/mod.rs\tcargo xtask generate web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
+        crates/atomos-web-protocol/src/generated/codec/mod.rs\tcargo xtask generate web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
+        crates/atomos-web-protocol/src/generated/codec/command.rs\tcargo xtask generate web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
+        crates/atomos-web-protocol/src/generated/codec/event.rs\tcargo xtask generate web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
+        crates/atomos-web-protocol/src/generated/codec/others.rs\tcargo xtask generate web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
+        crates/atomos-web-protocol/src/generated/tests.rs\tcargo xtask generate web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
+        engine/web/protocol/protocol.h\tcargo xtask generate web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
+        engine/web/protocol/protocol.cc\tcargo xtask generate web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
+        engine/web/protocol/protocol_unittest.cc\tcargo xtask generate web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
         docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
         crates/a/po/a.pot\tcargo xtask bless a translations\tcrates/a/\tthe template\n";
 
@@ -724,7 +768,7 @@ pub(crate) mod tests {
         assert_eq!(
             refused.to_string(),
             "`tools` is no generator of `cargo xtask generate`: requirements, build-host, \
-             vocabulary, outcomes, wayland, every-construct, s3, messages"
+             vocabulary, outcomes, wayland, every-construct, s3, messages, web-protocol"
         );
     }
 
@@ -816,6 +860,23 @@ pub(crate) mod tests {
         assert!(matches!(check(root, every()), Err(Error::Wayland(_))));
         let generated = generate(root, every());
         assert!(matches!(generated, Err(Error::Wayland(_))), "{generated:?}");
+        workspace(root);
+        let schema = root.join("crates/atomos-web-protocol/protocol.cddl");
+        std::fs::write(&schema, "command = %\n").expect("written");
+        let refused = check(root, every()).expect_err("refused");
+        assert!(
+            matches!(refused, Error::Protocol("web-protocol", _)),
+            "{refused:?}"
+        );
+        assert_eq!(
+            refused.to_string(),
+            "web-protocol's code is not generated from its schema"
+        );
+        std::fs::remove_file(&schema).expect("removed");
+        assert!(matches!(
+            check(root, every()),
+            Err(Error::File { doing: "reading", path, .. }) if path == schema
+        ));
     }
 
     /// A file that cannot be written fails the command, saying which.

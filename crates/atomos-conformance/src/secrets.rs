@@ -17,7 +17,8 @@
 //! field named as a secret whose type is a plain carrier of text or bytes
 //! ([`is_secret`], [`carries`]). A name
 //! is split into its words, and a word is a secret's by a lexicon measured
-//! over the repository: `password`, `passphrase`, `secret`, `private`,
+//! over the repository, the workspace's one list of them
+//! (`atomos_secret_patterns::names`): `password`, `passphrase`, `secret`, `private`,
 //! `token`, `psk` and `authorization` held as text or bytes; `key` and
 //! `credential` only as bytes and as a field's own name in the singular,
 //! where its documentation does not call it public without a secret's word,
@@ -38,6 +39,7 @@
 //! (`struct Password { value: String }`), or a key held as text; and an
 //! item a macro writes from its variables. Review holds them.
 
+use atomos_secret_patterns::names::{Naming, SECRET_WORDS, naming};
 use syn::parse::Parser as _;
 use syn::visit::Visit;
 
@@ -52,38 +54,6 @@ const PLACES: &[&str] = &["crates/"];
 
 /// What holds a secret past a function, as a finding says it.
 const HOLDERS: &str = "atomos_secret::SecretBox, SecretString, Bytes or Key";
-
-/// The words that name a secret held as text or bytes, by measurement
-/// over the repository's 3,768 fields of a derived `Debug` that carry text
-/// or bytes on 2026-12-22 (the module's tests hold each word to what it
-/// found). `pin` is none: every field it named pins a key by its digest or
-/// a BPF object by its path.
-const SECRET_WORDS: &[&str] = &[
-    "authorization",
-    "passphrase",
-    "password",
-    "private",
-    "psk",
-    "secret",
-    "token",
-];
-
-/// The words that name a secret only as bytes, and only as a field's own
-/// name. Held as text, a key or a credential is in this repository its
-/// name -- a setting's key, a map's, a vault entry, a systemd credential's
-/// name: 71 fields of 71 measured. Of the six held as bytes, two are
-/// secrets (PostgreSQL's cancel key, twice), three public keys their
-/// documentation calls public, and one a type named `Key`, a digest things
-/// are looked up by. In the singular alone: keys held as bytes are key
-/// codes, the Wayland keyboard's pressed ones (`wl_keyboard.enter`).
-const MATERIAL_WORDS: &[&str] = &["credential", "key"];
-
-/// The words that say a name holds no secret, though a secret word is in
-/// it: a name or a reference to one (`SecretReference`, `key_name`), a
-/// handle (the desktop portal's `handle_token`, which names a request and
-/// grants nothing), its absence (`NoSecrets`), or a public half
-/// (`public_key`).
-const CLEARING_WORDS: &[&str] = &["handle", "name", "no", "public", "reference"];
 
 /// A place that breaks a rule in a file: its line, its column, and what is
 /// wrong there.
@@ -438,19 +408,21 @@ fn documented(attributes: &[syn::Attribute]) -> Vec<String> {
 
 /// Whether a field whose name is `words` -- its own where it is `named`,
 /// its owner's otherwise -- documented in `documentation`, holds a secret
-/// as `kind` plainly ([`SECRET_WORDS`], [`MATERIAL_WORDS`],
-/// [`CLEARING_WORDS`]).
+/// as `kind` plainly: the words read by the workspace's one list of them
+/// (`atomos_secret_patterns::names`), a secret's held as text or bytes, key
+/// material only as bytes, by its own name, and where its documentation
+/// calls it public only if it names a secret too.
 fn is_secret(words: &[String], named: bool, documentation: &[String], kind: &syn::Type) -> bool {
-    if has(words, CLEARING_WORDS) {
-        return false;
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    match naming(&words) {
+        Naming::Secret => is_plain(kind),
+        Naming::Material => {
+            named
+                && carries(kind, Carrier::Bytes)
+                && (!has(documentation, &["public"]) || has(documentation, SECRET_WORDS))
+        }
+        Naming::Neither => false,
     }
-    let material = named
-        && words
-            .iter()
-            .any(|word| MATERIAL_WORDS.contains(&word.as_str()))
-        && carries(kind, Carrier::Bytes)
-        && (!has(documentation, &["public"]) || has(documentation, SECRET_WORDS));
-    material || (has(words, SECRET_WORDS) && is_plain(kind))
 }
 
 /// What a plain carrier carries.
