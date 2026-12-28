@@ -1876,7 +1876,7 @@ mod tests {
             TcpStream::connect(device.address().expect("an address")).expect("a connection");
         let mut stream = Uninterrupted::new(stream, PATIENCE);
         stream
-            .write_all(b"GET /counted HTTP/1.1\r\nConnection: close\r\n\r\n")
+            .write_all(b"GET /counted HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
             .expect("written");
         assert_eq!(
             log.after(0, PATIENCE),
