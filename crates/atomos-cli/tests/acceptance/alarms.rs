@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::Duration;
 
+use atomos_config::schema::Target;
 use atomos_config::schema::desktop::ALARMS_BUS_NAME;
 use atomos_qemu::machine;
 use atomos_testkit::followed::Followed;
@@ -32,10 +33,13 @@ use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
-use super::building::{build_from, enrolled_firmware, started_from};
+use super::building::{Starting, around, build_from, enrolled_firmware, output, started_from};
 use super::desktop::{after, asked_as_said, its_hardware, line_said_after, logins_open};
 use super::kept::with_ssh_forwarded;
-use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in_as, ssh_as, written_as};
+use super::login::{
+    BOUNDED_CONFIGURATION, EXAMPLE_KEY, HELD_CONFIGURATION, SLEEPS, logged_in_as, ssh_as,
+    written_as,
+};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
 
@@ -145,9 +149,20 @@ impl Desktop {
         written_as("ada", self.port, &self.key, path, bytes);
     }
 
+    /// `bytes` written to root's file at `path`.
+    pub(crate) fn write_as_root(&self, path: &str, bytes: &[u8]) {
+        written_as("root", self.port, &self.root, path, bytes);
+    }
+
     /// What `script` says, run by `ada`.
     pub(crate) fn as_ada(&self, script: &str) -> String {
         self.run("ada", script)
+    }
+
+    /// Whether `script`, run by root, ended well, and what it said: for a
+    /// program whose own status is a verdict the test reads.
+    pub(crate) fn tried_as_root(&self, script: &str) -> (bool, String) {
+        logged_in_as("root", self.port, &self.root, script)
     }
 
     /// What `script` says, run by root.
@@ -223,6 +238,26 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
             ..its_hardware(at, network)
         },
         |_, _| {},
+        Target::Vm,
+    )
+}
+
+/// [`a_desktop_to_log_in_to`], built for the hardware it is installed on
+/// ([`HELD_CONFIGURATION`]) rather than for a hypervisor: what holds the
+/// way into sleep in memory is written for hardware alone (decision 0400,
+/// item 12), so the test of it boots the desktop as hardware's -- its UKI
+/// and its system in slot A of a disk around the test image, as a kiosk's
+/// test boots one -- on the same machine of QEMU's.
+pub(crate) fn a_desktop_installed_to_log_in_to(at: &Path) -> Desktop {
+    a_desktop_with(
+        at,
+        "",
+        |network, disk| machine::Machine {
+            disks: vec![disk],
+            ..its_hardware(at, network)
+        },
+        |_, _| {},
+        Target::Installation,
     )
 }
 
@@ -231,12 +266,15 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
 /// test reaches SSH through, the disk it starts from on the bus the caller
 /// puts it on, beside whatever else is plugged in at power-on -- its disk to
 /// start from changed by `fitted` once it is built, given the workspace and
-/// the configuration's path.
+/// the configuration's path; and built for `target`: a virtual machine
+/// started from the disk its installer wrote, or hardware's image started
+/// from a disk around its test image.
 pub(crate) fn a_desktop_with(
     at: &Path,
     also: &str,
     hardware: impl Fn(machine::Network, machine::Disk) -> machine::Machine,
     fitted: impl FnOnce(&Path, &Path),
+    target: Target,
 ) -> Desktop {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
@@ -246,22 +284,34 @@ pub(crate) fn a_desktop_with(
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
+    let fixture = match target {
+        Target::Vm | Target::TestWorld => BOUNDED_CONFIGURATION,
+        Target::Installation => HELD_CONFIGURATION,
+    };
+    let configuration = changed_in_its_project(at, fixture, |fixture| {
         format!(
             "{}\ndesktop:\n  users: [ada]\n{SLEEPS}{also}",
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });
     looked_up_by_nobody(at);
-    build_from(at, &configuration.display().to_string());
+    let image = build_from(at, &configuration.display().to_string());
     fitted(at, &configuration);
+    let disk = match target {
+        Target::Vm | Target::TestWorld => started_from(at),
+        Target::Installation => {
+            let disk = at.join("installed.qcow2");
+            around(&disk, &image, &[], Starting::Built(&output(at, "efi")));
+            disk
+        }
+    };
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             at,
             &machine::Machine {
                 ports: vec![asked(at)],
-                ..hardware(network, booted_from(&started_from(at)))
+                ..hardware(network, booted_from(&disk))
             },
         )
     });
