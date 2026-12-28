@@ -612,6 +612,7 @@ mod tests {
     use atomos_modulekit::rootfs::{Entry, Rootfs};
 
     use super::{by_devices, simple_commands};
+    use crate::units::tests::packaged;
 
     /// Verifies: REQ-FIREWALL-216, a script read as sh(1) reads it.
     /// Technique: partition over a backslash -- before a line's end, inside
@@ -646,28 +647,26 @@ mod tests {
         let mut image = Rootfs::new();
         image
             .put(
-                &format!("/{device}/10-a.conf"),
-                Entry::file("[Unit]\nUpholds=a.socket\nAfter=b.service\n", 0o644),
-            )
-            .expect("written");
-        image
-            .put(
                 "/usr/lib/atomos/b.conf",
                 Entry::file("[Unit]\nWants=b\n", 0o644),
             )
             .expect("written");
-        image
-            .link(&format!("/{device}/20-b.conf"), "/usr/lib/atomos/b.conf")
-            .expect("linked");
-        image
-            .link(&format!("/{device}/30-c.conf"), "/dev/null")
-            .expect("linked");
-        image
-            .put(
-                &format!("/{device}/40-d.txt"),
+        // The drop-ins as a package lays them: systemd's directories are
+        // the unit builder's to every other writer.
+        for (name, entry) in [
+            (
+                "10-a.conf",
+                Entry::file("[Unit]\nUpholds=a.socket\nAfter=b.service\n", 0o644),
+            ),
+            ("20-b.conf", Entry::symlink("/usr/lib/atomos/b.conf")),
+            ("30-c.conf", Entry::symlink("/dev/null")),
+            (
+                "40-d.txt",
                 Entry::file("[Unit]\nWants=d.service\n", 0o644),
-            )
-            .expect("written");
+            ),
+        ] {
+            packaged(&mut image, &format!("/{device}/{name}"), entry);
+        }
         assert_eq!(by_devices(&image), ["a.socket", "b.service"]);
     }
 }
