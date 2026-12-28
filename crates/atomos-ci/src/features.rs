@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask features regenerate` and `check`: what cargo resolves --
+//! `cargo xtask features regenerate`: what cargo resolves --
 //! the features each build root turns on in each crate it builds --
 //! written down where `atomos-epoch` reads it (decision 0159's amendment of
 //! 2026-12-22, CONTRIBUTING.md §13).
@@ -24,8 +24,13 @@
 //! builds and its shell steps read, so that the root and the build are one
 //! set.
 //!
-//! `regenerate` writes both files; `check` writes nothing and fails where
-//! one differs, byte for byte: the `deps` stage's check.
+//! `regenerate` writes both files. The resolved features are a derived
+//! file (`ci/generated.tsv`), held to their derivation by `cargo xtask
+//! derive --check` and the `deps` stage's job of the derived files
+//! ([`crate::derive`]), which ask [`generated`] here. The release set is
+//! no such file -- a stale one would change what the release builds -- and
+//! is judged: `check` writes nothing and fails where it differs, byte for
+//! byte, in the same job.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -304,9 +309,11 @@ fn apart(one: &str, other: &str, most: usize) -> Vec<String> {
 }
 
 /// `cargo xtask features regenerate|check [--workspace <directory>]`, run:
-/// 0 written or as cargo resolves, 1 a file that differs or cargo that
-/// cannot be asked, 3 a usage error. The workspace is the repository's the
-/// driver was started in where none is named.
+/// `regenerate` writes both files, `check` holds the release set ([`check`]);
+/// 0 written or as derived, 1 cargo that cannot be asked, a file that cannot
+/// be read or written or a release set that differs, 3 a usage error. The
+/// workspace is the repository's the driver was started in where none is
+/// named.
 pub fn main(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
     let (write, rest) = match arguments.split_first() {
@@ -339,7 +346,12 @@ pub fn main(arguments: &[String]) -> ExitCode {
     };
     // The cargo that runs the driver, as a person's own cargo would.
     let cargo = Program::new(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")));
-    match run(&root, write, &cargo) {
+    let said = if write {
+        regenerate(&root, &cargo)
+    } else {
+        check(&root)
+    };
+    match said {
         Ok(said) => {
             output.note(&said);
             ExitCode::SUCCESS
@@ -351,36 +363,43 @@ pub fn main(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// The files of the workspace at `root` held to what the driver derives, byte
-/// for byte, as the deps stage holds them ([`crate::deps::features`]):
-/// what is said of them.
+/// The release set of the workspace at `root` held to what the driver
+/// derives, byte for byte, as the deps stage's job of the derived files
+/// holds it ([`crate::deps::derived`]): what is said of it. The resolved
+/// features beside it are `cargo xtask derive --check`'s ([`crate::derive`]).
 ///
 /// # Errors
 ///
 /// [`Error`], [`Error::Absent`] and [`Error::Differs`] among it.
-pub fn check(root: &Path, cargo: &Program) -> Result<String, Error> {
-    run(root, false, cargo)
+pub fn check(root: &Path) -> Result<String, Error> {
+    let fresh = set::written(&set::of(&set::files(root)?)?);
+    held_to(root, set::PATH, &fresh, false)
 }
 
-/// The files of the workspace at `root` written, or held to what the driver
-/// derives: what is said of them, a line a file, in [`PATH`]'s and then
-/// [`set::PATH`]'s order.
+/// Both files of the workspace at `root` written where they are not what
+/// the driver derives: what is said of them, a line a file, in [`PATH`]'s
+/// and then [`set::PATH`]'s order.
 ///
 /// # Errors
 ///
-/// [`Error`], [`Error::Absent`] and [`Error::Differs`] among it for the
-/// first file a check finds missing or other than the driver derives.
-fn run(root: &Path, write: bool, cargo: &Program) -> Result<String, Error> {
+/// Cargo could not be asked, the release set not read, or a file not read
+/// or written.
+fn regenerate(root: &Path, cargo: &Program) -> Result<String, Error> {
     let Generated { resolved, set } = generated(root, cargo)?;
     let mut said = Vec::new();
     for (name, fresh) in [(PATH, resolved), (set::PATH, set)] {
-        said.push(held_to(root, name, &fresh, write)?);
+        said.push(held_to(root, name, &fresh, true)?);
     }
     Ok(said.join("\n"))
 }
 
 /// The file `name` of the workspace at `root` written as `fresh`, or held
 /// to it: what is said of it.
+///
+/// # Errors
+///
+/// [`Error::File`] where it cannot be read or written, and where it is
+/// held, [`Error::Absent`] and [`Error::Differs`].
 fn held_to(root: &Path, name: &'static str, fresh: &str, write: bool) -> Result<String, Error> {
     let path = root.join(name);
     let held = match std::fs::read_to_string(&path) {

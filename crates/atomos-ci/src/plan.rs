@@ -666,7 +666,7 @@ fn jobs_of(
             job("deny-fuzz", Work::Deps(deps::Job::Deny { fuzz: true }), OWN),
             job("audit", Work::Deps(deps::Job::Audit), OWN),
             job("machete", Work::Deps(deps::Job::Machete), OWN),
-            job("features", Work::Deps(deps::Job::Features), OWN),
+            job("derived", Work::Deps(deps::Job::Derived), OWN),
             job("binding", Work::Binding, OWN),
         ],
         Stage::Docs => vec![rules(Set::Docs), job("style", Work::Style, OWN)],
@@ -1019,7 +1019,7 @@ mod tests {
                 "deps/deny-fuzz",
                 "deps/audit",
                 "deps/machete",
-                "deps/features",
+                "deps/derived",
                 "deps/binding",
                 "secrets/scan",
                 "docs/rules",
@@ -1306,7 +1306,7 @@ mod tests {
             job(Stage::Deps, Work::Deps(deps::Job::Deny { fuzz: true })),
             job(Stage::Deps, Work::Deps(deps::Job::Audit)),
             job(Stage::Deps, Work::Deps(deps::Job::Machete)),
-            job(Stage::Deps, Work::Deps(deps::Job::Features)),
+            job(Stage::Deps, Work::Deps(deps::Job::Derived)),
             job(Stage::Deps, Work::Binding),
             job(Stage::Contract, Work::Cryptography),
             job(Stage::Contract, Work::Toolchain),
@@ -1341,8 +1341,8 @@ mod tests {
                 own("cargo audit against the advisory snapshot", "deps"),
                 own("cargo machete over the crates and the fuzz targets", "deps"),
                 own(
-                    "what Cargo resolves in each build root, held to the file the cache epochs \
-                     read",
+                    "the files derived where a tree is put together held to their derivation, \
+                     byte for byte",
                     "deps"
                 ),
                 own(

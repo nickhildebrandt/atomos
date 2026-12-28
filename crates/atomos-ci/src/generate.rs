@@ -246,6 +246,9 @@ pub struct Plan {
     pub tests: Vec<Test>,
     /// The rows written from outside the tree: each path, and its command.
     pub outside: Vec<(String, String)>,
+    /// The rows derived where a tree is put together, `derived:`: each
+    /// path, which `cargo xtask derive` writes ([`crate::derive`]).
+    pub derived: Vec<String>,
 }
 
 /// What `asked` makes of the registry's `rows`.
@@ -299,12 +302,17 @@ pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
         product: (every || !product.is_empty()).then_some(product),
         tests: Vec::new(),
         outside: Vec::new(),
+        derived: Vec::new(),
     };
     if !every {
         return Ok(plan);
     }
     for row in rows {
         if row.generator.starts_with(GENERATE) {
+            continue;
+        }
+        if row.derived {
+            plan.derived.push(row.path.clone());
             continue;
         }
         let Some(words) = row.generator.strip_prefix(BLESS).filter(|_| !row.held) else {
@@ -604,6 +612,11 @@ pub(crate) fn run(
             "{path}: written from outside the tree, by `{generator}`; not run here"
         ));
     }
+    for path in &plan.derived {
+        output.note(&format!(
+            "{path}: derived where a tree is put together; `cargo xtask derive` writes it"
+        ));
+    }
     Ok(held)
 }
 
@@ -709,7 +722,7 @@ mod tests {
     }
 
     /// The registry of a test's own: a row of each kind.
-    const ROWS: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
+    const ROWS: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
         docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
         docs/dependencies.md\tcargo xtask generate dependencies\tci/dependencies.tsv\tthe tables\n\
         docs/r.md\tcargo xtask generate requirements\tcrates/c/src/r.rs\tpart: tail\tthe table\n\
@@ -718,7 +731,8 @@ mod tests {
         crates/a/po/LINGUAS\tcargo xtask bless a translations\tcrates/a/po/\tthe list\n\
         crates/p/data/l.tsv\tcargo xtask bless --ignored p oracle the_table\tl.xml\tthe table\n\
         crates/p/data/u.tsv\tcargo xtask bless --ignored p upstream all\tu.xml\theld: all\tthe data\n\
-        Cargo.lock\tcargo update\tCargo.toml\theld: --locked\tthe lock\n";
+        Cargo.lock\tcargo update\tCargo.toml\theld: --locked\tthe lock\n\
+        crates/e/data/f.tsv\tcargo xtask features regenerate\tCargo.lock\tderived: pure\tthe features\n";
 
     fn translations() -> Test {
         Test {
@@ -777,6 +791,7 @@ mod tests {
                     ),
                     ("Cargo.lock".to_owned(), "cargo update".to_owned())
                 ],
+                derived: vec!["crates/e/data/f.tsv".to_owned()],
             }
         );
         let named = |names: &str| {
@@ -796,6 +811,7 @@ mod tests {
                 product: None,
                 tests: Vec::new(),
                 outside: Vec::new(),
+                derived: Vec::new(),
             }
         );
         assert_eq!(
@@ -805,6 +821,7 @@ mod tests {
                 product: Some(words("vocabulary")),
                 tests: Vec::new(),
                 outside: Vec::new(),
+                derived: Vec::new(),
             }
         );
         assert_eq!(
