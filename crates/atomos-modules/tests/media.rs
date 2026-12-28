@@ -287,8 +287,9 @@ fn each_sound_program_is_a_unit_of_the_system_s_manager_in_the_person_s_session_
             .collect()
     };
     let files = sound_unit_files(uid);
-    assert_eq!(devices(&files[0]), ["char-alsa rw", "char-video4linux rw"]);
-    assert_eq!(devices(&files[1]), ["char-alsa rw", "char-video4linux rw"]);
+    let rows = ["char-alsa rw", "char-video4linux rw", "char-media rw"];
+    assert_eq!(devices(&files[0]), rows);
+    assert_eq!(devices(&files[1]), rows);
     assert_eq!(devices(&files[2]), Vec::<String>::new());
     // WirePlumber hears udev in the machine's namespace and keeps its state
     // in the person's home; the others reach local sockets alone.
