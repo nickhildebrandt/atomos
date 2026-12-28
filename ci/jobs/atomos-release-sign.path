@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-# The release key's signer is started by a request (decision 0115): the
-# lane on the signing machine moves a request into the exchange directory
-# whole (`cargo xtask release request`), and this unit starts the signer.
+# The release key's signer is started by a request (decision 0115 as
+# amended 2026-12-28): the owner carries the publishing builder's request to
+# his signing computer and moves it into the exchange directory whole, and
+# this unit starts the signer. A request the signer took and did not
+# answer -- the signer stopped between two of its steps -- starts it again,
+# and the signer takes it up again itself (docs/ci.md, "The release's
+# exchange").
 [Unit]
-Description=Sign atomos's release build, on request (decision 0115)
+Description=Sign atomos's release as its one build, on request (decision 0115)
 
 [Path]
 PathExists=/var/lib/atomos-release-sign/request
+PathExists=/var/lib/atomos-release-sign/signing
 
 [Install]
 WantedBy=paths.target

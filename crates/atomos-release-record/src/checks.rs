@@ -18,13 +18,12 @@
 //! anything ran is in it.
 //!
 //! Every word it takes from the statement was checked before
-//! ([`crate::release::provenance::released`]): the commit is one as Git
+//! ([`crate::provenance::released`]): the commit is one as Git
 //! names one, the version and the stage-3 run are as files are named, and
 //! the builder's host is a host's name.
 
-use crate::release::provenance::{Release, Statement};
-use crate::release::sign::SUMS;
-use crate::release::sums::Digest;
+use crate::provenance::{Release, Statement};
+use crate::sums::{Digest, SUMS};
 
 /// What the signature attests, signed with the list of sums.
 pub const CHECKS: &str = "CHECKS.txt";
@@ -86,10 +85,8 @@ mod tests {
     use jiff::Timestamp;
 
     use super::{CHECKS, published, statement_name};
-    use crate::continuous::tables::Second;
-    use crate::release::provenance::{Made, Release, Statement, released};
-    use crate::release::sign::SUMS;
-    use crate::release::sums::{Digest, Entry, Sums};
+    use crate::provenance::{Made, Release, Statement, released};
+    use crate::sums::{Digest, Entry, SUMS, Sums};
 
     const A: &str = "1111111111111111111111111111111111111111111111111111111111111111";
     const L: &str = "3333333333333333333333333333333333333333333333333333333333333333";
@@ -97,8 +94,7 @@ mod tests {
     const PACKAGE: &str = "atomos_0.1.0~nightly.20261222-1_amd64.deb";
 
     fn statement(host: &str, run: &str, times: (i64, i64)) -> Statement {
-        let second =
-            |seconds| Second::containing(Timestamp::from_second(seconds).expect("a second"));
+        let second = |seconds| Timestamp::from_second(seconds).expect("a second");
         Statement::of(
             &Made {
                 commit: COMMIT.to_owned(),
@@ -138,7 +134,7 @@ mod tests {
         let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, [SUMS, CHECKS, "provenance.atomos-build4.json"]);
         let checks = String::from_utf8(files[1].1.clone()).expect("text");
-        let tested_sum = crate::digest::of_bytes(tested.written().as_bytes());
+        let tested_sum = Digest::of_content(tested.written().as_bytes());
         assert_eq!(
             checks,
             format!(
