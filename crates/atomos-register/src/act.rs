@@ -462,6 +462,16 @@ impl Act {
         signed.cosign(key)?;
         Ok(signed)
     }
+
+    /// It, as `key` would sign it, no signature made: what a rehearsal
+    /// judges.
+    #[must_use]
+    pub fn proposed(self, key: PublicKey) -> Proposed {
+        Proposed {
+            act: self,
+            signers: vec![key],
+        }
+    }
 }
 
 /// Whether an admission's quote is written: what is signed has it, and
@@ -558,6 +568,19 @@ impl Signed {
         }
         text
     }
+}
+
+/// An act and the keys that would sign it, with no signature made: what a
+/// rehearsal judges -- by the rule of who signs, as though each key had
+/// signed ([`crate::standing::Register::judge`]) -- and what no reader
+/// reads, as it has no written form: a rehearsal asks for no passphrase and
+/// signs nothing (CLI-060 of the command line's standard).
+#[derive(Debug, Clone)]
+pub struct Proposed {
+    /// What it decides.
+    pub act: Act,
+    /// The keys that would sign it, in the order they would.
+    pub signers: Vec<PublicKey>,
 }
 
 /// Why an act does not read.
