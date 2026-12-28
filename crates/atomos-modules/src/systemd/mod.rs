@@ -856,9 +856,17 @@ fn slice_of(service: &Service) -> String {
     }
 }
 
-/// The slice `service` runs in, said ([`slice_of`]).
+/// The slice `service` runs in, said ([`slice_of`]); in its layer's, with
+/// the weight the kernel kills its layer's processes by where its program
+/// says none of its own ([`Layer::oom_score_adjust`]).
 fn its_slice(part: &mut Part, service: &Service) {
     part.directive("Slice", slice_of(service));
+    if matches!(service.program.slice, Slice::Layer) && service.program.oom_score_adjust.is_none() {
+        part.directive(
+            "OOMScoreAdjust",
+            service.layer.oom_score_adjust().to_string(),
+        );
+    }
 }
 
 /// When `service` is started again, and how long it waits each time.
