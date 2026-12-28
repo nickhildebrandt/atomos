@@ -1619,7 +1619,7 @@ pub(crate) mod tests {
             assert!(!image.exists(path), "{path}");
         }
         assert!(image.exists("/usr/lib/systemd/one.h"));
-        assert!(image.exists("/usr/share/factory/etc/issue"));
+        assert!(image.exists("/usr/share/factory/etc/locale.conf"));
         // A path left out the build did not install.
         let mut less = destination(&systemd, 0o644);
         less.remove("/usr/share/factory/etc/nsswitch.conf")

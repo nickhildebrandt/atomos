@@ -670,8 +670,6 @@ outputs:
       mode: "0644"
     - file: /usr/share/dbus-1/system.d/org.freedesktop.timedate1.conf
       mode: "0644"
-    - file: /usr/share/factory/etc/issue
-      mode: "0644"
     - file: /usr/share/factory/etc/locale.conf
       mode: "0644"
     - file: /usr/share/factory/etc/vconsole.conf
@@ -850,12 +848,16 @@ outputs:
   # and nsresourced, whose actions polkit allows every local user where no
   # authority answers them (POLKIT_DEFAULT_ALLOW): built, as archreview-r29
   # asks, and laid once atomos's authority answers them for the session in
-  # front alone and a claim shows the refusal.
+  # front alone and a claim shows the refusal. And its factory issue, which
+  # the same `C!` lines would copy into /etc: a banner above a console's
+  # login, and no image has one (D-20261226-1715, roadmap M4.235).
   left_out:
     - path: /usr/share/factory/etc/pam.d
       reason: {row: M24.78}
     - path: /usr/share/factory/etc/nsswitch.conf
       reason: {row: M24.78}
+    - path: /usr/share/factory/etc/issue
+      reason: {row: M4.235}
     - path: /usr/lib/systemd/systemd-mountfsd
       reason: {row: M24.78}
     - path: /usr/lib/systemd/systemd-mountwork

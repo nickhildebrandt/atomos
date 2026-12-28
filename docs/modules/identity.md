@@ -7,9 +7,9 @@ somebody inherits, or finds in a rack, has no configuration file beside it;
 what it has is `/usr/lib/os-release`, which every tool on a Linux system reads
 and a boot menu shows. This module says there that the system is **atomos,
 with the release of atomos that built it**, and which image of it this is;
-says the same where a console's login would show it (no console has one since
-D-20261226-1715; the file leaves with roadmap M4.235); gives the machine its `description` as
-its name for a person; writes down how the image reaches its machine; and
+greets an SSH login with the machine's name and the system's; gives the
+machine its `description` as its name for a person; writes down how the image
+reaches its machine; and
 takes away the one identity an image must **not** have: a machine ID.
 
 ## Parameters
@@ -29,8 +29,7 @@ What it decides without a field:
 | Path | What it becomes | Why |
 | --- | --- | --- |
 | `/usr/lib/os-release` | Written whole: `NAME="atomos"`, `ID=atomos`, `VERSION_ID=<release>`, `PRETTY_NAME="atomos <release>"`, `IMAGE_ID=<name>`, `HOME_URL`, the project's home page, and `BUG_REPORT_URL`, `mailto:` the project's one contact address (Q-420). The release is the one every program of atomos says (`atomos --version`); `/etc/os-release` is a link to it | The system names itself atomos with atomos's version (the owner, 2026-12-23 04:09). Nothing the packages' base said of itself is kept: no `ID_LIKE`, no codename, no Debian line |
-| `/etc/issue` | `\S \n \l`: the system's name, the host name and the terminal | What `agetty` would show above a console's login. `\S` is `PRETTY_NAME`, read from `os-release` as the login is shown, so the two cannot say different things. Since D-20261226-1715 no console has a login to show it above; the file and `agetty` leave the image with roadmap M4.235 |
-| `/etc/issue.net` | `atomos <release>` | What a remote login's server shows where it is told to; it takes no escape, so it says the name itself |
+| `/etc/motd` | `Machine: <name>`, `Description: <description>` where there is one, and `System: atomos <release>`, a line each, the labels aligned on their colon; no header | What an SSH login is greeted with, in place of Debian's text (roadmap M18.55): what the machine is and what it runs, static, written at build, so that nothing runs at a login to say it (D-20261223-0745). The system is `PRETTY_NAME`, said once for both files by `atomos_config::os_release`. The image's version, which the build stamps into `os-release` after every module, is not repeated here: a second writer of it would be a second place it could differ. A project's own greeting replaces it with `replaces_atomos: true` ([files](files.md)) |
 | `/etc/atomos/target` | `installation` or `vm` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
 | `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: systemd makes an ID for the boot and does not take it for a first boot, which an absent file would be at every start (`machine-id(5)`) |
 | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id`, where something made the file | D-Bus's copy of the same identity, made by a maintainer script inside the build sandbox |
@@ -65,11 +64,12 @@ distribution's `PRETTY_NAME`. The system names itself atomos now, and the
 description, a person's name for the machine rather than the system's, went
 to `machine-info`.
 
-`os-release` and the two `issue` files are **the files this project writes on
-top of a package's**, and the exception is narrow enough to state whole.
-There is no fragment directory a statement of the system's name could go
-into: `os-release` is one file by specification, and `issue`'s fragments are
-shown beside the package's own, which names Debian. They are no longer the
+`os-release` and `/etc/motd` are **the files this project writes on top of a
+package's**, and the exception is narrow enough to state whole. There is no
+fragment directory a statement of the system's name could go into:
+`os-release` is one file by specification, and a fragment of the message of
+the day is shown beside the file base-files' script makes, which names
+Debian. They are no longer the
 distribution's statement: they answer "what is this system", and this system
 is atomos. And nothing upgrades in place: the image is replaced whole, so the
 fight [system-file](system-file.md)'s rule prevents cannot happen here.
@@ -124,7 +124,7 @@ and a system file is `0644` with no argument to say otherwise.
 | `identity:image_id` | L1 | `/usr/lib/os-release` contains `IMAGE_ID=<name>` | The operating system's own statement of what it is names this build. Level one, because only this file says it |
 | `identity:named` | L2 | `/etc/os-release` sourced by `sh`, as `os-release(5)` allows a shell to read it, says `NAME=atomos ID=atomos VERSION_ID=<release>` | The running machine names itself atomos with the release that built it -- the image's own file through its link, read as its readers read it. Broken by an `os-release` naming Debian bound over it |
 | `identity:hostnamectl` | L3 | `hostnamectl` shows `Operating System: atomos <release>` | What systemd says the operating system is, asked over the bus as every tool that shows it asks. Broken by the same file bound over it, and `systemd-hostnamed`, which keeps what it read, stopped |
-| `identity:issue` | L2 | `agetty --show-issue`, on a terminal of `script`'s, shows `atomos <release>` | What a console's login would show names the system as `os-release` does -- no console has a login since D-20261226-1715, and the claim leaves with the file (roadmap M4.235). Broken by the same file: `\S` reads it. Not claimed where a copy replaces `/etc/issue` (`replaces_atomos`) |
+| `identity:greeting` | L3 | The prober logs in over SSH as a person does -- on a terminal, running no command -- from the first network SSH answers on, as the first account with a key the build made it (Q-159), and what the login shows before the prompt holds `/etc/motd`'s text whole | An SSH login is greeted by atomos: the machine and the system, as a person meets it, whichever program of the login prints it. Broken by Debian's text bound over `/etc/motd`. Claimed only where such a login is made, and not where a copy replaces `/etc/motd` (`replaces_atomos`) |
 | `identity:pretty_hostname` | L1 | `/etc/machine-info` contains `PRETTY_HOSTNAME="<description>"`, escaped the way the module writes it | The machine's name for a person is the description. Derived only with a `description` |
 | `identity:os_release` | L1 | `/etc/os-release` is a symbolic link whose target ends in `usr/lib/os-release` | What every tool reads is the signed image's own statement, the version among it -- which the build stamps there and into the UKI's `.osrel`, and nothing writes at start ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)). Broken by the link pointed elsewhere |
 | `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
@@ -145,6 +145,14 @@ the UKI's `.osrel` to the image's file without its version
 testd's that reads the started entry's `.osrel` through
 `LoaderEntrySelected`, and the claim on it, are roadmap row M24.64.
 
+Two QEMU tests log in over SSH on a terminal, as a person and as root
+(`crates/atomos-cli/tests/qemu.rs`):
+`a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_before_it`
+holds the greeting, from its first line, to the machine's `IMAGE_ID`,
+`PRETTY_NAME` and `PRETTY_HOSTNAME` as the build wrote them, and
+`a_login_is_greeted_by_the_project_s_own_text_where_its_copy_replaces_atomos_s`
+to a project's own copy where it says `replaces_atomos: true`.
+
 Settings' About page shows `PRETTY_NAME`, which it reads from the running
 machine; no test reads the page itself. `identity:hostnamectl` holds the
 same field, and stage 3 looks at the page on the desktop example.
@@ -160,8 +168,9 @@ first boot.
 The module's own tests (`crates/atomos-modules/tests/identity.rs`) are L1 and
 assert the parts no claim reaches: the file a shell reads names atomos, its
 release and the image, for any release and name (a property); nothing of the
-distribution's is kept; each field is said once; the logins' files are what
-`agetty` and a remote login read; a description is the machine's name for a
+distribution's is kept; each field is said once; an SSH login's greeting is
+the machine's name, its description and the system, in place of Debian's
+text; a description is the machine's name for a
 person, read back by a shell as it was written; every `identity:` claim is a
 line the module writes or what a shell reads of one; a machine ID the tree
 held is emptied and keeps mode `0444`, one a package made inside the sandbox
@@ -211,10 +220,10 @@ name for a person, which `hostnamectl` shows as its pretty host name and
 `/etc/machine-info` keeps. A copy to `/etc/machine-info` beside a description
 is refused as two answers in one file; to `/etc/os-release` always.
 
-**A login banner of your own** goes beside atomos's, in
-`/etc/issue.d/<name>.issue`, which `agetty` shows after `/etc/issue`; a copy
-that replaces `/etc/issue` itself says `replaces_atomos: true`, and the
-machine then makes no `identity:issue` claim.
+**A greeting of your own** replaces atomos's: a copy to `/etc/motd` says
+`replaces_atomos: true`, and the machine then makes no `identity:greeting`
+claim; without it the build refuses the copy, naming this module, since one
+file has one writer.
 
 **`target` is a closed list.** `installation` or `vm`; anything else is
 refused when the file is read:

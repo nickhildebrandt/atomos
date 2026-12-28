@@ -1689,6 +1689,43 @@ fn every_image_claims_what_emergency_and_rescue_mode_run_and_a_breaker_for_each(
     }
 }
 
+/// Requirement: REQ-LOGIN-169 -- no image announces "Login Prompts" as it
+/// starts: systemd knows no target of the logins on a console, since none
+/// is there to reach it (D-20261226-1715; roadmap M4.235). Technique:
+/// error guessing -- the one target of systemd 257's that only the logins
+/// name. Oracle: systemctl(1)'s `LoadState=not-found` for a unit it has no
+/// file of, and the breaker's target of that name in the directory systemd
+/// reads first, written out by hand.
+#[test]
+fn every_image_claims_systemd_knows_no_target_of_logins_and_breaks_it_by_one() {
+    use atomos_config::expectations::LOGIN_PROMPTS;
+    assert_eq!(LOGIN_PROMPTS, "getty.target");
+    let asked = claims("");
+    let prompts = claim(&asked, "hardening:consoles/login-prompts");
+    assert_eq!(
+        prompts.check,
+        Check::CommandOutputContains {
+            argv: ["systemctl", "show", "--property=LoadState", "getty.target"]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: "LoadState=not-found".to_owned(),
+        }
+    );
+    assert_eq!(prompts.level, Level::Two);
+    let Breaker::Commands { breaks, mends } = &prompts.breaker else {
+        panic!("{:?}", prompts.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "printf '%s\\n' '[Unit]\nDescription=Login Prompts' > \
+         '/etc/systemd/system/getty.target' && systemctl daemon-reload"
+    );
+    assert_eq!(
+        mends,
+        "rm '/etc/systemd/system/getty.target' && systemctl daemon-reload"
+    );
+}
+
 /// Requirement: REQ-LOGIN-169 -- the declared consoles name the units as
 /// their writers name them. Technique: equivalence partitioning of the
 /// declared set -- systemd's own, every image's, the holders of the

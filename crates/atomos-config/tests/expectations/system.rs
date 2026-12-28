@@ -44,7 +44,6 @@ fn a_minimal_file_still_makes_claims() {
         "identity:image_id",
         "identity:named",
         "identity:hostnamectl",
-        "identity:issue",
         "identity:os_release",
     ] {
         assert!(ids.contains(expected), "missing {expected} from {ids:?}");
@@ -372,8 +371,8 @@ fn a_description_is_claimed_when_present_and_not_when_absent() {
 }
 
 /// Requirement: M24.56, the running system names itself atomos with the
-/// release that built it -- in os-release, hostnamectl and a console's
-/// login -- and each claim can be shown to fail. Technique: the claims of
+/// release that built it -- in os-release and hostnamectl -- and each claim
+/// can be shown to fail. Technique: the claims of
 /// an empty file. Oracle: the release every program says
 /// (`atomos_config::os_release`), and a breaker that changes what each reads.
 #[test]
@@ -406,27 +405,104 @@ fn the_running_system_is_claimed_to_name_itself_atomos_with_its_release() {
         needle("identity:hostnamectl"),
         format!("Operating System: atomos {version}")
     );
-    assert_eq!(needle("identity:issue"), format!("atomos {version}"));
 }
 
-/// Requirement: Q-099, a copy that replaces a file atomos writes is the
-/// copy's, so what atomos would have said of it is not claimed. Technique:
-/// with and without the copy. Oracle: the claim's presence.
+/// The project blocks of a router that provides `lan` and reaches the
+/// internet by `wan`.
+const LAN: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: \
+                   192.168.10.0/24\n  - name: wan\n    internet: exposed\n";
+
+/// The file of a router of [`LAN`] whose SSH, answering on `lan`, lets in
+/// `users`, as the block writes them, and which says `also` after it.
+fn logged_in_to(users: &str, also: &str) -> String {
+    format!(
+        "vault:\n  unlock: passphrase\nusers:\n  - name: nick\n    service: false\n  - name: \
+         ada\n    service: false\nnetworks:\n  - network: lan\n    role: provider\n  - network: \
+         wan\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: [lan]\n  \
+         users:\n{users}{also}"
+    )
+}
+
+/// Requirement: roadmap M18.55, an SSH login is greeted by atomos: the
+/// machine's name, its description and the system, as a person meets it --
+/// on a terminal, from the first network SSH answers on, as the first
+/// account with a key the build made it -- and the claim can be shown to
+/// fail. Technique: equivalence partitioning of who logs in, and the claim
+/// read whole. Oracle: the greeting's text by hand, and a breaker that
+/// binds Debian's text over the file.
 #[test]
-fn a_login_banner_of_one_s_own_takes_the_issue_claim_with_it() {
-    let replaced =
-        claims("files:\n  - from: ./issue\n    to: /etc/issue\n    replaces_atomos: true\n");
-    assert!(
-        !replaced
-            .iter()
-            .any(|expectation| expectation.id == "identity:issue")
+fn an_ssh_login_is_claimed_to_be_greeted_by_the_machine_and_the_system() {
+    let version = atomos_config::os_release::VERSION;
+    let users = "    - user: ada\n      keys: [\"ssh-ed25519 \
+                 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\"]\n    - \
+                 user: nick\n      keys: [generate]\n    - user: root\n      keys: [generate]\n";
+    let expectations = claims_on(LAN, &logged_in_to(users, "description: The cupboard's\n"));
+    let claim = expectations
+        .iter()
+        .find(|expectation| expectation.id == "identity:greeting")
+        .expect("claimed");
+    // Nick's, the first whose key the build made: ada's is her own, and
+    // the test is handed no private half of it.
+    assert_eq!(
+        claim.check,
+        Check::Greets {
+            network: "lan".to_owned(),
+            account: "nick".to_owned(),
+            greeting: format!(
+                "    Machine: gw\nDescription: The cupboard's\n     System: atomos {version}\n"
+            ),
+        }
     );
-    let beside = claims("files:\n  - from: ./notice\n    to: /etc/issue.d/notice.issue\n");
+    assert_eq!(claim.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{claim:?}");
+    };
     assert!(
-        beside
-            .iter()
-            .any(|expectation| expectation.id == "identity:issue")
+        breaks.contains("Debian GNU/Linux")
+            && breaks.contains("mount --bind")
+            && breaks.ends_with(" /etc/motd"),
+        "{breaks}"
     );
+    assert!(mends.starts_with("umount /etc/motd"), "{mends}");
+}
+
+/// Requirement: roadmap M18.55 and Q-099, the greeting is claimed where a
+/// login meets it and atomos wrote it: not where nobody logs in with a key
+/// the test is handed, nor where SSH is off, nor where a copy replaces it;
+/// a copy beside it, in `/etc/motd.d`, leaves it claimed. Technique:
+/// equivalence partitioning. Oracle: the claim's presence.
+#[test]
+fn the_greeting_is_claimed_only_where_a_login_meets_atomos_s_text() {
+    let greeted = |expectations: Vec<atomos_config::expectations::Expectation>| {
+        expectations
+            .iter()
+            .any(|expectation| expectation.id == "identity:greeting")
+    };
+    let generated = "    - user: nick\n      keys: [generate]\n";
+    assert!(greeted(claims_on(LAN, &logged_in_to(generated, ""))));
+    assert!(!greeted(claims_on(
+        LAN,
+        &logged_in_to(
+            "    - user: ada\n      keys: [\"ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\"]\n",
+            ""
+        )
+    )));
+    assert!(!greeted(claims("")));
+    assert!(!greeted(claims_on(
+        LAN,
+        &logged_in_to(
+            generated,
+            "files:\n  - from: ./motd\n    to: /etc/motd\n    replaces_atomos: true\n"
+        )
+    )));
+    assert!(greeted(claims_on(
+        LAN,
+        &logged_in_to(
+            generated,
+            "files:\n  - from: ./notice\n    to: /etc/motd.d/notice\n"
+        )
+    )));
 }
 
 #[test]

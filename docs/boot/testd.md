@@ -168,7 +168,9 @@ unescaped is part of the field it is in.
 | `audited`, `audited-not` | network, the network whose address of this machine is asked, `ssh` or a TLS server's name; the claim is that the daemon's SSH auditor ([below](#an-ssh-server-audited)), or the TLS checker against the server on 443 as it asks a page, trusting the instance's root where the prober has it, finds nothing it counts weak -- or, `audited-not`, finds something. An auditor that could not audit fails either |
 | `resolves`, `resolves-not` | network, the network whose address of this machine is asked, the name, an address or `-`, `dnssec` or `plain`; the claim is that the machine's resolver there, asked by `dig` from that network, answers the name with an address -- that one among them, where one is named, and marked authenticated where `dnssec` -- or, `resolves-not`, answers and gives no address, or not that one. A resolver that does not answer at all fails either |
 | `ssh-audited` | network, the network whose address is audited; the claim is that the daemon's SSH auditor, run from that network against this machine's SSH server, finds nothing ([below](#an-ssh-server-audited)) |
+| `ssh-identified` | network, the network whose address is connected to; the claim is that this machine's SSH server, connected to from that network by the daemon again as `identify-ssh`, identifies itself with neither Debian's name nor a package's revision: the first line it sends every client is the protocol, the software and its version alone, `SSH-2.0-OpenSSH_<version>` ([below](#an-ssh-server-audited)) |
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
+| `greets` | the network, the account, the greeting; the claim is that the account's login over SSH from that network, made as `logs-in`'s is but as a person makes one -- on a terminal (`ssh -tt`), running no command -- shows the greeting whole, its lines ended as a terminal ends them (`\r\n`, read as `\n`). What the login shows is read as it comes until the greeting is there, its output ends or 20 seconds have passed, and only then is it told `exit`, so that nothing its terminal echoes comes before the greeting; it is given ten seconds to end, so that the ask takes at most the 30 seconds of any one probe. It fails saying what the login showed and what it complained of. Which program of the login prints the greeting is not asked |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
 | `joined`, `joined-out` | the network, the device's name; the claim is that the prober, as that device -- its tunnel's interface made on the side the internet is, where the machine is reached, with the key, the machine's key and what goes through as the device's file says, and moved into a namespace of the device's own -- makes its handshake with the machine, which the machine's firewall lets no echo answer but WireGuard records; or, for `joined-out`, reaches the world's listener through the tunnel, the machine its way out |
 | `tls-audited` | network, the name, the network whose address is audited, the port, which server it is, `nts`, and whether the project declares an exception for the name, `excepted` or `strict` -- the prober, a machine of its own, holds none of the project's; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, the key agreed in the hybrid X25519MLKEM768 with a client that offers it as atomos's clients ask a server of the world's, in SecP384r1MLKEM1024 with one that asks for that, and a client of X25519 alone refused unless the project's declared exception for the name lets it in ([decision 0066](../decisions/0066-post-quantum-key-exchange.md) as amended on 2026-12-28), `ntske/1` agreed by ALPN for `nts`, which every offer asks for as an NTS client does -- no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the instance's root where the prober was handed it -- else its chain is not asked |
@@ -2003,7 +2005,19 @@ compiled in, since the prober depends on none of the build's crates; a
 test of the daemon's holds each list to the line the build writes into
 `sshd_config` (atomos-config's `SSH_POLICY`).
 
-Not asked, by design: the software a server names, which `ssh-audit` held to
+How a server identifies itself is asked apart, by `identify-ssh <address>
+<port>` (the claim `ssh-identified`): over the same one connection the
+auditor makes, it prints the server's identification on its standard
+output where it names the software alone, and fails, a line for each,
+where it names Debian in any case or a package's revision as well --
+Debian's `+deb<release>u<update>`, or a word after the software with a part
+after a `-` that begins with a digit, as `Debian-7+deb13u4` and
+`Ubuntu-3ubuntu13` say it; where it could not hear the server, why, after
+`identify-ssh: `. The software and its version stay: they are the
+protocol's (RFC 4253, section 4.2). The prober then waits as after an
+audit.
+
+Not asked by the audit, by design: the software a server names, which `ssh-audit` held to
 its list of known vulnerabilities by version -- what an image ships is its
 build's to answer, and a version says nothing of what was patched into it
 -- and the host key itself, which a server shows only once a key is agreed:

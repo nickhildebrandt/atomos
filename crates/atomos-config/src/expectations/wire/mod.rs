@@ -838,6 +838,7 @@ fn check(check: &Check) -> Vec<String> {
             target,
         ),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
+        Check::SshIdentified { network, on } => two("ssh-identified", network, on),
         Check::Latency {
             network,
             on,
@@ -865,6 +866,16 @@ fn check(check: &Check) -> Vec<String> {
         ],
         Check::Kept { domain } => vec!["kept".to_owned(), domain.clone()],
         Check::LogsIn { network, account } => two("logs-in", network, account),
+        Check::Greets {
+            network,
+            account,
+            greeting,
+        } => vec![
+            "greets".to_owned(),
+            network.clone(),
+            account.clone(),
+            greeting.clone(),
+        ],
         Check::AnswersFor {
             network,
             address,
