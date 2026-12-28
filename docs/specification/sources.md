@@ -1514,6 +1514,7 @@ entered by the block that adds it.
 | M5.216 | - | in force | owed: SECRETS, CLUSTER |
 | M5.217 | - | in force | owed: SECRETS, CLUSTER |
 | M5.218 | amended 2026-12-26 | in force | owed: TEST, CLUSTER |
+| M5.254 | - | in force | REQ-PATTERN-1, REQ-PATTERN-2, REQ-PATTERN-3, REQ-PATTERN-4, REQ-PATTERN-5, REQ-PATTERN-6, REQ-PATTERN-7, REQ-PATTERN-8, REQ-PATTERN-9 |
 | M6.1 | amended 2026-12-12 | superseded by M6.5 | owed: IDENTITY, BUILD |
 | M6.2 | amended 2026-12-12 | superseded by M6.9 | owed: IDENTITY, CLUSTER |
 | M6.3 | amended 2026-12-12 | superseded by M6.14 | owed: IDENTITY |
