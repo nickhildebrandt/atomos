@@ -5671,6 +5671,25 @@ again to write it (`atomos_syscall_process::file::openat2`,
     same), the login fixture's machines (`login::a_machine_to_log_in_to`,
     which waits for the summary itself), and the helpers that act on a
     session, which take its machine, port and key.
+    A machine test logs in through `login`'s helpers, each login a session
+    on the one SSH connection kept for its machine, account and key
+    (`connection::kept_session`, OpenSSH's connection master, reached by
+    `ssh -O proxy`, which never connects on its own): the product's
+    firewall admits five new SSH connections from one address at once and
+    one every two seconds after, every login of a test comes from QEMU's
+    10.0.2.2, and a test's series of logins, each a connection of its own,
+    had SYNs dropped and waited six seconds for slirp to send them again
+    (three reds of the look of 8d0b2706f7, 2026-12-28). A login whose
+    subject is the login itself or its own session -- a key refused, a
+    penalty, the greeting, its scope and what it may hold -- asks for a
+    connection of its own by name and says why (`login::logged_in_anew`,
+    `connection::Anew`); every connection a test makes to a machine takes
+    its turn in the firewall's limit first, as this side reckons it
+    (`connection::admitted_by_its_firewall`), never sent to be dropped;
+    after a machine is started or resumed, its kept connections are made
+    anew (`connection::anew`), and before its claims are asked again they
+    are ended and the account's service manager they kept is waited out
+    (`connection::ended_before_its_claims`).
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
     `tests/golden/<id>/`** (C-HELPERS-4), blessed only by `ATOMOS_BLESS=1` -- but for a
     golden the manual shows, which is its listing's file under
@@ -15055,7 +15074,7 @@ entries and no others -- the sixteenth's none since its start of the
 greeter ended (block greeterunit), and the nineteenth's two files come
 with the blocks that write them -- and more that are test
 environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
-acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
+acceptance tests, `atomos-testkit/src/run/mod.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its
 process group at its deadline, `atomos-desktop-testkit/src/display.rs` starts, each
 under `setpriv --pdeathsig KILL` and by that one program, the headless
