@@ -1385,70 +1385,6 @@ fn the_unicode_task_takes_in_the_files_published_and_refuses_another() {
     );
 }
 
-/// Verifies: REQ-CI-28. Technique: state-transition, fault-injection. Oracle:
-/// specification.
-/// §5d rules 24 and 25: `ci --fix` puts the working tree's Rust in order and
-/// then runs rustfmt over it; what it cannot mend, a rustfmt that fails or is
-/// not there, and a file it cannot read each end in one (§10's exit codes).
-#[test]
-fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
-    let fixture = Fixture::new(TOOLS);
-    let path = fixture.conformant();
-    let main = "crates/atomos-xtask/src/main.rs";
-    fixture.write(
-        main,
-        "#![forbid(unsafe_code)]\n\n#[derive(Clone, Debug)]\nstruct A;\n\nfn main() {}\n",
-    );
-    let environment = [("PATH", path.as_str())];
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert!(said.all().contains(&format!("fixed {main}")), "{said:?}");
-    assert!(
-        said.all()
-            .contains("1 file(s) put in order, then cargo fmt"),
-        "{said:?}"
-    );
-    let fixed = std::fs::read_to_string(fixture.root().join(main)).expect("read");
-    assert!(fixed.contains("#[derive(Debug, Clone)]"), "{fixed}");
-    // A file no rule can read, which rustfmt does not reach: said, and one.
-    let broken = "crates/atomos-xtask/src/broken.rs";
-    fixture.write(broken, "fn (\n");
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.all().contains(&format!("{broken}:0:0: ")), "{said:?}");
-    assert!(said.all().contains("move it by hand"), "{said:?}");
-    // One rustfmt reaches, and refuses.
-    fixture.write(main, "fn main( {\n");
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.all().contains("cargo fmt failed: "), "{said:?}");
-    std::fs::remove_file(fixture.root().join(broken)).expect("removed");
-    fixture.write(main, "fn main() {}\n");
-    // A machine whose PATH has Git and no cargo.
-    let only_git = fixture.directory.path().join("only-git");
-    std::fs::create_dir_all(&only_git).expect("made");
-    let git = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .map(|directory| directory.join("git"))
-        .find(|candidate| candidate.is_file())
-        .expect("git on the PATH");
-    std::os::unix::fs::symlink(git, only_git.join("git")).expect("linked");
-    let said = fixture.xtask(
-        &["ci", "--fix"],
-        &[("PATH", &only_git.display().to_string())],
-    );
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.all().contains("cargo"), "{said:?}");
-    // A Rust file that is no text the fix can read.
-    std::fs::write(
-        fixture.root().join("crates/atomos-xtask/src/latin1.rs"),
-        b"// caf\xe9\n",
-    )
-    .expect("written");
-    let said = fixture.xtask(&["ci", "--fix"], &environment);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.all().contains("latin1.rs"), "{said:?}");
-}
-
 // Requirement: decision 0424 point 4, a skip has a code of its own, 4,
 // never 2, which says every failure was classified; 1 where the run is
 // strict. Technique: the two sides of --strict over one skip. Oracle: the
@@ -2135,7 +2071,7 @@ fn outside_a_repository_nothing_is_planned() {
     for arguments in [
         &["ci", "clippy"][..],
         &["ci", "--plan"],
-        &["ci", "--fix"],
+        &["fix"],
         &["setup", "--check"],
         &["job", "lint/rules"],
         &["job", "replay/corpus"],

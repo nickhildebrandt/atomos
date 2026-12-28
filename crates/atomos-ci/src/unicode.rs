@@ -189,7 +189,7 @@ pub fn taken(root: &Path, fetched: &Path) -> Result<Vec<String>, Error> {
         write(&record_path, recorded.as_bytes())?;
         written.push(format!("{DIRECTORY}{SOURCES}"));
     }
-    written.extend(crate::task::tabled(root)?);
+    written.extend(crate::fix::tabled(root)?);
     Ok(written)
 }
 
