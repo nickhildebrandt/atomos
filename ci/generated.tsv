@@ -14,11 +14,17 @@
 # the source and its release (`source:`), and the file names the release
 # beside its table (CONTRIBUTING.md §5d rule 7). A test's fixtures and
 # expected outputs are its own (CONTRIBUTING.md §5d rule 32), rows here
-# only where their writer marks them.
+# only where their writer marks them. A file no person reads as a
+# statement, written from the tree's own files alone and sound when stale,
+# is derived where a tree is put together (`derived:`, saying why): by
+# `cargo xtask derive`, a fold's last step (and the landing queue's, on
+# each candidate, once 01-landqueue is built); its merge
+# keeps ours's copy (`merge=atomos-derived` in .gitattributes, the same
+# set), and every tier fails a stale copy until the landing queue derives.
 #
 # A row is a fact a rule needs: a list of data, each row with why.
 # kind: data
-# columns:	path	generator	inputs	[source:]	[part:]	[unmarked:]	[held:]	why
+# columns:	path	generator	inputs	[source:]	[part:]	[unmarked:]	[held:]	[derived:]	why
 
 # From the tree, by `cargo xtask generate`; stage 2 holds each to its generator (`--check`).
 crates/atomos-wayland-protocols/src/generated/	cargo xtask generate wayland	crates/atomos-wayland-protocols/protocols/	the Wayland protocols' code, never at build time by a macro (M22.74)
@@ -33,6 +39,10 @@ crates/atomos-s3/src/operation/bindings.rs	cargo xtask generate s3	crates/atomos
 crates/atomos-s3/src/operation/catalogue.rs	cargo xtask generate s3	crates/atomos-s3/model/	the S3 operations atomos serves and every operation's rule, served or refused by its name, from AWS's pinned Smithy model (M23.1, decision 0348)
 crates/atomos-s3/src/operation/codes.rs	cargo xtask generate s3	crates/atomos-s3/model/	S3's error codes with their HTTP statuses, from AWS's documented table as s3s keeps it, pinned (M23.1, decision 0348)
 crates/atomos-s3/src/operation/enumerations.rs	cargo xtask generate s3	crates/atomos-s3/model/	the enumerations of the model the operations served reach, each value's word, from AWS's pinned Smithy model (M23.1, decision 0348)
+
+# Derived where a tree is put together, by `cargo xtask derive`; every tier fails a stale copy until the landing queue derives.
+crates/atomos-epoch/data/resolved-features.tsv	cargo xtask features regenerate	Cargo.toml, Cargo.lock and every member's manifest, as cargo tree resolves them offline	derived: read by the build scripts alone, never by a person; a stale copy makes the cache epochs take in every manifest, never a wrong epoch	what cargo resolves, the features each build root turns on, for the cache epochs, which no build script may ask cargo for (decision 0159)
+crates/atomos-epoch/data/release-set.tsv	cargo xtask features regenerate	every member's manifest, crates/atomos-programs/programs.tsv	derived: read by the release's build and its steps alone, never by a person -- a reviewer reads the table of programs and the manifests it is made from -- and written with the resolved features beside it, by the same command; a stale copy is not sound, the release would build another set of programs (ci/release-flags.sh, REQ-CI-784): the deps stage's job derived holds it, failing it in every tier, until the landing derives each candidate before its run	the release set, every program the release builds in its one cargo invocation, whose resolution is the root release of the resolved features beside it (decision 0159)
 
 # Written by a test through `cargo xtask bless`; the test holds the file whenever it is not blessing.
 crates/atomos-calculator-answers/data/system-calls	cargo xtask bless atomos-calculator-answers confined	crates/atomos-calculator-answers/src/	the system calls the confined answers helper makes, from its trace (decision 0139)
@@ -118,7 +128,6 @@ docs/schema/reference/atomos.project.yaml	cargo xtask bless atomos-cli admin the
 # From outside the tree: an upstream's data, a package, the network. Each names what holds it, or is a debt.
 Cargo.lock	cargo update	Cargo.toml and every member's manifest, crates.io	held: cargo --locked, in every stage	the workspace's dependencies, resolved
 fuzz/Cargo.lock	cargo update --manifest-path fuzz/Cargo.toml	fuzz/Cargo.toml, Cargo.lock	held: check_fuzz_lock, the deps stage	the fuzz targets' dependencies, resolved
-crates/atomos-epoch/data/release-set.tsv	cargo xtask features regenerate	every member's manifest, crates/atomos-programs/programs.tsv	held: cargo xtask features check, the deps stage	the release set, every program the release builds in its one cargo invocation, whose resolution is the root release of the resolved features beside it (decision 0159)
 crates/atomos-wayland-protocols/protocols/pins.yaml	cargo xtask wayland update	freedesktop.org's signed releases	held: cargo xtask generate --check, which holds each XML to its SHA-256	the releases the protocols' XML comes from, each file's SHA-256 (M22.74)
 crates/atomos-pdf-lab/data/corpus.tsv	cargo xtask pdf-lab survey	crates/atomos-pdf-lab/data/sources.tsv, the sources it names at their pinned versions	held: atomos-pdf-lab's tests/manifest.rs, which reads it with terms.tsv and sources.tsv, and its store, which keeps a file only at the SHA-256 and size it pins	the PDF engine's corpus, every file by its SHA-256, size, origin and gates (decision 0254 section 8, M22.193)
 crates/atomos-compliance/src/grundschutz/pin.rs	cargo xtask compliance pin	the BSI's Grundschutz++ user catalogue at a commit of its Stand-der-Technik-Bibliothek	held: cargo xtask compliance check, which holds the BSI's document to the pin's SHA-256, the pin to what it writes and the compliance data set's rows to the release; the crate's tests hold the pin to its generator	the release of the catalogue the compliance data set's rows are held to: its commit, digest and versions, no identifier of it (roadmap M14.30)

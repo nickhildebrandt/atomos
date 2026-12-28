@@ -335,3 +335,23 @@ Both are named by the coordinator (2026-12-22, 14:50).
   outside it, and `ci/digests.tsv` and the legacy block deleted.
   Built 2026-12-25 (block digestconstruction, roadmap M4.134), with one
   part left a rule over the source: see the amendment of 2026-12-25 above.
+
+## Amended 2026-12-28: the resolved features are derived where a tree is put together
+
+The resolved features, and the release set the same command writes beside
+them, are derived files (decision 0252, amended 2026-12-28): a merge keeps
+ours's copy, a fold runs `cargo xtask derive` as its last step, and the
+landing queue is to run it on each candidate (01-landqueue, not built
+yet). The deps stage's check of the files is now the job `derived`, which
+holds every derived file, and `cargo xtask features check` is gone with it
+(`derive --check` is the one check); it still fails a commit whose file
+differs, in every tier, with the change and the command that writes it,
+until the landing queue's derive step relaxes it in the same commit (the
+coordinator's ruling of 2026-12-28). What the resolved features are and
+how an epoch reads them are unchanged, and a stale copy of them stays
+sound as above: an epoch takes the hash of the lock and the manifests
+themselves, and a build warning names the command. A stale release set is
+not sound -- the release would build another set of programs
+(ci/release-flags.sh, REQ-CI-784) -- and is held by the job `derived`
+alone, which fails it in every tier until the landing derives each
+candidate before its run.

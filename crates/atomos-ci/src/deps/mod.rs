@@ -32,9 +32,10 @@
 //!   and `tempfile` in no member an image ships ([`development`]);
 //! - **the shipped programs' features** ([`shipped()`]): each program a
 //!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`;
-//! - **the resolved features** ([`features()`]): what Cargo resolves in
-//!   each build root, held byte for byte to the file the cache epochs read
-//!   ([`crate::features`], §13);
+//! - **the derived files** ([`derived()`]): each file derived where a
+//!   tree is put together -- what Cargo resolves in each build root, the
+//!   file the cache epochs read ([`crate::features`], §13) -- held to its
+//!   derivation byte for byte ([`crate::derive`]);
 //! - **the tools**: cargo-deny over both graphs -- licences, bans, sources,
 //!   and the advisories of the local snapshot ([`crate::snapshot`]) --
 //!   cargo-audit over the same snapshot, and cargo-machete.
@@ -106,9 +107,9 @@ pub enum Job {
     Audit,
     /// cargo-machete over the crates and the fuzz targets ([`machete`]).
     Machete,
-    /// What Cargo resolves in each build root, held to the file the cache
-    /// epochs read ([`features()`]).
-    Features,
+    /// The files derived where a tree is put together, each held to its
+    /// derivation ([`derived`]).
+    Derived,
 }
 
 impl Job {
@@ -124,9 +125,9 @@ impl Job {
             Self::Deny { fuzz: true } => "cargo deny over the fuzz targets' graph",
             Self::Audit => "cargo audit against the advisory snapshot",
             Self::Machete => "cargo machete over the crates and the fuzz targets",
-            Self::Features => {
-                "what Cargo resolves in each build root, held to the file the cache epochs \
-                 read"
+            Self::Derived => {
+                "the files derived where a tree is put together held to their derivation, \
+                 byte for byte"
             }
         }
     }
@@ -149,7 +150,7 @@ pub fn run(
         Job::Deny { fuzz } => deny(root, cargo, log, fuzz, advisories.is_ok()),
         Job::Audit => audit(root, cargo, log, advisories),
         Job::Machete => machete(root, cargo, log),
-        Job::Features => features(root, cargo, log),
+        Job::Derived => derived(root, cargo, log),
     }
 }
 
@@ -918,22 +919,29 @@ pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
     )
 }
 
-/// The resolved features' job, over the repository at `root`: what Cargo
-/// resolves in each build root of the index's files written out, `cargo`
-/// asked, held byte for byte to the file the cache epochs read there
-/// ([`crate::features`]; decision 0159's amendment of 2026-12-22, §13).
+/// The derived files' job, over the repository at `root`: each file
+/// `ci/generated.tsv` marks `derived:`, derived from the index's files
+/// written out, `cargo` asked, and held to it byte for byte -- a stale copy
+/// a finding, with the command that writes it -- and the table held to
+/// `.gitattributes` ([`crate::derive`]; decision 0252, amended
+/// 2026-12-28).
 #[must_use]
-pub fn features(root: &Path, cargo: &Program, log: File) -> Outcome {
+pub fn derived(root: &Path, cargo: &Program, log: File) -> Outcome {
     let Exported { files, cargo } = match exported(root, cargo) {
         Ok(files) => files,
         Err(error) => return unexported(log, &error),
     };
     let mut said = Said::default();
-    match crate::features::check(files.path(), &cargo) {
-        Ok(held) => said.note(held),
-        Err(error) => said.fail(atomos_error::said(&error)),
+    if let Err(error) = crate::derive::judge(
+        root,
+        files.path(),
+        &cargo,
+        &mut said.failed,
+        &mut said.noted,
+    ) {
+        said.fail(atomos_error::said(&error));
     }
-    said.outcome(log, "the resolved features")
+    said.outcome(log, "the derived files")
 }
 
 #[cfg(test)]

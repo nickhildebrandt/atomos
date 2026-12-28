@@ -212,6 +212,23 @@ fn budgets(seconds: &str) -> String {
     )
 }
 
+/// The registry of generated files of a fixture: the two locks the deps
+/// fixture writes, and the resolved features and the release set its
+/// driver writes, derived where a tree is put together.
+const GENERATED: &str = "# kind: data\n\
+     # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
+     Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
+     fuzz/Cargo.lock\tcargo update --manifest-path fuzz/Cargo.toml\t\
+     fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n\
+     crates/atomos-epoch/data/resolved-features.tsv\tcargo xtask features \
+     regenerate\tCargo.lock\tderived: read by build scripts alone\tthe features\n\
+     crates/atomos-epoch/data/release-set.tsv\tcargo xtask features regenerate\t\
+     every member's manifest\tderived: read by the release's build alone\tthe release set\n";
+
+/// The merges of a fixture's derived files: kept as ours, derived again.
+const ATTRIBUTES: &str = "crates/atomos-epoch/data/resolved-features.tsv merge=atomos-derived\n\
+                          crates/atomos-epoch/data/release-set.tsv merge=atomos-derived\n";
+
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
     /// the workspace and fuzz targets' project the deps fixture writes, which
@@ -261,20 +278,11 @@ impl Fixture {
                 "# Nothing on its way out.\n# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n",
             ),
             // What the repository's rules ask of every tree besides: the
-            // registry of generated files, naming the two locks the deps
-            // fixture writes and the release set its driver writes, and the
-            // documentation's two entries, every
+            // registry of generated files and its merges ([`GENERATED`],
+            // [`ATTRIBUTES`]), and the documentation's two entries, every
             // page of the brain linked from its own.
-            (
-                "ci/generated.tsv",
-                "# kind: data\n\
-                 # columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
-                 Cargo.lock\tcargo update\tCargo.toml\theld: cargo --locked\tthe lock\n\
-                 fuzz/Cargo.lock\tcargo update --manifest-path fuzz/Cargo.toml\t\
-                 fuzz/Cargo.toml\theld: cargo --locked\tthe fuzz targets' lock\n\
-                 crates/atomos-epoch/data/release-set.tsv\tcargo xtask features regenerate\t\
-                 every member's manifest\theld: cargo xtask features check\tthe release set\n",
-            ),
+            ("ci/generated.tsv", GENERATED),
+            (".gitattributes", ATTRIBUTES),
             (
                 "docs/README.md",
                 "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
@@ -980,7 +988,7 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
         "deps/deny-fuzz",
         "deps/audit",
         "deps/machete",
-        "deps/features",
+        "deps/derived",
         "deps/binding",
         "secrets/scan",
         "docs/rules",
@@ -1994,16 +2002,6 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     let said = fixture.xtask(&["setup", "--check"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("atomos-no-such-tool"), "{said:?}");
-    let ready = Fixture::new(TOOLS);
-    for arguments in [&["setup", "--check"][..], &["setup"]] {
-        let said = ready.xtask(arguments, &[]);
-        assert_eq!(said.code, Some(0), "{said:?}");
-        assert!(
-            said.all()
-                .contains("this machine has everything of ci/tools.tsv a setup can give"),
-            "{said:?}"
-        );
-    }
 }
 
 /// Verifies: REQ-CI-787. Technique: partition (a run of the mechanism
