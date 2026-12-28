@@ -9,7 +9,7 @@
 use super::{
     Enforcer, Fields, NO_PROGRAM, Record, Refusal, Seen, Stamp, Unreadable, refused_object,
 };
-use crate::clock::decimal;
+use crate::answer::decimal;
 
 /// How the kernel begins an `AUDIT_AVC` of `SELinux`'s, before its verdict
 /// (`security/selinux/avc.c`, `avc_audit_pre_callback`).

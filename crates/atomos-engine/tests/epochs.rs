@@ -220,6 +220,11 @@ fn every_module_syn_finds_an_entry_reaching_is_in_its_epoch() {
         let text = std::fs::read_to_string(&file).expect("read");
         let parsed = syn::parse_file(&text)
             .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
+        // A file that is a test's whole, `#![cfg(test)]`, is left out as
+        // the `#[cfg(test)] mod` that names it is.
+        if for_tests(&parsed.attrs) {
+            continue;
+        }
         let relative = file.strip_prefix(&source).expect("under the source");
         // A file of `src/` is placed by its path alone: no file beside it
         // is asked.

@@ -20,6 +20,7 @@ use std::time::Duration;
 use anyhow::Error;
 use atomos_config::expectations::NAMES_RELOADED;
 use atomos_test_world::answer::{Answer, Speaker, Verdict};
+use atomos_test_world::said::Act;
 
 use super::qemu::Asked;
 
@@ -64,11 +65,11 @@ pub(crate) fn asked(image: &mut dyn Asked, name: Option<&str>) -> Result<Option<
         return Ok(None);
     };
     let line = image.told(&format!("reloaded {name}"), RELOADING, &|line: &str| {
-        super::report::done(line, "reloaded", name).is_some()
+        super::report::done(line, Act::Reloaded, name).is_some()
     })?;
     // The line `told` answers is one the daemon said of the name, done or
     // with why not: none else is its answer.
-    Ok(match super::report::done(&line, "reloaded", name) {
+    Ok(match super::report::done(&line, Act::Reloaded, name) {
         Some(Err(why)) => Some(format!(
             "the name is not answered as before once the machine reloaded its resolver: {why}"
         )),
