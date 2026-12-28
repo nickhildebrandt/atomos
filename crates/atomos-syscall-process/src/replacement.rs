@@ -2,8 +2,9 @@
 
 //! atomos's own.
 //!
-//! A file's content replaced whole, and a name moved: the one way atomos
-//! gives a name new content or another place (CONTRIBUTING §5d rule 52).
+//! A file's content replaced whole, a name moved, and two names exchanged
+//! ([`exchanged`]): the one way atomos gives a name new content or another
+//! place (CONTRIBUTING §5d rule 52).
 //! It is here, beneath atomos-syscall, so that every program of atomos --
 //! the CI's driver among them, which builds while atomos-syscall does not
 //! (decision 0200, its amendment of 2026-12-24) -- replaces and moves the
@@ -695,19 +696,30 @@ pub fn moved(from: Name<'_>, to: Name<'_>, existing: Existing) -> Result<(), io:
 }
 
 /// The names of `one` and `other` swapped in one step, `RENAME_EXCHANGE`:
-/// what was at `one` is at `other` and the other way round, a file and a
-/// directory alike, and at no moment is either name without one of the
-/// two -- how one thing takes another's place where something else may
-/// write that place meanwhile, which a removal and a new name after it
-/// would leave empty between them. Not synced, as [`moved`].
+/// what was at `one` is at `other` and the other way round -- a file, a
+/// link or a directory, whatever each is -- and at no moment is either
+/// name without one of the two: how one thing takes another's place where
+/// something else may write that place meanwhile, which a removal and a
+/// new name after it would leave empty between them. Both names must hold
+/// something; neither is replaced. Not synced, as [`moved`]. A file
+/// system that cannot exchange is answered by no other way: none gives
+/// both names at once.
 ///
 /// # Errors
 ///
-/// What the kernel answered: [`io::ErrorKind::NotFound`] where either
-/// name holds nothing; `EINVAL` on a file system that cannot exchange.
+/// What the kernel answered, both names left as they were:
+/// [`io::ErrorKind::NotFound`] where either holds nothing,
+/// [`io::ErrorKind::CrossesDevices`] where the two are on different file
+/// systems, which no rename joins, [`io::ErrorKind::InvalidInput`] where
+/// the file system cannot exchange.
 pub fn exchanged(one: Name<'_>, other: Name<'_>) -> Result<(), io::Error> {
+    exchanged_with(KERNEL, one, other)
+}
+
+/// [`exchanged`], the kernel asked as `kernel` does.
+fn exchanged_with(kernel: Kernel, one: Name<'_>, other: Name<'_>) -> Result<(), io::Error> {
     let (first, second) = (c(one.path)?, c(other.path)?);
-    (KERNEL.renamed)(one.at, &first, other.at, &second, libc::RENAME_EXCHANGE)
+    (kernel.renamed)(one.at, &first, other.at, &second, libc::RENAME_EXCHANGE)
         .map_err(io::Error::from)
 }
 
@@ -1245,8 +1257,9 @@ mod tests {
     use super::{
         Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, MOVING_PREFIX,
         MSDOS_SUPER_MAGIC, Name, Observer, Owner, Permissions, Replacement, STAGING_PREFIX,
-        Staging, Step, Uncommitted, Unflushed, Unowned, directory_of, exchanged, moved,
-        moved_across, moved_across_with, moved_with, replace, staged_in, without_unnamed_files,
+        Staging, Step, Uncommitted, Unflushed, Unowned, directory_of, exchanged, exchanged_with,
+        moved, moved_across, moved_across_with, moved_with, replace, staged_in,
+        without_unnamed_files,
     };
     use crate::Errno;
     use crate::file::renameat2;
@@ -1272,6 +1285,16 @@ mod tests {
             }
         },
         ..WITHOUT_UNNAMED_FILES
+    };
+
+    /// A file system whose rename knows no `RENAME_EXCHANGE`, as NFS, 9p
+    /// and FUSE answer; an exchange asks it of nothing else.
+    const WITHOUT_EXCHANGE: Kernel = Kernel {
+        renamed: |_, _, _, _, flags| {
+            assert_eq!(flags, libc::RENAME_EXCHANGE);
+            Err(Errno::INVAL)
+        },
+        ..KERNEL
     };
 
     thread_local! {
@@ -2616,37 +2639,117 @@ mod tests {
         assert_eq!(held(at, "old"), "new");
     }
 
-    /// Verifies: REQ-FILE-6. Technique: state transition -- a file and a
-    /// directory swap names, and swap back; a name holding nothing.
-    /// Oracle: the file system read back by std: each name holds what the
-    /// other held, and the refusal leaves both as they were.
+    /// Verifies: REQ-FILE-6, REQ-FILE-8. Technique: equivalence
+    /// partitioning -- each pair of a file, a link and a directory, in one
+    /// directory and across two, on the disk's file system and on tmpfs.
+    /// Oracle: specification -- rename(2), `RENAME_EXCHANGE`: what each
+    /// name held is at the other's, nothing else in either directory
+    /// changed.
     #[test]
-    fn two_names_swap_what_they_hold() {
+    fn two_names_exchange_what_they_hold() {
+        for place in [scratch(), in_memory()] {
+            let directory = tempfile::tempdir_in(place.path()).expect("a directory");
+            let at = directory.path();
+            let held_before = movables(at);
+            for ((one, held_one), (other, held_other)) in [
+                (&held_before[0], &held_before[1]),
+                (&held_before[1], &held_before[2]),
+                (&held_before[2], &held_before[0]),
+            ] {
+                exchanged(Name::path(&at.join(one)), Name::path(&at.join(other)))
+                    .expect("exchanged");
+                assert_eq!(&held(at, one), held_other);
+                assert_eq!(&held(at, other), held_one);
+                // Again, and each is back.
+                exchanged(Name::path(&at.join(one)), Name::path(&at.join(other)))
+                    .expect("exchanged");
+                assert_eq!(&held(at, one), held_one);
+            }
+            assert_eq!(names(at), ["file", "folder", "link"]);
+            // Across two directories, each named in its open directory.
+            let beside = tempfile::tempdir_in(place.path()).expect("a directory");
+            fs::write(beside.path().join("there"), b"from beside").expect("made");
+            let (here, there) = (
+                File::open(at).expect("opened"),
+                File::open(beside.path()).expect("opened"),
+            );
+            exchanged(
+                Name::in_directory(here.as_fd(), "file"),
+                Name::in_directory(there.as_fd(), "there"),
+            )
+            .expect("exchanged");
+            assert_eq!(held(at, "file"), "from beside");
+            assert_eq!(held(beside.path(), "there"), "a file's");
+        }
+    }
+
+    /// Verifies: REQ-FILE-6, REQ-FILE-8. Technique: equivalence
+    /// partitioning -- the second name free, the first name free, the two
+    /// on different file systems. Oracle: specification -- rename(2),
+    /// `RENAME_EXCHANGE`: `ENOENT` where either name holds nothing, `EXDEV`
+    /// across file systems, and what each held stays at its name.
+    #[test]
+    fn an_exchange_with_a_name_that_holds_nothing_is_refused_and_changes_nothing() {
         let directory = scratch();
         let at = directory.path();
-        fs::write(at.join("session"), b"written").expect("made");
-        fs::create_dir(at.join("folder")).expect("made");
-        fs::write(at.join("folder").join("inside"), b"x").expect("made");
-        exchanged(
-            Name::path(&at.join("folder")),
-            Name::path(&at.join("session")),
-        )
-        .expect("exchanged");
-        assert!(at.join("session").join("inside").is_file());
-        assert_eq!(held(at, "folder"), "written");
-        exchanged(
-            Name::path(&at.join("session")),
-            Name::path(&at.join("folder")),
-        )
-        .expect("exchanged back");
-        assert_eq!(held(at, "session"), "written");
-        let error = exchanged(
-            Name::path(&at.join("absent")),
-            Name::path(&at.join("session")),
-        )
-        .expect_err("absent");
-        assert_eq!(error.kind(), io::ErrorKind::NotFound);
-        assert_eq!(names(at), ["folder", "session"]);
+        fs::write(at.join("file"), b"kept").expect("made");
+        for (one, other) in [("file", "absent"), ("absent", "file")] {
+            let error = exchanged(Name::path(&at.join(one)), Name::path(&at.join(other)))
+                .expect_err("nothing to exchange with");
+            assert_eq!(error.kind(), io::ErrorKind::NotFound);
+            assert_eq!(names(at), ["file"]);
+            assert_eq!(held(at, "file"), "kept");
+        }
+        // Across two file systems, the disk's and tmpfs, in either order.
+        let memory = in_memory();
+        let there = memory.path().join("there");
+        fs::write(&there, b"in memory").expect("made");
+        for (one, other) in [
+            (at.join("file"), there.clone()),
+            (there.clone(), at.join("file")),
+        ] {
+            let error = exchanged(Name::path(&one), Name::path(&other))
+                .expect_err("no rename joins two file systems");
+            assert_eq!(error.kind(), io::ErrorKind::CrossesDevices);
+            assert_eq!(held(at, "file"), "kept");
+            assert_eq!(held(memory.path(), "there"), "in memory");
+        }
+        // A name no C string holds is refused before the kernel is asked.
+        for (one, other) in [("fi\0le", "file"), ("file", "fi\0le")] {
+            let error = exchanged(Name::path(&at.join(one)), Name::path(&at.join(other)))
+                .expect_err("no name");
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        }
+        assert_eq!(held(at, "file"), "kept");
+    }
+
+    /// Verifies: REQ-FILE-8. Technique: fault injection -- a file system
+    /// whose rename refuses `RENAME_EXCHANGE`, each pair of a file, a link
+    /// and a directory. Oracle: specification -- rename(2): `EINVAL` for a
+    /// flag the file system does not take, said as
+    /// [`io::ErrorKind::InvalidInput`], and no other way tried: both names
+    /// hold what they held.
+    #[test]
+    fn a_file_system_that_cannot_exchange_is_said_and_nothing_changes() {
+        let directory = scratch();
+        let at = directory.path();
+        let held_before = movables(at);
+        for ((one, held_one), (other, held_other)) in [
+            (&held_before[0], &held_before[1]),
+            (&held_before[1], &held_before[2]),
+            (&held_before[2], &held_before[0]),
+        ] {
+            let error = exchanged_with(
+                WITHOUT_EXCHANGE,
+                Name::path(&at.join(one)),
+                Name::path(&at.join(other)),
+            )
+            .expect_err("no exchange there");
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+            assert_eq!(&held(at, one), held_one);
+            assert_eq!(&held(at, other), held_other);
+        }
+        assert_eq!(names(at), ["file", "folder", "link"]);
     }
 
     /// Verifies: REQ-FILE-4, REQ-FILE-5. Technique: fault injection -- on

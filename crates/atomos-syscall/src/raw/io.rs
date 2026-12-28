@@ -116,6 +116,70 @@ pub(crate) fn ioctl_written<T: Written>(file: BorrowedFd<'_>, mut value: T) -> R
     Ok(value)
 }
 
+/// The address of `offset` for a call that reads and writes it back, or
+/// null for one that is to use and move the descriptor's own offset.
+fn offset_pointer(offset: Option<&mut i64>) -> *mut i64 {
+    offset.map_or(std::ptr::null_mut(), std::ptr::from_mut)
+}
+
+/// `splice(2)`: up to `length` bytes moved from `from` to `to`, one of
+/// them a pipe, each at its offset or, where it has none, its own.
+pub(crate) fn splice(
+    from: BorrowedFd<'_>,
+    from_offset: Option<&mut i64>,
+    to: BorrowedFd<'_>,
+    to_offset: Option<&mut i64>,
+    length: usize,
+    flags: u32,
+) -> Result<usize, Errno> {
+    let (from_offset, to_offset) = (offset_pointer(from_offset), offset_pointer(to_offset));
+    // SAFETY: SC-2 for both descriptors; SC-4 for each offset, a valid,
+    // exclusive `loff_t` of ours for the whole call, which the kernel reads
+    // and writes back and keeps no pointer to, or null, which the call
+    // reads as "the descriptor's own offset" and never dereferences; SC-16
+    // for the length and the flags, integers the kernel checks.
+    counted(unsafe {
+        libc::splice(
+            from.as_raw_fd(),
+            from_offset,
+            to.as_raw_fd(),
+            to_offset,
+            length,
+            flags,
+        )
+    })
+}
+
+/// `tee(2)`: up to `length` bytes of the pipe `from` copied into the pipe
+/// `to`, none taken out of `from`.
+pub(crate) fn tee(
+    from: BorrowedFd<'_>,
+    to: BorrowedFd<'_>,
+    length: usize,
+    flags: u32,
+) -> Result<usize, Errno> {
+    // SAFETY: SC-2 for both descriptors; SC-16 for the length and the
+    // flags, integers the kernel checks.
+    counted(unsafe { libc::tee(from.as_raw_fd(), to.as_raw_fd(), length, flags) })
+}
+
+/// `sendfile(2)`: up to `count` bytes of `from`, at `offset` or, where
+/// none is given, at its own offset, written to `to`.
+pub(crate) fn sendfile(
+    to: BorrowedFd<'_>,
+    from: BorrowedFd<'_>,
+    offset: Option<&mut i64>,
+    count: usize,
+) -> Result<usize, Errno> {
+    let offset = offset_pointer(offset);
+    // SAFETY: SC-2 for both descriptors; SC-4 for the offset, a valid,
+    // exclusive `off64_t` of ours for the whole call, which the kernel
+    // reads and writes back and keeps no pointer to, or null, which the
+    // call reads as "the descriptor's own offset" and never dereferences;
+    // SC-16 for the count, an integer.
+    counted(unsafe { libc::sendfile64(to.as_raw_fd(), from.as_raw_fd(), offset, count) })
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;

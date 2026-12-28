@@ -530,6 +530,20 @@ mod tests {
         // takes the kernel's away (decision 0149's amendment of
         // 2026-12-27; the coordinator's grant on filewatch's review).
         "inotify_rm_watch",
+        // the calls atomos's own commands make (roadmap M24.31, the
+        // syscallcommands block; decision 0125's surface, the study
+        // corecommands' list): a file's permission bits and owner changed
+        // through a name or a descriptor, its extended attributes through
+        // a descriptor, and bytes moved between descriptors in the kernel.
+        "fchmodat2",
+        "fchownat",
+        "fgetxattr",
+        "flistxattr",
+        "fsetxattr",
+        "fremovexattr",
+        "splice",
+        "tee",
+        "sendfile",
     ];
 
     #[test]

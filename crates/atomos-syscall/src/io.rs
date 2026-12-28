@@ -5,8 +5,10 @@
 //! taken safely, are atomos's own.
 //!
 //! What is done with any descriptor: reading from it, duplicating it, its
-//! flags, the descriptors a process is handed at its start, and a call
-//! interrupted by a signal made again.
+//! flags, bytes moved to another inside the kernel -- `splice(2)`, `tee(2)`,
+//! `sendfile(2)`, never through a buffer of the process --, the descriptors
+//! a process is handed at its start, and a call interrupted by a signal
+//! made again.
 
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 use std::os::unix::fs::FileTypeExt as _;
@@ -738,6 +740,129 @@ fn handed(number: i32) -> Result<(), Inheritance> {
     }
 }
 
+bitflags! {
+    /// `SPLICE_F_*`: how [`splice`] and [`tee`] move bytes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct SpliceFlags: u32 {
+        /// `SPLICE_F_MOVE`: pages moved rather than copied, where the
+        /// kernel can; a hint.
+        const MOVE = libc::SPLICE_F_MOVE;
+        /// `SPLICE_F_NONBLOCK`: no wait on a pipe that is full or empty:
+        /// [`Errno::AGAIN`] instead. A file's own `O_NONBLOCK` is asked
+        /// apart.
+        const NONBLOCK = libc::SPLICE_F_NONBLOCK;
+        /// `SPLICE_F_MORE`: more follows, so that a socket holds what it
+        /// has for it.
+        const MORE = libc::SPLICE_F_MORE;
+    }
+}
+
+/// An offset as the kernel takes it, `loff_t`: [`Errno::INVAL`] for one
+/// beyond what a file can hold, before the kernel is asked. The kernel
+/// moves an offset it was given forward from where it was, never below
+/// nought, so the one it hands back is the caller's again by
+/// `unsigned_abs`.
+pub(crate) fn kernel_offset(offset: u64) -> Result<i64, Errno> {
+    i64::try_from(offset).map_err(|_| Errno::INVAL)
+}
+
+/// An offset a caller may give, beside the one the kernel takes for it
+/// ([`kernel_offset`]).
+fn given_offset(offset: Option<&mut u64>) -> Result<Option<(&mut u64, i64)>, Errno> {
+    offset
+        .map(|offset| kernel_offset(*offset).map(|taken| (offset, taken)))
+        .transpose()
+}
+
+/// `splice(2)`: up to `length` bytes moved from `from` to `to`, one of
+/// them a pipe, inside the kernel; how many were, nought where `from` is
+/// at its end or a pipe with no writer. A file's offset given is where it
+/// is read or written, moved on by what was moved, and the descriptor's
+/// own is left; where none is given, the descriptor's own is used and
+/// moved. A pipe takes none.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] where neither is a pipe or a
+/// descriptor cannot be spliced, or for an offset beyond what a file can
+/// hold, before the kernel is asked; [`Errno::SPIPE`] for an offset given
+/// to a pipe; [`Errno::AGAIN`] with [`SpliceFlags::NONBLOCK`] where it
+/// would wait.
+pub fn splice(
+    from: impl AsFd,
+    from_offset: Option<&mut u64>,
+    to: impl AsFd,
+    to_offset: Option<&mut u64>,
+    length: usize,
+    flags: SpliceFlags,
+) -> Result<usize, Errno> {
+    let mut from_offset = given_offset(from_offset)?;
+    let mut to_offset = given_offset(to_offset)?;
+    let moved = raw::io::splice(
+        from.as_fd(),
+        from_offset.as_mut().map(|(_, taken)| taken),
+        to.as_fd(),
+        to_offset.as_mut().map(|(_, taken)| taken),
+        length,
+        flags.bits(),
+    )?;
+    // The kernel moves each forward from where it was, never below nought.
+    for (offset, taken) in [from_offset, to_offset].into_iter().flatten() {
+        *offset = taken.unsigned_abs();
+    }
+    Ok(moved)
+}
+
+/// `tee(2)`: up to `length` bytes of the pipe `from` copied into the pipe
+/// `to`, inside the kernel, and left in `from` for its reader; how many
+/// were, nought where `from` holds none and has no writer.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] where either is no pipe, or
+/// both are the same; [`Errno::AGAIN`] with [`SpliceFlags::NONBLOCK`]
+/// where it would wait.
+pub fn tee(
+    from: impl AsFd,
+    to: impl AsFd,
+    length: usize,
+    flags: SpliceFlags,
+) -> Result<usize, Errno> {
+    raw::io::tee(from.as_fd(), to.as_fd(), length, flags.bits())
+}
+
+/// `sendfile(2)`: up to `count` bytes of the file `from` written to `to`
+/// -- any descriptor that takes writes -- inside the kernel; how many
+/// were, nought at the file's end. Read at `offset`, moved on by what was
+/// written, the descriptor's own offset left; where none is given, at the
+/// descriptor's own, which is moved.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] where `from` cannot be read
+/// so, or for an offset beyond what a file can hold, before the kernel is
+/// asked; [`Errno::AGAIN`] where `to` does not wait and is full.
+pub fn sendfile(
+    to: impl AsFd,
+    from: impl AsFd,
+    offset: Option<&mut u64>,
+    count: usize,
+) -> Result<usize, Errno> {
+    let mut offset = given_offset(offset)?;
+    let sent = raw::io::sendfile(
+        to.as_fd(),
+        from.as_fd(),
+        offset.as_mut().map(|(_, taken)| taken),
+        count,
+    )?;
+    if let Some((offset, taken)) = offset {
+        // The kernel moves it forward from where it was, never below
+        // nought.
+        *offset = taken.unsigned_abs();
+    }
+    Ok(sent)
+}
+
 /// `call` made again for as long as a signal interrupts it ([`Errno::INTR`]).
 ///
 /// # Errors
@@ -957,5 +1082,221 @@ mod tests {
             super::retry_on_intr(|| Err::<(), _>(Errno::BADF)),
             Err(Errno::BADF)
         );
+    }
+
+    /// The bytes of a source file, long enough for several moves: each
+    /// byte its own place's, so that one moved out of order is told.
+    fn source_bytes() -> Vec<u8> {
+        (0..200_000_u32)
+            .map(|place| u8::try_from(place % 251).expect("below 251"))
+            .collect()
+    }
+
+    /// A file of `bytes` in `directory`, opened for reading.
+    fn file_of(directory: &tempfile::TempDir, name: &str, bytes: &[u8]) -> std::fs::File {
+        let path = directory.path().join(name);
+        std::fs::write(&path, bytes).expect("written");
+        std::fs::File::open(path).expect("opened")
+    }
+
+    /// A file in `directory` opened for writing, empty.
+    fn written(directory: &tempfile::TempDir, name: &str) -> std::fs::File {
+        std::fs::File::create(directory.path().join(name)).expect("made")
+    }
+
+    /// Verifies: REQ-SYSCALL-112. Technique: scenario (a file through a
+    /// pipe into another, in moves of at most a pipe's room). Oracle:
+    /// invariant -- the copy is its source, byte for byte; each offset
+    /// given ends at the length moved, and the descriptors' own offsets
+    /// stay where they were.
+    #[test]
+    fn a_file_spliced_through_a_pipe_into_another_is_its_source() {
+        use std::io::Seek as _;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let bytes = source_bytes();
+        let mut source = file_of(&directory, "source", &bytes);
+        let mut target = written(&directory, "target");
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        let (mut read_at, mut written_at) = (0_u64, 0_u64);
+        loop {
+            let moved = super::splice(
+                &source,
+                Some(&mut read_at),
+                &writer,
+                None,
+                16_384,
+                super::SpliceFlags::MOVE,
+            )
+            .expect("into the pipe");
+            if moved == 0 {
+                break;
+            }
+            let mut left = moved;
+            while left > 0 {
+                left -= super::splice(
+                    &reader,
+                    None,
+                    &target,
+                    Some(&mut written_at),
+                    left,
+                    super::SpliceFlags::empty(),
+                )
+                .expect("out of the pipe");
+            }
+        }
+        let length = u64::try_from(bytes.len()).expect("a length");
+        assert_eq!((read_at, written_at), (length, length));
+        assert_eq!(
+            std::fs::read(directory.path().join("target")).ok(),
+            Some(bytes)
+        );
+        assert_eq!(source.stream_position().ok(), Some(0));
+        assert_eq!(target.stream_position().ok(), Some(0));
+        // Without an offset, the descriptor's own is read from and moved.
+        assert_eq!(
+            super::splice(
+                &source,
+                None,
+                &writer,
+                None,
+                100,
+                super::SpliceFlags::empty()
+            ),
+            Ok(100)
+        );
+        assert_eq!(source.stream_position().ok(), Some(100));
+    }
+
+    /// Verifies: REQ-SYSCALL-112. Technique: partition (each way a splice
+    /// is refused) and boundary (an offset one past what `loff_t` holds).
+    /// Oracle: specification -- splice(2): `EINVAL` where neither end is a
+    /// pipe, `ESPIPE` for an offset given to a pipe, `EAGAIN` for a pipe
+    /// that would wait under `SPLICE_F_NONBLOCK`; an offset no `loff_t`
+    /// holds is refused before the call and left as it was.
+    #[test]
+    fn a_splice_the_kernel_refuses_is_said_and_an_offset_too_far_is_refused_first() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let source = file_of(&directory, "source", b"bytes");
+        let target = written(&directory, "target");
+        let flags = super::SpliceFlags::empty();
+        assert_eq!(
+            super::splice(&source, None, &target, None, 5, flags),
+            Err(Errno::INVAL)
+        );
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        let mut offset = 0;
+        assert_eq!(
+            super::splice(&source, None, &writer, Some(&mut offset), 5, flags),
+            Err(Errno::SPIPE)
+        );
+        assert_eq!(
+            super::splice(
+                &reader,
+                None,
+                &target,
+                None,
+                5,
+                super::SpliceFlags::NONBLOCK
+            ),
+            Err(Errno::AGAIN)
+        );
+        let mut far = u64::try_from(i64::MAX).expect("positive") + 1;
+        assert_eq!(
+            super::splice(&source, Some(&mut far), &writer, None, 5, flags),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(far, 1 << 63);
+        // A pipe with no writer is at its end.
+        drop(writer);
+        assert_eq!(super::splice(&reader, None, &target, None, 5, flags), Ok(0));
+    }
+
+    /// Verifies: REQ-SYSCALL-112. Technique: scenario (bytes in a pipe
+    /// copied into a second). Oracle: specification -- tee(2): the bytes
+    /// are copied, not taken out: both pipes' readers read them; one pipe
+    /// both ways, or a file, is refused with `EINVAL`.
+    #[test]
+    fn bytes_teed_into_a_second_pipe_are_read_from_both() {
+        use std::io::Read as _;
+
+        let (mut first, mut into_first) = std::io::pipe().expect("a pipe");
+        let (mut second, into_second) = std::io::pipe().expect("a pipe");
+        into_first.write_all(b"both ways").expect("written");
+        let flags = super::SpliceFlags::NONBLOCK;
+        assert_eq!(super::tee(&first, &into_second, 100, flags), Ok(9));
+        drop((into_first, into_second));
+        let (mut read_first, mut read_second) = (Vec::new(), Vec::new());
+        first.read_to_end(&mut read_first).expect("read");
+        second.read_to_end(&mut read_second).expect("read");
+        assert_eq!(
+            (read_first.as_slice(), read_second.as_slice()),
+            (&b"both ways"[..], &b"both ways"[..])
+        );
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        let file = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .open("/dev/null")
+            .expect("opened");
+        assert_eq!(super::tee(&reader, &file, 1, flags), Err(Errno::INVAL));
+        assert_eq!(super::tee(&file, &writer, 1, flags), Err(Errno::INVAL));
+        // One pipe into itself.
+        assert_eq!(super::tee(&reader, &writer, 1, flags), Err(Errno::INVAL));
+        let (empty, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(super::tee(&empty, &writer, 1, flags), Err(Errno::AGAIN));
+    }
+
+    /// Verifies: REQ-SYSCALL-112. Technique: scenario (a file sent into
+    /// another in parts, at an offset; then from the descriptor's own).
+    /// Oracle: invariant -- the copy is its source; the offset given ends
+    /// at the source's length, the descriptor's own stays; nought at the
+    /// end; without an offset the descriptor's own moves.
+    #[test]
+    fn a_file_sent_into_another_is_its_source() {
+        use std::io::Seek as _;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let bytes = source_bytes();
+        let mut source = file_of(&directory, "source", &bytes);
+        let target = written(&directory, "target");
+        let mut offset = 0_u64;
+        loop {
+            let sent = super::sendfile(&target, &source, Some(&mut offset), 50_000).expect("sent");
+            if sent == 0 {
+                break;
+            }
+        }
+        assert_eq!(offset, u64::try_from(bytes.len()).expect("a length"));
+        assert_eq!(
+            std::fs::read(directory.path().join("target")).ok(),
+            Some(bytes)
+        );
+        assert_eq!(source.stream_position().ok(), Some(0));
+        assert_eq!(super::sendfile(&target, &source, None, 7), Ok(7));
+        assert_eq!(source.stream_position().ok(), Some(7));
+        let mut far = u64::try_from(i64::MAX).expect("positive") + 1;
+        assert_eq!(
+            super::sendfile(&target, &source, Some(&mut far), 1),
+            Err(Errno::INVAL)
+        );
+        // A pipe is no file to send from.
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(
+            super::sendfile(&target, &reader, None, 1),
+            Err(Errno::INVAL)
+        );
+    }
+
+    #[test]
+    fn the_splice_flags_are_the_kernel_s() {
+        use linux_raw_sys::general as kernel;
+        for (ours, theirs) in [
+            (super::SpliceFlags::MOVE, kernel::SPLICE_F_MOVE),
+            (super::SpliceFlags::NONBLOCK, kernel::SPLICE_F_NONBLOCK),
+            (super::SpliceFlags::MORE, kernel::SPLICE_F_MORE),
+        ] {
+            assert_eq!(ours.bits(), theirs);
+        }
     }
 }

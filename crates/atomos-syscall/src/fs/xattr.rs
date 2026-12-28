@@ -4,7 +4,9 @@
 //! 0125).
 //!
 //! A file's extended attributes, xattr(7): read whole, listed by name, set
-//! and removed; the `l` forms act on a symbolic link itself.
+//! and removed; the `l` forms act on a symbolic link itself, the `f` forms
+//! on the file a descriptor is open on -- the file a caller checked, which
+//! no name moved in between can change for another.
 //!
 //! A value and a list are read whole: the call is asked how long the
 //! answer is, a buffer that long is read into, and where the answer grew in
@@ -13,6 +15,8 @@
 //! asking the length -- reads every attribute back empty since rustix 1.1.6
 //! stopped taking it as the question, as atomos-engine's sandbox did. Here
 //! no caller sizes a buffer.
+
+use std::os::fd::AsFd;
 
 use atomos_syscall_process::Errno;
 
@@ -77,6 +81,18 @@ pub fn lgetxattr(path: impl Argument, name: impl Argument) -> Result<Vec<u8>, Er
     })
 }
 
+/// `fgetxattr(2)`: an attribute's value of the file `file` is open on,
+/// read whole.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NODATA`] where the file has no such
+/// attribute.
+pub fn fgetxattr(file: impl AsFd, name: impl Argument) -> Result<Vec<u8>, Errno> {
+    let file = file.as_fd();
+    name.with_c_str(|name| whole(|value| raw::fs::fgetxattr(file, name, value)))
+}
+
 /// `listxattr(2)`: the names of a file's attributes, a symbolic link
 /// followed, in the order the file system keeps them.
 ///
@@ -96,6 +112,17 @@ pub fn listxattr(path: impl Argument) -> Result<Vec<Vec<u8>>, Errno> {
 pub fn llistxattr(path: impl Argument) -> Result<Vec<Vec<u8>>, Errno> {
     path.with_c_str(|path| whole(|list| raw::fs::listxattr(path, list, true)))
         .map(|list| names(&list))
+}
+
+/// `flistxattr(2)`: the names of the attributes of the file `file` is
+/// open on, in the order the file system keeps them.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn flistxattr(file: impl AsFd) -> Result<Vec<Vec<u8>>, Errno> {
+    let file = file.as_fd();
+    whole(|list| raw::fs::flistxattr(file, list)).map(|list| names(&list))
 }
 
 /// `setxattr(2)`: an attribute set, made where it is not there, a
@@ -118,6 +145,18 @@ pub fn lsetxattr(path: impl Argument, name: impl Argument, value: &[u8]) -> Resu
     path.with_c_str(|path| name.with_c_str(|name| raw::fs::setxattr(path, name, value, true)))
 }
 
+/// `fsetxattr(2)`: an attribute of the file `file` is open on set, made
+/// where it is not there.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::OPNOTSUPP`] where the file system
+/// keeps no such attributes.
+pub fn fsetxattr(file: impl AsFd, name: impl Argument, value: &[u8]) -> Result<(), Errno> {
+    let file = file.as_fd();
+    name.with_c_str(|name| raw::fs::fsetxattr(file, name, value))
+}
+
 /// `removexattr(2)`: an attribute removed, a symbolic link followed.
 ///
 /// # Errors
@@ -134,6 +173,16 @@ pub fn removexattr(path: impl Argument, name: impl Argument) -> Result<(), Errno
 /// What the kernel answered.
 pub fn lremovexattr(path: impl Argument, name: impl Argument) -> Result<(), Errno> {
     path.with_c_str(|path| name.with_c_str(|name| raw::fs::removexattr(path, name, true)))
+}
+
+/// `fremovexattr(2)`: an attribute of the file `file` is open on removed.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NODATA`] where it is not there.
+pub fn fremovexattr(file: impl AsFd, name: impl Argument) -> Result<(), Errno> {
+    let file = file.as_fd();
+    name.with_c_str(|name| raw::fs::fremovexattr(file, name))
 }
 
 #[cfg(test)]
@@ -207,6 +256,74 @@ mod tests {
         assert_eq!(super::lgetxattr(&path, "user.plain"), Ok(b"p".to_vec()));
         assert_eq!(super::llistxattr(&path).expect("listed").len(), 2);
         super::lremovexattr(&path, "user.plain").expect("removed");
+    }
+
+    /// Verifies: REQ-SYSCALL-111. Technique: partition (each of the four
+    /// calls; a value empty, short and longer than a first guess). Oracle:
+    /// differential -- the path forms, which read and write the same file
+    /// by its name.
+    #[test]
+    fn an_attribute_is_set_read_whole_listed_and_removed_through_a_descriptor() {
+        let directory = directory();
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"x").expect("written");
+        let file = std::fs::File::open(&path).expect("opened");
+        let long = vec![9_u8; 5000];
+        super::fsetxattr(&file, "user.short", b"abc").expect("set");
+        super::fsetxattr(&file, "user.long", &long).expect("set");
+        super::fsetxattr(&file, "user.empty", &[]).expect("set");
+        // What the descriptor set, the name reads; and the other way round.
+        assert_eq!(super::getxattr(&path, "user.short"), Ok(b"abc".to_vec()));
+        super::setxattr(&path, "user.named", b"by name").expect("set");
+        assert_eq!(
+            super::fgetxattr(&file, "user.named"),
+            Ok(b"by name".to_vec())
+        );
+        assert_eq!(super::fgetxattr(&file, "user.long"), Ok(long));
+        assert_eq!(super::fgetxattr(&file, "user.empty"), Ok(Vec::new()));
+        let mut listed = super::flistxattr(&file).expect("listed");
+        listed.sort();
+        let mut by_name = super::listxattr(&path).expect("listed");
+        by_name.sort();
+        assert_eq!(listed, by_name);
+        assert_eq!(
+            listed,
+            [
+                b"user.empty".to_vec(),
+                b"user.long".to_vec(),
+                b"user.named".to_vec(),
+                b"user.short".to_vec()
+            ]
+        );
+        super::fremovexattr(&file, "user.short").expect("removed");
+        assert_eq!(super::getxattr(&path, "user.short"), Err(Errno::NODATA));
+        assert_eq!(super::fgetxattr(&file, "user.short"), Err(Errno::NODATA));
+        assert_eq!(super::fremovexattr(&file, "user.short"), Err(Errno::NODATA));
+        // A name with a NUL in it is refused before the kernel is asked.
+        assert_eq!(
+            super::fsetxattr(&file, "user.a\0b", b"v"),
+            Err(Errno::INVAL)
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-111. Technique: state-transition (the file
+    /// opened, its name given to another file, the attribute set). Oracle:
+    /// specification -- a descriptor is open on its file, not on a name
+    /// (open(2)): what is set through it lands on the file it was opened
+    /// on, though it has no name left, and the file that took the name
+    /// meanwhile keeps none.
+    #[test]
+    fn an_attribute_set_through_a_descriptor_lands_on_its_file_whatever_took_its_name() {
+        let directory = directory();
+        let path = directory.path().join("checked");
+        std::fs::write(&path, b"checked").expect("written");
+        let file = std::fs::File::open(&path).expect("opened");
+        std::fs::remove_file(&path).expect("its name taken away");
+        std::fs::write(&path, b"put in its place").expect("written");
+        super::fsetxattr(&file, "user.mark", b"1").expect("set");
+        assert_eq!(super::fgetxattr(&file, "user.mark"), Ok(b"1".to_vec()));
+        assert_eq!(super::getxattr(&path, "user.mark"), Err(Errno::NODATA));
+        assert_eq!(super::listxattr(&path), Ok(Vec::new()));
     }
 
     #[test]
