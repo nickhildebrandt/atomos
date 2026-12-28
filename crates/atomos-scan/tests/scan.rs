@@ -65,8 +65,21 @@ fn scanned(
     let (assessments, assessing) = keeper
         .assessments(&wanted, &years, taking)
         .expect("the assessments");
-    let report = scanning::reported(&scanned, found, (&assessments, &assessing), &feeds);
-    let taken = feeds.taken.into_iter().chain(assessing).collect();
+    let releases = scanning::holds_a_browser(&scanned)
+        .then(|| keeper.releases(taking).expect("Google's releases"));
+    let report = scanning::reported(
+        &scanned,
+        found,
+        (&assessments, &assessing),
+        &feeds,
+        releases.as_ref(),
+    );
+    let taken = feeds
+        .taken
+        .into_iter()
+        .chain(assessing)
+        .chain(releases.map(|releases| releases.taken))
+        .collect();
     (report, taken)
 }
 
@@ -421,6 +434,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
             vec![Findings::default()],
             (&assessments, &assessing),
             &feeds,
+            None,
         );
         report.images[0].unassessed.clear();
         let taken: Vec<Taken> = feeds.taken.into_iter().chain(assessing).collect();
@@ -492,6 +506,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
         vec![Findings::default()],
         (&std::collections::BTreeMap::new(), &[]),
         &fresh,
+        None,
     );
     let mut report = report;
     report.images[0].unassessed.clear();
