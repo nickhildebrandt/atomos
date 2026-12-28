@@ -1337,19 +1337,30 @@ fn a_directory_whose_disk_cannot_hold_the_seeds_is_refused_before_anything_is_la
         super::room(&here.path().join("nowhere")),
         Err(super::Error::Roomless { .. })
     ));
-    // As a person runs it: a tebibyte a seed fits no test's disk, and
-    // the refusal leaves the directory as it found it, empty.
+    // As a person runs it: a seed of a tebibyte, the most the bench
+    // takes, and its copy, into a directory under /dev/shm, tmpfs, whose
+    // whole size the check below holds below the two -- not the system's
+    // temporary directory, which may lie on a work disk that holds them
+    // (the release host's does) -- and the refusal leaves the directory
+    // as it found it, empty.
+    let seed: u64 = 1024 << 30;
+    let memory = tempfile::tempdir_in("/dev/shm").expect("a directory in memory");
+    let size = atomos_syscall::fs::statvfs(memory.path()).expect("its size");
+    assert!(
+        size.f_blocks * size.f_frsize < seed * 2,
+        "/dev/shm holds less than a seed of a tebibyte and its copy"
+    );
     let version = Planted::new("0", 0).checkout(&here.path().join("version"));
     let mut cramped = asked(
-        &here.path().join("a"),
+        &memory.path().join("a"),
         (&version, &version),
         &["lobby-cold"],
     );
-    cramped.seed_room = 1024 << 30;
+    cramped.seed_room = seed;
     let (status, _) = benched(&cramped);
     assert_eq!(status, 1, "the bench could not run");
     assert_eq!(
-        std::fs::read_dir(here.path().join("a/into"))
+        std::fs::read_dir(memory.path().join("a/into"))
             .expect("made")
             .count(),
         0,
