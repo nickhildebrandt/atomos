@@ -914,10 +914,9 @@ mod tests {
         // Its crates read-only to every program, and nobody else's
         // (measurement 0399).
         assert_eq!(recipe.read_only(), ["/cargo/registry/src/index.crates.io"]);
-        assert!(
-            Recipe::XdpIngress(xdp_ingress("clang-19"))
-                .read_only()
-                .is_empty()
+        assert_eq!(
+            Recipe::XdpIngress(xdp_ingress("clang-19")).read_only(),
+            Vec::<String>::new()
         );
         let variables = recipe.variables();
         assert_eq!(variables["PATH"], format!("{toolchain}/bin:/usr/bin"));

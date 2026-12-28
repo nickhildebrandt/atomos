@@ -2590,6 +2590,7 @@ dependencies = [
  "atomos-etcd",
  "atomos-hardware",
  "atomos-http",
+ "atomos-https",
  "atomos-image-names",
  "atomos-ingress",
  "atomos-ingress-definition",
