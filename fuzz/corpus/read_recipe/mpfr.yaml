@@ -15,14 +15,31 @@
 # (D-20261223-0556-4: only the functions needed); with Clang neither was
 # found anyway.
 #
-# Compiler: GCC, an OPEN departure from D-20261224-0016 for the owner to
-# rule. Built by Clang 19.1.7 with the line's profile, make check fails
-# tsprintf: mpfr_vsprintf(s, "%e", -1.25) gives "0.000000e+00". Bisected
-# on the build VM: the profile with -fstack-clash-protection alone
-# removed passes; -march=x86-64-v3 -O2 plus -fstack-clash-protection
-# alone fails; GCC 14.2 with the whole profile passes (198 tests, see
-# mpfr.evidence.md); GMP's compiler does not matter. Upstream lists
-# x86_64 Clang up to 18.1.8 as checked (mpfr.org/mpfr-4.2.2/,
+# Compiler: GCC, the one of the two that builds this project correctly
+# (D-20261224-0014: each project by whichever is best for it). The library
+# Clang 19.1.7 builds with the line's profile formats a double wrongly:
+# mpfr_vsprintf(s, "%e", -1.25) gives "0.000000e+00", not "-1.250000e+00"
+# (the release's tests/tsprintf, which says so: "Error in mpfr_vsprintf
+# (s, "%e", ...); expected: "-1.250000e+00" got: "0.000000e+00""). The
+# bisection, on atomos-build10 (2026-12-24, Clang 19.1.7, GCC 14.2.0; GMP
+# 6.3.0 built by Clang in a scratch sysroot, the host's kept out; the
+# corelibs block's evidence, whose scripts were not kept), each line MPFR
+# configured with the plan's arguments and --with-gmp=<sysroot>/usr, with
+# the CFLAGS said, built, and its tsprintf run alone:
+#   -march=x86-64-v3 -O2                                     passes
+#   that, plus any one of -g, -fstack-protector-strong,
+#   -fcf-protection=full, -ffunction-sections -fdata-sections,
+#   -D_FORTIFY_SOURCE=3, -ftrivial-auto-var-init=zero,
+#   -fstrict-flex-arrays=3                                    passes
+#   that, plus -fstack-clash-protection                       fails
+#   the whole profile less -fstack-clash-protection            passes
+#   the whole profile less any one other flag (-march too)     fails
+#   the whole profile, by GCC 14.2                             passes
+#   (-D_GLIBCXX_ASSERTIONS, in the profile since 2026-12-23, was not tried
+#   alone; it names C++'s library and MPFR is C.)
+#   Clang's MPFR on GCC's GMP fails; GCC's MPFR on Clang's GMP passes;
+#   gmp_snprintf("%e", -1.25) with either GMP: "-1.250000e+00".
+# Upstream lists x86_64 Clang up to 18.1.8 as checked (mpfr.org/mpfr-4.2.2/,
 # "Platforms"). Not yet reduced to a Clang or an MPFR report.
 #
 # --disable-static (libtool, configure.ac:452 LT_INIT) is held to the
@@ -84,7 +101,7 @@ build:
         checked: whether to build static libraries
         records: "no"
 compiler:
-  gcc: {open: D-20261224-0016}
+  gcc: {decision: D-20261224-0014}
 profile:
   # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
   # for it. Where CFLAGS is unset its configure takes GMP's flags
@@ -96,8 +113,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: [configure.ac:368-421, "configure:5518,5524"]
-check:
-  command: [make, check]
 outputs:
   runtime:
     - file: /usr/lib/libmpfr.so.6.2.2

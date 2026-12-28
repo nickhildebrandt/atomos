@@ -47,15 +47,6 @@
 # helper built wherever the headers declare PR_CAP_AMBIENT
 # (configure.ac:371,383-386; src/Makefile.am:33-35) -- no consumer is
 # named. Listed under development.
-#
-# Check: the library's own suite, `make -C src check` (7 of 7 pass on
-# build21). `make check` fails on one test, cap_audit_path_test, built even
-# with cap-audit disabled (utils/cap-audit/test/Makefile.am:12-20): it
-# intercepts confstr() with -Wl,--wrap=confstr, which the profile's
-# -D_FORTIFY_SOURCE=3 bypasses (glibc's fortified confstr calls
-# __confstr_chk: `nm -u` shows `U __confstr_chk@GLIBC_2.4`;
-# utils/cap-audit/cap_audit_path.c:67). The utilities' tests (utils/test,
-# 5) pass as well. The test's defect is upstream's to fix (open: report it).
 name: libcap-ng
 version: "1.0"
 tag: v1.0
@@ -113,8 +104,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure.ac:49"]
-check:
-  command: [make, -C, src, check]
 outputs:
   runtime:
     - file: /usr/lib/libcap-ng.so.0.0.0

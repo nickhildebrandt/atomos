@@ -27,14 +27,6 @@
 # 215-217, 227-230) -- `install` would add libcap.a (:168,193-194), which
 # no variable leaves out.
 #
-# The check is libcap/'s `test` (libcap/Makefile:144-163): cap_test, and
-# the library run as a program (`libcap.so --summary`). It is made with
-# the build's directory and variables (a check by targets): without them its make would take gcc
-# (Make.Rules:68), build libpsx for `libpsxsotest` (PTHREADS ?= yes,
-# :134; libcap/Makefile:160-162) and, where the host has gperf, rebuild
-# cap_text.o with it (Make.Rules:106, libcap/Makefile:59-62,141-142) --
-# relinking the library the install then takes.
-#
 # Consumers (TSV needed_by, checked 2026-12-24): systemd is NOT one any
 # more -- "systemd no longer links against libcap at all" (systemd NEWS,
 # CHANGES WITH 260, line 3891 of NEWS@v263; meson.build@v263 has no libcap
@@ -115,9 +107,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["Make.Rules:82-83"]
-check:
-  targets: [test]
-  verified_in: ["libcap/Makefile:144-163"]
 outputs:
   runtime:
     - file: /usr/lib/libcap.so.2.78

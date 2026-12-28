@@ -48,14 +48,6 @@
 # (scripts/Makefile.am:33, a /bin/sh script), curl-config (Makefile.am:78,
 # a /bin/sh script), libcurl.m4 (docs/libcurl/Makefile.am:36-37) and
 # libtool's .la: all declared development.
-#
-# Check: the release's suite (`make test`, runtests.pl) with TFLAGS=-n,
-# runtests' own "no valgrind" (tests/runtests.pl:2448-2449): on a build
-# host with valgrind, test 3300 (thread-pool unit test) fails under it 4
-# times in 6 with a "possibly lost" thread-local block (glibc's
-# allocate_dtv) and passes 6 in 6 without. The suite needs an `openssl`
-# command to make its certificates (tests/certs/genserv.pl), which the
-# line's OpenSSL recipe provides.
 name: curl
 version: 8.24.0
 tag: curl-8_24_0
@@ -285,8 +277,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:5393,5399", "m4/curl-compilers.m4:208,720-737"]
-check:
-  command: [make, test, TFLAGS=-n]
 outputs:
   runtime:
     - file: /usr/lib/libcurl.so.4.8.0

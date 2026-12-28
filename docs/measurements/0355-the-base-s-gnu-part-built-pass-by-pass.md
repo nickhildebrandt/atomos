@@ -263,7 +263,12 @@ The same VM less loaded than the first time: GCC's three builds took 81,
 - The leak property (`atomos_engine::contamination`) is held to the
   facts above: what this root has is what it accepts.
 - glibc's two tests the sandbox cannot run as they ask are set apart by
-  its recipe and run in a guest as root at niceness 0; glibc's switches
+  its recipe and run in a guest as root at niceness 0. **Amended
+  2026-12-28** (block suitesout): that clause ended with the suite -- a
+  foreign project's own suite is not run for what atomos only builds
+  (the owner, D-20261225-0414-8), so glibc's recipe runs neither the suite
+  nor the guest, and no plan has a step of a guest; the suite's results
+  above stand as what this measurement found. glibc's switches
   are held by its `config.log`; GCC's runtime libraries are linked by
   `LDFLAGS_FOR_TARGET`; the leak check reads every start file and static
   library member, and takes glibc's own interpreter,
