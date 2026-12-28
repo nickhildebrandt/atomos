@@ -1047,6 +1047,7 @@ dependencies = [
  "atomos-recovery",
  "atomos-replication",
  "atomos-ruleset",
+ "atomos-secret",
  "atomos-security-documents",
  "atomos-settings",
  "atomos-syscall-process",
