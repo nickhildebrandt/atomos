@@ -103,13 +103,59 @@ fn a_quick_series_of_logins_is_traced_through_the_firewall() {
          systemd-run --unit=proof-trace nft monitor trace && sleep 1 && \
          systemctl is-active proof-trace",
     );
+    series(port, &key, "rest");
+    as_root(
+        port,
+        &root,
+        "busy laid",
+        "systemd-run --unit=proof-busy sh -c 'while :; do dd if=/dev/urandom of=/var/tmp/proof-busy bs=1M count=32 oflag=direct status=none; done' && \
+         sleep 2 && systemctl is-active proof-busy",
+    );
+    series(port, &key, "busy");
+    as_root(
+        port,
+        &root,
+        "busy ended",
+        "systemctl stop proof-busy; rm -f /var/tmp/proof-busy",
+    );
+    as_root(
+        port,
+        &root,
+        "after",
+        "sleep 2; nft list table inet proof; nft list sets; nft list set inet atomos atomos_new 2>&1 | head -20; \
+         ss -ltn; journalctl --sync; \
+         journalctl -b -q --no-pager -o short-unix SYSLOG_IDENTIFIER=sshd-session | grep -E 'Connection from|srclimit|penalt|drop|MaxStartups'; \
+         journalctl -b -q --no-pager -o short-unix SYSLOG_IDENTIFIER=sshd | tail -20; \
+         journalctl -b -q --no-pager -o short-unix -u proof-trace | grep -vE '^$' | tail -400",
+    );
+    println!("PROOF pcap SYNs on the card:");
+    let mut first: std::collections::BTreeMap<String, f64> = std::collections::BTreeMap::new();
+    for syn in syns(&at.join("card.pcap")) {
+        println!("PROOF syn {syn}");
+        let words: Vec<&str> = syn.split_whitespace().collect();
+        if let [time, from, "->", to, "flags", "0x02"] = words.as_slice()
+            && to.ends_with(":22")
+            && let Ok(time) = time.parse::<f64>()
+        {
+            match first.get(*from) {
+                Some(began) => println!("PROOF repeat {from} after {:.3} s", time - began),
+                None => {
+                    first.insert((*from).to_owned(), time);
+                }
+            }
+        }
+    }
+}
+
+/// A quick series of `LOGINS` logins of ada's, each timed, `what` naming it.
+fn series(port: u16, key: &Path, what: &str) {
     let mut slow = 0;
     for login in 1..=LOGINS {
         let (began, clock) = (now(), Instant::now());
-        let (ran, said) = logged_in_as("ada", port, &key, "true");
+        let (ran, said) = logged_in_as("ada", port, key, "true");
         let took = clock.elapsed();
         println!(
-            "PROOF login {login} began {began:.3} took {:.3} s ran {ran}{}",
+            "PROOF {what} login {login} began {began:.3} took {:.3} s ran {ran}{}",
             took.as_secs_f64(),
             if ran {
                 String::new()
@@ -124,19 +170,5 @@ fn a_quick_series_of_logins_is_traced_through_the_firewall() {
             break;
         }
     }
-    println!("PROOF {slow} login(s) over 4 s");
-    as_root(
-        port,
-        &root,
-        "after",
-        "sleep 2; nft list table inet proof; nft list sets; nft list set inet atomos atomos_new 2>&1 | head -20; \
-         ss -ltn; journalctl --sync; \
-         journalctl -b -q --no-pager -o short-unix SYSLOG_IDENTIFIER=sshd-session | grep -E 'Connection from|srclimit|penalt|drop|MaxStartups'; \
-         journalctl -b -q --no-pager -o short-unix SYSLOG_IDENTIFIER=sshd | tail -20; \
-         journalctl -b -q --no-pager -o short-unix -u proof-trace | grep -vE '^$' | tail -400",
-    );
-    println!("PROOF pcap SYNs on the card:");
-    for syn in syns(&at.join("card.pcap")) {
-        println!("PROOF syn {syn}");
-    }
+    println!("PROOF {what}: {slow} login(s) over 4 s");
 }
