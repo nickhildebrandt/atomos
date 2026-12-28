@@ -39,7 +39,6 @@ crates/atomos-engine/src/sandbox/mod.rs	100	open: M0.383, until 2027-01-31: the 
 crates/atomos-engine/src/sandbox/mounts.rs	34
 crates/atomos-engine/src/secure_boot.rs	7	open: M0.383, until 2027-01-31: OpenSSL failing to sign, and a PKCS #7 signature past u32
 crates/atomos-engine/src/watchdog.rs	3	open: M0.383, until 2027-01-31: a process reaped or reparented between two reads of /proc, and a child ID outside Pid's range, which a Pid-typed walk makes unrepresentable
-crates/atomos-engine/src/world.rs	6	open: M0.383, until 2027-01-31: OpenSSL failing to issue the test world's certificate, or to read back the one it has just written (develop's Hashed::read)
 crates/atomos-hardware-harness/src/input.rs	6	open: M22.102, the two calls the injector makes of a uinput device the kernel made -- an event sent, the device's name in sysfs read -- which only root with /dev/uinput reaches: the guest's latency suites run them in QEMU; everything the injector decides and sends is covered through its recording emitter, and the laptop ran them (measurement 0184)
 crates/atomos-jinja/src/compiler/ast.rs	2	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
 crates/atomos-jinja/src/compiler/codegen.rs	10	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable

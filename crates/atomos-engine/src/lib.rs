@@ -73,7 +73,6 @@ mod unprivileged;
 pub mod upstream;
 pub mod variables;
 pub mod watchdog;
-pub mod world;
 
 /// Computed by the build script from the source that runs a step, and the
 /// rest of what the engine keeps between builds.
