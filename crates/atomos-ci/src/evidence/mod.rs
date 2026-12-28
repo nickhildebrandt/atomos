@@ -45,7 +45,7 @@ pub struct Opening {
     /// The name Git gives the tree the run gates (`ATOMOS_CI_TREE`): every
     /// file it tracks or would track, as the working directory held it as
     /// the run started ([`crate::repository::tree_name`]); `-` where it
-    /// could not be said ([`crate::judge::UNKNOWN_TREE`]).
+    /// could not be said ([`crate::history::UNSAID`]).
     pub tree: String,
     /// The tier it runs as: the one named, or the commit tier.
     pub tier: String,

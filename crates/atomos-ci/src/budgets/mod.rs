@@ -27,20 +27,28 @@
 //! bounded by what is left of it. A test it cannot run -- its program not
 //! built, the test not listed, filtered away or ignored -- fails it: a
 //! budget the stage did not judge is no budget judged.
+//!
+//! Each run keeps what became of every budget in the machine's history and
+//! reads it back as it ends ([`record`]), so that the daily check finds a
+//! day without a run of the step, or a budget no run has judged yet
+//! (roadmap M0.503).
 
 pub mod quiet;
+pub mod record;
 
 use std::fs::File;
 use std::io::Write as _;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use atomos_conformance::budgets::{self as table, Tested};
 
+use self::record::{Judged, Judgement};
 use crate::flakes::rounds::Unit;
 use crate::flakes::{self, Built, Scope};
 use crate::process::Program;
 use crate::run::Outcome;
+use crate::task::Within;
 
 /// The table of budgets, whose absolute budgets the stage judges, from the
 /// repository's root.
@@ -168,15 +176,16 @@ pub fn judged(row: &Tested, exit: crate::process::Exit, output: &str) -> Option<
     })
 }
 
-/// The job: the stage run in the repository at `root`, what it does written
-/// to `log`.
+/// The job: the stage run in the repository at `root` as a job of the run
+/// `within` says, what it does written to `log`, and what became of each
+/// budget kept in the machine's history and read back ([`record`]).
 #[must_use]
-pub fn run(root: &Path, mut log: File) -> Outcome {
+pub fn run(root: &Path, mut log: File, within: &Within) -> Outcome {
     let mut say = |line: &str| {
         let _ = writeln!(log, "{line}");
     };
     let began = Instant::now();
-    let outcome = ran(
+    let (outcome, budgets) = ran(
         root,
         &Program::cargo(),
         began + STEP,
@@ -189,7 +198,23 @@ pub fn run(root: &Path, mut log: File) -> Outcome {
         began.elapsed().as_secs(),
         STEP.as_secs()
     ));
-    outcome
+    let handed = |name: &str| crate::inputs::handed(std::env::var(name).ok());
+    let (tier, tree) = (handed(crate::inputs::KEPT), handed(crate::inputs::TREE));
+    let kept = record::Run {
+        ended: SystemTime::now(),
+        tier: &tier,
+        tree: &tree,
+        took: began.elapsed(),
+        passed: outcome.succeeded(),
+        budgets: &budgets,
+    };
+    record::concluded(
+        root,
+        &within.history.join(record::FILE),
+        &kept,
+        outcome,
+        &mut say,
+    )
 }
 
 /// What builds the workspace's test programs at a root by a cargo, within
@@ -204,7 +229,9 @@ type Measure<'a> = dyn FnMut(&Path, Duration) -> Result<quiet::Window, quiet::Er
 
 /// [`run`]'s work, each line said to `say`, ended by `until`, the machine's
 /// windows of [`quiet::WINDOW`] measured by `measure` from [`quiet::PROC`]
-/// and the programs built by `build` with `cargo`.
+/// and the programs built by `build` with `cargo`: how the step came out,
+/// and what became of each absolute budget of the table, in its order --
+/// none where the table could not be read.
 fn ran(
     root: &Path,
     cargo: &Program,
@@ -212,7 +239,7 @@ fn ran(
     say: &mut dyn FnMut(&str),
     measure: &mut Measure<'_>,
     build: &mut Build<'_>,
-) -> Outcome {
+) -> (Outcome, Vec<Judgement>) {
     let failed = |say: &mut dyn FnMut(&str), error: &Error| {
         let why = format!("budgets: {}", atomos_error::said(error));
         say(&format!("  FAIL  {why}"));
@@ -223,19 +250,21 @@ fn ran(
         .and_then(|text| read(&text))
     {
         Ok(rows) => rows,
-        Err(error) => return failed(say, &error),
+        Err(error) => return (failed(say, &error), Vec::new()),
     };
+    // Each budget not run until its program ran.
+    let mut budgets: Vec<Judgement> = rows.iter().map(Judgement::unjudged).collect();
     if rows.is_empty() {
         say(&format!(
             "{LIST} names no absolute budget: nothing to judge"
         ));
-        return Outcome::Passed;
+        return (Outcome::Passed, budgets);
     }
     let mut window = || measure(Path::new(quiet::PROC), quiet::WINDOW);
     // The machine quiet before anything of the stage's own runs.
     let first = Instant::now() + QUIET_WITHIN;
     if let Err(error) = quiet::waited(first.min(until), say, &mut window) {
-        return failed(say, &error.into());
+        return (failed(say, &error.into()), budgets);
     }
     let Built {
         units,
@@ -243,14 +272,15 @@ fn ran(
         told,
     } = match build(root, cargo, until, say) {
         Ok(made) => made,
-        Err(error) => return failed(say, &error),
+        Err(error) => return (failed(say, &error), budgets),
     };
     let placed = match crate::admission::placed(root, &linked, &|name| std::env::var_os(name)) {
         Ok(placed) => placed,
-        Err(error) => return failed(say, &error.into()),
+        Err(error) => return (failed(say, &error.into()), budgets),
     };
     let mut failures = Vec::new();
-    for row in &rows {
+    let mut unquiet = None;
+    for (row, budget) in rows.iter().zip(&mut budgets) {
         let Some(unit) = units
             .iter()
             .find(|unit| unit.krate == row.krate && unit.target == row.target)
@@ -272,47 +302,75 @@ fn ran(
             continue;
         }
         if let Err(error) = quiet::waited(until, say, &mut window) {
-            return failed(say, &error.into());
+            unquiet = Some(error);
+            break;
         }
-        let started = Instant::now();
-        let said = alone(unit, &row.test, &placed, &told)
-            .output(until.saturating_duration_since(Instant::now()));
-        let said = match said {
-            Ok(said) => said,
-            Err(error) => {
-                failures.push(atomos_error::said(&error));
-                continue;
-            }
-        };
-        let output = String::from_utf8_lossy(&said.output);
-        say(&format!(
-            "== {} {} {} on a machine reserved for it, {} s",
-            row.krate,
-            row.target,
-            row.test,
-            started.elapsed().as_secs()
-        ));
-        for line in output
-            .lines()
-            .chain(String::from_utf8_lossy(&said.errors).lines())
-        {
-            say(&format!("    {line}"));
-        }
-        if let Some(why) = judged(row, said.exit, &output) {
-            failures.push(why);
-        }
+        let (judgement, failure) = tried(row, alone(unit, &row.test, &placed, &told), until, say);
+        *budget = judgement;
+        failures.extend(failure);
+    }
+    if let Some(error) = unquiet {
+        return (failed(say, &error.into()), budgets);
     }
     if failures.is_empty() {
         say(&format!(
             "every absolute budget of {LIST} judged on a machine reserved for it: {}",
             rows.len()
         ));
-        return Outcome::Passed;
+        return (Outcome::Passed, budgets);
     }
     for why in &failures {
         say(&format!("  FAIL  budgets: {why}"));
     }
-    Outcome::Failed(format!("budgets: {}", failures.join("; ")))
+    (
+        Outcome::Failed(format!("budgets: {}", failures.join("; "))),
+        budgets,
+    )
+}
+
+/// The test of the absolute budget `row` run by `program`, its test
+/// program started by itself and told the machine is reserved for it
+/// ([`alone`]), within what is left until `until`, what it said said to
+/// `say`: what became of the budget, and why it failed the stage where it
+/// did.
+fn tried(
+    row: &Tested,
+    program: Program,
+    until: Instant,
+    say: &mut dyn FnMut(&str),
+) -> (Judgement, Option<String>) {
+    let started = Instant::now();
+    let said = program.output(until.saturating_duration_since(Instant::now()));
+    let said = match said {
+        Ok(said) => said,
+        Err(error) => return (Judgement::unjudged(row), Some(atomos_error::said(&error))),
+    };
+    let output = String::from_utf8_lossy(&said.output);
+    say(&format!(
+        "== {} {} {} on a machine reserved for it, {} s",
+        row.krate,
+        row.target,
+        row.test,
+        started.elapsed().as_secs()
+    ));
+    for line in output
+        .lines()
+        .chain(String::from_utf8_lossy(&said.errors).lines())
+    {
+        say(&format!("    {line}"));
+    }
+    let failure = judged(row, said.exit, &output);
+    let outcome = match (&failure, said.exit.success()) {
+        (None, _) => Judged::Kept,
+        (Some(_), true) => Judged::Unjudged,
+        (Some(_), false) => Judged::Failed,
+    };
+    let judgement = Judgement {
+        tested: row.clone(),
+        judged: outcome,
+        took: started.elapsed(),
+    };
+    (judgement, failure)
 }
 
 /// The test `test` of `unit`'s program, to run alone on a machine
@@ -388,11 +446,14 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::quiet::{self, Window};
+    use super::record::{Judged, Judgement};
     use super::{Error, LIST, RESERVED_MACHINE, Tested, judged, ran, read};
     use crate::flakes::Built;
     use crate::flakes::rounds::Unit;
+    use crate::model::Tier;
     use crate::process::{Exit, Program};
     use crate::run::Outcome;
+    use crate::task::Within;
 
     fn row() -> Tested {
         Tested {
@@ -422,7 +483,7 @@ mod tests {
 
     /// An absolute budget's row, `id`, of the test `test`,
     /// `<crate>/<target>/<test>`.
-    fn absolute(id: &str, test: &str) -> String {
+    pub(super) fn absolute(id: &str, test: &str) -> String {
         budget(
             id,
             &format!("test:{test}"),
@@ -545,26 +606,57 @@ mod tests {
         }
     }
 
+    /// What became of each of `budgets`.
+    fn outcomes(budgets: &[Judgement]) -> Vec<Judged> {
+        budgets.iter().map(|budget| budget.judged).collect()
+    }
+
     /// The table at `root`, its rows `rows`.
-    fn listed(root: &Path, rows: &str) {
+    pub(super) fn listed(root: &Path, rows: &str) {
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(root.join(LIST), table(rows)).expect("written");
     }
 
-    /// Verifies: REQ-CI-6086. Technique: partition (a table that cannot be
-    /// read, one of no absolute budget, a machine that never becomes quiet, one
-    /// whose time cannot be read). Oracle: specification -- the stage
-    /// begins only on a quiet machine and is red, naming what ran, where
-    /// none comes.
+    /// Verifies: REQ-CI-6086, REQ-CI-6141. Technique: partition (a table
+    /// that cannot be read). Oracle: specification -- the job fails naming
+    /// the table, and keeps its run all the same, the step's own row
+    /// failed and no budget's.
     #[test]
-    fn the_stage_begins_only_on_a_quiet_machine_and_is_red_naming_what_ran() {
+    fn a_run_whose_table_cannot_be_read_fails_and_is_kept() {
         let root = tempfile::tempdir().expect("a directory");
-        let far = Instant::now() + Timeout::Answer.duration();
-        let unread = super::run(root.path(), tempfile::tempfile().expect("a log"));
+        let within = Within {
+            tier: Tier::Release,
+            strict: false,
+            run: root.path().join("run"),
+            history: root.path().join("history"),
+            driver: root.path().join("driver"),
+            base: None,
+        };
+        let unread = super::run(root.path(), tempfile::tempfile().expect("a log"), &within);
         assert!(
             matches!(&unread, Outcome::Failed(why) if why.starts_with("budgets: ci/budgets.tsv could not be read")),
             "{unread:?}"
         );
+        let kept = crate::history::read_file(&within.history.join(super::record::FILE))
+            .expect("the record read")
+            .kept;
+        assert_eq!(
+            kept.iter()
+                .map(|row| (row.name.as_str(), row.result.as_str()))
+                .collect::<Vec<_>>(),
+            [("budgets", "failed")]
+        );
+    }
+
+    /// Verifies: REQ-CI-6086. Technique: partition (a table of no absolute
+    /// budget, a machine that never becomes quiet, one whose time cannot be
+    /// read, programs that do not build, a scope that names no test).
+    /// Oracle: specification -- the stage begins only on a quiet machine
+    /// and is red, naming what ran, where none comes.
+    #[test]
+    fn the_stage_begins_only_on_a_quiet_machine_and_is_red_naming_what_ran() {
+        let root = tempfile::tempdir().expect("a directory");
+        let far = Instant::now() + Timeout::Answer.duration();
         listed(
             root.path(),
             &budget(
@@ -582,20 +674,27 @@ mod tests {
                 &mut |_, _| Ok(busy()),
                 &mut unbuilt
             ),
-            Outcome::Passed
+            (Outcome::Passed, Vec::new())
         );
         listed(
             root.path(),
             &absolute("work", "atomos-a/test/speed/the_work"),
         );
         let mut said = Vec::new();
-        let busy_machine = ran(
+        let (busy_machine, budgets) = ran(
             root.path(),
             &Program::cargo(),
             Instant::now(),
             &mut |line| said.push(line.to_owned()),
             &mut |_, _| Ok(busy()),
             &mut unbuilt,
+        );
+        assert_eq!(
+            budgets,
+            [Judgement::unjudged(&Tested {
+                test: "the_work".to_owned(),
+                ..row()
+            })]
         );
         assert!(
             matches!(&busy_machine, Outcome::Failed(why) if why.starts_with("budgets: the machine was not quiet within") && why.ends_with("the busiest: rustc (40) 900 ticks")),
@@ -617,7 +716,8 @@ mod tests {
                     })
                 },
                 &mut unbuilt
-            ),
+            )
+            .0,
             Outcome::Failed("budgets: /proc/stat's first line is not of its form".to_owned())
         );
         assert_eq!(
@@ -628,7 +728,8 @@ mod tests {
                 &mut |_| {},
                 &mut |_, _| Ok(quiet()),
                 &mut unbuilt
-            ),
+            )
+            .0,
             Outcome::Failed(
                 "budgets: the budgets' test programs did not build (exit 7)".to_owned()
             )
@@ -636,7 +737,7 @@ mod tests {
         listed(root.path(), &absolute("work", "atomos-a/test/speed"));
         assert!(matches!(
             ran(root.path(), &Program::cargo(), far, &mut |_| {}, &mut |_, _| Ok(quiet()), &mut unbuilt),
-            Outcome::Failed(why) if why.contains("an absolute budget whose scope")
+            (Outcome::Failed(why), budgets) if why.contains("an absolute budget whose scope") && budgets.is_empty()
         ));
     }
 
@@ -680,7 +781,7 @@ mod tests {
         );
         let mut said = Vec::new();
         let mut windows = 0;
-        let passed = ran(
+        let (passed, budgets) = ran(
             root.path(),
             &Program::cargo(),
             far,
@@ -692,6 +793,7 @@ mod tests {
             &mut |_, _, _, _| Ok(built(&units)),
         );
         assert_eq!(passed, Outcome::Passed, "{said:#?}");
+        assert_eq!(outcomes(&budgets), [Judged::Kept]);
         assert_eq!(windows, 2, "quiet before the stage and before its program");
         assert!(said.iter().any(|line| line.starts_with(&format!(
             "== atomos-ci lib/atomos_ci {stand_in} on a machine reserved for it"
@@ -716,7 +818,7 @@ mod tests {
             .concat(),
         );
         let mut said = Vec::new();
-        let failed = ran(
+        let (failed, budgets) = ran(
             root.path(),
             &Program::cargo(),
             far,
@@ -724,6 +826,10 @@ mod tests {
             &mut |_, _| Ok(quiet()),
             &mut |_, _, _, _| Ok(built(&units)),
         );
+        // The program that failed its test judged it, or failed before its
+        // judgement; the others ran none.
+        let none = Judged::Unjudged;
+        assert_eq!(outcomes(&budgets), [Judged::Failed, none, none, none]);
         let Outcome::Failed(why) = failed else {
             panic!("passed: {said:#?}");
         };
@@ -763,7 +869,7 @@ mod tests {
             &absolute("false", "atomos-ci/test/false/the_work"),
         );
         let mut windows = 0;
-        let busy_later = ran(
+        let (busy_later, budgets) = ran(
             root.path(),
             &Program::cargo(),
             Instant::now() + super::quiet::WINDOW / 2,
@@ -774,11 +880,12 @@ mod tests {
             },
             &mut |_, _, _, _| Ok(built(&units)),
         );
+        assert_eq!(budgets[0].judged, Judged::Unjudged);
         assert!(
             matches!(&busy_later, Outcome::Failed(why) if why.starts_with("budgets: the machine was not quiet")),
             "{busy_later:?}"
         );
-        let ran_out = ran(
+        let (ran_out, budgets) = ran(
             root.path(),
             &Program::cargo(),
             Instant::now(),
@@ -786,6 +893,7 @@ mod tests {
             &mut |_, _| Ok(quiet()),
             &mut |_, _, _, _| Ok(built(&units)),
         );
+        assert_eq!(budgets[0].judged, Judged::Unjudged);
         assert_eq!(
             ran_out,
             Outcome::Failed(
