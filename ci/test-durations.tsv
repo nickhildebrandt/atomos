@@ -849,6 +849,14 @@ crates/atomos-hardware-harness/src/claims/unlock_policy.rs	Duration::from_millis
 crates/atomos-hardware-harness/src/claims/unlock_policy.rs	Duration::from_millis(7)	how long the slowest key's making took, a found record's input the judgement says as slowest-key
 crates/atomos-hardware-harness/src/injection.rs	Duration::from_millis(1)	a pause the recording clock counts, the seam's subject
 crates/atomos-hardware-harness/src/pace.rs	Duration::from_millis(2)	the pause whose passing on the wall clock the test measures
+crates/atomos-hardware/src/pressure.rs	Duration::from_nanos(999)	a stall below the microsecond a threshold needs, the boundary's subject
+crates/atomos-hardware/src/pressure.rs	Duration::from_millis(2001)	a stall longer than its two-second window, the boundary's subject
+crates/atomos-hardware/src/pressure.rs	Duration::from_secs(2)	a stall as long as its window, the boundary's subject
+crates/atomos-hardware/src/pressure.rs	Duration::from_nanos(1_999)	a stall the threshold rounds down to whole microseconds, the boundary's subject
+crates/atomos-hardware/src/pressure.rs	Duration::from_micros(1)	the least stall a threshold holds, the boundary's subject
+crates/atomos-hardware/src/pressure.rs	Duration::from_millis(150)	the stall a trigger writes in microseconds, the line's subject
+crates/atomos-hardware/src/pressure.rs	Duration::from_secs(1)	the stall a trigger of a ten-second window writes, the line's subject
+crates/atomos-hardware/src/pressure.rs	Duration::from_millis(100)	the stall of a trigger armed on a stand-in file, never waited on
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(25)	until: 2027-01-31	row: M0.162	GDBus's default call timeout, which a launcher's Open waits by (decision 0239): the measured start of an app by the bus must answer within it
 crates/atomos-ci/tests/release.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	the lane's patience with a signer that is not there, which the test asks it to give up and say so
 crates/atomos-ci/tests/release.rs	Duration::from_secs(1)	until: 2027-01-31	row: M0.162	a release build's deadline, which the test's build sleeps past to be ended

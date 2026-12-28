@@ -32,9 +32,10 @@
 //! Six sources are here:
 //!
 //! - [`Generic`]: a descriptor waited for until it is ready for its
-//!   [`Interest`] -- something to read, room to write, both, or its hang-up
-//!   alone --, level-triggered, told its [`Readiness`], and paused by
-//!   leaving the epoll set;
+//!   [`Interest`] -- something to read, room to write, both, something
+//!   exceptional (`EPOLLPRI`: a pressure trigger, a file of the kernel's
+//!   that changed), or its hang-up alone --, level-triggered, told its
+//!   [`Readiness`], and paused by leaving the epoll set;
 //! - [`DuplexSource`]: a connected socket waited for until it has
 //!   something to read, and for room to write while its holder's end,
 //!   [`Duplex`], asks -- changed at once, as a write the kernel had no

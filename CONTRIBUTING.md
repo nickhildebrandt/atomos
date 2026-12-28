@@ -2031,7 +2031,7 @@ can test.
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); and what work on the machine waits for -- pressure and its triggers, threads by state and control group, a group's limit events, reclaim, listen queues, block devices' waits -- which the node's collector reads (roadmap M7.93) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
@@ -3658,12 +3658,16 @@ inherited from the workspace, each by the crate it is:
   the leaf every crate may reach, by which a file of the hardware's
   throttling that does not read is said whole (§5d rule 39),
   `atomos-cyclonedx-form`, CycloneDX's form on serde and atomos-json, which
-  a machine's hardware bill is written in (roadmap M4.242), and
-  `atomos-syscall-process`, whose one readers of `/proc/meminfo` and of a
-  control group's bound and what it holds say the memory a machine has
-  free (roadmap M0.146), and is handed the one cryptography library's
-  SHA-256 by the program that reads a machine's parts (decision 0308)
-  rather than reach it. The build derives
+  a machine's hardware bill is written in (roadmap M4.242), and the
+  foundation's leaves its readers need: `atomos-syscall-process`, whose one
+  readers of `/proc/meminfo` and of a control group's bound and what it
+  holds say the memory a machine has free (roadmap M0.146), and whose
+  `control_group` is the one reader of a control group's `cpu.stat`,
+  `memory.stat` and `memory.events` and of every pressure file, the
+  machine's too (roadmap M7.93), `atomos-syscall` for a file system's room,
+  and `atomos-event-loop`, whose source a pressure trigger is waited on as;
+  and is handed the one cryptography library's SHA-256 by the program that
+  reads a machine's parts (decision 0308) rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
   and the updater on the target judge a machine with it (`atomos-cli`,
   `atomos-update`), the installer and the pools tell by it what carries a

@@ -1114,8 +1114,7 @@ mod tests {
         assert_eq!(
             said(),
             Err(format!(
-                "{} says no memory the kernel takes back: it says no `active_file` as one count \
-                 of bytes",
+                "{} says no memory the kernel takes back: it says no `active_file` as one count",
                 slice.join("memory.stat").display()
             ))
         );
