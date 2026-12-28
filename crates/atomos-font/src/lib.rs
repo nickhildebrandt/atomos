@@ -1,30 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The typefaces atomos's documents are set in, and what a text set in one
-//! of them measures (decision 0314 section 5): Liberation Sans, regular
-//! and bold, with Arial's widths, and Liberation Mono, with Courier New's,
-//! taken whole from the Liberation project's own release 2.1.5
-//! (`liberation-fonts-ttf-2.1.5.tar.gz`, SHA-256
+//! The typefaces atomos's documents are set in, what a text set in one of
+//! them measures, and a face cut to the characters a page sets (decision
+//! 0314 section 5): Liberation Sans, regular and bold, with Arial's widths,
+//! and Liberation Mono, with Courier New's, taken whole from the Liberation
+//! project's own release 2.1.5 (`liberation-fonts-ttf-2.1.5.tar.gz`,
+//! SHA-256
 //! `7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0`),
 //! licensed under the SIL Open Font License 1.1 (`data/liberation/LICENSE`).
 //!
 //! One copy of each face, for everything that sets or measures text in it:
-//! a diagram measures each label from the [`Face::program`] the page that
-//! shows it embeds, so the width a layout reserves is the width a browser
+//! a diagram measures each label from the [`Face::program`] whose subset
+//! the page that shows it embeds -- a subset keeps every glyph's id and its
+//! `hmtx` advance -- so the width a layout reserves is the width a browser
 //! draws -- with kerning and ligatures off, which the page's style sheet
 //! says -- by construction, and never by a second table of widths that
-//! could drift from the font.
+//! could drift from the font. The page carries each face cut to the
+//! characters it sets ([`subset`]) and written as WOFF 1.0 ([`woff`]).
 //!
 //! Reading a font is decision 0254's reader's, `skrifa` over `read-fonts`
 //! -- the one reader of TrueType and OpenType that decision names for
-//! every font atomos reads -- and nothing here parses a table itself. [`read`] takes any font
-//! program, the faces' own and whatever a caller is handed, and answers
-//! its [`Metrics`]: the em, the line's extent above and below the
+//! every font atomos reads -- and nothing here parses a table itself.
+//! [`read`] takes any font program, the faces' own and whatever a caller
+//! is handed, and answers its [`Metrics`]: the em, the line's extent above and below the
 //! baseline, and the advance of each character's glyph.
 //!
 //! The licence reserves the name "Liberation" (and "Arimo", "Tinos",
 //! "Cousine"): a subset of a face, which is a modified version under the
-//! licence, is published under another family name.
+//! licence, is published under another family name ([`Face::renamed`]).
 //!
 //! ```
 //! use atomos_font::Face;
@@ -35,8 +38,23 @@
 //! assert_eq!(width, 6716);
 //! assert_eq!(metrics.units_per_em(), 2048);
 //! ```
+//!
+//! ```
+//! use std::collections::BTreeSet;
+//!
+//! use atomos_font::{Face, subset, woff};
+//!
+//! let characters: BTreeSet<char> = "Sound".chars().collect();
+//! let cut = subset::cut(Face::SansRegular.program(), &characters, Face::SansRegular.renamed())
+//!     .expect("a subset");
+//! let page_font = woff::write(&cut).expect("a WOFF file");
+//! assert_eq!(&page_font[..4], b"wOFF");
+//! ```
 
 #![forbid(unsafe_code)]
+
+pub mod subset;
+pub mod woff;
 
 use std::fmt;
 use std::sync::OnceLock;
@@ -50,16 +68,19 @@ use skrifa::{FontRef, MetadataProvider};
 /// A face of the documents' typefaces, compiled in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Face {
-    /// Liberation Sans Regular: a label's detail, a line's label.
+    /// Liberation Sans Regular: the page's text; a diagram's label's
+    /// detail, a line's label.
     SansRegular,
-    /// Liberation Sans Bold: a title.
+    /// Liberation Sans Bold: headings, emphasis and a diagram's titles.
     SansBold,
-    /// Liberation Mono Regular: a name or an address, set as code.
+    /// Liberation Mono Regular: addresses, fingerprints, digests and names
+    /// set as code, which tell 0 from O and 1 from l and I.
     MonoRegular,
 }
 
 impl Face {
-    /// Every face, in the order of [`Face`]'s variants.
+    /// Every face, in the order of [`Face`]'s variants, which a page
+    /// declares them in.
     pub const ALL: [Self; 3] = [Self::SansRegular, Self::SansBold, Self::MonoRegular];
 
     /// The face's font program: the release's file, byte for byte.
@@ -117,6 +138,38 @@ impl Face {
             Self::MonoRegular => 2,
         };
         READ[index].get_or_init(|| read_face(self, self.program()))
+    }
+
+    /// The names a subset of the face is given: the licence reserves the
+    /// name "Liberation" for the release's own files (its Reserved Font
+    /// Name), and a subset is a Modified Version of it (OFL 1.1, condition
+    /// 3), so a page declares its subset under a name of its own.
+    #[must_use]
+    pub fn renamed(self) -> &'static subset::Names {
+        match self {
+            Self::SansRegular => &subset::Names {
+                family: "atomos Document Sans",
+                style: "Regular",
+                postscript: "atomosDocumentSans-Regular",
+            },
+            Self::SansBold => &subset::Names {
+                family: "atomos Document Sans",
+                style: "Bold",
+                postscript: "atomosDocumentSans-Bold",
+            },
+            Self::MonoRegular => &subset::Names {
+                family: "atomos Document Mono",
+                style: "Regular",
+                postscript: "atomosDocumentMono-Regular",
+            },
+        }
+    }
+
+    /// The licence every face is released under: the release's `LICENSE`,
+    /// its copyright lines and the SIL Open Font License 1.1, whole.
+    #[must_use]
+    pub fn licence() -> &'static str {
+        include_str!("../data/liberation/LICENSE")
     }
 }
 
