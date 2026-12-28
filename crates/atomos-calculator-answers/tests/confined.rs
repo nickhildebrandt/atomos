@@ -298,8 +298,7 @@ fn act(action: &str, argument: &str, channel: &OwnedFd) -> Option<String> {
             if let Ok((came, _)) = recv(channel, &mut buffer, RecvFlags::empty())
                 && let Ok(question) = question::read(&buffer[..came])
             {
-                let answer =
-                    answers::answered(&question, std::time::Instant::now() + answers::BUDGET);
+                let answer = answers::answered(&question, answers::BUDGET);
                 let _ = sendmsg(channel, &answer.bytes(), &[], SendFlags::NOSIGNAL);
             }
             let _ = recv(channel, &mut buffer, RecvFlags::empty());
@@ -310,8 +309,7 @@ fn act(action: &str, argument: &str, channel: &OwnedFd) -> Option<String> {
             if let Ok((came, _)) = recv(channel, &mut buffer, RecvFlags::empty())
                 && let Ok(question) = question::read(&buffer[..came])
             {
-                let answer =
-                    answers::answered(&question, std::time::Instant::now() + answers::BUDGET);
+                let answer = answers::answered(&question, answers::BUDGET);
                 let _ = sendmsg(channel, &answer.bytes(), &[], SendFlags::NOSIGNAL);
             }
             std::process::exit(3);

@@ -661,6 +661,12 @@ pub(crate) fn a_second_account_meets_its_own_bound(
 /// app are the processes they were, and the services lose no process and
 /// keep what they held. Every app of the kit is opened first
 /// ([`every_app_opened`]).
+///
+/// For a machine whose logins hold nothing in swap yet, as
+/// [`a_machine_at_rest_has_swapped_none_of_its_session`] asserts and the
+/// step asserts again before the program grows (`memory.swap.peak` 0): the
+/// swap is judged by the logins' `memory.swap.peak` rising, and a peak an
+/// earlier step drove to the swap's bound rises no more.
 pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     machine: &Machine,
     port: u16,
@@ -690,6 +696,16 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     let uid = uid.trim();
     let before = readout(port, root, "before the session's program grows");
     let said_before = lines_said(machine);
+    // The swap is judged by its peak rising, which shows the program's step
+    // pressing the session there only from a peak of nothing: what an
+    // earlier step put in swap counts already, up to the swap's bound.
+    assert_eq!(
+        cgroup_number(&before, "user.slice", "swap.peak"),
+        0,
+        "the logins held swap before the session's program grew: a step before it went to \
+         swap, and the peak cannot show the program's step pressing the session there: {}",
+        cgroup_line(&before, "user.slice")
+    );
 
     as_ada(
         port,
