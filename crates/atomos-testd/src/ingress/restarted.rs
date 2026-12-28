@@ -316,7 +316,7 @@ fn put_back(
         anew(interface, made.stopped.as_deref()).or_else(|| anew(beside, earlier))
     })
     .map_err(|why| format!("once both are put back: {why}"))?;
-    undisturbed(units, before, &[interface, beside])
+    undisturbed(units, before, &[interface, beside]).map_err(String::from)
 }
 
 /// Each network's Kea, and the index of each one's interface and of each
@@ -350,7 +350,7 @@ fn settled(
     })
     .map_err(|why| match waiting {
         Some(waited) => format!("{waited}: {why}"),
-        None => why,
+        None => why.to_string(),
     })
 }
 

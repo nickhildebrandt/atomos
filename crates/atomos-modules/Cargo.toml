@@ -484,6 +484,10 @@ atomos-system-settings-model = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }
+# The outcome a claim's breaker plants, which a module's breakers name
+# (M3.226): the one type of it, which atomos-config uses and does not
+# re-export.
+atomos-test-world = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); a server an oracle starts, on a port proven its own; and

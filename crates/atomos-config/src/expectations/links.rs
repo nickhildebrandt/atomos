@@ -176,6 +176,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             Breaker::Commands {
                 breaks: format!("nmcli connection down {device}"),
                 mends: format!("nmcli connection up {device}"),
+                outcome: atomos_test_world::answer::Outcome::Otherwise,
             },
         ),
         // Its reverse path, the firewall's to filter loosely.
@@ -253,6 +254,7 @@ fn tabled(config: &Config, link: &LinkEnd, between: &Origin) -> Option<Expectati
                 )])
                 .collect::<Vec<_>>()
                 .join(" && "),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
     })
 }
@@ -290,6 +292,7 @@ fn allowed(link: &LinkEnd, between: &Origin) -> Expectation {
                 "sed -i 's#^allowed-ips=\\(.*\\);$#allowed-ips=\\1;{BEYOND};#' {file} && {up}"
             ),
             mends: format!("sed -i 's#;{BEYOND};$#;#' {file} && {up}"),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
     }
 }

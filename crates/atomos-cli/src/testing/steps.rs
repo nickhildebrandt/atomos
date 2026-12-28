@@ -794,6 +794,7 @@ fn last_check(id: &str, came: Broken, taken: Option<atomos_test_world::answer::T
     match came {
         Broken::Failed(why) => Broken::Failed(of(why)),
         Broken::Held(why) => Broken::Held(of(why)),
+        Broken::Unproven(why) => Broken::Unproven(of(why)),
         Broken::Unmended(why) => Broken::Unmended(of(why)),
         Broken::Unheld(why) => Broken::Unheld(of(why)),
         Broken::Unjudged(why) => Broken::Unjudged(of(why)),
@@ -1733,12 +1734,19 @@ mod tests {
                         rest.starts_with(&format!("tests:{}/", unit.trim_end_matches(".service")))
                     };
                     let ok = !self.broken && self.written().lines().all(own);
-                    let verdict = if ok { "ok" } else { "failed" };
-                    format!("TESTD {verdict} {rest} [o]\twritten: {:?}", self.written())
+                    let (verdict, outcome) = if ok {
+                        ("ok", "")
+                    } else {
+                        ("failed", "\toutcome=otherwise")
+                    };
+                    format!(
+                        "TESTD {verdict} {rest} [o]\twritten: {:?}{outcome}",
+                        self.written()
+                    )
                 }
                 "break" => {
                     self.broken = true;
-                    format!("TESTD broke {rest}")
+                    format!("TESTD broke {rest} otherwise")
                 }
                 _ => {
                     self.broken = false;
