@@ -51,7 +51,7 @@ use atomos_output::Output;
 use jiff::Timestamp;
 
 use self::campaigns::{Campaign, Ended};
-use self::import::{Judge, Repository};
+use self::import::{Judge, Landed, Repository};
 use self::programs::Programs;
 use self::tables::Second;
 use crate::model::Stage;
@@ -194,12 +194,17 @@ pub enum Failure {
         /// What it lacks, said as every run of the CI says it.
         said: String,
     },
-    /// Git could not be asked for the revision.
-    #[error("git could not be asked for the revision of HEAD")]
+    /// Git could not be asked for the revision and the line.
+    #[error("git could not be asked for the revision of HEAD and the line of develop")]
     Git(#[source] crate::process::Error),
     /// Git named no revision.
     #[error("git names no revision of HEAD")]
     NoRevision,
+    /// The checkout has no `develop`, whose line a campaign is judged by.
+    #[error(
+        "the checkout has no branch develop, whose first-parent line tells a campaign of the newest programs from one of old ones: the import judges by the branch develop of the checkout it runs in"
+    )]
+    NoDevelop,
     /// The campaigns' record could not be written.
     #[error("{} could not be written", path.display())]
     Record {
@@ -215,6 +220,9 @@ pub enum Failure {
     /// The import could not be made.
     #[error("the import could not be made")]
     Import(#[from] import::Error),
+    /// Git said the line of `develop` out of its form.
+    #[error("git said the line of develop out of its form")]
+    LineRead(#[source] import::Unlined),
 }
 
 /// `cargo xtask continuous`: what the process exits with.
@@ -275,17 +283,51 @@ pub fn recorded(results: &Path, campaign: &Campaign) -> Result<(), Failure> {
         .map_err(|source| Failure::Record { path, source })
 }
 
-/// The revision `HEAD` of the checkout at `root` names, abbreviated.
-fn revision(root: &Path) -> Result<String, Failure> {
-    let said = Program::new("git")
-        .args(["rev-parse", "--short=8", "HEAD"])
-        .current_dir(root)
-        .output(Duration::from_secs(60))
-        .map_err(Failure::Git)?;
-    if !said.exit.success() {
-        return Err(Failure::NoRevision);
+/// The revision `HEAD` of the checkout at `root` names, abbreviated to
+/// eight digits, and the line of its branch `develop` as
+/// `git log --first-parent` says it, newest first, which a campaign's
+/// programs are judged against: the line programs land on, whatever the
+/// checkout has checked out.
+///
+/// # Errors
+///
+/// Git could not be asked, names no revision, the checkout has no
+/// `develop`, or Git said its line out of its form.
+fn checked_out(root: &Path) -> Result<(String, Vec<Landed>), Failure> {
+    let git = |arguments: &[&str]| {
+        Program::new("git")
+            .args(arguments)
+            .current_dir(root)
+            .output(Duration::from_secs(60))
+            .map_err(Failure::Git)
+    };
+    let head = git(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?;
+    let head = String::from_utf8_lossy(&head.output)
+        .trim()
+        .get(..8)
+        .filter(|named| head.exit.success() && is_revision(named))
+        .map(str::to_owned)
+        .ok_or(Failure::NoRevision)?;
+    if !git(&[
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "refs/heads/develop^{commit}",
+    ])?
+    .exit
+    .success()
+    {
+        return Err(Failure::NoDevelop);
     }
-    Ok(String::from_utf8_lossy(&said.output).trim().to_owned())
+    let said = git(&[
+        "log",
+        "--first-parent",
+        "--format=%H %ct",
+        "refs/heads/develop",
+        "--",
+    ])?;
+    let line = import::line(&String::from_utf8_lossy(&said.output)).map_err(Failure::LineRead)?;
+    Ok((head, line))
 }
 
 /// The import of `results` into the checkout at `root`, judged by its
@@ -302,26 +344,27 @@ pub fn imported(
     output: &Output,
 ) -> Result<ExitCode, Failure> {
     let listed = tools::read_file(&root.join(tools::LIST)).map_err(Failure::Tools)?;
-    let missing = tools::missing(&listed, &[Stage::Fuzz]);
+    let missing = tools::missing(root, &listed, &[Stage::Fuzz]);
     if !missing.is_empty() {
         return Err(Failure::Missing {
             said: tools::said_missing(&missing),
         });
     }
-    let revision = revision(root)?;
+    let (revision, line) = checked_out(root)?;
     let mut programs = Programs::built(root, cargo, BUILD)?;
     run_import(
         root,
         results,
-        revision,
+        (revision, line),
         &mut programs,
         Timestamp::now(),
         output,
     )
 }
 
-/// The import of `results` into the checkout at `root`, at `revision`,
-/// judged by `judge`, `now`: its plan made and applied, and said.
+/// The import of `results` into the checkout at `root`, at `revision` of
+/// its `line` (`git log --first-parent`, newest first), judged by
+/// `judge`, `now`: its plan made and applied, and said.
 ///
 /// # Errors
 ///
@@ -329,13 +372,14 @@ pub fn imported(
 pub fn run_import(
     root: &Path,
     results: &Path,
-    revision: String,
+    (revision, line): (String, Vec<Landed>),
     judge: &mut dyn Judge,
     now: Timestamp,
     output: &Output,
 ) -> Result<ExitCode, Failure> {
     let snapshot = results::read(results).map_err(import::Error::from)?;
-    let repository = Repository::read(root, revision, &import::named(&snapshot))?;
+    let mut repository = Repository::read(root, revision, &import::named(&snapshot))?;
+    repository.line = line;
     let plan = import::plan(&snapshot, &repository, judge, import::day_of(now))?;
     import::apply(root, &plan)?;
     for line in &plan.said {
@@ -369,8 +413,8 @@ mod tests {
     use jiff::Timestamp;
 
     use super::{
-        Command, FOUND, Failure, Misused, imported, is_input_name, is_name, is_revision,
-        read_command, recorded, revision,
+        Command, FOUND, Failure, Misused, checked_out, imported, is_input_name, is_name,
+        is_revision, read_command, recorded,
     };
     use crate::continuous::campaigns::{self, Campaign, Ended};
     use crate::continuous::tables::Second;
@@ -421,7 +465,7 @@ esac
         String::from_utf8_lossy(&said.output).trim().to_owned()
     }
 
-    /// `root` made a checkout of one commit.
+    /// `root` made a checkout of one commit, which its `develop` names.
     fn committed(root: &Path) {
         git(root, &["init", "-q"]);
         git(root, &["add", "."]);
@@ -439,6 +483,7 @@ esac
                 "a fixture",
             ],
         );
+        git(root, &["update-ref", "refs/heads/develop", "HEAD"]);
     }
 
     fn said(failure: &Failure) -> String {
@@ -606,21 +651,51 @@ esac
         assert_eq!(again, text);
     }
 
-    /// Partition: a checkout names its `HEAD` as Git abbreviates it, a
-    /// directory of no checkout names none.
+    /// Verifies: REQ-CI-6119. Technique: equivalence partitioning -- a
+    /// directory of no checkout, a checkout whose `HEAD` is a commit
+    /// `develop` has not, a checkout without `develop`. Oracle:
+    /// specification -- the revision is `HEAD`'s as Git abbreviates it, the
+    /// line is `develop`'s, and a checkout without `develop` is refused,
+    /// said.
     #[test]
-    fn the_revision_is_head_s_abbreviated_and_none_outside_a_checkout() {
+    fn the_revision_is_head_s_and_the_line_develop_s() {
         let directory = tempfile::tempdir().expect("a directory");
-        assert!(matches!(
-            revision(directory.path()),
-            Err(Failure::NoRevision)
-        ));
-        committed(directory.path());
-        let named = revision(directory.path()).expect("a revision");
+        let root = directory.path();
+        assert!(matches!(checked_out(root), Err(Failure::NoRevision)));
+        committed(root);
+        let develop = git(root, &["rev-parse", "refs/heads/develop"]);
+        git(root, &["checkout", "-q", "--detach"]);
+        git(
+            root,
+            &[
+                "-c",
+                "user.name=atomos",
+                "-c",
+                "user.email=",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "a commit develop has not",
+            ],
+        );
+        let (named, line) = checked_out(root).expect("a revision");
         assert!(is_revision(&named), "{named}");
+        assert_eq!(named, git(root, &["rev-parse", "--short=8", "HEAD"]));
+        assert!(!develop.starts_with(&named));
         assert_eq!(
-            named,
-            git(directory.path(), &["rev-parse", "--short=8", "HEAD"])
+            line.iter()
+                .map(|landed| landed.commit.as_str())
+                .collect::<Vec<_>>(),
+            [develop.as_str()]
+        );
+        git(root, &["update-ref", "-d", "refs/heads/develop"]);
+        let refused = checked_out(root).expect_err("no develop");
+        assert!(matches!(refused, Failure::NoDevelop));
+        assert!(
+            said(&refused).starts_with("the checkout has no branch develop, "),
+            "{}",
+            said(&refused)
         );
     }
 

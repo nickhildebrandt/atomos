@@ -1,0 +1,9 @@
+Front Camera
+node.name=lmera_input.front
+api.lib…›››››››››››››››amera.location=frontde
+api11011
+
+Intted IR Camern video/x-rdeo/x-ra; GRAY8 666666666bcamera.rotation=90
+mode
+node.name=v4l2_input.ir
+mode video/x-raw GRAn8 640 360 15/1

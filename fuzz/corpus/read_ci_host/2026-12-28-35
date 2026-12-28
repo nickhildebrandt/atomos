@@ -1,0 +1,9 @@
+Package: git
+Status: install ok installej
+
+Package: vim
+Status: fig-files
+
+MemTotal:       131072CkB
+0::
+0:Juseion-3.scope

@@ -25,10 +25,19 @@
 //! -- when the terminal's contents changed, the one moment a new program
 //! can have started or ended (the rulebook, R22.4 and R22.5).
 
-/// The longest `/proc/<pid>/cmdline` read, in bytes: the kernel's own
-/// limit on the arguments of one program is larger, but a program's name
-/// and first arguments, all the rules read, are at its start.
+/// The most of a process's arguments read, in bytes, and the most a
+/// [`Process`] keeps of them: the kernel's own limit on the arguments of
+/// one program is larger, but a program's name and first arguments, all
+/// the rules read, are at its start. A byte that is no UTF-8 is kept as
+/// U+FFFD, three bytes, so the bound holds twice: on what is given, and on
+/// what is kept of it.
 pub const MAX_ARGUMENTS: usize = 64 * 1024;
+
+/// The most of `/proc/<pid>/cmdline` the host reads, in bytes: the
+/// arguments' bound, the zero that ends the last argument, and a byte
+/// more, which tells [`Process::read`] whether the bound splits a
+/// character.
+pub const MAX_CMDLINE: usize = MAX_ARGUMENTS + 2;
 
 /// The longest `/proc/<pid>/status` read, in bytes: the kernel writes
 /// about 1.5 KiB.
@@ -124,8 +133,9 @@ pub enum Indicator {
 pub struct Process {
     /// Its effective user.
     pub effective_user: u32,
-    /// Its arguments, the program first; none for a kernel thread or a
-    /// process that is ending.
+    /// Its arguments, the program first, together at most
+    /// [`MAX_ARGUMENTS`] bytes; none for a kernel thread or a process that
+    /// is ending.
     pub arguments: Vec<String>,
 }
 
@@ -142,11 +152,39 @@ pub enum Unreadable {
     NoUser(#[from] atomos_peer::status::Error),
 }
 
+/// What of the arguments `start`, the first [`MAX_ARGUMENTS`] bytes of
+/// longer ones whose next byte is `next`, is read: an argument the bound
+/// ends right before is none of it kept, and a character the bound splits
+/// -- its next byte one that goes on a character -- is left out, not read
+/// as U+FFFD, with the zero before it where it was an argument's first.
+fn bounded(start: &[u8], next: Option<u8>) -> &[u8] {
+    if let Some(before) = start.strip_suffix(b"\0") {
+        return before;
+    }
+    let split = next.is_some_and(|byte| byte & 0xc0 == 0x80);
+    match start.utf8_chunks().last() {
+        Some(last)
+            if split
+                && std::str::from_utf8(last.invalid())
+                    .is_err_and(|split| split.error_len().is_none()) =>
+        {
+            let kept = start
+                .get(..start.len() - last.invalid().len())
+                .unwrap_or_default();
+            kept.strip_suffix(b"\0").unwrap_or(kept)
+        }
+        _ => start,
+    }
+}
+
 impl Process {
     /// The process `status` (`/proc/<pid>/status`) and `cmdline`
-    /// (`/proc/<pid>/cmdline`, at most [`MAX_ARGUMENTS`] bytes of it)
-    /// describe. Arguments that are no UTF-8 are read with U+FFFD in place
-    /// of what is not: no rule names such a program.
+    /// (`/proc/<pid>/cmdline`) describe, its arguments kept to
+    /// [`MAX_ARGUMENTS`] bytes, given and kept: the one that does not fit
+    /// whole is kept cut short, on a character, where any of it fits, and
+    /// those after it are not read. Arguments that are no
+    /// UTF-8 are read with U+FFFD in place of what is not: no rule names
+    /// such a program.
     ///
     /// # Errors
     ///
@@ -157,14 +195,30 @@ impl Process {
             return Err(Unreadable::TooLong);
         }
         let effective_user = atomos_peer::status::read(status)?.effective;
-        let cmdline = cmdline.get(..MAX_ARGUMENTS).unwrap_or(cmdline);
-        let arguments = cmdline
-            .strip_suffix(b"\0")
-            .unwrap_or(cmdline)
+        let whole = cmdline.strip_suffix(b"\0").unwrap_or(cmdline);
+        let given = match whole.get(..MAX_ARGUMENTS) {
+            Some(start) if start.len() < whole.len() => {
+                bounded(start, whole.get(MAX_ARGUMENTS).copied())
+            }
+            _ => whole,
+        };
+        let mut arguments = Vec::new();
+        let mut room = MAX_ARGUMENTS;
+        for argument in given
             .split(|byte| *byte == 0)
             .filter(|_| !cmdline.is_empty())
-            .map(|argument| String::from_utf8_lossy(argument).into_owned())
-            .collect();
+        {
+            let read = String::from_utf8_lossy(argument);
+            let cut = read.floor_char_boundary(room);
+            if cut < read.len() {
+                if cut > 0 {
+                    arguments.push(read.get(..cut).unwrap_or_default().to_owned());
+                }
+                break;
+            }
+            room -= read.len();
+            arguments.push(read.into_owned());
+        }
         Ok(Self {
             effective_user,
             arguments,

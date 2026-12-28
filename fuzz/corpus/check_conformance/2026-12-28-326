@@ -1,0 +1,5 @@
+//! Nothingstarted.
+
+fn f( A...) -> u8 {
+    1
+}

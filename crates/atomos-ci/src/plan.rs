@@ -1116,7 +1116,10 @@ impl Plan {
                     stage.word(),
                     stage.named_by().map_or_else(
                         || format!("run in: {}", tiers.join(", ")),
-                        |named| format!("in no tier: {named}")
+                        |named| format!(
+                            "in no tier: {}",
+                            run_by(*stage).unwrap_or_else(|| named.to_owned())
+                        )
                     ),
                 );
             }
@@ -1139,6 +1142,16 @@ pub fn gibibytes(bytes: u64) -> String {
     }
 }
 
+/// Who runs `stage`, which no tier runs, where a scheduled job runs it:
+/// that job's place (`cargo xtask schedule`), by the stage's name -- the
+/// one schedule's word over the stage's own ([`Stage::named_by`]).
+fn run_by(stage: Stage) -> Option<String> {
+    crate::schedule::JOBS
+        .iter()
+        .find(|job| job.work == crate::schedule::Work::Stage(stage))
+        .map(|job| format!("{} runs it, by its name", job.place.said()))
+}
+
 /// What `--list` says: every stage in the order it runs, and the tiers that
 /// run it.
 #[must_use]
@@ -1150,9 +1163,15 @@ pub fn listed() -> String {
             said,
             "  {:<12} {}",
             stage.word(),
-            stage
-                .named_by()
-                .map_or_else(|| tiers.join(" "), |named| format!("none: {named}"))
+            stage.named_by().map_or_else(
+                || tiers.join(" "),
+                |named| {
+                    format!(
+                        "none: {}",
+                        run_by(stage).unwrap_or_else(|| named.to_owned())
+                    )
+                }
+            )
         );
     }
     said

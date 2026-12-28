@@ -708,6 +708,29 @@ impl Program {
             .map_err(Error::unwaited(self.said()))
     }
 
+    /// Run to its end in a group of its own, its standard input closed and
+    /// its output and errors the driver's, held to its deadline `within` of
+    /// its start ([`Started::finished`]): an installer a setup runs
+    /// unattended, whose progress a person sees, and which a stalled network
+    /// holds no longer than its bound.
+    ///
+    /// # Errors
+    ///
+    /// Where it could not be started or waited for; [`Error::Overran`]
+    /// where it ran past `within` and was ended; that the driver noted a
+    /// signal, or [`Program::until`]'s stop was set, and it was ended.
+    pub fn run_in_place_within(&self, within: Duration) -> Result<Exit, Error> {
+        let mut command = self.command();
+        command.stdin(Stdio::null()).process_group(0);
+        // Before it starts, so that the time it ran is no less than its own.
+        let began = Instant::now();
+        let child = command.spawn().map_err(|source| Error::Start {
+            program: self.said(),
+            source,
+        })?;
+        Started::new(self.said(), child, began)?.finished(within, self.stop.as_deref())
+    }
+
     /// Started in the caller's own group, its standard streams the
     /// caller's, and left to the caller to wait for and reap: a program the
     /// caller hands its terminal to ([`Program::run_in_place`]), and a test
@@ -1447,6 +1470,58 @@ mod tests {
             std::fs::read_to_string(&path).expect("its log"),
             "read: a passphrase\n"
         );
+    }
+
+    /// Verifies: REQ-CI-6118. Technique: equivalence partitioning -- a
+    /// program that ends in time with a status, one that hangs, one that
+    /// cannot start. Oracle: specification -- its exit; ended at its
+    /// deadline, said so, with nothing of its group left; its start's
+    /// error.
+    #[test]
+    fn a_program_run_in_place_is_held_to_its_deadline() {
+        assert_eq!(
+            Program::new("/bin/sh")
+                .args(["-c", "exit 3"])
+                .run_in_place_within(Timeout::Start.duration())
+                .map(Exit::status)
+                .map_err(|error| atomos_error::said(&error)),
+            Ok(3)
+        );
+        // The program and one it started, whose number it leaves behind.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let left = directory.path().join("left");
+        let hang = format!(
+            "sleep {0} & echo $! > {1}; sleep {0}",
+            Timeout::Answer.duration().as_secs(),
+            left.display()
+        );
+        let started = std::time::Instant::now();
+        let error = Program::new("/bin/sh")
+            .args(["-c", &hang])
+            .run_in_place_within(Duration::from_millis(300))
+            .expect_err("held to its deadline");
+        assert_eq!(
+            error.to_string(),
+            format!("/bin/sh -c {hang} ran past its deadline of 0 s and was ended")
+        );
+        assert!(started.elapsed() < super::GRACE, "{:?}", started.elapsed());
+        // Nothing of its group runs on: the one it started has ended too,
+        // long before its own sleep would end it.
+        let pid: u32 = std::fs::read_to_string(&left)
+            .expect("its number")
+            .trim()
+            .parse()
+            .expect("a number");
+        assert_eq!(
+            atomos_testkit::processes::ended_within(pid, super::GRACE),
+            Ok(true),
+            "the program it started runs on"
+        );
+        assert!(matches!(
+            Program::new("/nowhere/atomos-no-program")
+                .run_in_place_within(Timeout::Start.duration()),
+            Err(Error::Start { .. })
+        ));
     }
 
     #[test]
