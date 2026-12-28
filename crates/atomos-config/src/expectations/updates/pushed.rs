@@ -1069,7 +1069,7 @@ exit 1
         let claims = super::super::derive(&receiving());
         let claim = claimed(&claims, "image:receiver_only_on_named_networks");
         assert_eq!(
-            (claim.origin.field.as_str(), claim.origin.line),
+            (claim.origin.field(), claim.origin.line()),
             ("updates.reachable_from", Some(2))
         );
         let Check::CommandSucceeds { argv } = &claim.check else {

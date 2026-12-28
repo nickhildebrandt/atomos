@@ -75,7 +75,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 breaker: accounts(&with_field(name, 3, &(uid.value ^ 1).to_string())),
                 id: format!("users:id/{name}"),
                 level: Level::Two,
-                origin: Origin::placed("users.uid", &uid),
+                origin: Origin::placed("users.uid", uid),
                 check: answers(&format!("id -u {}", quoted(name)), &uid.value.to_string()),
             });
         }

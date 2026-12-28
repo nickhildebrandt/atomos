@@ -1730,7 +1730,7 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
         out.push(Expectation {
             id: format!("networks:lease_names_reloaded/{on}"),
             level: Level::Three,
-            origin: Origin::declared("networks.dhcp.range", dhcp.range.defined.line()),
+            origin: Origin::placed("networks.dhcp.range", &dhcp.range),
             check: Check::NamesReloaded {
                 network: on.clone(),
                 name: format!("{RELOADED}.{leased}"),

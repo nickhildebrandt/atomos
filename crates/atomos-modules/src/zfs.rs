@@ -105,7 +105,7 @@ use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sandbox::Refusal;
 use atomos_modulekit::step::Step;
-use atomos_recipe::source::{Authentication, Key, Pin, Source, Unsound};
+use atomos_recipe::source::{Authentication, Key, Source, Unsound};
 use atomos_recipe::value::{Https, HttpsFile, Malformed, Moment, Sha256, Word};
 
 use crate::apt::{self, Local, Request};
@@ -675,7 +675,7 @@ fn released(signed: &Moment) -> u64 {
 fn source() -> Result<(Source, Moment), Unpinned> {
     let source = Source {
         url: HttpsFile::try_from(Https::try_from(release_url())?).map_err(Unsound::Fileless)?,
-        pin: Pin::File {
+        pin: atomos_recipe::source::Pin::File {
             sha256: Sha256::try_from(SHA256.to_owned())?,
             size: SIZE,
         },

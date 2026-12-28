@@ -19,15 +19,21 @@ crates/atomos-netlink/tests/kernel.rs	its test asks the kernel over netlink, the
 crates/atomos-network-manager/src/netlink/mod.rs	the network manager's requests to the kernel's route family, netlink
 crates/atomos-network-manager/tests/common/mod.rs	its tests load a table into nftables as nft does, a netlink batch
 crates/atomos-network-manager/tests/engine.rs	its test sends a raw LLDP frame by sendto beside sendmsg, the forms a card's slot is judged by
+crates/atomos-network-manager/tests/kernel.rs	its test plays udev's monitor, a kernel uevent sent to the manager's filtered socket
 crates/atomos-network-pppoe/tests/interoperability.rs	its test's wire sends a frame on a packet socket to the card the client listens on
 crates/atomos-syscall/src/net/filter.rs	its tests send datagrams through the socket filters they judge
 crates/atomos-syscall/src/net/mod.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
 crates/atomos-syscall/src/net/netlink/audit.rs	asks the kernel's audit family for its status, a netlink request
 crates/atomos-syscall/src/net/netlink/mod.rs	its tests ask the kernel's route family over netlink
 crates/atomos-syscall/src/net/sockopt.rs	its tests send datagrams through the socket filter they judge
+crates/atomos-syscall/tests/processes/adversarial.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
+crates/atomos-syscall/tests/processes/net.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
+crates/atomos-syscall/tests/processes/wire.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
 crates/atomos-testd/src/probe/announcing.rs	the probe's LLDP agents send their frames on a packet socket, the neighbours its claims judge
 crates/atomos-testd/src/probe/forged.rs	the probe sends a forged packet on a raw socket, the attack its claim judges
 crates/atomos-testd/src/probe/starvation.rs	the probe floods a card with frames on a packet socket, the starvation its claim judges
+crates/atomos-testd/src/sockets/machine.rs	the test daemon asks the kernel's netlink families for the machine's sockets, a netlink request
+crates/atomos-testd/src/sockets/unowned.rs	the test daemon makes and takes away a VXLAN device over route netlink, a netlink request
 crates/atomos-testkit/src/network_namespace.rs	the test kit asks the kernel's route family of its namespace over netlink
 crates/atomos-testkit/src/sockets.rs	the test kit asks the kernel's socket diagnostics over netlink
 crates/atomos-testkit/tests/card.rs	its test sends a frame out of one end of a wire

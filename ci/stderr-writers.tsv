@@ -28,6 +28,7 @@ crates/atomos-testd/src/probe/ppp.rs	a program inside an image answers the unit,
 crates/atomos-testd/src/probe/starvation.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
 crates/atomos-testd/src/probe/timing.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
 crates/atomos-testd/src/radios.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/sockets/mod.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
 crates/atomos-testd/src/ssh.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
 crates/atomos-testd/src/threads.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
 crates/atomos-testd/src/tls.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)

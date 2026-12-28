@@ -261,6 +261,10 @@ fn started(at: &Path, reload: &Path) -> (std::process::Child, Script) {
 /// Unbound's notifications to systemd, its status and its own words.
 #[test]
 #[ignore = "an oracle: needs the pinned unbound, ip and unshare, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_reload_returns_once_unbound_serves_the_configuration_read_again() {
     // Shallow: the control and the notification sockets are in it, and a
     // socket's address holds 108 bytes (§5d rule 31).

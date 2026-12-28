@@ -333,6 +333,10 @@ fn nf_tables_refuses_its_tables_to_a_process_without_privilege() {
 
 /// The sockets one dump of the sockets' diagnostics lists, asked on a
 /// socket of that family and read to the dump's end.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test asks the kernel over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
+)]
 fn diagnosed(asked: atomos_netlink::diagnostics::Asked) -> Vec<KernelSocket> {
     let socket = atomos_syscall::net::netlink::socket(
         atomos_syscall::net::netlink::SOCK_DIAG,
