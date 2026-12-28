@@ -10,36 +10,38 @@
 //! lasts; what it refused it says to the journal and to the peer, and
 //! ends with success: only a fault of its own fails its unit
 //! (`atomos_journal::per_connection`).
+//!
+//! It takes no word of its own ([`atomos_search_feed::command_line`]) and
+//! answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
-use atomos_journal::message::search_feed::{
-    SEARCH_FEED_CONNECTION_NOT_SERVED, SEARCH_FEED_NOT_STARTED,
-};
+use atomos_journal::message::search_feed::SEARCH_FEED_CONNECTION_NOT_SERVED;
 use atomos_journal::notify::{Systemd, last_words};
+use atomos_search_feed::command_line::COMMAND_LINE;
 use atomos_search_feed::service::{self, Scope};
 
-/// What the program is asked, where it is asked anything else.
-const USAGE: &str =
-    "usage: atomos-search-feed (its socket unit runs it, a connection on standard input)";
-
 fn main() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
-        return ExitCode::from(status);
-    }
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
     // Its whole work is its last words, as it ends right after: each line
     // goes by its stream, which keeps its unit (decision 0256 §1); its
     // journal alone hears the stop, which no service manager waits for.
     last_words(&mut Systemd::default(), || {
-        if !arguments.is_empty() {
-            atomos_journal::say(Priority::Error, &SEARCH_FEED_NOT_STARTED, USAGE);
-            return ExitCode::from(2);
+        if let ControlFlow::Break(status) = atomos_output::invoked_with_refusals(
+            &COMMAND_LINE,
+            &identity,
+            &mut atomos_journal::command_line_refusals(
+                &mut atomos_journal::Process,
+                Priority::Error,
+            ),
+        ) {
+            return ExitCode::from(status);
         }
         match served() {
             Ok(()) => ExitCode::SUCCESS,
