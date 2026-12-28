@@ -15,7 +15,7 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Accepting, Address, Answers, Changed, Service};
-use atomos_program_manifest::{Command, Failing, Kind, Output, ProgramManifest, Restart};
+use atomos_program_manifest::{Command, Failing, Kind, Output, Patience, ProgramManifest, Restart};
 
 use common::units::{BUILDER, monthly, plain, unit_of, variable};
 
@@ -93,7 +93,14 @@ fn a_unit_whose_program_ends_by_itself_withholds_the_stream_and_one_that_serves_
         Kind::Forking,
     ] {
         assert!(!kind.ends(), "{kind:?}");
-        let unit = unit_of(&Service::declared(ProgramManifest { kind, ..plain() }));
+        // The kinds systemd waits for tried, as the desktop's session is.
+        let start_patience = matches!(kind, Kind::Notify | Kind::Holding | Kind::Forking)
+            .then_some(Patience::Tried(atomos_modules::tries::TRIED));
+        let unit = unit_of(&Service::declared(ProgramManifest {
+            kind,
+            start_patience,
+            ..plain()
+        }));
         assert!(withholding(&unit).is_empty(), "{kind:?}:\n{unit}");
     }
 }

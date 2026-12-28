@@ -323,7 +323,9 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],
         ..Service::declared(ProgramManifest {
             kind: Kind::Notify,
-            restart: Restart::Always,
+            // Started again for ever: its start runs commands before and
+            // after its program, which tries cannot bound as one.
+            restart: Restart::Persisting(RECOVERY),
             working_directory: Some("/srv/app".to_owned()),
             environment: [(variable("PORT"), "8080".to_owned())].into(),
             start_before: vec![vec!["/usr/bin/app".to_owned(), "migrate".to_owned()]],
@@ -547,8 +549,11 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Kind::Notify, "notify"),
         (Kind::Forking, "forking"),
     ] {
+        // Never started again: a kind systemd waits for would be asked its
+        // tries otherwise.
         let rendered = directives(&unit_of(&Service::declared(ProgramManifest {
             kind,
+            restart: Restart::Never,
             ..plain()
         })));
         assert_eq!(rendered["Type"], expected);
@@ -1406,7 +1411,7 @@ fn every_shape() -> Vec<Service> {
             requires: vec!["dbus.socket".to_owned()],
             ..Service::declared(ProgramManifest {
                 kind: Kind::Notify,
-                restart: Restart::Always,
+                restart: Restart::Persisting(RECOVERY),
                 user: User::Fixed("app".to_owned()),
                 working_directory: Some("/srv/app".to_owned()),
                 environment: [(variable("PORT"), "8080".to_owned())].into(),
