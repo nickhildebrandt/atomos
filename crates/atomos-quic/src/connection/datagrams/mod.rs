@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/datagrams.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/datagrams.rs`; lengths converted
+//! checked and saturating, tracing gone, `SendDatagramError` named `Unsent`.
+//!
 //! Unreliable datagrams (RFC 9221): the application's interface to send and
 //! receive them, and the connection's buffers of those queued to send and
 //! received, each bounded in memory.

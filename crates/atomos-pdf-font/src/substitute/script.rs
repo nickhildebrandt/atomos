@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The writing systems a substitute face is chosen for.
 //!
 //! A font a document does not embed is drawn from a face of the machine

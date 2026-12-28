@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::dct` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md),
-// whose YCCK conversion follows pdf.js's `jpg.js` (Apache-2.0); the
-// conversion clamped to a byte, never wrapped, is atomos's own.
 
-//! Adobe's YCCK turned to CMYK.
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/dct.rs`; the conversion as
+//! a function of its own over whole groups of four samples, each value clamped
+//! explicitly, is atomos's own.
+//!
+//! Adobe's YCCK turned to CMYK, by the conversion upstream took from
+//! pdf.js's `jpg.js` (Apache-2.0).
 
 /// Converts YCCK samples to CMYK in place, by pdf.js's formula (its
 /// `jpg.js`, `_convertYcckToCmyk`): the YCbCr part turned to RGB by

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/congestion/cubic.rs), under the MIT licence
-// or the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/congestion/cubic.rs`; the window's arithmetic
+//! saturating, the recovery's start asked by one method, `into_any` and the
+//! metrics gone.
+//!
 //! CUBIC, the congestion controller of RFC 9438: the window grows as a
 //! cubic function of the time since the last congestion event, with a
 //! region where it grows as Reno would, and shrinks by 0.7 on a loss.

@@ -3,11 +3,11 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
-//
-// From clubcard 0.3.4 (src/equation.rs) by John M. Schanck, Mozilla;
-// adopted and changed for atomos as decision 0415 records. Its notice and
-// what was changed are in this crate's ATTRIBUTION.md.
 
+//! Follows `clubcard`: `src/equation.rs`; `clubcard-crlite`: `src/lib.rs`; the
+//! equation homogeneous by construction and evaluated against a column read
+//! in place.
+//!
 //! A query's equation: a linear functional over the field of two elements,
 //! asked of a filter's column where the column lies.
 

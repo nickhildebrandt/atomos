@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `io` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/io/dup.rs`, `src/io/errno.rs`, `src/io/fcntl.rs`,
+//! `src/io/read_write.rs`, `src/stdio.rs`; the descriptors systemd hands over,
+//! taken safely, are atomos's own.
+//!
 //! What is done with any descriptor: reading from it, duplicating it, its
 //! flags, the descriptors a process is handed at its start, and a call
 //! interrupted by a signal made again.

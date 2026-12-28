@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/generic.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the grouping by partition and the streams written by
-// hand are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/generic.rs`; the grouping by
+//! partition and the streams written by hand are atomos's own.
+//!
 //! Generic regions (T.88 section 6.2): the four templates, their
 //! adaptive pixels at nominal and custom places, the extended template,
 //! typical prediction, MMR, a region of unknown length, arithmetic data

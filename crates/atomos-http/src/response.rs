@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A response's head: its status line, `HTTP-version SP status-code SP
 //! reason-phrase` (RFC 9112 section 4), and its fields.
 

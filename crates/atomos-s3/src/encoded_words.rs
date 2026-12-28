@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s-rfc2047`: `crates/s3s-rfc2047/src/lib.rs`; text between words
+//! kept and a word's charset read.
+//!
 //! A user metadata value (`x-amz-meta-*`) that is not ASCII, as S3 carries
 //! it in a header: RFC 2047's encoded words, `=?UTF-8?B?...?=` and
-//! `=?UTF-8?Q?...?=`. Follows s3s-rfc2047 0.17.0's `src/lib.rs`: a value
-//! read with its words decoded ([`read`]), and a value written as words
-//! where it cannot stand in a header as it is ([`encoded`]).
+//! `=?UTF-8?Q?...?=`: a value read with its words decoded ([`read`]), and
+//! a value written as words where it cannot stand in a header as it is
+//! ([`encoded`]).
 //!
 //! What changed against upstream, and why:
 //!
