@@ -203,13 +203,11 @@ profile "atomos-connection-table" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-connection-table mr,
-  # ReadWritePaths=/etc/sysctl.d/81-atomos-connection-table.conf /etc/atomos/handshakes.nft
-  /etc/sysctl.d/81-atomos-connection-table.conf rwkl,
-  /etc/sysctl.d/81-atomos-connection-table.conf/ rwkl,
-  /etc/sysctl.d/81-atomos-connection-table.conf/** rwkl,
-  /etc/atomos/handshakes.nft rwkl,
-  /etc/atomos/handshakes.nft/ rwkl,
-  /etc/atomos/handshakes.nft/** rwkl,
+  # RuntimeDirectory=sysctl.d atomos-connection-table
+  /run/sysctl.d/ rwkl,
+  /run/sysctl.d/** rwkl,
+  /run/atomos-connection-table/ rwkl,
+  /run/atomos-connection-table/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,

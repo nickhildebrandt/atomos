@@ -1329,34 +1329,39 @@ fn key_under(root: &std::path::Path, own: &[&str]) -> Result<Option<String>, Str
     super::private_key_under(root, own).map(|looked| looked.key)
 }
 
+/// Requirement: a machine's own SSH host key lies under `/run`, which
+/// the walk passes over as no part of the image, and a key in `/etc/ssh`
+/// is found as any other (STD-STRUCT-27: a start writes nothing of the image's).
+/// Technique: equivalence partitioning -- a key where the host key was
+/// once made, a key under a name of its own beside it, and one under
+/// `/run` alone. Oracle: the first file of each that begins like a
+/// private key.
 #[test]
-fn the_host_key_this_machine_made_for_itself_is_not_a_leak() {
-    // The claim would otherwise fail on every machine that works: the image
-    // ships no host key, `sshd` makes one the first time it starts, and by
-    // the time anything asks, it is there (master prompt section 25).
+fn a_host_key_in_etc_ssh_is_a_leak_like_any_other() {
     let scratch = directory("hostkey");
     let root = scratch.directory.path().to_path_buf();
+    let made = root.join("run/atomos-ssh-host-key");
+    std::fs::create_dir_all(&made).expect("a writable temporary directory");
+    std::fs::write(
+        made.join("ssh_host_ed25519_key"),
+        "-----BEGIN OPENSSH PRIVATE KEY-----\nmade here\n",
+    )
+    .expect("a writable file");
+    // Passed over as the machine's `/run` is (`NOT_THE_IMAGE`).
+    let run = root.join("run").to_string_lossy().into_owned();
+    assert_eq!(key_under(&root, &[run.as_str()]), Ok(None));
     let ssh = root.join("etc/ssh");
     std::fs::create_dir_all(&ssh).expect("a writable temporary directory");
-    let host = ssh.join("ssh_host_ed25519_key");
-    std::fs::write(&host, "-----BEGIN OPENSSH PRIVATE KEY-----\nmade here\n")
-        .expect("a writable file");
-
-    assert_eq!(
-        key_under(&root, &[]),
-        Ok(None),
-        "a host key in /etc/ssh is what a machine that works looks like"
-    );
-
-    // And the same file under another name is still found: what is excused
-    // is the host key, not the directory.
-    let other = ssh.join("service.key");
-    std::fs::write(&other, "-----BEGIN PRIVATE KEY-----\nsomething else\n")
-        .expect("a writable file");
-    let found = key_under(&root, &[])
-        .expect("readable")
-        .expect("the other key is found");
-    assert!(found.ends_with("service.key"), "{found}");
+    for name in ["ssh_host_ed25519_key", "service.key"] {
+        let key = ssh.join(name);
+        std::fs::write(&key, "-----BEGIN OPENSSH PRIVATE KEY-----\nleft here\n")
+            .expect("a writable file");
+        let found = key_under(&root, &[run.as_str()])
+            .expect("readable")
+            .expect("the key is found");
+        assert!(found.ends_with(&format!("etc/ssh/{name}")), "{found}");
+        std::fs::remove_file(&key).expect("removed");
+    }
 }
 
 #[test]

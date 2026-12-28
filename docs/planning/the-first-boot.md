@@ -60,7 +60,8 @@ Debian's `sshd-keygen.service` makes the key — Ed25519 alone, its command
 replaced by a drop-in — and asks first whether the vault holds one: the keyring
 marks every entry it holds, at `/run/atomos-keyring/kept/<entry>`, before it says
 it is ready, and the unit is ordered after it. The same unit hands what it made
-to the keyring, which takes it from `/etc/ssh`. `sshd` is never told a
+to the keyring, which takes it from where it made it, under `/run` --
+never the image's `/etc/ssh`. `sshd` is never told a
 path on a disk: `LoadCredential=` in a drop-in beside Debian's unit has systemd
 ask the keyring for the key when `sshd` starts, into `sshd`'s own credential
 directory, in memory, and `HostKey` names that. Three consequences, all of them

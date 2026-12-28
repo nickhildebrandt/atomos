@@ -553,9 +553,10 @@ fn sshd_answers_with_one_ed25519_host_key_held_by_its_agent() {
 }
 
 #[test]
-fn a_kept_key_is_the_agent_s_credential_and_nothing_is_left_in_etc_ssh() {
+fn a_kept_key_is_the_agent_s_credential_and_nothing_is_left_where_it_was_made() {
     // Where the machine keeps its key the keyring gives it to the agent, and
-    // /etc/ssh holds none; where it does not, there is nothing to claim.
+    // the place under /run a start makes it in holds none; where it does
+    // not, there is nothing to claim.
     let kept = derive(&letting_ada_in(KEEPING));
     let Check::CommandSucceeds { argv } = check_of(&kept, "ssh:host_key_kept") else {
         panic!("a yes or no");
@@ -564,6 +565,10 @@ fn a_kept_key_is_the_agent_s_credential_and_nothing_is_left_in_etc_ssh() {
         argv[2].starts_with(
             "test -s /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key && "
         ),
+        "{argv:?}"
+    );
+    assert!(
+        argv[2].ends_with("set -- /run/atomos-ssh-host-key/ssh_host_*_key && test ! -e \"$1\""),
         "{argv:?}"
     );
     assert!(
@@ -708,7 +713,7 @@ fn putting_a_sealed_key_on_the_esp_is_claimed_refused_where_nothing_was_sealed()
                 "--pipe",
                 "--collect",
                 "--property=TemporaryFileSystem=/run",
-                "--property=ReadOnlyPaths=-/efi -/etc/ssh",
+                "--property=ReadOnlyPaths=-/efi",
                 "/usr/lib/atomos/atomos-init",
                 "keep-the-sealed-host-key",
             ]
@@ -751,7 +756,7 @@ fn putting_a_sealed_key_on_the_esp_is_claimed_refused_where_nothing_was_sealed()
                 "--pipe",
                 "--collect",
                 "--property=TemporaryFileSystem=/run",
-                "--property=ReadOnlyPaths=-/efi -/etc/ssh",
+                "--property=ReadOnlyPaths=-/efi",
                 "--property=BindReadOnlyPaths=/dev/null:/run/atomos-init/ssh-host-key.tpm",
                 "/usr/lib/atomos/atomos-init",
                 "keep-the-sealed-host-key",
