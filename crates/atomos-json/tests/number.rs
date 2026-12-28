@@ -23,6 +23,9 @@ use serde::de::value::{
 };
 use serde::{Deserialize, Serialize};
 
+#[path = "common/theirs.rs"]
+mod theirs;
+
 /// The hash of `number` by the standard library's default hasher.
 fn hash_of_number(number: &Number) -> u64 {
     let mut hasher = DefaultHasher::new();
@@ -193,7 +196,7 @@ fn a_number_is_read_from_each_visitor_path() {
     let refused = Number::deserialize(StrDeserializer::<Refusal>::new("1")).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "invalid type: string \"1\", expected a JSON number"
+        "invalid type: text, expected a JSON number"
     );
 }
 
@@ -206,7 +209,8 @@ fn said<T: Serialize, E: std::fmt::Display>(read: Result<T, E>) -> String {
 }
 
 /// Each type read from `number`, owned and borrowed, as atomos-json and as
-/// `serde_json` read it from the number of the same text.
+/// `serde_json` read it from the number of the same text -- `serde_json`'s
+/// refusal as `theirs::REFUSED`.
 fn read_as_each_type(text: &str) -> Vec<[String; 3]> {
     let ours: Number = atomos_json::from_str(text).unwrap();
     let theirs: serde_json::Number = serde_json::from_str(text).unwrap();
@@ -215,7 +219,9 @@ fn read_as_each_type(text: &str) -> Vec<[String; 3]> {
             vec![$([
                 said(<$ty>::deserialize(ours.clone())),
                 said(<$ty>::deserialize(&ours)),
-                said(<$ty>::deserialize(theirs.clone())),
+                theirs::told(<$ty>::deserialize(theirs.clone()), |value| {
+                    atomos_json::to_string(&value).unwrap()
+                }),
             ]),*]
         };
     }
@@ -226,20 +232,27 @@ fn read_as_each_type(text: &str) -> Vec<[String; 3]> {
 }
 
 /// A number as a deserializer, owned and borrowed, gives every type what
-/// `serde_json`'s number gives it: the value where it fits, the refusal
-/// naming the number otherwise.
+/// `serde_json`'s number gives it: the value where it fits, a refusal
+/// otherwise, which names the number's kind and never the number.
 #[test]
 fn a_number_deserialises_every_type_as_serde_json_s_does() {
     for text in ["7", "-7", "300", "2.5", "18446744073709551615"] {
-        for [owned, borrowed, theirs] in read_as_each_type(text) {
-            assert_eq!(owned, theirs, "{text}");
-            assert_eq!(borrowed, theirs, "{text}");
+        for [owned, borrowed, their_reading] in read_as_each_type(text) {
+            assert_eq!(borrowed, owned, "{text}");
+            assert!(
+                theirs::agree(&owned, &their_reading),
+                "{text}: {owned}, {their_reading}"
+            );
+            assert!(
+                !owned.contains(text) || owned == their_reading,
+                "{text}: {owned}"
+            );
         }
     }
     let read = read_as_each_type("-7");
     assert_eq!(read[1][0], "-7", "an i8 takes -7");
     assert_eq!(
-        read[6][0], "invalid value: integer `-7`, expected u8",
+        read[6][0], "invalid value: an integer, expected u8",
         "a u8 refuses -7"
     );
 }
