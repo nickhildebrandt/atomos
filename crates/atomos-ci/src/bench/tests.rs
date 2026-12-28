@@ -394,7 +394,7 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
         ),
     ] {
         // The candidate's table accepts the lobby's cold build `shift`
-        // slower for the release before `written`, by the owner's grant.
+        // slower for the base `written`, by the owner's grant.
         let slow = Planted::new("0", 0)
             .busy(400_000)
             .checkout(&root.path().join(format!("{name}-slow")));
@@ -444,7 +444,7 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
 }
 
 /// The table of budgets of the checkout at `checkout` made to accept
-/// `scenario` `shift` slower for the release before `base`, by the
+/// `scenario` `shift` slower for the base `base`, by the
 /// owner's grant Q-900, beside its row's own shift, the rest as the
 /// repository's.
 fn accepting(checkout: &Path, scenario: &str, shift: &str, base: &str) {
@@ -1512,6 +1512,24 @@ fn the_synthetic_project_is_asked_by_its_scale_and_its_directory_alone() {
         read(&words("--synthetic 1 --into /s --before /b")),
         Err(Misused::Synthetic)
     );
+}
+
+/// Verifies: REQ-CI-6116. Technique: partition. Oracle: specification.
+///
+/// The classes of `base`'s grammar -- one checkout, none, two, an option
+/// after it -- held to USAGE, `base <checkout>`, and a usage error
+/// otherwise.
+#[test]
+fn base_reads_one_checkout_and_nothing_beside_it() {
+    let words =
+        |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
+    assert_eq!(
+        read(&words("base /c")),
+        Ok(Command::Base(PathBuf::from("/c")))
+    );
+    for misused in ["base", "base /c /d", "base /c --list"] {
+        assert_eq!(read(&words(misused)), Err(Misused::Checkout), "{misused}");
+    }
 }
 
 #[test]
