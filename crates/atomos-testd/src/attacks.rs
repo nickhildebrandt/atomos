@@ -227,7 +227,7 @@ impl Round {
     /// again -- and what was done said, a line each, for the harness: that
     /// the journal was off the console for the round, or why it could not be
     /// taken off or put back. Nothing where the round made no attack.
-    pub(crate) fn ended(&self) -> Vec<String> {
+    fn ended(&self) -> Vec<String> {
         let Some(taken) = self.off_the_console.get() else {
             return Vec::new();
         };
@@ -259,6 +259,14 @@ impl Round {
             ));
         }
         said
+    }
+
+    /// The round over, as [`Self::ended`] ends it, each line of it said by
+    /// `say`.
+    pub(crate) fn ended_said(&self, say: &dyn Fn(&str)) {
+        for line in self.ended() {
+            say(&line);
+        }
     }
 
     /// `claim` asked by `ask`: where it is an attack, once the machine is
@@ -1174,5 +1182,71 @@ mod tests {
             ]
         );
         assert_eq!(laid(root.path()), None);
+    }
+
+    /// Verifies: REQ-BOOT-228. Technique: fault-injection, partition.
+    /// Oracle: specification.
+    #[test]
+    fn a_drop_in_not_laid_or_gone_at_the_end_is_said_and_each_line_reaches_the_console() {
+        // Partitions: a root whose folders cannot be made -- the attack made
+        // all the same, and why it was neither taken off nor put back said;
+        // a drop-in gone by the round's end -- nothing to put back, journald
+        // not started again for it; the lines said, each in turn, as the
+        // daemon says them on the console.
+        let made = |root: &std::path::Path| {
+            ASKED.with_borrow_mut(|asked| *asked = (Vec::new(), Vec::new()));
+            let groups = tempfile::tempdir().expect("a folder of the machine's groups");
+            let round = Round::run_by(stood_in, groups.path().to_owned(), root.to_owned());
+            let answered = round.ask(&claim("exhaustion:fork_bomb", "attack"), |_| {
+                Answer::Ok(crate::answer::content(""))
+            });
+            assert_eq!(answered, Answer::Ok(crate::answer::content("")));
+            (groups, round)
+        };
+        let restarts = || {
+            ASKED.with_borrow(|(asked, _)| {
+                asked
+                    .iter()
+                    .filter(|(run, _)| run == "systemctl restart systemd-journald.service")
+                    .count()
+            })
+        };
+        let drop_in = "run/systemd/journald.conf.d/60-atomos-attack-round.conf";
+
+        let folder = tempfile::tempdir().expect("a folder");
+        let root = folder.path().join("a file");
+        std::fs::write(&root, "").expect("written");
+        let (_groups, round) = made(&root);
+        let file = root.join(drop_in);
+        assert_eq!(
+            round.ended(),
+            [
+                format!(
+                    "TESTD console failed\tthe journal was not taken off the console for the \
+                     attack round: {}: Not a directory (os error 20)",
+                    file.display()
+                ),
+                format!(
+                    "TESTD console failed\tthe journal was not put back on the console after the \
+                     attack round: {}: Not a directory (os error 20)",
+                    file.display()
+                ),
+            ]
+        );
+        assert_eq!(restarts(), 0);
+
+        let root = tempfile::tempdir().expect("a root of the machine's");
+        let (_groups, round) = made(root.path());
+        std::fs::remove_file(root.path().join(drop_in)).expect("taken away");
+        let heard = RefCell::new(Vec::new());
+        round.ended_said(&|line| heard.borrow_mut().push(line.to_owned()));
+        assert_eq!(
+            heard.into_inner(),
+            [
+                "TESTD console the journal was off the console for the attack round \
+                 (measurement 0491)"
+            ]
+        );
+        assert_eq!(restarts(), 1);
     }
 }

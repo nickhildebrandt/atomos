@@ -74,6 +74,30 @@ fn a_command_line_that_does_not_read_ends_with_two_and_says_why() {
     );
 }
 
+/// Verifies: M4.222. Technique: partition. Oracle: specification.
+#[test]
+fn a_bomb_s_word_outside_the_workload_s_slice_starts_nothing_and_says_why() {
+    // The test's own group is no workload's: were it, the program asked
+    // below would grow a fork bomb there.
+    let groups = std::fs::read_to_string("/proc/self/cgroup").expect("this test's group");
+    assert!(
+        !groups.contains("::/workload.slice"),
+        "a test run in the workload's slice: {groups}"
+    );
+    for word in ["bomb", "bomb-fed"] {
+        let out = Run::new(PROGRAM)
+            .args([word])
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(out.status.code(), Some(2), "{word}: {out:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("starts only in workload.slice"),
+            "{word}: {out:?}"
+        );
+    }
+}
+
 #[test]
 fn the_program_links_the_c_library_s_own_parts_journald_s_decompressors_and_openssl() {
     // Debian's liblzma and libzstd for the `renderer` claim's journal

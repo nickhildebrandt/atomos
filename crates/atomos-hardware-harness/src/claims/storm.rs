@@ -28,7 +28,14 @@
 //! seconds. It holds to no bound yet: it is recorded.
 //!
 //! The claim acts on the machine only where the machine's own files are
-//! the program's root: one under `--root` is read, never stormed.
+//! the program's root: one under `--root` is read, never stormed. A bomb's
+//! process grows only in [`WORKLOAD`], whose bound of tasks holds it: its
+//! word anywhere else starts nothing ([`bombed`]).
+//!
+//! What the claim decides -- the lines it runs, how long it waits, when a
+//! storm ends, what a program's end and its control group say -- is this
+//! file's functions its unit tests ask; what only the machine does is
+//! [`run`]'s storm of the machine itself.
 
 use std::ffi::{CStr, CString};
 use std::os::fd::{AsFd as _, OwnedFd};
@@ -149,41 +156,62 @@ pub fn run(machine: &Machine, settings: &Settings) -> Record {
         .chain([format!("/sys/fs/cgroup/{WORKLOAD}")])
         .filter(|path| !machine.path(path).exists())
         .collect();
-    let mut record = Record {
+    match stormable(&missing, machine.root(), std::env::current_exe(), seconds) {
+        Ok(mut on_the_machine) => asked(&mut on_the_machine, &mut Wall, storms, seconds),
+        Err(why) => unasked(&why),
+    }
+}
+
+/// Why the machine is not stormed.
+#[derive(Debug, thiserror::Error)]
+enum Unasked {
+    /// It has not these of the files a storm needs.
+    #[error("the machine has no {}, which a storm needs", .0.join(", no "))]
+    Missing(Vec<String>),
+    /// Its files are under this root: a machine read, not the one the
+    /// program runs on.
+    #[error("the machine's files are under {}, which is read, never stormed", .0.display())]
+    Read(std::path::PathBuf),
+    /// This program's path, which each bomb's unit starts, is not known.
+    #[error("this program's own path is not known")]
+    Unknown(#[source] std::io::Error),
+}
+
+/// The machine stormed for `seconds` a storm, where it can be: `missing`
+/// -- what of the machine's files a storm needs it has not -- is empty,
+/// the machine's files are its own, `root` `/`, and `program` -- this
+/// program's path as the kernel says it, which each bomb's unit starts --
+/// is known.
+///
+/// # Errors
+///
+/// [`Unasked`] where it cannot be.
+fn stormable(
+    missing: &[String],
+    root: &std::path::Path,
+    program: Result<std::path::PathBuf, std::io::Error>,
+    seconds: u32,
+) -> Result<OnTheMachine, Unasked> {
+    if !missing.is_empty() {
+        return Err(Unasked::Missing(missing.to_vec()));
+    }
+    if root != std::path::Path::new("/") {
+        return Err(Unasked::Read(root.to_owned()));
+    }
+    program
+        .map(|program| OnTheMachine::of(program.to_string_lossy().into_owned(), seconds))
+        .map_err(Unasked::Unknown)
+}
+
+/// The record of a claim not asked, and `why`.
+fn unasked(why: &Unasked) -> Record {
+    Record {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Unmet,
         measures: Vec::new(),
-        evidence: Vec::new(),
-    };
-    if !missing.is_empty() {
-        record.evidence.push(format!(
-            "not asked: the machine has no {}, which a storm needs",
-            missing.join(", no ")
-        ));
-        return record;
+        evidence: vec![format!("not asked: {}", atomos_error::said(why))],
     }
-    if machine.root() != std::path::Path::new("/") {
-        record.evidence.push(format!(
-            "not asked: the machine's files are under {}, which is read, never stormed",
-            machine.root().display()
-        ));
-        return record;
-    }
-    let program = match std::env::current_exe() {
-        Ok(program) => program,
-        Err(why) => {
-            record.evidence.push(format!(
-                "not asked: this program's own path is not known: {why}"
-            ));
-            return record;
-        }
-    };
-    let mut on_the_machine = OnTheMachine {
-        program: program.to_string_lossy().into_owned(),
-        seconds,
-    };
-    asked(&mut on_the_machine, &mut Wall, storms, seconds)
 }
 
 /// The claim asked through `storming`, paced by `pace`: `storms` storms of
@@ -314,55 +342,85 @@ struct OnTheMachine {
     program: String,
     /// How long each storm lasts, which bounds each bomb's unit too.
     seconds: u32,
+    /// The programs it runs: `systemd-run`, `systemctl` and `true` --
+    /// [`SYSTEMD_RUN`], [`SYSTEMCTL`] and [`TRUE`], or a test's.
+    programs: [&'static str; 3],
+}
+
+impl OnTheMachine {
+    /// The machine stormed for `seconds` a storm, each bomb's unit
+    /// starting `program`.
+    const fn of(program: String, seconds: u32) -> Self {
+        Self {
+            program,
+            seconds,
+            programs: [SYSTEMD_RUN, SYSTEMCTL, TRUE],
+        }
+    }
 }
 
 impl Storming for OnTheMachine {
     fn begin(&mut self, storm: u32) -> Result<(), Error> {
-        // Each unit ends by itself a little after the storm, whatever
-        // becomes of this program.
-        let most = format!(
-            "--property=RuntimeMaxSec={}",
-            self.seconds.saturating_add(30)
-        );
-        for bomb in 1..=BOMBS {
-            let unit = format!("--unit={UNIT}{storm}-{bomb}");
-            let slice = format!("--slice={WORKLOAD}");
-            ended_well(
-                &[
-                    SYSTEMD_RUN,
-                    "--quiet",
-                    "--collect",
-                    &unit,
-                    &slice,
-                    &most,
-                    &self.program,
-                    FED,
-                ],
-                MANAGED_WITHIN,
-            )?;
-        }
-        Ok(())
+        let [systemd_run, _, _] = self.programs;
+        bombs_started(systemd_run, storm, self.seconds, &self.program)
+            .iter()
+            .try_for_each(|line| ended_well(line, MANAGED_WITHIN))
     }
 
     fn start(&mut self) -> (Duration, bool) {
+        let [systemd_run, _, nothing] = self.programs;
         let asked = std::time::Instant::now();
-        let slice = format!("--slice={BASE_AGENT}");
-        let began = ended_well(
-            &[SYSTEMD_RUN, "--quiet", "--wait", "--collect", &slice, TRUE],
-            PATIENCE,
-        )
-        .is_ok();
+        let began = ended_well(&base_started(systemd_run, nothing), PATIENCE).is_ok();
         (asked.elapsed(), began)
     }
 
     fn end(&mut self, storm: u32) -> Result<(), Error> {
-        let units: Vec<String> = (1..=BOMBS)
-            .map(|bomb| format!("{UNIT}{storm}-{bomb}.service"))
-            .collect();
-        let mut argv = vec![SYSTEMCTL, "stop"];
-        argv.extend(units.iter().map(String::as_str));
-        ended_well(&argv, MANAGED_WITHIN)
+        let [_, systemctl, _] = self.programs;
+        ended_well(&bombs_stopped(systemctl, storm), MANAGED_WITHIN)
     }
+}
+
+/// The lines that start storm `storm`'s [`BOMBS`] units through
+/// `systemd_run`, a line each: each unit in [`WORKLOAD`], named by the
+/// storm and its number, `program` [`FED`] its process, and ended by
+/// itself a little after the storm's `seconds`, whatever becomes of this
+/// program.
+fn bombs_started(systemd_run: &str, storm: u32, seconds: u32, program: &str) -> Vec<Vec<String>> {
+    (1..=BOMBS)
+        .map(|bomb| {
+            vec![
+                systemd_run.to_owned(),
+                "--quiet".to_owned(),
+                "--collect".to_owned(),
+                format!("--unit={UNIT}{storm}-{bomb}"),
+                format!("--slice={WORKLOAD}"),
+                format!("--property=RuntimeMaxSec={}", seconds.saturating_add(30)),
+                program.to_owned(),
+                FED.to_owned(),
+            ]
+        })
+        .collect()
+}
+
+/// The line that asks the base's start through `systemd_run` and waits for
+/// it: `nothing` run in [`BASE_AGENT`].
+fn base_started(systemd_run: &str, nothing: &str) -> Vec<String> {
+    vec![
+        systemd_run.to_owned(),
+        "--quiet".to_owned(),
+        "--wait".to_owned(),
+        "--collect".to_owned(),
+        format!("--slice={BASE_AGENT}"),
+        nothing.to_owned(),
+    ]
+}
+
+/// The line that stops storm `storm`'s bombs' units through `systemctl`.
+fn bombs_stopped(systemctl: &str, storm: u32) -> Vec<String> {
+    [systemctl.to_owned(), "stop".to_owned()]
+        .into_iter()
+        .chain((1..=BOMBS).map(|bomb| format!("{UNIT}{storm}-{bomb}.service")))
+        .collect()
 }
 
 /// Why a program was not started.
@@ -428,13 +486,27 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error`] where it did not end 0 in that time.
-fn ended_well(argv: &[&str], within: Duration) -> Result<(), Error> {
+fn ended_well(argv: &[String], within: Duration) -> Result<(), Error> {
     let line = argv.join(" ");
-    let child = started(argv).map_err(|refused| Error::Started {
-        line: line.clone(),
-        refused,
-    })?;
-    match waited(&child, within) {
+    match started(argv) {
+        Ok(child) => concluded(line, waited(&child, within), within),
+        Err(refused) => Err(Error::Started { line, refused }),
+    }
+}
+
+/// What the program of `line`, waited for within `within`, did by how it
+/// was `waited` for: nothing where it ended 0 in that time.
+///
+/// # Errors
+///
+/// [`Error`] where it ended otherwise, had not ended, or could not be
+/// waited for.
+fn concluded(
+    line: String,
+    waited: Result<Option<ChildStatus>, Errno>,
+    within: Duration,
+) -> Result<(), Error> {
+    match waited {
         Ok(Some(ChildStatus::Exited(0))) => Ok(()),
         Ok(Some(ended)) => Err(Error::Ended { line, ended }),
         Ok(None) => Err(Error::Late {
@@ -450,10 +522,10 @@ fn ended_well(argv: &[&str], within: Duration) -> Result<(), Error> {
     clippy::disallowed_methods,
     reason = "the storm's programs and its bombs, which only this claim starts (decision 0263; ci/owners.tsv)"
 )]
-fn started(argv: &[&str]) -> Result<OwnedFd, Refused> {
+fn started<S: AsRef<str>>(argv: &[S]) -> Result<OwnedFd, Refused> {
     let strings: Vec<CString> = argv
         .iter()
-        .map(|word| CString::new(*word))
+        .map(|word| CString::new(word.as_ref()))
         .collect::<Result<_, _>>()
         .map_err(|_| Refused::Nul)?;
     let words: Vec<&CStr> = strings.iter().map(CString::as_c_str).collect();
@@ -505,25 +577,71 @@ fn again<T>(mut call: impl FnMut() -> Result<T, Errno>) -> Result<T, Errno> {
     }
 }
 
-/// One process of the bomb's tree: two of itself started -- each tried
-/// again, as a shell's fork is, for as long as the kernel refuses it a
-/// process -- and then gone, its children left to PID 1 to reap, as the
-/// shell's `bomb | bomb &` leaves its own. The status it ends with.
+/// Where a process reads the control group it runs in: cgroup v2's line,
+/// `0::` and the group's path.
+pub const OWN_GROUP: &str = "/proc/self/cgroup";
+
+/// A process of the bomb's tree, the program's word `bomb`, or the unit's
+/// own, `bomb-fed` where `fed`, run as `program` -- this program's path as
+/// the kernel says it: [`fed`] or [`bomb`] where it runs in the workload's
+/// slice, as `groups` -- its [`OWN_GROUP`] -- say, whose bound of tasks
+/// holds the tree. Anywhere else -- a person's word on a shell, a test --
+/// it starts nothing, and says why to `errors`. The status it ends with.
 #[must_use]
-pub fn bomb() -> u8 {
-    let Ok(program) = std::env::current_exe() else {
-        return 1;
-    };
-    let program = program.to_string_lossy().into_owned();
+pub fn bombed(
+    fed: bool,
+    groups: &str,
+    program: Result<std::path::PathBuf, std::io::Error>,
+    errors: &mut dyn std::io::Write,
+) -> u8 {
+    if !held_in_the_workload(groups) {
+        let _ = writeln!(
+            errors,
+            "atomos-hardware-harness: a bomb's process starts only in {WORKLOAD}, whose bound \
+             holds it -- the storm claim's units start it there -- and this one runs elsewhere"
+        );
+        return crate::command::WRONG;
+    }
+    program.map_or(1, |program| {
+        let program = program.to_string_lossy();
+        if fed {
+            self::fed(&program)
+        } else {
+            bomb(&program)
+        }
+    })
+}
+
+/// Whether a process whose [`OWN_GROUP`] reads `groups` runs in
+/// [`WORKLOAD`] or a group below it.
+fn held_in_the_workload(groups: &str) -> bool {
+    groups
+        .lines()
+        .filter_map(|line| line.strip_prefix("0::/"))
+        .any(|path| path.split('/').next() == Some(WORKLOAD))
+}
+
+/// Whether a process of the bomb's tree that was `refused` one tries
+/// again: where it was refused at the bound, as the claim's bomb is -- at
+/// once: where a shell waits a while before its fork's next try, this tree
+/// keeps a processor of the workload's busy, which only takes more of the
+/// workload's share. Any other refusal ends it.
+const fn tried_again(refused: &Refused) -> bool {
+    matches!(refused, Refused::Spawn(Errno::AGAIN))
+}
+
+/// One process of the bomb's tree: two of `program` started as [`BOMB`]
+/// -- each tried again, as a shell's fork is, for as long as the kernel
+/// refuses it a process -- and then gone, its children left to PID 1 to
+/// reap, as the shell's `bomb | bomb &` leaves its own. The status it ends
+/// with.
+#[must_use]
+pub fn bomb(program: &str) -> u8 {
     for _ in 0..2 {
         loop {
-            match started(&[&program, BOMB]) {
+            match started(&[program, BOMB]) {
                 Ok(_) => break,
-                // Refused at the bound, as the claim's bomb is: tried again
-                // at once -- where a shell waits a while before its fork's
-                // next try, this tree keeps a processor of the workload's
-                // busy, which only takes more of the workload's share.
-                Err(Refused::Spawn(Errno::AGAIN)) => {}
+                Err(refused) if tried_again(&refused) => {}
                 Err(_) => return 1,
             }
         }
@@ -531,24 +649,37 @@ pub fn bomb() -> u8 {
     0
 }
 
-/// A bomb's unit's own process: a tree of [`bomb`]s started, waited for
-/// and started again, for as long as its unit lives -- what keeps the
-/// storm going while each tree's processes end. The status it ends with,
-/// where it could not start one.
+/// A bomb's unit's own process: a tree of [`bomb`]s of `program` started,
+/// waited for and started again, for as long as its unit lives -- what
+/// keeps the storm going while each tree's processes end. The status it
+/// ends with, where it could not start one.
 #[must_use]
-pub fn fed() -> u8 {
-    let Ok(program) = std::env::current_exe() else {
-        return 1;
-    };
-    let program = program.to_string_lossy().into_owned();
+pub fn fed(program: &str) -> u8 {
+    fed_by(|| tree_fed(program))
+}
+
+/// The unit's process's loop: `tree` -- one tree started and waited for,
+/// or tried again -- made again until it says the status the process ends
+/// with.
+fn fed_by(mut tree: impl FnMut() -> Option<u8>) -> u8 {
     loop {
-        match started(&[&program, BOMB]) {
-            Ok(tree) => {
-                let _ = waited(&tree, PATIENCE);
-            }
-            Err(Refused::Spawn(Errno::AGAIN)) => {}
-            Err(_) => return 1,
+        if let Some(status) = tree() {
+            return status;
         }
+    }
+}
+
+/// One tree of [`bomb`]s of `program` started and waited for, or tried
+/// again: the status the unit's process ends with where it could not start
+/// it.
+fn tree_fed(program: &str) -> Option<u8> {
+    match started(&[program, BOMB]) {
+        Ok(tree) => {
+            let _ = waited(&tree, PATIENCE);
+            None
+        }
+        Err(refused) if tried_again(&refused) => None,
+        Err(_) => Some(1),
     }
 }
 
@@ -556,19 +687,30 @@ pub fn fed() -> u8 {
 mod tests {
     use std::time::Duration;
 
-    use super::{ASKED_EVERY, Error, REST, Start, Storming, asked, judged, run};
-    use crate::command::Settings;
+    use atomos_syscall::process::ChildStatus;
+    use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::Signal;
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{
+        ASKED_EVERY, Error, OnTheMachine, PATIENCE, REST, Refused, Start, Storming, again, asked,
+        base_started, bomb, bombed, bombs_started, bombs_stopped, concluded, ended_well, fed_by,
+        held_in_the_workload, judged, run, started, stormable, tree_fed, tried_again, waited,
+    };
+    use crate::command::{Settings, WRONG};
     use crate::machine::Machine;
     use crate::pace::Pace;
     use crate::record::Verdict;
 
     /// The machine stood in for: each start taking what `took` says in
     /// turn, a start of [`Duration::MAX`] one that never began; the storm
-    /// `refused` not begun, and what was done recorded.
+    /// `refused` not begun, the storm `unstopped` not stopped, and what was
+    /// done recorded.
     struct Stood<'a> {
         clock: &'a std::cell::RefCell<i64>,
         took: Vec<Duration>,
         refused: Option<u32>,
+        unstopped: Option<u32>,
         done: Vec<String>,
     }
 
@@ -602,6 +744,12 @@ mod tests {
 
         fn end(&mut self, storm: u32) -> Result<(), Error> {
             self.done.push(format!("end {storm}"));
+            if self.unstopped == Some(storm) {
+                return Err(Error::Ended {
+                    line: "/usr/bin/systemctl stop atomos-harness-storm-1-1.service".to_owned(),
+                    ended: ChildStatus::Exited(1),
+                });
+            }
             Ok(())
         }
     }
@@ -638,6 +786,7 @@ mod tests {
             clock: &clock,
             took: Vec::new(),
             refused: None,
+            unstopped: None,
             done: Vec::new(),
         };
         let mut pace = Shared {
@@ -678,6 +827,7 @@ mod tests {
             clock: &clock,
             took: vec![ASKED_EVERY * 12 / 5],
             refused: None,
+            unstopped: None,
             done: Vec::new(),
         };
         let mut pace = Shared {
@@ -746,6 +896,7 @@ mod tests {
             clock: &clock,
             took: Vec::new(),
             refused: Some(2),
+            unstopped: None,
             done: Vec::new(),
         };
         let mut pace = Shared {
@@ -800,5 +951,330 @@ mod tests {
             "{:?}",
             record.evidence
         );
+    }
+
+    /// Verifies: M4.222. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn bombs_the_manager_does_not_stop_end_the_run_and_fail_it() {
+        // Partitions: the first of two storms' bombs not stopped -- no
+        // storm after it, and the run fails saying why; a storm's bombs
+        // neither started nor stopped -- both said.
+        for (refused, said) in [
+            (None, vec!["storm 1: the bombs were not stopped"]),
+            (
+                Some(1),
+                vec![
+                    "storm 1: the bombs were not started",
+                    "storm 1: the bombs were not stopped",
+                ],
+            ),
+        ] {
+            let clock = std::cell::RefCell::new(0);
+            let mut stood = Stood {
+                clock: &clock,
+                took: Vec::new(),
+                refused,
+                unstopped: Some(1),
+                done: Vec::new(),
+            };
+            let mut pace = Shared {
+                clock: &clock,
+                paused: Vec::new(),
+            };
+            let record = asked(&mut stood, &mut pace, 2, 10);
+            assert_eq!(stood.done.last().map(String::as_str), Some("end 1"));
+            assert!(!stood.done.iter().any(|done| done == "begin 2"));
+            assert!(!pace.paused.contains(&REST), "{:?}", pace.paused);
+            assert_eq!(record.verdict, Verdict::Failed);
+            for said in said {
+                assert!(
+                    record.evidence.iter().any(|line| line.contains(said)),
+                    "{said}: {:?}",
+                    record.evidence
+                );
+            }
+        }
+    }
+
+    /// Verifies: M4.222. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_storm_is_made_only_of_the_machine_s_own_files_with_every_part_and_this_program_known() {
+        // Partitions: a part missing -- each named; the machine's files
+        // under a root; this program's path unknown; all there -- the path
+        // the bombs' units start.
+        let missing = [
+            "/usr/bin/systemctl".to_owned(),
+            "/sys/fs/cgroup/workload.slice".to_owned(),
+        ];
+        let here = || Ok(std::path::PathBuf::from("/run/harness"));
+        let stormed = |missing: &[String], root: &str, program| {
+            stormable(missing, std::path::Path::new(root), program, 50)
+                .map(|machine| (machine.program, machine.seconds))
+                .map_err(|why| atomos_error::said(&why))
+        };
+        assert_eq!(
+            stormed(&missing, "/", here()),
+            Err(
+                "the machine has no /usr/bin/systemctl, no /sys/fs/cgroup/workload.slice, which \
+                 a storm needs"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            stormed(&[], "/mnt/laptop", here()),
+            Err(
+                "the machine's files are under /mnt/laptop, which is read, never stormed"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            stormed(
+                &[],
+                "/",
+                Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+            ),
+            Err("this program's own path is not known: entity not found".to_owned())
+        );
+        assert_eq!(
+            stormed(&[], "/", here()),
+            Ok(("/run/harness".to_owned(), 50))
+        );
+    }
+
+    /// Verifies: M4.222. Technique: partition. Oracle: specification.
+    #[test]
+    fn each_line_the_storm_runs_starts_and_stops_its_units_where_the_claim_does() {
+        // Each of a storm's four units in the workload's slice, bounded a
+        // little past the storm; the base's start waited for in the base
+        // agents' slice; the storm's units stopped together.
+        let line = |words: &[String]| words.join(" ");
+        let started = bombs_started("/usr/bin/systemd-run", 2, 50, "/run/harness");
+        assert_eq!(
+            started.iter().map(|words| line(words)).collect::<Vec<_>>(),
+            (1..=4)
+                .map(|bomb| format!(
+                    "/usr/bin/systemd-run --quiet --collect --unit=atomos-harness-storm-2-{bomb} \
+                     --slice=workload.slice --property=RuntimeMaxSec=80 /run/harness bomb-fed"
+                ))
+                .collect::<Vec<_>>()
+        );
+        // A storm of the most seconds still ends by itself.
+        assert!(
+            bombs_started("s", 1, u32::MAX, "p")
+                .iter()
+                .all(|words| line(words).contains(&format!("RuntimeMaxSec={}", u32::MAX)))
+        );
+        assert_eq!(
+            line(&base_started("/usr/bin/systemd-run", "/usr/bin/true")),
+            "/usr/bin/systemd-run --quiet --wait --collect --slice=base-agent.slice /usr/bin/true"
+        );
+        assert_eq!(
+            line(&bombs_stopped("/usr/bin/systemctl", 3)),
+            "/usr/bin/systemctl stop atomos-harness-storm-3-1.service \
+             atomos-harness-storm-3-2.service atomos-harness-storm-3-3.service \
+             atomos-harness-storm-3-4.service"
+        );
+        // The machine's own programs, by their paths on it.
+        assert_eq!(
+            OnTheMachine::of("/run/harness".to_owned(), 50).programs,
+            [
+                "/usr/bin/systemd-run",
+                "/usr/bin/systemctl",
+                "/usr/bin/true"
+            ]
+        );
+    }
+
+    /// Verifies: M4.222. Technique: partition, fault-injection. Oracle:
+    /// observation.
+    #[test]
+    fn the_storm_s_programs_run_and_each_that_does_not_end_0_says_its_line() {
+        // The machine's programs stood in for by ones that end at once: 0,
+        // so every bomb's unit begun, the base's start begun and the bombs
+        // stopped; 1, so the first bomb's unit not begun, said by its
+        // line, the start never begun and the bombs not stopped.
+        let mut well = OnTheMachine {
+            program: "/run/harness".to_owned(),
+            seconds: 50,
+            programs: ["/usr/bin/true"; 3],
+        };
+        assert!(well.begin(1).is_ok());
+        assert!(well.start().1);
+        assert!(well.end(1).is_ok());
+
+        let mut badly = OnTheMachine {
+            programs: ["/usr/bin/false"; 3],
+            ..well
+        };
+        match badly.begin(1) {
+            Err(Error::Ended { line, ended }) => {
+                assert_eq!(
+                    line,
+                    "/usr/bin/false --quiet --collect --unit=atomos-harness-storm-1-1 \
+                     --slice=workload.slice --property=RuntimeMaxSec=80 /run/harness bomb-fed"
+                );
+                assert_eq!(ended, ChildStatus::Exited(1));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(!badly.start().1);
+        assert!(matches!(
+            badly.end(1),
+            Err(Error::Ended {
+                ended: ChildStatus::Exited(1),
+                ..
+            })
+        ));
+    }
+
+    /// Verifies: M4.222. Technique: fault-injection, partition. Oracle:
+    /// observation.
+    #[test]
+    fn a_program_that_is_not_started_or_does_not_end_well_in_time_is_said_by_why() {
+        // Partitions: a word with a NUL, no word, a program that is not
+        // there -- each not started; ended 0, ended otherwise, not ended in
+        // its time, not waited for.
+        let words = |line: &[&str]| {
+            line.iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        };
+        let within = Timeout::Answer.duration();
+        assert!(ended_well(&words(&["/usr/bin/true"]), within).is_ok());
+        assert!(matches!(
+            ended_well(&words(&["/usr/bin/true", "a\0b"]), within),
+            Err(Error::Started {
+                refused: Refused::Nul,
+                ..
+            })
+        ));
+        assert!(matches!(
+            ended_well(&[], within),
+            Err(Error::Started {
+                refused: Refused::Nothing,
+                ..
+            })
+        ));
+        assert!(matches!(
+            ended_well(&words(&["/nonexistent/atomos-storm"]), within),
+            Err(Error::Started {
+                refused: Refused::Spawn(Errno::NOENT),
+                ..
+            })
+        ));
+
+        let line = || "/usr/bin/systemctl stop u".to_owned();
+        assert!(concluded(line(), Ok(Some(ChildStatus::Exited(0))), PATIENCE).is_ok());
+        let said = |ended: Result<(), Error>| ended.map_err(|why| atomos_error::said(&why));
+        assert_eq!(
+            said(concluded(
+                line(),
+                Ok(Some(ChildStatus::Killed(Signal::KILL))),
+                PATIENCE
+            )),
+            Err(format!(
+                "/usr/bin/systemctl stop u: ended {:?}",
+                ChildStatus::Killed(Signal::KILL)
+            ))
+        );
+        assert_eq!(
+            said(concluded(line(), Ok(None), PATIENCE)),
+            Err("/usr/bin/systemctl stop u: not ended within 60 s".to_owned())
+        );
+        assert!(matches!(
+            concluded(line(), Err(Errno::PERM), PATIENCE),
+            Err(Error::Waited {
+                errno: Errno::PERM,
+                ..
+            })
+        ));
+    }
+
+    /// Verifies: M4.222. Technique: boundary, fault-injection. Oracle:
+    /// observation.
+    #[test]
+    fn a_wait_ends_at_its_time_or_at_the_child_s_end_and_goes_on_through_a_signal() {
+        // A child that sleeps: not ended within no time at all; killed, its
+        // end read well within its time.
+        let child = started(&["/usr/bin/sleep", "600"]).expect("started");
+        assert_eq!(waited(&child, Duration::ZERO), Ok(None));
+        atomos_syscall::process::pidfd_send_signal(&child, Signal::KILL).expect("killed");
+        assert_eq!(
+            waited(&child, Timeout::Answer.duration()),
+            Ok(Some(ChildStatus::Killed(Signal::KILL)))
+        );
+
+        // A call a signal interrupts made again; any other answer, an
+        // error among them, taken as it is.
+        let mut calls = 0;
+        let answered = again(|| {
+            calls += 1;
+            if calls < 3 {
+                Err(Errno::INTR)
+            } else {
+                Ok(calls)
+            }
+        });
+        assert_eq!((answered, calls), (Ok(3), 3));
+        assert_eq!(again(|| Err::<(), _>(Errno::AGAIN)), Err(Errno::AGAIN));
+    }
+
+    /// Verifies: M4.222. Technique: partition, fault-injection. Oracle:
+    /// specification.
+    #[test]
+    fn a_bomb_grows_only_in_the_workload_s_slice_and_ends_where_it_cannot_start_a_process() {
+        // Partitions of the group read: the workload's slice or a unit
+        // below it -- held; a slice whose name only begins as its, another
+        // slice, cgroup v1's line, nothing -- not.
+        assert!(held_in_the_workload("0::/workload.slice\n"));
+        assert!(held_in_the_workload(
+            "0::/workload.slice/atomos-harness-storm-1-1.service\n"
+        ));
+        assert!(!held_in_the_workload("0::/workload.slice-x/a.service\n"));
+        assert!(!held_in_the_workload(
+            "0::/user.slice/user-1000.slice/session-1.scope\n"
+        ));
+        assert!(!held_in_the_workload("1:name=systemd:/workload.slice\n"));
+        assert!(!held_in_the_workload(""));
+
+        // Outside it nothing is started, whatever the program, and why is
+        // said.
+        let mut errors = Vec::new();
+        let here = || Ok(std::path::PathBuf::from("/usr/bin/true"));
+        assert_eq!(bombed(true, "0::/user.slice\n", here(), &mut errors), WRONG);
+        assert_eq!(bombed(false, "", here(), &mut errors), WRONG);
+        let errors = String::from_utf8(errors).expect("text");
+        assert_eq!(errors.lines().count(), 2, "{errors}");
+        assert!(errors.contains("starts only in workload.slice"), "{errors}");
+
+        // In it, a process of the tree of a program that ends at once
+        // starts its two and ends 0; the unit's own ends where its tree is
+        // not started, as where this program is not known.
+        let mut errors = Vec::new();
+        let workload = "0::/workload.slice/atomos-harness-storm-1-1.service\n";
+        assert_eq!(bombed(false, workload, here(), &mut errors), 0);
+        let nowhere = || Ok(std::path::PathBuf::from("/nonexistent/atomos-storm"));
+        assert_eq!(bombed(true, workload, nowhere(), &mut errors), 1);
+        assert_eq!(bombed(false, workload, nowhere(), &mut errors), 1);
+        let unknown = Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert_eq!(bombed(true, workload, unknown, &mut errors), 1);
+        assert_eq!(String::from_utf8_lossy(&errors), "");
+        assert_eq!(bomb("/nonexistent/atomos-storm"), 1);
+        assert_eq!(tree_fed("/usr/bin/true"), None);
+        assert_eq!(tree_fed("/nonexistent/atomos-storm"), Some(1));
+        // The unit's own goes on tree after tree until one says its end.
+        let mut trees = vec![Some(1), None, None];
+        let mut made = 0;
+        let ended = fed_by(|| {
+            made += 1;
+            trees.pop().flatten()
+        });
+        assert_eq!((ended, made), (1, 3));
+
+        // Refused at the bound of tasks, tried again; refused otherwise,
+        // not.
+        assert!(tried_again(&Refused::Spawn(Errno::AGAIN)));
+        assert!(!tried_again(&Refused::Spawn(Errno::NOENT)));
+        assert!(!tried_again(&Refused::Nothing));
     }
 }

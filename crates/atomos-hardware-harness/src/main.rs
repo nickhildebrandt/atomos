@@ -44,11 +44,12 @@ fn main() -> ExitCode {
             &mut std::io::stdout().lock(),
             &mut std::io::stderr(),
         )),
-        Ok(Asked::Bomb { fed }) => ExitCode::from(if fed {
-            claims::storm::fed()
-        } else {
-            claims::storm::bomb()
-        }),
+        Ok(Asked::Bomb { fed }) => ExitCode::from(claims::storm::bombed(
+            fed,
+            &std::fs::read_to_string(claims::storm::OWN_GROUP).unwrap_or_default(),
+            std::env::current_exe(),
+            &mut std::io::stderr(),
+        )),
         Ok(Asked::List) => ExitCode::from(command::listed(
             &mut std::io::stdout().lock(),
             &mut std::io::stderr(),
