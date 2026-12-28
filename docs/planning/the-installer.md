@@ -434,7 +434,7 @@ atomos install <configuration> --settings <file> --image dist/<name>.efi [--yes]
    owner builds first, and root installs what was built, `--image`, held
    before anything is written to the record beside it (the machine it is of,
    the UKI, `<name>.root.raw` and `<name>.root-verity.raw` each by the
-   SHA-256 the record names) and, where the project's keys hold
+   SHA-256 the record names) and, where the project's keys directory holds
    `secure-boot-db.crt`, its UKI to the db key's Authenticode signature.
    Root without `--image` is refused before anything else, naming both
    steps; an ordinary user may still build and install in one run, onto

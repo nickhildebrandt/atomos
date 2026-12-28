@@ -115,7 +115,7 @@ impl Firmware {
     /// Debian's OVMF built for Secure Boot, starting from a store that
     /// enrols `certificate`, an X.509 certificate in DER, in PK, KEK and db
     /// -- written by atomos's own writer into `workspace`, as `atomos test`
-    /// starts a machine whose keys hold a db key (roadmap M0.47) -- so that
+    /// starts a machine whose project holds a db key (roadmap M0.47) -- so that
     /// it enforces Secure Boot and trusts what that certificate's key signs.
     ///
     /// The `effect` stage checks for Debian's files and skips with a name

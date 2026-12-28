@@ -184,7 +184,7 @@ pub(crate) struct Asked<'a> {
     pub(crate) place: &'a reading::Place,
     /// The version pushed.
     pub(crate) image: Image<'a>,
-    /// The machine's keys: the db certificate, and the versions kept.
+    /// The machine's keys: the versions kept.
     pub(crate) keys: &'a Path,
     /// The administrator's key, which signs.
     pub(crate) key: &'a PrivateKey,
@@ -317,14 +317,16 @@ pub(crate) fn published(
         clock: asked.clock,
         output,
     };
-    // Held to the db certificate the machines enrol, which is to be there:
-    // a UKI their firmware would not start is never signed for them.
-    let certificate = asked.keys.join(crate::material::SECURE_BOOT_CERTIFICATE);
+    // Held to the project's db certificate, which its machines enrol and
+    // which is to be there: a UKI their firmware would not start is never
+    // signed for them.
+    let certificate = install::finished::db_certificate(asked.place);
     anyhow::ensure!(
         certificate.is_file(),
         "{} is not there, and a version is held to the db certificate its machine enrols: a \
-         UKI its firmware does not start is never signed for it -- name the machine's keys with \
-         --keys, where the build signed them",
+         UKI its firmware does not start is never signed for it -- the project's db key is in \
+         its keys, above its machines' own, where `atomos init` made it, and `atomos key \
+         create secure-boot-db` makes it for a project that has none",
         certificate.display()
     );
     // One publication to the machine at a time, from what it runs to the
@@ -357,8 +359,7 @@ pub(crate) fn published(
             yes,
         } => install::image(*machine, building, *yes, output)?,
     };
-    let keys = asked.keys.to_path_buf();
-    let uki = install::finished::verified(asked.place, &uki, Some(&keys), output)?;
+    let uki = install::finished::verified(asked.place, &uki, output)?;
     let target = store.keep(&uki)?;
     // A run cut off after its last hop, run again: done once that settled
     // -- where the machine runs the system kept under the version, and
@@ -1119,7 +1120,7 @@ mod tests {
             Self::admitting(&at, &record, &key);
             std::fs::write(at.join("gw.atomos.yaml"), MACHINE).expect("a machine");
             atomos_config::recommended::write(&at).expect("its choices written");
-            let keys = at.join("keys");
+            let keys = at.join("atomos.project.keys");
             std::fs::create_dir_all(&keys).expect("made");
             crate::testing::enrolling::tests::a_db_key(&keys);
             Self {
@@ -1207,6 +1208,12 @@ mod tests {
             self.at.join("keys")
         }
 
+        /// The project's keys, above its machines' own: its db key's one
+        /// place.
+        fn project_keys(&self) -> PathBuf {
+            self.at.join("atomos.project.keys")
+        }
+
         /// Where the versions published to `gw` are kept, and the brake's
         /// manifests and approvals beside them.
         fn store(&self) -> PathBuf {
@@ -1230,7 +1237,7 @@ mod tests {
                 .map(|n| u8::try_from(n % 251).unwrap_or_default() ^ seed)
                 .collect();
             let written = atomos_image::verity::write(&system, [7; 32]).expect("held");
-            let keys = self.keys();
+            let keys = self.project_keys();
             let db = atomos_engine::secure_boot::Signer::new(
                 &std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the key"),
                 &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
@@ -2252,7 +2259,7 @@ mod tests {
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101t0000z");
         let image = project.built("20240101t0000z", "13.1", 1);
-        let certificate = project.keys().join("secure-boot-db.crt");
+        let certificate = project.project_keys().join("secure-boot-db.crt");
         let held = std::fs::read(&certificate).expect("the certificate");
         std::fs::remove_file(&certificate).expect("taken away");
         let refused = format!(
