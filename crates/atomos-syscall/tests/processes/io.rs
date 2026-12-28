@@ -15,7 +15,11 @@ use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
 
 use atomos_error::said;
-use atomos_syscall::io::{FdFlags, Inheritance, fcntl_getfd, fcntl_setfd, take_inherited};
+use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall::io::{
+    Access, COUNTED, FdFlags, Inheritance, Kind, fcntl_getfd, fcntl_setfd, take_counted,
+    take_inherited,
+};
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall::seccomp::{
     Action, Argument, Half, Instruction, SystemCall, seccomp_set_mode_filter,
@@ -85,6 +89,34 @@ pub(crate) const TESTS: &[Test] = &[
     Test {
         name: "a_refused_take_leaves_no_variable_and_a_program_started_after_it_no_descriptor",
         body: a_refused_take_leaves_no_variable_and_a_program_started_after_it_no_descriptor,
+    },
+    Test {
+        name: "what_a_parent_counts_is_taken_once_by_kind_and_closed_on_exec",
+        body: what_a_parent_counts_is_taken_once_by_kind_and_closed_on_exec,
+    },
+    Test {
+        name: "a_count_another_than_taken_or_past_what_is_open_is_refused",
+        body: a_count_another_than_taken_or_past_what_is_open_is_refused,
+    },
+    Test {
+        name: "a_descriptor_taken_as_a_socket_that_is_none_is_refused",
+        body: a_descriptor_taken_as_a_socket_that_is_none_is_refused,
+    },
+    Test {
+        name: "a_descriptor_taken_as_a_folder_that_is_none_is_refused",
+        body: a_descriptor_taken_as_a_folder_that_is_none_is_refused,
+    },
+    Test {
+        name: "a_descriptor_taken_as_a_file_that_is_none_is_refused",
+        body: a_descriptor_taken_as_a_file_that_is_none_is_refused,
+    },
+    Test {
+        name: "a_folder_or_a_file_open_as_a_path_alone_is_refused",
+        body: a_folder_or_a_file_open_as_a_path_alone_is_refused,
+    },
+    Test {
+        name: "a_file_open_otherwise_than_taken_is_refused",
+        body: a_file_open_otherwise_than_taken_is_refused,
     },
 ];
 
@@ -177,6 +209,50 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "started_after_refusal",
         run: started_after_refusal,
+    },
+    Part {
+        name: "counted_taken",
+        run: counted_taken,
+    },
+    Part {
+        name: "count_refused",
+        run: count_refused,
+    },
+    Part {
+        name: "uncounted_refused",
+        run: uncounted_refused,
+    },
+    Part {
+        name: "counted_closed_refused",
+        run: counted_closed_refused,
+    },
+    Part {
+        name: "no_counted_socket_refused",
+        run: no_counted_socket_refused,
+    },
+    Part {
+        name: "no_folder_refused",
+        run: no_folder_refused,
+    },
+    Part {
+        name: "no_file_refused",
+        run: no_file_refused,
+    },
+    Part {
+        name: "folder_path_alone_refused",
+        run: folder_path_alone_refused,
+    },
+    Part {
+        name: "file_path_alone_refused",
+        run: file_path_alone_refused,
+    },
+    Part {
+        name: "read_only_refused",
+        run: read_only_refused,
+    },
+    Part {
+        name: "read_write_refused",
+        run: read_write_refused,
     },
 ];
 
@@ -930,4 +1006,272 @@ fn started_after_refusal() -> Result<(), String> {
             .map(|number| format!("{number} was handed on")),
     );
     check(found.is_empty(), || found.join("; "))
+}
+
+/// Every kind a program takes counted, in the order the tests hand them:
+/// a socket at 3, a folder at 4, a file for reading at 5, one for reading
+/// and writing at 6.
+const EVERY_KIND: [Kind; 4] = [
+    Kind::Socket,
+    Kind::Folder,
+    Kind::File(Access::Read),
+    Kind::File(Access::ReadWrite),
+];
+
+/// A folder opened to be read: the root.
+fn folder() -> Result<std::fs::File, Failed> {
+    std::fs::File::open("/").map_err(|error| Failed::from(said(&error)))
+}
+
+/// A regular file opened for reading alone: the test's own program.
+fn read_only() -> Result<std::fs::File, Failed> {
+    std::fs::File::open("/proc/self/exe").map_err(|error| Failed::from(said(&error)))
+}
+
+/// `path` opened as a path alone (`O_PATH`).
+fn path_alone(path: &str) -> Result<std::os::fd::OwnedFd, Failed> {
+    atomos_syscall::fs::open(path, OFlags::PATH, Mode::empty())
+        .map_err(|error| Failed::from(said(&error)))
+}
+
+/// What a counted refusal leaves, for `numbers` handed: the variable gone,
+/// and each number open and marked close-on-exec.
+fn counted_refusal_left(
+    refused: &Result<Vec<std::os::fd::OwnedFd>, Inheritance>,
+    expected: bool,
+    numbers: std::ops::Range<i32>,
+) -> Result<(), String> {
+    check(expected, || format!("{refused:?}"))?;
+    check(std::env::var_os(COUNTED).is_none(), || {
+        format!("{COUNTED} is still set")
+    })?;
+    for number in numbers {
+        check(open(number) && close_on_exec(number)?, || {
+            format!("{number} was not marked")
+        })?;
+    }
+    Ok(())
+}
+
+/// Technique: state transition (handed by kind, taken, taken again);
+/// oracle: the function's contract -- a close-on-exec copy of each number
+/// [`COUNTED`] counts, of the kind the program takes it as, the number
+/// handed closed, the variable unset, taken once -- shown by a byte the
+/// child writes on the socket it took arriving at the test's end.
+///
+/// Verifies: SC-11, SC-20, SC-21
+fn what_a_parent_counts_is_taken_once_by_kind_and_closed_on_exec() -> Result<(), Failed> {
+    let (ours, theirs) = pair()?;
+    let (folder, file) = (folder()?, read_only()?);
+    let (written, _) = two_files()?;
+    let start = Start::bare()
+        .with(theirs.as_fd(), 3)
+        .with(folder.as_fd(), 4)
+        .with(file.as_fd(), 5)
+        .with(written.as_fd(), 6)
+        .set(COUNTED, "4");
+    ran("counted_taken", start)?.passed()?;
+    drop(theirs);
+    let mut heard = Vec::new();
+    (&ours)
+        .read_to_end(&mut heard)
+        .map_err(|error| said(&error))?;
+    assert_eq!(heard, b"c");
+    Ok(())
+}
+
+fn counted_taken() -> Result<(), String> {
+    let inodes: Vec<Option<u64>> = (3..7).map(inode_of).collect();
+    let taken = take_counted(&EVERY_KIND).map_err(|error| said(&error))?;
+    let copied: Vec<Option<u64>> = taken
+        .iter()
+        .map(|file| inode_of(file.as_raw_fd()))
+        .collect();
+    check(copied == inodes, || {
+        format!("copies of other files: {copied:?}, handed {inodes:?}")
+    })?;
+    check((3..7).all(|number| !open(number)), || {
+        "a number handed is still open".to_owned()
+    })?;
+    for file in &taken {
+        check(close_on_exec(file.as_raw_fd())?, || {
+            format!("{} is not close-on-exec", file.as_raw_fd())
+        })?;
+    }
+    check(std::env::var_os(COUNTED).is_none(), || {
+        format!("{COUNTED} is still set")
+    })?;
+    check(
+        matches!(take_counted(&EVERY_KIND), Err(Inheritance::Taken))
+            && matches!(take_inherited(&[]), Err(Inheritance::Taken)),
+        || "a second taking was not refused".to_owned(),
+    )?;
+    let socket = taken.into_iter().next().ok_or("none taken")?;
+    UnixStream::from(socket)
+        .write_all(b"c")
+        .map_err(|error| said(&error))
+}
+
+/// Technique: partition (a count of one for two kinds; a count that is no
+/// number; a count of two with one handed); oracle: the function's
+/// contract -- the count and the kinds name the same descriptors, all
+/// open -- and that a refusal marks what was handed and removes the
+/// variable.
+///
+/// Verifies: SC-11
+fn a_count_another_than_taken_or_past_what_is_open_is_refused() -> Result<(), Failed> {
+    let (_ours, theirs) = pair()?;
+    let start = Start::bare().with(theirs.as_fd(), 3).set(COUNTED, "1");
+    ran("count_refused", start)?.passed()?;
+    let start = Start::bare().with(theirs.as_fd(), 3).set(COUNTED, "one");
+    ran("uncounted_refused", start)?.passed()?;
+    let start = Start::bare().with(theirs.as_fd(), 3).set(COUNTED, "2");
+    ran("counted_closed_refused", start)?.passed()
+}
+
+fn count_refused() -> Result<(), String> {
+    let refused = take_counted(&[Kind::Socket, Kind::Socket]);
+    let expected = matches!(refused, Err(Inheritance::Count { count: 1, kinds: 2 }));
+    counted_refusal_left(&refused, expected, 3..4)?;
+    // Nothing counted any more: a second call finds none.
+    let again = take_counted(&[Kind::Socket]);
+    check(
+        matches!(again, Err(Inheritance::Count { count: 0, kinds: 1 })),
+        || format!("{again:?}"),
+    )
+}
+
+fn uncounted_refused() -> Result<(), String> {
+    let refused = take_counted(&[Kind::Socket]);
+    let expected = matches!(
+        &refused,
+        Err(Inheritance::Number { variable: COUNTED, value }) if value.as_str() == "one"
+    );
+    check(expected, || format!("{refused:?}"))?;
+    check(std::env::var_os(COUNTED).is_none(), || {
+        format!("{COUNTED} is still set")
+    })?;
+    // No count, so nothing marked: as it was handed.
+    check(!close_on_exec(3)?, || "3 was marked".to_owned())
+}
+
+fn counted_closed_refused() -> Result<(), String> {
+    let refused = take_counted(&[Kind::Socket, Kind::Socket]);
+    let expected = matches!(refused, Err(Inheritance::Closed { number: 4 }));
+    counted_refusal_left(&refused, expected, 3..4)
+}
+
+/// Technique: partition (a pipe taken as a socket, after a socket);
+/// oracle: the function's contract -- a socket by `fstat(2)` -- and that
+/// the refusal marks every number counted, the socket before it too.
+fn a_descriptor_taken_as_a_socket_that_is_none_is_refused() -> Result<(), Failed> {
+    let (_ours, theirs) = pair()?;
+    let (reader, _writer) = std::io::pipe().map_err(|error| said(&error))?;
+    let start = Start::bare()
+        .with(theirs.as_fd(), 3)
+        .with(reader.as_fd(), 4)
+        .set(COUNTED, "2");
+    ran("no_counted_socket_refused", start)?.passed()
+}
+
+fn no_counted_socket_refused() -> Result<(), String> {
+    let refused = take_counted(&[Kind::Socket, Kind::Socket]);
+    let expected = matches!(
+        refused,
+        Err(Inheritance::NoSocket {
+            variable: COUNTED,
+            number: 4
+        })
+    );
+    counted_refusal_left(&refused, expected, 3..5)
+}
+
+/// Technique: partition (a regular file taken as a folder); oracle: the
+/// function's contract -- a folder is a directory by `fstat(2)`.
+fn a_descriptor_taken_as_a_folder_that_is_none_is_refused() -> Result<(), Failed> {
+    let file = read_only()?;
+    let start = Start::bare().with(file.as_fd(), 3).set(COUNTED, "1");
+    ran("no_folder_refused", start)?.passed()
+}
+
+fn no_folder_refused() -> Result<(), String> {
+    let refused = take_counted(&[Kind::Folder]);
+    let expected = matches!(refused, Err(Inheritance::NoFolder { number: 3 }));
+    counted_refusal_left(&refused, expected, 3..4)
+}
+
+/// Technique: partition (a folder taken as a file); oracle: the
+/// function's contract -- a file is a regular file by `fstat(2)`.
+fn a_descriptor_taken_as_a_file_that_is_none_is_refused() -> Result<(), Failed> {
+    let folder = folder()?;
+    let start = Start::bare().with(folder.as_fd(), 3).set(COUNTED, "1");
+    ran("no_file_refused", start)?.passed()
+}
+
+fn no_file_refused() -> Result<(), String> {
+    let refused = take_counted(&[Kind::File(Access::Read)]);
+    let expected = matches!(refused, Err(Inheritance::NoFile { number: 3 }));
+    counted_refusal_left(&refused, expected, 3..4)
+}
+
+/// Technique: partition (a folder and a file each opened `O_PATH`);
+/// oracle: `open(2)` -- a descriptor opened `O_PATH` can be neither read
+/// nor written -- and the function's contract, which takes a folder to be
+/// read and a file to be read or written.
+fn a_folder_or_a_file_open_as_a_path_alone_is_refused() -> Result<(), Failed> {
+    let folder = path_alone("/")?;
+    let start = Start::bare().with(folder.as_fd(), 3).set(COUNTED, "1");
+    ran("folder_path_alone_refused", start)?.passed()?;
+    let file = path_alone("/proc/self/exe")?;
+    let start = Start::bare().with(file.as_fd(), 3).set(COUNTED, "1");
+    ran("file_path_alone_refused", start)?.passed()
+}
+
+fn folder_path_alone_refused() -> Result<(), String> {
+    let refused = take_counted(&[Kind::Folder]);
+    let expected = matches!(refused, Err(Inheritance::PathAlone { number: 3 }));
+    counted_refusal_left(&refused, expected, 3..4)
+}
+
+fn file_path_alone_refused() -> Result<(), String> {
+    let refused = take_counted(&[Kind::File(Access::Read)]);
+    let expected = matches!(refused, Err(Inheritance::PathAlone { number: 3 }));
+    counted_refusal_left(&refused, expected, 3..4)
+}
+
+/// Technique: partition (a file open for reading taken for reading and
+/// writing; one open for both taken for reading alone); oracle: the access
+/// mode `fcntl(F_GETFL)` reads, and the function's contract that a file is
+/// open exactly as the program takes it.
+fn a_file_open_otherwise_than_taken_is_refused() -> Result<(), Failed> {
+    let file = read_only()?;
+    let start = Start::bare().with(file.as_fd(), 3).set(COUNTED, "1");
+    ran("read_only_refused", start)?.passed()?;
+    let (written, _) = two_files()?;
+    let start = Start::bare().with(written.as_fd(), 3).set(COUNTED, "1");
+    ran("read_write_refused", start)?.passed()
+}
+
+fn read_only_refused() -> Result<(), String> {
+    let refused = take_counted(&[Kind::File(Access::ReadWrite)]);
+    let expected = matches!(
+        refused,
+        Err(Inheritance::Access {
+            number: 3,
+            access: Access::ReadWrite
+        })
+    );
+    counted_refusal_left(&refused, expected, 3..4)
+}
+
+fn read_write_refused() -> Result<(), String> {
+    let refused = take_counted(&[Kind::File(Access::Read)]);
+    let expected = matches!(
+        refused,
+        Err(Inheritance::Access {
+            number: 3,
+            access: Access::Read
+        })
+    );
+    counted_refusal_left(&refused, expected, 3..4)
 }
