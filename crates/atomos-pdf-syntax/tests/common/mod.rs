@@ -284,3 +284,26 @@ pub(crate) fn syntax_of(document: &Document, identifier: ObjectIdentifier) -> Op
             object => object.to_string(),
         })
 }
+
+/// A cross-reference table of `numbers`, each written, object 0 free,
+/// then the trailer of `trailer`'s entries.
+pub(crate) fn indexed(writer: &mut Writer, numbers: &[u32], trailer: &str) {
+    let mut entries = vec![(0, Place::Free)];
+    entries.extend(numbers.iter().map(|number| (*number, Place::Written)));
+    writer.table(&entries, trailer, 20);
+}
+
+/// Where and of which object the document said `code`, each time.
+pub(crate) fn said(
+    document: &Document,
+    code: Code,
+) -> Vec<(Option<ObjectIdentifier>, Option<u64>)> {
+    document
+        .context()
+        .diagnostics()
+        .kept()
+        .into_iter()
+        .filter(|diagnostic| diagnostic.code == code)
+        .map(|diagnostic| (diagnostic.object, diagnostic.offset))
+        .collect()
+}

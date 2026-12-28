@@ -13,11 +13,13 @@ mod common;
 
 use std::collections::BTreeMap;
 
+use atomos_cryptography::pdf::Revision;
+use atomos_pdf_syntax::Error;
 use atomos_pdf_syntax::cross_reference::Entry;
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
+use atomos_pdf_syntax::encryption::Handler;
 use atomos_pdf_syntax::object::ObjectIdentifier;
-use atomos_pdf_syntax::{Error, SecurityHandler};
 
 use common::{codes, open};
 
@@ -121,16 +123,27 @@ fn object_streams_and_updates_read_as_qpdf_reads_them() {
     }
 }
 
-/// Verifies: REQ-PDF-8. Technique: differential testing. Oracle:
+/// Verifies: REQ-PDF-224. Technique: differential testing. Oracle:
 /// reference implementation (qpdf names the standard security handler's
-/// revision 6; the syntax refuses the document by the same handler).
+/// revision 6, refuses the empty password and still reads the document,
+/// whose strings and streams no method encrypts; the syntax opens it by
+/// the same handler without a key).
 #[test]
-fn the_handler_qpdf_names_is_the_one_atomos_refuses_by() {
+fn the_handler_qpdf_names_is_the_one_atomos_opens_by() {
     let said = qpdf_said("encrypted-attachment.pdf.encryption.txt");
     assert!(said.lines().any(|line| line == "R = 6"));
+    assert!(
+        said.lines()
+            .any(|line| line == "stream encryption method: none")
+    );
+    assert!(
+        said.lines()
+            .any(|line| line == "string encryption method: none")
+    );
+    let document = open(&fixture_file("repair/encrypted-attachment.pdf")).expect("opened");
     assert_eq!(
-        open(&fixture_file("repair/encrypted-attachment.pdf")).err(),
-        Some(Error::Encrypted(SecurityHandler::Standard))
+        document.encryption().map(|(handler, _)| handler),
+        Some(Handler::Standard(Revision::R6))
     );
 }
 

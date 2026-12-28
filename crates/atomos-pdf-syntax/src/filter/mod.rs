@@ -71,8 +71,9 @@ pub enum Filter {
     Brotli,
     /// An image filter, handed to a codec.
     Image(ImageFilter),
-    /// `Crypt` (section 7.4.10): read only as the identity, since an encrypted
-    /// document is refused before its streams are read.
+    /// `Crypt` (section 7.4.10): the identity in the chain, as the stream's
+    /// data is decrypted by the crypt filter it names before the chain is
+    /// decoded (the `encryption` module).
     Crypt,
 }
 

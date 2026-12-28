@@ -17,6 +17,10 @@
 //! PDFBox, the 481 names nothing read were left out, the
 //! misspelt values among them (`/BEAD`, `/CRLS`, `default`, `/Tx`) too.
 
+/// The name `/AF`.
+pub const AF: &[u8] = b"AF";
+/// The name `/AFRelationship`.
+pub const AF_RELATIONSHIP: &[u8] = b"AFRelationship";
 /// The name `/ASCIIHexDecode`.
 pub const ASCII_HEX_DECODE: &[u8] = b"ASCIIHexDecode";
 /// The name `/AHx`.
@@ -43,12 +47,18 @@ pub const CATALOG: &[u8] = b"Catalog";
 pub const CCITTFAX_DECODE: &[u8] = b"CCITTFaxDecode";
 /// The name `/CCF`.
 pub const CCITTFAX_DECODE_ABBREVIATION: &[u8] = b"CCF";
+/// The name `/CF`.
+pub const CF: &[u8] = b"CF";
+/// The name `/CFM`.
+pub const CFM: &[u8] = b"CFM";
 /// The name `/CharProcs`.
 pub const CHAR_PROCS: &[u8] = b"CharProcs";
 /// The name `/CIDToGIDMap`.
 pub const CID_TO_GID_MAP: &[u8] = b"CIDToGIDMap";
 /// The name `/CIDSystemInfo`.
 pub const CIDSYSTEMINFO: &[u8] = b"CIDSystemInfo";
+/// The name `/Collection`.
+pub const COLLECTION: &[u8] = b"Collection";
 /// The name `/Colors`.
 pub const COLORS: &[u8] = b"Colors";
 /// The name `/ColorSpace`.
@@ -81,6 +91,8 @@ pub const DECODE_PARMS: &[u8] = b"DecodeParms";
 pub const DESCENDANT_FONTS: &[u8] = b"DescendantFonts";
 /// The name `/Differences`.
 pub const DIFFERENCES: &[u8] = b"Differences";
+/// The name `/DocTimeStamp`.
+pub const DOC_TIME_STAMP: &[u8] = b"DocTimeStamp";
 /// The name `/DP`.
 pub const DP: &[u8] = b"DP";
 /// The name `/DW`.
@@ -89,12 +101,24 @@ pub const DW: &[u8] = b"DW";
 pub const DW2: &[u8] = b"DW2";
 /// The name `/EarlyChange`.
 pub const EARLY_CHANGE: &[u8] = b"EarlyChange";
+/// The name `/EF`.
+pub const EF: &[u8] = b"EF";
+/// The name `/EFF`.
+pub const EFF: &[u8] = b"EFF";
+/// The name `/EmbeddedFile`.
+pub const EMBEDDED_FILE: &[u8] = b"EmbeddedFile";
 /// The name `/EncodedByteAlign`.
 pub const ENCODED_BYTE_ALIGN: &[u8] = b"EncodedByteAlign";
 /// The name `/Encoding`.
 pub const ENCODING: &[u8] = b"Encoding";
 /// The name `/Encrypt`.
 pub const ENCRYPT: &[u8] = b"Encrypt";
+/// The name `/EncryptMetadata`.
+pub const ENCRYPT_METADATA: &[u8] = b"EncryptMetadata";
+/// The name `/EncryptedPayload`.
+pub const ENCRYPTED_PAYLOAD: &[u8] = b"EncryptedPayload";
+/// The name `/EP`.
+pub const EP: &[u8] = b"EP";
 /// The name `/EndOfBlock`.
 pub const END_OF_BLOCK: &[u8] = b"EndOfBlock";
 /// The name `/EndOfLine`.
@@ -135,6 +159,8 @@ pub const H: &[u8] = b"H";
 pub const HEIGHT: &[u8] = b"Height";
 /// The name `/I`.
 pub const I: &[u8] = b"I";
+/// The name `/ID`.
+pub const ID: &[u8] = b"ID";
 /// The name `/Identity`.
 pub const IDENTITY: &[u8] = b"Identity";
 /// The name `/IM`.
@@ -173,26 +199,42 @@ pub const MAC_EXPERT_ENCODING: &[u8] = b"MacExpertEncoding";
 pub const MAC_ROMAN_ENCODING: &[u8] = b"MacRomanEncoding";
 /// The name `/MediaBox`.
 pub const MEDIA_BOX: &[u8] = b"MediaBox";
+/// The name `/Metadata`.
+pub const METADATA: &[u8] = b"Metadata";
 /// The name `/MissingWidth`.
 pub const MISSING_WIDTH: &[u8] = b"MissingWidth";
 /// The name `/MMType1`.
 pub const MM_TYPE1: &[u8] = b"MMType1";
 /// The name `/N`.
 pub const N: &[u8] = b"N";
+/// The name `/Name`.
+pub const NAME: &[u8] = b"Name";
+/// The name `/O`.
+pub const O: &[u8] = b"O";
 /// The name `/ObjStm`.
 pub const OBJ_STM: &[u8] = b"ObjStm";
+/// The name `/OE`.
+pub const OE: &[u8] = b"OE";
 /// The name `/OpenType`.
 pub const OPEN_TYPE: &[u8] = b"OpenType";
 /// The name `/Ordering`.
 pub const ORDERING: &[u8] = b"Ordering";
+/// The name `/P`.
+pub const P: &[u8] = b"P";
 /// The name `/Page`.
 pub const PAGE: &[u8] = b"Page";
 /// The name `/Pages`.
 pub const PAGES: &[u8] = b"Pages";
+/// The name `/Perms`.
+pub const PERMS: &[u8] = b"Perms";
 /// The name `/Predictor`.
 pub const PREDICTOR: &[u8] = b"Predictor";
 /// The name `/Prev`.
 pub const PREV: &[u8] = b"Prev";
+/// The name `/R`.
+pub const R: &[u8] = b"R";
+/// The name `/Recipients`.
+pub const RECIPIENTS: &[u8] = b"Recipients";
 /// The name `/Registry`.
 pub const REGISTRY: &[u8] = b"Registry";
 /// The name `/Resources`.
@@ -207,14 +249,22 @@ pub const ROWS: &[u8] = b"Rows";
 pub const RUN_LENGTH_DECODE: &[u8] = b"RunLengthDecode";
 /// The name `/RL`.
 pub const RUN_LENGTH_DECODE_ABBREVIATION: &[u8] = b"RL";
+/// The name `/Sig`.
+pub const SIG: &[u8] = b"Sig";
 /// The name `/Size`.
 pub const SIZE: &[u8] = b"Size";
 /// The name `/SMaskInData`.
 pub const SMASK_IN_DATA: &[u8] = b"SMaskInData";
 /// The name `/StandardEncoding`.
 pub const STANDARD_ENCODING: &[u8] = b"StandardEncoding";
+/// The name `/StmF`.
+pub const STM_F: &[u8] = b"StmF";
+/// The name `/StrF`.
+pub const STR_F: &[u8] = b"StrF";
 /// The name `/Subtype`.
 pub const SUBTYPE: &[u8] = b"Subtype";
+/// The name `/SubFilter`.
+pub const SUB_FILTER: &[u8] = b"SubFilter";
 /// The name `/Supplement`.
 pub const SUPPLEMENT: &[u8] = b"Supplement";
 /// The name `/ToUnicode`.
@@ -229,8 +279,16 @@ pub const TYPE0: &[u8] = b"Type0";
 pub const TYPE1: &[u8] = b"Type1";
 /// The name `/Type3`.
 pub const TYPE3: &[u8] = b"Type3";
+/// The name `/U`.
+pub const U: &[u8] = b"U";
+/// The name `/UE`.
+pub const UE: &[u8] = b"UE";
+/// The name `/UF`.
+pub const UF: &[u8] = b"UF";
 /// The name `/UseCMap`.
 pub const USE_CMAP: &[u8] = b"UseCMap";
+/// The name `/V`.
+pub const V: &[u8] = b"V";
 /// The name `/Version`.
 pub const VERSION: &[u8] = b"Version";
 /// The name `/W`.
@@ -243,5 +301,9 @@ pub const WIDTH: &[u8] = b"Width";
 pub const WIDTHS: &[u8] = b"Widths";
 /// The name `/WinAnsiEncoding`.
 pub const WIN_ANSI_ENCODING: &[u8] = b"WinAnsiEncoding";
+/// The name `/XML`.
+pub const XML: &[u8] = b"XML";
+/// The name `/XRef`.
+pub const XREF: &[u8] = b"XRef";
 /// The name `/XRefStm`.
 pub const XREF_STM: &[u8] = b"XRefStm";

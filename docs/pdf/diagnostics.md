@@ -9,8 +9,9 @@ it does not read yet. Each such deviation is a **diagnostic**: a stable
 identifier from the table below, its class, the byte of the file it
 concerns and the object, where there is one. Nothing the syntax does
 differently from what a file says is silent (CONTRIBUTING §6a). A refused
-operation -- an encrypted document, a file that holds no PDF at all -- is
-no diagnostic but an error of the crate's `Error`.
+operation -- an encrypted document the password given does not open, a
+file that holds no PDF at all -- is no diagnostic but an error of the
+crate's `Error`.
 
 A diagnostic's words name nothing of the document's content beyond an
 object number and an offset: diagnostics are journalled, and a
@@ -112,3 +113,8 @@ table again from the code.
 | `pdf-font-glyph-broken` | ignored | a glyph's outline broke off where it was read or drawn; what it drew before stands |
 | `pdf-font-face-unreadable` | ignored | a face of the machine's fonts could not be read; a standard face draws the font |
 | `pdf-font-code-unmapped` | ignored | a substitute's code stands for no one character its face draws; its glyph is drawn as nothing |
+| `pdf-encryption-null` | repaired | a trailer's /Encrypt is null or names no object; the document is read as not encrypted |
+| `pdf-encryption-mixed` | repaired | an encrypted document holds content plain by its own crypt filters; it is read as it is |
+| `pdf-decryption-failed` | ignored | a string or stream of an encrypted document does not decrypt under its key; it is left out |
+| `pdf-password-unprepared` | repaired | the password matched as typed, not in its revision's form; the writer skipped that step |
+| `pdf-wrapper-payload-malformed` | ignored | a wrapper's encrypted payload lacks or breaks its /EP, its filter or its file; it is not reported |

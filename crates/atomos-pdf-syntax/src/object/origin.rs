@@ -26,6 +26,7 @@ use atomos_budget::{Budget, Exhausted, Stop};
 use crate::context::{Context, Limits};
 use crate::cross_reference::{CrossReference, ReadObject};
 use crate::diagnostic::{Code, Diagnostic};
+use crate::encryption::Security;
 use crate::object::{FromObject, MaybeReference, Object, ObjectIdentifier};
 
 /// The bytes of a document's container walked for each work unit it
@@ -83,6 +84,12 @@ pub(crate) enum Origin<'a> {
         identifier: Option<ObjectIdentifier>,
         /// How many object streams are being loaded around this read.
         object_stream_depth: u8,
+        /// Whether the strings read here are left as they are whatever
+        /// the document's string filter (ISO 32000-2 section 7.6.2): a
+        /// member of an object stream, read from the stream's decoded data,
+        /// which was decrypted as a whole, and a signature's `/Contents`,
+        /// which is never encrypted ([`Self::plain`]).
+        plain: bool,
         /// Where the reading notes the budget's stops, if its caller asks.
         watch: Option<&'a Watch>,
     },
@@ -95,6 +102,7 @@ impl<'a> Origin<'a> {
             cross_reference,
             identifier: None,
             object_stream_depth: 0,
+            plain: false,
             watch: None,
         }
     }
@@ -106,15 +114,26 @@ impl<'a> Origin<'a> {
                 cross_reference,
                 identifier,
                 object_stream_depth,
+                plain,
                 ..
             } => Self::File {
                 cross_reference,
                 identifier,
                 object_stream_depth,
+                plain,
                 watch: Some(watch),
             },
             other => other,
         }
+    }
+
+    /// The same origin, its strings left as they are: a signature's
+    /// `/Contents` (section 7.6.2), which is never encrypted.
+    pub(crate) fn plain(mut self) -> Self {
+        if let Self::File { plain, .. } = &mut self {
+            *plain = true;
+        }
+        self
     }
 
     /// Where the reading notes the budget's stops, if anywhere.
@@ -183,6 +202,22 @@ impl<'a> Origin<'a> {
         match self {
             Self::File { identifier, .. } => identifier,
             Self::Content { .. } | Self::Detached => None,
+        }
+    }
+
+    /// The security handler a string or a stream read here is decrypted
+    /// by, with the indirect object it is in: one of an object read from
+    /// the file of an encrypted document itself, never one of an object
+    /// stream's member, of the trailer or of bytes on their own.
+    pub(crate) fn encrypted_object(self) -> Option<(&'a Security, ObjectIdentifier)> {
+        match self {
+            Self::File {
+                cross_reference,
+                identifier: Some(identifier),
+                plain: false,
+                ..
+            } => Some((cross_reference.security()?, identifier)),
+            Self::File { .. } | Self::Content { .. } | Self::Detached => None,
         }
     }
 
@@ -329,6 +364,7 @@ mod tests {
         });
         assert!(origin.budget().is_none());
         assert!(origin.watch().is_none());
+        assert!(origin.plain().encrypted_object().is_none());
         assert_eq!(origin.spend_walk(usize::MAX), Some(()));
         assert!(!watch.stopped());
     }

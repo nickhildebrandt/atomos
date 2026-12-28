@@ -20,8 +20,9 @@
 //! | the trailer | the dictionaries holding `/Root` | the latest whose `/Root` is a catalogue with a page tree; else the latest whose `/Root` is a dictionary; else none |
 //! | the catalogue, where no trailer is chosen | the occurrences of `/Type /Catalog`, each by its offset | the latest still a dictionary at its offset; where a later occurrence took its number, the catalogue's occurrence takes the number back |
 //!
-//! A document any of whose trailers names `/Encrypt` is refused, whichever
-//! trailer the rule chooses: its objects were written encrypted.
+//! Whether the document is encrypted is decided over the trailers the
+//! scan found, newest first, by the encryption module's one rule, whichever
+//! trailer the repair then chooses: the objects were written encrypted.
 //!
 //! The choices among the occurrences of a number are said once the table
 //! is final (`DuplicateObjectChosen`, at the occurrence chosen), so that
@@ -67,6 +68,30 @@ pub(crate) struct Scan {
     /// its header starts, in file order: a candidate is the occurrence,
     /// never only its number, which a later occurrence may take.
     pub(crate) catalogues: HeldVec<(ObjectIdentifier, usize)>,
+}
+
+/// Whether `data` holds a header of an object numbered `number`, whatever
+/// its generation and whether its body reads: what makes a reference to
+/// that number no reference to an undefined object (ISO 32000-2 section
+/// 7.3.10). Read as the scan reads headers, token by token.
+pub(crate) fn names_header(data: &[u8], number: u32) -> bool {
+    let mut reader = Reader::new(data);
+    while let Some(first) = reader.peek_byte() {
+        let offset = reader.offset();
+        if first.is_ascii_digit()
+            && let Some(identifier) = ObjectIdentifier::read_header(&mut reader)
+        {
+            if identifier.number == number {
+                return true;
+            }
+        } else {
+            reader.forward_while(|byte| !is_white_space_character(byte));
+            if reader.offset() == offset {
+                reader.forward();
+            }
+        }
+    }
+    false
 }
 
 impl Scan {
@@ -153,6 +178,16 @@ impl Scan {
         context.refused_if(held);
         scan.object_streams.sort_and_dedup();
         scan
+    }
+
+    /// Where the latest occurrence of `identifier` that parses stands, as
+    /// the direct objects' table would hold it.
+    pub(crate) fn occurrence(&self, identifier: ObjectIdentifier) -> Option<usize> {
+        self.objects
+            .iter()
+            .rev()
+            .find(|(found, _)| *found == identifier)
+            .map(|(_, offset)| *offset)
     }
 
     /// The direct objects' table: for each identifier the latest

@@ -97,3 +97,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## RFC 3454's tables, for SASLprep
+
+`data/rfc3454/tables.txt` holds the tables of RFC 3454, "Preparation of
+Internationalized Strings ("stringprep")" (P. Hoffman and M. Blanchet,
+December 2002), that RFC 4013's SASLprep profile reads -- appendices A.1,
+B.1, C.1.2 to C.9, D.1 and D.2, as the RFC writes them, copied from
+<https://www.rfc-editor.org/rfc/rfc3454.txt> on 2026-12-27 for
+`src/preparation.rs`, which prepares a PDF document's password (roadmap
+M22.189). Copyright (C) The Internet Society (2002). All Rights Reserved.
+The file carries the RFC's Full Copyright Statement, under which it may be
+copied provided that notice is kept with it.

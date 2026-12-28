@@ -4,7 +4,11 @@
 //! called -- a hook, a fixture, a data table.
 //!
 //! - A text is UTF-8, or no reading of its characters can hold it. A file
-//!   with a NUL byte is no text: a compressed layer, an image. A fuzz
+//!   with a NUL byte is no text: a compressed layer, an image. Nor is a PDF
+//!   file (`.pdf`): binary by its format, whose second line ISO 32000-2
+//!   section 7.5.2 asks to be a comment of bytes above 127, its strings
+//!   and streams bytes of any value; its text is its objects', which the
+//!   PDF engine's tests read. A fuzz
 //!   corpus's entry that is not UTF-8 is bytes a parser is fed, invalid on
 //!   purpose; one that is UTF-8 is held as every text is.
 //! - No character that is there and cannot be seen -- a zero-width space, a
@@ -175,7 +179,11 @@ fn checked(tree: &Tree, expressions: [&str; 3]) -> Vec<Finding> {
         // No text: a NUL among its bytes, or no character but newlines.
         // And nothing to find in ASCII alone: UTF-8, with no character of
         // Cf and no letter beyond it.
-        if bytes.contains(&0) || bytes.iter().all(|byte| *byte == b'\n') || bytes.is_ascii() {
+        if bytes.contains(&0)
+            || crate::syntax::has_extension(path, "pdf")
+            || bytes.iter().all(|byte| *byte == b'\n')
+            || bytes.is_ascii()
+        {
             continue;
         }
         let mut finding = |numbers: Vec<usize>, message: String| {
@@ -311,12 +319,17 @@ mod tests {
     /// Verifies: REQ-CI-46. Technique: partition. Oracle: specification
     /// (CONTRIBUTING §1).
     /// Each fault is said with the lines it is on, three at most; a fuzz
-    /// entry that is no UTF-8 is a parser's input, and passes.
+    /// entry that is no UTF-8 is a parser's input, and passes, as a PDF
+    /// file's binary comment does.
     #[test]
     fn each_fault_is_said_with_its_first_lines() {
         let mut tree = Tree::new();
         tree.insert("latin1.txt", b"caf\xe9\nok\n\xff\n".to_vec());
         tree.insert("fuzz/corpus/read_x/raw", b"\xff\xfe".to_vec());
+        tree.insert(
+            "crates/atomos-x/tests/fixtures/binary.pdf",
+            b"%PDF-1.7\n%\xbf\xf7\xa2\xfe\n".to_vec(),
+        );
         tree.insert("many.md", "\u{e9}\n\u{e9}\n\u{e9}\n\u{e9}\n");
         let said: Vec<String> = check(&tree).iter().map(ToString::to_string).collect();
         assert_eq!(
