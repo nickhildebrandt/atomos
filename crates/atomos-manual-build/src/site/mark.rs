@@ -619,7 +619,10 @@ mod tests {
         };
         assert_eq!(
             faults,
-            ["the site's preview card: it is 0 by 63 pixels, and a picture is 1 to 8192 each way"]
+            [
+                "the site's preview card: it is 0 by 63 pixels, where a picture is 1 to \
+                 2147483647 each way"
+            ]
         );
         assert!(matches!(favicon(0), Err(Error::Faults(_))));
         assert_eq!(

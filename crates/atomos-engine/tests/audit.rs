@@ -1480,12 +1480,24 @@ fn what_a_package_s_timer_or_socket_starts_is_read_as_systemd_loads_it() {
                 "[Service]\nExecStart=/usr/sbin/gone\n".to_owned(),
             ),
         ] {
-            tree.put(&path, Entry::file(text, 0o644)).expect("shipped");
+            tree.undergo(
+                &[],
+                vec![(
+                    path.trim_start_matches('/').to_owned(),
+                    Entry::file(text, 0o644),
+                )],
+            )
+            .expect("shipped");
         }
         if let Some(text) = drop_in {
-            tree.put(
-                &format!("{WRITTEN}/{trigger}.d/50-machine.conf"),
-                Entry::file(text, 0o644),
+            tree.undergo(
+                &[],
+                vec![(
+                    format!("{WRITTEN}/{trigger}.d/50-machine.conf")
+                        .trim_start_matches('/')
+                        .to_owned(),
+                    Entry::file(text, 0o644),
+                )],
             )
             .expect("written");
         }
@@ -1494,9 +1506,14 @@ fn what_a_package_s_timer_or_socket_starts_is_read_as_systemd_loads_it() {
             Entry::directory(0o755),
         )
         .expect("made");
-        tree.link(
-            &format!("{WRITTEN}/x.target.wants/{trigger}"),
-            &format!("{SHIPPED}/{trigger}"),
+        tree.undergo(
+            &[],
+            vec![(
+                format!("{WRITTEN}/x.target.wants/{trigger}")
+                    .trim_start_matches('/')
+                    .to_owned(),
+                Entry::symlink(format!("{SHIPPED}/{trigger}")),
+            )],
         )
         .expect("linked");
         match audit::fit_to_ship(&tree) {
