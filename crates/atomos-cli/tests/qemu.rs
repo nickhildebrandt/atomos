@@ -246,6 +246,10 @@ mod vault_opened;
 // its agent (Q-128).
 #[path = "qemu/host_key.rs"]
 mod host_key;
+// The SSH algorithms a running machine agrees, the cryptography register's
+// alone (roadmap M4.24).
+#[path = "qemu/ssh_algorithms.rs"]
+mod ssh_algorithms;
 // `atomos test` from the command line: claims answered, files placed, the
 // vault copied (Q-144, Q-170, Q-185); and a machine dialling a provider the
 // test stands for, booted by itself and by `atomos test` (Q-157).
