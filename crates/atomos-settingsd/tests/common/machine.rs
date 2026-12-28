@@ -7,15 +7,15 @@
 
 use std::convert::Infallible;
 use std::os::unix::net::UnixListener;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::Told;
 use atomos_namespace::ReverseDomainName;
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
@@ -166,29 +166,12 @@ pub(crate) struct Machine {
     pub(crate) system: Bus,
     /// The session bus.
     pub(crate) session: Bus,
-    /// What the daemon told systemd, in order.
-    pub(crate) told: Arc<Mutex<Vec<String>>>,
+    /// systemd, as the daemon tells it.
+    pub(crate) told: Told,
     /// The sound server, where one is played.
     pub(crate) sound: Option<Sound>,
     /// How many rounds the daemon's loop has gone: one a wake.
     pub(crate) rounds: Arc<AtomicUsize>,
-}
-
-/// systemd as a test plays it: what it is told kept, its watchdog the
-/// test's.
-struct Watching {
-    told: Arc<Mutex<Vec<String>>>,
-    watchdog: Option<Duration>,
-}
-
-impl Supervisor for Watching {
-    fn tell(&mut self, state: &str) {
-        self.told.lock().expect("told").push(state.to_owned());
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        self.watchdog
-    }
 }
 
 /// The daemon's thread's end, told to the journal's waits when dropped.
@@ -268,22 +251,19 @@ impl Machine {
             uid: UID,
         };
         let journal = Journal::default();
-        let told = Arc::new(Mutex::new(Vec::new()));
+        let told = setup.watchdog.map_or_else(Told::default, Told::watched);
         let rounds = Arc::new(AtomicUsize::new(0));
         let daemon = {
             let rounds = Arc::clone(&rounds);
             let mut journal = journal.clone();
-            let mut watching = Watching {
-                told: Arc::clone(&told),
-                watchdog: setup.watchdog,
-            };
+            let mut telling = told.clone();
             std::thread::spawn(move || {
                 // Told to every wait on the journal as the thread ends,
                 // with an error, a panic or none.
                 let _ending = Ending(journal.clone());
                 let mut daemon = Daemon::start(places, PACE, &mut journal)?;
                 loop {
-                    daemon.serve_once(&mut journal, &mut watching)?;
+                    daemon.serve_once(&mut journal, &mut telling)?;
                     rounds.fetch_add(1, Ordering::Relaxed);
                 }
             })

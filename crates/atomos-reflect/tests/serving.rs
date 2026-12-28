@@ -19,14 +19,13 @@
 mod common;
 
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::message::{self, CLASS_IN, Data, Flag, Flags, Message, Question, TYPE_PTR};
 use atomos_event_loop::{EventSource, Poll, PostAction, Sender, Token, TokenFactory, channel};
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::Told;
 use atomos_reflect::serving::{Protocol, Reflecting, Settings};
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
@@ -38,32 +37,6 @@ use common::{SEARCH_PORT, record};
 const ROUTER: Ipv4Addr = Ipv4Addr::LOCALHOST;
 const DEVICE: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
 const ASKER: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 3);
-
-/// What systemd is told, shared with the thread the reflector serves in.
-#[derive(Clone, Default)]
-struct Told(Arc<Mutex<Vec<String>>>, Option<Duration>);
-
-impl Supervisor for Told {
-    fn tell(&mut self, state: &str) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(state.to_owned());
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        self.1
-    }
-}
-
-impl Told {
-    fn said(&self) -> Vec<String> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-}
 
 /// The loopback as a network of the table, and an absent card beside it.
 fn networks() -> Vec<Network> {
@@ -285,7 +258,7 @@ fn multicast_dns_heard_from_a_device_is_reflected_from_the_router_and_said_goodb
         let mut listener = socket(group, Some(*group.ip()));
         let mut device = socket(SocketAddrV4::new(DEVICE, port), None);
         let mut asker = socket(SocketAddrV4::new(ASKER, 0), None);
-        let told = Told(Arc::default(), Some(Duration::from_millis(20)));
+        let told = Told::watched(Duration::from_millis(20));
         let (end, thread) = serving(
             settings,
             looped(Port {
@@ -339,11 +312,8 @@ fn multicast_dns_heard_from_a_device_is_reflected_from_the_router_and_said_goodb
             .expect("sent");
         // A sign of life is told at a tick, which a fast run may not have
         // reached yet: waited for, within the answer's bound.
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while !told.said().iter().any(|state| state == "WATCHDOG=1") {
-            assert!(Instant::now() < deadline, "no sign of life told");
-            std::thread::yield_now();
-        }
+        told.awaited("WATCHDOG=1", Timeout::Answer.duration())
+            .expect("a sign of life told");
         end.send(()).expect("ended");
         let goodbye = loop {
             let (bytes, _) = from(&mut listener, ROUTER);
@@ -355,7 +325,7 @@ fn multicast_dns_heard_from_a_device_is_reflected_from_the_router_and_said_goodb
         assert_eq!(goodbye.answers.len(), 3);
         let (code, journal) = thread.join().expect("the thread");
         assert_eq!(code, 0);
-        let said = told.said();
+        let said = told.states();
         assert_eq!(said.first().map(String::as_str), Some("READY=1"));
         assert!(said.iter().any(|state| state == "WATCHDOG=1"));
         assert_eq!(said.last().map(String::as_str), Some("STOPPING=1"));
@@ -564,6 +534,6 @@ fn a_loop_that_cannot_wait_ends_the_reflector_with_a_failure_said() {
             "{}",
             String::from_utf8_lossy(&journal)
         );
-        assert_eq!(told.said(), ["STOPPING=1"]);
+        assert_eq!(told.states(), ["STOPPING=1"]);
     });
 }

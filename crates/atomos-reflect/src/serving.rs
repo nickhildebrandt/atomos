@@ -722,7 +722,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_event_loop::make_ping;
-    use atomos_journal::notify::Supervisor;
+    use atomos_journal::notify::Told;
     use atomos_testkit::network_namespace::isolated;
     use atomos_testkit::timeout::Timeout;
 
@@ -735,19 +735,6 @@ mod tests {
     /// address and every address of the loopback with `SO_REUSEADDR`,
     /// which another test's reflector in the same network would share.
     const SEARCH_PORT: u16 = 61_900;
-
-    #[derive(Default)]
-    struct Told(Vec<String>);
-
-    impl Supervisor for Told {
-        fn tell(&mut self, state: &str) {
-            self.0.push(state.to_owned());
-        }
-
-        fn watchdog(&self) -> Option<Duration> {
-            None
-        }
-    }
 
     /// A reflector on the loopback, which every machine has, with no pair:
     /// it hears and sends nothing, and a test of it reaches no service.
@@ -897,7 +884,7 @@ mod tests {
                 reflecting.serve(never, &mut told, &mut journal),
                 super::RESTART
             );
-            assert_eq!(told.0, ["READY=1", "STOPPING=1"]);
+            assert_eq!(told.states(), ["READY=1", "STOPPING=1"]);
             assert!(String::from_utf8_lossy(&journal).contains("<5>atomos-reflect: the card"));
         });
     }

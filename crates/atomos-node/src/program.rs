@@ -36,6 +36,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::reader::LARGEST;
 
 use crate::journal::Journal;
@@ -569,51 +570,6 @@ impl Woken for Watch {
     }
 }
 
-/// What systemd is told of the shipper.
-pub trait Supervisor {
-    /// `state` told: `READY=1`, `WATCHDOG=1`.
-    fn tell(&mut self, state: &str);
-
-    /// How long systemd waits to hear that it is alive, where it watches.
-    fn watchdog(&self) -> Option<Duration>;
-}
-
-/// systemd, as the unit names it: `NOTIFY_SOCKET` and `WATCHDOG_USEC`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Systemd {
-    /// The socket it is told on, none where nobody listens.
-    pub socket: Option<String>,
-    /// How long it waits to hear that the shipper is alive.
-    pub watchdog: Option<Duration>,
-}
-
-impl Systemd {
-    /// As `socket` and `watchdog`, `NOTIFY_SOCKET`'s and `WATCHDOG_USEC`'s
-    /// values, name it: a watchdog of microseconds, none where it is not a
-    /// number above nought.
-    #[must_use]
-    pub fn named(socket: Option<String>, watchdog: Option<&str>) -> Self {
-        Self {
-            socket,
-            watchdog: watchdog
-                .and_then(|micros| micros.parse().ok())
-                .filter(|micros| *micros > 0)
-                .map(Duration::from_micros),
-        }
-    }
-}
-
-impl Supervisor for Systemd {
-    fn tell(&mut self, state: &str) {
-        // A word systemd does not take is the watchdog's to notice.
-        let _ = atomos_journal::notify::notify(self.socket.as_deref(), state);
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        self.watchdog
-    }
-}
-
 /// Seconds since 1970, now.
 fn now() -> u64 {
     std::time::SystemTime::now()
@@ -922,10 +878,7 @@ pub fn ship_journal(
         return std::process::ExitCode::FAILURE;
     };
     let mut watch = watched(&directory, out);
-    let mut systemd = Systemd::named(
-        std::env::var("NOTIFY_SOCKET").ok(),
-        std::env::var("WATCHDOG_USEC").ok().as_deref(),
-    );
+    let mut systemd = Systemd::of_the_process();
     serve(
         &mut shipper,
         watch.as_mut().map(|watch| watch as &mut dyn Woken),
@@ -944,6 +897,7 @@ mod tests {
 
     use atomos_journal::Priority;
     use atomos_journal::file::OBJECT_HEADER;
+    use atomos_journal::notify::Told;
     use atomos_journal::reader::SMALL;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
@@ -952,8 +906,8 @@ mod tests {
 
     use super::{
         BUDGET, CURSOR, Context, ENTRY_LARGEST, Https, LARGEST, MEMORY, MOST, Pace, Receiver,
-        Round, Shipper, Started, Supervisor, Systemd, Woken, idle, serve, ship_journal, shipper,
-        started, waited, watched,
+        Round, Shipper, Started, Woken, idle, serve, ship_journal, shipper, started, waited,
+        watched,
     };
     use crate::journal::file::ZSTD;
     use crate::otlp;
@@ -973,23 +927,6 @@ mod tests {
             self.outcomes
                 .pop_front()
                 .unwrap_or(Outcome::Taken { refused: None })
-        }
-    }
-
-    /// systemd, as a test hears what it is told.
-    #[derive(Debug, Default)]
-    struct Told {
-        states: Vec<String>,
-        watchdog: Option<Duration>,
-    }
-
-    impl Supervisor for Told {
-        fn tell(&mut self, state: &str) {
-            self.states.push(state.to_owned());
-        }
-
-        fn watchdog(&self) -> Option<Duration> {
-            self.watchdog
         }
     }
 
@@ -1457,10 +1394,7 @@ mod tests {
         // again, and says it is alive at each of the four entries.
         let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
         let (mut shipper, _) = shipping(journal.path(), state.path(), vec![Outcome::TooLarge]);
-        let mut told = Told {
-            watchdog: Some(Duration::from_nanos(2)),
-            ..Told::default()
-        };
+        let mut told = Told::watched(Duration::from_nanos(2));
         let pace = Pace {
             poll: Duration::from_millis(1),
             linger: Duration::from_millis(1),
@@ -1473,9 +1407,9 @@ mod tests {
             Some(2),
         );
         assert_eq!(records(&shipper), [8, 4]);
-        assert_eq!(told.states[..2], ["READY=1", "WATCHDOG=1"]);
-        assert_eq!(told.states.len(), 2 + 4 + 1, "{:?}", told.states);
-        assert!(told.states[2..].iter().all(|state| state == "WATCHDOG=1"));
+        assert_eq!(told.states()[..2], ["READY=1", "WATCHDOG=1"]);
+        assert_eq!(told.states().len(), 2 + 4 + 1, "{:?}", told.states());
+        assert!(told.states()[2..].iter().all(|state| state == "WATCHDOG=1"));
     }
 
     #[test]
@@ -1491,10 +1425,7 @@ mod tests {
         };
         let (mut shipper, _) = shipping(journal.path(), state.path(), vec![later]);
         shipper.most = 5;
-        let mut told = Told {
-            watchdog: Some(Duration::from_millis(2)),
-            ..Told::default()
-        };
+        let mut told = Told::watched(Duration::from_millis(2));
         let mut out = Vec::new();
         let mut waking = Waking(Ok(true));
         // Away, then a full batch, then the rest, then idle: woken, and
@@ -1507,16 +1438,16 @@ mod tests {
             Some(5),
         );
         assert_eq!(records(&shipper), [5, 5, 3]);
-        assert_eq!(told.states.first().map(String::as_str), Some("READY=1"));
+        assert_eq!(told.states().first().map(String::as_str), Some("READY=1"));
         assert_eq!(
-            told.states
+            told.states()
                 .iter()
                 .filter(|state| *state == "READY=1")
                 .count(),
             1
         );
         assert!(
-            told.states
+            told.states()
                 .iter()
                 .filter(|state| *state == "WATCHDOG=1")
                 .count()
@@ -1526,7 +1457,7 @@ mod tests {
         let mut told = Told::default();
         serve(&mut shipper, None, &mut told, (&mut out, pace), Some(2));
         assert_eq!(
-            told.states[..2],
+            told.states()[..2],
             ["READY=1".to_owned(), "WATCHDOG=1".to_owned()]
         );
     }
@@ -1546,18 +1477,18 @@ mod tests {
             (&mut out, pace),
             beat,
         );
-        assert_eq!(told.states, Vec::<String>::new());
+        assert_eq!(told.states(), Vec::<String>::new());
         idle(
             Some(&mut Waking(Ok(true))),
             &mut told,
             (&mut out, pace),
             beat,
         );
-        assert_eq!(told.states.len(), 5);
+        assert_eq!(told.states().len(), 5);
         let mut told = Told::default();
         let failed = Waking(Err(std::io::Error::other("inotify is gone")));
         idle(Some(&mut { failed }), &mut told, (&mut out, pace), beat);
-        assert_eq!(told.states.len(), 8);
+        assert_eq!(told.states().len(), 8);
         assert_eq!(
             String::from_utf8_lossy(&out),
             "<4>atomos-node: the journal's directory cannot be waited on, and is looked at again \
@@ -1570,26 +1501,10 @@ mod tests {
             (&mut Vec::new(), pace),
             beat,
         );
-        assert_eq!(told.states.len(), 8);
+        assert_eq!(told.states().len(), 8);
         let mut told = Told::default();
         waited(&mut told, Duration::ZERO, beat);
-        assert_eq!(told.states, Vec::<String>::new());
-    }
-
-    #[test]
-    fn systemd_is_named_by_its_socket_and_its_watchdog() {
-        assert_eq!(
-            Systemd::named(Some("/run/notify".to_owned()), Some("3000000")),
-            Systemd {
-                socket: Some("/run/notify".to_owned()),
-                watchdog: Some(Duration::from_secs(3)),
-            }
-        );
-        for unwatched in [None, Some("0"), Some("soon")] {
-            assert_eq!(Systemd::named(None, unwatched).watchdog(), None);
-        }
-        // Nobody listening: told nothing, and no failure.
-        Systemd::default().tell("WATCHDOG=1");
+        assert_eq!(told.states(), Vec::<String>::new());
     }
 
     #[test]

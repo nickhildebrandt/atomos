@@ -6,7 +6,9 @@
 //! told -- so that whatever waits for it waits for that; alive, for a
 //! service systemd watches (`WATCHDOG=1`); and a status line `systemctl
 //! status` shows. [`Systemd`] is systemd as a service's unit names it, the
-//! [`Supervisor`] each service tells; a test tells one of its own.
+//! [`Supervisor`] each service tells; [`Told`] is the one a test's service
+//! tells, which keeps every state for the test to read. The two are the
+//! trait's only implementations.
 //!
 //! The protocol is one datagram to the socket systemd names in
 //! `NOTIFY_SOCKET`, a path or, after an `@`, a name in the abstract
@@ -19,7 +21,8 @@
 use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixDatagram;
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use atomos_syscall::net::SocketAddrUnix;
 
@@ -120,9 +123,29 @@ pub fn inherited(
 }
 
 /// What systemd is told of a service, and how often it is to hear that
-/// the service is alive: [`Systemd`] in the service, what a test reads in a
-/// test.
-pub trait Supervisor {
+/// the service is alive: [`Systemd`] in the service, [`Told`] in a test.
+///
+/// The trait is sealed (the Rust API guidelines' C-SEALED): those two are
+/// its implementations, and no other crate writes a third -- a test's
+/// systemd is [`Told`], a service that tells nobody [`Systemd::default`].
+/// Outside this crate the compiler refuses one:
+///
+/// ```compile_fail
+/// struct Quiet;
+///
+/// impl atomos_journal::notify::Supervisor for Quiet {
+///     fn tell(&mut self, _state: &str) {}
+///
+///     fn watchdog(&self) -> Option<std::time::Duration> {
+///         None
+///     }
+/// }
+/// ```
+///
+/// The same text compiles where the seal is in reach -- in this module's
+/// tests, which hold the two texts equal -- so the block above fails for
+/// the seal and nothing else.
+pub trait Supervisor: sealed::Sealed {
     /// `state` told: `READY=1`, `WATCHDOG=1`.
     fn tell(&mut self, state: &str);
 
@@ -175,12 +198,371 @@ impl Supervisor for Systemd {
     }
 }
 
+impl sealed::Sealed for Systemd {}
+
+/// systemd as a test plays it: every state it is told kept, in order, for
+/// the test to read while the service runs on another thread and after it
+/// ended; and the watchdog it was made with given back. A copy is the same
+/// systemd: the service tells one, the test reads another.
+///
+/// ```
+/// use atomos_journal::notify::{Supervisor as _, Told};
+/// use atomos_testkit::timeout::Timeout;
+///
+/// let told = Told::default();
+/// let mut service = told.clone();
+/// let serving = std::thread::spawn(move || {
+///     service.tell("READY=1");
+///     service.tell("STOPPING=1");
+/// });
+/// let ready = told.awaited("READY=1", Timeout::Answer.duration())?;
+/// assert_eq!(ready.first().map(String::as_str), Some("READY=1"));
+/// serving.join().expect("the service");
+/// assert_eq!(told.states(), ["READY=1", "STOPPING=1"]);
+/// # Ok::<(), atomos_journal::notify::NotTold>(())
+/// ```
+#[derive(Debug, Clone, Default)]
+pub struct Told {
+    /// What it was told, in order, and the waiters woken by each state.
+    heard: Arc<(Mutex<Vec<String>>, Condvar)>,
+    /// How long it waits to hear that the service is alive, where it
+    /// watches.
+    watchdog: Option<Duration>,
+}
+
+impl Told {
+    /// systemd watching with `watchdog`; [`Told::default`] watches not.
+    #[must_use]
+    pub fn watched(watchdog: Duration) -> Self {
+        Self {
+            heard: Arc::default(),
+            watchdog: Some(watchdog),
+        }
+    }
+
+    /// Every state told so far, in order.
+    #[must_use]
+    pub fn states(&self) -> Vec<String> {
+        let (states, _) = &*self.heard;
+        states
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Waits until `state` was told, within `within` -- a test's timeout
+    /// category's duration: every state told by then, in order.
+    ///
+    /// # Errors
+    ///
+    /// [`NotTold`], where `state` was not told by then.
+    pub fn awaited(&self, state: &str, within: Duration) -> Result<Vec<String>, NotTold> {
+        self.awaited_where(state, within, |states| {
+            states.iter().any(|told| told == state)
+        })
+    }
+
+    /// Waits until `done` holds of the states told, looked at now and
+    /// again as each state is told, within `within`, one deadline for the
+    /// whole wait: every state told by then, in order. `done` looks at a
+    /// copy of the states with the lock let go, so that it may read this
+    /// systemd itself or tell it through another copy; a state told while
+    /// it looks is looked at at once.
+    ///
+    /// # Errors
+    ///
+    /// [`NotTold`], saying `what` was waited for, where `done` does not
+    /// hold by then.
+    pub fn awaited_where(
+        &self,
+        what: &str,
+        within: Duration,
+        mut done: impl FnMut(&[String]) -> bool,
+    ) -> Result<Vec<String>, NotTold> {
+        let started = Instant::now();
+        let (states, woken) = &*self.heard;
+        loop {
+            let seen = states
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            // Decided by `done` alone, looked at after every wake: a wake
+            // that is no state told, or one of a poisoned lock, is looked
+            // at again.
+            if done(&seen) {
+                return Ok(seen);
+            }
+            let left = within.saturating_sub(started.elapsed());
+            if left.is_zero() {
+                return Err(NotTold {
+                    what: what.to_owned(),
+                    within,
+                    states: seen,
+                });
+            }
+            let held = states.lock().unwrap_or_else(PoisonError::into_inner);
+            // States are only ever added: as many as were seen is none told
+            // since, and the wait is for the next.
+            if held.len() == seen.len() {
+                drop(
+                    woken
+                        .wait_timeout(held, left)
+                        .unwrap_or_else(PoisonError::into_inner),
+                );
+            }
+        }
+    }
+}
+
+impl Supervisor for Told {
+    fn tell(&mut self, state: &str) {
+        let (states, woken) = &*self.heard;
+        states
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(state.to_owned());
+        woken.notify_all();
+    }
+
+    fn watchdog(&self) -> Option<Duration> {
+        self.watchdog
+    }
+}
+
+impl sealed::Sealed for Told {}
+
+/// A wait of [`Told`]'s that ended at its bound: what it waited for, how
+/// long, and every state told by then.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("waited {within:?} in vain for {what}, told {states:?}")]
+pub struct NotTold {
+    /// What was waited for: a state, or what a condition asked.
+    pub what: String,
+    /// How long.
+    pub within: Duration,
+    /// Every state told by then, in order.
+    pub states: Vec<String>,
+}
+
+/// The seal: a trait no code outside this module can name, so none can
+/// implement [`Supervisor`].
+mod sealed {
+    /// Implemented by [`super::Systemd`] and [`super::Told`], and by
+    /// nothing else.
+    pub trait Sealed {}
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::{SocketAddr, UnixDatagram};
-    use std::time::Duration;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
 
-    use super::{Supervisor, Systemd, inherited, notify, notify_with};
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{NotTold, Supervisor, Systemd, Told, inherited, notify, notify_with};
+
+    // twin: begin
+    struct Quiet;
+
+    impl super::Supervisor for Quiet {
+        fn tell(&mut self, _state: &str) {}
+
+        fn watchdog(&self) -> Option<std::time::Duration> {
+            None
+        }
+    }
+    // twin: end
+
+    impl super::sealed::Sealed for Quiet {}
+
+    /// The trait's text of the refused example, and the twin's text, each
+    /// line without its indentation, the example's path as the twin names
+    /// the trait.
+    fn texts() -> (String, String) {
+        let source = include_str!("notify.rs");
+        let example: Vec<&str> = source
+            .lines()
+            .skip_while(|line| *line != "/// ```compile_fail")
+            .skip(1)
+            .take_while(|line| *line != "/// ```")
+            .map(|line| line.strip_prefix("///").unwrap_or(line).trim_start())
+            .collect();
+        let twin: Vec<&str> = source
+            .lines()
+            .skip_while(|line| line.trim() != "// twin: begin")
+            .skip(1)
+            .take_while(|line| line.trim() != "// twin: end")
+            .map(str::trim_start)
+            .collect();
+        (
+            example
+                .join("\n")
+                .replace("atomos_journal::notify::Supervisor", "super::Supervisor"),
+            twin.join("\n"),
+        )
+    }
+
+    /// Verifies: M0.271. Technique: syntax. Oracle: specification.
+    ///
+    /// The refused example against its twin, by the Rust API guidelines'
+    /// C-SEALED: the implementation the compiler refuses outside this
+    /// crate is the text that compiles inside it, the seal the one
+    /// difference -- so it fails for the seal, never for a slip of its own.
+    #[test]
+    fn the_refused_supervisor_is_the_twin_that_compiles_where_the_seal_is_in_reach() {
+        let (example, twin) = texts();
+        assert_eq!(example, twin);
+        assert_eq!(twin.lines().count(), 9);
+        let mut quiet = Quiet;
+        quiet.tell("READY=1");
+        assert_eq!(quiet.watchdog(), None);
+    }
+
+    /// Verifies: M0.271. Technique: state-transition. Oracle: specification.
+    ///
+    /// A service on another thread tells three states, one at a time as
+    /// the test asks; the test waits for each, reads them while it runs and
+    /// after it ended, in the order `sd_notify(3)` tells them.
+    #[test]
+    fn told_keeps_each_state_in_order_across_threads() {
+        let told = Told::default();
+        let mut service = told.clone();
+        let (next, asked) = mpsc::channel::<&'static str>();
+        let serving = std::thread::spawn(move || {
+            for state in asked {
+                service.tell(state);
+            }
+        });
+        assert_eq!(told.states(), Vec::<String>::new());
+        next.send("READY=1").expect("the service");
+        assert_eq!(
+            told.awaited("READY=1", Timeout::Answer.duration()),
+            Ok(vec!["READY=1".to_owned()])
+        );
+        next.send("STATUS=open").expect("the service");
+        next.send("WATCHDOG=1").expect("the service");
+        let beaten = told
+            .awaited_where(
+                "two states after READY",
+                Timeout::Answer.duration(),
+                |states| states.len() == 3,
+            )
+            .expect("told");
+        assert_eq!(beaten, ["READY=1", "STATUS=open", "WATCHDOG=1"]);
+        drop(next);
+        serving.join().expect("the service");
+        // A state told already is no wait: the states as they stand.
+        assert_eq!(
+            told.awaited("STATUS=open", Duration::ZERO),
+            Ok(vec![
+                "READY=1".to_owned(),
+                "STATUS=open".to_owned(),
+                "WATCHDOG=1".to_owned()
+            ])
+        );
+        assert_eq!(told.states(), ["READY=1", "STATUS=open", "WATCHDOG=1"]);
+    }
+
+    /// Verifies: M0.271. Technique: boundary. Oracle: specification.
+    ///
+    /// A wait whose state never comes, with nothing told and with another
+    /// state told: it ends at its bound, not before, and says what it
+    /// waited for, how long and what was told.
+    #[test]
+    fn a_wait_ends_at_its_bound_and_says_what_was_told() {
+        // The bound under test: the wait ends there, a deadline of the
+        // test's own rather than a category's.
+        let within = Duration::from_millis(40);
+        let told = Told::default();
+        let started = Instant::now();
+        let refused = told.awaited("READY=1", within).expect_err("never told");
+        assert!(started.elapsed() >= within, "{:?}", started.elapsed());
+        assert_eq!(
+            refused,
+            NotTold {
+                what: "READY=1".to_owned(),
+                within,
+                states: Vec::new(),
+            }
+        );
+        let mut service = told.clone();
+        service.tell("STATUS=opening");
+        let refused = told
+            .awaited_where("two states", within, |states| states.len() == 2)
+            .expect_err("one told");
+        assert_eq!(refused.states, ["STATUS=opening"]);
+        assert_eq!(
+            refused.to_string(),
+            "waited 40ms in vain for two states, told [\"STATUS=opening\"]"
+        );
+    }
+
+    /// Verifies: M0.271. Technique: state-transition. Oracle: specification.
+    ///
+    /// A condition that reads the systemd it waits on, and one that tells
+    /// it through another copy while it looks: neither waits on itself,
+    /// and the state told while it looked is looked at at once.
+    #[test]
+    fn a_condition_may_read_and_tell_the_systemd_it_waits_on() {
+        let told = Told::default();
+        let mut telling = told.clone();
+        let heard = told
+            .awaited_where(
+                "a state told while looking",
+                Timeout::Answer.duration(),
+                |states| {
+                    if states.is_empty() {
+                        telling.tell("READY=1");
+                    }
+                    told.states().len() == 1 && states.len() == 1
+                },
+            )
+            .expect("told while it looked");
+        assert_eq!(heard, ["READY=1"]);
+    }
+
+    /// Verifies: M0.271. Technique: partition. Oracle: specification.
+    ///
+    /// Unwatched and watched, and a copy: the watchdog it was made with.
+    #[test]
+    fn told_gives_back_the_watchdog_it_was_made_with() {
+        assert_eq!(Told::default().watchdog(), None);
+        let watched = Told::watched(Duration::from_millis(40));
+        assert_eq!(watched.watchdog(), Some(Duration::from_millis(40)));
+        assert_eq!(watched.clone().watchdog(), Some(Duration::from_millis(40)));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: M0.271. Technique: property. Oracle: invariant.
+        ///
+        /// Any sequence of states, told from another thread: each state
+        /// read back once, in the order told, by the wait for the whole and
+        /// by the reading after the end.
+        #[test]
+        fn every_sequence_told_is_read_back_whole_and_in_order(
+            sequence in proptest::collection::vec("[A-Z]{1,8}=[ -~]{0,12}", 0..16),
+        ) {
+            let told = Told::default();
+            let mut service = told.clone();
+            let telling = sequence.clone();
+            let serving = std::thread::spawn(move || {
+                for state in &telling {
+                    service.tell(state);
+                }
+            });
+            let count = sequence.len();
+            let heard = told
+                .awaited_where("the whole sequence", Timeout::Answer.duration(), |states| {
+                    states.len() == count
+                })
+                .expect("told");
+            serving.join().expect("the service");
+            proptest::prop_assert_eq!(&heard, &sequence);
+            proptest::prop_assert_eq!(told.states(), sequence);
+        }
+    }
 
     #[test]
     fn nobody_to_tell_is_nothing_sent() {
