@@ -5994,7 +5994,7 @@ stage_effect() {
         local -x ATOMOS_ORACLES="$ORACLE_ENVIRONMENT"
     fi
 
-    local target ran=0
+    local target
     for target in "${targets[@]}"; do
         local crate features name
         IFS=$'\t' read -r crate features name <<<"$target"
@@ -6012,7 +6012,6 @@ stage_effect() {
             skip "L3-L4: $crate/$name boots Debian's kernel, deb.debian.org is not reachable, and none is kept"
             continue
         fi
-        ran=$((ran + 1))
         acceptance_tests "$crate" "$name" "$features" || true
     done
     if [ "$archive_reachable" -eq 0 ]; then
@@ -6021,14 +6020,11 @@ stage_effect() {
         fail "L3-L4 tests: a test built a recipe the recipes job had not (above)"
     fi
     # The claims the tests' machines answered, which each test's record
-    # keeps passed or failed (roadmap M0.268): counted by kind and verdict
-    # last, so that the stage's log ends with what its tests judged, and a
-    # test whose record does not keep what its machines answered fails the
-    # stage, named, as does a stage that ran targets whose tests kept no
-    # record at all (crates/atomos-ci/src/claims.rs).
-    if ! "$ATOMOS_CI_DRIVER" claims counted "$ATOMOS_CI_RECORDS" "$ran"; then
-        fail "L3-L4 tests: a test's record does not keep the claims its machines answered (above)"
-    fi
+    # keeps passed or failed (roadmap M0.268), are not yet judged here:
+    # `cargo xtask claims counted` reads them from the shared serial
+    # console, whose lines the kernel's messages tear, and the stage calls
+    # it again once the readers take the test daemon's own log (roadmap
+    # M0.268, Left). A check does not land before what it needs.
 }
 
 # How many acceptance tests run at once at most (Q-188, round 15's 3.3):

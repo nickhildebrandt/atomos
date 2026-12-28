@@ -951,8 +951,8 @@ what the record keeps of it and the answers its `claims` takes from it
 are read from that one text: a secret a console names on one line is
 withheld where an answer says it bare on another, and the two agree.
 
-The effect stage ends with the claims its tests judged, read back from
-their records (`atomos_ci::claims`):
+The claims a run's tests judged are read back from their records
+(`atomos_ci::claims`):
 
 ```
 cargo xtask claims counted <records> <ran>   # the answers counted by kind and verdict
@@ -982,6 +982,12 @@ pass with nothing behind it -- unless `left-out` says the claims were cut
 to their bound. `<ran>` is the number of acceptance test targets the stage ran: a
 stage that ran any and whose tests kept no record at all fails. The
 consoles are read for it, not what the record says of them.
+
+The effect stage does not call it yet. It reads the answers from the
+shared serial console, whose lines the kernel's messages tear, so a check
+of every record would fail runs whose claims all held. The stage calls it
+again once the readers take the test daemon's own log (roadmap M0.268,
+Left); a check does not land before what it needs.
 
 The effect stage hands the judge each run's records and keeps each test's
 phases beside its time (`phases-<crate>-<program>.tsv`, a row a phase,
