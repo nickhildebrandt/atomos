@@ -20,10 +20,11 @@
 
 use std::path::Path;
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use atomos_config::schema::vault::SEALED;
 use atomos_journal::message::test_setup::TEST_SETUP_KEPT_WRITTEN;
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{powered_off_at_once, tail};
@@ -235,12 +236,8 @@ fn on_trial(sealed: &Sealed) -> impl Fn(&str) -> String + '_ {
 fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
     let named = on_trial(sealed);
     let Started { mut machine, .. } = sealed.started(at, &the_firmware(at, true));
-    let degraded = plain(&machine.waiting_for(
-        "TESTD summary",
-        Timeout::Boot.duration() * 2,
-        |said| plain(said).contains("TESTD summary"),
-    ));
-    for line in [
+    let started = starting(&sealed.second.version);
+    let said = [
         "[keyring-vault-not-opened] the vault did not open at this start: this machine's Secure \
          Boot state is not the one the vault was sealed in",
         "the vault's seal was made for another Secure Boot state of this machine: PCR 7 was",
@@ -255,14 +252,18 @@ fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
         RUNS_ON,
         "TESTD failed vault:held_open/tpm ",
         "TESTD ok updates:blessed ",
-    ] {
+        started.as_str(),
+        "TESTD summary",
+    ];
+    let degraded = said_all(
+        &machine,
+        "the daemon's summary, every line of the start said",
+        &said.map(|line| (line, 1)),
+        Timeout::Boot.duration() * 2,
+    );
+    for line in said {
         assert!(degraded.contains(line), "{line}:\n{}", tail(&degraded));
     }
-    assert!(
-        degraded.contains(&starting(&sealed.second.version)),
-        "{}",
-        tail(&degraded)
-    );
     for line in [
         ON_TRIAL,
         HALTED,
@@ -315,17 +316,9 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
     // systemd's of the third start), so the wait ends once both are said.
     let gate_failed = "Failed to start atomos-vault-opened.service";
     let Started { mut machine, .. } = sealed.started(at, &the_firmware(at, false));
-    let refused = plain(&machine.waiting_for(
-        &format!("{stays}, and the gate's third failure"),
-        Timeout::Scenario.duration() * 4,
-        |said| {
-            let said = plain(said);
-            said.contains(stays) && said.matches(gate_failed).count() >= 3
-        },
-    ));
     let started = starting(&sealed.second.version);
-    assert_eq!(refused.matches(&started).count(), 3, "{}", tail(&refused));
-    for (line, count) in [
+    let counted = [
+        (started.as_str(), 3),
         (
             "[keyring-vault-not-opened] the vault did not open at this start: the TPM opened no \
              unlock key of the vault: no ESP keeps a seal of the vault that reads",
@@ -340,7 +333,16 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
              starts again, a try counted off",
             2,
         ),
-    ] {
+    ];
+    // What is said beside them, once at least.
+    let fallback = "atomos-vault-opened.service: Triggering OnFailure= dependencies.";
+    let refused = said_all(
+        &machine,
+        &format!("{stays}, and the gate's third failure"),
+        &[counted.as_slice(), &[(fallback, 1), (stays, 1)]].concat(),
+        Timeout::Scenario.duration() * 4,
+    );
+    for (line, count) in counted {
         assert_eq!(
             refused.matches(line).count(),
             count,
@@ -348,10 +350,7 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
             tail(&refused)
         );
     }
-    for line in [
-        "atomos-vault-opened.service: Triggering OnFailure= dependencies.",
-        "Failed to start atomos-vault-opened.service",
-    ] {
+    for line in [fallback, stays] {
         assert!(refused.contains(line), "{line}:\n{}", tail(&refused));
     }
     for line in ["Finished systemd-bless-boot.service", HALTED] {
@@ -488,4 +487,25 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
     machine
         .power_off(Timeout::Boot.duration())
         .expect("the machine shut down");
+}
+
+/// What `machine` said once it said each of `lines` at least as often as its
+/// count, or halted, within `patience` -- `awaited` saying what -- plain.
+/// The console writes the lines of several units in no order among each
+/// other, so a wait on one line can end before another line asserted is
+/// handed on to it (part 4 of QA's look at d13bb87ea43): every line asserted
+/// is waited for, and the assertions read what was said by then.
+fn said_all(
+    machine: &Machine,
+    awaited: &str,
+    lines: &[(&str, usize)],
+    patience: Duration,
+) -> String {
+    plain(&machine.waiting_for(awaited, patience, |said| {
+        let said = plain(said);
+        said.contains(HALTED)
+            || lines
+                .iter()
+                .all(|(line, count)| said.matches(line).count() >= *count)
+    }))
 }
