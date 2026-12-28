@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What holds for every input: a name read is safe and reads back the same,
-//! the order of names is a total order, a listing reaches every entry from
-//! its root, a folder holds the sizes of the files under it, and a
-//! selection takes what its definition takes. That every tree written as an archive reads back whole
-//! is the reader's (`crates/atomos-archive-reader/tests/properties.rs`):
-//! reading needs it.
+//! What holds for every input: the order of names is a total order, a
+//! listing reaches every entry from its root, a folder holds the sizes of
+//! the files under it, and a selection takes what its definition takes.
+//! That a name read is safe and reads back the same is the name's
+//! (`crates/atomos-archive/tests/name.rs`); that every tree written as an
+//! archive reads back whole is the reader's
+//! (`crates/atomos-archive-reader/tests/properties.rs`): reading needs it.
 
 #[expect(
     dead_code,
@@ -15,11 +16,11 @@ mod common;
 
 use std::collections::BTreeSet;
 
+use atomos_archive::name::{Bounds, Form, Name};
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::entry::{Entry, EntryKind};
 use atomos_archive_manager_model::listing::Listing;
 use atomos_archive_manager_model::naming;
-use atomos_archive_manager_model::path::EntryPath;
 use proptest::prelude::*;
 
 use common::said;
@@ -51,7 +52,7 @@ fn entries(names: &[(String, EntryKind, u64)]) -> Vec<Entry> {
     names
         .iter()
         .filter_map(|(name, kind, size)| {
-            EntryPath::read(name.as_bytes(), &Limits::default())
+            Name::read(name.as_bytes(), Form::Normalised, Bounds::default())
                 .ok()
                 .map(|path| (path, kind.clone(), *size))
         })
@@ -76,7 +77,7 @@ fn listing_of(entries: Vec<Entry>) -> Listing {
 }
 
 /// The folders `path` lies in, from the root down.
-fn ancestors(path: &EntryPath) -> Vec<EntryPath> {
+fn ancestors(path: &Name) -> Vec<Name> {
     let mut found = Vec::new();
     let mut parent = path.parent();
     while !parent.is_root() {
@@ -88,21 +89,6 @@ fn ancestors(path: &EntryPath) -> Vec<EntryPath> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    #[test]
-    fn a_name_read_is_safe_and_reads_back_the_same(raw in proptest::collection::vec(any::<u8>(), 0..40)) {
-        if let Ok(path) = EntryPath::read(&raw, &Limits::default()) {
-            for component in path.components() {
-                prop_assert!(!component.is_empty());
-                prop_assert!(component != b"." && component != b"..");
-                prop_assert!(!component.contains(&0) && !component.contains(&b'/'));
-            }
-            let again = EntryPath::read(path.as_bytes(), &Limits::default());
-            prop_assert_eq!(again, Ok(path.clone()));
-            let child = path.parent().child(path.last());
-            prop_assert_eq!(child, Ok(path));
-        }
-    }
-
     #[test]
     fn the_order_of_names_is_total(one in name(), two in name(), three in name()) {
         use std::cmp::Ordering;
@@ -124,7 +110,7 @@ proptest! {
         );
         let listing = listing_of(entries.clone());
         let mut reached = BTreeSet::new();
-        let mut folders = vec![EntryPath::root()];
+        let mut folders = vec![Name::root()];
         while let Some(folder) = folders.pop() {
             for item in listing.children(&folder) {
                 prop_assert_eq!(item.path.parent(), folder.clone());
@@ -156,7 +142,7 @@ proptest! {
         let last = |entry: &&Entry| {
             entries.iter().rev().find(|other| other.path == entry.path) == Some(*entry)
         };
-        let mut folders: BTreeSet<EntryPath> = BTreeSet::from([EntryPath::root()]);
+        let mut folders: BTreeSet<Name> = BTreeSet::from([Name::root()]);
         for entry in entries.iter().filter(last) {
             folders.extend(ancestors(&entry.path));
             if entry.is_folder() {
@@ -194,12 +180,12 @@ proptest! {
     ) {
         let entries = entries(&names);
         let listing = listing_of(entries.clone());
-        let mut paths: Vec<EntryPath> = chosen
+        let mut paths: Vec<Name> = chosen
             .iter()
-            .filter_map(|name| EntryPath::read(name.as_bytes(), &Limits::default()).ok())
+            .filter_map(|name| Name::read(name.as_bytes(), Form::Normalised, Bounds::default()).ok())
             .collect();
         if root {
-            paths.push(EntryPath::root());
+            paths.push(Name::root());
         }
         let defined: Vec<usize> = entries
             .iter()

@@ -17,6 +17,8 @@ use atomos_engine::release::{Evidence, NOTICE, Unverified, Verified, admit, veri
 use atomos_recipe::source::{Authentication, Source};
 use atomos_recipe::value::{Moment, Sha256};
 
+use common::tar::{TIME, gzipped, padded, ustar_block};
+
 /// The moment every key and signature of the fixtures was made at:
 /// `make-fixtures.sh` fakes gpg's clock to it (`faked-system-time`), the
 /// tag's signature through git too, so that a run of it again signs at the
@@ -1058,28 +1060,6 @@ fn a_crate_is_held_to_its_lock_fetched_once() {
     refused_saying(&crated, FIXTURES_CARRIED, &answers, "404");
 }
 
-/// The time of every member of [`git_archive`]'s release: its commit's, as
-/// `git archive` gives it.
-const TIME: u64 = 0o15_030_000_000;
-
-/// A ustar header block for `name`, of the type `flag`, `size` bytes,
-/// `mode` and the time `mtime`, owned by root as `git archive` writes it.
-fn ustar_block(name: &[u8], flag: u8, size: u64, mode: u32, mtime: u64) -> Vec<u8> {
-    let mut block = vec![0u8; 512];
-    block[..name.len()].copy_from_slice(name);
-    block[100..108].copy_from_slice(format!("{mode:07o}\0").as_bytes());
-    block[108..116].copy_from_slice(b"0000000\0");
-    block[116..124].copy_from_slice(b"0000000\0");
-    block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
-    block[136..148].copy_from_slice(format!("{mtime:011o}\0").as_bytes());
-    block[156] = flag;
-    block[257..265].copy_from_slice(b"ustar\x0000");
-    block[148..156].fill(b' ');
-    let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
-    block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
-    block
-}
-
 /// A release as `git archive` writes it below `top/` -- a global header of
 /// `global`'s records, a file, an executable of the mode `executable` and
 /// a link -- as an uncompressed tar.
@@ -1096,38 +1076,26 @@ fn git_archive_with(global: &[&str], executable: u32, after_top: &[u8]) -> Vec<u
         assert!((10..100).contains(&length), "{record}");
         records.extend_from_slice(format!("{length} {record}\n").as_bytes());
     }
-    let mut link = ustar_block(b"top/link", b'2', 0, 0o777, TIME);
-    link[157..163].copy_from_slice(b"README");
-    link[148..156].fill(b' ');
-    let sum: u32 = link.iter().map(|byte| u32::from(*byte)).sum();
-    link[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
     [
         ustar_block(
             b"pax_global_header",
             b'g',
             records.len() as u64,
             0o666,
+            b"",
             TIME,
         ),
         padded(&records),
-        ustar_block(b"top/", b'5', after_top.len() as u64, 0o775, TIME),
+        ustar_block(b"top/", b'5', after_top.len() as u64, 0o775, b"", TIME),
         after_top.to_vec(),
-        ustar_block(b"top/README", b'0', 6, 0o664, TIME),
+        ustar_block(b"top/README", b'0', 6, 0o664, b"", TIME),
         padded(b"hello\n"),
-        ustar_block(b"top/configure", b'0', 10, executable, TIME),
+        ustar_block(b"top/configure", b'0', 10, executable, b"", TIME),
         padded(b"#!/bin/sh\n"),
-        link,
+        ustar_block(b"top/link", b'2', 0, 0o777, b"README", TIME),
         vec![0; 1024],
     ]
     .concat()
-}
-
-/// `bytes` compressed by gzip, as a forge serves its archive.
-fn gzipped(bytes: &[u8]) -> Vec<u8> {
-    use std::io::Write as _;
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-    encoder.write_all(bytes).expect("written");
-    encoder.finish().expect("compressed")
 }
 
 /// One file or link GNU tar laid: its path below the folder, whether it is
@@ -1336,7 +1304,7 @@ fn gnu_tar_lays_a_release_as_its_content_names_it_or_it_is_refused() {
     // A size on the top directory, the block after it a header of a file
     // of its own: laid by GNU tar, and read by the tar reader as GNU tar
     // reads it (REQ-SIGN-220), the content named as GNU tar lays it.
-    let evil = ustar_block(b"top/evil", b'0', 0, 0o664, TIME);
+    let evil = ustar_block(b"top/evil", b'0', 0, 0o664, b"", TIME);
     let sized = git_archive_with(&[comment], 0o775, &evil);
     let laid = laid_by_gnu_tar(&sized);
     assert!(
@@ -1349,13 +1317,6 @@ fn gnu_tar_lays_a_release_as_its_content_names_it_or_it_is_refused() {
     );
 }
 
-/// `data` and the zeros that fill its last block.
-fn padded(data: &[u8]) -> Vec<u8> {
-    let mut out = data.to_vec();
-    out.resize(data.len().next_multiple_of(512), 0);
-    out
-}
-
 /// A pax global header naming `commit`, of the time `mtime`.
 fn global(commit: &str, mtime: u64) -> Vec<u8> {
     let record = format!("52 comment={commit}\n");
@@ -1364,6 +1325,7 @@ fn global(commit: &str, mtime: u64) -> Vec<u8> {
         b'g',
         record.len() as u64,
         0o666,
+        b"",
         mtime,
     );
     out.extend(padded(record.as_bytes()));
@@ -1384,11 +1346,11 @@ fn forge_archive(
     if let Some(commit) = commit {
         tar.extend(global(commit, mtime));
     }
-    tar.extend(ustar_block(b"k3s/", b'5', 0, 0o775, mtime));
+    tar.extend(ustar_block(b"k3s/", b'5', 0, 0o775, b"", mtime));
     if let Some(other) = between {
         tar.extend(global(other, mtime));
     }
-    tar.extend(ustar_block(b"k3s/go.mod", b'0', 2, 0o664, later));
+    tar.extend(ustar_block(b"k3s/go.mod", b'0', 2, 0o664, b"", later));
     tar.extend(padded(b"m\n"));
     tar.extend([0_u8; 1024]);
     gzipped(&tar)

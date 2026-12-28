@@ -15,17 +15,18 @@
 
 use std::collections::{HashMap, HashSet};
 
+use atomos_archive::name::Name;
+
 use crate::control::{Control, Limits};
 use crate::entry::{Entry, EntryKind, Refused};
 use crate::error::Error;
 use crate::naming;
-use crate::path::EntryPath;
 
 /// One row of a view: an entry, or a folder no entry names.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Item {
     /// Its path.
-    pub path: EntryPath,
+    pub path: Name,
     /// Whether it is a folder.
     pub folder: bool,
     /// The index of the entry of its path, the last where it is named
@@ -41,11 +42,11 @@ pub struct Listing {
     /// The entries whose names were refused.
     refused: Vec<Refused>,
     /// The last entry of each path.
-    latest: HashMap<EntryPath, usize>,
+    latest: HashMap<Name, usize>,
     /// Each folder, the root included, with the paths directly in it.
-    folders: HashMap<EntryPath, Vec<EntryPath>>,
+    folders: HashMap<Name, Vec<Name>>,
     /// The size of what each folder holds.
-    sizes: HashMap<EntryPath, u64>,
+    sizes: HashMap<Name, u64>,
 }
 
 impl Listing {
@@ -95,13 +96,13 @@ impl Listing {
 
     /// Whether `path` is a folder: named as one, or holding entries.
     #[must_use]
-    pub fn is_folder(&self, path: &EntryPath) -> bool {
+    pub fn is_folder(&self, path: &Name) -> bool {
         self.folders.contains_key(path)
     }
 
     /// The row of `path`; nothing where the archive holds no such path.
     #[must_use]
-    pub fn item(&self, path: &EntryPath) -> Option<Item> {
+    pub fn item(&self, path: &Name) -> Option<Item> {
         let entry = self.latest.get(path).copied();
         let folder = self.is_folder(path);
         (entry.is_some() || folder).then(|| Item {
@@ -113,7 +114,7 @@ impl Listing {
 
     /// The rows directly in `folder`, in no order: the view sorts them.
     #[must_use]
-    pub fn children(&self, folder: &EntryPath) -> Vec<Item> {
+    pub fn children(&self, folder: &Name) -> Vec<Item> {
         self.folders.get(folder).map_or_default(|children| {
             children
                 .iter()
@@ -124,8 +125,8 @@ impl Listing {
 
     /// The folders directly in `folder`, by name.
     #[must_use]
-    pub fn subfolders(&self, folder: &EntryPath) -> Vec<EntryPath> {
-        let mut found: Vec<EntryPath> = self.folders.get(folder).map_or_default(|children| {
+    pub fn subfolders(&self, folder: &Name) -> Vec<Name> {
+        let mut found: Vec<Name> = self.folders.get(folder).map_or_default(|children| {
             children
                 .iter()
                 .filter(|child| self.is_folder(child))
@@ -157,7 +158,7 @@ impl Listing {
 
     /// The places in the archive of every entry that is one of `paths` or
     /// lies under one, its earlier copies included, in the archive's order:
-    /// every entry whose path [`EntryPath::starts_with`] one of `paths`.
+    /// every entry whose path [`Name::starts_with`] one of `paths`.
     ///
     /// The paths are walked down through the folders they make, each path
     /// met once, and the entries then read once: the work grows with the
@@ -166,9 +167,9 @@ impl Listing {
     /// # Errors
     ///
     /// [`Error::Cancelled`] where `control` was cancelled.
-    pub fn contents(&self, paths: &[EntryPath], control: &Control) -> Result<Vec<usize>, Error> {
-        let mut chosen: HashSet<&EntryPath> = HashSet::new();
-        let mut pending: Vec<&EntryPath> = paths.iter().collect();
+    pub fn contents(&self, paths: &[Name], control: &Control) -> Result<Vec<usize>, Error> {
+        let mut chosen: HashSet<&Name> = HashSet::new();
+        let mut pending: Vec<&Name> = paths.iter().collect();
         while let Some(path) = pending.pop() {
             control.checked()?;
             // A path met before had what lies under it taken then.
@@ -215,7 +216,7 @@ impl Listing {
     /// The size of every file the archive holds.
     #[must_use]
     pub fn total_size(&self) -> u64 {
-        self.sizes.get(&EntryPath::root()).copied().unwrap_or(0)
+        self.sizes.get(&Name::root()).copied().unwrap_or(0)
     }
 }
 
@@ -225,7 +226,7 @@ impl Listing {
 /// # Errors
 ///
 /// [`Error::Cancelled`] where `control` was cancelled.
-fn latest_of(entries: &[Entry], control: &Control) -> Result<HashMap<EntryPath, usize>, Error> {
+fn latest_of(entries: &[Entry], control: &Control) -> Result<HashMap<Name, usize>, Error> {
     let mut latest = HashMap::with_capacity(entries.len());
     for (index, entry) in entries.iter().enumerate() {
         control.checked()?;
@@ -248,14 +249,13 @@ fn latest_of(entries: &[Entry], control: &Control) -> Result<HashMap<EntryPath, 
 /// entries, and [`Error::Cancelled`] where `control` was cancelled.
 fn placed(
     entries: &[Entry],
-    latest: &HashMap<EntryPath, usize>,
+    latest: &HashMap<Name, usize>,
     limits: &Limits,
     control: &Control,
 ) -> Result<Folders, Error> {
-    let mut folders: HashMap<EntryPath, Vec<EntryPath>> =
-        HashMap::from([(EntryPath::root(), Vec::new())]);
-    let mut placed: HashSet<EntryPath> = HashSet::from([EntryPath::root()]);
-    let mut sizes: HashMap<EntryPath, u64> = HashMap::new();
+    let mut folders: HashMap<Name, Vec<Name>> = HashMap::from([(Name::root(), Vec::new())]);
+    let mut placed: HashSet<Name> = HashSet::from([Name::root()]);
+    let mut sizes: HashMap<Name, u64> = HashMap::new();
     for (index, entry) in entries.iter().enumerate() {
         control.checked()?;
         if latest.get(&entry.path) != Some(&index) {
@@ -287,7 +287,7 @@ fn placed(
 
 /// The folders a listing holds, each with the paths directly in it, and
 /// the size of what each holds.
-type Folders = (HashMap<EntryPath, Vec<EntryPath>>, HashMap<EntryPath, u64>);
+type Folders = (HashMap<Name, Vec<Name>>, HashMap<Name, u64>);
 
 /// Adds to each folder's size in `sizes`, which holds what its own files
 /// hold, what its folders hold: in one walk of `folders` from the root, each
@@ -299,11 +299,11 @@ type Folders = (HashMap<EntryPath, Vec<EntryPath>>, HashMap<EntryPath, u64>);
 ///
 /// [`Error::Cancelled`] where `control` was cancelled.
 fn summed(
-    folders: &HashMap<EntryPath, Vec<EntryPath>>,
-    sizes: &mut HashMap<EntryPath, u64>,
+    folders: &HashMap<Name, Vec<Name>>,
+    sizes: &mut HashMap<Name, u64>,
     control: &Control,
 ) -> Result<(), Error> {
-    let root = EntryPath::root();
+    let root = Name::root();
     // Each folder twice: on the way down, its folders put above it; on the
     // way up, once they are summed, summed itself.
     let mut pending = vec![(&root, false)];
@@ -329,16 +329,17 @@ fn summed(
 
 #[cfg(test)]
 mod tests {
+    use atomos_archive::name::{Bounds, Form, Name};
+
     use super::{Listing, latest_of, placed, summed};
     use crate::control::{Control, Limits};
     use crate::entry::{Entry, EntryKind};
     use crate::error::Error;
-    use crate::path::EntryPath;
 
     /// A file of one byte at `name`, at `position`.
     fn file(name: &str, position: usize) -> Entry {
         Entry {
-            path: EntryPath::read(name.as_bytes(), &Limits::default())
+            path: Name::read(name.as_bytes(), Form::Normalised, Bounds::default())
                 .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}")),
             kind: EntryKind::File,
             size: Some(1),
@@ -385,7 +386,7 @@ mod tests {
         assert_eq!(sizes, before, "nothing summed before the first check");
         summed(&folders, &mut sizes, &Control::new())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(sizes.get(&EntryPath::root()), Some(&2));
+        assert_eq!(sizes.get(&Name::root()), Some(&2));
     }
 
     /// Requirement: an entry the root's own path names -- which no name
@@ -395,7 +396,7 @@ mod tests {
     #[test]
     fn an_entry_of_the_root_s_own_path_is_no_child_of_the_root() {
         let root = Entry {
-            path: EntryPath::root(),
+            path: Name::root(),
             kind: EntryKind::Folder,
             size: None,
             ..file("x", 0)
@@ -409,7 +410,7 @@ mod tests {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             listing
-                .children(&EntryPath::root())
+                .children(&Name::root())
                 .into_iter()
                 .map(|item| item.path.to_string())
                 .collect::<Vec<_>>(),

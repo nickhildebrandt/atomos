@@ -16,10 +16,14 @@
 //! `.deb` writer hold its packages to. The bytes are the
 //! archive's, held to the size and the sha256 a signed index names before
 //! they are read here; still read as somebody else's, with every length
-//! checked.
+//! checked. A member's name is read by the one checked name of an
+//! archive's member ([`atomos_archive::name`]), normalised as tar extracts
+//! it ([`path_of`]): a name that climbs out of the package's root, holds a
+//! zero byte or is no UTF-8 is refused at its name.
 
 use std::io::Read;
 
+use atomos_archive::name::{Form, Name, Refusal};
 use atomos_archive::tar::Kind;
 use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Plain, Xz};
 use atomos_archive_read::ar;
@@ -61,6 +65,65 @@ pub enum Error {
         #[source]
         why: tar::Error,
     },
+    /// A member of its `data.tar` is named by no path of an image.
+    #[error("its contents name a member by no path of an image")]
+    Named {
+        /// Why.
+        #[source]
+        why: Unnamed,
+    },
+}
+
+/// Why a member's name in a package's data is no path of an image.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unnamed {
+    /// The one checked name of an archive's member refuses it.
+    #[error("the member {name}")]
+    Refused {
+        /// The name as the package wrote it, its bytes past printable
+        /// ASCII escaped.
+        name: String,
+        /// Why.
+        #[source]
+        refusal: Refusal,
+    },
+    /// It is no UTF-8: an image's tree keys its paths as text, and two such
+    /// names would be one path in it.
+    #[error("the member {name} is named by bytes that are no UTF-8")]
+    NotText {
+        /// The name as the package wrote it, its bytes past printable
+        /// ASCII escaped.
+        name: String,
+    },
+}
+
+/// The path the member named `raw` in a package's data has in an image's
+/// tree: read by the one checked name of an archive's member, normalised as
+/// tar extracts it -- dpkg-deb's leading `./`, a leading `/` and `.` parts
+/// dropped -- and as text; empty for the package's own root.
+///
+/// # Errors
+///
+/// [`Unnamed`]: a name that climbs out (`..`), holds a zero byte, passes a
+/// name's bounds or is no UTF-8.
+pub fn path_of(raw: &[u8]) -> Result<String, Unnamed> {
+    let shown = || raw.escape_ascii().to_string();
+    match Name::read(
+        raw,
+        Form::Normalised,
+        atomos_archive::name::Bounds::default(),
+    ) {
+        Ok(name) => name
+            .text()
+            .map(str::to_owned)
+            .ok_or_else(|| Unnamed::NotText { name: shown() }),
+        // Nothing left of it: the package's own root, `./`.
+        Err(Refusal::Empty) => Ok(String::new()),
+        Err(refusal) => Err(Unnamed::Refused {
+            name: shown(),
+            refusal,
+        }),
+    }
 }
 
 /// The tar of what `deb` installs, uncompressed as it is read.
@@ -106,8 +169,8 @@ const LARGEST_DATA: u64 = 64 << 30;
 /// What a package says of one file it installs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shipped {
-    /// Where it goes, as an image keys it: no leading `./` or `/`, and no
-    /// trailing slash on a directory.
+    /// Where it goes, as an image keys it ([`path_of`]): no leading `./`
+    /// or `/`, no `.` part, and no trailing slash on a directory.
     pub path: String,
     /// What kind of file it is.
     pub kind: Kind,
@@ -135,15 +198,13 @@ pub fn read(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
         .next_member()
         .map_err(|why| Error::Contents { why })?
     {
-        let name = String::from_utf8_lossy(&member.name);
-        let path = name.trim_start_matches("./").trim_start_matches('/');
-        let path = path.trim_end_matches('/');
+        let path = path_of(&member.name).map_err(|why| Error::Named { why })?;
         // The package's own root, `./`, is the image's: nothing of it.
-        if path.is_empty() || path == "." {
+        if path.is_empty() {
             continue;
         }
         out.push(Shipped {
-            path: path.to_owned(),
+            path,
             kind: member.kind,
             mode: member.mode,
             user: String::from_utf8_lossy(&member.user).into_owned(),
@@ -157,11 +218,12 @@ pub fn read(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use atomos_archive::name::Refusal;
     use atomos_archive::tar::Kind;
     use atomos_archive_read::ar;
     use atomos_debian::deb::{self as layout, Compression, Error as Layout};
 
-    use super::{Error, Shipped, read};
+    use super::{Error, Shipped, Unnamed, path_of, read};
 
     /// An `ar` member's header, as `dpkg-deb` writes one.
     pub(crate) fn ar_header(name: &str, size: usize) -> String {
@@ -173,7 +235,7 @@ pub(crate) mod tests {
 
     /// One member of a package's data: its name, its flag, its mode, its
     /// owner and group by name, and its contents.
-    pub(crate) type Written<'a> = (&'a str, u8, u32, (&'a str, &'a str), &'a [u8]);
+    pub(crate) type Written<'a> = (&'a [u8], u8, u32, (&'a str, &'a str), &'a [u8]);
 
     /// These members in a POSIX tar, under `./`, as `dpkg-deb` writes them:
     /// a link's contents are where it points.
@@ -187,7 +249,7 @@ pub(crate) mod tests {
             } else {
                 written
             };
-            block[..name.len()].copy_from_slice(name.as_bytes());
+            block[..name.len()].copy_from_slice(name);
             block[100..108].copy_from_slice(format!("{mode:07o}\0").as_bytes());
             block[108..116].copy_from_slice(b"0000000\0");
             block[116..124].copy_from_slice(b"0000000\0");
@@ -234,16 +296,16 @@ pub(crate) mod tests {
 
     /// What every form of the tests' package says it installs.
     const INSTALLED: &[Written<'_>] = &[
-        ("./", b'5', 0o755, ("root", "root"), b""),
-        ("./usr/", b'5', 0o755, ("root", "root"), b""),
+        (b"./", b'5', 0o755, ("root", "root"), b""),
+        (b"./usr/", b'5', 0o755, ("root", "root"), b""),
         (
-            "./usr/lib/dbus-1.0/dbus-daemon-launch-helper",
+            b"./usr/lib/dbus-1.0/dbus-daemon-launch-helper",
             b'0',
             0o4754,
             ("root", "messagebus"),
             b"x",
         ),
-        ("./usr/bin/dbus", b'2', 0o777, ("root", "root"), b""),
+        (b"./usr/bin/dbus", b'2', 0o777, ("root", "root"), b""),
     ];
 
     fn installed() -> Vec<Shipped> {
@@ -305,6 +367,86 @@ pub(crate) mod tests {
         assert!(
             read(&deb("data.tar.xz", b"xxxx"))
                 .is_err_and(|error| error.to_string().contains("do not read"))
+        );
+    }
+
+    /// One pax record, as POSIX's `pax` writes it: its length -- counting
+    /// its own digits -- a space, the keyword, `=`, the value and a newline.
+    fn pax_record(keyword: &str, value: &[u8]) -> Vec<u8> {
+        let rest = keyword.len() + value.len() + 3;
+        let mut length = rest + 1;
+        while length != rest + length.to_string().len() {
+            length = rest + length.to_string().len();
+        }
+        let mut out = format!("{length} {keyword}=").into_bytes();
+        out.extend_from_slice(value);
+        out.push(b'\n');
+        out
+    }
+
+    /// Verifies: M12.117. Technique: partition. Oracle: specification.
+    ///
+    /// A member's name is read by the one checked name of an archive's
+    /// member, normalised as tar extracts it: dpkg-deb's `./`, a leading
+    /// `/` and a `.` part dropped, the package's root nothing; a name that
+    /// climbs out, holds a zero byte -- said by a pax record, as a ustar
+    /// field cannot hold one -- or is no UTF-8 is refused at its name, said
+    /// escaped, so that two names apart only in bytes that are no UTF-8
+    /// are said apart and neither folds onto the other's path.
+    #[test]
+    fn a_member_named_out_of_the_package_or_by_no_text_is_refused_at_its_name() {
+        for (raw, path) in [
+            (&b"./usr/bin/x"[..], "usr/bin/x"),
+            (b"/usr/./bin/x/", "usr/bin/x"),
+            (b"./", ""),
+            (b".", ""),
+        ] {
+            assert_eq!(path_of(raw).as_deref(), Ok(path), "{}", raw.escape_ascii());
+        }
+        let refused = |members: &[Written<'_>]| match read(&package(members)) {
+            Err(Error::Named { why }) => why,
+            other => panic!("{other:?}"),
+        };
+        let root = (&b"./"[..], b'5', 0o755, ("root", "root"), &b""[..]);
+        assert_eq!(
+            refused(&[root, (b"./../etc/x", b'0', 0o644, ("root", "root"), b"x")]),
+            Unnamed::Refused {
+                name: "./../etc/x".to_owned(),
+                refusal: Refusal::Parent
+            }
+        );
+        let zero = pax_record("path", b"./etc/a\0b");
+        assert_eq!(
+            refused(&[
+                root,
+                (b"././@PaxHeader", b'x', 0o644, ("root", "root"), &zero),
+                (b"./etc/a", b'0', 0o644, ("root", "root"), b"x"),
+            ]),
+            Unnamed::Refused {
+                name: "./etc/a\\x00b".to_owned(),
+                refusal: Refusal::Nul
+            }
+        );
+        for (raw, said) in [
+            (&b"./etc/caf\xe9"[..], "./etc/caf\\xe9"),
+            (b"./etc/caf\xe8", "./etc/caf\\xe8"),
+        ] {
+            assert_eq!(
+                refused(&[root, (raw, b'0', 0o644, ("root", "root"), b"x")]),
+                Unnamed::NotText {
+                    name: said.to_owned()
+                }
+            );
+        }
+        let said = atomos_error::said(&Error::Named {
+            why: Unnamed::Refused {
+                name: "./../etc/x".to_owned(),
+                refusal: Refusal::Parent,
+            },
+        });
+        assert!(
+            said.contains("the member ./../etc/x: a component is `..`"),
+            "{said}"
         );
     }
 

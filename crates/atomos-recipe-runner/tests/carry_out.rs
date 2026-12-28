@@ -245,6 +245,7 @@ fn a_release_is_laid_as_its_archive_has_it() {
 /// Oracle: the refusal's kind, and nothing laid outside the root.
 #[test]
 fn what_no_release_holds_is_refused() {
+    use atomos_archive::name::Refusal;
     use atomos_recipe_runner::unpack::Refused;
     type Expected = fn(&Refused) -> bool;
     let cases: Vec<(&str, Vec<u8>, Expected)> = vec![
@@ -254,7 +255,7 @@ fn what_no_release_holds_is_refused() {
                 ("a/", Member::Directory(0o755)),
                 ("b/x", Member::File(0o644, b"x")),
             ]),
-            |refused| matches!(refused, Refused::Outside { .. }),
+            |refused| outside_for(refused, Refusal::Outside),
         ),
         (
             "a dot-dot part",
@@ -262,7 +263,7 @@ fn what_no_release_holds_is_refused() {
                 ("a/", Member::Directory(0o755)),
                 ("a/../x", Member::File(0o644, b"x")),
             ]),
-            |refused| matches!(refused, Refused::Outside { .. }),
+            |refused| outside_for(refused, Refusal::Parent),
         ),
         (
             "below a link",
@@ -324,6 +325,73 @@ fn what_no_release_holds_is_refused() {
     }
 }
 
+/// Verifies: M12.117, REQ-SIGN-201. Technique: partition. Oracle: specification.
+///
+/// A member whose name the release's content pin refuses is refused by the
+/// unpacking alike, for the same reason, naming its member: an absolute
+/// name, a `.` part, a name or a link's target that is no UTF-8 -- each
+/// read by the one checked name of an archive's member, as the content pin
+/// reads it (block membernames); one release per class of refusal.
+#[test]
+fn a_name_the_content_pin_refuses_is_refused_by_the_unpacking_alike() {
+    use atomos_archive::name::Refusal;
+    use atomos_recipe_runner::unpack::Refused;
+    type Expected = fn(&Refused) -> bool;
+    // A release whose second member, below its top `a/`, is `header`.
+    let beside_top = |header: Header<'_>| {
+        let mut writer = Writer::new(Vec::new(), Format::Ustar);
+        for header in [Header::directory(b"a/"), header] {
+            writer
+                .put(&header, &mut std::io::empty())
+                .expect("a member is written");
+        }
+        gzipped(&writer.finish().expect("the tar is finished"))
+    };
+    let cases: Vec<(&str, Vec<u8>, Expected)> = vec![
+        (
+            "an absolute name",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("/a/x", Member::File(0o644, b"x")),
+            ]),
+            |refused| outside_for(refused, Refusal::Absolute),
+        ),
+        (
+            "a dot part",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("a/./x", Member::File(0o644, b"x")),
+            ]),
+            |refused| outside_for(refused, Refusal::NonCanonical),
+        ),
+        (
+            "a name that is no UTF-8",
+            beside_top(Header::file(b"a/caf\xe9", 0)),
+            |refused| matches!(refused, Refused::NotText { member, .. } if member == "a/caf\u{fffd}"),
+        ),
+        (
+            "a link's target that is no UTF-8",
+            beside_top(Header::symlink(b"a/l", b"caf\xe9")),
+            |refused| matches!(refused, Refused::NotText { member, .. } if member == "a/l"),
+        ),
+    ];
+    for (case, release, expected) in cases {
+        refused_as(case, release, expected);
+    }
+}
+
+/// Whether `refused` is a member outside the release's one top directory,
+/// its name refused for `why`.
+fn outside_for(
+    refused: &atomos_recipe_runner::unpack::Refused,
+    why: atomos_archive::name::Refusal,
+) -> bool {
+    matches!(
+        refused,
+        atomos_recipe_runner::unpack::Refused::Outside { refusal, .. } if *refusal == why
+    )
+}
+
 /// The release `release` refused as `expected` says, `case` naming it.
 fn refused_as(
     case: &str,
@@ -351,6 +419,7 @@ fn refused_as(
 /// release per class of refusal. Oracle: the refusal's kind and member.
 #[test]
 fn what_no_member_or_stream_of_a_release_holds_is_refused() {
+    use atomos_archive::name::Refusal;
     use atomos_recipe_runner::unpack::Refused;
     type Expected = fn(&Refused) -> bool;
     let cases: Vec<(&str, Vec<u8>, Expected)> = vec![
@@ -394,7 +463,16 @@ fn what_no_member_or_stream_of_a_release_holds_is_refused() {
         (
             "a top that is a file",
             released(&[("a", Member::File(0o644, b"x"))]),
-            |refused| matches!(refused, Refused::Outside { member, .. } if member == "a"),
+            |refused| {
+                matches!(
+                    refused,
+                    Refused::Outside {
+                        member,
+                        refusal: Refusal::Empty,
+                        ..
+                    } if member == "a"
+                )
+            },
         ),
         (
             "a tar that does not read",
@@ -909,6 +987,50 @@ fn what_a_release_is_unpacked_into_is_held() {
         matches!(&refused, Refused::Io { path, .. } if path == &unmade),
         "{refused:?}"
     );
+}
+
+/// Verifies: M12.117, REQ-SIGN-201. Technique: partition. Oracle: specification.
+///
+/// A directory member nothing lies in -- a submodule's path, as `git
+/// archive` writes it, the one member a release's content pin does not
+/// name (the coordinator, 2026-12-28) -- is laid as a directory alone: with
+/// its permission bits and never a set-ID or sticky bit, and never over a
+/// file a release laid before, which keeps its bytes.
+#[test]
+fn an_empty_directory_is_laid_with_its_permission_bits_alone_and_never_over_a_file() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use atomos_recipe_runner::unpack::{Refused, unpack};
+    let directory = tempfile::tempdir().expect("a test directory");
+    let into = directory.path().join("into");
+    let release = released(&[
+        ("a/", Member::Directory(0o755)),
+        ("a/x", Member::File(0o644, b"x")),
+        ("a/module/", Member::Directory(0o6755)),
+        ("a/shared/", Member::Directory(0o1777)),
+    ]);
+    unpack("release.tar.gz", release.as_slice(), &into).expect("laid");
+    for (name, mode) in [("module", 0o755), ("shared", 0o777)] {
+        let laid = std::fs::symlink_metadata(into.join(name)).expect("laid");
+        assert!(laid.is_dir(), "{name}");
+        assert_eq!(laid.permissions().mode() & 0o7777, mode, "{name}");
+        assert_eq!(
+            std::fs::read_dir(into.join(name)).expect("listed").count(),
+            0,
+            "{name}"
+        );
+    }
+    let over = released(&[
+        ("b/", Member::Directory(0o755)),
+        ("b/x/", Member::Directory(0o755)),
+    ]);
+    let refused = unpack("over.tar.gz", over.as_slice(), &into).expect_err("x is a file");
+    assert!(
+        matches!(&refused, Refused::Io { path, cause }
+            if path == &into.join("x") && cause.kind() == std::io::ErrorKind::AlreadyExists),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read(into.join("x")).expect("kept"), b"x");
 }
 
 /// Requirement: a build whose home, releases or crates cannot be laid ends

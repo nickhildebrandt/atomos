@@ -22,7 +22,13 @@
 //!   [`git_object_name`]. It ties the content to the commit the project's
 //!   repository names; a name, never a protection.
 //!
-//! Directories are implied by what lies in them, as git keeps no empty one.
+//! Directories are implied by what lies in them, as git's tree keeps no
+//! empty one. A directory member nothing lies in -- `git archive` writes a
+//! submodule's path so -- adds nothing to either name: it is the one member
+//! a content does not name, taken as it carries no bytes and its name is
+//! read as every other's. The unpacking lays it as a directory alone, with
+//! its permission bits and no set-ID or sticky bit, and never over a file
+//! or a link (`atomos_recipe_runner::unpack`).
 //!
 //! What an extractor would lay of the archive beyond what is read here is
 //! refused (REQ-SIGN-201): the archive may hold what `git archive` writes
@@ -43,8 +49,17 @@
 //! data, as POSIX stores none for them: the tar reader reads none after
 //! one, or refuses a size the readers part ways over (REQ-SIGN-220).
 //! Anything else -- a hard link, a device, a sparse member, a member
-//! outside the top directory or named twice, a path with `.` or `..` -- is
-//! no archive of a commit, and refused. What the content leaves out --
+//! outside the top directory or named twice -- a directory member's path
+//! among them, as a file's or a link's or below one -- a path with an
+//! empty, `.` or `..` component, a name or a link's target that is no
+//! UTF-8 -- is no archive of a commit, and refused. Each name is read once,
+//! canonical, by the one checked name of an archive's member
+//! ([`atomos_archive::name`]), which the unpacking of the same release for
+//! its build reads it by too (`atomos_recipe_runner::unpack`): what is
+//! pinned here is what the build lays. A name that is no text is laid by
+//! none of the build's steps, which name every path as text, and is
+//! refused, so that the content says every name the build lays. What the
+//! content leaves out --
 //! owners, times, the other permission bits -- an extractor lays too, as
 //! nothing the commit holds; the unpacking lays its own (M24.4). A name or
 //! a link's target past ustar's fields is read alike from a pax record or
@@ -53,9 +68,10 @@
 //! [`atomos_archive_read::tar`]). What GNU tar lays of each form is
 //! `tests/release.rs`'s oracle.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 
+use atomos_archive::name::{Name, Refusal};
 use atomos_archive::tar::Kind;
 use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Xz};
 use atomos_archive_read::tar::{self, Reader};
@@ -143,7 +159,13 @@ pub enum Error {
     Sparse(String),
     /// A member's path that is not one below the archive's top directory.
     #[error("{0}: not a path below the archive's one top directory")]
-    Outside(String),
+    Outside(String, #[source] Refusal),
+    /// A member's name or a link's target that is not UTF-8.
+    #[error(
+        "{0}: a name or a link's target that is not UTF-8, which no step of a build names as a \
+         path"
+    )]
+    NotText(String),
     /// A path named twice, or as a file and as a directory.
     #[error("{0}: named twice, or as a file and as a directory")]
     Twice(String),
@@ -209,8 +231,10 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
         return Err(Error::Compression);
     };
     let mut reader = Reader::new(decompressed);
-    let mut top: Option<Vec<u8>> = None;
+    let mut top: Option<Name> = None;
     let mut members: BTreeMap<Vec<u8>, Taken> = BTreeMap::new();
+    // Each directory member's path below the top.
+    let mut directories: BTreeSet<Vec<u8>> = BTreeSet::new();
     let mut whole: u64 = 0;
     while let Some(header) = reader.next_member().map_err(Error::Tar)? {
         let shown = String::from_utf8_lossy(&header.name).into_owned();
@@ -233,14 +257,17 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
             Kind::Symlink => Some(Member::Link),
             _ => return Err(Error::Kind(shown)),
         };
-        let path = below(&header.name, &mut top)
-            // The top directory alone is no file of it.
-            .filter(|path| member.is_none() || !path.is_empty())
-            .ok_or_else(|| Error::Outside(shown.clone()))?;
+        let path = path_of(&header.name, &shown, member.is_some(), &mut top)?;
         let Some(member) = member else {
+            if !path.is_empty() {
+                directories.insert(path);
+            }
             continue;
         };
         let bytes = if member == Member::Link {
+            if std::str::from_utf8(&header.link).is_err() {
+                return Err(Error::NotText(shown));
+            }
             header.link.clone()
         } else {
             if header.size > LARGEST_MEMBER {
@@ -264,17 +291,8 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
             return Err(Error::Twice(shown));
         }
     }
-    // A path both a file and a directory -- `a` and `a/b` -- is no tree.
-    for path in members.keys() {
-        let mut directory = path.clone();
-        directory.push(b'/');
-        if members
-            .range(directory.clone()..)
-            .next()
-            .is_some_and(|(below, _)| below.starts_with(&directory))
-        {
-            return Err(Error::Twice(String::from_utf8_lossy(path).into_owned()));
-        }
+    if let Some(path) = twice(&members, &directories) {
+        return Err(Error::Twice(String::from_utf8_lossy(path).into_owned()));
     }
     let mut canonical = Framed::new(DOMAIN);
     for (path, taken) in &members {
@@ -286,6 +304,47 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
     Ok(Content {
         tree: tree(&members),
         sha256: canonical.finish(),
+    })
+}
+
+/// The path of the member named `raw` -- `shown` as a person reads it, a
+/// file or a link where `taken` -- below the archive's one top directory
+/// `top`, read by the one checked name of an archive's member, as text:
+/// the top directory itself, the empty path, is no file of it.
+fn path_of(raw: &[u8], shown: &str, taken: bool, top: &mut Option<Name>) -> Result<Vec<u8>, Error> {
+    let path = Name::read_below_top(raw, top)
+        .and_then(|path| {
+            if taken && path.is_root() {
+                Err(Refusal::Empty)
+            } else {
+                Ok(path)
+            }
+        })
+        .map_err(|refusal| Error::Outside(shown.to_owned(), refusal))?;
+    path.text()
+        .map(|text| text.as_bytes().to_vec())
+        .ok_or_else(|| Error::NotText(shown.to_owned()))
+}
+
+/// The first path of `members` that is a directory too, which no tree is:
+/// a directory member's, of `directories`, or one something lies below --
+/// `a` beside `a/b` or a directory `a/`.
+fn twice<'a>(
+    members: &'a BTreeMap<Vec<u8>, Taken>,
+    directories: &BTreeSet<Vec<u8>>,
+) -> Option<&'a Vec<u8>> {
+    members.keys().find(|path| {
+        let mut below = (*path).clone();
+        below.push(b'/');
+        directories.contains(*path)
+            || members
+                .range(below.clone()..)
+                .next()
+                .is_some_and(|(next, _)| next.starts_with(&below))
+            || directories
+                .range(below.clone()..)
+                .next()
+                .is_some_and(|next| next.starts_with(&below))
     })
 }
 
@@ -320,74 +379,57 @@ fn unwritten(header: &tar::Member, shown: &str) -> Option<Error> {
     header.sparse.then(|| Error::Sparse(shown.to_owned()))
 }
 
-/// `name`'s path below the archive's one top directory, which the first
-/// member names and every other shares; none for a name outside it, or
-/// one with an empty, `.` or `..` part. The top directory itself is the
-/// empty path.
-fn below(name: &[u8], top: &mut Option<Vec<u8>>) -> Option<Vec<u8>> {
-    let name = name.strip_suffix(b"/").unwrap_or(name);
-    let mut parts = name.split(|byte| *byte == b'/');
-    let first = parts.next()?;
-    let rest: Vec<&[u8]> = parts.collect();
-    let clean = |part: &[u8]| !part.is_empty() && part != b"." && part != b"..";
-    if !clean(first) || !rest.iter().all(|part| clean(part)) {
-        return None;
-    }
-    match top {
-        Some(top) if top.as_slice() != first => return None,
-        Some(_) => {}
-        None => *top = Some(first.to_vec()),
-    }
-    Some(rest.join(&b'/'))
-}
-
-/// One directory of the tree: its files and its directories, by name.
-#[derive(Default)]
-struct Directory<'a> {
-    blobs: BTreeMap<&'a [u8], (&'static [u8], [u8; 20])>,
-    trees: BTreeMap<&'a [u8], Directory<'a>>,
-}
-
-/// git's tree of `members`, by their paths.
-fn tree(members: &BTreeMap<Vec<u8>, Taken>) -> [u8; 20] {
-    let mut root = Directory::default();
-    for (path, taken) in members {
-        let (directories, name) = match path.iter().rposition(|byte| *byte == b'/') {
-            Some(at) => (&path[..at], &path[at + 1..]),
-            None => (&path[..0], path.as_slice()),
-        };
-        let mut directory = &mut root;
-        for part in directories
-            .split(|byte| *byte == b'/')
-            .filter(|part| !part.is_empty())
-        {
-            directory = directory.trees.entry(part).or_default();
-        }
-        directory
-            .blobs
-            .insert(name, (taken.member.mode(), taken.blob));
-    }
-    named(&root)
-}
-
 /// An entry of a tree object: the name it is ordered by, its mode, its
 /// name, and its object's name.
-type Entry<'a> = (Vec<u8>, &'a [u8], &'a [u8], [u8; 20]);
+type Entry<'a> = (Vec<u8>, &'static [u8], &'a [u8], [u8; 20]);
 
-/// The name of the tree object of `directory`: its entries in git's order
-/// -- by name, a directory's as if a `/` followed it -- each its mode, a
-/// space, its name, a NUL and its object's twenty bytes.
-fn named(directory: &Directory<'_>) -> [u8; 20] {
-    let mut entries: Vec<Entry<'_>> = directory
-        .blobs
-        .iter()
-        .map(|(name, (mode, blob))| (name.to_vec(), *mode, *name, *blob))
-        .collect();
-    for (name, below) in &directory.trees {
+/// git's tree of `members`, by their paths.
+///
+/// Each directory is named by a loop, never by a call for each level: a
+/// name may lie as deep as its bound lets it ([`atomos_archive::name::DEPTH`]),
+/// deeper than a thread's stack holds a call for each. A directory's path
+/// is ordered before every path below it, so the last directory left is
+/// one with none left below it: it is named, and its entry given to the
+/// directory it lies in, until the root's are all there.
+fn tree(members: &BTreeMap<Vec<u8>, Taken>) -> [u8; 20] {
+    let mut root: Vec<Entry<'_>> = Vec::new();
+    let mut directories: BTreeMap<&[u8], Vec<Entry<'_>>> = BTreeMap::new();
+    for (path, taken) in members {
+        let (directory, name) = split(path);
+        let entry = (name.to_vec(), taken.member.mode(), name, taken.blob);
+        if directory.is_empty() {
+            root.push(entry);
+        } else {
+            directories.entry(directory).or_default().push(entry);
+        }
+    }
+    while let Some((path, entries)) = directories.pop_last() {
+        let (directory, name) = split(path);
         let mut ordered = name.to_vec();
         ordered.push(b'/');
-        entries.push((ordered, b"40000", name, named(below)));
+        let entry = (ordered, &b"40000"[..], name, named(entries));
+        if directory.is_empty() {
+            root.push(entry);
+        } else {
+            directories.entry(directory).or_default().push(entry);
+        }
     }
+    named(root)
+}
+
+/// `path` split at its last `/`: the directory it lies in, empty for the
+/// root, and its last component.
+fn split(path: &[u8]) -> (&[u8], &[u8]) {
+    match path.iter().rposition(|byte| *byte == b'/') {
+        Some(at) => (&path[..at], &path[at + 1..]),
+        None => (&path[..0], path),
+    }
+}
+
+/// The name of the tree object of a directory of `entries`: its entries in
+/// git's order -- by name, a directory's as if a `/` followed it -- each
+/// its mode, a space, its name, a NUL and its object's twenty bytes.
+fn named(mut entries: Vec<Entry<'_>>) -> [u8; 20] {
     entries.sort_by(|one, other| one.0.cmp(&other.0));
     let mut body = Vec::new();
     for (_, mode, name, object) in entries {
@@ -654,6 +696,85 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-201. Technique: partition. Oracle: specification.
+    ///
+    /// What the build would lay of a release and its content could not say
+    /// is refused, naming the member (block membernames): a directory
+    /// member at a file's or a link's path or below one, which the
+    /// unpacking refuses or lays over, and a name or a link's target that
+    /// is no UTF-8, which no step of a build lays; a name refused says its
+    /// reason beneath it, as the one checked name of an archive's member
+    /// gives it. A directory nothing lies in -- a submodule's path, as `git
+    /// archive` writes it -- is taken, and adds nothing to the content.
+    #[test]
+    fn a_directory_or_a_name_the_content_cannot_say_is_refused() {
+        let said = |members: &[(Header<'_>, &[u8])]| {
+            content(&gzip(&tar(members)))
+                .map_or_else(|error| atomos_error::said(&error), |_| String::new())
+        };
+        let top = (Header::directory(b"top/"), &b""[..]);
+        let readme = (Header::file(b"top/doc/README", 0), &b""[..]);
+        let doc = (Header::directory(b"top/doc/"), &b""[..]);
+        assert_eq!(said(&[top, doc, readme]), "");
+        let held = |members: &[(Header<'_>, &[u8])]| {
+            content(&gzip(&tar(members)))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        assert_eq!(
+            held(&[top, doc, readme, (Header::directory(b"top/module/"), b"")]),
+            held(&[top, doc, readme])
+        );
+        let link = (Header::symlink(b"top/link", b"doc"), &b""[..]);
+        for members in [
+            [top, readme, doc, (Header::file(b"top/doc", 0), &b""[..])],
+            [
+                top,
+                readme,
+                (Header::file(b"top/a", 0), &b""[..]),
+                (Header::directory(b"top/a/"), &b""[..]),
+            ],
+            [
+                top,
+                readme,
+                link,
+                (Header::directory(b"top/link/b/"), &b""[..]),
+            ],
+        ] {
+            let found = said(&members);
+            assert!(
+                found.contains(": named twice, or as a file and as a directory"),
+                "{found}"
+            );
+        }
+        for (member, says) in [
+            (
+                Header::file(b"top/caf\xe9", 0),
+                "top/caf\u{fffd}: a name or a link's target that is not UTF-8",
+            ),
+            (
+                Header::symlink(b"top/link", b"caf\xe9"),
+                "top/link: a name or a link's target that is not UTF-8",
+            ),
+            (
+                Header::file(b"top/../x", 0),
+                "top/../x: not a path below the archive's one top directory: a component is \
+                 `..`, which climbs out of the archive's root",
+            ),
+            (
+                Header::file(b"/top/x", 0),
+                "/top/x: not a path below the archive's one top directory: it begins with `/`",
+            ),
+            (
+                Header::file(b"other/x", 0),
+                "other/x: not a path below the archive's one top directory: it lies outside the \
+                 archive's one top directory",
+            ),
+        ] {
+            let found = said(&[top, doc, readme, (member, b"")]);
+            assert!(found.starts_with(says), "{found}");
+        }
+    }
+
     /// Verifies: REQ-SIGN-201. Technique: decision-table. Oracle: specification.
     ///
     /// An archive's headers say only what `git archive` writes, or it is
@@ -860,6 +981,37 @@ mod tests {
         assert_eq!(
             (hex::encode(held.tree), hex::encode(held.sha256)),
             (TREE.to_owned(), CANONICAL.to_owned())
+        );
+    }
+
+    /// Verifies: REQ-SIGN-201. Technique: partition. Oracle: reference.
+    ///
+    /// A tree of directories in directories is named as git names it, by a
+    /// loop rather than a call for each level: what `git write-tree` named,
+    /// with git 2.47.3 on 2026-12-28 (block membernames), of `a-b`, `a.txt`
+    /// and a directory `a` beside each other -- ordered by git as `a-b`,
+    /// `a.txt`, `a/`, a directory's name as if a `/` followed it -- an
+    /// executable and a link three levels down, an empty file, and `x`,
+    /// which holds a directory alone.
+    #[test]
+    fn a_tree_of_directories_in_directories_is_named_as_git_names_it() {
+        let executable = Header {
+            mode: 0o755,
+            ..Header::file(b"top/a/b/c/d", 2)
+        };
+        let members: [(Header<'_>, &[u8]); 7] = [
+            (Header::directory(b"top/"), b""),
+            (Header::file(b"top/x/y/z", 2), b"4\n"),
+            (Header::file(b"top/a/f", 0), b""),
+            (Header::symlink(b"top/a/b/e", b"c/d"), b""),
+            (executable, b"3\n"),
+            (Header::file(b"top/a.txt", 2), b"2\n"),
+            (Header::file(b"top/a-b", 2), b"1\n"),
+        ];
+        let held = content(&gzip(&tar(&members))).expect("taken");
+        assert_eq!(
+            hex::encode(held.tree),
+            "bca639536ebbcdf135d513305dfcd5e077b07ac3"
         );
     }
 }
