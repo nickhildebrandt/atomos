@@ -720,8 +720,8 @@ mod tests {
     }
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
-    /// A library of another class or machine is passed by and the search goes
-    /// on; any other file the loader cannot read stops it, as does an
+    /// A library of another class or machine, whatever its file type, is
+    /// passed by and the search goes on; any other file the loader cannot read stops it, as does an
     /// interpreter or a library nowhere (glibc's `open_verify`). Held to:
     /// glibc's dl-load.c.
     #[test]
@@ -739,6 +739,35 @@ mod tests {
             tree.closure("/usr/bin/app", &app)
                 .map(|objects| objects[2].0.clone()),
             Ok("/lib/libc.so.6".to_owned())
+        );
+        // An object file and a core of another machine are passed by too,
+        // the machine judged before the file type as glibc's `open_verify`
+        // judges it (roadmap M15.146); an object file of this machine stops
+        // the search.
+        let typed = |kind: u8, machine: u8| {
+            let mut file = library("libc.so.6", &[]);
+            file[0x10] = kind;
+            file[0x12] = machine;
+            file
+        };
+        let mut typed_tree = Tree::new();
+        typed_tree
+            .file("/lib/x86_64-linux-gnu/libc.so.6", typed(1, 183))
+            .file("/usr/lib/x86_64-linux-gnu/libc.so.6", typed(4, 183))
+            .file("/lib/libc.so.6", library("libc.so.6", &[]));
+        assert_eq!(
+            typed_tree
+                .closure("/usr/bin/app", &app)
+                .map(|objects| objects[2].0.clone()),
+            Ok("/lib/libc.so.6".to_owned())
+        );
+        typed_tree.file("/lib/x86_64-linux-gnu/libc.so.6", typed(1, 62));
+        assert_eq!(
+            typed_tree.closure("/usr/bin/app", &app),
+            Err(Unmet::Unreadable {
+                path: "/lib/x86_64-linux-gnu/libc.so.6".to_owned(),
+                why: Error::NotProgram,
+            })
         );
         // The same 32-bit library cut to 40 bytes, shorter than the file
         // header: glibc's `open_verify` refuses it as too short before it
