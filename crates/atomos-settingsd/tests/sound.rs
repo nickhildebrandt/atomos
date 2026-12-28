@@ -1380,8 +1380,11 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
         "{}",
         journal.text()
     );
-    awaited("the second client", || {
-        *played.clients.lock().expect("clients") == 2
+    // The server told to end its client once it took every session the
+    // daemon opened, as below: a session the first serving ended at its
+    // deadline is followed by another before the queue's.
+    awaited("the server to take the daemon's second session", || {
+        *played.clients.lock().expect("clients") == sessions_opened(&journal)
     });
     // Its server gone before it wrote: the write fails.
     played.end();
@@ -1396,7 +1399,7 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     served_until_it(
         &mut connection,
         &mut journal,
-        "a third session",
+        "a session again",
         &log,
         |connection| {
             connection
@@ -1404,8 +1407,13 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
                 .is_some_and(|(_, flags)| flags == PollFlags::IN)
         },
     );
-    awaited("the third client", || {
-        *played.clients.lock().expect("clients") == 3
+    // The server told to end its client once it took every session the
+    // daemon opened: a session the serving above ended at its deadline --
+    // a stall of the test's thread past `PACE.answer` ends one -- is
+    // followed by another, and a server told before it took that one
+    // would end none and leave it open.
+    awaited("the server to take the daemon's last session", || {
+        *played.clients.lock().expect("clients") == sessions_opened(&journal)
     });
     played.end();
     awaited("the server gone", || hung_up(&connection));
@@ -1415,6 +1423,15 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
         "{}",
         journal.text()
     );
+}
+
+/// How many sessions the daemon opened, as it says each: a connection the
+/// server takes.
+fn sessions_opened(journal: &Journal) -> usize {
+    journal
+        .text()
+        .matches("speaking to the sound server at ")
+        .count()
 }
 
 /// Whether `connection` waits for its socket to take what waits.
