@@ -1,14 +1,40 @@
 # 0323 -- One description per program, on systemd: the build makes the unit and every wall from it
 
-**Date:** 2026-12-23 · **Status:** accepted 2026-12-23: items 1 to 3 by the
+**Date:** 2026-12-23 · **Status:** amended 2026-12-27 by 0411; accepted
+2026-12-23: items 1 to 3 by the
 owner (voice, 07:20, D-20261223-0720; the record written by
 `programmanifest`); item 4 **derived** by this record from his words, not
 said by him (the coordinator tells him, 18:21); item 5 the rule of
 archreview-r28 R28-15, relayed by the coordinator ·
 **Answers:** the owner's 05:24 (D-20261223-0524: the confinement of every
-kind of program is one subject) · **Paragraphs:** §5, §12, §12b, §5a ·
+kind of program is one subject) · **Amended by:**
+[0411](0411-rights-and-separation-of-every-program-as-one.md), 2026-12-27
+(items 2 to 4: every kind of program; the rules handed by the unit; the
+rights listing) · **Paragraphs:** §5, §12, §12b, §5a ·
 roadmap M4.143 · research `initstudy` (2026-12-23, §9, §13 S1; its
 I-confinement §3)
+
+> **Amended 2026-12-27** by
+> [0411](0411-rights-and-separation-of-every-program-as-one.md) (the
+> owner's D-20261227-1526-6, delegated to the coordinator; written
+> 2026-12-28 by the block confinementrecord):
+>
+> - **Item 2** holds for every kind of program 0411's item 1 lists -- a
+>   part of the person's session, an app, a helper, a foreign daemon that
+>   stays, a project's own service, a build-time program, a workload, the
+>   person's tools, early boot and the test programs, beside the system
+>   services; a build-time program and a workload, whose programs are no
+>   unit's, in the one form their compiler reads (the build sandbox's grant,
+>   the pod description) -- and still nothing of a description runs on the
+>   machine.
+> - **Item 4's** "rules the same compiler writes" are compiled at build as
+>   data beside the program's unit, and the unit hands them to the program
+>   by `LoadCredential=` from the verified `/usr` (0411 item 3, M2); the
+>   program lays them through `atomos-confinement` before its work. Every
+>   program of atomos's own lays them, its services included, not only
+>   those whose helpers confine themselves.
+> - **Item 3's** later outputs gain the manual's listing of what each
+>   program may do, with each grant's reason (0411 item 5).
 
 ## Context
 
