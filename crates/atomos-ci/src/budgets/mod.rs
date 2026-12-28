@@ -237,7 +237,11 @@ fn ran(
     if let Err(error) = quiet::waited(first.min(until), say, &mut window) {
         return failed(say, &error.into());
     }
-    let Built { units, linked } = match build(root, cargo, until, say) {
+    let Built {
+        units,
+        linked,
+        told,
+    } = match build(root, cargo, until, say) {
         Ok(made) => made,
         Err(error) => return failed(say, &error),
     };
@@ -271,8 +275,8 @@ fn ran(
             return failed(say, &error.into());
         }
         let started = Instant::now();
-        let said =
-            alone(unit, &row.test, &placed).output(until.saturating_duration_since(Instant::now()));
+        let said = alone(unit, &row.test, &placed, &told)
+            .output(until.saturating_duration_since(Instant::now()));
         let said = match said {
             Ok(said) => said,
             Err(error) => {
@@ -312,30 +316,37 @@ fn ran(
 }
 
 /// The test `test` of `unit`'s program, to run alone on a machine
-/// reserved for it, in its crate's directory, handed what every test
-/// program the driver starts itself is handed (`placed`,
-/// [`crate::admission::placed`]).
-fn alone(unit: &Unit, test: &str, placed: &[(&'static str, std::ffi::OsString)]) -> Program {
-    placed
-        .iter()
-        .fold(Program::new(&unit.program), |program, (name, value)| {
-            program.env(name, value)
-        })
-        .args(["--exact", test, "--nocapture", "--test-threads=1"])
-        .env(RESERVED_MACHINE, "1")
-        .current_dir(&unit.directory)
+/// reserved for it, started as every test program the driver starts
+/// itself is started ([`crate::admission::as_cargo_runs`]).
+fn alone(
+    unit: &Unit,
+    test: &str,
+    placed: &[(&'static str, std::ffi::OsString)],
+    told: &crate::admission::Told,
+) -> Program {
+    crate::admission::as_cargo_runs(
+        Program::new(&unit.program)
+            .args(["--exact", test, "--nocapture", "--test-threads=1"])
+            .env(RESERVED_MACHINE, "1"),
+        &unit.directory,
+        placed,
+        told,
+    )
 }
 
 /// The test programs of the workspace at `root`, built by `cargo` as the
 /// flakes stage of the same tier built them before -- every crate's, so
 /// that cargo resolves the same features and finds them built -- within
-/// what is left until `until`, and the directories cargo would put on their
-/// loader's path ([`crate::admission::linked`]) of the target directory the
-/// flakes stage builds into ([`flakes::target`]), its test profile's.
+/// what is left until `until`, the directories cargo would put on their
+/// loader's path ([`crate::admission::library_path`]) of the target
+/// directory the flakes stage builds into ([`flakes::target`]), its test
+/// profile's, and what cargo would tell each of its package
+/// ([`crate::admission::told`]).
 ///
 /// # Errors
 ///
-/// Why they could not be built.
+/// Why they could not be built, or the toolchain or the workspace's
+/// packages could not be asked.
 fn built(
     root: &Path,
     cargo: &Program,
@@ -357,9 +368,15 @@ fn built(
         return Err(Error::Unbuilt(built.exit.status()));
     }
     let messages = String::from_utf8_lossy(&built.output);
+    let profile = flakes::target(root).join(flakes::PROFILE);
     Ok(Built {
         units: flakes::units(&messages),
-        linked: crate::admission::linked(&messages, &flakes::target(root).join(flakes::PROFILE)),
+        linked: crate::admission::library_path(
+            &crate::admission::linked(&messages, &profile),
+            Some(&profile),
+            &crate::admission::toolchain(root)?,
+        ),
+        told: crate::admission::told(root, cargo, &crate::admission::scripts(&messages))?,
     })
 }
 
@@ -524,6 +541,7 @@ mod tests {
         Built {
             units: units.to_vec(),
             linked: Vec::new(),
+            told: crate::admission::Told::new(),
         }
     }
 

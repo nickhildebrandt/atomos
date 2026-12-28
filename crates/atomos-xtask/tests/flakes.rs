@@ -319,6 +319,7 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         kept: Vec::new(),
         left_out: Vec::new(),
         placed: Vec::new(),
+        told: atomos_ci::admission::Told::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(
@@ -392,6 +393,7 @@ fn a_program_is_ended_by_the_bound_its_row_taught() {
         kept: Vec::new(),
         left_out: Vec::new(),
         placed: Vec::new(),
+        told: atomos_ci::admission::Told::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(
@@ -457,6 +459,7 @@ fn a_program_not_entered_or_never_measured_is_said_so() {
         kept: Vec::new(),
         left_out: Vec::new(),
         placed: Vec::new(),
+        told: atomos_ci::admission::Told::new(),
     };
     let ran = rounds(&setting, &mut |_| {}, &mut Admission::default()).expect("ran");
     let why = |unit: usize| {
@@ -531,6 +534,7 @@ fn no_program_starts_once_the_budget_is_spent() {
         ],
         left_out: Vec::new(),
         placed: Vec::new(),
+        told: atomos_ci::admission::Told::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(
@@ -765,6 +769,7 @@ fn a_log_that_cannot_be_kept_ends_the_rounds_naming_it() {
             kept: Vec::new(),
             left_out: Vec::new(),
             placed: Vec::new(),
+            told: atomos_ci::admission::Told::new(),
         };
         match rounds(&setting, &mut |_| {}, &mut Admission::default()) {
             Err(atomos_ci::flakes::rounds::Error::Log { path, .. }) => path,
@@ -945,6 +950,7 @@ fn a_program_of_the_rounds_reads_the_sysroot_cargo_s_configuration_names() {
         kept: Vec::new(),
         left_out: Vec::new(),
         placed,
+        told: atomos_ci::admission::Told::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");

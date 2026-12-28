@@ -49,6 +49,28 @@ pub struct Package {
     /// Its licence, an SPDX expression, where its manifest says one.
     #[serde(default)]
     pub license: Option<String>,
+    /// Its licence's file, as its manifest names it, where it names one.
+    #[serde(default)]
+    pub license_file: Option<String>,
+    /// Its authors, as its manifest lists them.
+    #[serde(default)]
+    pub authors: Vec<String>,
+    /// What its manifest says it is, where it says.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Its home page, where its manifest names one.
+    #[serde(default)]
+    pub homepage: Option<String>,
+    /// Its repository, where its manifest names one.
+    #[serde(default)]
+    pub repository: Option<String>,
+    /// The oldest release of Rust it builds with, where its manifest says.
+    #[serde(default)]
+    pub rust_version: Option<String>,
+    /// Its README, as cargo names it: the manifest's, or the one cargo
+    /// found beside the manifest.
+    #[serde(default)]
+    pub readme: Option<String>,
     /// The crates.io categories its manifest gives.
     #[serde(default)]
     pub categories: Vec<String>,
