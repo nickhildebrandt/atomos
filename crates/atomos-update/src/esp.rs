@@ -30,6 +30,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use atomos_fnmatch::Flags;
 use atomos_image::disk;
 use atomos_init::esp::boot_count::{self, Count};
 use atomos_init::esp::trial::{self, Trial};
@@ -145,29 +146,84 @@ pub struct Pin {
 /// Where systemd-boot reads its own settings on the ESP.
 const LOADER_CONF: &str = "loader/loader.conf";
 
-/// Whether `pattern`, as systemd-boot matches an entry's name to it -- `*`
-/// any run of characters, `?` any one -- names every version's UKI, the
-/// newest among them: one that leaves the choice to the versions' order.
+/// Whether `pattern`, as systemd-boot matches an entry's name to it,
+/// names every version's UKI, the newest among them: one that leaves the
+/// choice to the versions' order. systemd-boot folds the pattern and every
+/// entry's name to lowercase ASCII before it matches (`strtolower16` in
+/// `config_load_defaults` and in `boot_entry_add_type2`, `src/boot/boot.c`
+/// of the pinned systemd v263), and reads the pattern as [`shell_pattern`]
+/// says.
 fn every_version_s(pattern: &str) -> bool {
-    fn matched(pattern: &[u8], name: &[u8]) -> bool {
-        match (pattern.split_first(), name.split_first()) {
-            (None, None) => true,
-            (Some((b'*', rest)), _) => {
-                matched(rest, name)
-                    || name
-                        .split_first()
-                        .is_some_and(|(_, name)| matched(pattern, name))
-            }
-            (Some((b'?', rest)), Some((_, name))) => matched(rest, name),
-            (Some((wanted, rest)), Some((found, name))) => {
-                wanted.eq_ignore_ascii_case(found) && matched(rest, name)
-            }
-            _ => false,
-        }
-    }
+    let Some(pattern) = shell_pattern(&pattern.to_ascii_lowercase()) else {
+        return false;
+    };
     ["atomos_20000101t0000z.efi", "atomos_99991231t2359z.efi"]
         .iter()
-        .all(|name| matched(pattern.as_bytes(), name.as_bytes()))
+        .all(|name| atomos_fnmatch::matches(&pattern, &name.to_ascii_lowercase(), Flags::NONE))
+}
+
+/// The shell pattern of the meaning systemd-boot gives `pattern`, for the
+/// one matcher to match by `fnmatch(3)`'s rule; none where it matches no
+/// name at all. systemd-boot's `efi_fnmatch` (`src/boot/efi-string.c` of
+/// the pinned systemd v263, "fnmatch-compatible (with reduced feature
+/// support)") reads `*`, `?` and a `\` escaping the next character as
+/// `fnmatch(3)` does, and a set as one of the characters and ranges in its
+/// brackets: a `]` first in it one of them, a `\` in it escaping the next,
+/// a `-` first or last in it a character, and a range never begun at the
+/// end of another (`[a-c-f]` is `a` to `c`, `-` and `f`). It reads no
+/// complement -- a `!` or `^` first in a set is one of its characters --
+/// and no class. A set no `]` closes, or a `\` at the pattern's end, and
+/// it matches nothing. Each character of a set is written here escaped,
+/// so that `fnmatch(3)` reads none as more than itself. It compares UTF-16
+/// units where this compares characters, which is the same over the names
+/// of ASCII it is asked of.
+fn shell_pattern(pattern: &str) -> Option<String> {
+    let mut written = String::with_capacity(pattern.len() * 2);
+    let mut characters = pattern.chars();
+    while let Some(character) = characters.next() {
+        match character {
+            '\\' => {
+                written.push('\\');
+                written.push(characters.next()?);
+            }
+            '[' => {
+                written.push('[');
+                set(&mut characters, &mut written)?;
+                written.push(']');
+            }
+            other => written.push(other),
+        }
+    }
+    Some(written)
+}
+
+/// The set of systemd-boot's that `characters` hold after its `[`, written
+/// to `written` with each character escaped, up to and taking its `]`;
+/// none where no `]` closes it.
+fn set(characters: &mut std::str::Chars<'_>, written: &mut String) -> Option<()> {
+    // The last character taken, where a `-` after it begins a range; none
+    // before the first, where a `]` is a character.
+    let mut low = None;
+    let mut can_range = true;
+    loop {
+        let member = match (characters.next()?, low) {
+            ('\\', _) => characters.next()?,
+            (']', Some(_)) => return Some(()),
+            ('-', Some(low)) if can_range && !characters.as_str().starts_with(']') => {
+                let high = match characters.next()? {
+                    '\\' => characters.next()?,
+                    high => high,
+                };
+                written.extend(['\\', low, '-', '\\', high]);
+                can_range = false;
+                continue;
+            }
+            (member, _) => member,
+        };
+        written.extend(['\\', member]);
+        low = Some(member);
+        can_range = true;
+    }
 }
 
 /// Bytes that are not those a manifest holds them to.
@@ -942,6 +998,7 @@ impl Esp {
 
 #[cfg(test)]
 mod tests {
+    use atomos_fnmatch::Flags;
     use atomos_init::esp::trial::{self, Trial};
 
     use super::{Error, Esp, Unheld, streamed};
@@ -1553,6 +1610,109 @@ mod tests {
         out
     }
 
+    /// Verifies: REQ-UPDATE-39. Technique: decision-table. Oracle: reference (the table of
+    /// `TEST(efi_fnmatch)` in `src/boot/test-efi-string.c` of the pinned systemd v263, each
+    /// answer as it is written there).
+    ///
+    /// systemd-boot's own cases of its `efi_fnmatch`, each pattern read by
+    /// [`shell_pattern`] and matched by the one matcher.
+    #[test]
+    fn a_pattern_matches_as_systemd_boot_s_own_cases_say() {
+        for (pattern, name, answer) in [
+            ("", "", true),
+            ("abc", "abc", true),
+            ("aBc", "abc", false),
+            ("b", "a", false),
+            ("b", "", false),
+            ("abc", "a", false),
+            ("a?c", "azc", true),
+            ("???", "?.9", true),
+            ("1?", "1", false),
+            ("***", "", true),
+            ("*", "123", true),
+            ("**", "abcd", true),
+            ("*b*", "abcd", true),
+            ("abc*d", "abc", false),
+            ("start*end", "startend", true),
+            ("start*end", "startendend", true),
+            ("start*end", "startenddne", false),
+            ("start*end", "startendstartend", true),
+            ("start*end", "starten", false),
+            ("*.conf", "arch.conf", true),
+            ("debian-*.conf", "debian-wheezy.conf", true),
+            ("debian-*.*", "debian-wheezy.efi", true),
+            ("ab*cde", "abzcd", false),
+            ("\\*\\a\\[", "*a[", true),
+            ("[abc] [abc] [abc]", "a b c", true),
+            ("abc]", "abc]", true),
+            ("[abc]", "z", false),
+            ("[abc", "a", false),
+            ("[][!] [][!] [][!]", "[ ] !", true),
+            ("[]-] []-]", "] -", true),
+            ("[1\\]] [1\\]]", "1 ]", true),
+            ("[$-\\+]", "&", true),
+            ("[1-3A-C] [1-3A-C]", "2 B", true),
+            ("[3-5] [3-5] [3-5]", "3 4 5", true),
+            ("[f-h] [f-h] [f-h]", "f g h", true),
+            ("[a-c-f] [a-c-f] [a-c-f] [a-c-f] [a-c-f]", "a b c - f", true),
+            ("[a-c-f]", "e", false),
+            ("[--0] [--0] [--0]", "- . 0", true),
+            ("[+--] [+--] [+--]", "+ , -", true),
+            ("[f-l]", "m", false),
+            ("[b]", "z-a", false),
+            ("[a\\-z]", "b", false),
+            ("?a*b[.-0]c", "/a/b/c", true),
+            (
+                "debian-*-*-*.*",
+                "debian-jessie-2018-06-17-kernel-image-5.10.0-16-amd64.efi",
+                true,
+            ),
+            ("console=*", "console=xxx", true),
+            ("* console=*", "opt1 console=ttyS0 opt2", true),
+            ("console=*", " console=xxx", false),
+            ("* console=", "opt1 console=ttyS0 opt2", false),
+            ("console=*", "netconsole=@/eth0,@10.0.0.1/", false),
+            ("* console=*", "netconsole=@/eth0,@10.0.0.1/", false),
+            (
+                "a*b*c*d*e*f*g*h*i*j*k*l*m*n*o*p*q*r*s*t*u*v*w*x*y*z*",
+                "aaaabbbbccccddddeeeeffffgggghhhhiiiijjjjkkkkllllmmmmnnnnooooppppqqqqrrrrsssstttt\
+                 uuuuvvvvwwwwxxxxyyyy",
+                false,
+            ),
+            (
+                "a*b*c*d*e*f*g*h*i*j*k*l*m*n*o*p*q*r*s*t*u*v*w*x*y*z*",
+                "aaaabbbbccccddddeeeeffffgggghhhhiiiijjjjkkkkllllmmmmnnnnooooppppqqqqrrrrsssstttt\
+                 uuuuvvvvwwwwxxxxyyyyzzzz!!!!",
+                true,
+            ),
+        ] {
+            let matched = super::shell_pattern(pattern)
+                .is_some_and(|read| atomos_fnmatch::matches(&read, name, Flags::NONE));
+            assert_eq!(matched, answer, "{pattern:?} against {name:?}");
+        }
+        // Where systemd-boot reads otherwise than fnmatch(3): no complement,
+        // and a `\` that ends the pattern matches nothing.
+        assert_eq!(super::shell_pattern("[!a]").as_deref(), Some("[\\!\\a]"));
+        assert_eq!(super::shell_pattern("a\\"), None);
+        assert_eq!(super::shell_pattern("[a-"), None);
+        assert_eq!(super::shell_pattern("[a-\\"), None);
+        assert_eq!(super::shell_pattern("[\\"), None);
+    }
+
+    /// Verifies: REQ-UPDATE-39. Technique: boundary. Oracle: specification.
+    ///
+    /// A pattern of forty stars and a character that is in no version's
+    /// name: answered at once, where the matcher that recursed on every
+    /// star took some 10^17 calls (and a `default` of the boot loader is
+    /// written by anyone who may write its variables or the ESP).
+    #[test]
+    fn a_pattern_of_many_stars_is_answered_at_once() {
+        let stars = "*".repeat(40);
+        assert!(!super::every_version_s(&format!("{stars}x")));
+        assert!(super::every_version_s(&stars));
+        assert!(super::every_version_s(&format!("{stars}.efi")));
+    }
+
     #[test]
     fn an_entry_named_to_the_boot_loader_other_than_the_newest_is_a_pin() {
         let temporary = tempfile::tempdir().expect("a directory");
@@ -1578,6 +1738,15 @@ mod tests {
             ("default debian*\n", Some("debian*")),
             ("default @saved\ndefault atomos_*\n", None),
             ("default\n", Some("")),
+            // Read as systemd-boot reads a pattern: its sets and escapes,
+            // folded to lowercase, a `!` a set's character, no complement;
+            // a set never closed names nothing.
+            ("default atomos_[0-9]*\n", None),
+            ("default [A-Z]TOMOS_*\n", None),
+            ("default [!a]tomos_*\n", None),
+            ("default \\a\\t\\o\\m\\o\\s_*\n", None),
+            ("default [!b]*\n", Some("[!b]*")),
+            ("default atomos_[0-9*\n", Some("atomos_[0-9*")),
         ] {
             std::fs::write(&conf, said).expect("written");
             assert_eq!(

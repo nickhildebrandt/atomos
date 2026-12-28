@@ -22,6 +22,12 @@
 //! it lies beneath an entry of `members` taken the same way. Every other
 //! must hold a manifest, or Cargo stops; so does this.
 //!
+//! A name's pattern is matched by the one matcher, `fnmatch(3)`'s
+//! (`atomos_fnmatch`), a backslash a character like any other, as Cargo's
+//! `glob` has no escape. What the two read differently is refused as a
+//! pattern Cargo cannot read is: a set that opens with `^` and a class in
+//! a set, beside a set never closed.
+//!
 //! A crate the members do not name but a member depends on by its path,
 //! which Cargo makes a member too, is not followed: the workspace takes
 //! every crate from `[workspace.dependencies]`, and a member is named by
@@ -31,6 +37,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use atomos_cargo::Unread;
+use atomos_fnmatch::Flags;
 
 use crate::manifest::Manifest;
 
@@ -147,11 +154,13 @@ fn expanded(root: &Path, pattern: &Path, member: &str) -> Result<Vec<PathBuf>, E
         } else if name.contains("**") {
             return Err(refused("`**` is not a whole name"));
         } else if name.contains(['*', '?', '[']) {
-            let parts = parts(&name).ok_or_else(|| refused("a `[` is never closed"))?;
+            if let Some(why) = unread(&name) {
+                return Err(refused(why));
+            }
             let mut matched = Vec::new();
             for path in &found {
                 for entry in entries(root, path)? {
-                    if matches(&parts, &entry.to_string_lossy()) {
+                    if matches(&name, &entry.to_string_lossy()) {
                         matched.push(path.join(entry));
                     }
                 }
@@ -203,108 +212,89 @@ fn directories(root: &Path, path: &Path) -> Result<Vec<PathBuf>, Error> {
     Ok(beneath)
 }
 
-/// A part of a name's pattern.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Part {
-    /// One character, as written.
-    Character(char),
-    /// `?`: any one character.
-    Any,
-    /// `*`: any run of characters.
-    Run,
-    /// `[...]` or `[!...]`: one character of the ranges, or outside them.
-    Set {
-        /// Whether a character outside the ranges matches.
-        negated: bool,
-        /// Each range, its first and last character.
-        ranges: Vec<(char, char)>,
-    },
-}
-
-/// The parts of the name pattern `name`, or none where a `[` is never
-/// closed.
-fn parts(name: &str) -> Option<Vec<Part>> {
-    let characters: Vec<char> = name.chars().collect();
-    let mut parts = Vec::new();
-    let mut at = 0;
-    while let Some(&character) = characters.get(at) {
-        at += 1;
-        parts.push(match character {
-            '?' => Part::Any,
-            '*' => Part::Run,
-            '[' => {
-                let negated = characters.get(at) == Some(&'!');
-                if negated {
-                    at += 1;
-                }
-                // A `]` first in the set is one of its characters.
-                let start = at;
-                let mut ranges = Vec::new();
-                loop {
-                    let &first = characters.get(at)?;
-                    if first == ']' && at > start {
-                        at += 1;
-                        break;
-                    }
-                    match (characters.get(at + 1), characters.get(at + 2)) {
-                        (Some('-'), Some(&last)) if last != ']' => {
-                            ranges.push((first, last));
-                            at += 3;
-                        }
-                        _ => {
-                            ranges.push((first, first));
-                            at += 1;
-                        }
-                    }
-                }
-                Part::Set { negated, ranges }
-            }
-            other => Part::Character(other),
-        });
-    }
-    Some(parts)
-}
-
-/// Whether `name` matches the pattern `parts`.
-fn matches(parts: &[Part], name: &str) -> bool {
-    let characters: Vec<char> = name.chars().collect();
-    matched(parts, &characters)
-}
-
-/// Whether `characters` match `parts`, a run taking as few as it can first.
-fn matched(parts: &[Part], characters: &[char]) -> bool {
-    let Some((part, rest)) = parts.split_first() else {
-        return characters.is_empty();
-    };
-    if *part == Part::Run {
-        return (0..=characters.len()).any(|taken| matched(rest, &characters[taken..]));
-    }
-    characters
-        .split_first()
-        .is_some_and(|(&first, after)| part.takes(first) && matched(rest, after))
-}
-
-impl Part {
-    /// Whether the part takes the one character `character`.
-    fn takes(&self, character: char) -> bool {
-        match self {
-            Self::Character(written) => *written == character,
-            Self::Any | Self::Run => true,
-            Self::Set { negated, ranges } => {
-                ranges
-                    .iter()
-                    .any(|&(low, high)| (low..=high).contains(&character))
-                    != *negated
-            }
+/// Why Cargo's `glob` and `fnmatch(3)` do not read the name pattern `name`
+/// alike, where they do not: a set that opens with `^`, which `glob` takes
+/// as a member and `fnmatch(3)` as the set's complement; a class,
+/// equivalence class or collating symbol in a set (`[[:alpha:]]`), which
+/// `glob` reads as characters ([`form`]); and a set no `]` closes, which
+/// `glob` refuses. None where they read it alike.
+fn unread(name: &str) -> Option<&'static str> {
+    let mut rest = name;
+    while let Some((_, after)) = rest.split_once('[') {
+        let mut set = after.strip_prefix('!').unwrap_or(after);
+        if set.starts_with('^') {
+            return Some(
+                "a set opens with `^`, which Cargo takes as itself and fnmatch(3) as the \
+                 complement: write `!`",
+            );
         }
+        // A `]` first in the set is one of its characters.
+        let mut first = true;
+        loop {
+            let mut characters = set.chars();
+            match characters.next() {
+                None => return Some("a `[` is never closed"),
+                Some(']') if !first => break,
+                Some('[') => {
+                    if let Some(why) = form(characters.as_str()) {
+                        return Some(why);
+                    }
+                }
+                Some(_) => {}
+            }
+            first = false;
+            set = characters.as_str();
+        }
+        rest = set.get(1..).unwrap_or_default();
     }
+    None
+}
+
+/// What `fnmatch(3)` reads where a `[` inside a set is followed by
+/// `after`, and Cargo's `glob` reads characters of the set: a class, its
+/// letters closed by `:]` (or more letters than glibc reads a class's name
+/// to, 2048, which it answers with no match); an equivalence class of one
+/// character, `=c=]`; and every `.`, the start of a collating symbol,
+/// which glibc answers with no match where it does not close. None where
+/// glibc too takes the `[` as a character.
+fn form(after: &str) -> Option<&'static str> {
+    if let Some(name) = after.strip_prefix(':') {
+        let letters = name
+            .find(|letter: char| !('a'..='y').contains(&letter))
+            .unwrap_or(name.len());
+        let closed = name
+            .get(letters..)
+            .is_some_and(|rest| rest.starts_with(":]"));
+        (closed || letters >= 2048).then_some(
+            "a set holds a class, `[:name:]`, which fnmatch(3) reads and Cargo takes as \
+             characters",
+        )
+    } else if let Some(class) = after.strip_prefix('=') {
+        let mut characters = class.chars();
+        (characters.next().is_some() && characters.as_str().starts_with("=]")).then_some(
+            "a set holds an equivalence class, `[=c=]`, which fnmatch(3) reads and Cargo \
+             takes as characters",
+        )
+    } else {
+        after.starts_with('.').then_some(
+            "a set holds a `[.`, which fnmatch(3) reads as a collating symbol and Cargo as \
+             characters",
+        )
+    }
+}
+
+/// Whether the directory's name `entry` matches the name pattern `name`,
+/// as Cargo's `glob` matches it: `fnmatch(3)` with a backslash a character
+/// like any other, a leading `.` matched as any character.
+fn matches(name: &str, entry: &str) -> bool {
+    atomos_fnmatch::matches(name, entry, Flags::NOESCAPE)
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{Error, found, matches, parts, plain};
+    use super::{Error, found, matches, plain, unread};
     use crate::manifest::Manifest;
 
     /// A workspace in a directory of its own: each of `crates` a directory
@@ -580,10 +570,38 @@ mod tests {
             ("atomos-*", "atomos-a", true),
             ("atomos-*", "atomo", false),
         ] {
-            let parts = parts(pattern).expect("a pattern");
-            assert_eq!(matches(&parts, name), expected, "{pattern} {name}");
+            assert_eq!(unread(pattern), None, "{pattern}");
+            assert_eq!(matches(pattern, name), expected, "{pattern} {name}");
         }
-        assert_eq!(parts("[!"), None);
+        assert_eq!(unread("[!"), Some("a `[` is never closed"));
+        assert_eq!(unread("[]"), Some("a `[` is never closed"));
+        for refused in [
+            "[^a]",
+            "[[:alpha:]]",
+            "[[::]]",
+            "[a[=a=]]",
+            "[[.a.]]",
+            "[[.]x]",
+            "x[a]y[[:digit:]]",
+        ] {
+            assert!(unread(refused).is_some(), "{refused}");
+        }
+        // A `[` inside a set that glibc too takes as a character: no
+        // class's close, a non-letter in the name, an equivalence class of
+        // more than one character; and a class's name at glibc's limit.
+        for (pattern, name) in [
+            ("[[:]x", ":x"),
+            ("[[:]x", "[x"),
+            ("[[:a1:]]", "1]"),
+            ("[[=ab=]]", "b]"),
+            ("[[=]", "="),
+        ] {
+            assert_eq!(unread(pattern), None, "{pattern}");
+            assert!(matches(pattern, name), "{pattern} {name}");
+        }
+        let letters = |count| "a".repeat(count);
+        assert_eq!(unread(&format!("[[:{}]", letters(2047))), None);
+        assert!(unread(&format!("[[:{}]", letters(2048))).is_some());
         assert_eq!(plain(Path::new("a/./b/../c/")), PathBuf::from("a/c"));
         assert_eq!(plain(Path::new("../a")), PathBuf::from("../a"));
     }

@@ -16,6 +16,8 @@
 
 use std::fmt;
 
+use atomos_fnmatch::Flags;
+
 /// Why a text is no value of one of the vocabulary's validated types.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{text:?} is no {what}: {why}")]
@@ -475,52 +477,23 @@ impl SysctlKey {
     /// two have as many components, and each of this key's matches the
     /// other's as `sysctl.d(5)`'s glob does a directory's name under
     /// `/proc/sys` -- `*` stands for any run of characters within one
-    /// component, never across a `.` -- reading the other's `*` as a
-    /// character. So `net.ipv4.conf.*.rp_filter` includes
-    /// `net.ipv4.conf.eth0.rp_filter` and `net.ipv4.conf.e*.rp_filter`, and
-    /// a key without `*` itself alone.
+    /// component, never across a `.`, as `fnmatch(3)` reads it
+    /// (`atomos_fnmatch`) -- reading the other's `*` as a character. So
+    /// `net.ipv4.conf.*.rp_filter` includes `net.ipv4.conf.eth0.rp_filter`
+    /// and `net.ipv4.conf.e*.rp_filter`, and a key without `*` itself
+    /// alone.
     #[must_use]
     pub fn includes(&self, other: &Self) -> bool {
         let (mut ours, mut theirs) = (self.0.split('.'), other.0.split('.'));
         loop {
             match (ours.next(), theirs.next()) {
                 (None, None) => return true,
-                (Some(pattern), Some(component)) if glob(pattern, component) => {}
+                (Some(pattern), Some(component))
+                    if atomos_fnmatch::matches(pattern, component, Flags::NONE) => {}
                 _ => return false,
             }
         }
     }
-}
-
-/// Whether `pattern`, where `*` stands for any run of characters, matches
-/// all of `text`: the last `*` seen takes one character more each time the
-/// rest fails, which tries every split once (linear in practice, quadratic
-/// at worst).
-fn glob(pattern: &str, text: &str) -> bool {
-    let (pattern, text) = (pattern.as_bytes(), text.as_bytes());
-    let (mut at, mut on) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while on < text.len() {
-        match pattern.get(at) {
-            Some(b'*') => {
-                star = Some((at, on));
-                at += 1;
-            }
-            Some(&byte) if byte == text[on] => {
-                at += 1;
-                on += 1;
-            }
-            _ => match star {
-                Some((star_at, star_on)) => {
-                    at = star_at + 1;
-                    on = star_on + 1;
-                    star = Some((star_at, star_on + 1));
-                }
-                None => return false,
-            },
-        }
-    }
-    pattern[at..].iter().all(|&byte| byte == b'*')
 }
 
 /// A kernel module's name: letters, digits, `_` and `-`, at most 55 bytes
