@@ -380,7 +380,6 @@ storage:early_encrypted/{name}
 storage:early_key_prompted/{name}
 storage:early_order/{name}
 storage:encrypted/{name}
-storage:home{path}
 storage:hostid
 storage:imported/{name}
 storage:integrity/{name}
@@ -394,6 +393,7 @@ storage:zed_runtime
 storage:zed_said
 storage:{every}/{name}
 storage:{runs}/{name}
+storage:{what}{path}
 system:caches/accounts_made
 system:caches/catalogue
 system:caches/linker

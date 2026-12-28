@@ -958,7 +958,7 @@ mod tests {
         let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = atomos_config::expectations::wire::world_read(
-            &atomos_config::expectations::wire::world(&config),
+            &atomos_config::expectations::wire::world(&config, ""),
         )
         .expect("the world");
         let access = &config.wireguard[0];
@@ -1059,7 +1059,7 @@ mod tests {
         let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = atomos_config::expectations::wire::world_read(
-            &atomos_config::expectations::wire::world(&config),
+            &atomos_config::expectations::wire::world(&config, ""),
         )
         .expect("the world");
         let access = &config.wireguard[0];
@@ -1149,7 +1149,7 @@ mod tests {
         let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = atomos_config::expectations::wire::world_read(
-            &atomos_config::expectations::wire::world(&config),
+            &atomos_config::expectations::wire::world(&config, ""),
         )
         .expect("the world");
         let access = &config.wireguard[0];
@@ -1260,7 +1260,7 @@ mod tests {
         let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = atomos_config::expectations::wire::world_read(
-            &atomos_config::expectations::wire::world(&config),
+            &atomos_config::expectations::wire::world(&config, ""),
         )
         .expect("the world");
         let access = &config.wireguard[0];

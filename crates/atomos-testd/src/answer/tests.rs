@@ -849,7 +849,8 @@ fn a_mode_that_is_not_the_one_claimed_says_the_one_it_is() {
     let Answer::Failed(why) = about(&claim("file-mode", &[&path, "644"])) else {
         panic!("it is not 644");
     };
-    assert!(why.ends_with("640"), "{why}");
+    // The path, what it is and what was wanted: a departure said whole.
+    assert_eq!(why, format!("{} is 640, not 644", &*path), "{why}");
 }
 
 #[test]

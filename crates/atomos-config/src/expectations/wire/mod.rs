@@ -21,8 +21,8 @@ use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
 
 pub use world::{
-    Fed, Fixture, Floor, Keeper, METERED, Members, Page, Partition, Provider, Pulling, Radio,
-    Resolver, Shown, StandIn, Tunnel, World, world, world_read,
+    Fed, Fixture, Floor, HomeOwner, Keeper, METERED, Members, Page, Partition, Provider, Pulling,
+    Radio, Resolver, Shown, StandIn, Tunnel, World, world, world_read,
 };
 
 mod world;
