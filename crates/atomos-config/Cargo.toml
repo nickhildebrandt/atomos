@@ -182,6 +182,10 @@ atomos-programs = { workspace = true }
 # from and how, a resume token's scope (decision 0127): a leaf every party
 # decides alike by (§5d rule 28).
 atomos-replication = { workspace = true }
+# The default a credential is handed where its source gave nothing, which
+# the claim that reads the updater's units' credentials names: one sentence
+# for the units that hand it and the readers that judge it (decision 0337).
+atomos-secret = { workspace = true }
 # A copy's security documents read by their one reader, recognised by
 # content and held to the bytes copied (decision 0281, R3): a pure leaf.
 atomos-security-documents = { workspace = true }
