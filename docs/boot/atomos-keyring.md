@@ -16,6 +16,17 @@ not open is never worked around -- a wrong passphrase is asked again -- and
 never takes the machine down (Q-499; decision 0152 §7 as amended
 2026-12-26): see [a vault that does not open](#a-vault-that-does-not-open).
 
+Its command line names what runs: `atomos-keyring [--keyboard=LAYOUT]
+tpm|passphrase|hypervisor [KEPT-IN]`, the keyring itself, the vault opened
+the way the command names and the device vault in `KEPT-IN`;
+`atomos-keyring [--keyboard=LAYOUT] early WAY`, the early unit
+([below](#the-early-key)); `atomos-keyring keep ENTRY FILE`, a file handed
+over to keep; and `atomos-keyring opened` and `atomos-keyring kept`, the
+gates' steps. It is read by its tree as every program of atomos reads its
+own, GNU's way: it answers `--help` and `--version`, and refuses any other
+line with status 2 before it opens anything -- a unit's wrong line is a
+refusal, never a vault that does not open.
+
 Once it is open, the keyring opens the device vault on the first pool and
 answers: NetworkManager for the secrets
 its profiles leave to an agent ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)),
