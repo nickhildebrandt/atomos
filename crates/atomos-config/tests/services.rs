@@ -1411,7 +1411,7 @@ fn a_service_s_devices_and_requirements_are_claimed_where_they_are_said() {
     ));
     let claims = claims_at_home(&source);
     let gpio = claim(&claims, "services:device/sensors/gpio");
-    assert_eq!(gpio.origin.field, "services.devices");
+    assert_eq!(gpio.origin.field(), "services.devices");
     assert_eq!(gpio.level, Level::Two);
     assert!(
         matches!(&gpio.check, Check::CommandOutputContains { argv, needle }
@@ -1425,7 +1425,7 @@ fn a_service_s_devices_and_requirements_are_claimed_where_they_are_said() {
         if needle == "/dev/ttyS1 rw")
     );
     let required = claim(&claims, "services:requires/sensors/store");
-    assert_eq!(required.origin.field, "services.requires");
+    assert_eq!(required.origin.field(), "services.requires");
     // The check judged, by the shell it runs in, against two lists systemd
     // could answer: the required unit among others, and only a unit whose name
     // ends as its name does -- a word matched whole, never a part of one.

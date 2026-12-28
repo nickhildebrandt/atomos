@@ -32,7 +32,7 @@ fn integrity_is_claimed_as_the_layout_that_survives_what_the_pool_does() {
         claims
             .iter()
             .find(|claim| claim.id == "storage:integrity/data")
-            .map(|claim| (claim.origin.line, claim.check.clone()))
+            .map(|claim| (claim.origin.line(), claim.check.clone()))
     };
     let asked = |property: &str, vdev: &str, needle: &str| Check::CommandOutputContains {
         argv: [

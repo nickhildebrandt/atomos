@@ -8,10 +8,7 @@ use std::collections::BTreeSet;
 
 use atomos_yaml::Spanned;
 
-use super::check::{
-    allowances_held_by_a_resolver, allowances_reach_their_clients, every_variable_used,
-    the_internet_said_where_nobody_provides,
-};
+use super::check::{every_variable_used, the_internet_said_where_nobody_provides};
 use super::{
     Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, backups,
     cluster, host_keys, image_with, introduce, links, network_plan, one_provider_each, pair, plane,
@@ -19,6 +16,7 @@ use super::{
 };
 use crate::error::{Error, Location};
 use crate::schema::networks::{Addressing, Dhcp, Fixed, Internet, Network, Pppoe, Role};
+use crate::schema::secret_floor::SecretField;
 use crate::schema::{Config, at};
 use crate::substitution::Scope;
 
@@ -459,38 +457,6 @@ pub struct FromTheProject {
     pub written: &'static str,
 }
 
-/// The field a value of the assembled machine `config`, at `field` and
-/// written at `line` (and `column`, where it is known), is written as in
-/// the project file, where it is a value the machine takes from the
-/// project ([`FromTheProject`]); none where it is the machine's own. A
-/// machine of a project is assembled from two files, and a line number is
-/// a line of one of them.
-#[must_use]
-pub fn written_in_the_project(
-    config: &Config,
-    field: &str,
-    line: u64,
-    column: Option<u64>,
-) -> Option<String> {
-    // `networks.dhcp` and `networks.dhcp.range` are one value: either path
-    // within the other, a dot apart.
-    let within = |longer: &str, shorter: &str| {
-        longer
-            .strip_prefix(shorter)
-            .filter(|rest| rest.is_empty() || rest.starts_with('.'))
-            .map(str::len)
-    };
-    config.from_the_project.iter().find_map(|owned| {
-        if owned.at.line != line || column.is_some_and(|c| c != owned.at.column) {
-            return None;
-        }
-        match within(field, owned.field) {
-            Some(rest) => Some(format!("{}{}", owned.written, &field[field.len() - rest..])),
-            None => within(owned.field, field).map(|_| owned.written.to_owned()),
-        }
-    })
-}
-
 /// What only a single machine may say, refused in a class's file (round 15,
 /// a single machine or a class, rules 1 and 4): every device of a class is
 /// the same image, so what it holds, every device holds.
@@ -629,11 +595,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
             take(at(server), "time.servers", "time.servers");
         }
     }
-    if let Some(recovery) = config
-        .published
-        .as_ref()
-        .and_then(|published| published.recovery.as_ref())
-    {
+    if let Some(recovery) = &config.recovery {
         take(recovery.at, "recovery.key", "recovery.key");
     }
     if let Some(telemetry) = &config.telemetry {
@@ -1275,7 +1237,7 @@ pub fn assemble_every<'p>(
     // tunnel -- is asked where every machine of the project is read.
     if read.len() == project.machines.len() {
         the_internet_said_where_nobody_provides(project, project_path, &read)?;
-        allowances::reach_their_clients(project, project_path, &read)?;
+        super::allowances::reach_their_clients(project, project_path, &read)?;
         let all: Vec<(&str, &ImageFile)> = read
             .iter()
             .map(|(_, path, machine)| (path.as_str(), machine))
@@ -1339,7 +1301,7 @@ pub fn assemble_every<'p>(
     )?;
     introduce::told_what_they_open(&mut assembled)?;
     if assembled.len() == project.machines.len() {
-        allowances::held_by_a_resolver(project, project_path, &assembled)?;
+        super::allowances::held_by_a_resolver(project, project_path, &assembled)?;
     }
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;

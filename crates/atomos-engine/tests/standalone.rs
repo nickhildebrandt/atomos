@@ -316,9 +316,9 @@ fn refusals(work: &Path) {
                 .source(&uncarried, ("nothing-1", &released))
                 .expect_err("a source the line holds no key of is refused");
             assert!(
-                unpinned
-                    .0
-                    .contains("https://example.org/nothing.tar.gz: the line carries no key nothing.asc"),
+                unpinned.0.contains(
+                    "https://example.org/nothing.tar.gz: the line carries no key nothing.asc"
+                ),
                 "{}",
                 unpinned.0
             );

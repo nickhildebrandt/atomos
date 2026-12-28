@@ -282,7 +282,10 @@ impl Thumbprint {
     /// them alone, in lexicographic order, with no white space -- the
     /// order a `BTreeMap` keeps.
     fn of(members: &BTreeMap<&str, &str>) -> Self {
-        Self(standard(Standard::JwkThumbprint, &super::write_json(members)))
+        Self(standard(
+            Standard::JwkThumbprint,
+            &super::write_json(members),
+        ))
     }
 
     /// Its 32 bytes.

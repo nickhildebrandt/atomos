@@ -694,21 +694,21 @@ fn a_test_of_steps_is_a_claim_of_its_steps_roles_and_a_claim_each_step() {
             Role::Check,
         ])
     );
-    assert_eq!(test.origin.field, "tests.steps");
+    assert_eq!(test.origin.field(), "tests.steps");
     assert_eq!(test.level, Level::Three);
     assert!(matches!(test.breaker, Breaker::Unbreakable(..)));
     let step = |number: usize| the_test(claims.clone(), &format!("seeded/{number}"));
     // A check, claimed as its kind claims it, at its field among the steps.
     assert!(matches!(step(1).check, Check::CommandSucceeds { .. }));
-    assert_eq!(step(1).origin.field, "tests.steps.command");
-    assert_eq!(step(5).origin.field, "tests.steps.file");
+    assert_eq!(step(1).origin.field(), "tests.steps.command");
+    assert_eq!(step(5).origin.field(), "tests.steps.file");
     assert_eq!(step(5).breaker, Breaker::OfItsKind);
     // An act, done by the run, never broken.
     assert_eq!(
         step(2).check,
         Check::Act(Action::Restart("readings.service".to_owned()))
     );
-    assert_eq!(step(2).origin.field, "tests.steps.restart");
+    assert_eq!(step(2).origin.field(), "tests.steps.restart");
     assert!(matches!(step(2).breaker, Breaker::Unbreakable(..)));
     assert_eq!(
         step(4).check,
@@ -741,7 +741,7 @@ fn a_journal_step_after_an_act_reads_the_unit_s_lines_since_the_act() {
          \x20     - journal: unbound.service\n        contains: \"rpz: applied [feodo]\"\n",
     );
     let journal = the_test(claims, "refused/2");
-    assert_eq!(journal.origin.field, "tests.steps.journal");
+    assert_eq!(journal.origin.field(), "tests.steps.journal");
     assert!(
         matches!(&journal.check, Check::Logged(_)),
         "{:?}",

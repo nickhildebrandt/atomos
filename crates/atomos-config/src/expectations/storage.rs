@@ -185,7 +185,7 @@ fn integrity(pool: &Pool) -> Option<Expectation> {
         ),
     };
     let origin = match &pool.survives {
-        Some(written) => Origin::declared("pools.survives", written.defined.line()),
+        Some(written) => Origin::placed("pools.survives", written),
         None => Origin::defaulted("pools.survives"),
     };
     Some(Expectation {
@@ -246,7 +246,7 @@ fn aligned(pool: &Pool) -> Expectation {
         },
         id: format!("storage:aligned/{}", pool.name.value),
         level: Level::Three,
-        origin: Origin::declared("pools.name", pool.name.defined.line()),
+        origin: Origin::placed("pools.name", &pool.name),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),

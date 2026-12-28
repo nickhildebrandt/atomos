@@ -490,7 +490,9 @@ fn huge_pages_kept_off() -> Result<(), String> {
     let off = transparent_huge_pages_disabled();
     check(off == Ok(true), || format!("kept off: {off:?}"))?;
     let shown = huge_pages_shown()?;
-    check(shown == "0", || format!("kept off, the kernel says {shown}"))?;
+    check(shown == "0", || {
+        format!("kept off, the kernel says {shown}")
+    })?;
     set_transparent_huge_pages_disabled(false)
         .map_err(|error| format!("let on: {}", said(&error)))?;
     let on = transparent_huge_pages_disabled();
@@ -510,10 +512,7 @@ fn a_large_allocation_freed_goes_back_to_the_kernel_with_the_threshold_fixed() -
 {
     ran("threshold_fixed", Start::bare())?.passed()?;
     ran("threshold_raised", Start::bare())?.passed()?;
-    assert_eq!(
-        set_mapped_allocation_threshold(u32::MAX),
-        Err(Errno::INVAL)
-    );
+    assert_eq!(set_mapped_allocation_threshold(u32::MAX), Err(Errno::INVAL));
     Ok(())
 }
 
