@@ -18,7 +18,7 @@ kinds below that the rulebook no longer names -- `derived`, `tuning`,
 `settings` -- give way to its own.
 
 `atomos-config`'s tests hold the table to the schema's walk
-(`tests/field_kinds.rs`), and fail on each of these -- and refuse the table
+(`tests/it/field_kinds.rs`), and fail on each of these -- and refuse the table
 broken each way, each of its rules shown to fail:
 
 - a field without its row in its file's section, a row without its field,
