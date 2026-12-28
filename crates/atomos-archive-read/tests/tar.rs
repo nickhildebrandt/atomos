@@ -1011,6 +1011,407 @@ fn every_kind_of_member_reads_as_its_flag_says() {
     assert_eq!(read(&block(b"old/", 0, 0))[0].0.kind, Kind::Directory);
 }
 
+/// The kinds whose header is the whole member: each one's type flag, a
+/// name for it and the kind it reads as -- an archive older than ustar's
+/// directory, no flag and a slash, among them.
+const HEADER_ONLY: [(u8, &[u8], Kind); 7] = [
+    (b'1', b"hard", Kind::HardLink),
+    (b'2', b"soft", Kind::Symlink),
+    (b'3', b"character", Kind::CharacterDevice),
+    (b'4', b"block", Kind::BlockDevice),
+    (b'5', b"directory", Kind::Directory),
+    (b'6', b"fifo", Kind::Fifo),
+    (0, b"old/", Kind::Directory),
+];
+
+/// `block` with `link` in its link field, sealed again.
+fn with_link(mut block: Vec<u8>, link: &[u8]) -> Vec<u8> {
+    block[157..157 + link.len()].copy_from_slice(link);
+    sealed(&mut block);
+    block
+}
+
+/// A pax header of `lines`, as a member's preamble.
+fn pax_header(lines: &[&str]) -> Vec<u8> {
+    let records: String = lines.iter().map(|line| record(line)).collect();
+    [
+        block(b"PaxHeaders/x", b'x', records.len() as u64),
+        padded(records.as_bytes()),
+    ]
+    .concat()
+}
+
+/// `first`, then a regular member `after` of `data`, then the end.
+fn then_after(first: &[u8], data: &[u8]) -> Vec<u8> {
+    [
+        first,
+        &block(b"after", b'0', data.len() as u64),
+        &padded(data),
+        &[0; 1024][..],
+    ]
+    .concat()
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-SIGN-220. Technique: property. Oracle: reference.
+    ///
+    /// A link, a device, a FIFO or a directory is its header alone: read,
+    /// it is handed with no data and its size nought, and the member after
+    /// it is read at the next block, its data whole; or, where it states a
+    /// size the readers part ways over, refused naming it, its kind and the
+    /// size. The size it
+    /// states is the header's field, or a pax `size` record's before it.
+    /// The reference is how GNU tar, Go's `archive/tar` and libarchive read
+    /// the member after it, from their sources. Go's `reader.go`,
+    /// `handleRegularFile`: `if isHeaderOnlyType(hdr.Typeflag) { nb = 0 }`
+    /// after the pax records are merged, `common.go`'s `isHeaderOnlyType`
+    /// naming these six flags. GNU tar 1.35's `src/list.c`, listing:
+    /// `read_header` sets a hard link's size field to nought ("links 0
+    /// size on tape"), `decode_header` applies a pax `size` after it, and
+    /// `skim_member` passes over no data for a directory's flag and the
+    /// size of every other kind; its newest (commit 67981bb of 2026-06-20)
+    /// sets a device's, a FIFO's and a symbolic link's field to nought too
+    /// -- "Be generous and accept any size as zero" -- and passes over no
+    /// data where `member_is_dir` (19a3a73 of 2026-07-23), an old
+    /// archive's directory among them. libarchive 3.8.12's
+    /// `archive_read_support_format_tar.c` reads a hard link's size as data
+    /// in an archive it takes for pax. So a directory's size is nought to
+    /// every one of them and read so; any other size not nought is
+    /// refused.
+    #[test]
+    fn a_member_of_a_kind_with_no_data_is_its_header_alone_or_refused_by_its_size(
+        which in 0..HEADER_ONLY.len(),
+        stated in prop_oneof![Just(0u64), 1u64..=0o777_7777_7777],
+        record in prop::option::of(prop_oneof![Just(0u64), 1u64..1 << 40]),
+        data in prop::collection::vec(any::<u8>(), 0..1500),
+    ) {
+        let (flag, name, kind) = HEADER_ONLY[which];
+        let header = with_link(block(name, flag, stated), b"target");
+        let first = match record {
+            Some(size) => [pax_header(&[format!("size={size}").as_str()]), header].concat(),
+            None => header,
+        };
+        let read = read_with(&then_after(&first, &data), Limits::default());
+        let size = record.unwrap_or(stated);
+        if size != 0 && flag != b'5' {
+            prop_assert!(
+                matches!(
+                    &read,
+                    Err(Error::SizedWithoutData { name: named, kind: of, size: said })
+                        if named.as_bytes() == name && *of == kind && *said == size
+                ),
+                "{read:?}"
+            );
+            return Ok(());
+        }
+        let read = read.expect("read");
+        prop_assert_eq!(read.len(), 2);
+        let (member, contents) = &read[0];
+        prop_assert_eq!(
+            (member.name.as_slice(), member.kind, member.size, contents.len()),
+            (name, kind, 0, 0)
+        );
+        let (after, contents) = &read[1];
+        prop_assert_eq!(
+            (after.name.as_slice(), after.size, contents),
+            (&b"after"[..], data.len() as u64, &data)
+        );
+    }
+}
+
+/// GNU's dump directory, as `tar -g` writes one, named with a slash by its
+/// header and by a pax `path`: the names it held, each after a letter, its
+/// data -- rows of the table below that read.
+fn dump_directories() -> Vec<(String, Vec<u8>, Option<String>)> {
+    let names = b"Ya\0Nb\0\0";
+    let mut rows = Vec::new();
+    for size in [0, names.len()] {
+        rows.push((
+            format!("D named dir/, {size} bytes"),
+            then_after(
+                &[block(b"dir/", b'D', size as u64), padded(&names[..size])].concat(),
+                b"x",
+            ),
+            None,
+        ));
+    }
+    rows.push((
+        "D named dir/ by pax".to_owned(),
+        then_after(
+            &[
+                pax_header(&["path=dir/"]),
+                block(b"dir", b'D', names.len() as u64),
+                padded(names),
+            ]
+            .concat(),
+            b"x",
+        ),
+        None,
+    ));
+    rows
+}
+
+/// Verifies: REQ-SIGN-220. Technique: decision-table. Oracle: specification.
+///
+/// Where the readers a member of a kind without data is read like part
+/// ways over it, the archive is refused by what it holds, naming the
+/// member, its kind and the size it states, one row per kind and way: a size field not nought of a hard or
+/// symbolic link, a device, a FIFO and an old archive's directory (GNU tar
+/// 1.35's listing or libarchive in a pax archive take it for data, the
+/// others not); a pax `size` of every such kind but a directory, which GNU
+/// tar applies after the header's field and passes over as data. A
+/// directory's size and a size of nought read. A member of a kind with
+/// data whose name ends in a slash -- a regular, a contiguous, a GNU
+/// sparse file, a volume's label -- said by the header or a pax `path`,
+/// which libarchive takes for a directory and Go and Python for a member
+/// with data, is refused; a slash after no flag, a name without one and
+/// GNU's dump directory (`D`), which every reader takes for a directory
+/// with its list of names as data (libarchive 3.8.12's
+/// `archive_read_support_format_tar.c` sets `AE_IFDIR` and keeps the data
+/// to pass over, GNU tar reads the list, Go reads the data of a flag it
+/// does not know), read. A sparse map in pax records on a member that is no regular
+/// file -- a directory, a link, a contiguous file -- which GNU tar reads as
+/// a sparse file's whatever its kind and Go refuses, is refused.
+#[test]
+fn a_member_whose_data_the_readers_part_ways_over_is_refused() {
+    let sized = |name: &str, kind: Kind, size: u64| {
+        atomos_error::said(&Error::SizedWithoutData {
+            name: name.to_owned(),
+            kind,
+            size,
+        })
+    };
+    let slashed = |name: &str| atomos_error::said(&Error::Slashed(name.to_owned()));
+    let sparse = "the tar archive has a sparse file whose map describes a member that is no \
+                  regular file"
+        .to_owned();
+    assert_eq!(
+        sized("soft", Kind::Symlink, 600),
+        "the tar archive gives the symbolic link soft a size of 600 bytes, though a symbolic \
+         link has no data"
+    );
+    assert_eq!(
+        sized("pipe", Kind::Fifo, 512),
+        "the tar archive gives the FIFO pipe a size of 512 bytes, though a FIFO has no data"
+    );
+    assert_eq!(
+        slashed("dir/"),
+        "the tar archive has a member dir/ whose name ends in a slash but that is no directory"
+    );
+    let mut cases: Vec<(String, Vec<u8>, Option<String>)> = Vec::new();
+    for (flag, name, kind) in HEADER_ONLY {
+        let named = String::from_utf8_lossy(name).into_owned();
+        for size in [600, 0] {
+            cases.push((
+                format!("{named} of field {size}"),
+                then_after(&block(name, flag, size), b"x"),
+                (size != 0 && flag != b'5').then(|| sized(&named, kind, size)),
+            ));
+        }
+        for (size, refused) in [("size=1", flag != b'5'), ("size=0", false)] {
+            cases.push((
+                format!("{named} {size}"),
+                then_after(
+                    &[pax_header(&[size]), block(name, flag, 600)].concat(),
+                    b"x",
+                ),
+                refused.then(|| sized(&named, kind, 1)),
+            ));
+        }
+    }
+    for flag in *b"07SV" {
+        for size in [0, 5] {
+            cases.push((
+                format!("{flag} named dir/, {size} bytes"),
+                then_after(&block(b"dir/", flag, size), &[]),
+                Some(slashed("dir/")),
+            ));
+        }
+        cases.push((
+            format!("{flag} named dir/ by pax"),
+            then_after(
+                &[pax_header(&["path=dir/"]), block(b"dir", flag, 0)].concat(),
+                &[],
+            ),
+            Some(slashed("dir/")),
+        ));
+    }
+    for flag in *b"07" {
+        cases.push((
+            format!("{flag} named file"),
+            then_after(&block(b"file", flag, 0), &[]),
+            None,
+        ));
+    }
+    cases.extend(dump_directories());
+    let map = [
+        "GNU.sparse.major=1",
+        "GNU.sparse.minor=0",
+        "GNU.sparse.realsize=512",
+    ];
+    for (flag, name) in [(b'5', &b"d"[..]), (b'2', b"l"), (b'7', b"c")] {
+        cases.push((
+            format!("a sparse map on {flag}"),
+            then_after(&[pax_header(&map), block(name, flag, 0)].concat(), &[]),
+            Some(sparse.clone()),
+        ));
+    }
+    for (what, bytes, refused) in cases {
+        let read = read_with(&bytes, Limits::default());
+        match refused {
+            Some(said) => assert_eq!(
+                read.map_err(|error| atomos_error::said(&error)).err(),
+                Some(said),
+                "{what}"
+            ),
+            None => assert!(read.is_ok_and(|members| members.len() == 2), "{what}"),
+        }
+    }
+}
+
+/// The refusal of a size on a member without data names the member's kind
+/// in words, whichever kind the error carries: the reader builds it for
+/// the kinds without data alone, but its fields are public and a caller
+/// may carry any kind in it.
+#[test]
+fn a_refused_size_names_every_kind_of_member_in_words() {
+    for (kind, noun) in [
+        (Kind::Regular, "regular file"),
+        (Kind::HardLink, "hard link"),
+        (Kind::Symlink, "symbolic link"),
+        (Kind::CharacterDevice, "character device"),
+        (Kind::BlockDevice, "block device"),
+        (Kind::Directory, "directory"),
+        (Kind::Fifo, "FIFO"),
+        (Kind::Contiguous, "contiguous file"),
+        (Kind::GlobalHeader, "global header"),
+        (Kind::Other(b'V'), "member"),
+    ] {
+        assert_eq!(
+            atomos_error::said(&Error::SizedWithoutData {
+                name: "m".to_owned(),
+                kind,
+                size: 1,
+            }),
+            format!(
+                "the tar archive gives the {noun} m a size of 1 bytes, though a {noun} has no data"
+            ),
+            "{kind:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-SIGN-221. Technique: partition. Oracle: specification.
+///
+/// A link's target is handed for a hard or a symbolic link alone, as
+/// `Member::link` says, whichever of the header's field, a pax
+/// `linkpath` and a GNU long link says it: another kind's header may carry
+/// the field (libarchive's and Python's readers hand it over, GNU tar
+/// ignores it), and it says nothing of that member.
+#[test]
+fn a_link_s_target_is_handed_for_a_link_alone() {
+    let mut archive = Vec::new();
+    for (flag, name) in [
+        (b'0', &b"file"[..]),
+        (b'1', b"hard"),
+        (b'2', b"soft"),
+        (b'3', b"character"),
+        (b'4', b"block"),
+        (b'5', b"directory"),
+        (b'6', b"fifo"),
+        (b'7', b"contiguous"),
+    ] {
+        archive.extend(with_link(block(name, flag, 0), b"field"));
+        archive.extend(pax_header(&["linkpath=record"]));
+        archive.extend(block(&[name, b"-pax"].concat(), flag, 0));
+        archive.extend(block(b"././@LongLink", b'K', 5));
+        archive.extend(padded(b"long\0"));
+        archive.extend(block(&[name, b"-long"].concat(), flag, 0));
+    }
+    archive.extend([0; 1024]);
+    let read: Vec<(String, Vec<u8>)> = read(&archive)
+        .into_iter()
+        .map(|(member, _)| {
+            (
+                String::from_utf8_lossy(&member.name).into_owned(),
+                member.link,
+            )
+        })
+        .collect();
+    let mut expected = Vec::new();
+    for name in [
+        "file",
+        "hard",
+        "soft",
+        "character",
+        "block",
+        "directory",
+        "fifo",
+        "contiguous",
+    ] {
+        let linked = matches!(name, "hard" | "soft");
+        for (suffix, target) in [("", &b"field"[..]), ("-pax", b"record"), ("-long", b"long")] {
+            expected.push((
+                format!("{name}{suffix}"),
+                if linked { target.to_vec() } else { Vec::new() },
+            ));
+        }
+    }
+    assert_eq!(read, expected);
+}
+
+/// Verifies: REQ-SIGN-221. Technique: partition. Oracle: specification.
+///
+/// A device's major and minor numbers are handed for a character or a
+/// block device alone, as `Member::device` says: another kind's ustar
+/// header carries the fields too, and they say nothing of that member.
+#[test]
+fn a_device_s_numbers_are_handed_for_a_device_alone() {
+    let mut archive = Vec::new();
+    let kinds = [
+        (b'0', &b"file"[..]),
+        (b'1', b"hard"),
+        (b'2', b"soft"),
+        (b'3', b"character"),
+        (b'4', b"block"),
+        (b'5', b"directory"),
+        (b'6', b"fifo"),
+        (b'7', b"contiguous"),
+    ];
+    for (flag, name) in kinds {
+        let mut header = block(name, flag, 0);
+        header[329..337].copy_from_slice(b"0000003\0");
+        header[337..345].copy_from_slice(b"0000004\0");
+        sealed(&mut header);
+        archive.extend(header);
+    }
+    archive.extend([0; 1024]);
+    let read: Vec<(String, (u32, u32))> = read(&archive)
+        .into_iter()
+        .map(|(member, _)| {
+            (
+                String::from_utf8_lossy(&member.name).into_owned(),
+                member.device,
+            )
+        })
+        .collect();
+    let expected: Vec<(String, (u32, u32))> = kinds
+        .iter()
+        .map(|(flag, name)| {
+            (
+                String::from_utf8_lossy(name).into_owned(),
+                if matches!(flag, b'3' | b'4') {
+                    (3, 4)
+                } else {
+                    (0, 0)
+                },
+            )
+        })
+        .collect();
+    assert_eq!(read, expected);
+}
+
 /// The pax record of `line`, `keyword=value`, its length in front.
 fn record(line: &str) -> String {
     let body = format!(" {line}\n");
@@ -1320,6 +1721,101 @@ fn gnu_tar_and_bsdtar_read_a_member_described_twice_or_across_a_global_header() 
             ("a pax path, then a long name", true, laid(&["first"])),
             ("a long link, then a pax linkpath", true, laid(&["link"])),
             ("a pax linkpath, then a long link", true, laid(&["link"])),
+        ]
+    );
+}
+
+/// What `program` lists of a member of each kind of [`HEADER_ONLY`] whose
+/// header says 600 bytes, the member `after` in the next block -- and of a
+/// hard link so after a pax global header, which makes the archive one of
+/// pax to libarchive: whether it ended well, and the names it listed.
+fn listed_by(program: &common::oracle::Program) -> Vec<(String, bool, Vec<String>)> {
+    let place = common::place("tar-header-only");
+    let global = {
+        let records = record("comment=x");
+        [
+            block(b"pax_global_header", b'g', records.len() as u64),
+            padded(records.as_bytes()),
+        ]
+        .concat()
+    };
+    HEADER_ONLY
+        .iter()
+        .map(|(flag, name, _)| {
+            (
+                String::from_utf8_lossy(name).into_owned(),
+                with_link(block(name, *flag, 600), b"target"),
+            )
+        })
+        .chain([(
+            "hard after a global header".to_owned(),
+            [global, with_link(block(b"hard", b'1', 600), b"target")].concat(),
+        )])
+        .enumerate()
+        .map(|(at, (named, first))| {
+            let file = format!("{at}.tar");
+            std::fs::write(place.path().join(&file), then_after(&first, b"x")).expect("written");
+            let output = common::oracle::tried(program, &["-tf", &file], place.path());
+            let listed = String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            (named, output.status.success(), listed)
+        })
+        .collect()
+}
+
+/// Verifies: REQ-SIGN-220. Technique: differential. Oracle: reference.
+///
+/// What the pinned readers list of a link, a device, a FIFO or a directory
+/// whose header says 600 bytes, the next member in the block after it.
+/// libarchive's bsdtar 3.7.4 reads every one as its header alone and lists
+/// the member after it, but for a hard link in an archive it takes for pax,
+/// whose 600 bytes it passes over as data. Debian's GNU tar 1.35, listing,
+/// reads a hard link and a directory as their header alone, and passes
+/// 600 bytes over as the data of a symbolic link, a device, a FIFO and an
+/// old archive's directory, the member after it unseen (its newest,
+/// unreleased, reads them as bsdtar does: `read_header` since 67981bb of
+/// 2026-06-20, `member_is_dir` since 19a3a73 of 2026-07-23). So this reader
+/// reads the directory as both do and refuses the others, which the two
+/// part ways over (`a_member_whose_data_the_readers_part_ways_over_is_refused`);
+/// when Debian's GNU tar or libarchive moves on, its rows here change, and
+/// this test says so.
+#[test]
+#[ignore = "an oracle: needs the pinned GNU tar and bsdtar, and unshare, and the mechanism stage runs it"]
+fn gnu_tar_and_bsdtar_list_the_member_after_one_of_a_kind_with_no_data() {
+    let both = |name: &str, first: &str| {
+        (
+            name.to_owned(),
+            true,
+            vec![first.to_owned(), "after".to_owned()],
+        )
+    };
+    let alone = |name: &str, first: &str| (name.to_owned(), true, vec![first.to_owned()]);
+    assert_eq!(
+        listed_by(&common::oracle::BSDTAR),
+        [
+            both("hard", "hard"),
+            both("soft", "soft"),
+            both("character", "character"),
+            both("block", "block"),
+            both("directory", "directory"),
+            both("fifo", "fifo"),
+            both("old/", "old/"),
+            alone("hard after a global header", "hard"),
+        ]
+    );
+    assert_eq!(
+        listed_by(&common::oracle::TAR),
+        [
+            both("hard", "hard"),
+            alone("soft", "soft"),
+            alone("character", "character"),
+            alone("block", "block"),
+            both("directory", "directory"),
+            alone("fifo", "fifo"),
+            alone("old/", "old/"),
+            both("hard after a global header", "hard"),
         ]
     );
 }
