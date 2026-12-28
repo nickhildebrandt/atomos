@@ -60,6 +60,7 @@
 //! (decision 0263); on QEMU's standard VGA, bochs-drm's, it finds no
 //! plane.
 
+mod blank;
 pub mod plan;
 
 use atomos_display_scale::Scale;
@@ -68,10 +69,10 @@ use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_POINTER_PLANES, COMPOSITOR_POINTER_PLANES_GIVEN_UP,
 };
-use atomos_syscall::drm::{Buffer, Capability, Commit, CrtcId, FramebufferId};
+use atomos_syscall::drm::{Buffer, Capability, Commit, FramebufferId};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 
-use super::plan::{Assignment, Object, goes_next};
+use super::plan::{Assignment, Object};
 use super::{Card, Error, Kms, refusal, refused};
 use crate::desktop::Desktop;
 use crate::frame_clock::interval_of;
@@ -126,6 +127,10 @@ pub(super) struct Pointer {
     /// Each move shown: from its input to its commit, and to the screen, in
     /// microseconds.
     measured: Vec<(i64, i64)>,
+    /// Each move committed alone after it was left to a frame
+    /// ([`plan::State::is_left_to_a_frame`]): its head's index, and its
+    /// lead to the latch it was committed for, in microseconds.
+    alone: Vec<(usize, i64)>,
     /// Where the journal was last told the pointer is shown.
     shows: Option<Shows>,
 }
@@ -229,6 +234,7 @@ impl Pointer {
             offscreen: None,
             given_up: false,
             measured: Vec::new(),
+            alone: Vec::new(),
             shows: None,
         }
     }
@@ -1092,11 +1098,15 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
             // before it, drawn already: the move goes with it. One held
             // for a later blank goes at its point, after the next latch.
             let interval_us = interval_of(self.heads[head].head.refresh_millihertz);
-            let frame_us = match &self.heads[head].held {
-                Some(held) if goes_next(held.latch_us, now_us, interval_us) => Some(now_us),
-                Some(held) => Some(held.at_us),
-                None => frames.get(head).copied().flatten(),
-            };
+            let frame_us = plan::frame_time(
+                self.heads[head]
+                    .held
+                    .as_ref()
+                    .map(|held| (held.latch_us, held.at_us)),
+                now_us,
+                interval_us,
+                frames.get(head).copied().flatten(),
+            );
             let moved = self.commit_cursor_alone(head, &mut cursor, now_us, frame_us);
             self.heads[head].cursor = Some(cursor);
             moved?;
@@ -1122,10 +1132,18 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
         );
         let card = &self.card;
         let image = cursor.image(self.pointer.drawn_at(cursor.scale));
-        let point = || crtc.and_then(|crtc| blank_point(card, crtc, now_us, refresh));
+        let point = || crtc.and_then(|crtc| blank::point(card, crtc, now_us, refresh));
         if cursor.state.step(now_us, image, busy, frame_us, point) != Step::Commit {
             return Ok(());
         }
+        // Left to a frame that did not take it: committed alone now, its
+        // lead to the latch ahead counted (decision 0289, amended
+        // 2026-12-28), where the CRTC says its last blank.
+        let lead = cursor
+            .state
+            .is_left_to_a_frame()
+            .then(|| crtc.and_then(|crtc| blank::lead(card, crtc, now_us, refresh)))
+            .flatten();
         let (set, target) = self.cursor_update(head, cursor);
         let Some(target) = target else {
             return Ok(());
@@ -1144,6 +1162,9 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
             Ok(()) => {
                 cursor.commit(target, number, crate::time::now_us()?);
                 cursor.state.flip(number);
+                if let Some(lead) = lead {
+                    self.pointer.alone.push((head, lead));
+                }
             }
             Err(session::Error::Away) => return Err(session::Error::Away),
             Err(error) => self.give_up_carried(cursor, "the device refused a move", &error),
@@ -1156,18 +1177,13 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
     pub(super) fn take_cursor_measures(&mut self) -> Vec<(i64, i64)> {
         std::mem::take(&mut self.pointer.measured)
     }
-}
 
-/// The point before the latch after `now_us` at which the cursor plane on
-/// the CRTC `crtc` of the device `card`, refreshing every `interval_us`
-/// with blanks of `vblank_us` (`refresh`), is committed alone, from the
-/// CRTC's last blank ([`plan::deadline`]): none where that point has
-/// passed, or the CRTC cannot say its blank, and the plane is committed at
-/// once.
-fn blank_point(card: &impl Card, crtc: CrtcId, now_us: i64, refresh: (i64, i64)) -> Option<i64> {
-    let blank = card.crtc_sequence(crtc).ok().filter(|blank| blank.active)?;
-    let (interval_us, vblank_us) = refresh;
-    plan::deadline(now_us, blank.time_ns / 1_000, interval_us, vblank_us)
+    /// The moves committed alone since the last call after they were left
+    /// to a frame: each one's head and its lead to its latch, in
+    /// microseconds.
+    pub(super) fn take_cursor_leads(&mut self) -> Vec<(usize, i64)> {
+        std::mem::take(&mut self.pointer.alone)
+    }
 }
 
 /// A KMS framebuffer of the cursor buffer `buffer`: ARGB8888, linear, of

@@ -2272,6 +2272,10 @@ impl Screen for Kms {
         Self::take_cursor_measures(self)
     }
 
+    fn take_cursor_leads(&mut self) -> Vec<(usize, i64)> {
+        Self::take_cursor_leads(self)
+    }
+
     fn take_mode_set(&mut self, head: usize) -> bool {
         self.heads
             .get_mut(head)

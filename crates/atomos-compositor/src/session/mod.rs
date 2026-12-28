@@ -2163,9 +2163,11 @@ impl<S: Screen> Session<S> {
     /// draws nothing until it is back.
     fn commit_cursors(&mut self, now_us: i64) {
         // When each head's next frame is to be ready, by its dispatch and
-        // the estimate of its drawing, the GPU's included (D-7): a frame
-        // ready after the blank leaves the move to the plane; before the
-        // first estimate, no frame carries one.
+        // the estimate of its drawing's duration, the GPU's included (D-7):
+        // a frame ready after the latch leaves the move to the plane; before
+        // the first measurement, no frame carries one. Not the clock's whole
+        // estimate, whose blank and margin put a frame dispatched by it at
+        // its presentation, after every latch (block cursorcarry).
         let frames: Vec<Option<i64>> = self
             .heads
             .iter()
@@ -2174,7 +2176,7 @@ impl<S: Screen> Session<S> {
                 Some(
                     clock
                         .ready_time()?
-                        .saturating_add(clock.max_update_time_estimate_us()?),
+                        .saturating_add(clock.max_update_duration_us()?),
                 )
             })
             .collect();
@@ -2190,6 +2192,13 @@ impl<S: Screen> Session<S> {
         }
         for (to_commit_us, to_screen_us) in self.screen.take_cursor_measures() {
             self.statistics.record_pointer(to_commit_us, to_screen_us);
+        }
+        // A move left to a frame that did not take it went alone, at
+        // whatever lead to its latch was left (decision 0289, amended
+        // 2026-12-28): counted, and said in its head's next frame record.
+        for (head, lead_us) in self.screen.take_cursor_leads() {
+            self.statistics.record_pointer_alone(lead_us);
+            self.frames.pointer_alone(head, lead_us);
         }
         self.said.append(&mut self.screen.take_said());
     }
