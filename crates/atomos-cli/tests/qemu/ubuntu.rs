@@ -179,6 +179,12 @@ const PASSPHRASE: &str = "a passphrase of the person on Ubuntu";
 /// What each unit says as it ends, before its name.
 const ENDED: &str = "ATOMOS-UBUNTU ";
 
+/// How the console names what a unit's processes say, before the unit's
+/// name: its `SyslogIdentifier=`, so that a unit's lines are told apart by
+/// the unit, never by where the console wrote them -- the lines of units
+/// one after another come there in no order among each other.
+const SAID_AS: &str = "ubuntu-";
+
 /// How the person's library begins each line it says.
 const PRELOADED: &str = "ATOMOS-PRELOADED ";
 
@@ -633,15 +639,45 @@ fn attaching_refused_or_held(said: &str) {
     }
 }
 
-/// What the machine said while the unit `unit` ran: from where the unit
-/// before it said it ended to where `unit` says so.
-fn during<'a>(said: &'a str, unit: &str) -> &'a str {
-    let marker = format!("{ENDED}{unit} ");
-    let end = said
-        .find(&marker)
-        .unwrap_or_else(|| panic!("{unit} said nothing as it ended"));
-    let start = said[..end].rfind(ENDED).unwrap_or(0);
-    &said[start..end]
+/// What the unit `unit` said while it ran: the lines of its processes,
+/// each ended, as the console names them by the unit ([`SAID_AS`]) --
+/// wherever the console wrote them, which for units one after another is
+/// in no order among each other: a unit's line can come before the line in
+/// which the unit before it says it ended.
+fn during(said: &str, unit: &str) -> String {
+    assert!(
+        said.contains(&format!("{ENDED}{unit} ")),
+        "{unit} said nothing as it ended"
+    );
+    let named = format!("{SAID_AS}{unit}[");
+    said.lines()
+        .filter(|line| line.contains(&named))
+        .flat_map(|line| [line, "\n"])
+        .collect()
+}
+
+/// Requirement: what a unit said is read by the unit that said it, never by
+/// where the console wrote it. Technique: a capture's order -- look 2 of
+/// 8d7aa35e0fa's console on 2026-12-28, where the line the `ready` unit's
+/// `wc` wrote came 1.8 ms before the line in which `configured`, the unit
+/// before it, said it ended, which a reading between two end lines missed.
+/// Oracle: the order of the lines as that console wrote them, the units
+/// named as they are named now.
+#[test]
+fn a_unit_s_lines_are_read_by_the_unit_wherever_the_console_writes_them() {
+    let ready = format!("[   14.888469] {SAID_AS}ready[1435]: 1 {HOME}/crafted/ready");
+    let ended = format!("[   14.892456] {SAID_AS}ready[1436]: {ENDED}ready success 0");
+    let said = [
+        format!("[   14.874435] {SAID_AS}configured[1430]: error: the variable ran"),
+        ready.clone(),
+        format!("[   14.890285] {SAID_AS}configured[1434]: {ENDED}configured exit-code 1"),
+        ended.clone(),
+        format!("[   14.893001] {SAID_AS}readying[1437]: 1 {HOME}/crafted/ready"),
+    ]
+    .join("\n");
+    assert_eq!(during(&said, "ready"), format!("{ready}\n{ended}\n"));
+    assert!(during(&said, "ready").contains(&format!(": 1 {HOME}/crafted/ready\n")));
+    assert!(!during(&said, "configured").contains("crafted/ready"));
 }
 
 /// How the unit `unit` ended, as it said in `said`: its result and its
@@ -945,7 +981,7 @@ fn units(at: &Path, services: Vec<(&'static str, String)>) -> Vec<Credential> {
         let text = format!(
             "[Unit]\nDescription=atomos on Ubuntu: {name}\n{after}\n[Service]\nType=oneshot\n\
              TimeoutStartSec=20min\nStandardOutput=journal+console\nStandardError=inherit\n\
-             {service}ExecStopPost=/usr/bin/echo \"{ENDED}{name} ${{SERVICE_RESULT}} \
+             SyslogIdentifier={SAID_AS}{name}\n{service}ExecStopPost=/usr/bin/echo \"{ENDED}{name} ${{SERVICE_RESULT}} \
              ${{EXIT_STATUS}}\"\n"
         );
         handed.push(credential(
