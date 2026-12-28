@@ -110,8 +110,7 @@ mod tests {
             image: Some(image.to_owned()),
             harness: Some("atomos-hardware-harness 0.1.0".to_owned()),
             status: Some(75),
-            renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
-                .to_owned(),
+            renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU".to_owned(),
             record: Record {
                 claim: claim.to_owned(),
                 requirements: Vec::new(),

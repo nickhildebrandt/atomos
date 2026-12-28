@@ -2313,7 +2313,7 @@ mod tests {
             .expect("read");
         assert_eq!((thirds.width, thirds.height), (1_920, 1_200));
         for other in [
-            "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU",
+            "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU",
             "eDP-1: built-in display, BOE, 1920x1080 at 60 Hz, scale 1",
             "eDP-1: built-in display, BOE, 1920x1080 at 60.04 Hz, scale 1",
             "eDP-1: built-in display, BOE, 1920x1080 at 60.038 Hz, scale 0",
@@ -2341,7 +2341,7 @@ mod tests {
             format!("{connector}: built-in display, BOE X, 1920x1080 at 60.038 Hz, scale {scale}")
         };
         let lines = vec![
-            "draws with Mesa on /dev/dri/renderD128, on the GPU".to_owned(),
+            "draws with Mesa on /dev/dri/card0, on the GPU".to_owned(),
             line("eDP-1", "1"),
             line("eDP-1", "1.25"),
         ];

@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `renderer`: the session's compositor draws on a GPU's own driver, through
-//! the render node it was given, and Mesa keeps no shader cache for it
-//! (roadmap M22.285, measurement 0237; the rulebook's R22.57).
+//! `renderer`: the session's compositor draws on a GPU's own driver, on the
+//! card logind hands it, and Mesa keeps no shader cache for it (roadmap
+//! M22.285, measurement 0237; the rulebook's R22.57; decision 0293's
+//! amendment of 2026-12-28).
 //!
 //! The compositor says at its start how it draws, as entries of the
 //! journal's catalogue (decision 0256), found by their identity -- their
 //! `MESSAGE_ID`, or their message's name at the head of a text on a
 //! stream, as `atomos_journal::identity` judges every entry --, never by
-//! their prose: `compositor-draws-on-the-gpu` where it made its renderer
+//! their prose: `compositor-draws-on-the-gpu` where Mesa made its renderer
 //! on a GPU's own driver, the node it draws on in its field
-//! `ATOMOS_COMPOSITOR_NODE` -- `/dev/dri/renderD<n>` where that is the
-//! render node --, `compositor-render-node-failed` where the render node
-//! could not be opened or drawn on, and `compositor-draws-in-software`
-//! where Mesa's software rasteriser draws. Mesa says in the same stream,
+//! `ATOMOS_COMPOSITOR_NODE` -- `/dev/dri/card<n>`, the card logind handed
+//! it --, and `compositor-draws-in-software` where Mesa's software
+//! rasteriser draws. Mesa says in the same stream,
 //! as text of its own with no identity, whatever it does with a shader
 //! cache: `Failed to create <directory> for shader cache (<why>)---disabling.`
 //! where it was refused a directory, `disk shader cache: hits = <n>,
@@ -29,14 +29,15 @@
 //!
 //! - any line of Mesa's about a shader cache fails it: the disabling did
 //!   not reach the compositor;
-//! - a compositor that could not draw on its render node fails it;
+//! - a compositor whose GPU's renderer is named on another node than a
+//!   card's fails it: it does not draw on the card logind hands it;
 //! - one drawn by the processor leaves it unmet, the reason said: a
 //!   software renderer neither keeps a cache nor names a GPU, so the claim
 //!   is answered elsewhere, on a machine with one -- never held here;
 //! - one whose renderer entry the journal does not hold -- removed with an
 //!   old file, or not read -- leaves it invalid;
-//! - and it holds where every compositor's entry names its renderer on a
-//!   render node.
+//! - and it holds where every compositor's entry names a GPU's driver on a
+//!   card.
 //!
 //! QEMU's machines draw with softpipe, which makes no cache, so only a
 //! machine with a GPU -- the test laptop, stage 3 -- can hold it.
@@ -46,7 +47,7 @@ use std::collections::BTreeMap;
 use atomos_journal::identity;
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_RENDER_NODE_FAILED, NODE,
+    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, NODE,
 };
 use atomos_node::journal::file::Entry;
 
@@ -62,9 +63,9 @@ pub const CLAIM: &str = "renderer";
 /// What the claim traces to.
 pub const REQUIREMENTS: [&str; 4] = ["M22.285", "R22.57", "0237", "0263"];
 
-/// How a render node's path begins, where the compositor's renderer is
-/// made on one.
-pub const RENDER_NODE: &str = "/dev/dri/renderD";
+/// How a card's primary node's path begins: the node the compositor's
+/// renderer is made on, the card logind hands it.
+pub const ON_A_CARD: &str = "/dev/dri/card";
 
 /// What every line of Mesa's about a shader cache holds, in lower case:
 /// `Failed to create ... for shader cache`, `Cannot use ... for shader
@@ -180,14 +181,31 @@ pub fn read(machine: &Machine, pids: &[u32], bounds: (usize, usize)) -> Result<R
 /// How one compositor draws, as its entries say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Drawn {
-    /// On a GPU's own driver, through a render node.
-    OnTheNode,
-    /// On the card's own open: its render node failed it.
-    NotOnTheNode,
+    /// On a GPU's own driver, on the card.
+    OnTheCard,
+    /// On a GPU's own driver, on another node than a card's.
+    NotOnTheCard,
     /// By the processor.
     InSoftware,
     /// The journal holds no entry of how.
     Unsaid,
+}
+
+/// How a compositor's entry of how it draws says it draws: by the
+/// processor, or a GPU's renderer on the card logind hands it -- or on any
+/// node but a card's, or on none named, which is not drawn on that card.
+fn drawn_as(said: &Said) -> Drawn {
+    if said.is(&COMPOSITOR_DRAWS_IN_SOFTWARE) {
+        Drawn::InSoftware
+    } else if said
+        .node
+        .as_deref()
+        .is_some_and(|node| node.starts_with(ON_A_CARD))
+    {
+        Drawn::OnTheCard
+    } else {
+        Drawn::NotOnTheCard
+    }
 }
 
 /// The claim judged from what the journal held of the compositors `pids`.
@@ -207,27 +225,14 @@ pub fn judged(pids: &[u32], read: &Read) -> Record {
             evidence.push(format!("process {pid} said: {text}"));
             continue;
         }
-        let named = if said.is(&COMPOSITOR_RENDER_NODE_FAILED) {
-            *how = Drawn::NotOnTheNode;
-            &COMPOSITOR_RENDER_NODE_FAILED
-        } else if said.is(&COMPOSITOR_DRAWS_IN_SOFTWARE) {
-            if *how != Drawn::NotOnTheNode {
-                *how = Drawn::InSoftware;
-            }
+        let named = if said.is(&COMPOSITOR_DRAWS_IN_SOFTWARE) {
             &COMPOSITOR_DRAWS_IN_SOFTWARE
-        } else if said.is(&COMPOSITOR_DRAWS_ON_THE_GPU)
-            && said
-                .node
-                .as_deref()
-                .is_some_and(|node| node.starts_with(RENDER_NODE))
-        {
-            if *how == Drawn::Unsaid {
-                *how = Drawn::OnTheNode;
-            }
+        } else if said.is(&COMPOSITOR_DRAWS_ON_THE_GPU) {
             &COMPOSITOR_DRAWS_ON_THE_GPU
         } else {
             continue;
         };
+        *how = drawn_as(said);
         evidence.push(format!("process {pid} said [{}] {text}", named.name));
     }
     evidence.extend(read.unread.iter().cloned());
@@ -254,12 +259,12 @@ pub fn judged(pids: &[u32], read: &Read) -> Record {
                  reach the compositor (measurement 0237)"
             ),
         )
-    } else if !of(Drawn::NotOnTheNode).is_empty() {
+    } else if !of(Drawn::NotOnTheCard).is_empty() {
         (
             Verdict::Failed,
             format!(
-                "processes {:?} could not draw on their render node",
-                of(Drawn::NotOnTheNode)
+                "processes {:?} do not draw on the card logind hands them",
+                of(Drawn::NotOnTheCard)
             ),
         )
     } else if !of(Drawn::Unsaid).is_empty() {
@@ -284,9 +289,9 @@ pub fn judged(pids: &[u32], read: &Read) -> Record {
         (
             Verdict::Held,
             format!(
-                "processes {:?} draw on a GPU's driver through their render node, and Mesa said \
-                 nothing of a shader cache",
-                of(Drawn::OnTheNode)
+                "processes {:?} draw on a GPU's driver on their card, and Mesa said nothing of a \
+                 shader cache",
+                of(Drawn::OnTheCard)
             ),
         )
     };
@@ -309,8 +314,7 @@ fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Re
 mod tests {
     use atomos_journal::message::Message;
     use atomos_journal::message::compositor::{
-        COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_RENDER_NODE_FAILED,
-        COMPOSITOR_SERVING,
+        COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_SERVING,
     };
     use atomos_node::journal::file::File;
     use proptest::prelude::*;
@@ -337,12 +341,13 @@ mod tests {
         Line(None, None, text)
     }
 
-    /// The test laptop's compositor's start, as its journal held it on
-    /// 2026-12-23 (measurement 0237), with the confinement's disabling.
+    /// The test laptop's compositor's start, its renderer on the card
+    /// (the compositor's entry, `kms::drawn_with`), with the confinement's
+    /// disabling.
     const ON_THE_GPU: [Line; 2] = [
         gpu(
-            "/dev/dri/renderD128",
-            "draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/renderD128, on the GPU",
+            "/dev/dri/card0",
+            "draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/card0, on the GPU",
         ),
         Line(
             Some(&COMPOSITOR_SERVING),
@@ -351,8 +356,9 @@ mod tests {
         ),
     ];
 
-    /// The same start before it: Mesa refused the home it would keep its
-    /// cache in, once for each of the two iris screens it made.
+    /// The same start without the disabling: Mesa refused the home it
+    /// would keep its cache in, once for each of the two iris screens it
+    /// made (measurement 0237).
     const REFUSED_A_CACHE: [Line; 3] = [
         mesa("Failed to create /home/a-person for shader cache (Permission denied)---disabling."),
         mesa("Failed to create /home/a-person for shader cache (Permission denied)---disabling."),
@@ -373,19 +379,12 @@ mod tests {
         "draws with softpipe on /dev/dri/card0, in software: every frame costs the processor",
     )];
 
-    /// A start whose render node failed it, and its card drawn on.
-    const NOT_ON_THE_NODE: [Line; 2] = [
-        Line(
-            Some(&COMPOSITOR_RENDER_NODE_FAILED),
-            None,
-            "cannot draw on /dev/dri/renderD128, so draws on the card's own open: EGL has no \
-             display",
-        ),
-        gpu(
-            "/dev/dri/card1",
-            "draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/card1, on the GPU",
-        ),
-    ];
+    /// A start drawn on a render node, as the compositor drew before
+    /// decision 0293's amendment of 2026-12-28.
+    const NOT_ON_THE_CARD: [Line; 1] = [gpu(
+        "/dev/dri/renderD128",
+        "draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/renderD128, on the GPU",
+    )];
 
     /// `line` as said by `pid`.
     fn by(pid: u32, line: Line) -> Said {
@@ -407,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn a_compositor_drawn_on_its_render_node_without_a_cache_holds() {
+    fn a_compositor_drawn_on_its_card_without_a_cache_holds() {
         let record = judged(&[52_384], &said(52_384, &ON_THE_GPU));
         assert_eq!(record.verdict, Verdict::Held, "{record:?}");
         assert_eq!(record.claim, "renderer");
@@ -422,9 +421,9 @@ mod tests {
             record.evidence,
             [
                 "process 52384 said [compositor-draws-on-the-gpu] draws with Mesa Intel(R) Iris(R) \
-                 Xe Graphics (RPL-U) on /dev/dri/renderD128, on the GPU",
-                "processes [52384] draw on a GPU's driver through their render node, and Mesa \
-                 said nothing of a shader cache"
+                 Xe Graphics (RPL-U) on /dev/dri/card0, on the GPU",
+                "processes [52384] draw on a GPU's driver on their card, and Mesa said nothing \
+                 of a shader cache"
             ]
         );
     }
@@ -466,13 +465,6 @@ mod tests {
                  names no GPU: the claim is answered elsewhere, on a machine with one"
             )
         );
-        // Whichever entry the journal held first, beside the drawing step's
-        // GPU's on the render node.
-        let mut two = said(903, &IN_SOFTWARE);
-        two.lines.insert(0, by(903, ON_THE_GPU[0]));
-        assert_eq!(judged(&[903], &two).verdict, Verdict::Unmet);
-        two.lines.reverse();
-        assert_eq!(judged(&[903], &two).verdict, Verdict::Unmet);
         // And with a second compositor on a GPU beside it.
         let mut both = said(903, &IN_SOFTWARE);
         both.lines.extend(said(904, &ON_THE_GPU).lines);
@@ -480,17 +472,18 @@ mod tests {
     }
 
     #[test]
-    fn a_compositor_its_render_node_failed_fails_it() {
-        let record = judged(&[44], &said(44, &NOT_ON_THE_NODE));
+    fn a_compositor_drawn_on_another_node_than_its_card_fails_it() {
+        let record = judged(&[44], &said(44, &NOT_ON_THE_CARD));
         assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
         assert_eq!(
             record.evidence.last().map(String::as_str),
-            Some("processes [44] could not draw on their render node")
+            Some("processes [44] do not draw on the card logind hands them")
         );
-        // Drawn in software on the card's open after it: still failed.
-        let mut lines = said(44, &NOT_ON_THE_NODE);
-        lines.lines.push(by(44, IN_SOFTWARE[0]));
-        assert_eq!(judged(&[44], &lines).verdict, Verdict::Failed);
+        // A GPU's entry that names no node: none on a card either.
+        let Line(_, _, text) = ON_THE_GPU[0];
+        let unnamed = Line(Some(&COMPOSITOR_DRAWS_ON_THE_GPU), None, text);
+        let record = judged(&[45], &said(45, &[unnamed]));
+        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
     }
 
     #[test]
@@ -517,10 +510,7 @@ mod tests {
             record.measures[1],
             Measure::new("lines-read", 3, Unit::Count)
         );
-        // A renderer's entry on no render node is none; nor is its prose
-        // without its identity.
-        let card = judged(&[5], &said(5, &[NOT_ON_THE_NODE[1]]));
-        assert_eq!(card.verdict, Verdict::Invalid, "{card:?}");
+        // A renderer's prose without its identity is none.
         let Line(_, node, text) = ON_THE_GPU[0];
         let prose = judged(&[5], &said(5, &[Line(None, node, text)]));
         assert_eq!(prose.verdict, Verdict::Invalid, "{prose:?}");
@@ -699,7 +689,7 @@ mod tests {
         #[test]
         fn any_lines_are_judged_and_a_cache_line_never_holds(
             lines in proptest::collection::vec(
-                (0u32..4, 0usize..4, proptest::option::of("/dev/dri/[a-zD0-9]{0,10}"), ".{0,80}"),
+                (0u32..4, 0usize..3, proptest::option::of("/dev/dri/[a-zD0-9]{0,10}"), ".{0,80}"),
                 0..12,
             ),
             cached in any::<bool>(),
@@ -708,7 +698,6 @@ mod tests {
                 None,
                 Some(&COMPOSITOR_DRAWS_ON_THE_GPU),
                 Some(&COMPOSITOR_DRAWS_IN_SOFTWARE),
-                Some(&COMPOSITOR_RENDER_NODE_FAILED),
             ];
             let mut read = Read {
                 lines: lines
