@@ -577,6 +577,7 @@ dependencies = [
  "atomos-programs",
  "atomos-replication",
  "atomos-ruleset",
+ "atomos-secret",
  "atomos-secret-patterns",
  "atomos-security-documents",
  "atomos-settings",
