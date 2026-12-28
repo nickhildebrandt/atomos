@@ -551,20 +551,20 @@ impl Service {
         Ok(())
     }
 
-    /// `name` left the bus: what it held let go, and the dialog's asking
-    /// ended where it was the shell that asked.
-    fn left(&mut self, name: &str, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
+    /// `peer`, a unique name of the bus, left it: what it held let go, and
+    /// the dialog's asking ended where it was the shell that asked.
+    fn left(&mut self, peer: &str, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
         let before = self.held.inhibited();
-        let gone = self.held.left(name);
+        let gone = self.held.left(peer);
         if !gone.is_empty() {
             say(
                 journal,
                 Priority::Info,
-                format_args!("{name} left the bus holding {} inhibition(s)", gone.len()),
+                format_args!("{peer} left the bus holding {} inhibition(s)", gone.len()),
             );
             self.released(&gone, before, journal)?;
         }
-        if let Some(asking) = self.asking.take_if(|asking| asking.shell == name) {
+        if let Some(asking) = self.asking.take_if(|asking| asking.shell == peer) {
             self.answered(&asking, Answer::Kept, journal);
         }
         Ok(())

@@ -37,10 +37,8 @@ pub enum Error {
         source: glib::BoolError,
     },
     /// The pipeline failed while it played.
-    #[error("the player failed{}", debug.as_ref().map_or_default(|debug| format!(" ({debug})")))]
+    #[error("the player failed")]
     Stream {
-        /// `GStreamer`'s details, for the journal.
-        debug: Option<String>,
         /// What `GStreamer` said.
         #[source]
         source: glib::Error,
@@ -251,7 +249,6 @@ impl Player {
             MessageView::Eos(_) => self.stop(),
             MessageView::Error(failure) => {
                 let error = Error::Stream {
-                    debug: failure.debug().map(|debug| debug.to_string()),
                     source: failure.error(),
                 };
                 self.stop();
@@ -413,7 +410,8 @@ mod tests {
                 (player.playing(), player.imp().pending.get(), failed.get()),
                 (false, None, 0)
             );
-            // A failure stops it, is kept with GStreamer's details, and said.
+            // A failure stops it, is kept with GStreamer's error, and said;
+            // GStreamer's details, which name the file, are not kept.
             player.received(&changed(&playbin, gstreamer::State::Playing));
             player.received(
                 &message::Error::builder(gstreamer::CoreError::Failed, "the stream broke")
@@ -423,11 +421,8 @@ mod tests {
             );
             assert_eq!((player.playing(), failed.get()), (false, 1));
             match player.take_failure() {
-                Some(super::Error::Stream { debug, source }) => {
-                    assert_eq!(
-                        (debug.as_deref(), source.message()),
-                        (Some("the details"), "the stream broke")
-                    );
+                Some(super::Error::Stream { source }) => {
+                    assert_eq!(source.message(), "the stream broke");
                 }
                 other => panic!("the failure kept was {other:?}"),
             }
@@ -474,6 +469,21 @@ mod tests {
             &[kind, gstreamer::MessageType::Error],
         )
         .unwrap_or_else(|| panic!("no {kind:?} within an answer's bound"))
+    }
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- the player failed
+    /// with `GStreamer`'s error, whose text names the file. Oracle: the
+    /// journal's content rule (CONTRIBUTING §12d): the failure says that
+    /// the player failed, never `GStreamer`'s text or details.
+    #[test]
+    fn a_player_s_failure_says_what_failed_and_never_the_file() {
+        let failed = super::Error::Stream {
+            source: glib::Error::new(
+                gstreamer::ResourceError::NotFound,
+                "Could not open file \"/home/ada/Music/Recordings/Recording 1.ogg\" for reading.",
+            ),
+        };
+        assert_eq!(failed.to_string(), "the player failed");
     }
 
     /// Ready, the player makes the seek that waited for the recording --
