@@ -21,6 +21,7 @@ use std::path::Path;
 use atomos_conformance::budgets::{self, Bound, Gate, Unit};
 
 use super::{Error, copied, file, prepared};
+use crate::counts::readings;
 use crate::process::Program;
 
 /// The row of `ci/budgets.tsv` the count is held to.
@@ -97,19 +98,18 @@ pub fn counted(valgrind: &Path, checkout: &Path, into: &Path) -> Result<Counted,
         .current_dir(&project);
     prepared(&program)?;
     let text = std::fs::read_to_string(&out).map_err(file(&out, "read"))?;
-    let count = summary(&text).ok_or_else(|| Error::Prepared {
+    // callgrind's file read as the counts stage reads it, by the one reader
+    // of valgrind's files: the event it counts unless asked for more, its
+    // instructions.
+    let count = readings::instructions(&text).map_err(|unread| Error::Prepared {
         said: program.said(),
-        why: format!("{} holds no `summary:` line of a count", out.display()),
+        why: format!(
+            "{} says no count: {}",
+            out.display(),
+            atomos_error::said(&unread)
+        ),
     })?;
     Ok(Counted { count, bound })
-}
-
-/// The count a callgrind file `text` sums its run to: its `summary:` line,
-/// the one event callgrind counts unless asked for more, its instructions.
-fn summary(text: &str) -> Option<u64> {
-    text.lines()
-        .find_map(|line| line.strip_prefix("summary: "))
-        .and_then(|count| count.trim().parse().ok())
 }
 
 /// The bound of [`ROW`] in the table at `table`: a count gate of
@@ -146,7 +146,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
-    use super::{Counted, Error, PROJECT, ROW, bound, counted, summary};
+    use super::{Counted, Error, PROJECT, ROW, bound, counted};
 
     /// A stand-in for Valgrind in `root`: it writes `said` into the file
     /// `--callgrind-out-file=` names, records the rest of its command line
@@ -185,7 +185,7 @@ mod tests {
             checkout.join("ci/budgets.tsv"),
             format!(
                 "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
-                 instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n{row}\n"
+                 instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\t[inputs:]\twhy\n{row}\n"
             ),
         )
         .expect("written");
@@ -309,7 +309,7 @@ mod tests {
         let silent = valgrind(&silent_root, "events: Ir", 0);
         assert!(
             said(counted(&silent, &checkout, &root.path().join("c")))
-                .contains("holds no `summary:` line")
+                .contains("says no count: it holds no line totals: or summary:")
         );
         assert_eq!(
             asked(&silent, &checkout, &root.path().join("d")),
@@ -344,7 +344,5 @@ mod tests {
     fn the_repository_s_row_is_a_count_the_bench_can_judge() {
         let table = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/budgets.tsv");
         assert!(bound(Path::new(table)).is_ok_and(|bound| bound > 0));
-        assert_eq!(summary("events: Ir\nsummary: 12\n"), Some(12));
-        assert_eq!(summary("summary: twelve\n"), None);
     }
 }
