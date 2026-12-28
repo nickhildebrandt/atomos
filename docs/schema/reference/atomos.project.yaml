@@ -938,10 +938,10 @@ administrators:
         -----END SSH SIGNATURE-----
   - name: dora
     mail: dora@service.example.net
+    external: true
     key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAiQOnAGz+tYzW24EB58XvoVNThmn0xCSGwfWY7yQcvr
     created: 2026-12-28
     expires: 2027-12-28
-    external: true
     rights:
       - right: diagnostics
       - right: lock

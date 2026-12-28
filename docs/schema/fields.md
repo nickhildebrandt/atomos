@@ -85,6 +85,7 @@ it is one of a closed set, `block` where it holds others.
 | `users.shell` | choice | text | choice-not-written: on a person's account; /bin/bash is recommended; refused on a service account, which has none |
 | `users.groups` | opening | list of text | none: the account is let into no group's files or programs |
 | `users.service` | fact | boolean | Refused: a person's account or a program's, a fact; taken for a person's, an account had the more rights (decision 0100) |
+| `users.uid` | fact | count | the id its name leads to |
 | `files` | list | list of block | none |
 | `files.from` | fact | text | Refused: what is copied; nothing else says it |
 | `files.to` | fact | text | Refused: where it goes in the image; nothing else says it |
@@ -112,7 +113,7 @@ it is one of a closed set, `block` where it holds others.
 | `networks.way_out` | fact | boolean | derived where the machine has one way out, and said (D8); refused where it has several: which it goes out by, only the operator knows |
 | `networks.gateway` | fact | text | none |
 | `networks.priority` | fact | count | none; refused on each of several ways out, which need it |
-| `hardware` | fact | list of `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`, `bluetooth` | none: the Debian standard and no more |
+| `hardware` | fact | list of `amd_graphics`, `intel_graphics`, `audio`, `wifi`, `bluetooth` | none: the Debian standard and no more |
 | `dns` | feature | block | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
 | `dns.upstream` | fact | list of text | Refused: which resolvers; `dns` written is written for them, and atomos cannot know whose the operator trusts |
 | `dns.dnssec` | standard | boolean | true, the standard: every answer checked against the root's keys; written only as `false`, which passes answers on unchecked (`dns-without-dnssec`); `true` written states nothing, and is turned away |
@@ -147,12 +148,31 @@ it is one of a closed set, `block` where it holds others.
 | `pools` | list | list of block | none, and a stateless machine |
 | `pools.name` | identity | text | Refused: the pool's name, which the installer and the settings name it by |
 | `pools.disks` | fact | count | Refused: how many disks; a wrong count silently changes what the pool keeps (D4) |
-| `pools.mirrored` | standard | boolean | true, the standard: its disks keep each other's copy |
+| `pools.survives` | standard | count | the decision table's number for its disks and medium (decision 0100) |
+| `pools.accelerate` | part | block | the installation's plan decides by the disks it finds |
+| `pools.accelerate.metadata` | standard | boolean | the installation's plan's, by the disks it finds |
+| `pools.accelerate.sync` | standard | boolean | the installation's plan's, by the disks it finds |
+| `pools.accelerate.reads` | fact | boolean | none: never the plan's own |
 | `pools.encrypted` | standard | boolean | false, until the vault opens at boot by a TPM and encryption is the standard (M8.4) |
 | `pools.external` | fact | boolean | false |
 | `pools.datasets` | list | list of block | none |
 | `pools.datasets.name` | identity | text | Refused: the dataset's name, `<pool>/<name>` |
 | `pools.datasets.path` | fact | text | Refused: where it is mounted; nothing else says it |
+| `pools.datasets.holds` | fact | `media`, `archive`, `database`, `vm`, `logs` | files of every kind, the general case |
+| `pools.datasets.zfs` | part | block | ZFS's own, as its workload's profile sets it |
+| `pools.datasets.zfs.recordsize` | standard | size | ZFS's own, as the dataset's profile sets it |
+| `pools.datasets.zfs.compression` | standard | `lz4`, `zstd-1`, `zstd-2`, `zstd-3`, `zstd-4`, `zstd-5`, `zstd-6`, `zstd-7`, `zstd-8`, `zstd-9`, `zstd-10`, `zstd-11`, `zstd-12`, `zstd-13`, `zstd-14`, `zstd-15`, `zstd-16`, `zstd-17`, `zstd-18`, `zstd-19`, `off` | ZFS's own, as the dataset's profile sets it |
+| `pools.datasets.zfs.primarycache` | standard | `all`, `metadata`, `none` | ZFS's own, as the dataset's profile sets it |
+| `pools.datasets.zfs.secondarycache` | standard | `all`, `metadata`, `none` | ZFS's own, as the dataset's profile sets it |
+| `pools.datasets.zfs.logbias` | standard | `latency`, `throughput` | ZFS's own, as the dataset's profile sets it |
+| `pools.datasets.zfs.special_small_blocks` | standard | size | ZFS's own, as the dataset's profile sets it |
+| `pools.datasets.zfs.quota` | narrowing | size | no limit: the pool's room |
+| `pools.datasets.zfs.refquota` | narrowing | size | no limit: the pool's room |
+| `pools.datasets.zfs.direct` | standard | `standard`, `always`, `disabled` | ZFS's own, as the dataset's profile sets it |
+| `pools.datasets.zfs.copies` | standard | count | the pool's own redundancy alone, one copy of each block |
+| `pools.datasets.zfs.sync` | standard | `standard`, `always`, `disabled` | when a program asks: ZFS's own |
+| `pools.datasets.zfs.redundant_metadata` | standard | `all`, `most`, `some`, `none` | all of it: ZFS's own |
+| `pools.datasets.zfs.dedup` | removed | none | none: refused wherever it is written, with any value -- atomos offers no deduplication at all (Q-510) |
 | `pools.capacity` | fact | size | none; on a virtual machine, refused: the room its partition offers, which only the operator knows the machine will need; written nowhere else |
 | `pools.holds` | fact | list of `backups`, `state`, `builds`, `tests` | nothing but its datasets; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
 | `mounts` | list | list of block | none |
@@ -175,6 +195,8 @@ it is one of a closed set, `block` where it holds others.
 | `services.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
 | `services.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
 | `services.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
+| `services.devices` | opening | list of `gpu`, `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `tun`, `gpio` | none: a `/dev` of its own, with the pseudo devices alone |
+| `services.requires` | fact | list of text | none |
 | `kiosk` | feature | block | nothing |
 | `kiosk.user` | fact | text | Refused: the account the kiosk runs as; never guessed, and never root |
 | `kiosk.url` | fact | text | none; one of `url` and `command` is written |
@@ -220,7 +242,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.latency` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.journal` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.postgres` | removed | none | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
-| `tests.logged_by` | fact | text | none: what a command prints is what the test asks; beside `command`, the unit that logs a line holding `contains` after it, refused without `contains` |
+| `tests.logged_by` | removed | none | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) |
 | `tests.report` | fact | text | none: the command's own outcome is the test's; beside `command`, the file its suite reports to, an absolute path where a program writes, refused beside `holds: false` and `logged_by` |
 | `tests.contains` | fact | text | none: whatever the answer holds |
 | `tests.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
@@ -247,6 +269,64 @@ it is one of a closed set, `block` where it holds others.
 | `tests.files.to` | fact | text | Refused: where the test places it; nothing else says it |
 | `tests.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
 | `tests.files.owner` | fact | text | root |
+| `tests.steps` | list | list of block | none: the test is one check, of the kind it writes |
+| `tests.steps.restart` | fact | text | none: no unit is restarted |
+| `tests.steps.disturb` | fact | text | none: no disturbance is done |
+| `tests.steps.upgrade` | fact | text | none: nothing is upgraded |
+| `tests.steps.command` | fact | program | none: a kind of test, one of which each test writes |
+| `tests.steps.file` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.directory` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.mount` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.unit` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.process` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.sysctl` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.kernel` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.user` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.group` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.package` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.link` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.listening` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.memory` | fact | size | none: a kind of test, one of which each test writes |
+| `tests.steps.disk` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.port` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.route` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.ping` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.resolves` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.http` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.tls` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.ntp` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.dhcp` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.reachable` | fact | list of text | none: a kind of test, one of which each test writes |
+| `tests.steps.encrypted` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.audit` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.latency` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.journal` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.logged_by` | removed | none | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) |
+| `tests.steps.report` | fact | text | none: the command's own outcome is the test's; beside `command`, the file its suite reports to, an absolute path where a program writes, refused beside `holds: false` and `logged_by` |
+| `tests.steps.contains` | fact | text | none: whatever the answer holds |
+| `tests.steps.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
+| `tests.steps.method` | fact | text | GET: the request curl sends, a page asked for |
+| `tests.steps.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.steps.json` | fact | text | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
+| `tests.steps.valid_for` | fact | duration | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
+| `tests.steps.message_id` | fact | text | none: a line with any message identifier; beside `journal`, the one its line carries |
+| `tests.steps.severity` | fact | text | none: a line of any severity; beside `journal`, the least severe its line is of |
+| `tests.steps.version` | fact | text | none: any version installed |
+| `tests.steps.to` | fact | text | none; beside `link`, which needs it, refused without |
+| `tests.steps.free` | fact | size | none; beside `disk`, which needs it, refused without |
+| `tests.steps.within` | fact | duration | none; beside `latency`, which needs it, refused without |
+| `tests.steps.from` | fact | text | none; with a kind asked from outside, which needs it, refused without |
+| `tests.steps.network` | fact | text | on `from` |
+| `tests.steps.address` | fact | text | none: any address it is answered with |
+| `tests.steps.authenticated` | fact | boolean | false: any answer, authenticated or not |
+| `tests.steps.status` | fact | count | 200 |
+| `tests.steps.holds` | fact | boolean | true |
+| `tests.steps.timeout` | tool | duration | 10s |
+| `tests.steps.files` | list | list of block | none: the test places no file |
+| `tests.steps.files.from` | fact | text | Refused: the file the test places; nothing else says it |
+| `tests.steps.files.to` | fact | text | Refused: where the test places it; nothing else says it |
+| `tests.steps.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.steps.files.owner` | fact | text | root |
 | `acknowledge` | list | list of block | none |
 | `acknowledge.warning` | identity | text | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `acknowledge.subject` | fact | text | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
@@ -298,6 +378,7 @@ it is one of a closed set, `block` where it holds others.
 | `sites.rooms.power_feeds` | fact | count | one feed, the assumption that makes the risk analysis stricter (D5) |
 | `sites.power_feeds` | fact | count | one feed, the assumption that makes the risk analysis stricter (D5) |
 | `sites.people` | fact | count | none is assumed: `atomos validate` refuses a site without it, all at once with the line to copy -- how many people work from the site is a fact only the project knows, the headcount the continuity model weighs an outage by (decision 0084, decision 0154) |
+| `sites.hours` | fact | weekly time | `always`: assuming closing hours would make an outage look free (D5) |
 | `sites.cluster` | feature | block | none: the site runs no cluster, and no machine of it runs k3s (decision 0148) |
 | `sites.cluster.machines` | fact | list of text | Refused: which machines run the site's cluster, each a server and a voter of its etcd; nothing else says which machines are its servers |
 | `sites.cluster.advertised_on` | choice | text | choice-not-written: where the members share several networks at fixed addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's |
@@ -452,6 +533,14 @@ it is one of a closed set, `block` where it holds others.
 | `workloads.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
 | `workloads.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
 | `workloads.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
+| `workloads.tolerable_downtime` | fact | duration | none: it states none, and none is judged but what the workloads that depend on it tolerate (decision 0084) |
+| `workloads.recovery_time` | fact | duration | derived from `tolerable_downtime` |
+| `workloads.recovery_point` | fact | duration | none |
+| `workloads.minimum_access` | fact | `read`, `write` | `write`: recovery means full service (D5) |
+| `workloads.minimum_capacity` | fact | share | `100%` (D5) |
+| `workloads.confidentiality` | fact | `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for, unless what depends on it needs more |
+| `workloads.integrity` | fact | `normal`, `high`, `very_high` | `normal`, the baseline the standard protection is built for, unless what depends on it needs more |
+| `workloads.availability` | consequence | none | BSI 200-2 defines the availability category by the tolerable downtime -- more than 24 hours normal, one to 24 hours high, less than one hour very high -- so it is derived from `tolerable_downtime` and printed, never said twice (decision 0084) |
 | `tests` | list | list of block | none |
 | `tests.name` | identity | text | Refused: the test's name, which its claim carries |
 | `tests.on` | fact | text | none: the test is of the machine whose file writes it |
@@ -484,7 +573,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.latency` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.journal` | fact | text | none: a kind of test, one of which each test writes |
 | `tests.postgres` | removed | none | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
-| `tests.logged_by` | fact | text | none: what a command prints is what the test asks; beside `command`, the unit that logs a line holding `contains` after it, refused without `contains` |
+| `tests.logged_by` | removed | none | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) |
 | `tests.report` | fact | text | none: the command's own outcome is the test's; beside `command`, the file its suite reports to, an absolute path where a program writes, refused beside `holds: false` and `logged_by` |
 | `tests.contains` | fact | text | none: whatever the answer holds |
 | `tests.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
@@ -511,6 +600,64 @@ it is one of a closed set, `block` where it holds others.
 | `tests.files.to` | fact | text | Refused: where the test places it; nothing else says it |
 | `tests.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
 | `tests.files.owner` | fact | text | root |
+| `tests.steps` | list | list of block | none: the test is one check, of the kind it writes |
+| `tests.steps.restart` | fact | text | none: no unit is restarted |
+| `tests.steps.disturb` | fact | text | none: no disturbance is done |
+| `tests.steps.upgrade` | fact | text | none: nothing is upgraded |
+| `tests.steps.command` | fact | program | none: a kind of test, one of which each test writes |
+| `tests.steps.file` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.directory` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.mount` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.unit` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.process` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.sysctl` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.kernel` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.user` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.group` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.package` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.link` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.listening` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.memory` | fact | size | none: a kind of test, one of which each test writes |
+| `tests.steps.disk` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.port` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.route` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.ping` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.resolves` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.http` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.tls` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.ntp` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.dhcp` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.reachable` | fact | list of text | none: a kind of test, one of which each test writes |
+| `tests.steps.encrypted` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.audit` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.latency` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.journal` | fact | text | none: a kind of test, one of which each test writes |
+| `tests.steps.logged_by` | removed | none | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) |
+| `tests.steps.report` | fact | text | none: the command's own outcome is the test's; beside `command`, the file its suite reports to, an absolute path where a program writes, refused beside `holds: false` and `logged_by` |
+| `tests.steps.contains` | fact | text | none: whatever the answer holds |
+| `tests.steps.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
+| `tests.steps.method` | fact | text | GET: the request curl sends, a page asked for |
+| `tests.steps.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.steps.json` | fact | text | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
+| `tests.steps.valid_for` | fact | duration | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
+| `tests.steps.message_id` | fact | text | none: a line with any message identifier; beside `journal`, the one its line carries |
+| `tests.steps.severity` | fact | text | none: a line of any severity; beside `journal`, the least severe its line is of |
+| `tests.steps.version` | fact | text | none: any version installed |
+| `tests.steps.to` | fact | text | none; beside `link`, which needs it, refused without |
+| `tests.steps.free` | fact | size | none; beside `disk`, which needs it, refused without |
+| `tests.steps.within` | fact | duration | none; beside `latency`, which needs it, refused without |
+| `tests.steps.from` | fact | text | none; with a kind asked from outside, which needs it, refused without |
+| `tests.steps.network` | fact | text | on `from` |
+| `tests.steps.address` | fact | text | none: any address it is answered with |
+| `tests.steps.authenticated` | fact | boolean | false: any answer, authenticated or not |
+| `tests.steps.status` | fact | count | 200 |
+| `tests.steps.holds` | fact | boolean | true |
+| `tests.steps.timeout` | tool | duration | 10s |
+| `tests.steps.files` | list | list of block | none: the test places no file |
+| `tests.steps.files.from` | fact | text | Refused: the file the test places; nothing else says it |
+| `tests.steps.files.to` | fact | text | Refused: where the test places it; nothing else says it |
+| `tests.steps.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.steps.files.owner` | fact | text | root |
 | `acknowledge` | list | list of block | none |
 | `acknowledge.warning` | identity | text | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `acknowledge.subject` | fact | text | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
