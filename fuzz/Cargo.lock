@@ -1269,6 +1269,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-hardware-harness",
  "atomos-hexadecimal",
+ "atomos-hotplug",
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
@@ -1546,6 +1547,22 @@ dependencies = [
 name = "atomos-hexadecimal"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-hotplug"
+version = "0.1.0"
+dependencies = [
+ "atomos-checksum",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-init",
+ "atomos-journal",
+ "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
  "thiserror",
 ]
 
