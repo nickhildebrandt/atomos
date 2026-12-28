@@ -7,9 +7,9 @@
 //! rustfmt sorts the imports of one run and leaves a derive list as it is
 //! written: it has no option that orders a derive, and the one that would
 //! group imports, `group_imports = "StdExternalCrate"`, is unstable, which
-//! §2 rules out. So the two rules hold both, and [`fixed`] mends what they
-//! find, for `cargo xtask ci lint --fix`, which then has rustfmt sort the
-//! imports within each group.
+//! §2 rules out. So the two rules hold both, and `fixed` mends what they
+//! find, for `cargo xtask fix` ([`crate::fix`]), which then has rustfmt
+//! sort the imports within each group.
 //!
 //! Every Rust file of the index is read, the crates' and the fuzz
 //! targets', as the compiler's lexer reads it: its tokens, with comments
@@ -35,6 +35,7 @@ mod imports;
 
 use proc_macro2::TokenStream;
 
+use crate::fix::Fixed;
 use crate::{Finding, Rule, Tree, syntax};
 
 /// §5d rule 24: a derive lists std's traits in std's order, then serde's,
@@ -140,26 +141,14 @@ fn every_file(
     found
 }
 
-/// A file's text with both rules mended, and what could not be.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Fixed {
-    /// The text with every derive list in its order and every scope's
-    /// imports in their groups, for rustfmt to sort within each group;
-    /// `None` where nothing had to move.
-    pub text: Option<String>,
-    /// What the mending could not mend: a scope whose import shares its
-    /// line with other code, to be moved by hand, and a file that is no
-    /// Rust the rules read, once for each rule.
-    pub unmended: Vec<Finding>,
-}
-
 /// The file at `path` with both rules mended, derives first and then
-/// imports, as `cargo xtask ci lint --fix` writes it before it runs
-/// `cargo fmt`; and what the mending could not mend. Its text is one that
-/// both rules pass but for what it could not mend, and that it leaves as it
-/// is when asked again.
-#[must_use]
-pub fn fixed(path: &str, text: &str) -> Fixed {
+/// imports, as `cargo xtask fix` writes it before rustfmt sorts it; and
+/// what the mending could not mend: a scope whose import shares its line
+/// with other code, to be moved by hand, and a file that is no Rust the
+/// rules read, once for each rule. Its text is one that both rules pass
+/// but for what it could not mend, and that it leaves as it is when asked
+/// again.
+pub(crate) fn fixed(path: &str, text: &str) -> Fixed {
     let derived =
         Source::read(path, text.as_bytes(), derives::ID).map(|source| derives::fixed(&source));
     let after_derives = match &derived {
