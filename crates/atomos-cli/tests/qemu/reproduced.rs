@@ -220,7 +220,12 @@ fn the_desktop_built_twice_is_the_same_image() {
     let rebuilt = build_from(&second, &its_copy.display().to_string());
     if record_of(&first)["archive"] != record_of(&second)["archive"] {
         // Debian published between the two builds (Q-079): the first is
-        // built once more, in the world the second was built in.
+        // built once more, in the world the second was built in -- and in
+        // a cache of its own again, as every build here is: a release file
+        // signed again over the same indexes moves the archive's state and
+        // no step's key, and the first build's own cache answered all 41
+        // steps of it (part 1 of QA's look at d13bb87ea43).
+        std::fs::remove_dir_all(first.join("cache")).expect("the first build's cache removed");
         image = build_from(&first, &machine.display().to_string());
     }
     assert_eq!(
