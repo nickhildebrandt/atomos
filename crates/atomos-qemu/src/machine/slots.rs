@@ -77,6 +77,8 @@ pub enum Place {
     Sata(u8),
     /// On the USB 2 port of the xHCI controller, from `1`.
     Usb(u8),
+    /// On a virtio-scsi controller of its own in the slot.
+    Scsi(u8),
 }
 
 impl Place {
@@ -84,7 +86,7 @@ impl Place {
     #[must_use]
     pub fn slot(self) -> Option<u8> {
         match self {
-            Self::Virtio(slot) | Self::Nvme(slot) => Some(slot),
+            Self::Virtio(slot) | Self::Nvme(slot) | Self::Scsi(slot) => Some(slot),
             Self::Sata(_) | Self::Usb(_) => None,
         }
     }
@@ -143,7 +145,9 @@ impl Machine {
                 (Bus::Sata | Bus::Usb, Some(slot)) => {
                     return Err(Error::Unslotted { disk: index, slot });
                 }
-                (Bus::Virtio | Bus::Nvme, Some(slot)) => taken.bind(Device::Disk(index), slot)?,
+                (Bus::Virtio | Bus::Nvme | Bus::Scsi { .. }, Some(slot)) => {
+                    taken.bind(Device::Disk(index), slot)?;
+                }
             }
         }
         for (index, card) in self.cards.iter().enumerate() {
@@ -165,6 +169,7 @@ impl Machine {
                 }
                 Bus::Virtio => Place::Virtio(taken.placed(Device::Disk(index), disk.slot)?),
                 Bus::Nvme => Place::Nvme(taken.placed(Device::Disk(index), disk.slot)?),
+                Bus::Scsi { .. } => Place::Scsi(taken.placed(Device::Disk(index), disk.slot)?),
             });
         }
         let cards = self

@@ -985,11 +985,21 @@ mod tests {
             "MSFT NVMe Accelerator v1.0              \n",
         );
         put(at, "sys/block/nvme0n1/device/serial", "SN: 00000\n");
+        // Its device is its controller, of the class `nvme`, whose serial
+        // udev reads (roadmap M19.67).
+        std::fs::create_dir_all(at.join("sys/class/nvme")).expect("made");
+        std::os::unix::fs::symlink(
+            at.join("sys/class/nvme"),
+            at.join("sys/block/nvme0n1/device/subsystem"),
+        )
+        .expect("a link");
         put(at, "sys/block/nvme0n1/device/firmware_rev", "v1.00000\n");
         put(at, "sys/block/nvme0n1/nsid", "1\n");
         put(at, "sys/block/vdb/size", "2097152\n");
         put(at, "sys/block/vdb/device/vendor", "0x1af4\n");
         put(at, "sys/block/sda/size", "1953525168\n");
+        // libata's vendor of every disk it drives (`ata_id`'s rule).
+        put(at, "sys/block/sda/device/vendor", "ATA     \n");
         put(at, "sys/block/sda/device/model", "WDC WD10EZEX-08W\n");
         put(at, "sys/block/sda/device/rev", "1A01\n");
         put(
